@@ -1164,6 +1164,39 @@ endpoint, l'envoi seul de la synchronisation, les secrets manquants, le renommag
 dans l'arbre, Ctrl+C / Ctrl+V, le transfert vers les templates et la construction d'un test par
 l'interface. Chaque lot du § 8 qui touche l'un de ces parcours lui ajoute son scénario.
 
+## 11. Nouvelle version de la maquette
+
+La maquette (Claude Design, « Application Tests Automatiques ») a été redessinée le 2 décembre 2026
+selon cette étude, en prenant les recommandations du § 9 comme décidées. Elle reste la référence :
+chaque écran redessiné porte dans `docs/maquette-etat.yml` un écart « aligner : code » qui dit ce
+que l'application fait encore autrement ; les lots du § 8 les retirent un à un.
+
+| Page                         | Écrans redessinés        | Propositions                                 |
+| ---------------------------- | ------------------------ | -------------------------------------------- |
+| 1.1 Workspaces               | e                        | O3, O4, X3                                   |
+| 1.2 Barre latérale           | a, a ter                 | O1, O9, O10, O11, X7, X8, X10, D9, T14       |
+| 1.5 Recherche                | a                        | X10, O13                                     |
+| 2.1 Accueil et premier essai | a, a bis                 | D1, X3                                       |
+| 2.2 Non classés              | a, b, d                  | D6, D7, X1, X2, X5, X7, X8                   |
+| 2.3 Import                   | b                        | D9                                           |
+| 3.1 Contrats de service      | e, g                     | S2, S3, S4, X8                               |
+| 3.2 Endpoint                 | a, c                     | X1, X2, X8, S6, S7, D6                       |
+| 3.3 Environnements           | 0, a, b, c               | S8, S9, S10, S12, X3, X4, X8                 |
+| 3.4 Authentification         | a                        | O9, S14, X3                                  |
+| 4.1 Référentiel de tests     | a, a bis, b              | T1, T4, T5, T8, T9, T12, T14, X1, X3, X6, X7 |
+| 4.2 Tests et étapes          | a, b bis                 | T3, T5, T9, T10, E4, X1, X2, X3, X4, X8      |
+| 4.7 Jeux de données          | a, c                     | T11, T12, X3, X4                             |
+| 5.1 Envoi et réponse         | a, b, b bis, b ter, h, i | X1, X2, X3, X8, X12, E1, E3, E4, E6, E7, S9  |
+| 5.2 Exécution d'un dossier   | d, f                     | E9, X3, X7, X8                               |
+| 7.1 Synchronisation          | b, c, e                  | S17, S18, S19                                |
+
+Deux écarts transverses (« aligner : maquette ») suivent ce qui reste à reprendre dans la maquette
+elle-même : les autres écrans qui montrent l'onglet d'une requête gardent l'ancienne forme (X1, X2),
+et les autres barres latérales gardent la pastille d'environnement sur une ligne à part (X8). Non
+dessiné : la création d'un workspace avec ses projets à cocher (O6), que la maquette montre comme un
+champ du menu du sélecteur (1.1-b bis). Nouvel écart « à décider » : la règle du choix suggéré dans
+un conflit d'équipe (7.1-c), où les deux côtés ont changé.
+
 ## Annexe - Défauts relevés en passant
 
 Hors nombre de clics, ces défauts ont été vus pendant le relevé. Ils sont à confirmer puis à
