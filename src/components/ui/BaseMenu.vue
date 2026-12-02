@@ -425,7 +425,9 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
               class="menu__list menu__list--sub"
               :style="at(subAt)"
             >
-              <li v-if="item.heading" role="none" class="menu__heading">{{ item.heading }}</li>
+              <li v-if="item.heading" role="presentation" aria-hidden="true" class="menu__heading">
+                {{ item.heading }}
+              </li>
               <template v-for="(child, childIndex) in item.children" :key="child.id">
                 <li v-if="child.separatorBefore" role="separator" class="menu__separator" />
                 <li
@@ -463,7 +465,12 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
                     class="menu__list menu__list--sub menu__list--deep"
                     :style="at(deepAt)"
                   >
-                    <li v-if="child.heading" role="none" class="menu__heading">
+                    <li
+                      v-if="child.heading"
+                      role="presentation"
+                      aria-hidden="true"
+                      class="menu__heading"
+                    >
                       {{ child.heading }}
                     </li>
                     <li
