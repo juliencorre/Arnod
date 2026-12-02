@@ -5,6 +5,9 @@
  * « TEST Créer puis lire un client › ‹ 2/3 › », suivie du titre de l'étape. Le test s'ouvre d'un
  * clic ; ‹ et › passent à l'étape précédente ou suivante. Rien pour une requête hors d'un test.
  * L'arborescence vient du cœur (`TreeNode.test`) ; « Ajouter une étape » est dans le menu ⋯.
+ * Une seule numérotation (4.2-a) : « 3/4 » est le numéro de l'étape dans le schéma du test et
+ * son nombre d'étapes, toutes natures comprises (`TreeNode.step`, `steps`), comme l'onglet du test ;
+ * ‹ et › vont d'une requête à l'autre.
  * `compact` (éditeur étroit, Q13) : « TEST » seul, le nom du test reste dans l'infobulle et le
  * nom accessible.
  */
@@ -31,6 +34,9 @@ const steps = computed(() =>
 const current = computed(() => steps.value.findIndex((s) => s.path === props.path));
 const previous = computed(() => steps.value[current.value - 1] ?? null);
 const next = computed(() => (current.value < 0 ? null : (steps.value[current.value + 1] ?? null)));
+/** Numéro de l'étape et nombre d'étapes du schéma ; à défaut, la place parmi les requêtes. */
+const number = computed(() => steps.value[current.value]?.step ?? current.value + 1);
+const total = computed(() => Math.max(test.value?.steps ?? 0, steps.value.length));
 
 function open(step: { path: string } | null): void {
   if (step) void workbench.openRequest(props.projectId, step.path);
@@ -61,8 +67,8 @@ function open(step: { path: string } | null): void {
       ‹
     </button>
     <span v-if="current >= 0" class="steps__count" aria-current="step">
-      <span aria-hidden="true">{{ current + 1 }}/{{ steps.length }}</span>
-      <span class="visually-hidden">Étape {{ current + 1 }} sur {{ steps.length }}</span>
+      <span aria-hidden="true">{{ number }}/{{ total }}</span>
+      <span class="visually-hidden">Étape {{ number }} sur {{ total }}</span>
     </span>
     <button
       type="button"

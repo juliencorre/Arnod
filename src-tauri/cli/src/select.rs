@@ -263,6 +263,7 @@ mod tests {
             contract: None,
             url: String::new(),
             tags: tags.iter().map(|t| (*t).to_owned()).collect(),
+            step: None,
         }
     }
 
@@ -275,6 +276,7 @@ mod tests {
             test,
             tags: Vec::new(),
             template: None,
+            steps: 0,
         }
     }
 

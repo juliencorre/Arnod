@@ -45,7 +45,7 @@ describe("test = dossier d'étapes (4.2-a)", () => {
     await click(app, '[role="treeitem"]', "Clients");
 
     const tab = app.get(".test");
-    expect(tab.get(".test__title").text()).toBe("Clients");
+    expect(tab.get<HTMLInputElement>(".test__title input").element.value).toBe("Clients");
     expect(tab.get(".zone__badge, .test__badge").text()).toBe("TEST");
     const steps = tab.findAll(".step").map((s) => s.text().replace(/\s+/g, " "));
     expect(steps[0]).toContain("1POSTCréer");
@@ -57,12 +57,11 @@ describe("test = dossier d'étapes (4.2-a)", () => {
     expect(core.calls.find((c) => c.cmd === "run_start")?.args).toMatchObject({
       folder: "Clients",
     });
-    // Le run s'ouvre ; revenu au test, l'étape 2 est « non jouée ».
-    await click(app, ".zone__tab-button", "Clients");
+    // Le run s'affiche dans l'onglet du test (T10) : l'étape 2 est « non jouée ».
     const marks = app.findAll(".step__mark").map((m) => m.text());
-    expect(marks[0]).toMatch(/^✕ 500/);
+    expect(marks[0]).toMatch(/^✕ 500 · 12 ms/);
     expect(marks[1]).toBe("non jouée");
-    expect(app.get(".test__summary").text()).toContain("en échec à l'étape 1");
+    expect(app.get(".test__last").text()).toContain("En échec à l'étape 1");
   });
 
   it("« + Étape ▾ » › Requête ajoute l'étape suivante et l'ouvre, curseur dans l'adresse", async () => {
@@ -197,7 +196,7 @@ describe("extractions (4.2-b bis)", () => {
     await click(app, ".editor__tab", "Variables");
     expect(app.get(".vars__value").text()).toBe("cus_7");
 
-    await click(app, ".response__tab", "Envoyé");
+    await click(app, ".result__tab", "Envoyé");
     const sent = app.get(".sent");
     expect(sent.get(".sent__url").text()).toBe("https://api.test/clients");
     expect(sent.get(".sent__body").text()).toContain('"ref": "7c1e2b04');

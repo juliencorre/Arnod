@@ -14,8 +14,10 @@ use crate::request::assertions;
 use crate::request::model::Request;
 use crate::workbench::SendOutcome;
 
-/// Nombre de résultats gardés : les corps de réponse pèsent jusqu'à 5 Mo (R5).
-pub const MAX_RESULTS: usize = 50;
+/// Nombre de résultats gardés : les corps de réponse pèsent jusqu'à 5 Mo (R5). Les lignes d'un
+/// run y entrent comme des envois (E9 de l'étude des parcours) : assez pour un run de dossier
+/// sans chasser les envois de la session.
+pub const MAX_RESULTS: usize = 150;
 
 /// Dernier envoi d'une requête, diffusé par `arnod://resultat`.
 #[derive(Debug, Clone, Serialize)]
@@ -120,6 +122,25 @@ impl ResultBook {
         }
         self.take(project_id, path);
         self.put(result)
+    }
+
+    /// Ligne d'un run qui a joué la requête (E9 de l'étude des parcours) : comme la fin d'un
+    /// envoi, avec la version jouée gardée pour « modifié, pas encore envoyé » (R12).
+    pub fn played(
+        &mut self,
+        project_id: Uuid,
+        path: &str,
+        request: &Request,
+        played: &Result<SendOutcome, CommandError>,
+        now_ms: u64,
+    ) -> RequestResult {
+        let result = self.finish(project_id, path, played, now_ms);
+        if played.is_ok() {
+            return self
+                .keep_request(project_id, path, request.clone())
+                .unwrap_or(result);
+        }
+        result
     }
 
     /// Ignore l'échec d'une vérification dans le dernier résultat d'une requête
@@ -282,7 +303,56 @@ mod tests {
     }
 
     #[test]
-    fn garde_au_plus_cinquante_resultats_les_plus_recents() {
+    fn e9_une_ligne_de_run_devient_la_derniere_execution_de_sa_requete() {
+        let mut book = ResultBook::default();
+        book.finish(P, "a.yml", &Ok(outcome(500)), 1);
+        let mut played = Request::new("a");
+        played.url = "https://exemple.test/a".into();
+        let result = book.played(P, "a.yml", &played, &Ok(outcome(201)), 7);
+        assert!(!result.sending);
+        assert_eq!(result.received_at, Some(7));
+        assert_eq!(result.outcome.map(|o| o.response.status), Some(201));
+        assert_eq!(
+            result.request.map(|r| r.url).as_deref(),
+            Some("https://exemple.test/a")
+        );
+        // Un échec du run remplace la réponse ; une annulation la garde.
+        let failed = book.played(
+            P,
+            "a.yml",
+            &played,
+            &Err(CommandError::new(
+                CommandErrorKind::Network,
+                "Hôte introuvable.",
+            )),
+            8,
+        );
+        assert_eq!(failed.error.as_deref(), Some("Hôte introuvable."));
+        book.finish(P, "b.yml", &Ok(outcome(200)), 9);
+        let kept = book.played(
+            P,
+            "b.yml",
+            &played,
+            &Err(CommandError::new(CommandErrorKind::Cancelled, "Annulé.")),
+            10,
+        );
+        assert_eq!(kept.outcome.map(|o| o.response.status), Some(200));
+    }
+
+    #[test]
+    fn e9_un_run_de_cent_lignes_ne_chasse_pas_l_envoi_precedent() {
+        let mut book = ResultBook::default();
+        book.finish(P, "envoi.yml", &Ok(outcome(201)), 1);
+        // Chaque ligne d'un run entre dans les résultats comme un envoi (E9).
+        for i in 0..100 {
+            book.finish(P, &format!("run/{i}.yml"), &Ok(outcome(200)), 2);
+        }
+        assert!(book.get(P, "envoi.yml").is_some());
+        assert!(book.get(P, "run/0.yml").is_some());
+    }
+
+    #[test]
+    fn garde_au_plus_max_results_resultats_les_plus_recents() {
         let mut book = ResultBook::default();
         for i in 0..=MAX_RESULTS {
             book.finish(P, &format!("{i}.yml"), &Ok(outcome(200)), 1);

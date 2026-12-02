@@ -102,7 +102,8 @@ function canonical(value: unknown): string {
 /** Action en attente de la confirmation d'un environnement protégé (R8). */
 export type PendingConfirmation =
   | { kind: "send"; key: string }
-  | { kind: "run"; projectId: string; folder: string }
+  /** `stay` : lancé depuis l'onglet d'un test, le run s'y affiche (T10, E9). */
+  | { kind: "run"; projectId: string; folder: string; stay?: boolean }
   | { kind: "contractRun"; projectId: string; path: string }
   | { kind: "retry"; projectId: string }
   /** Sélection multiple (4.1-a quater). */
@@ -706,25 +707,40 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   }
 
   /**
-   * Ajoute l'extraction de `source` (`body.items[0].sku`) au brouillon, nommée d'après sa place
-   * (`sku`) ; renvoie le nom de la variable, celle qui existait déjà pour cette source.
+   * Nom de la variable qui recevrait `source` (`body.items[0].sku` → `sku`), ou `base` s'il est
+   * donné, rendu unique parmi les extractions ; celui de l'extraction qui lit déjà `source`.
    */
-  function addExtraction(key: string, source: string): string | null {
+  function extractionName(key: string, source: string, base?: string): string | null {
     const draft = editors[key]?.draft;
     if (!draft) return null;
     const existing = draft.extractions.find((e) => e.source === source);
     if (existing) return existing.name;
-    const base =
-      source
+    const first =
+      base?.trim() ||
+      (source
         .split(/[.[\]]/)
         .filter(Boolean)
-        .at(-1) ?? "valeur";
-    let name = base;
+        .at(-1) ??
+        "valeur");
+    let name = first;
     for (let n = 2; draft.extractions.some((e) => e.name === name); n += 1) {
-      name = `${base}${String(n)}`;
+      name = `${first}${String(n)}`;
     }
-    draft.extractions.push({ name, source, enabled: true, scope: "runtime" });
     return name;
+  }
+
+  /**
+   * Ajoute l'extraction de `source` (`body.items[0].sku`) au brouillon, nommée d'après sa place
+   * (`sku`) ou `name` (4.2-b bis, E4) ; renvoie le nom de la variable, celle qui existait déjà
+   * pour cette source.
+   */
+  function addExtraction(key: string, source: string, name?: string): string | null {
+    const draft = editors[key]?.draft;
+    const chosen = extractionName(key, source, name);
+    if (!draft || chosen === null) return null;
+    if (draft.extractions.some((e) => e.source === source)) return chosen;
+    draft.extractions.push({ name: chosen, source, enabled: true, scope: "runtime" });
+    return chosen;
   }
 
   /** Requêtes du projet qui lisent l'une des variables `names` de la requête `path` (EX5). */
@@ -975,10 +991,11 @@ export const useWorkbenchStore = defineStore("workbench", () => {
 
   /**
    * « Copier la commande » (5.3-c, LC6) : `arnod run` du test ou du dossier, avec l'environnement
-   * actif du projet, citée par le cœur pour le terminal du poste.
+   * actif du projet (celui du run pour l'en-tête d'un run, E10), citée par le cœur pour le
+   * terminal du poste.
    */
-  async function copyCommand(projectId: string, path: string): Promise<void> {
-    const environment = activeEnvironment(projectId);
+  async function copyCommand(projectId: string, path: string, env?: string): Promise<void> {
+    const environment = env ?? activeEnvironment(projectId);
     const command = await ipc.cliCommand(projectId, path, environment);
     const toasts = useToastStore();
     try {
@@ -994,17 +1011,26 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     );
   }
 
-  /** Exécute un dossier et ouvre l'onglet du run, là où suit la sélection. */
-  async function runFolder(projectId: string, folder: string, confirmed = false): Promise<void> {
+  /**
+   * Exécute un dossier et ouvre l'onglet du run, là où suit la sélection. `stay` : lancé depuis
+   * l'onglet d'un test, le run s'y affiche (marques et durées sur les étapes, lien vers le run)
+   * sans ouvrir celui du run (T10, E9).
+   */
+  async function runFolder(
+    projectId: string,
+    folder: string,
+    confirmed = false,
+    stay = false,
+  ): Promise<void> {
     const environment = activeEnvironment(projectId);
     if (environment === null) return;
     await saveAll();
     try {
       follow(projectId, await ipc.runStart(projectId, folder, environment, confirmed));
-      await windows.openSelection({ kind: "run", projectId });
+      if (!stay) await windows.openSelection({ kind: "run", projectId });
     } catch (caught) {
       if (caught instanceof IpcError && caught.kind === "protectedEnvironment") {
-        pending.value = { kind: "run", projectId, folder };
+        pending.value = { kind: "run", projectId, folder, stay };
       } else throw caught;
     }
   }
@@ -1066,7 +1092,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     pending.value = null;
     if (action === null) return;
     if (action.kind === "send") await send(action.key, true);
-    else if (action.kind === "run") await runFolder(action.projectId, action.folder, true);
+    else if (action.kind === "run")
+      await runFolder(action.projectId, action.folder, true, action.stay ?? false);
     else if (action.kind === "contractRun") await runContract(action.projectId, action.path, true);
     else if (action.kind === "selection") await runSelection(action.projectId, action.paths, true);
     else await retryFailures(action.projectId, true);
@@ -1528,6 +1555,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     addStep,
     keepDrawn,
     addExtraction,
+    extractionName,
     variableUsers,
     isChangedSinceSent,
     revertToSent,

@@ -1,6 +1,6 @@
 /**
- * Vérifications en échec sous la réponse (`docs/plan-fin-premier-usage.md`, VT1 à VT4 ; règles R7
- * et R8 testées dans le cœur).
+ * Vérifications en échec dans l'onglet Assertions du résultat (`docs/plan-fin-premier-usage.md`,
+ * VT1 à VT4 ; étude des parcours, E6 ; règles R7 et R8 testées dans le cœur).
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
@@ -65,37 +65,43 @@ async function sendFailing() {
   return opened;
 }
 
-describe("assertions en échec (VT1 à VT4)", () => {
-  it("détaille l'échec sous la réponse (VT1)", async () => {
+describe("assertions en échec (VT1 à VT4 ; étude des parcours, E6)", () => {
+  it("E6 : sur un échec, l'onglet Assertions du résultat s'ouvre et détaille l'échec (VT1)", async () => {
     await sendFailing();
-    const failure = app?.get(".failure");
-    expect(failure?.get(".failure__title").text()).toBe("✕ headers.Location");
-    expect(failure?.get(".failure__message").text()).toBe("en-tête absent de la réponse");
-    expect(app?.get(".response__verdict").text()).toBe("Échec · 1 assertion");
+    const selected = app
+      ?.findAll(".result__tab")
+      .find((t) => t.attributes("aria-selected") === "true");
+    expect(selected?.text()).toBe("Assertions 1/2");
+    const failure = app?.get(".check--ko");
+    expect(failure?.get(".check__mark").text()).toBe("✕");
+    expect(failure?.get(".check__target").text()).toBe("headers.Location");
+    expect(failure?.get(".check__operator").text()).toBe("existe");
+    expect(failure?.get(".check__message").text()).toBe("en-tête absent de la réponse");
+    expect(app?.get(".check--ok .check__mark").text()).toBe("✓");
+    // Ligne d'état : le verdict mène à l'onglet Assertions.
+    expect(app?.get(".result__verdict").text()).toBe("✕ 1 assertion en échec");
   });
 
-  it("DE10 : l'échec s'affiche une fois, dans un panneau dépliable, pas sous l'onglet Assertions", async () => {
+  it("DE10, E6 : l'échec s'affiche une fois, plus de panneau sous le corps", async () => {
     await sendFailing();
-    const panel = app?.get("details.failures");
-    expect(panel?.attributes("open")).toBeDefined();
-    expect(panel?.findAll("summary span").map((s) => s.text())).toEqual([
-      "1 assertion en échec",
-      "1 réussie",
-    ]);
-    await click(app as AppWrapper, ".response__tab", "Assertions");
+    await click(app as AppWrapper, ".result__tab", "Corps");
     expect(app?.find("details.failures").exists()).toBe(false);
-    expect(app?.findAll(".response__checks .check--ko")).toHaveLength(1);
+    expect(app?.find(".check--ko").exists()).toBe(false);
+    // Le verdict rouvre l'onglet Assertions.
+    await click(app as AppWrapper, ".result__verdict");
+    expect(app?.findAll(".check--ko")).toHaveLength(1);
   });
 
   it("ER3 : ignore l'échec pour ce résultat, sans toucher à la requête (VT2)", async () => {
     const { core } = await sendFailing();
-    await click(app as AppWrapper, ".failure__link", "Ignorer pour ce résultat");
+    await click(app as AppWrapper, ".check__link", "Ignorer pour ce résultat");
     expect(core.calls.find((c) => c.cmd === "result_ignore_check")?.args).toMatchObject({
       path: "Clients/creer.yml",
       check: "location",
     });
-    expect(app?.find(".failure").exists()).toBe(false);
-    expect(app?.get(".response__verdict").text()).toBe("Réussie");
+    expect(app?.find(".check--ko").exists()).toBe(false);
+    expect(app?.get(".check--ignored").text()).toContain("ignorée pour ce résultat");
+    expect(app?.get(".result__verdict").text()).toBe("✓ 2 assertions");
     const saved = core.workbench.requests.get("Clients/creer.yml");
     expect(saved?.assertions.some((a) => a.target === "headers.Location")).toBe(true);
     // Le statut de la requête suit dans la barre latérale.
@@ -103,21 +109,69 @@ describe("assertions en échec (VT1 à VT4)", () => {
     expect(row?.get(".row__status").text()).toContain("✓");
   });
 
-  it("retire l'assertion de la requête (VT3)", async () => {
+  it("retire l'assertion de la requête, et « Annuler » la remet à sa place (VT3, X11)", async () => {
     const { core } = await sendFailing();
-    await click(app as AppWrapper, ".failure__link", "Retirer l'assertion");
-    expect(app?.find(".failure").exists()).toBe(false);
+    await click(app as AppWrapper, ".check__link", "Retirer");
+    expect(app?.find(".check--ko").exists()).toBe(false);
+    expect(app?.get(".toast__message").text()).toBe(
+      "Assertion headers.Location retirée de la requête.",
+    );
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));
     await flushPromises();
-    const saves = core.calls.filter((c) => c.cmd === "request_save");
-    const last = saves.at(-1)?.args.request as RequestDoc | undefined;
+    const saves = () => core.calls.filter((c) => c.cmd === "request_save");
+    let last = saves().at(-1)?.args.request as RequestDoc | undefined;
     expect(last?.assertions.map((a) => a.target)).toEqual(["responseTime"]);
+    await click(app as AppWrapper, ".toast__action", "Annuler");
+    await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));
+    await flushPromises();
+    last = saves().at(-1)?.args.request as RequestDoc | undefined;
+    expect(last?.assertions.map((a) => a.target)).toEqual(["responseTime", "headers.Location"]);
+  });
+
+  it("la conformité au contrat et les tests d'un script s'ignorent sans se retirer", async () => {
+    const opened = await openProject((c) => {
+      c.workbench.nextSend = okOutcome({
+        passed: false,
+        assertions: [
+          {
+            id: "contrat",
+            target: "contrat",
+            passed: false,
+            message: "le corps ne suit pas le schéma",
+            actual: null,
+            ignored: false,
+          },
+          {
+            id: "script-0-0",
+            target: "script",
+            passed: false,
+            message: "« total positif » : en échec",
+            actual: "total positif",
+            ignored: false,
+          },
+        ],
+      });
+    });
+    app = opened.app;
+    await click(app, '[role="treeitem"]', "Créer");
+    await app.get(".editor__line").trigger("submit");
+    await flushPromises();
+    const rows = app.findAll(".check--ko");
+    expect(rows.map((r) => r.get(".check__target").text())).toEqual([
+      "Conformité au contrat",
+      "total positif",
+    ]);
+    for (const row of rows) {
+      expect(row.findAll(".check__link").map((b) => b.text())).toEqual([
+        "Ignorer pour ce résultat",
+      ]);
+    }
   });
 
   it("le bouton se déclenche au clavier et l'origine s'affiche (VT4)", async () => {
     await sendFailing();
     const ignore = app
-      ?.findAll(".failure__link")
+      ?.findAll(".check__link")
       .find((b) => b.text() === "Ignorer pour ce résultat");
     expect(ignore?.element.tagName).toBe("BUTTON");
     expect(ignore?.attributes("aria-label")).toBe("Ignorer headers.Location pour ce résultat");

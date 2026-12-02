@@ -421,3 +421,50 @@ fn r8_html_autonome_echappe_et_lisible_sans_couleur() {
     assert!(html.contains("<h2>En échec</h2>"));
     assert!(html.contains("3 tests dans 2 dossiers"));
 }
+
+#[test]
+fn e9_exporter_donne_les_fichiers_de_chaque_format() {
+    let view = view();
+    let junit = files(&view, &meta(), ReportFormat::Junit);
+    assert_eq!(junit.len(), 1);
+    assert_eq!(junit[0].0, "junit.xml");
+    assert_eq!(junit[0].1, junit::render(&view, &meta()));
+    let html = files(&view, &meta(), ReportFormat::Html);
+    assert_eq!(
+        html.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+        ["rapport.html"]
+    );
+    // Allure : un résultat par cas (identifiants tirés), puis l'environnement.
+    let allure = files(&view, &meta(), ReportFormat::Allure);
+    assert_eq!(allure.len(), cases(&view).len() + 1);
+    assert_eq!(
+        allure.last().map(|(n, _)| n.as_str()),
+        Some("environment.properties")
+    );
+    assert!(allure.iter().all(|(name, _)| allure::is_previous(name)));
+    assert!(!allure::is_previous("notes.txt"));
+    assert!(ReportFormat::Allure.is_folder() && !ReportFormat::Html.is_folder());
+    // Forme JSON attendue de l'interface (`ReportFormat`).
+    let format: ReportFormat = serde_json::from_str("\"allure\"").unwrap();
+    assert_eq!(format, ReportFormat::Allure);
+}
+
+#[test]
+fn e9_la_cible_d_un_run_de_l_application_est_ecrite_en_clair() {
+    let mut view = view();
+    assert_eq!(target(&view), "Dossier commandes");
+    view.folder = "commandes/parcours".into();
+    view.tests = run_tests(
+        &view
+            .items
+            .iter()
+            .filter(|i| i.test.as_deref() == Some("commandes/parcours"))
+            .cloned()
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(target(&view), "Test commandes/parcours");
+    view.folder = String::new();
+    assert_eq!(target(&view), "Projet entier");
+    view.contract = Some("Petstore".into());
+    assert_eq!(target(&view), "Contrat Petstore");
+}

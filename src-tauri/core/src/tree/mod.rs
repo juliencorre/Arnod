@@ -51,6 +51,8 @@ pub enum TreeNode {
         tags: Vec<String>,
         /// Utilisation d'un template : son chemin (étiquette `template:`, `docs/plan-v4.md`, R17).
         template: Option<String>,
+        /// Nombre d'étapes du schéma d'un test, toutes natures comprises (4.2-a) ; 0 sinon.
+        steps: usize,
     },
     Request {
         name: String,
@@ -67,6 +69,9 @@ pub enum TreeNode {
         /// Étiquettes effectives, sans celle du lien au contrat (R1) : les siennes, puis celles
         /// de ses dossiers parents (`docs/plan-v2.md`, R4).
         tags: Vec<String>,
+        /// Numéro de l'étape dans le schéma de son test, toutes natures comprises (4.2-a, une
+        /// seule numérotation) ; `None` hors d'un test.
+        step: Option<usize>,
     },
 }
 
@@ -94,9 +99,16 @@ fn is_request_file(path: &Path) -> bool {
 /// collection et réglages de dossier (`folder.yml`) ignorés (R7 du format).
 pub fn read(root: &Path) -> Result<Vec<TreeNode>, CommandError> {
     // Requêtes propres à une étape (Avant / Après, attente) : absentes de l'arborescence (R14).
-    let owned = crate::flow::store::Extensions::read(root).owned_files();
-    let mut nodes = read_dir(root, root, true, &mut vec![canonical(root)], &owned)?;
+    let ext = crate::flow::store::Extensions::read(root);
+    let mut nodes = read_dir(
+        root,
+        root,
+        true,
+        &mut vec![canonical(root)],
+        &ext.owned_files(),
+    )?;
     inherit_tags(&mut nodes, &[]);
+    number_steps(root, &ext, &mut nodes);
     Ok(nodes)
 }
 
@@ -107,10 +119,62 @@ pub fn read_at(root: &Path, folder: &str) -> Result<Vec<TreeNode>, CommandError>
     if !dir.is_dir() {
         return Ok(Vec::new());
     }
-    let owned = crate::flow::store::Extensions::read(root).owned_files();
-    let mut nodes = read_dir(root, &dir, false, &mut vec![canonical(&dir)], &owned)?;
+    let ext = crate::flow::store::Extensions::read(root);
+    let mut nodes = read_dir(
+        root,
+        &dir,
+        false,
+        &mut vec![canonical(&dir)],
+        &ext.owned_files(),
+    )?;
     inherit_tags(&mut nodes, &[]);
+    number_steps(root, &ext, &mut nodes);
     Ok(nodes)
+}
+
+/// Une seule numérotation des étapes (4.2-a, étude des parcours T10) : chaque requête d'un test
+/// prend le numéro de son étape dans le schéma du test (`extensions.arnod`, réconcilié comme
+/// l'onglet du test le montre), sinon dans l'ordre du dossier (`info.seq`) ; le test, le nombre
+/// de ses étapes, toutes natures comprises. Une requête d'attente ou d'Avant / Après n'est pas
+/// dans l'arborescence (R14) ; une requête liée à un contrat n'est jamais une étape.
+fn number_steps(root: &Path, ext: &crate::flow::store::Extensions, nodes: &mut [TreeNode]) {
+    for node in nodes {
+        let TreeNode::Folder {
+            path,
+            children,
+            test,
+            steps,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if !*test {
+            number_steps(root, ext, children);
+            continue;
+        }
+        let flow = crate::flow::edit::test_flow(root, ext, path, children);
+        *steps = flow.steps.len();
+        for child in children.iter_mut() {
+            if let TreeNode::Request {
+                path,
+                step,
+                contract: None,
+                invalid: false,
+                ..
+            } = child
+            {
+                let file = path.rsplit('/').next().unwrap_or(path);
+                *step = flow
+                    .steps
+                    .iter()
+                    .position(|s| {
+                        matches!(&s.action, crate::flow::Action::Request { file: f } if f == file)
+                    })
+                    .map(|index| index + 1);
+            }
+        }
+    }
 }
 
 /// Étiquettes effectives (`docs/plan-v2.md`, R4) : une requête garde les siennes, puis prend
@@ -427,6 +491,7 @@ fn read_dir(
                     test,
                     tags: folder_tags(&path),
                     template: folder_template(&path),
+                    steps: 0,
                 },
             ));
         } else if is_request_file(&path) && !owned.contains(&relative) {
@@ -446,6 +511,7 @@ fn read_dir(
                         contract: request.contract.map(|link| link.file),
                         url: request.url,
                         tags: request.tags,
+                        step: None,
                     },
                 ),
                 Err(_) => (
@@ -459,6 +525,7 @@ fn read_dir(
                         contract: None,
                         url: String::new(),
                         tags: Vec::new(),
+                        step: None,
                     },
                 ),
             });
@@ -601,6 +668,7 @@ pub fn tests_view(nodes: &[TreeNode], contracts: &HashSet<String>) -> Vec<TreeNo
                 test,
                 tags,
                 template,
+                steps,
             } => {
                 let kept = tests_view(children, contracts);
                 let count: usize = kept.iter().map(TreeNode::count).sum();
@@ -615,6 +683,7 @@ pub fn tests_view(nodes: &[TreeNode], contracts: &HashSet<String>) -> Vec<TreeNo
                     test: *test,
                     tags: tags.clone(),
                     template: template.clone(),
+                    steps: *steps,
                 })
             }
         })

@@ -56,6 +56,7 @@ describe("étiquettes effectives (pur)", () => {
     contract: null,
     url: "",
     tags,
+    step: null,
   });
   const test = (children: TreeNode[]): TreeNode => ({
     kind: "folder",
@@ -66,6 +67,7 @@ describe("étiquettes effectives (pur)", () => {
     test: true,
     tags: [],
     template: null,
+    steps: 0,
   });
 
   it("un test compte s'il a une étape étiquetée ; une requête libre pour elle-même", () => {
@@ -77,6 +79,7 @@ describe("étiquettes effectives (pur)", () => {
       test: false,
       tags: [],
       template: null,
+      steps: 0,
       children: [
         test([request(["smoke"]), request([])]),
         test([request([])]),

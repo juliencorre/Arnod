@@ -28,7 +28,11 @@ async function sentWith(timeline: Timeline): Promise<AppWrapper> {
   await click(opened.app, '[role="treeitem"]', "Lister");
   await click(opened.app, "button", "Envoyer");
   await flushPromises();
-  await click(opened.app, '[role="tab"]', "Chronologie");
+  // Étude des parcours (X2) : la Chronologie est dans « Plus ▾ » de la rangée du résultat.
+  await click(opened.app, ".result__more");
+  await click(opened.app, '[role="menuitemradio"]', "Chronologie");
+  expect(opened.app.get(".result__more").attributes("aria-label")).toBe("Plus : Chronologie");
+  expect(opened.app.get(".result__panel").attributes("aria-label")).toBe("Chronologie");
   return opened.app;
 }
 

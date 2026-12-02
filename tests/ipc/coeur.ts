@@ -281,7 +281,7 @@ export type MenuShortcut = "placement" | "sidebar";
 
 export type MissingSecrets = { environment: string, names: Array<string>, };
 
-export type NetworkFailure = { cause: FailureCause, title: string, explanation: string, notSent: boolean, host: string, port: number, proxy: string | null, connectTimeoutMs: number, elapsedMs: number, certificate: CertificateFailure | null, };
+export type NetworkFailure = { cause: FailureCause, title: string, explanation: string, notSent: boolean, host: string, port: number, proxy: string | null, connectTimeoutMs: number, elapsedMs: number, certificate: CertificateFailure | null, dnsMs: number | null, connectMs: number | null, secure: boolean, };
 
 export type NetworkPrefs = { format: number, proxy: ProxyPrefs, connectTimeoutMs: number, authorities: Array<StoredAuthority>, };
 
@@ -353,6 +353,8 @@ export type RenamedFile = { from: string, to: string, };
 
 export type RenderedBody = { format: ResponseFormat, detected: ResponseFormat, lines: Array<Array<BodyToken>>, notice: string | null, };
 
+export type ReportFormat = "junit" | "allure" | "html";
+
 export type RequestConflict = { items: Array<ConflictItem>, modifiedAt: number | null, };
 
 export type RequestDoc = { name: string, description: string, tags: Array<string>, method: HttpMethod, url: string, params: Array<Pair>, headers: Array<Pair>, auth: Auth, body: Body, settings: RequestSettings, docs: string, assertions: Array<Assertion>, extractions: Array<Extraction>, seq?: number, examples: Array<Example>, contract?: ContractLink, data?: DataLink, preserved: Array<string>, inherited: Inherited, };
@@ -363,7 +365,7 @@ export type RequestResult = { projectId: string, path: string, sending: boolean,
 
 export type RequestSettings = { timeoutMs: number | null, followRedirects: boolean | null, maxRedirects: number | null, encodeUrl: boolean | null, };
 
-export type RequestStatus = { passed: boolean, at: number, };
+export type RequestStatus = { passed: boolean, at: number, httpStatus?: number, };
 
 export type ResolvedSettings = { timeoutMs: number, followRedirects: boolean, maxRedirects: number, encodeUrl: boolean, };
 
@@ -545,7 +547,7 @@ export type TransferredRequest = { path: string, name: string, };
 
 export type TransferredTrial = { test: string, step: string, };
 
-export type TreeNode = { "kind": "folder", name: string, path: string, children: Array<TreeNode>, requestCount: number, test: boolean, tags: Array<string>, template: string | null, } | { "kind": "request", name: string, path: string, method: HttpMethod | null, assertionCount: number, invalid: boolean, contract: string | null, url: string, tags: Array<string>, };
+export type TreeNode = { "kind": "folder", name: string, path: string, children: Array<TreeNode>, requestCount: number, test: boolean, tags: Array<string>, template: string | null, steps: number, } | { "kind": "request", name: string, path: string, method: HttpMethod | null, assertionCount: number, invalid: boolean, contract: string | null, url: string, tags: Array<string>, step: number | null, };
 
 export type TreeView = { nodes: Array<TreeNode>, tests: Array<TreeNode>, collapsed: Array<string>, templates: Array<TemplateSummary>, sections: Array<string>, };
 
@@ -836,6 +838,7 @@ export type CheckSearchHit = Check<Same<Ipc.SearchHit, SearchHit>>;
 export type CheckSearchGroup = Check<Same<Ipc.SearchGroup, SearchGroup>>;
 export type CheckSearchResults = Check<Same<Ipc.SearchResults, SearchResults>>;
 export type CheckCliShell = Check<Same<Ipc.CliShell, CliShell>>;
+export type CheckReportFormat = Check<Same<Ipc.ReportFormat, ReportFormat>>;
 export type CheckSyncForge = Check<Same<Ipc.SyncForge, SyncForge>>;
 export type CheckSyncAccount = Check<Same<Ipc.SyncAccount, SyncAccount>>;
 export type CheckSyncRemote = Check<Same<Ipc.SyncRemote, SyncRemote>>;

@@ -564,6 +564,17 @@ pub trait Notifier: Send + Sync {
     /// Les environnements d'un projet ont changé hors d'une commande : une valeur extraite de
     /// portée « l'environnement » (AM44) a été gardée.
     fn environments_changed(&self, _project: Uuid) {}
+    /// Une ligne d'un run a joué la requête `path` (E9 de l'étude des parcours) : sa réponse, ou
+    /// son échec, devient la dernière exécution de la requête, comme un envoi. `request` : la
+    /// requête telle que jouée (fichier et héritage), valeurs masquées dans `played`.
+    fn request_played(
+        &self,
+        _project: Uuid,
+        _path: &str,
+        _request: &Request,
+        _played: &Result<SendOutcome, CommandError>,
+    ) {
+    }
 }
 
 /// Tâche de fond d'un run, lancée par un [`Spawner`].
@@ -826,10 +837,16 @@ impl Workbench {
         found
     }
 
-    /// Fin de l'exécution d'une requête (R4).
-    pub fn record_status(&self, ctx: &ProjectCtx, path: &str, passed: bool) {
+    /// Fin de l'exécution d'une requête (R4), avec le code HTTP reçu s'il y a eu une réponse.
+    pub fn record_status(
+        &self,
+        ctx: &ProjectCtx,
+        path: &str,
+        passed: bool,
+        http_status: Option<u16>,
+    ) {
         self.with_statuses(ctx, |book| {
-            book.record(path, passed, now_ms());
+            book.record(path, passed, http_status, now_ms());
             true
         });
     }
@@ -1623,13 +1640,13 @@ impl Workbench {
                 _ => None,
             }
             .filter(|_| item.flow.kind == StepKind::Request && !item.path.contains('#'))
-            .map(|passed| (item.path.clone(), passed));
+            .map(|passed| (item.path.clone(), passed, item.http_status));
             view.touch();
             Some((view.clone(), done))
         });
         let Some((view, done)) = changed else { return };
-        if let Some((path, passed)) = done {
-            self.record_status(ctx, &path, passed);
+        if let Some((path, passed, http_status)) = done {
+            self.record_status(ctx, &path, passed, http_status);
         }
         if let Some(notifier) = self.notifier() {
             notifier.run_changed(ctx.id, &view);
@@ -1661,7 +1678,8 @@ impl Workbench {
         check: &str,
     ) -> Result<RunView, CommandError> {
         let missing = || not_found("Cette assertion n'est plus dans le run.");
-        let apply = |view: &mut RunView| -> Result<Option<bool>, CommandError> {
+        // Verdict de la ligne, et son code HTTP, pour le statut de la requête.
+        let apply = |view: &mut RunView| -> Result<Option<(bool, Option<u16>)>, CommandError> {
             let item = view
                 .items
                 .iter_mut()
@@ -1680,6 +1698,7 @@ impl Workbench {
                 ItemStatus::Failed | ItemStatus::Error => Some(false),
                 _ => None,
             };
+            let http_status = item.http_status;
             // La fin d'un test arrêté par cette étape ne tient plus (`docs/plan-v4.md`, R5) : le
             // test se lit alors sur ses lignes, les étapes suivantes restent « non jouées ».
             if let (Some(true), Some(test), Some(step)) =
@@ -1690,7 +1709,7 @@ impl Workbench {
                 });
             }
             view.touch();
-            Ok(passed)
+            Ok(passed.map(|passed| (passed, http_status)))
         };
         let (view, passed) = match self.handle(run_id) {
             Ok(handle) => {
@@ -1711,8 +1730,8 @@ impl Workbench {
                 (view, passed)
             }
         };
-        if let Some(passed) = passed {
-            self.record_status(ctx, path, passed);
+        if let Some((passed, http_status)) = passed {
+            self.record_status(ctx, path, passed, http_status);
         }
         if let Some(notifier) = self.notifier() {
             notifier.run_changed(ctx.id, &view);

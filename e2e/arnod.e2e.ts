@@ -1000,7 +1000,7 @@ describe("Contrats de services", () => {
     await browser.$(".contract__actions").$("button*=Exécuter (3)").click();
     const progress = browser.$(".run__progress");
     await progress.waitForDisplayed({ timeout: 10_000 });
-    await browser.waitUntil(async () => (await progress.getText()).includes("tout est réussi"), {
+    await browser.waitUntil(async () => (await progress.getText()) === "3 réussies sur 3", {
       timeout: 15_000,
       timeoutMsg: "run du contrat non réussi",
     });
@@ -1062,9 +1062,7 @@ describe("Contrats de services", () => {
 
   it("configure l'endpoint : réglages et réponses attendues (EP7 à EP9)", async () => {
     // Onglet de la requête liée, dans sa zone (d'autres zones peuvent en afficher d'autres).
-    const inTab = (
-      step: "expected" | "fromLast" | "back" | "more" | "settings" | "ten" | "state",
-    ) =>
+    const inTab = (step: "expected" | "keep" | "back" | "more" | "settings" | "ten" | "state") =>
       browser.execute((action) => {
         const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find((t) =>
           t.querySelector(".editor__contract")?.textContent.includes("GET /pets/{petId}"),
@@ -1073,7 +1071,8 @@ describe("Contrats de services", () => {
         const buttons = Array.from(tab.querySelectorAll<HTMLButtonElement>("button"));
         const find = (text: string) => buttons.find((b) => b.textContent.trim().startsWith(text));
         if (action === "expected") find("Réponses attendues")?.click();
-        if (action === "fromLast") find("Depuis la dernière réponse reçue")?.click();
+        // S6 (3.2-a) : la dernière réponse se garde depuis la ligne d'état d'une requête liée.
+        if (action === "keep") find("Garder comme réponse attendue")?.click();
         if (action === "back") find("← Réponses attendues")?.click();
         // X1 : « Réglages » est rangé dans « Plus ▾ ».
         if (action === "more") tab.querySelector<HTMLButtonElement>(".editor__more")?.click();
@@ -1094,7 +1093,7 @@ describe("Contrats de services", () => {
           // « Modifié depuis l'envoi » prend la place de « ✓ Enregistré » (X1) : l'état est lu
           // sur `data-save`.
           saved: tab.querySelector(".editor__state")?.getAttribute("data-save") ?? "",
-          fromLast: find("Depuis la dernière réponse reçue")?.disabled ?? true,
+          keep: find("Garder comme réponse attendue") !== undefined,
         };
       }, step);
     await browser.waitUntil(async () => (await inTab("expected")).rows.length === 1, {
@@ -1102,8 +1101,8 @@ describe("Contrats de services", () => {
       timeoutMsg: "réponse attendue du contrat absente",
     });
     expect((await inTab("state")).rows).toEqual(["Un animal"]);
-    expect((await inTab("state")).fromLast).toBe(false);
-    await inTab("fromLast");
+    expect((await inTab("state")).keep).toBe(true);
+    await inTab("keep");
     await browser.waitUntil(async () => (await inTab("back")).rows.length === 2, {
       timeout: 10_000,
       timeoutMsg: "réponse reçue non reprise",
@@ -1173,7 +1172,7 @@ describe("Contrats de services", () => {
     await name.waitForDisplayed({ timeout: 15_000 });
     expect((await name.getText()).toLowerCase()).toContain("animal");
     expect(await browser.$(".content-window__follow").getText()).toBe("⇆ Suit la requête active");
-    await browser.waitUntil(async () => (await browser.$(".response").getText()).includes("200"), {
+    await browser.waitUntil(async () => (await browser.$(".result").getText()).includes("200"), {
       timeout: 15_000,
       timeoutMsg: "réponse absente de la fenêtre de résultat",
     });
@@ -1324,7 +1323,7 @@ describe("Accueil, catalogue des étapes et Non classés", () => {
       const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find((t) =>
         t.querySelector(".editor__contract")?.textContent.includes("GET /sante"),
       );
-      return tab?.querySelector(".response__status")?.textContent.trim() ?? "";
+      return tab?.querySelector(".result__code")?.textContent.trim() ?? "";
     });
     expect(status).toContain("200");
     await screenshot(browser, "17-essai-non-classes");
@@ -1569,7 +1568,7 @@ describe("Premier usage : assertions, run et statuts", () => {
         }
         // Onglet du résultat (ses compteurs sont en pastille, comme ceux de l'éditeur).
         if (action.kind === "responseTab") {
-          const found = Array.from(tab.querySelectorAll<HTMLElement>(".response__tab")).find((b) =>
+          const found = Array.from(tab.querySelectorAll<HTMLElement>(".result__tab")).find((b) =>
             b.textContent.trim().startsWith(action.value),
           );
           if (!found) throw new Error(`onglet du résultat « ${action.value} » introuvable`);
@@ -1596,9 +1595,10 @@ describe("Premier usage : assertions, run et statuts", () => {
           }, 50);
         }
         return {
-          status: tab.querySelector(".response__status")?.textContent.trim() ?? "",
-          verdict: tab.querySelector(".response__verdict")?.textContent.trim() ?? "",
-          failures: Array.from(tab.querySelectorAll(".failure__title")).map((f) =>
+          status: tab.querySelector(".result__code")?.textContent.trim() ?? "",
+          verdict: tab.querySelector(".result__verdict")?.textContent.trim() ?? "",
+          // E6 : les échecs se lisent dans l'onglet Assertions du résultat, ouvert de lui-même.
+          failures: Array.from(tab.querySelectorAll(".check--ko .check__target")).map((f) =>
             f.textContent.trim(),
           ),
           checks: Array.from(
@@ -1694,14 +1694,15 @@ describe("Premier usage : assertions, run et statuts", () => {
     );
     await sendAndWait("Créer une commande", "201");
     const failed = await inRequest("Créer une commande", { kind: "state" });
-    expect(failed.failures).toEqual(["✕ headers.Location"]);
-    expect(failed.verdict).toBe("Échec · 1 assertion");
+    expect(failed.failures).toEqual(["headers.Location"]);
+    expect(failed.verdict).toBe("✕ 1 assertion en échec");
     expect((await treeRow("Créer une commande"))?.status).toBe("✕, en échec");
     await screenshot(browser, "19-verification-en-echec");
 
     await inRequest("Créer une commande", { kind: "click", value: "Ignorer pour ce résultat" });
     await browser.waitUntil(
-      async () => (await inRequest("Créer une commande", { kind: "state" })).verdict === "Réussie",
+      async () =>
+        (await inRequest("Créer une commande", { kind: "state" })).verdict.startsWith("✓"),
       { timeoutMsg: "verdict recalculé attendu" },
     );
     expect((await treeRow("Créer une commande"))?.status).toBe("✓, réussie");
@@ -1719,23 +1720,23 @@ describe("Premier usage : assertions, run et statuts", () => {
       timeout: 15_000,
       timeoutMsg: "run du dossier attendu",
     });
-    expect(await progress.getText()).toBe("Test en échec à l'étape 1 · 0/2 étapes");
+    // 5.2-f : le verdict en titre, l'environnement du run écrit (E9, X8).
+    expect(await progress.getText()).toBe("1 en échec sur 2");
     expect(await browser.$(".run__meta").getText()).toMatch(
-      /^run #\d+ · Local · 8 en même temps · \d.* · aujourd'hui \d\d:\d\d$/,
+      /^sur Local · run #\d+ · 8 en même temps · \d.* · aujourd'hui \d\d:\d\d$/,
     );
     expect(await browser.$('.run__tab[aria-selected="true"]').getText()).toContain("Échecs");
     const failures = await browser.$$(".run__item").map((item) => item.getText());
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain("Créer une commande");
     expect(await browser.$(".run__failure .run__error").getText()).toBe(
-      "headers.location : en-tête absent de la réponse",
+      "headers.location — en-tête absent de la réponse",
     );
-    // Texte du DOM : `getText` de WebKitWebDriver rend vide un libellé tronqué par ellipse.
-    const group = await browser.execute(
-      () => document.querySelector(".run__group-name")?.textContent.trim() ?? "",
+    // À droite, la dernière exécution de la ligne choisie : celle du run, sans renvoi (E9).
+    await browser.waitUntil(
+      async () => (await browser.$(".run__side .run__code").getText()).startsWith("201"),
+      { timeoutMsg: "réponse de la ligne du run attendue" },
     );
-    expect(group).toBe("Commandes");
-    expect(await browser.$(".run__group-count").getText()).toBe("0/2");
     // La barre latérale suit le run (R4, R6) ; l'étape non jouée garde son statut (lot E, R3).
     expect((await treeRow("Commandes"))?.count).toBe("1 réussie sur 2 exécutées (2 requêtes)");
     // Un échec colore le compteur en rouge, jamais gris (ST2, R6).
@@ -1829,7 +1830,7 @@ describe("Lot A - Réponse : format, aperçu, filtre JSONPath (5.1-b bis)", () =
     }, target);
     await clickText(".request-tab button", "Envoyer");
     await browser.waitUntil(
-      async () => (await browser.$(".response__status").getText()).startsWith(status),
+      async () => (await browser.$(".result__code").getText()).startsWith(status),
       { timeout: 15_000, timeoutMsg: `réponse ${status} attendue` },
     );
   }
@@ -1840,6 +1841,8 @@ describe("Lot A - Réponse : format, aperçu, filtre JSONPath (5.1-b bis)", () =
     expect(await browser.$('select[aria-label="Format du corps"]').getValue()).toBe("json");
     await browser.waitUntil(async () => (await browser.$(".code").getText()).includes("MUG-NOIR"));
 
+    // E3 : le filtre s'ouvre par l'entonnoir de la barre du corps.
+    await browser.$('.body__tool[aria-label="Filtrer en JSONPath"]').click();
     await browser.$(".filter__input").setValue("$.items[*].sku");
     // « $.items[*] », tapé en chemin, donne aussi deux résultats : on attend ceux de « .sku ».
     const marks = async () => browser.$$(".tok--match").map((m) => m.getText());
@@ -2415,16 +2418,15 @@ describe("Lot E - tests et étapes", () => {
       "3 Supprimer le client",
     ]);
 
+    // T10 : le run s'affiche dans l'onglet du test, la dernière exécution en un lien.
     await clickText(".test button", "Exécuter le test");
-    const progress = browser.$(".run__progress");
-    await browser.waitUntil(async () => (await progress.getText()).startsWith("Test réussi"), {
+    const last = browser.$(".test__last");
+    await browser.waitUntil(async () => (await last.getText()).startsWith("✓ Réussi"), {
       timeout: 15_000,
       timeoutMsg: "test réussi attendu",
     });
-    expect(await progress.getText()).toBe("Test réussi · 3/3 étapes");
     // L'étape 3 a reçu l'identifiant extrait de la réponse de l'étape 1.
     expect(deleted).toBe(1);
-    await clickText(".zone__tab-button", "Créer puis lire");
     await browser.waitUntil(async () => (await steps()).every((s) => s.mark.startsWith("✓")), {
       timeoutMsg: "résultats des étapes attendus",
     });
@@ -2439,13 +2441,17 @@ describe("Lot E - tests et étapes", () => {
       `http:\n  method: GET\n  url: ${url}/clients/{{client.id}}\nruntime:\n  assertions:\n    - expression: res.body.name\n      operator: eq\n      value: Hugo\n`,
     );
     await clickText(".test button", "Exécuter le test");
-    const progress = browser.$(".run__progress");
-    await browser.waitUntil(async () => (await progress.getText()).includes("en échec"), {
+    const last = browser.$(".test__last");
+    await browser.waitUntil(async () => (await last.getText()).includes("En échec"), {
       timeout: 15_000,
       timeoutMsg: "test en échec attendu",
     });
-    expect(await progress.getText()).toBe("Test en échec à l'étape 2 · 1/3 étapes");
+    expect(await last.getText()).toMatch(/^✕ En échec à l'étape 2 /);
     expect(deleted).toBe(1);
+    // Le lien de la dernière exécution ouvre le run (E9).
+    await last.click();
+    await browser.$(".run__progress").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$(".run__progress").getText()).toBe("1 en échec sur 3");
     await clickText(".run__tab", "Tous");
     const statuses = await browser.execute(() =>
       Array.from(document.querySelectorAll(".run__item .run__status")).map((s) =>
@@ -2462,7 +2468,7 @@ describe("Lot E - tests et étapes", () => {
     await tab.waitForDisplayed();
     await clickText(".request-tab .editor__line button", "Envoyer");
     await browser.waitUntil(
-      async () => (await browser.$(".response__status").getText()).startsWith("201"),
+      async () => (await browser.$(".result__code").getText()).startsWith("201"),
       { timeout: 15_000, timeoutMsg: "réponse 201 attendue" },
     );
     await clickText(".request-tab .editor__tab", "Variables");
@@ -2644,7 +2650,7 @@ describe("Lot H - Réseau et authentification", () => {
   it("un cookie reçu est gardé pour l'environnement et renvoyé (3.4-g)", async () => {
     await sendTo(`${url}/login`);
     await browser.waitUntil(
-      async () => (await browser.$(".response__status").getText()).startsWith("200"),
+      async () => (await browser.$(".result__code").getText()).startsWith("200"),
       { timeout: 15_000, timeoutMsg: "réponse 200 attendue" },
     );
     await sendTo(`${url}/moi`);
@@ -3490,13 +3496,15 @@ describe("Lot K - Vocabulaire et finitions (4.2-c, 5.1-c)", () => {
     await browser.waitUntil(
       () =>
         browser.execute(() =>
-          Array.from(document.querySelectorAll('[role="tab"]')).some((t) =>
-            t.textContent.includes("Chronologie"),
+          Array.from(document.querySelectorAll(".result__code")).some((t) =>
+            t.textContent.includes("200"),
           ),
         ),
       { timeout: 15_000, timeoutMsg: "réponse attendue" },
     );
-    await clickText('[role="tab"]', "Chronologie");
+    // X2 : la Chronologie est dans « Plus ▾ » de la rangée du résultat.
+    await clickText(".request-tab .result__more", "Plus");
+    await clickText('[role="menuitemradio"]', "Chronologie");
     await browser.$(".timeline").waitForDisplayed({ timeout: 15_000 });
     const labels = await browser.execute(() =>
       Array.from(document.querySelectorAll(".timeline__label")).map((l) => l.textContent.trim()),
@@ -3508,17 +3516,12 @@ describe("Lot K - Vocabulaire et finitions (4.2-c, 5.1-c)", () => {
 
   it("chaque envoi rejoint l'historique de la requête, comparé au précédent (5.1-c bis)", async () => {
     await clickText(".request-tab button", "Envoyer");
-    // Pendant l'envoi, les onglets de la réponse laissent la place à « Envoi en cours… ».
+    // X2 : l'onglet Historique est toujours dans la rangée, sans compteur.
     await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          Array.from(document.querySelectorAll('[role="tab"]')).some(
-            (t) => t.textContent.replace(/\s+/g, " ").trim() === "Historique 2",
-          ),
-        ),
-      { timeout: 15_000, timeoutMsg: "onglet « Historique 2 » attendu" },
+      () => browser.execute(() => document.querySelector(".result__sending") === null),
+      { timeout: 15_000, timeoutMsg: "réponse attendue" },
     );
-    await clickText('[role="tab"]', "Historique");
+    await clickText(".result__tab", "Historique");
     await browser.waitUntil(
       () => browser.execute(() => document.querySelectorAll(".history__row").length >= 2),
       { timeout: 15_000, timeoutMsg: "deux envois attendus dans l'historique" },
@@ -3528,7 +3531,7 @@ describe("Lot K - Vocabulaire et finitions (4.2-c, 5.1-c)", () => {
     );
     expect(compare).toContain("Comparé à");
     await screenshot(browser, "v1-historique");
-    await clickText('[role="tab"]', "Corps");
+    await clickText(".result__tab", "Corps");
   });
 
   it("un jeton saisi en clair est proposé en variable locale, rien n'est écrit avant (4.2-c)", async () => {
@@ -3818,7 +3821,11 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
       timeoutMsg: "deux étapes attendues",
     });
 
-    await clickText(".test__quick .test__link", "+ Script");
+    // T10 : un seul « + Étape ▾ », sous la liste ; la nature se cherche au clavier.
+    await clickText(".test button", "+ Étape");
+    await browser.$(".picker__input").waitForDisplayed();
+    await browser.$(".picker__input").setValue("script");
+    await browser.keys("Enter");
     await browser.$(".panel__code").waitForExist({ timeout: 10_000 });
     await fill(
       ".panel__code",
@@ -3836,12 +3843,10 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
     await screenshot(browser, "v4-etape-script");
 
     await clickText(".test button", "Exécuter le test");
-    const progress = browser.$(".run__progress");
-    await browser.waitUntil(async () => (await progress.getText()).startsWith("Test réussi"), {
-      timeout: 15_000,
-      timeoutMsg: "test réussi attendu",
-    });
-    await clickText(".zone__tab-button", "Parcours V4");
+    await browser.waitUntil(
+      async () => (await browser.$(".test__last").getText()).startsWith("✓ Réussi"),
+      { timeout: 15_000, timeoutMsg: "test réussi attendu" },
+    );
     await browser.waitUntil(async () => (await steps()).every((s) => s.mark.startsWith("✓")), {
       timeout: 10_000,
       timeoutMsg: "résultats des étapes attendus",

@@ -13,9 +13,9 @@
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
     bruno, catalog, command, contract, curl, dataset, environment, error, flow, history, http,
-    import, input, layout, local, manifest, network, opencollection, request, response, results,
-    script, search, secrets, startup, state, statuses, steps, storage, sync, template, tree, trial,
-    workbench,
+    import, input, layout, local, manifest, network, opencollection, report, request, response,
+    results, script, search, secrets, startup, state, statuses, steps, storage, sync, template,
+    tree, trial, workbench,
 };
 
 pub mod commands;
@@ -218,6 +218,7 @@ pub fn run() {
             commands::runs::run_retry_failures,
             commands::runs::run_ignore_check,
             commands::runs::run_last,
+            commands::runs::run_export,
             commands::runs::project_last_runs,
             commands::steps::steps_catalog,
             commands::steps::steps_detect,

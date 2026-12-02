@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { countStatuses, countTitle } from "@/lib/status";
 
+import { cssValue } from "../css";
 import { okOutcome } from "../fakeWorkbench";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
@@ -56,6 +57,18 @@ describe("statuts dans la barre latérale (ST1 à ST4)", () => {
     expect(count.get('[aria-hidden="true"]').text()).toBe("1/2");
     expect(count.classes()).toContain("status-count--ko");
     expect(count.attributes("title")).toBe("1 réussie sur 2 exécutées (2 requêtes)");
+  });
+
+  it("4.2-a : le compteur est une pastille, verte ou rouge, et dit son compte en texte", () => {
+    const file = "src/components/workbench/StatusCount.vue";
+    expect(cssValue(file, ".status-count--ko", "border-radius")).toBe("var(--radius-pill)");
+    expect(cssValue(file, ".status-count--ok", "background-color")).toBe(
+      "var(--color-success-soft)",
+    );
+    expect(cssValue(file, ".status-count--ko", "background-color")).toBe(
+      "var(--color-danger-soft)",
+    );
+    expect(cssValue(file, ".status-count--ko", "color")).toBe("var(--color-danger)");
   });
 
   it("un dossier jamais exécuté garde son nombre de requêtes", async () => {

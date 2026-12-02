@@ -81,6 +81,7 @@ import type {
   ResultChange,
   RequestStatuses,
   RunChange,
+  ReportFormat,
   RunView,
   StatusesChange,
   SendOutcome,
@@ -495,6 +496,13 @@ export const ipc = {
 
   runLast: (project: string): Promise<RunView | null> =>
     call<RunView | null>("run_last", { project }),
+
+  /**
+   * « Exporter ▾ » de l'en-tête d'un run (5.2-f, E9) : le rapport, écrit là où l'utilisateur le
+   * choisit dans le sélecteur natif ; le chemin écrit, `null` si l'utilisateur annule.
+   */
+  runExport: (project: string, run: string, format: ReportFormat): Promise<string | null> =>
+    call<string | null>("run_export", { project, run, format }),
 
   /** Ignore l'échec d'une vérification dans une ligne d'un run (R7 de la fin du premier usage). */
   runIgnoreCheck: (project: string, run: string, path: string, check: string): Promise<RunView> =>

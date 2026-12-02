@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{CommandError, CommandErrorKind};
 use crate::network::cert::{self, CertificateInfo};
+use crate::network::phases::Phases;
 use crate::network::tls::{CertificateProblem, Rejection};
 
 /// Cause d'un échec réseau (R5).
@@ -66,6 +67,29 @@ pub struct NetworkFailure {
     /// Durée jusqu'à l'échec, en ms.
     pub elapsed_ms: u64,
     pub certificate: Option<CertificateFailure>,
+    /// Chronologie jusqu'à l'échec (onglet Chronologie de 5.1-i, étude des parcours E7) :
+    /// résolution DNS, absente si elle n'a pas eu lieu (adresse IP, connexion reprise).
+    #[serde(default)]
+    pub dns_ms: Option<u64>,
+    /// Connexion après le DNS (TCP, puis TLS en HTTPS), absente si elle n'a pas abouti : l'échec
+    /// est alors survenu pendant la connexion.
+    #[serde(default)]
+    pub connect_ms: Option<u64>,
+    /// L'adresse visée est en HTTPS : la connexion comprend la négociation TLS.
+    #[serde(default)]
+    pub secure: bool,
+}
+
+impl NetworkFailure {
+    /// Reprend les phases mesurées jusqu'à l'échec de l'envoi vers `url`.
+    fn with_phases(mut self, url: &str, phases: Phases) -> Self {
+        self.dns_ms = phases.dns_ms;
+        self.connect_ms = phases
+            .connect_ms
+            .map(|connect| connect.saturating_sub(phases.dns_ms.unwrap_or(0)));
+        self.secure = url.trim_start().to_ascii_lowercase().starts_with("https:");
+        self
+    }
 }
 
 /// Ce qu'on sait de l'envoi qui a échoué.
@@ -76,6 +100,8 @@ pub struct Attempt<'a> {
     pub connect_timeout_ms: u64,
     pub elapsed_ms: u64,
     pub rejection: Option<Rejection>,
+    /// Phases mesurées jusqu'à l'échec.
+    pub phases: Phases,
 }
 
 /// Textes de la chaîne des causes, erreurs d'entrée-sortie ouvertes comprises.
@@ -200,7 +226,11 @@ pub fn classify(error: &reqwest::Error, attempt: &Attempt<'_>) -> CommandError {
         connect_timeout_ms: attempt.connect_timeout_ms,
         elapsed_ms: attempt.elapsed_ms,
         certificate: None,
-    };
+        dns_ms: None,
+        connect_ms: None,
+        secure: false,
+    }
+    .with_phases(attempt.url, attempt.phases);
     let mut kind = CommandErrorKind::Network;
     if let Some(certificate) = attempt.rejection.as_ref().and_then(certificate_failure) {
         failure.cause = FailureCause::Certificate;
@@ -339,6 +369,7 @@ pub fn proxy_auth_response(
     proxy: &str,
     connect_timeout_ms: u64,
     elapsed_ms: u64,
+    phases: Phases,
 ) -> CommandError {
     let (host, port) = host_port(url);
     let failure = NetworkFailure {
@@ -352,7 +383,11 @@ pub fn proxy_auth_response(
         connect_timeout_ms,
         elapsed_ms,
         certificate: None,
-    };
+        dns_ms: None,
+        connect_ms: None,
+        secure: false,
+    }
+    .with_phases(url, phases);
     CommandError::new(
         CommandErrorKind::Network,
         format!("{}. {}", failure.title, failure.explanation),

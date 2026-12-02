@@ -131,9 +131,11 @@ pub async fn request_send(
         }
         // Statut de la requête dans la barre latérale ; un envoi annulé ne change rien (R4).
         match &sent {
-            Ok(outcome) => bench.record_status(&ctx, path, outcome.passed),
+            Ok(outcome) => {
+                bench.record_status(&ctx, path, outcome.passed, Some(outcome.response.status))
+            }
             Err(error) if error.kind != CommandErrorKind::Cancelled => {
-                bench.record_status(&ctx, path, false);
+                bench.record_status(&ctx, path, false, None);
             }
             Err(_) => {}
         }
@@ -176,7 +178,7 @@ pub fn result_ignore_check(
         })?
         .ignore(project, &path, &check)?;
     if let Some(outcome) = &result.outcome {
-        bench.record_status(&ctx, &path, outcome.passed);
+        bench.record_status(&ctx, &path, outcome.passed, Some(outcome.response.status));
     }
     share(&window, result.clone());
     Ok(result)

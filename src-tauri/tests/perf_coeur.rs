@@ -902,6 +902,7 @@ fn seed_statuses(project: &Project, paths: &[String]) {
                 RequestStatus {
                     passed: true,
                     at: 1_800_000_000_000,
+                    http_status: Some(200),
                 },
             )
         })

@@ -80,6 +80,7 @@ export type CommandName =
   | "run_cancel"
   | "run_retry_failures"
   | "run_last"
+  | "run_export"
   | "run_ignore_check"
   | "project_last_runs"
   | "contract_list"
@@ -407,6 +408,8 @@ export type TreeNode =
       tags: string[];
       /** Utilisation d'un template : son chemin (étiquette `template:`, V4, R17). */
       template: string | null;
+      /** Nombre d'étapes du schéma d'un test, toutes natures comprises (4.2-a) ; 0 sinon. */
+      steps: number;
     }
   | {
       kind: "request";
@@ -425,6 +428,11 @@ export type TreeNode =
        * ses dossiers parents (V2, R4).
        */
       tags: string[];
+      /**
+       * Numéro de l'étape dans le schéma de son test, toutes natures comprises (4.2-a : une seule
+       * numérotation) ; `null` hors d'un test.
+       */
+      step: number | null;
     };
 
 /** Arborescence et dossiers repliés (`TreeView`). */
@@ -893,6 +901,8 @@ export interface RequestStatus {
   passed: boolean;
   /** Fin de l'exécution, en millisecondes depuis l'époque Unix. */
   at: number;
+  /** Code HTTP reçu (4.2-a) ; absent sans réponse et dans un fichier écrit avant lui. */
+  httpStatus?: number;
 }
 
 /** Statuts d'un projet, par chemin de requête (`Statuses`, R5). */
@@ -1896,6 +1906,12 @@ export interface NetworkFailure {
   connectTimeoutMs: number;
   elapsedMs: number;
   certificate: CertificateFailure | null;
+  /** Chronologie jusqu'à l'échec (5.1-i, E7) : DNS, absent s'il n'a pas eu lieu. */
+  dnsMs: number | null;
+  /** Connexion après le DNS (TCP, puis TLS) ; `null` : l'échec est survenu pendant la connexion. */
+  connectMs: number | null;
+  /** Adresse en HTTPS : la connexion comprend la négociation TLS. */
+  secure: boolean;
 }
 
 /** État d'un jeton OAuth 2, sans sa valeur (`TokenStatus`). */
@@ -2380,6 +2396,9 @@ export interface SearchResults {
  * cœur prend celui du système (PowerShell sous Windows, sh ailleurs).
  */
 export type CliShell = "powerShell" | "sh";
+
+/** Rapport exporté depuis l'en-tête d'un run (`ReportFormat`, 5.2-f, E9, Q9). */
+export type ReportFormat = "junit" | "allure" | "html";
 
 // --- Version 2, lots E et F : synchronisation Git (docs/plan-v2.md, 7.1-a à 7.1-e) ---
 

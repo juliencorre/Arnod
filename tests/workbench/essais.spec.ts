@@ -210,3 +210,26 @@ describe("ranger les essais dans un projet (2.2-d)", () => {
     });
   });
 });
+
+describe("résultat d'un essai (2.2-a ; étude des parcours, X2)", () => {
+  it("un essai de « Non classés » garde déjà sa réponse : pas de « Garder comme réponse attendue »", async () => {
+    ({ app } = await openTrial());
+    await app.get(".editor__line").trigger("submit");
+    await flushPromises();
+    expect(app.get(".result__status").text()).toContain("200 OK");
+    expect(app.find(".result__keep").exists()).toBe(false);
+    // L'essai est lié à un contrat : « Réponses attendues » est dans la rangée, pas « Plus ▾ ».
+    expect(app.findAll(".result__tab").map((t) => t.text())).toContain("Réponses attendues");
+    await click(app, ".result__more");
+    expect(app.findAll('[role="menu"] [role^="menuitem"]').map((i) => i.text())).toEqual([
+      "Chronologie",
+    ]);
+  });
+
+  it("la même requête liée hors de « Non classés » propose de garder sa réponse", async () => {
+    ({ app } = await openTrial({ inbox: false }));
+    await app.get(".editor__line").trigger("submit");
+    await flushPromises();
+    expect(app.get(".result__keep").text()).toBe("Garder comme réponse attendue");
+  });
+});

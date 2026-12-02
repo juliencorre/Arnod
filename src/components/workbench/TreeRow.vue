@@ -52,11 +52,21 @@ const props = defineProps<{
   depth: number;
   folders: { path: string; name: string }[];
   projectId: string;
-  /** Numéro de l'étape, pour une requête d'un test (lot E, R1). */
+  /**
+   * Place de la requête parmi celles de son test (lot E, R1), pour coller « juste après » ; le
+   * numéro affiché est celui de son étape dans le schéma (`TreeNode.step`, 4.2-a).
+   */
   step?: number;
   /** Filtre actif du référentiel (lot D), ou `null`. */
   filter?: TreeFilter | null;
 }>();
+
+/** Une seule numérotation (4.2-a) : le numéro de l'étape dans le schéma, toutes natures. */
+const stepNumber = computed(() =>
+  props.step === undefined || props.node.kind !== "request"
+    ? props.step
+    : (props.node.step ?? props.step),
+);
 
 /** Fiole d'un test (lot E) : l'icône de la section « Référentiel de tests ». */
 const FLASK = SECTION_ICONS.tests;
@@ -562,7 +572,9 @@ function toggleFromChevron(): void {
           >
             {{ node.method }}
           </span>
-          <span v-if="step" class="row__step" :aria-label="`Étape ${step}`">{{ step }}</span>
+          <span v-if="stepNumber" class="row__step" :aria-label="`Étape ${stepNumber}`">{{
+            stepNumber
+          }}</span>
           <span v-title-if-cut class="row__name"
             ><template v-for="(part, index) in nameParts" :key="index"
               ><mark v-if="part.hit" class="row__hit">{{ part.text }}</mark

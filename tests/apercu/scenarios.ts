@@ -294,6 +294,10 @@ function boutiqueTests(): FakeCore {
   wb.requests.set("Catalogue/produits.yml", newRequest("Lister les produits"));
   wb.requests.set("Commandes/commande.yml", newRequest("Créer une commande", { method: "POST" }));
   wb.requests.set("sante.yml", newRequest("santé", { url: "{{baseUrl}}/health" }));
+  // 4.2-a : les étiquettes du test, et le code reçu par chaque étape au dernier run.
+  wb.folderTags.set(test, ["clients", "parcours"]);
+  wb.runCodes.set(`${test}/creer.yml`, 201);
+  wb.runCodes.set(`${test}/supprimer.yml`, 204);
   return core;
 }
 
@@ -417,6 +421,9 @@ const LOT_E: Record<string, Scenario> = {
       // Le nom se renomme par Entrée (X1) : une adresse modifiée suffit à « Modifié depuis l'envoi ».
       await g.saisir(".editor__url", "{{baseUrl}}/orders?v=3");
       await g.attendre(200);
+      // E4 : un clic sur une valeur du corps propose « + Assertion » et « Extraire ».
+      await g.cliquer(".code [data-path]", "cus_31");
+      await g.attendre(150);
     },
   },
   "5.1-h": {
@@ -428,7 +435,7 @@ const LOT_E: Record<string, Scenario> = {
       await g.cliquer(".editor__tab", "Corps");
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
-      await g.cliquer(".response__tab", "Envoyé");
+      await g.cliquer(".result__tab", "Envoyé");
       await g.cliquer(".sent__keep");
       await g.attendre(100);
     },
@@ -699,6 +706,9 @@ async function envoyerCommande(g: Gestes): Promise<void> {
 }
 
 async function filtrer(g: Gestes, expression: string): Promise<void> {
+  // Étude des parcours (E3) : le filtre s'ouvre par l'entonnoir de la barre du corps.
+  await g.cliquer('.body__tool[aria-label="Filtrer en JSONPath"]');
+  await g.attendre(50);
   await g.saisir(".filter__input", expression);
   await g.attendre(300);
 }
@@ -1055,7 +1065,7 @@ Object.assign(SCENARIOS, {
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
       await g.cliquer(".editor__tab", "En-têtes");
-      await g.cliquer(".response__tab", "En-têtes");
+      await g.cliquer(".result__tab", "En-têtes");
       await g.attendre(150);
     },
   },
@@ -1187,7 +1197,7 @@ Object.assign(SCENARIOS, {
       await g.cliquer('[role="treeitem"]', "Créer une commande");
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
-      await g.cliquer(".response__tab", "Envoyé");
+      await g.cliquer(".result__tab", "Envoyé");
       await g.cliquer(".editor__tab", "Corps");
       await g.saisir(
         ".body__content",
@@ -1713,6 +1723,104 @@ Object.assign(SCENARIOS, {
       await g.attendre(200);
       await g.cliquer('[aria-label="Choisir le cas 4"]');
       await g.cliquer('[aria-label="Choisir le cas 4"]');
+      await g.attendre(200);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- Lot T2 (étude des parcours) : run d'un dossier (5.2-f) ---------------------------------
+
+/** Échec d'assertion d'une ligne de run. */
+function echec(id: string, target: string, message: string) {
+  return { id, target, passed: false, message, actual: null, ignored: false };
+}
+
+/** « commandes/v2 » de la maquette : trois échecs, la dernière exécution de la ligne choisie. */
+function runCommandesV2(): FakeCore {
+  const core = installFakeCore(boutiqueSnapshot());
+  const wb = core.workbench;
+  wb.now = Date.now() - 2 * 60_000;
+  wb.envs = [
+    {
+      name: "Recette fonctionnelle",
+      color: "orange",
+      protected: false,
+      variables: [{ name: "baseUrl", value: "https://recette.boutique.dev" }],
+      locals: [],
+    },
+  ];
+  wb.active = "Recette fonctionnelle";
+  const v2 = "commandes/v2";
+  const tests: [string, [string, string, string][]][] = [
+    [
+      "Lister les commandes",
+      [
+        ["GET", "lister.yml", "Lister les commandes"],
+        ["GET", "par-client.yml", "Lister par client"],
+        ["GET", "annulees.yml", "Lister les commandes annulées"],
+      ],
+    ],
+    [
+      "Créer une commande",
+      [
+        ["POST", "creer.yml", "Créer une commande"],
+        ["GET", "lire.yml", "Lire la commande"],
+      ],
+    ],
+    [
+      "Changer le statut",
+      [
+        ["POST", "creer.yml", "Créer une commande"],
+        ["PATCH", "statut.yml", "Changer le statut"],
+      ],
+    ],
+    ["Lire une commande", [["GET", "lire.yml", "Lire une commande"]]],
+  ];
+  wb.folders.add("commandes");
+  wb.folders.add(v2);
+  for (const [test, steps] of tests) {
+    wb.folders.add(`${v2}/${test}`);
+    steps.forEach(([method, file, name], index) => {
+      wb.requests.set(
+        `${v2}/${test}/${file}`,
+        newRequest(name, {
+          method: method as "GET",
+          url: `{{baseUrl}}/orders/${file.replace(".yml", "")}`,
+          seq: index + 1,
+        }),
+      );
+    });
+  }
+  const annulees = `${v2}/Lister les commandes/annulees.yml`;
+  const creer = `${v2}/Créer une commande/creer.yml`;
+  const statut = `${v2}/Changer le statut/statut.yml`;
+  for (const path of [annulees, creer, statut]) wb.runStatus.set(path, "failed");
+  wb.runCodes.set(creer, 201);
+  wb.runCodes.set(statut, 409);
+  wb.runCodes.set(annulees, 200);
+  wb.runChecks.set(creer, [echec("l", "headers.Location", "en-tête absent de la réponse")]);
+  wb.runChecks.set(statut, [echec("s", "status", "attendu 200, reçu 409")]);
+  wb.runChecks.set(annulees, [
+    echec("a", "body.items[0].status", 'attendu "cancelled", reçu "canceled"'),
+  ]);
+  wb.runBodies.set(
+    annulees,
+    '{\n  "items": [\n    {\n      "id": "ord_7Q2M",\n      "status": "canceled",\n      "total": 59.8\n    }\n  ],\n  "count": 1\n}',
+  );
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "5.2-f": {
+    description: "Run de commandes/v2 : 3 en échec sur 8, la ligne choisie à droite (5.2-f)",
+    setup: runCommandesV2,
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "commandes");
+      await g.cliquer(".folder__name", "v2");
+      await g.cliquer(".folder button", "Exécuter le dossier");
+      await g.attendre(200);
+      await g.cliquer(".run__name", "Lister les commandes annulées");
       await g.attendre(200);
     },
   },

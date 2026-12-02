@@ -6,7 +6,8 @@
  * l'arborescence fournie par le cœur.
  *
  * Étude des parcours (T5, T8, T9, T12, T14, X8 ; 4.1-a bis, 4.7-c, 5.2-d) : un en-tête commun à
- * toutes les vues d'un dossier, sur une ligne : dossier parent, titre modifiable sur place
+ * toutes les vues d'un dossier et à l'onglet d'un test (`ViewHeader`), sur une ligne : dossier
+ * parent, titre modifiable sur place
  * (`EditableTitle`, même commande que « Renommer »), étiquettes du dossier, « + Test »,
  * « + Sous-dossier », pastille d'environnement juste avant « ▶ Exécuter le dossier » (bouton
  * plein), menu ⋯ (« Créer un template de ce dossier »…) ; dessous, ce qu'il range et sa dernière
@@ -28,12 +29,10 @@ import InstanceTab from "@/components/templates/InstanceTab.vue";
 import TemplateTab from "@/components/templates/TemplateTab.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
-import EditableTitle from "@/components/ui/EditableTitle.vue";
 import type { MenuItem } from "@/components/ui/menu";
-import EnvironmentChip from "@/components/workbench/EnvironmentChip.vue";
-import TagsEditor from "@/components/workbench/TagsEditor.vue";
 import FolderHooks from "@/components/zones/FolderHooks.vue";
 import FolderProperties from "@/components/zones/FolderProperties.vue";
+import ViewHeader from "@/components/zones/ViewHeader.vue";
 import { useGuard } from "@/composables/useGuard";
 import { countLabel, formatAgo } from "@/lib/format";
 import { countStatuses, requestPaths } from "@/lib/status";
@@ -119,7 +118,7 @@ const lastRun = computed(() => {
 
 // --- En-tête (T5, X8, T14) ---------------------------------------------------------------
 
-const title = useTemplateRef<InstanceType<typeof EditableTitle>>("title");
+const title = useTemplateRef<InstanceType<typeof ViewHeader>>("title");
 
 /** Titre validé (Entrée ou sortie du champ) : la même commande que « Renommer ». */
 async function renameFolder(next: string): Promise<void> {
@@ -394,55 +393,43 @@ const lastRunText = computed(() =>
   <TemplateTab v-if="isTemplatePath(path)" :project-id="projectId" :path="path" />
   <InstanceTab v-else-if="folder?.template" :project-id="projectId" :path="path" />
   <section v-else-if="folder" class="folder" :aria-labelledby="titleId">
-    <header class="folder__head">
-      <div class="folder__title-row">
-        <span class="folder__crumbs">{{ parent }}<span aria-hidden="true"> ›</span></span>
-        <h2 :id="titleId" class="folder__title">
-          <EditableTitle ref="title" :name="name" label="Nom du dossier" @commit="renameFolder" />
-        </h2>
-        <div class="folder__tags">
-          <TagsEditor
-            v-model="folderTags"
-            :project-id="projectId"
-            label="Étiquettes du dossier"
-            compact
-          />
-        </div>
-        <span class="folder__spacer" />
+    <ViewHeader
+      ref="title"
+      v-model:tags="folderTags"
+      block="folder"
+      :project-id="projectId"
+      :name="name"
+      title-label="Nom du dossier"
+      :title-id="titleId"
+      :parent="parent"
+      tags-label="Étiquettes du dossier"
+      run-label="▶ Exécuter le dossier"
+      :menu="MORE"
+      :menu-label="`Actions pour ${name}`"
+      @rename="renameFolder"
+      @run="guard(() => workbench.runFolder(projectId, path))"
+      @menu="onMore"
+    >
+      <template #actions>
         <BaseButton @click="startCreate('test')">+ Test</BaseButton>
         <BaseButton @click="startCreate('folder')">+ Sous-dossier</BaseButton>
-        <EnvironmentChip :project-id="projectId" />
-        <BaseButton variant="primary" @click="guard(() => workbench.runFolder(projectId, path))">
-          ▶ Exécuter le dossier
-        </BaseButton>
-        <BaseMenu :items="MORE" :label="`Actions pour ${name}`" align="end" @select="onMore">
-          <template #trigger="{ attrs }">
-            <button
-              type="button"
-              class="folder__more"
-              v-bind="attrs"
-              :aria-label="`Actions pour ${name}`"
-              :title="`Actions pour ${name}`"
+      </template>
+      <template #summary>
+        <p class="folder__summary">
+          {{ summary
+          }}<template v-if="lastRun">
+            ·
+            <span
+              aria-hidden="true"
+              :class="lastRun.passed ? 'folder__last--ok' : 'folder__last--ko'"
+              >{{ lastRun.passed ? "✓" : "✕" }}</span
             >
-              ⋯
-            </button>
-          </template>
-        </BaseMenu>
-      </div>
-      <p class="folder__summary">
-        {{ summary
-        }}<template v-if="lastRun">
-          ·
-          <span
-            aria-hidden="true"
-            :class="lastRun.passed ? 'folder__last--ok' : 'folder__last--ko'"
-            >{{ lastRun.passed ? "✓" : "✕" }}</span
+            <span class="visually-hidden">{{ lastRun.passed ? " réussie," : " en échec," }}</span>
+            {{ lastRunText }}</template
           >
-          <span class="visually-hidden">{{ lastRun.passed ? " réussie," : " en échec," }}</span>
-          {{ lastRunText }}</template
-        >
-      </p>
-    </header>
+        </p>
+      </template>
+    </ViewHeader>
 
     <div class="folder__bar">
       <div
@@ -687,10 +674,6 @@ const lastRunText = computed(() =>
   background-color: var(--color-chip);
 }
 
-.folder__tags {
-  min-width: 0;
-}
-
 .folder__filter {
   display: flex;
   flex-wrap: wrap;
@@ -699,8 +682,7 @@ const lastRunText = computed(() =>
   padding-bottom: 0.25rem;
 }
 
-.folder__filter-button,
-.folder__more {
+.folder__filter-button {
   min-height: var(--control-sm);
   padding: 0 0.625rem;
   border: 1px solid var(--color-border-control);
@@ -712,20 +694,12 @@ const lastRunText = computed(() =>
   cursor: pointer;
 }
 
-.folder__more {
-  min-width: var(--control-md);
-  min-height: var(--control-md);
-}
-
 .folder__filter-button:hover,
-.folder__more:hover,
-.folder__filter-button[aria-expanded="true"],
-.folder__more[aria-expanded="true"] {
+.folder__filter-button[aria-expanded="true"] {
   background-color: var(--color-chip);
 }
 
-.folder__filter-button:focus-visible,
-.folder__more:focus-visible {
+.folder__filter-button:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
@@ -795,48 +769,12 @@ const lastRunText = computed(() =>
   font-size: var(--text-body);
 }
 
-.folder__head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-/* Fil court : le dossier parent, en petit, avant le titre (T5). */
-.folder__crumbs {
-  flex: none;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.folder__title-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.folder__title {
-  min-width: 0;
-  margin: 0 0 0 -0.25rem;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
-/* Le titre d'une vue de dossier, à la taille d'un titre d'onglet. */
-.folder__title :deep(.editable-title) {
-  font-size: var(--text-title);
-}
-
 .folder__last--ok {
   color: var(--color-success);
 }
 
 .folder__last--ko {
   color: var(--color-danger);
-}
-
-.folder__spacer {
-  flex: 1;
 }
 
 .folder__summary,

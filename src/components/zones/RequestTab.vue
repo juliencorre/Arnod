@@ -169,7 +169,7 @@ async function closeRemoved(): Promise<void> {
 .request-tab {
   display: flex;
   flex: 1;
-  gap: 1.25rem;
+  gap: 1rem;
   min-width: 0;
   padding: 1rem 1.25rem;
 }
@@ -180,14 +180,15 @@ async function closeRemoved(): Promise<void> {
 
 .request-tab__editor {
   display: flex;
-  flex: 1 1 58%;
+  flex: 1 1 56%;
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
 }
 
+/* Le résultat tient sa rangée d'onglets entière à 1280 px (X2, 5.1-b). */
 .request-tab__response {
-  flex: 1 1 42%;
+  flex: 1 1 44%;
   min-width: 0;
 }
 
@@ -196,15 +197,17 @@ async function closeRemoved(): Promise<void> {
   flex-basis: 100%;
 }
 
+/* Au bout de la rangée d'onglets du résultat (X2) : deux icônes, sans cadre. */
 .detach {
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.625rem;
-  border: 1px solid var(--color-border);
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-md);
   color: var(--color-muted);
-  background: var(--color-surface);
+  background: none;
   cursor: pointer;
 }
 
@@ -217,7 +220,7 @@ async function closeRemoved(): Promise<void> {
 
 .detach:hover {
   color: var(--color-text);
-  border-color: var(--color-border-strong);
+  background-color: var(--color-chip);
 }
 
 .detach:focus-visible {
@@ -231,7 +234,7 @@ async function closeRemoved(): Promise<void> {
 }
 
 .request-tab:not(.request-tab--below) .request-tab__response {
-  padding-left: 1.25rem;
+  padding-left: 1rem;
   border-left: 1px solid var(--color-border);
 }
 
@@ -246,12 +249,13 @@ async function closeRemoved(): Promise<void> {
 .placement {
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.625rem;
-  border: 1px solid var(--color-accent-soft);
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-md);
-  color: var(--color-link);
-  background: var(--color-accent-soft);
+  color: var(--color-muted);
+  background: none;
   cursor: pointer;
 }
 
@@ -263,7 +267,8 @@ async function closeRemoved(): Promise<void> {
 }
 
 .placement:hover {
-  border-color: var(--color-border-strong);
+  color: var(--color-text);
+  background-color: var(--color-chip);
 }
 
 .placement:focus-visible {

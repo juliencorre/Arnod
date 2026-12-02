@@ -42,10 +42,9 @@ describe("éditer et envoyer une requête", () => {
     expect(core.commands().indexOf("request_save")).toBeLessThan(
       core.commands().indexOf("request_send"),
     );
-    const response = app.get(".response");
-    expect(response.text()).toContain("200 OK");
-    expect(response.text()).toContain("Réussie");
-    expect(response.get(".code").text()).toContain('"name": "Alice"');
+    expect(app.get(".result__status").text()).toContain("200 OK");
+    expect(app.get(".result__verdict").text()).toBe("✓ 1 assertion");
+    expect(app.get(".response .code").text()).toContain('"name": "Alice"');
   });
 
   it("affiche l'erreur de variable inconnue sans réponse", async () => {
@@ -75,7 +74,7 @@ describe("éditer et envoyer une requête", () => {
     await click(app, "dialog[open] button", "Envoyer vers Local");
     const sends = core.calls.filter((c) => c.cmd === "request_send");
     expect(sends.map((s) => s.args.confirmed)).toEqual([false, true]);
-    expect(app.get(".response").text()).toContain("200 OK");
+    expect(app.get(".result__status").text()).toContain("200 OK");
   });
 
   it("propose des assertions d'après la réponse", async () => {
@@ -83,7 +82,7 @@ describe("éditer et envoyer une requête", () => {
     await click(app, '[role="treeitem"]', "Santé");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    await click(app, ".response__tab", "Assertions");
+    await click(app, ".result__tab", "Assertions");
     await click(app, ".response button", "Proposer des assertions");
     await click(app, ".editor__tab", "Assertions");
     expect(app.findAll(".assertion")).toHaveLength(2);
@@ -367,54 +366,117 @@ describe("éditer et envoyer une requête", () => {
   });
 });
 
-describe("réponses attendues (EP8, EP9)", () => {
+describe("réponses attendues (EP8, EP9 ; étude des parcours, X2, S6)", () => {
+  const OK_EXAMPLE = {
+    name: "Service disponible",
+    description: "",
+    status: 200,
+    statusText: "OK",
+    headers: [],
+    bodyKind: "none" as const,
+    body: "",
+  };
+
+  it("X2 : l'onglet n'est dans la rangée que pour une requête liée ou qui en a déjà", async () => {
+    ({ app } = await openProject((core) => {
+      core.workbench.requests.set(
+        "commande.yml",
+        newRequest("Créer une commande", {
+          method: "POST",
+          contract: { file: "contracts/commandes.yaml", operation: "POST /orders" },
+        }),
+      );
+    }));
+    await click(app, '[role="treeitem"]', "Santé");
+    const labels = () => app?.findAll(".result__tab").map((t) => t.text()) ?? [];
+    expect(labels()).not.toContain("Réponses attendues");
+    // Un endpoint pas encore envoyé s'ouvre sur ses réponses attendues.
+    await click(app, '[role="treeitem"]', "Créer une commande");
+    expect(labels()).toContain("Réponses attendues");
+    const selected = app
+      .findAll(".result__tab")
+      .find((t) => t.attributes("aria-selected") === "true");
+    expect(selected?.text()).toBe("Réponses attendues");
+    expect(app.get(".expected").text()).toContain("Aucune réponse attendue.");
+  });
+
   it("ajoute, modifie, duplique et supprime avec « Annuler »", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject((c) => {
+      c.workbench.requests.set("sante.yml", newRequest("Santé", { examples: [OK_EXAMPLE] }));
+    }));
     await click(app, '[role="treeitem"]', "Santé");
-    await click(app, ".side__tab", "Réponses attendues");
-    expect(app.get(".expected").text()).toContain("Aucune réponse attendue.");
+    await click(app, ".result__tab", "Réponses attendues");
+    expect(app.findAll(".expected__row")).toHaveLength(1);
+    // X3 : plus d'aide permanente sous la liste.
+    expect(app.find(".expected > .hint").exists()).toBe(false);
     await click(app, "button", "+ Réponse");
     await app.get(".grid input[type=number]").setValue("201");
     await app.findAll(".grid input")[1]?.setValue("Created");
     await app.findAll(".grid input")[2]?.setValue("Commande créée");
     await click(app, ".action", "← Réponses attendues");
-    expect(app.get(".expected__row").text()).toContain("Commande créée");
-    expect(app.get(".side__badge").text()).toBe("1");
+    expect(app.findAll(".expected__row")[1]?.text()).toContain("Commande créée");
+    expect(app.get(".result__tab .result__badge").text()).toBe("2");
 
     await click(app, '[aria-label="Dupliquer la réponse 201 Commande créée"]');
     expect(app.findAll(".expected__name").map((n) => n.text())).toEqual([
+      "Service disponible",
       "Commande créée",
       "Commande créée (copie)",
     ]);
     await click(app, '[aria-label="Supprimer la réponse 201 Commande créée (copie)"]');
-    expect(app.findAll(".expected__row")).toHaveLength(1);
+    expect(app.findAll(".expected__row")).toHaveLength(2);
     expect(document.body.textContent).toContain("Réponse 201 Commande créée (copie) supprimée.");
     await click(app, ".toast button", "Annuler");
-    expect(app.findAll(".expected__row")).toHaveLength(2);
+    expect(app.findAll(".expected__row")).toHaveLength(3);
 
     await waitAutosave();
     const saved = core.workbench.requests.get("sante.yml");
     expect(saved?.examples.map((e) => [e.status, e.statusText, e.name])).toEqual([
+      [200, "OK", "Service disponible"],
       [201, "Created", "Commande créée"],
       [201, "Created", "Commande créée (copie)"],
     ]);
   });
 
-  it("reprend la dernière réponse reçue", async () => {
+  it("S6 : « Garder comme réponse attendue », dans « Plus ▾ » hors contrat ; « Voir » l'ouvre", async () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Santé");
-    await click(app, ".side__tab", "Réponses attendues");
-    const fromLast = () => app?.findAll(".action").find((b) => b.text().startsWith("Depuis"));
-    expect(fromLast()?.attributes("disabled")).toBeDefined();
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    await click(app, ".side__tab", "Réponses attendues");
-    expect(fromLast()?.text()).toMatch(/^Depuis la dernière réponse reçue · 200 · \d\d:\d\d$/);
-    await fromLast()?.trigger("click");
+    // Hors contrat : pas dans la ligne d'état.
+    expect(app.find(".result__keep").exists()).toBe(false);
+    await click(app, ".result__more");
+    await click(app, '[role="menuitem"]', "Garder comme réponse attendue");
+    expect(core.commands()).toContain("request_example_from_response");
+    expect(app.get(".toast__message").text()).toBe("✓ Réponse 200 gardée comme réponse attendue.");
+    // Le résultat reste sur l'onglet choisi ; « Voir » ouvre la réponse gardée.
+    expect(app.find(".expected").exists()).toBe(false);
+    await click(app, ".toast__action", "Voir");
     await flushPromises();
     expect((app.get(".grid input[type=number]").element as HTMLInputElement).value).toBe("200");
+  });
+
+  it("S6 : une requête liée à un contrat garde sa réponse depuis la ligne d'état", async () => {
+    let core;
+    ({ app, core } = await openProject((c) => {
+      c.workbench.requests.set(
+        "commande.yml",
+        newRequest("Créer une commande", {
+          method: "POST",
+          contract: { file: "contracts/commandes.yaml", operation: "POST /orders" },
+        }),
+      );
+    }));
+    await click(app, '[role="treeitem"]', "Créer une commande");
+    await app.get(".editor__line").trigger("submit");
+    await flushPromises();
+    // 3.2-a : « Depuis la dernière réponse reçue » a quitté la liste des réponses attendues.
+    await click(app, ".result__tab", "Réponses attendues");
+    expect(app.findAll(".expected button").some((b) => b.text().startsWith("Depuis"))).toBe(false);
+    await click(app, ".result__keep", "Garder comme réponse attendue");
     expect(core.commands()).toContain("request_example_from_response");
+    expect(app.findAll(".expected__row")).toHaveLength(1);
   });
 });

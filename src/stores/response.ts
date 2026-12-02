@@ -35,6 +35,8 @@ export interface BodyView {
   result: FilterResult | null;
   /** Correspondance courante, surlignée plus fort et cible de « + Vérification ». */
   current: number;
+  /** Filtre ouvert par l'entonnoir de la barre du corps ou Ctrl+F (5.1-b bis, E3). */
+  filterOpen: boolean;
 }
 
 function emptyView(): BodyView {
@@ -46,6 +48,7 @@ function emptyView(): BodyView {
     expression: "",
     result: null,
     current: 0,
+    filterOpen: false,
   };
 }
 
@@ -137,6 +140,21 @@ export const useResponseStore = defineStore("response", () => {
         void runFilter(key);
       }, FILTER_DEBOUNCE_MS),
     );
+  }
+
+  /** Ouvre ou ferme le filtre ; fermé, son expression et ses correspondances sont oubliées. */
+  function setFilterOpen(key: string, open: boolean): void {
+    const current = view(key);
+    current.filterOpen = open;
+    if (open) return;
+    const pending = timers.get(key);
+    if (pending !== undefined) clearTimeout(pending);
+    timers.delete(key);
+    // Un filtre encore en route est ignoré à son retour.
+    filterTurn.set(key, (filterTurn.get(key) ?? 0) + 1);
+    current.expression = "";
+    current.result = null;
+    current.current = 0;
   }
 
   /** Passe à la correspondance suivante (`delta` 1) ou précédente (-1), en boucle. */
@@ -232,27 +250,57 @@ export const useResponseStore = defineStore("response", () => {
 
   /**
    * « Extraire dans une variable » (lot E, 4.2-b bis) : la valeur trouvée devient une extraction
-   * de la requête, que les étapes suivantes du test lisent.
+   * de la requête, que les étapes suivantes du test lisent. `name` : le nom saisi, sinon celui
+   * tiré de la place de la valeur.
    */
-  function addExtraction(key: string, found: FilterMatch): string | null {
+  function addExtraction(key: string, found: FilterMatch, name?: string): string | null {
     const target = found.assertion?.target;
     if (target === undefined) return null;
-    const name = workbench.addExtraction(key, target);
-    if (name !== null) toasts.show(`Variable « ${name} » extraite de ${target}.`);
-    return name;
+    const added = workbench.addExtraction(key, target, name);
+    if (added !== null) toasts.show(`Variable « ${added} » extraite de ${target}.`);
+    return added;
   }
 
   /**
-   * « Extraire dans une variable » d'une valeur cliquée dans le corps (4.2-b bis, AM32) : le cœur
-   * relit le chemin canonique de la valeur comme une expression JSONPath et donne sa cible,
-   * comme pour une correspondance du filtre.
+   * Valeur cliquée dans le corps (4.2-b bis, AM32, E4) : le cœur relit son chemin canonique
+   * comme une expression JSONPath et donne l'assertion d'égalité qu'elle porte, comme pour une
+   * correspondance du filtre. `null` si la valeur ne s'écrit pas en notation pointée.
    */
-  async function extractAt(key: string, path: string): Promise<string | null> {
+  async function matchAt(key: string, path: string): Promise<FilterMatch | null> {
     const received = response(key);
     if (!received) return null;
     const result = await ipc.responseFilter(received.body, path);
-    const found = result.matches[0];
-    return found ? addExtraction(key, found) : null;
+    return result.matches[0] ?? null;
+  }
+
+  /** « Extraire dans une variable » d'une valeur cliquée dans le corps (AM32). */
+  async function extractAt(key: string, path: string, name?: string): Promise<string | null> {
+    const found = await matchAt(key, path);
+    return found ? addExtraction(key, found, name) : null;
+  }
+
+  /**
+   * « Retirer » une assertion depuis le résultat (E6, X11) : elle quitte la requête (enregistrée
+   * comme toute modification) et la notification propose « Annuler », qui la remet à sa place.
+   */
+  async function removeAssertion(key: string, id: string): Promise<void> {
+    const draft = workbench.editors[key]?.draft;
+    const index = draft?.assertions.findIndex((a) => a.id === id) ?? -1;
+    const removed = draft?.assertions[index];
+    if (!draft || !removed) return;
+    await workbench.removeCheck(key, id);
+    toasts.show(`Assertion ${removed.target} retirée de la requête.`, {
+      action: {
+        label: "Annuler",
+        run: () => {
+          const current = workbench.editors[key]?.draft;
+          if (!current || current.assertions.some((a) => a.id === removed.id)) return;
+          const list = [...current.assertions];
+          list.splice(Math.min(index, list.length), 0, removed);
+          current.assertions = list;
+        },
+      },
+    });
   }
 
   return {
@@ -263,6 +311,7 @@ export const useResponseStore = defineStore("response", () => {
     setPreview,
     runFilter,
     setExpression,
+    setFilterOpen,
     move,
     currentMatch,
     copy,
@@ -270,6 +319,8 @@ export const useResponseStore = defineStore("response", () => {
     clear,
     addAssertion,
     addExtraction,
+    matchAt,
     extractAt,
+    removeAssertion,
   };
 });

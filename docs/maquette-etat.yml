@@ -227,6 +227,7 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : a : pastille d'environnement sur la ligne du projet, « Rechercher… Ctrl+K » en tête, ▶ sur la ligne d'un test, ⋯ sur un projet replié, pas de champ Filtrer permanent, « + Projet ▾ » en pied ; a ter : « Importer… » et « Depuis un template ▸ » dans le menu « + » (O1, O9, O10, O11, X7, X8, X10, D9, T14)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : pastille réduite sur la ligne du projet avec ▶, + et ⋯ visibles, un seul état de pointeur, « Filtrer » pour le seul projet ouvert, onglet du test comme 4.2-a ; a ter : « Depuis un template ▸ » masqué dans un projet vide."
       - "2026-12-02 : a : ▶ sur la ligne d'un test, menu ⋯ d'un dossier avec « Nouveau ▸ », création nommée sur place (code aligné selon etude-parcours-utilisateurs, lot T1)."
+      - "2026-12-02 : a : onglet du test aligné sur 4.2-a, étapes numérotées d'après le schéma du test, compteurs en pastille (code aligné selon etude-parcours-utilisateurs, lot T2)."
     ecrans:
       "0": { etat: remplacé }
       a:
@@ -236,7 +237,7 @@ pages:
         ecart:
           - texte: "En 1.2-a bis et 1.2-a ter, la maquette dessine encore une rangée d'onglets de workspaces (S8) et des requêtes sans section avant « CONTRATS » ; l'application a le sélecteur et les sections « Contrats de service » puis « Référentiel de tests », avec leurs icônes (RC6, I1)."
             aligner: maquette
-          - texte: "L'application met la pastille d'environnement, en taille normale, sur une ligne à part sous le projet ouvert ; aucun champ-bouton ne lance la recherche (Ctrl+K seulement) ; un projet replié n'a pas de ⋯ ; chaque projet déplié a son champ « Filtrer », pas seulement le projet ouvert ; le pied affiche « + Ouvrir un projet » ou « + Ajouter un projet » au lieu de « + Projet ▾ » ; l'onglet du test diffère de 4.2-a comme le dit l'écart de 4.2-a (étude des parcours : O1, O9, O10, O11, X8, X10)."
+          - texte: "L'application met la pastille d'environnement, en taille normale, sur une ligne à part sous le projet ouvert ; aucun champ-bouton ne lance la recherche (Ctrl+K seulement) ; un projet replié n'a pas de ⋯ ; chaque projet déplié a son champ « Filtrer », pas seulement le projet ouvert ; le pied affiche « + Ouvrir un projet » ou « + Ajouter un projet » au lieu de « + Projet ▾ » (étude des parcours : O1, O9, O10, O11, X8, X10)."
             aligner: code
       "a bis":
         etat: livré
@@ -526,6 +527,7 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : a : essai dans l'éditeur allégé, « Ranger dans un projet… » dans l'en-tête et dans la notification ; b : plus de carte « Requête au point ? », transfert depuis le menu ⋯, nom tiré de l'opération, dossiers de tous les projets ; d : projet proposé = dernier ouvert, « Créer un projet… » (D6, D7, X1, X2, X5, X7, X8)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a, b, d : un seul bouton « Ranger ▾ » dans l'en-tête de l'essai (comme test du référentiel, ou dans un projet avec son contrat), éditeur d'un endpoint aux formes communes, notification sans action, « Local » dans la barre latérale ; d : en-tête de boutique-tests rétabli."
       - "2026-12-02 : a : ligne de titre de l'éditeur (nom modifiable sur place, étiquettes, pastille d'environnement, ⋯), onglets fixes (code aligné selon etude-parcours-utilisateurs, lot A1)."
+      - "2026-12-02 : a : résultat sur une rangée d'onglets, ligne d'état sans l'environnement quand c'est l'actif (code aligné selon etude-parcours-utilisateurs, lot A2)."
     ecrans:
       a:
         etat: livré
@@ -534,7 +536,7 @@ pages:
         ecart:
           - texte: "Dans la barre latérale, la ligne de l'opération est l'essai lui-même (« GET /sante 1 ») ; la maquette met une ligne « Essai 1 » sous « GET /products » (plan-mvp-d : la ligne d'une opération est son endpoint) (aussi 2.2-c)."
             aligner: maquette
-          - texte: "Le résultat empile deux rangées d'onglets, avec « Local » dans la ligne d'état ; la carte « Requête au point ? » est affichée ; pas de « Ranger ▾ » dans la ligne de titre (« Ranger dans un projet… » n'est que dans le menu ⋯ du contrat déduit) ; la notification ajoute « , sous le contrat de son serveur. » (étude des parcours : X2, D6, D7)."
+          - texte: "La carte « Requête au point ? » est affichée ; pas de « Ranger ▾ » dans la ligne de titre (« Ranger dans un projet… » n'est que dans le menu ⋯ du contrat déduit) ; la notification ajoute « , sous le contrat de son serveur. » (étude des parcours : D6, D7)."
             aligner: code
       b:
         etat: livré
@@ -688,13 +690,14 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : a : éditeur allégé, « Délier » dans le menu ⋯, pastille d'environnement, résultat sur une rangée avec « Réponses attendues (3) » et « Garder comme réponse attendue » ; c : transfert depuis le menu ⋯, nom « POST /orders », tests existants proposés (X1, X2, X8, S6, S7, D6, X6)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : pastille dans la ligne de titre, ligne d'état sur une ligne avec « Garder comme réponse attendue », rangée du résultat avec Assertions et Réponses attendues ; c : contradiction corrigée (l'étape quitte l'endpoint), fond aux formes communes."
       - "2026-12-02 : a : contrat et opération dans la ligne de titre, « Délier du contrat » dans le ⋯ avec « Annuler », six onglets et « Plus ▾ », pastille d'environnement (code aligné selon etude-parcours-utilisateurs, lot A1)."
+      - "2026-12-02 : a : résultat sur une rangée avec « Réponses attendues (n) », « Garder comme réponse attendue » sur la ligne d'état, environnement écrit seulement s'il diffère de l'actif (code aligné selon etude-parcours-utilisateurs, lot A2)."
     ecrans:
       a:
         etat: livré
         pr: [32]
         captures: [12-endpoint]
         ecart:
-          texte: "Le résultat empile « Réponse | Réponses attendues » puis six onglets avec l'horloge ; la ligne d'état écrit toujours l'environnement de l'envoi et le verdict « Réussie / Échec · N assertions », sans « Garder comme réponse attendue » ; « Depuis la dernière réponse reçue » est dans la liste des réponses attendues ; la carte « Requête au point ? » reste sous l'éditeur (étude des parcours : X2, S6, D6)."
+          texte: "La carte « Requête au point ? » reste sous l'éditeur (étude des parcours : D6)."
           aligner: code
       a2:
         etat: livré
@@ -755,13 +758,14 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : 0 : pastille sur la ligne du projet et avant « Envoyer » ; a : un seul « + Nouvel environnement », aides en « ? », « + Variable locale », environnement actif marqué et « Utiliser » ; b : « Utiliser maintenant » ; c : « Ne plus demander pour cette session » (S8, S9, S10, S12, X3, X4, X8)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : 0 : pastille dans la ligne de titre et réduite sur la ligne du projet, éditeur aligné sur 3.2-a ; a : « Utiliser » près du titre, « actif » neutre, conséquence de la suppression écrite ; b : aides en infobulle ; c : la confirmation d'un environnement protégé reste à chaque envoi (case retirée), cadenas dans « Envoyer »."
       - "2026-12-02 : 0, c : pastille d'environnement dans la ligne de titre de l'éditeur ; « Envoyer vers <nom> » avec cadenas pour un environnement protégé (code aligné selon etude-parcours-utilisateurs, lot A1)."
+      - "2026-12-02 : 0 : la ligne d'état n'écrit l'environnement de l'envoi que s'il diffère de l'actif (code aligné selon etude-parcours-utilisateurs, lot A2)."
     ecrans:
       "0":
         etat: livré
         pr: [33]
         captures: [08b-menu-environnement]
         ecart:
-          texte: "La pastille d'environnement est sur une ligne à part sous le projet, au lieu d'une pastille réduite sur la ligne du projet ; la ligne d'état nomme toujours l'environnement de l'envoi (étude des parcours : X8, S8)."
+          texte: "La pastille d'environnement est sur une ligne à part sous le projet, au lieu d'une pastille réduite sur la ligne du projet (étude des parcours : X8)."
           aligner: code
       a:
         etat: livré
@@ -941,16 +945,15 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : a : titre modifiable, étiquettes, pastille d'environnement, « Voir le run », « + » entre deux étapes, un seul « + Étape ▾ » sous la liste, sans résumé ni note ; b bis : « + Assertion » et « Extraire » (nom modifiable) au menu d'une valeur, focus dans la ligne ajoutée, éditeur et résultat allégés (T3, T5, T9, T10, E4, X1, X2, X3, X4, X8)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : « 3 étapes », réglages et campagnes retirés, dernière exécution en un seul lien, onglets Étapes · Propriétés, ⋯ ; b bis : un seul état (menu d'une valeur ouvert), barre des étapes fondue dans la ligne de titre, onglet Assertions au résultat."
       - "2026-12-02 : b bis : la barre des étapes devient la ligne de titre, focus dans la ligne ajoutée, « Utilisée par » en pastille, aides permanentes retirées (code aligné selon etude-parcours-utilisateurs, lot A1)."
+      - "2026-12-02 : a, b bis : en-tête du test commun aux vues de dossier (titre sur place, étiquettes, pastille, « ▶ Exécuter le test », ⋯ avec « Dernier run »), onglets Étapes / Propriétés, un seul « + Étape ▾ » et « + » entre deux étapes, marque avec code et durée, toutes les étapes numérotées, « Si une étape échoue » en choix segmenté ; menu d'une valeur avec « + Assertion » et « Extraire » (nom modifiable), résultat sur une rangée (code aligné selon etude-parcours-utilisateurs, lots T2 et A2)."
     ecrans:
       a:
         etat: livré
         pr: [27, 51, 97]
         captures: [21-test-reussi, 22-test-arrete]
         ecart:
-          - texte: "« Si une étape échoue » est une liste déroulante dans l'application (Arrêter le test, Continuer), deux boutons radio dans la maquette ; pas de campagnes sous la liste (V7)."
-            aligner: maquette
-          - texte: "L'en-tête porte « + Étape ▾ » ; le titre ne se modifie pas sur place ; ni étiquettes, ni pastille d'environnement, ni menu ⋯, ni onglets Étapes / Propriétés ; un résumé répète le nombre d'étapes et la dernière exécution, sans lien vers le run, avec une aide permanente, et une note reste sous la liste ; huit liens d'ajout au lieu d'un seul « + Étape ▾ », pas de « + » entre deux étapes ; « puis → n » sur chaque ligne ; la marque n'a pas de code HTTP ; « ▶ Exécuter le test » ouvre l'onglet du run ; seules les requêtes sont numérotées ; les compteurs de la barre latérale sont du texte coloré (étude des parcours : T5, T9, T10, X3, X8)."
-            aligner: code
+          texte: "« Si une étape échoue » est une liste déroulante dans l'application (Arrêter le test, Continuer), deux boutons radio dans la maquette ; pas de campagnes sous la liste (V7)."
+          aligner: maquette
       b:
         etat: livré
         pr: [27, 42, 51, 65]
@@ -962,9 +965,6 @@ pages:
         etat: livré
         pr: [51]
         captures: [23-variables]
-        ecart:
-          texte: "Un clic sur une valeur ne propose que « Extraire dans une variable », nom imposé, sans « + Assertion » ; une aide permanente reste sous le filtre ; le résultat empile « Réponse | Réponses attendues » et « Corps … Chronologie », avec l'horloge, sans verdict lié (étude des parcours : E4, X2, X3)."
-          aligner: code
       c:
         etat: livré
         pr: [65]
@@ -1249,30 +1249,26 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : a, b, b bis, b ter, h, i : éditeur allégé (nom en titre, onglets rares dans « Plus ▾ »), pastille d'environnement avant « Envoyer », résultat sur une rangée sans horloge, avec verdict lié et « Garder comme réponse attendue » ; b : assertions et résultats réunis dans l'onglet de l'éditeur ; b bis : « + Assertion » et « Extraire » au menu d'une valeur, filtre derrière l'entonnoir ; b ter : valeur et portée d'une variable inconnue saisies sur place ; h : variables connues proposées dans la liste ; i : « Faire confiance et renvoyer », « Réessayer » (X1, X2, X3, X8, X12, E3, E4, E6, E7, S6, S9, T3)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a, b, b bis, b ter, h, i : pastille dans la ligne de titre (adresse entière), ligne d'état sur une ligne, rangée du résultat avec Assertions ; b : résultats des assertions et leurs actions dans l'onglet Assertions du résultat ; b bis : un seul état (filtre ouvert) ; h : barre des étapes fondue dans la ligne de titre ; i : « Faire confiance » puis « Renvoyer », onglets Erreur, Envoyé, Chronologie."
       - "2026-12-02 : a, b, b bis, h : ligne de titre de l'éditeur, assertions marquées ✓ / ✕, onglets fixes ; la saisie de deux accolades propose les variables connues (code aligné selon etude-parcours-utilisateurs, lot A1)."
+      - "2026-12-02 : a, b, b bis, i : temps écoulé pendant l'envoi, une rangée d'onglets (Chronologie dans « Plus ▾ »), plus d'horloge ni de panneau des échecs, onglet Assertions avec « Ignorer pour ce résultat » et « Retirer », filtre derrière l'entonnoir, échec réseau avec onglets Erreur, Envoyé, Chronologie, « Faire confiance » sur place et « Réessayer » (code aligné selon etude-parcours-utilisateurs, lot A2)."
     ecrans:
       a:
         etat: livré
         pr: [27]
         ecart:
-          texte: "L'application n'affiche ni temps écoulé ni chronologie en direct pendant l'envoi ; Chronologie est un onglet à part du résultat (étude des parcours : E1, X2)."
+          texte: "La chronologie ne se remplit pas en direct pendant l'envoi : elle s'affiche à la réponse (étude des parcours : E1)."
           aligner: code
       b:
         etat: livré
         pr: [27, 42]
         captures: [19-verification-en-echec]
-        ecart:
-          texte: "Le résultat a deux rangées d'onglets, l'horloge et un panneau des échecs sous le corps (l'échec s'affiche deux fois) ; son onglet Assertions n'a ni « Ignorer » ni « Retirer » ; la ligne d'état écrit toujours l'environnement de l'envoi (étude des parcours : X2, E6)."
-          aligner: code
       "b bis":
         etat: livré
         version: MVP
         pr: [47, 51, 65]
         captures: [a1-reponse-filtre, a2-reponse-apercu-html]
         ecart:
-          - texte: "« + Assertion » porte sur la correspondance courante (body.items[0].sku égal à …, ↑ ↓ ou Entrée pour changer) au lieu de body.items[*].sku contient … : une assertion ne lit pas de joker ; l'interrupteur « Aperçu » ne rend qu'un corps HTML ; « Extraire dans une variable » range la correspondance courante dans une extraction (lot E, PR #51)."
-            aligner: maquette
-          - texte: "Le filtre JSONPath et sa ligne d'aide restent affichés sous le corps, sans icône d'entonnoir dans la barre du corps ; le résultat garde son ancienne forme (étude des parcours : E3, X2, X3)."
-            aligner: code
+          texte: "« + Assertion » porte sur la correspondance courante (body.items[0].sku égal à …, ↑ ↓ ou Entrée pour changer) au lieu de body.items[*].sku contient … : une assertion ne lit pas de joker ; l'interrupteur « Aperçu » ne rend qu'un corps HTML ; « Extraire dans une variable » range la correspondance courante dans une extraction (lot E, PR #51)."
+          aligner: maquette
       "b ter":
         etat: livré
         version: MVP
@@ -1330,7 +1326,7 @@ pages:
         ecart:
           - texte: "« Utiliser mon compte Windows » (407) attend l'identification Windows (V3)."
             aligner: maquette
-          - texte: "« Faire confiance… » ouvre les préférences sur l'autorité à confirmer ; ni « Réessayer » ni « Renvoyer » dans le panneau ; un échec réseau n'a pas d'onglets (Erreur, Envoyé, Chronologie) : seul le panneau d'échec s'affiche (étude des parcours : E7)."
+          - texte: "Sur un échec réseau, l'onglet Envoyé dit seulement que rien n'est parti, sans montrer la requête préparée (étude des parcours : E7)."
             aligner: code
   "5.2":
     nom: "Exécution d'un dossier"
@@ -1351,6 +1347,7 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : d : ▶ sur la ligne d'un test, pastille d'environnement avant « ▶ Exécuter le dossier » ; f : verdict en titre, lignes de sept éléments, cible écrite une fois, réponse du run de la ligne choisie, « Exporter ▾ » et « Copier la commande » (E9, Q4, Q9, X3, X7, X8)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : d : en-tête commun d'une vue de dossier, un seul état ; f : « 3 en échec sur 28 », environnement du run écrit sans pastille, panneau « Dernière exécution · ce run »."
       - "2026-12-02 : d : ▶ sur la ligne d'un test, en-tête commun de la vue du dossier (pastille avant « ▶ Exécuter le dossier », onglet Avant / Après, « Filtrer ▾ ») (code aligné selon etude-parcours-utilisateurs, lot T1)."
+      - "2026-12-02 : f : titre « N en échec sur M », environnement du run écrit, une ligne de run devient le résultat de sa requête, lignes de sept éléments, « Exporter ▾ » et « Copier la commande », côté droit « Dernière exécution · ce run » (code aligné selon etude-parcours-utilisateurs, lot T2)."
     ecrans:
       d:
         etat: livré
@@ -1368,9 +1365,6 @@ pages:
         etat: livré
         pr: [27, 42]
         captures: [20-run-dossier]
-        ecart:
-          texte: "Le titre dit « En échec » et l'environnement n'est pas écrit ; une ligne du run n'alimente pas le résultat gardé de la requête, donc l'ouvrir ne montre pas cette exécution ; une ligne porte jusqu'à dix éléments ; ni « Exporter ▾ » ni « Copier la commande » ; à droite, l'application affiche « Résultat par test » et « Résultat par dossier » (étude des parcours : E9, E10)."
-          aligner: code
   "5.3":
     nom: "Ligne de commande"
     version: [V2, V7]

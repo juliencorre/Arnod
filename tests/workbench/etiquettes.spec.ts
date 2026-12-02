@@ -31,6 +31,7 @@ function request(name: string, tags: string[]): TreeNode {
     contract: null,
     url: "",
     tags,
+    step: null,
   };
 }
 
@@ -44,6 +45,7 @@ const NODES: TreeNode[] = [
     test: false,
     tags: [],
     template: null,
+    steps: 0,
     children: [
       request("b", ["Non-régression", "nominal"]),
       request("c", ["non-régression", "paiement"]),

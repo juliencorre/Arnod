@@ -143,6 +143,12 @@ export interface FakeWorkbench {
   statuses: RequestStatuses;
   /** Vérifications en échec des lignes d'un run, par chemin. */
   runChecks: Map<string, RunItem["assertions"]>;
+  /** Corps reçu par une ligne de run, par chemin (sinon celui d'`okOutcome`). */
+  runBodies: Map<string, string>;
+  /** Code HTTP reçu par une ligne de run, par chemin (sinon 200, ou 500 en échec). */
+  runCodes: Map<string, number>;
+  /** Rapports exportés (`run_export`) : chemin rendu, `null` pour un export annulé. */
+  exportPath: string | null;
   /** Numéro du dernier run. */
   runNumber: number;
   /** Heure des statuts écrits par un run (aperçu : l'heure réelle), sinon 1. */
@@ -189,6 +195,9 @@ export function createFakeWorkbench(): FakeWorkbench {
     projectLastRuns: [],
     statuses: {},
     runChecks: new Map(),
+    runBodies: new Map(),
+    runCodes: new Map(),
+    exportPath: "/home/julien/rapports/rapport",
     runNumber: 0,
     flows: new Map(),
     hooks: new Map(),
@@ -242,6 +251,7 @@ export function buildTree(wb: FakeWorkbench): TreeNode[] {
           !children.some((c) => c.kind === "folder"),
         tags: wb.folderTags.get(path) ?? [],
         template: wb.instances.get(path) ?? null,
+        steps: 0,
       };
     });
     // Rang (`seq`) d'abord, puis le nom sans casse, comme `tree::read` (lot E, R1) ; un fichier
@@ -264,6 +274,7 @@ export function buildTree(wb: FakeWorkbench): TreeNode[] {
           contract: request.contract?.file ?? null,
           url: request.url,
           tags: effectiveTags(wb, path, request.tags),
+          step: null,
         },
       });
     }
@@ -281,6 +292,7 @@ export function buildTree(wb: FakeWorkbench): TreeNode[] {
           contract: null,
           url: "",
           tags: [],
+          step: null,
         },
       });
     }
@@ -303,7 +315,42 @@ export function buildTree(wb: FakeWorkbench): TreeNode[] {
     });
     return all.map((entry) => entry.node);
   };
-  return build("");
+  const nodes = build("");
+  numberSteps(wb, nodes);
+  return nodes;
+}
+
+/**
+ * Une seule numérotation des étapes (4.2-a), comme `tree::read` : chaque requête d'un test prend
+ * le numéro de son étape dans le schéma écrit, sinon dans l'ordre du dossier ; le test, le nombre
+ * de ses étapes. Une requête liée à un contrat n'est jamais une étape.
+ */
+function numberSteps(wb: FakeWorkbench, nodes: TreeNode[]): void {
+  for (const node of nodes) {
+    if (node.kind !== "folder") continue;
+    if (!node.test) {
+      numberSteps(wb, node.children);
+      continue;
+    }
+    const fileOf = (path: string): string => path.split("/").at(-1) ?? path;
+    const files = node.children.flatMap((c) =>
+      c.kind === "request" && c.contract === null && !c.invalid ? [fileOf(c.path)] : [],
+    );
+    const stored = wb.flows.get(node.path)?.steps ?? [];
+    const known = new Set(
+      stored.map((s) => (s.kind === "request" || s.kind === "wait" ? s.file : null)),
+    );
+    const order = [
+      ...stored.map((s) => (s.kind === "request" ? s.file : null)),
+      ...files.filter((f) => !known.has(f)),
+    ];
+    node.steps = order.length;
+    for (const child of node.children) {
+      if (child.kind !== "request" || child.contract !== null || child.invalid) continue;
+      const index = order.indexOf(fileOf(child.path));
+      child.step = index < 0 ? null : index + 1;
+    }
+  }
 }
 
 /** Requêtes propres à une étape (Avant / Après, attente) : absentes de l'arborescence (R14). */
@@ -420,7 +467,16 @@ export function testsOf(items: RunItem[]): RunTest[] {
   return tests;
 }
 
-export function runOf(wb: FakeWorkbench, folder: string, only?: string[]): RunView {
+/** Libellés des codes HTTP des lignes d'un run (réponse gardée, E9). */
+const STATUS_TEXTS: Record<number, string> = {
+  200: "OK",
+  201: "Created",
+  204: "No Content",
+  409: "Conflict",
+  500: "Internal Server Error",
+};
+
+export function runOf(wb: FakeWorkbench, folder: string, only?: string[], project = ""): RunView {
   const prefix = folder === "" ? "" : `${folder}/`;
   const entries = orderedRequests(wb).filter(
     (r) => (folder === "" || r.path.startsWith(prefix)) && (!only || only.includes(r.path)),
@@ -439,7 +495,9 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[]): RunVi
       method: request.method,
       status,
       httpStatus:
-        status === "error" || status === "skipped" ? null : status === "failed" ? 500 : 200,
+        status === "error" || status === "skipped"
+          ? null
+          : (wb.runCodes.get(path) ?? (status === "failed" ? 500 : 200)),
       durationMs: status === "skipped" ? null : 12,
       slow: false,
       assertions: structuredClone(wb.runChecks.get(path) ?? []),
@@ -453,9 +511,40 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[]): RunVi
       cases: casesOf(wb, path, status),
     };
   });
+  const startedAt = (wb.now ?? 0) + wb.runNumber;
   for (const item of items) {
-    if (item.status !== "skipped")
-      wb.statuses[item.path] = { passed: item.status === "passed", at: wb.now ?? 1 };
+    if (item.status === "skipped") continue;
+    wb.statuses[item.path] = {
+      passed: item.status === "passed",
+      at: wb.now ?? 1,
+      ...(item.httpStatus === null ? {} : { httpStatus: item.httpStatus }),
+    };
+    // E9 : la ligne du run devient la dernière exécution de sa requête, comme un envoi.
+    const base = okOutcome();
+    const body = wb.runBodies.get(item.path) ?? base.response.body;
+    wb.results.set(item.path, {
+      projectId: project,
+      path: item.path,
+      sending: false,
+      outcome:
+        item.status === "error"
+          ? null
+          : okOutcome({
+              response: {
+                ...base.response,
+                status: item.httpStatus ?? 200,
+                statusText: STATUS_TEXTS[item.httpStatus ?? 200] ?? "",
+                body,
+                sizeBytes: new TextEncoder().encode(body).length,
+                totalMs: item.durationMs ?? 0,
+              },
+              assertions: structuredClone(item.assertions),
+              passed: item.status === "passed",
+            }),
+      error: item.error,
+      receivedAt: startedAt + 4100,
+      request: structuredClone(wb.requests.get(item.path) ?? null),
+    });
   }
   return {
     id: `run-${String(entries.length)}-${Math.random().toString(36).slice(2, 7)}`,
@@ -463,8 +552,8 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[]): RunVi
     folder,
     environment: wb.active,
     concurrency: 8,
-    startedAt: wb.runNumber,
-    finishedAt: wb.runNumber + 4100,
+    startedAt,
+    finishedAt: startedAt + 4100,
     finished: true,
     cancelled: false,
     contract: null,
@@ -722,7 +811,7 @@ export function handleWorkbench(
       }
       const outcome = structuredClone(wb.nextSend);
       if (path !== null) {
-        wb.statuses[path] = { passed: outcome.passed, at: 1 };
+        wb.statuses[path] = { passed: outcome.passed, at: 1, httpStatus: outcome.response.status };
         wb.results.set(path, {
           projectId: String(args.project),
           path,
@@ -871,7 +960,7 @@ export function handleWorkbench(
     case "local_set":
       return envView(wb);
     case "run_start": {
-      const run = runOf(wb, String(args.folder));
+      const run = runOf(wb, String(args.folder), undefined, String(args.project));
       wb.lastRun = run;
       return structuredClone(run);
     }
@@ -895,6 +984,9 @@ export function handleWorkbench(
     }
     case "run_last":
       return structuredClone(wb.lastRun);
+    case "run_export":
+      // E9 : le sélecteur natif choisit où écrire ; `null` si l'utilisateur annule.
+      return wb.exportPath === null ? null : `${wb.exportPath}.${String(args.format)}`;
     case "run_ignore_check": {
       const run = wb.lastRun ?? fail("notFound", "Ce run n'existe plus.");
       const item = run.items.find((i) => i.path === args.path) ?? fail("notFound", "Absente.");

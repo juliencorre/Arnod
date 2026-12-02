@@ -320,6 +320,35 @@ async fn r6_delai_depasse_la_requete_a_pu_arriver() {
     let failure = error.failure.unwrap();
     assert_eq!(failure.cause, FailureCause::Timeout);
     assert!(!failure.not_sent);
+    // E7 (5.1-i) : la connexion a abouti avant le délai ; la chronologie le montre.
+    assert!(failure.connect_ms.is_some(), "{failure:?}");
+    assert!(!failure.secure);
+}
+
+/// E7 (5.1-i) : un certificat refusé arrête l'envoi pendant la connexion. La chronologie de
+/// l'échec garde le DNS du nom visé, sans connexion aboutie, en HTTPS.
+#[tokio::test]
+async fn e7_chronologie_d_un_echec_de_certificat() {
+    let authority = ca("Boutique Interne CA");
+    let (cert, key) = leaf(&authority, "localhost", false);
+    let port = tls_server(
+        vec![cert, CertificateDer::from(authority.der.clone())],
+        &key,
+    );
+    let failure = fail(&network(), &format!("https://localhost:{port}/orders"))
+        .await
+        .failure
+        .expect("échec classé");
+    assert_eq!(failure.cause, FailureCause::Certificate);
+    assert!(failure.secure);
+    assert!(failure.dns_ms.is_some(), "{failure:?}");
+    assert_eq!(failure.connect_ms, None);
+    assert!(failure.elapsed_ms >= failure.dns_ms.unwrap_or(0));
+    // Le JSON nomme les phases comme l'interface les lit.
+    let json = serde_json::to_value(&failure).unwrap();
+    assert!(json.get("dnsMs").is_some_and(serde_json::Value::is_u64));
+    assert_eq!(json.get("connectMs"), Some(&serde_json::Value::Null));
+    assert_eq!(json.get("secure"), Some(&serde_json::Value::Bool(true)));
 }
 
 /// ES7 : un délai dépassé sur une adresse qui contient « 407 » reste un délai dépassé ; la

@@ -328,6 +328,7 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::history::HistoryDiff>();
     v.visit::<crate::search::SearchResults>();
     v.visit::<crate::command::Shell>();
+    v.visit::<crate::report::ReportFormat>();
     v.visit::<crate::sync::SyncView>();
     v.visit::<crate::sync::SyncConflicts>();
     v.visit::<crate::sync::JournalEntry>();

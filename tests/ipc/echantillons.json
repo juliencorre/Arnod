@@ -15,7 +15,8 @@
             "invalid": false,
             "contract": null,
             "url": "{{baseUrl}}/",
-            "tags": []
+            "tags": [],
+            "step": 1
           },
           {
             "kind": "request",
@@ -26,13 +27,15 @@
             "invalid": false,
             "contract": null,
             "url": "{{baseUrl}}/clients",
-            "tags": []
+            "tags": [],
+            "step": 2
           }
         ],
         "requestCount": 2,
         "test": true,
         "tags": [],
-        "template": null
+        "template": null,
+        "steps": 2
       },
       {
         "kind": "request",
@@ -43,7 +46,8 @@
         "invalid": true,
         "contract": null,
         "url": "",
-        "tags": []
+        "tags": [],
+        "step": null
       },
       {
         "kind": "request",
@@ -54,7 +58,8 @@
         "invalid": false,
         "contract": null,
         "url": "{{baseUrl}}/",
-        "tags": []
+        "tags": [],
+        "step": null
       }
     ],
     "tests": [
@@ -72,7 +77,8 @@
             "invalid": false,
             "contract": null,
             "url": "{{baseUrl}}/",
-            "tags": []
+            "tags": [],
+            "step": 1
           },
           {
             "kind": "request",
@@ -83,13 +89,15 @@
             "invalid": false,
             "contract": null,
             "url": "{{baseUrl}}/clients",
-            "tags": []
+            "tags": [],
+            "step": 2
           }
         ],
         "requestCount": 2,
         "test": true,
         "tags": [],
-        "template": null
+        "template": null,
+        "steps": 2
       },
       {
         "kind": "request",
@@ -100,7 +108,8 @@
         "invalid": true,
         "contract": null,
         "url": "",
-        "tags": []
+        "tags": [],
+        "step": null
       },
       {
         "kind": "request",
@@ -111,7 +120,8 @@
         "invalid": false,
         "contract": null,
         "url": "{{baseUrl}}/",
-        "tags": []
+        "tags": [],
+        "step": null
       }
     ],
     "collapsed": [],

@@ -56,6 +56,9 @@ export function certificateFailureLotH(): CommandError {
     proxy: null,
     connectTimeoutMs: 10000,
     elapsedMs: 312,
+    dnsMs: 2,
+    connectMs: null,
+    secure: true,
     certificate: {
       problem: "unknownIssuer",
       server: certificateLotH("recette.boutique.local", "Boutique Interne CA"),

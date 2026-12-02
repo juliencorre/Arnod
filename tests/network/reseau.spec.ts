@@ -98,7 +98,7 @@ describe("lot H - préférences réseau (1.6-e)", () => {
 });
 
 describe("lot H - échec réseau expliqué (5.1-i)", () => {
-  it("certificat non reconnu : cause, empreinte, et « Faire confiance… » mène aux préférences", async () => {
+  it("certificat non reconnu : cause, empreinte, puis « Faire confiance » et « Renvoyer » (E7, X5)", async () => {
     let core;
     ({ app, core } = await openProject((c) => {
       c.workbench.nextSend = certificateFailureLotH();
@@ -106,17 +106,78 @@ describe("lot H - échec réseau expliqué (5.1-i)", () => {
     await click(app, '[role="treeitem"]', "Créer");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
+    expect(app.findAll(".result__status > span").map((e) => e.text())).toEqual([
+      "✕ Échec · certificat",
+      "312 ms",
+      "0 o",
+    ]);
+    // E7 : l'onglet Erreur est ouvert ; Envoyé et Chronologie restent consultables.
+    const tabs = app.findAll(".result__tab");
+    expect(tabs.map((t) => t.text())).toEqual(["Erreur", "Envoyé", "Chronologie"]);
+    expect(tabs[0]?.attributes("aria-selected")).toBe("true");
     const panel = app.get(".net-failure");
-    expect(panel.text()).toContain("Échec · certificat");
     expect(panel.text()).toContain("Le certificat de recette.boutique.local n'est pas reconnu");
     expect(panel.text()).toContain("rien n'a été écrit sur le serveur");
     expect(panel.text()).toContain("4F:1A:9C:07:…:B3:E2");
     expect(panel.text()).not.toContain("Ignorer");
-    await click(app, ".net-failure button", "Faire confiance…");
-    const dialog = app.get("dialog[open]");
-    expect(dialog.text()).toContain("Faire confiance à « Boutique Interne CA » ?");
-    await click(app, "dialog[open] button", "Faire confiance");
+    // Sujet, validité et empreinte sont montrés : « Faire confiance » ajoute l'autorité d'un
+    // clic, sans renvoyer la requête ; la notification propose « Renvoyer ».
+    const sends = () => core.calls.filter((c) => c.cmd === "request_send").length;
+    expect(sends()).toBe(1);
+    await click(app, ".net-failure button", "Faire confiance");
     expect(core.network.view.authorities.map((a) => a.subject)).toEqual(["Boutique Interne CA"]);
+    expect(app.find("dialog[open]").exists()).toBe(false);
+    expect(sends()).toBe(1);
+    expect(app.get(".toast__message").text()).toBe(
+      "✓ « Boutique Interne CA » ajoutée aux autorités de ce poste.",
+    );
+    await click(app, ".toast__action", "Renvoyer");
+    expect(sends()).toBe(2);
+  });
+
+  it("E7 : « Réessayer », puis Envoyé et Chronologie jusqu'à l'échec", async () => {
+    let core;
+    ({ app, core } = await openProject((c) => {
+      c.workbench.nextSend = certificateFailureLotH();
+    }));
+    await click(app, '[role="treeitem"]', "Créer");
+    await app.get(".editor__line").trigger("submit");
+    await flushPromises();
+    await click(app, ".result__tab", "Envoyé");
+    expect(app.get(".result__panel").text()).toContain(
+      "Rien n'est parti : la connexion à recette.boutique.local a échoué",
+    );
+    await click(app, ".result__tab", "Chronologie");
+    const rows = app
+      .findAll(".timeline__row")
+      .map((r) => [r.get(".timeline__label").text(), r.get(".timeline__ms").text()]);
+    expect(rows).toEqual([
+      ["DNS", "2 ms"],
+      ["Connexion et TLS", "échec · 310 ms"],
+    ]);
+    expect(app.get(".timeline__total").text()).toBe("Échec après312 ms");
+    // « Réessayer » renvoie la requête depuis l'onglet Erreur.
+    await click(app, ".result__tab", "Erreur");
+    await click(app, ".net-failure__retry", "Réessayer");
+    expect(core.calls.filter((c) => c.cmd === "request_send")).toHaveLength(2);
+  });
+
+  it("E7 : une autorité distincte du certificat montre sa validité et son empreinte avant", async () => {
+    ({ app } = await openProject((c) => {
+      const error = certificateFailureLotH();
+      const authority = error.failure?.certificate?.authority;
+      if (authority) {
+        authority.fingerprint = "AA:BB:CC:DD:EE:FF:00:11";
+        authority.notAfter = "02/01/2036";
+      }
+      c.workbench.nextSend = error;
+    }));
+    await click(app, '[role="treeitem"]', "Créer");
+    await app.get(".editor__line").trigger("submit");
+    await flushPromises();
+    const card = app.get('[aria-label="Autorité Boutique Interne CA"]');
+    expect(card.text()).toContain("du 02/01/2026 au 02/01/2036");
+    expect(card.text()).toContain("AA:BB:CC:DD:EE:FF:00:11");
   });
 
   it("proxy : « Vérifier le proxy… » ouvre les préférences", async () => {

@@ -128,7 +128,8 @@ src/                    Frontend Vue
                         étapes, reconnaissance, essai), interface (apparence, raccourcis),
                         history (historique des envois), search (recherche Ctrl+K), sync
                         (synchronisation Git), flows (schémas, Avant / Après, propriétés),
-                        datasets (jeux de données), templates (templates, « Plus »)
+                        datasets (jeux de données), templates (templates, « Plus »), runs
+                        (côté droit et export de l'onglet du run)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
@@ -335,13 +336,21 @@ R8), maquettes `docs/maquettes/1e-requete-assertions-reponse.png` et `1f-run.png
 
 - Le cœur calcule tout le run : numéro par projet, concurrence, fin, révision et résultat par
   dossier (`run_groups`, premier segment sous le dossier exécuté). `RunPanel.vue` ne fait que
-  filtrer (Échecs, Tous, Lents, dossier choisi) et compter.
+  filtrer (Échecs, Tous, Lents) et compter.
 - `Workbench` prévient un `Notifier` (trait, branché par `lib.rs` sur `windows::EventNotifier`,
-  remplacé par un enregistreur dans les tests) de chaque changement de run et de statuts.
+  remplacé par un enregistreur dans les tests) de chaque changement de run et de statuts, et de
+  chaque requête jouée par un run (`request_played`, E9) : elle devient le dernier résultat de sa
+  requête (`ResultBook::played`, diffusé par `arnod://resultat`), que le côté droit du run (5.2-f,
+  store `runs`) et l'éditeur relisent sans renvoyer.
+- En-tête du run (5.2-f) : « N en échec sur M », l'environnement du run écrit sans pastille,
+  « Copier la commande » (environnement du run), « Exporter ▾ » (`run_export` : JUnit, Allure ou
+  HTML de `core/src/report/`, sélecteur natif appelé depuis Rust). Lancé depuis l'onglet d'un test
+  (`runFolder(…, stay)`), le run reste dans l'onglet du test : marques, durées et un lien vers le
+  run.
 - Statut d'une requête : dernière exécution, envoi seul ou ligne de run, réussie ou en échec
-  (erreur comprise, annulation ignorée), gardé dans `projects/<id>/statuses.json` (poste, jamais le
-  projet) et diffusé par `arnod://statuts`. Il suit renommages, déplacements et suppressions.
-  Barre latérale : `StatusMark` (✓ / ✕, jamais la couleur seule) et `StatusCount`
+  (erreur comprise, annulation ignorée) et son code HTTP (`httpStatus`, absent sans réponse), gardé
+  dans `projects/<id>/statuses.json` (poste, jamais le projet) et diffusé par `arnod://statuts`. Il
+  suit renommages, déplacements et suppressions. Barre latérale : `StatusMark` (✓ / ✕, jamais la couleur seule) et `StatusCount`
   (« réussies / exécutées », sinon le nombre de requêtes).
 - Une vérification ignorée (`AssertionResult.ignored`) ne vaut que pour le résultat affiché
   (`result_ignore_check`, `run_ignore_check`) ; elle reste dans la requête. « Retirer la
