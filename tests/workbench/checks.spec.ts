@@ -126,6 +126,13 @@ describe("assertions en échec (VT1 à VT4 ; étude des parcours, E6)", () => {
     await flushPromises();
     last = saves().at(-1)?.args.request as RequestDoc | undefined;
     expect(last?.assertions.map((a) => a.target)).toEqual(["responseTime", "headers.Location"]);
+    // Le résultat affiché ne l'ignore plus : l'échec compte de nouveau (E6, X11).
+    expect(core.calls.find((c) => c.cmd === "result_unignore_check")?.args).toMatchObject({
+      path: "Clients/creer.yml",
+      check: "location",
+    });
+    expect(app?.get(".check--ko .check__target").text()).toBe("headers.Location");
+    expect(app?.get(".result__verdict").text()).toBe("✕ 1 assertion en échec");
   });
 
   it("la conformité au contrat et les tests d'un script s'ignorent sans se retirer", async () => {

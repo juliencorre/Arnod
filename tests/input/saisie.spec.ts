@@ -108,18 +108,73 @@ describe("variables inconnues soulignées (5.1-b ter)", () => {
     expect(app.get(".body__content").attributes("data-unknown-variables")).toBeUndefined();
   });
 
-  it("« Ajouter » met la variable dans l'environnement actif, avec la valeur connue ailleurs", async () => {
+  it("« Ajouter » écrit la valeur saisie sur place dans l'environnement actif, rien avant (S9)", async () => {
     let core;
     ({ app, core } = await openOrder());
-    await click(app, ".unknown button", "Ajouter");
-    await waitInput();
+    const value = app.get(".unknown__value");
+    expect(value.attributes("aria-label")).toBe("Valeur de apiVersion dans Local");
+    expect(value.attributes("type")).toBe("text");
+    const scopes = app.findAll<HTMLInputElement>('.unknown__scopes input[type="radio"]');
+    expect(scopes.map((s) => s.element.checked)).toEqual([true, false]);
 
+    // Saisir la valeur et changer de portée n'écrit rien.
+    await value.setValue("v3");
+    await scopes[1]?.setValue(true);
+    expect(value.attributes("type")).toBe("password");
+    await scopes[0]?.setValue(true);
+    await waitInput();
+    expect(core.calls.filter((c) => c.cmd === "environment_save" || c.cmd === "local_set")).toEqual(
+      [],
+    );
+
+    await app.get(".unknown__form").trigger("submit");
+    await waitInput();
     const save = core.calls.find((c) => c.cmd === "environment_save");
     const env = save?.args.environment as { name: string; variables: Pair[] };
     expect(env.name).toBe("Local");
-    expect(env.variables).toContainEqual({ name: "apiVersion", value: "v2" });
+    expect(env.variables).toContainEqual({ name: "apiVersion", value: "v3" });
+    expect(core.calls.some((c) => c.cmd === "local_set")).toBe(false);
     expect(app.find(".unknown").exists()).toBe(false);
     expect(app.get(".editor__url").attributes("data-unknown-variables")).toBeUndefined();
+  });
+
+  it("un nom de secret est proposé en portée locale : la valeur va au coffre de ce poste (S9)", async () => {
+    let core;
+    ({ app, core } = await openProject((c) => {
+      c.workbench.requests.set(
+        "jeton.yml",
+        newRequest("Jeton", { method: "GET", url: "{{baseUrl}}/orders?cle={{apiToken}}" }),
+      );
+    }));
+    await click(app, '[role="treeitem"]', "Jeton");
+    await waitInput();
+
+    expect(core.calls.find((c) => c.cmd === "variable_scope")?.args).toEqual({
+      name: "apiToken",
+    });
+    const scopes = app.findAll<HTMLInputElement>('.unknown__scopes input[type="radio"]');
+    expect(scopes.map((s) => s.element.checked)).toEqual([false, true]);
+    const value = app.get(".unknown__value");
+    expect(value.attributes("type")).toBe("password");
+    await value.setValue("s3cret");
+    expect(core.calls.some((c) => c.cmd === "environment_save")).toBe(false);
+
+    await click(app, ".unknown button", "Ajouter");
+    await waitInput();
+    const save = core.calls.find((c) => c.cmd === "environment_save");
+    const env = save?.args.environment as { variables: Pair[]; locals: string[] };
+    expect(env.locals).toContain("apiToken");
+    expect(env.variables.some((v) => v.name === "apiToken")).toBe(false);
+    expect(core.calls.find((c) => c.cmd === "local_set")?.args).toEqual({
+      project: expect.any(String) as string,
+      environment: "Local",
+      name: "apiToken",
+      value: "s3cret",
+      secret: true,
+    });
+    expect(document.body.textContent).toContain(
+      "✓ Variable « apiToken » ajoutée à Local, valeur au coffre de ce poste.",
+    );
   });
 
   it("« Environnements… » ouvre la gestion des environnements", async () => {

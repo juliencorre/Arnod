@@ -818,8 +818,8 @@ describe("Fenêtres et zones", () => {
     });
     expect(fits).toBe(true);
     await screenshot(browser, "08c-environnements");
-    // 3.3-b (AM34) : « + Nouvel environnement » ouvre sa fenêtre de création.
-    await clickText(".envs__head-actions button", "+ Nouvel environnement");
+    // 3.3-b (AM34) : « + Nouvel environnement », sous la liste (S8 : un seul), ouvre sa fenêtre.
+    await clickText(".envs__side button", "+ Nouvel environnement");
     await browser.$("#new-environment").waitForExist({ timeout: 5_000 });
     await screenshot(browser, "08d-nouvel-environnement");
     await clickText("dialog[open] button", "Annuler");
@@ -921,8 +921,8 @@ describe("Contrats de services", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
 
   it("ajoute un contrat collé, présenté dans son onglet (C2, C5)", async () => {
+    // S1 (1.2-a ter) : le « + » ouvre directement la fenêtre unique d'ajout.
     await browser.$('button[aria-label="Ajouter un contrat à boutique-tests"]').click();
-    await clickText('[role="menuitem"]', "Coller un contrat");
     const dialog = browser.$("dialog[open]");
     await dialog.waitForDisplayed();
     // Texte collé d'un bloc, comme un Ctrl+V.

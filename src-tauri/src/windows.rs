@@ -53,6 +53,9 @@ pub mod events {
     pub const ACTIVE_REQUEST: &str = "arnod://requete-active";
     /// Début ou fin d'un envoi (`ResultChange`).
     pub const RESULT: &str = "arnod://resultat";
+    /// Phase franchie par un envoi en cours (`SendProgress`), pour la chronologie en direct
+    /// (5.1-a, étude des parcours E1).
+    pub const SEND_PROGRESS: &str = "arnod://envoi";
     /// Run démarré ou avancé (`RunChange`) : toutes les fenêtres le suivent (R7 ;
     /// `docs/plan-fin-premier-usage.md`, R3).
     pub const RUN: &str = "arnod://run";

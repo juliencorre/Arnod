@@ -3,12 +3,13 @@
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State, WebviewWindow};
 use uuid::Uuid;
 
 use crate::error::{CommandError, CommandErrorKind};
 use crate::history;
+use crate::network::phases;
 use crate::request::assertions::{self, ResponseData};
 use crate::request::model::{Assertion, Example, Request};
 use crate::request::{example, file, inherit};
@@ -64,6 +65,16 @@ pub fn request_save(
     result
 }
 
+/// Avancement d'un envoi en cours, diffusé par `arnod://envoi` (5.1-a, étude des parcours E1).
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SendProgress {
+    pub project_id: Uuid,
+    pub path: String,
+    pub progress: phases::Progress,
+}
+
 /// Envoie la requête telle qu'elle est dans l'éditeur, enregistrée ou non (E1).
 /// `path` situe la requête pour l'héritage de ses dossiers (R3, R4). Le début
 /// et la fin de l'envoi sont gardés et diffusés à toutes les fenêtres (R5).
@@ -104,9 +115,25 @@ pub async fn request_send(
             share(&window, result);
         }
     }
-    let sent = bench
-        .send(&ctx, exec_id, &environment, request, confirmed)
-        .await;
+    // 5.1-a (E1) : chaque phase franchie est diffusée, pour une chronologie en direct.
+    let sending = bench.send(&ctx, exec_id, &environment, request, confirmed);
+    let sent = match path.clone() {
+        Some(path) => {
+            let app = window.app_handle().clone();
+            let observer: phases::Observer = Arc::new(move |progress| {
+                let _ = app.emit(
+                    windows::events::SEND_PROGRESS,
+                    SendProgress {
+                        project_id: project,
+                        path: path.clone(),
+                        progress,
+                    },
+                );
+            });
+            phases::observed(observer, sending).await
+        }
+        None => sending.await,
+    };
     if let Some(path) = path.as_deref() {
         // 5.1-c bis : chaque réponse reçue rejoint l'historique de la requête, sur le poste
         // (H1), avant la diffusion du résultat qui le fait relire.
@@ -177,6 +204,35 @@ pub fn result_ignore_check(
             )
         })?
         .ignore(project, &path, &check)?;
+    if let Some(outcome) = &result.outcome {
+        bench.record_status(&ctx, &path, outcome.passed, Some(outcome.response.status));
+    }
+    share(&window, result.clone());
+    Ok(result)
+}
+
+/// Lève l'ignorance d'une vérification dans le dernier résultat (« Annuler » après « Retirer »,
+/// étude des parcours E6, X11) : le verdict est recalculé, diffusé, et le statut suit.
+#[tauri::command]
+pub fn result_unignore_check(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
+    results: State<'_, Mutex<ResultBook>>,
+    project: Uuid,
+    path: String,
+    check: String,
+) -> Result<RequestResult, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let result = results
+        .lock()
+        .map_err(|_| {
+            CommandError::new(
+                CommandErrorKind::Io,
+                "Les résultats sont indisponibles : redémarrez l'application.",
+            )
+        })?
+        .unignore(project, &path, &check)?;
     if let Some(outcome) = &result.outcome {
         bench.record_status(&ctx, &path, outcome.passed, Some(outcome.response.status));
     }

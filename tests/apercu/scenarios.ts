@@ -962,6 +962,57 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
     },
   },
+  "3.3-a": {
+    description: "Page des environnements : « Utiliser », « + Variable locale » en cours (3.3-a)",
+    setup: () => {
+      const core = commandeLotH();
+      core.workbench.envs = [
+        {
+          name: "Local",
+          color: "gray",
+          protected: false,
+          variables: [{ name: "baseUrl", value: "http://localhost:8080" }],
+          locals: [],
+        },
+        {
+          name: "Recette fabricant",
+          color: "blue",
+          protected: false,
+          variables: [
+            { name: "baseUrl", value: "https://rf.boutique.dev" },
+            { name: "clientId", value: "cus_31" },
+            { name: "devise", value: "EUR" },
+          ],
+          locals: ["token"],
+        },
+        {
+          name: "Recette fonctionnelle",
+          color: "orange",
+          protected: false,
+          variables: [{ name: "baseUrl", value: "https://recette.boutique.dev" }],
+          locals: [],
+        },
+        {
+          name: "Pré-production",
+          color: "red",
+          protected: true,
+          variables: [{ name: "baseUrl", value: "https://preprod.boutique.dev" }],
+          locals: [],
+        },
+      ];
+      core.workbench.active = "Recette fonctionnelle";
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[aria-label^="Environnement de boutique-tests"]');
+      await g.cliquer('[role="menuitem"]', "Gérer les environnements…");
+      await g.attendre(150);
+      await g.cliquer(".envs__item", "Recette fabricant");
+      await g.cliquer(".envs button", "+ Variable locale");
+      await g.attendre(150);
+    },
+  },
   "3.4-a": {
     description: "Réglages du projet → Authentification : OAuth 2 et jeton (3.4-a)",
     setup: () => {
@@ -1822,6 +1873,33 @@ Object.assign(SCENARIOS, {
       await g.attendre(200);
       await g.cliquer(".run__name", "Lister les commandes annulées");
       await g.attendre(200);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- Lot N - Barre latérale et palette (1.2-a, 1.5-a ; étude des parcours, X10, O13) -----
+
+Object.assign(SCENARIOS, {
+  "1.5-a": {
+    description: "Palette ouverte par « Rechercher… » : portée Tab, résultats surlignés (1.5-a)",
+    setup: () => largeur(commandes(), 320),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Changer le statut");
+      await g.cliquer(".sidebar__search");
+      await g.saisir(".palette__input", "comm");
+      await g.attendre(300);
+    },
+  },
+  "1.5-a commandes": {
+    description: "Palette : « > » liste les commandes de l'onglet et du projet (1.5-a, O13)",
+    setup: () => largeur(commandes(), 320),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "v2");
+      await g.touche("k", { code: "KeyK", ctrlKey: true });
+      await g.saisir(".palette__input", ">");
+      await g.attendre(100);
     },
   },
 } satisfies Record<string, Scenario>);

@@ -423,6 +423,28 @@ fn source_d_un_contrat_ajoute() {
     assert!(matches!(source, ContractSource::Url { .. }));
 }
 
+#[test]
+fn s1_adresse_collee_reconnue() {
+    assert_eq!(
+        file::pasted_address("  https://exemple.fr/openapi.json\n"),
+        Some("https://exemple.fr/openapi.json")
+    );
+    assert_eq!(
+        file::pasted_address("HTTP://localhost:8080/v3/api-docs"),
+        Some("HTTP://localhost:8080/v3/api-docs")
+    );
+    // Le texte d'un contrat, une adresse incomplète ou suivie d'autre chose ne sont pas des
+    // adresses : le texte est lu comme un contrat.
+    assert_eq!(file::pasted_address(PETSTORE), None);
+    assert_eq!(file::pasted_address("https://"), None);
+    assert_eq!(
+        file::pasted_address("https://exemple.fr/a.json\nopenapi: 3.0.3"),
+        None
+    );
+    assert_eq!(file::pasted_address("ftp://exemple.fr/a.json"), None);
+    assert_eq!(file::pasted_address("openapi: 3.0.3"), None);
+}
+
 // --- R3 : références ---
 
 #[test]

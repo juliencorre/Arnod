@@ -18,13 +18,23 @@ import { useGuard } from "@/composables/useGuard";
 import { durationLabel } from "@/lib/assertions";
 import type { ResultTab } from "@/lib/resultTabs";
 import { useInputStore } from "@/stores/input";
+import { useResponseStore } from "@/stores/response";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
 
-const props = defineProps<{ editorKey: string; tab: ResultTab }>();
+const props = withDefaults(
+  defineProps<{
+    editorKey: string;
+    tab: ResultTab;
+    /** Temps écoulé de l'envoi en cours, compté par la ligne d'état (5.1-a). */
+    elapsedMs?: number;
+  }>(),
+  { elapsedMs: 0 },
+);
 
 const workbench = useWorkbenchStore();
 const inputs = useInputStore();
+const response = useResponseStore();
 const toasts = useToastStore();
 const guard = useGuard();
 const editor = computed(() => workbench.editors[props.editorKey] ?? null);
@@ -97,26 +107,28 @@ async function declareUnknown(): Promise<void> {
         modifiée.
       </p>
     </div>
-    <!-- E7 : un échec réseau garde « Envoyé » et « Chronologie », jusqu'à l'échec. -->
+    <!-- E7 : un échec réseau garde « Envoyé » (la requête préparée, masquée) et
+         « Chronologie », jusqu'à l'échec. -->
     <template v-else-if="failure">
       <TimelinePanel v-if="tab === 'timeline'" :timeline="null" :failure="failure" />
-      <p v-else class="response__info">
-        {{
-          failure.notSent
-            ? `Rien n'est parti : la connexion à ${failure.host} a échoué avant l'envoi de la requête.`
-            : `La requête est partie vers ${failure.host}, la réponse n'est pas arrivée.`
-        }}
-      </p>
+      <template v-else>
+        <p class="response__info">
+          {{
+            failure.notSent
+              ? `Rien n'est parti : la connexion à ${failure.host} a échoué avant l'envoi de la requête.`
+              : `La requête est partie vers ${failure.host}, la réponse n'est pas arrivée.`
+          }}
+        </p>
+        <SentPanel v-if="failure.sent" :editor-key="editorKey" />
+      </template>
     </template>
-    <!-- 5.1-a : pendant l'envoi, le temps écoulé est sur la ligne d'état ; la chronologie
-         s'affiche à la réponse (le cœur ne la donne pas en direct). -->
-    <p v-else-if="editor?.sending" class="response__info">
-      {{
-        tab === "timeline"
-          ? "La chronologie s'affiche à la réception de la réponse."
-          : "Envoi en cours…"
-      }}
-    </p>
+    <!-- 5.1-a (E1) : pendant l'envoi, la chronologie se remplit en direct, phase par phase. -->
+    <TimelinePanel
+      v-else-if="editor?.sending && tab === 'timeline'"
+      :timeline="null"
+      :live="{ phases: response.phases[editorKey] ?? null, elapsedMs }"
+    />
+    <p v-else-if="editor?.sending" class="response__info">Envoi en cours…</p>
     <p v-else-if="!outcome" class="response__info">Envoyez la requête pour voir la réponse.</p>
     <!-- Corps : format, aperçu, actions et filtre JSONPath (docs/plan-mvp-a-reponse.md). -->
     <ResponseBody v-else-if="tab === 'body'" :editor-key="editorKey" />

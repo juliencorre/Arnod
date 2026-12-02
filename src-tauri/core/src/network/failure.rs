@@ -78,6 +78,10 @@ pub struct NetworkFailure {
     /// L'adresse visée est en HTTPS : la connexion comprend la négociation TLS.
     #[serde(default)]
     pub secure: bool,
+    /// Requête préparée, secrets masqués, pour l'onglet « Envoyé » d'un échec (5.1-i, étude des
+    /// parcours E7) ; posée par l'établi, qui seul sait la masquer.
+    #[serde(default)]
+    pub sent: Option<Box<crate::workbench::Sent>>,
 }
 
 impl NetworkFailure {
@@ -229,6 +233,7 @@ pub fn classify(error: &reqwest::Error, attempt: &Attempt<'_>) -> CommandError {
         dns_ms: None,
         connect_ms: None,
         secure: false,
+        sent: None,
     }
     .with_phases(attempt.url, attempt.phases);
     let mut kind = CommandErrorKind::Network;
@@ -386,6 +391,7 @@ pub fn proxy_auth_response(
         dns_ms: None,
         connect_ms: None,
         secure: false,
+        sent: None,
     }
     .with_phases(url, phases);
     CommandError::new(

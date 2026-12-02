@@ -73,6 +73,8 @@ export type CertificateProblem = "unknownIssuer" | "expired" | "notYetValid" | "
 
 export type ClearSecret = { field: string, label: string, suggested: string, };
 
+export type ClearedResult = { result: RequestResult, undoToken: string | null, };
+
 export type CliShell = "powerShell" | "sh";
 
 export type CommandError = { kind: CommandErrorKind, message: string, failure?: NetworkFailure, };
@@ -281,7 +283,7 @@ export type MenuShortcut = "placement" | "sidebar";
 
 export type MissingSecrets = { environment: string, names: Array<string>, };
 
-export type NetworkFailure = { cause: FailureCause, title: string, explanation: string, notSent: boolean, host: string, port: number, proxy: string | null, connectTimeoutMs: number, elapsedMs: number, certificate: CertificateFailure | null, dnsMs: number | null, connectMs: number | null, secure: boolean, };
+export type NetworkFailure = { cause: FailureCause, title: string, explanation: string, notSent: boolean, host: string, port: number, proxy: string | null, connectTimeoutMs: number, elapsedMs: number, certificate: CertificateFailure | null, dnsMs: number | null, connectMs: number | null, secure: boolean, sent: Sent | null, };
 
 export type NetworkPrefs = { format: number, proxy: ProxyPrefs, connectTimeoutMs: number, authorities: Array<StoredAuthority>, };
 
@@ -289,7 +291,7 @@ export type NetworkPrefsInput = { proxy: ProxyPrefs, proxyPassword: string | nul
 
 export type NetworkView = { proxy: ProxyPrefs, hasProxyPassword: boolean, system: SystemProxy, connectTimeoutMs: number, systemAuthorities: number, authorities: Array<AuthorityView>, };
 
-export type NewEnvironment = { name: string, baseUrl: string, copyFrom: string | null, after: string | null, protected: boolean, };
+export type NewEnvironment = { name: string, baseUrl: string, copyFrom: string | null, after: string | null, protected: boolean, useNow: boolean, };
 
 export type OAuth2 = { accessTokenUrl: string, clientId: string, clientSecret: string, scope: string, credentials: CredentialsPlacement, tokenPlacement: TokenPlacement, tokenName: string, };
 
@@ -406,6 +408,10 @@ export type SearchKind = "request" | "test" | "folder" | "operation" | "contract
 export type SearchResults = { text: string, address: boolean, groups: Array<SearchGroup>, };
 
 export type SendOutcome = { response: HttpResponse, assertions: Array<AssertionResult>, passed: boolean, slow: boolean, sent: Sent | null, };
+
+export type SendPhases = { connecting: boolean, dnsMs: number | null, connectMs: number | null, firstByteMs: number | null, secure: boolean, };
+
+export type SendProgress = { projectId: string, path: string, progress: SendPhases, };
 
 export type Sent = { environment: string, method: string, url: string, headers: Array<[string, string]>, body: string | null, drawn: Array<DrawnValue>, used: Array<UsedVariable>, extracted: Array<ExtractedValue>, oauth2: SentToken | null, };
 
@@ -569,6 +575,8 @@ export type UsedVariable = { name: string, value: string, source: UsedSource, };
 
 export type ValueOrigin = { "kind": "here" } | { "kind": "property", folder: string, } | { "kind": "default" } | { "kind": "missing" };
 
+export type VariableScope = "shared" | "local";
+
 export type VariableSource = { environment: string, value: string | null, };
 
 export type VariableUser = { path: string, name: string, method: HttpMethod, url: string, variables: Array<string>, };
@@ -660,6 +668,7 @@ export type CheckEnvironmentView = Check<Same<Ipc.EnvironmentView, EnvironmentVi
 export type CheckEnvironmentsView = Check<Same<Ipc.EnvironmentsView, EnvironmentsView>>;
 export type CheckEnvironmentUsage = Check<Same<Ipc.EnvironmentUsage, EnvironmentUsage>>;
 export type CheckNewEnvironment = Check<Same<Ipc.NewEnvironment, NewEnvironment>>;
+export type CheckVariableScope = Check<Same<Ipc.VariableScope, VariableScope>>;
 export type CheckEnvironmentDeleted = Check<Same<Ipc.EnvironmentDeleted, EnvironmentDeleted>>;
 export type CheckRunItemStatus = Check<Same<Ipc.RunItemStatus, RunItemStatus>>;
 export type CheckRunItem = Check<Same<Ipc.RunItem, RunItem>>;
@@ -688,6 +697,7 @@ export type CheckWindowContext = Check<Same<Ipc.WindowContext, WindowContext>>;
 export type CheckActiveRequest = Check<Same<Ipc.ActiveRequest, ActiveRequest>>;
 export type CheckRequestResult = Check<Same<Ipc.RequestResult, RequestResult>>;
 export type CheckResultChange = Check<Same<Ipc.ResultChange, ResultChange>>;
+export type CheckClearedResult = Check<Same<Ipc.ClearedResult, ClearedResult>>;
 export type CheckRunChange = Check<Same<Ipc.RunChange, RunChange>>;
 export type CheckProjectScope = Check<Same<Ipc.ProjectScope, ProjectScope>>;
 export type CheckProjectChange = Check<Same<Ipc.ProjectChange, ProjectChange>>;
@@ -782,6 +792,8 @@ export type CheckFailureCause = Check<Same<Ipc.FailureCause, FailureCause>>;
 export type CheckCertificateProblem = Check<Same<Ipc.CertificateProblem, CertificateProblem>>;
 export type CheckCertificateFailure = Check<Same<Ipc.CertificateFailure, CertificateFailure>>;
 export type CheckNetworkFailure = Check<Same<Ipc.NetworkFailure, NetworkFailure>>;
+export type CheckSendPhases = Check<Same<Ipc.SendPhases, SendPhases>>;
+export type CheckSendProgress = Check<Same<Ipc.SendProgress, SendProgress>>;
 export type CheckTokenStatus = Check<Same<Ipc.TokenStatus, TokenStatus>>;
 export type CheckAuthOverride = Check<Same<Ipc.AuthOverride, AuthOverride>>;
 export type CheckAuthUsage = Check<Same<Ipc.AuthUsage, AuthUsage>>;

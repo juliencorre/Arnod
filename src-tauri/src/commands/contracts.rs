@@ -108,7 +108,8 @@ async fn download(url: &str) -> Result<String, CommandError> {
     })
 }
 
-/// Ajoute un contrat collé, lu depuis une adresse ou créé vide (C2 à C4).
+/// Ajoute un contrat collé, lu depuis une adresse ou créé vide (C2 à C4). Une adresse collée à la
+/// place du texte est lue comme une adresse (S1, [`file::pasted_address`]).
 #[tauri::command]
 pub async fn contract_add(
     window: WebviewWindow,
@@ -118,7 +119,10 @@ pub async fn contract_add(
 ) -> Result<ContractView, CommandError> {
     let root = root(&state, project)?;
     let text = match source {
-        ContractSource::Text { text } => text,
+        ContractSource::Text { text } => match file::pasted_address(&text).map(str::to_owned) {
+            Some(url) => download(&url).await?,
+            None => text,
+        },
         ContractSource::Url { url } => download(&url).await?,
         ContractSource::Template { name } => {
             let name = crate::tree::item_name(&name)?;

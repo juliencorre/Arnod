@@ -8,7 +8,8 @@
  * - Ligne d'état sur une ligne : statut, durée, taille, verdict (lien vers l'onglet Assertions) ;
  *   l'environnement de l'envoi seulement s'il diffère de l'environnement actif ; « Garder comme
  *   réponse attendue » pour une requête liée à un contrat (ailleurs, dans « Plus ▾ »). Pendant
- *   l'envoi, le temps écoulé, compté ici : le cœur ne donne pas les phases en direct (5.1-a).
+ *   l'envoi, le temps écoulé, compté ici ; la Chronologie montre les phases franchies, que le
+ *   cœur diffuse par `arnod://envoi` (5.1-a, E1).
  * - Une seule rangée d'onglets (`lib/resultTabs`), « Réponses attendues (n) » pour une requête
  *   liée ou qui en a déjà, puis « Plus ▾ » (Chronologie). Un échec réseau garde Erreur, Envoyé,
  *   Chronologie (E7).
@@ -34,6 +35,7 @@ import {
 import { onTablistKeydown } from "@/lib/tablist";
 import { useCatalogStore } from "@/stores/catalog";
 import { useEditorViewStore } from "@/stores/editorView";
+import { useResponseStore } from "@/stores/response";
 import { useHistoryStore } from "@/stores/history";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useToastStore } from "@/stores/toasts";
@@ -140,14 +142,18 @@ function stopTicker(): void {
   if (ticker !== undefined) clearInterval(ticker);
   ticker = undefined;
 }
+// Chronologie en direct (E1) : les phases diffusées par le cœur, oubliées à chaque nouvel envoi.
+const response = useResponseStore();
+response.followProgress();
 watch(
   sending,
-  (on) => {
+  (on, was) => {
     stopTicker();
     if (!on) {
       startedAt.value = null;
       return;
     }
+    if (was === false) response.resetPhases(props.editorKey);
     startedAt.value = Date.now();
     now.value = startedAt.value;
     ticker = setInterval(() => {
@@ -380,7 +386,7 @@ function tabStop(id: ResultTab): 0 | -1 {
     >
       <h3 v-if="moreSelected" class="result__panel-title">{{ RESULT_TAB_LABELS[tab] }}</h3>
       <ExpectedResponses v-if="tab === 'expected'" :editor-key="editorKey" />
-      <ResponsePanel v-else :editor-key="editorKey" :tab="tab" />
+      <ResponsePanel v-else :editor-key="editorKey" :tab="tab" :elapsed-ms="elapsed" />
     </div>
   </div>
 </template>

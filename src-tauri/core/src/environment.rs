@@ -51,6 +51,74 @@ pub struct Environment {
     pub locals: Vec<String>,
 }
 
+/// Portée d'une variable d'environnement : partagée (sa valeur est écrite dans le projet) ou
+/// locale (sa valeur reste sur le poste, au coffre).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "VariableScope"))]
+#[serde(rename_all = "camelCase")]
+pub enum Scope {
+    Shared,
+    Local,
+}
+
+/// Portée proposée pour une variable nouvelle nommée `name` (étude des parcours, S9 et défaut 1) :
+/// « locale » pour un nom qui ressemble à un secret (jeton, mot de passe, clé d'API…), pour que
+/// sa valeur n'aille jamais dans le projet par mégarde ; « partagée » sinon.
+pub fn proposed_scope(name: &str) -> Scope {
+    if crate::import::looks_secret(name.trim()) {
+        Scope::Local
+    } else {
+        Scope::Shared
+    }
+}
+
+/// Hôte et port d'une adresse (`http://` supposé sans schéma) ; aucun pour une adresse
+/// illisible ou dont l'hôte est une variable.
+fn host_port(url: &str) -> Option<(String, Option<u16>)> {
+    let url = url.trim();
+    if url.is_empty() {
+        return None;
+    }
+    let full = if url.contains("://") {
+        url.to_owned()
+    } else {
+        format!("http://{url}")
+    };
+    let parsed = reqwest::Url::parse(&full).ok()?;
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    Some((host, parsed.port_or_known_default()))
+}
+
+/// S13 (règle pure) : l'adresse `url` vise le projet quand elle commence par `{{baseUrl}}`, ou
+/// quand son hôte et son port sont ceux de l'une des adresses de base `base_urls`. Sinon, le
+/// jeton du projet n'a pas à partir vers ce service.
+pub fn url_targets_project(url: &str, base_urls: &[String]) -> bool {
+    let compact: String = url.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.starts_with(&format!("{{{{{BASE_URL}}}}}")) {
+        return true;
+    }
+    let Some(target) = host_port(url) else {
+        return false;
+    };
+    base_urls
+        .iter()
+        .filter_map(|base| host_port(base))
+        .any(|base| base == target)
+}
+
+/// S13 : l'adresse `url` vise-t-elle le projet `root` (`{{baseUrl}}`, ou l'hôte de la `baseUrl`
+/// d'un de ses environnements) ? Une requête nouvelle qui le vise hérite de l'authentification.
+pub fn targets_project(root: &Path, url: &str) -> bool {
+    let bases: Vec<String> = list(root)
+        .into_iter()
+        .flat_map(|env| env.variables)
+        .filter(|v| v.name == BASE_URL)
+        .map(|v| v.value)
+        .collect();
+    url_targets_project(url, &bases)
+}
+
 fn dir(root: &Path) -> PathBuf {
     root.join(ENVIRONMENTS_DIR)
 }
@@ -353,6 +421,16 @@ pub struct NewEnvironment {
     pub after: Option<String>,
     #[serde(default)]
     pub protected: bool,
+    /// « Utiliser maintenant » (3.3-b, S10) : l'environnement créé devient l'actif, sauf s'il
+    /// est protégé (`selected_on_create`).
+    #[serde(default)]
+    pub use_now: bool,
+}
+
+/// S10 (révisé) : l'environnement créé devient l'actif quand « Utiliser maintenant » est cochée,
+/// jamais s'il est protégé : on ne se retrouve pas à envoyer vers lui sans l'avoir choisi.
+pub fn selected_on_create(new: &NewEnvironment) -> bool {
+    new.use_now && !new.protected
 }
 
 /// Crée l'environnement `new` (AM34) et le place dans la chaîne.
@@ -640,6 +718,7 @@ mod tests {
                 copy_from: Some("recette".into()),
                 after: Some("Recette".into()),
                 protected: true,
+                use_now: false,
             },
         )
         .unwrap();
@@ -665,6 +744,7 @@ mod tests {
                 copy_from: None,
                 after: None,
                 protected: false,
+                use_now: false,
             },
         )
         .unwrap();
@@ -677,10 +757,86 @@ mod tests {
                 copy_from: None,
                 after: None,
                 protected: false,
+                use_now: false,
             },
         );
         assert_eq!(taken.unwrap_err().kind, CommandErrorKind::NameTaken);
         assert_eq!(list(dir.path()).len(), 5);
+    }
+
+    /// S9, défaut 1 de l'étude des parcours : un nom qui ressemble à un secret est proposé en
+    /// « locale », tout autre en « partagée » ; l'adresse d'un jeton n'est pas un secret.
+    #[test]
+    fn s9_portee_proposee_selon_le_nom() {
+        for name in ["token", "apiKey", " clientSecret ", "DB_PASSWORD", "pwd"] {
+            assert_eq!(proposed_scope(name), Scope::Local, "{name}");
+        }
+        for name in ["baseUrl", "tokenUrl", "devise", "clientId", ""] {
+            assert_eq!(proposed_scope(name), Scope::Shared, "{name}");
+        }
+        assert_eq!(serde_json::to_value(Scope::Local).unwrap(), "local");
+        assert_eq!(serde_json::to_value(Scope::Shared).unwrap(), "shared");
+    }
+
+    /// S10 (révisé) : « Utiliser maintenant » rend actif l'environnement créé, jamais un
+    /// environnement protégé.
+    #[test]
+    fn s10_utiliser_maintenant_sauf_protege() {
+        let new = |use_now: bool, protected: bool| NewEnvironment {
+            name: "Recette client".into(),
+            base_url: String::new(),
+            copy_from: None,
+            after: None,
+            protected,
+            use_now,
+        };
+        assert!(selected_on_create(&new(true, false)));
+        assert!(!selected_on_create(&new(true, true)));
+        assert!(!selected_on_create(&new(false, false)));
+        // Une fenêtre d'une version précédente n'envoie pas la case : rien ne change.
+        let sent: NewEnvironment = serde_json::from_value(json!({ "name": "Démo" })).unwrap();
+        assert!(!sent.use_now);
+    }
+
+    /// S13 (révisé) : une adresse vise le projet quand elle commence par `{{baseUrl}}` ou que son
+    /// hôte et son port sont ceux d'une adresse de base ; un autre service n'en reçoit pas le jeton.
+    #[test]
+    fn s13_adresse_qui_vise_le_projet() {
+        let bases = [
+            "https://recette.boutique.dev".to_owned(),
+            "http://localhost:8080/".to_owned(),
+            "https://{{host}}/api".to_owned(),
+            String::new(),
+        ];
+        for url in [
+            "{{baseUrl}}/",
+            "{{ baseUrl }}/orders",
+            "https://recette.boutique.dev/orders?x=1",
+            "HTTPS://Recette.Boutique.dev:443/orders",
+            "localhost:8080/health",
+        ] {
+            assert!(url_targets_project(url, &bases), "{url}");
+        }
+        for url in [
+            "",
+            "https://api.paiement.example/charges",
+            "http://localhost:3000/health",
+            "{{authUrl}}/oauth/token",
+            "{{baseUrlLegacy}}/x",
+            "https://recette.boutique.dev.evil.example/",
+        ] {
+            assert!(!url_targets_project(url, &bases), "{url}");
+        }
+        // Sur le disque : l'hôte vient de la `baseUrl` des environnements du projet.
+        let dir = tempfile::tempdir().unwrap();
+        init(dir.path()).unwrap();
+        save(dir.path(), &env("Recette"), None).unwrap();
+        assert!(targets_project(dir.path(), "https://x/clients"));
+        assert!(targets_project(dir.path(), "{{baseUrl}}/"));
+        assert!(!targets_project(
+            dir.path(),
+            "https://ailleurs.example/clients"
+        ));
     }
 
     /// ES1 : un environnement illisible (marqueurs de fusion Git) n'est jamais remplacé par un

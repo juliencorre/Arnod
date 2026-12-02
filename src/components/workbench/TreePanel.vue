@@ -50,7 +50,17 @@ import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { TreeNode } from "@/types/ipc";
 
-const props = defineProps<{ projectId: string }>();
+const props = withDefaults(
+  defineProps<{
+    projectId: string;
+    /**
+     * Champ « Filtrer » montré : seulement pour le projet ouvert (O11). Ailleurs, il paraît le
+     * temps d'un Ctrl+F et reste tant qu'un filtre est saisi.
+     */
+    filterable?: boolean;
+  }>(),
+  { filterable: true },
+);
 
 const workbench = useWorkbenchStore();
 /** Arborescence sans les requêtes liées à un contrat, calculée par le cœur (R5). */
@@ -79,6 +89,13 @@ const filterCount = computed(() =>
   filtered.value ? `${String(filtered.value.matched)} sur ${String(filtered.value.total)}` : null,
 );
 const filterFocused = ref(false);
+/** Le champ est montré : projet ouvert, filtre saisi, ou Ctrl+F sur un autre projet. */
+const summoned = ref(false);
+const filterShown = computed(
+  () =>
+    requestCount.value > 0 &&
+    (props.filterable || filterText.value !== "" || filterFocused.value || summoned.value),
+);
 
 // --- Clavier de l'arbre (AC1) -------------------------------------------------
 
@@ -129,8 +146,10 @@ function reveal(): void {
 async function focusFilter(): Promise<boolean> {
   if (requestCount.value === 0) return false;
   reveal();
+  summoned.value = true;
   await nextTick();
   filterField.value?.focus();
+  summoned.value = false;
   return true;
 }
 
@@ -447,7 +466,7 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
     </SectionHeading>
     <template v-if="open">
       <TreeFilter
-        v-if="requestCount > 0"
+        v-if="filterShown"
         ref="filterField"
         v-model="filterText"
         :label="`Filtrer le référentiel de tests de ${projectName}`"

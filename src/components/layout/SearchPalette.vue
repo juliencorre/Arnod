@@ -5,13 +5,23 @@
  * palette les montre, surligne la saisie et ouvre le résultat choisi : Entrée dans la zone
  * active, Ctrl+Entrée dans une autre zone (créée à droite s'il n'y en a qu'une), Échap ferme et
  * rend le focus. Motif combobox : le champ garde le focus, ↑ ↓ choisissent.
+ *
+ * Étude des parcours (1.5-a : X10, O13) : la portée se change en tête (workspace affiché ou
+ * « Tous les projets », Tab), sans changer de workspace ; après « > », les commandes (exécuter
+ * le test ou le dossier de l'onglet actif, « Environnement : … », créer), exécutées par les
+ * actions des stores. La palette s'ouvre aussi par « Rechercher… » de la barre latérale.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from "vue";
 
+import ColorDot from "@/components/ui/ColorDot.vue";
 import { useProjectActions } from "@/composables/useProjectActions";
 import { countLabel } from "@/lib/format";
+import type { CommandAction, PaletteCommand } from "@/lib/paletteCommands";
 import { useCatalogStore } from "@/stores/catalog";
+import { useDialogStore } from "@/stores/dialogs";
+import { useImportStore } from "@/stores/imports";
 import { useInterfaceStore } from "@/stores/interface";
+import { useNavigationStore } from "@/stores/navigation";
 import { useSearchStore } from "@/stores/search";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
@@ -24,21 +34,41 @@ const catalog = useCatalogStore();
 const windows = useWindowsStore();
 const workbench = useWorkbenchStore();
 const toasts = useToastStore();
+const dialogs = useDialogStore();
+const imports = useImportStore();
+const navigation = useNavigationStore();
 const projectActions = useProjectActions();
 const input = useTemplateRef<HTMLInputElement>("input");
 const listId = useId();
+const scopeHintId = useId();
 const optionId = (index: number): string => `${listId}-${String(index)}`;
 /** Élément qui avait le focus à l'ouverture, qui le retrouve à la fermeture. */
 let returnFocus: HTMLElement | null = null;
 
-/** « Workspace E-commerce · 2 projets », ou « Tous les projets · 5 projets ». */
-const scopeLabel = computed(() => {
-  const id = search.scope;
-  const workspace = id === null ? null : catalog.workspaceById(id);
-  const count = workspace ? workspace.projectIds.length : (catalog.snapshot?.projects.length ?? 0);
-  const name = workspace ? `Workspace ${workspace.name}` : "Tous les projets";
-  return `${name} · ${countLabel(count, "projet", "projets")}`;
+/** Workspace affiché, que la portée peut élargir à tous les projets. */
+const workspace = computed(() =>
+  search.workspace === null ? null : catalog.workspaceById(search.workspace),
+);
+const allCount = computed(() =>
+  countLabel(catalog.snapshot?.projects.length ?? 0, "projet", "projets"),
+);
+/** Portée lue par un lecteur d'écran, avec la touche qui la change. */
+const scopeHint = computed(() => {
+  const ws = workspace.value;
+  if (!ws) return `Portée : tous les projets (${allCount.value}).`;
+  const other = search.allProjects ? `le workspace ${ws.name}` : "tous les projets";
+  const now = search.allProjects ? `tous les projets (${allCount.value})` : `workspace ${ws.name}`;
+  return `Portée : ${now}. Tab pour chercher dans ${other}.`;
 });
+
+/** Marque d'une commande, à la place de la méthode d'un résultat. */
+const COMMAND_MARKS: Record<CommandAction["kind"], string> = {
+  run: "▶",
+  environment: "ENV.",
+  environments: "ENV.",
+  newProject: "+",
+  import: "+",
+};
 
 const KIND_LABELS: Partial<Record<SearchKind, string>> = {
   test: "TEST",
@@ -112,23 +142,66 @@ async function openHit(hit: SearchHit, elsewhere: boolean): Promise<void> {
     } else if (hit.kind === "environment") {
       await workbench.openEnvironments(hit.projectId, hit.label);
     } else if (hit.kind === "project") {
-      await projectActions.openProject(hit.projectId, search.scope);
+      // La portée a pu s'élargir : le workspace affiché reste s'il contient le projet.
+      const ws = navigation.currentWorkspaceId;
+      const inside =
+        ws !== null && (catalog.projectById(hit.projectId)?.workspaceIds.includes(ws) ?? false);
+      await projectActions.openProject(hit.projectId, inside ? ws : null);
     }
   } catch (caught) {
     toasts.showError(caught);
   }
 }
 
-function show(): void {
-  if (!search.open) {
-    returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+/** Exécute une commande par l'action du store qui convient ; le focus revient d'abord. */
+async function runCommand(command: PaletteCommand): Promise<void> {
+  close();
+  const action = command.action;
+  try {
+    switch (action.kind) {
+      case "run":
+        await workbench.runFolder(action.projectId, action.path, false, action.stay);
+        break;
+      case "environment":
+        await workbench.selectEnvironment(action.projectId, action.name);
+        break;
+      case "environments":
+        await workbench.openEnvironments(action.projectId);
+        break;
+      case "newProject":
+        dialogs.openNewProject(action.workspaceId);
+        break;
+      case "import":
+        imports.open(action.projectId, action.workspaceId);
+        break;
+    }
+  } catch (caught) {
+    toasts.showError(caught);
   }
-  search.show();
+}
+
+function focusInput(): void {
   void nextTick(() => {
     input.value?.focus();
     input.value?.select();
   });
 }
+
+/** Ctrl+K ou « Rechercher… » (X10) : la palette s'ouvre, le champ prend le focus. */
+function show(): void {
+  if (search.open) focusInput();
+  else search.show();
+}
+
+// Ouverte d'ici ou par le champ-bouton de la barre latérale : le focus revient où il était.
+watch(
+  () => search.open,
+  (open) => {
+    if (!open) return;
+    returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    focusInput();
+  },
+);
 
 function close(restore = true): void {
   search.close();
@@ -145,8 +218,10 @@ function onInputKeydown(event: KeyboardEvent): void {
       break;
     case "Enter": {
       event.preventDefault();
+      const command = search.currentCommand;
       const hit = search.current;
-      if (hit) void openHit(hit, event.ctrlKey || event.metaKey);
+      if (command) void runCommand(command);
+      else if (hit) void openHit(hit, event.ctrlKey || event.metaKey);
       break;
     }
     case "Escape":
@@ -155,8 +230,9 @@ function onInputKeydown(event: KeyboardEvent): void {
       close();
       break;
     case "Tab":
-      // Le champ garde le focus tant que la palette est ouverte.
+      // Le champ garde le focus tant que la palette est ouverte ; Tab change la portée (X10).
       event.preventDefault();
+      search.setAllProjects(!search.allProjects);
       break;
   }
 }
@@ -190,6 +266,10 @@ onBeforeUnmount(() => {
   <div v-if="search.open" class="palette-backdrop" @pointerdown.self="close()">
     <div class="palette" role="dialog" aria-modal="true" aria-label="Rechercher">
       <div class="palette__field">
+        <svg class="palette__icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="7" cy="7" r="5" />
+          <path d="M11 11l3.5 3.5" />
+        </svg>
         <input
           ref="input"
           class="palette__input"
@@ -200,71 +280,147 @@ onBeforeUnmount(() => {
           aria-label="Rechercher un test, un endpoint, une adresse…"
           placeholder="Rechercher un test, un endpoint, une adresse…"
           aria-autocomplete="list"
-          :aria-expanded="search.hits.length > 0"
+          :aria-expanded="search.commandMode ? search.commands.length > 0 : search.hits.length > 0"
           :aria-controls="listId"
-          :aria-activedescendant="search.current ? optionId(search.selected) : undefined"
+          :aria-describedby="scopeHintId"
+          :aria-activedescendant="
+            search.current || search.currentCommand ? optionId(search.selected) : undefined
+          "
           :value="search.text"
           @input="search.type(($event.target as HTMLInputElement).value)"
           @keydown="onInputKeydown"
         />
-        <span class="palette__scope">{{ scopeLabel }}</span>
+        <span :id="scopeHintId" class="visually-hidden">{{ scopeHint }}</span>
+        <!-- X10 : la portée se change ici (Tab), sans changer de workspace. -->
+        <div class="palette__scope">
+          <template v-if="workspace">
+            <kbd class="palette__key" aria-hidden="true">Tab</kbd>
+            <div class="palette__scopes" role="radiogroup" aria-label="Portée de la recherche">
+              <button
+                type="button"
+                role="radio"
+                tabindex="-1"
+                class="palette__scope-option"
+                :aria-checked="!search.allProjects"
+                :title="`Workspace ${workspace.name} · ${countLabel(workspace.projectIds.length, 'projet', 'projets')}`"
+                @pointerdown.prevent
+                @click="search.setAllProjects(false)"
+              >
+                <ColorDot :color="workspace.color" size="sm" />
+                {{ workspace.name }}
+              </button>
+              <button
+                type="button"
+                role="radio"
+                tabindex="-1"
+                class="palette__scope-option"
+                :aria-checked="search.allProjects"
+                :title="`Tous les projets · ${allCount}`"
+                @pointerdown.prevent
+                @click="search.setAllProjects(true)"
+              >
+                Tous les projets
+              </button>
+            </div>
+          </template>
+          <span v-else class="palette__scope-all" :title="allCount">Tous les projets</span>
+        </div>
       </div>
 
       <div :id="listId" class="palette__results" role="listbox" aria-label="Résultats">
         <div
-          v-for="(group, g) in search.results?.groups ?? []"
-          :key="group.title"
+          v-if="search.commandMode && search.commands.length > 0"
           role="group"
-          :aria-labelledby="`${listId}-g${String(g)}`"
+          :aria-labelledby="`${listId}-commands`"
           class="palette__group"
         >
-          <p :id="`${listId}-g${String(g)}`" class="palette__group-title">
-            {{ group.title }}
-            <span v-if="group.total > group.hits.length" class="palette__more">
-              · {{ group.hits.length }} sur {{ group.total }}
-            </span>
-          </p>
+          <p :id="`${listId}-commands`" class="palette__group-title">Commandes</p>
           <div
-            v-for="(hit, h) in group.hits"
-            :id="optionId(indexOf(g, h))"
-            :key="`${hit.kind}:${hit.projectId}:${hit.path ?? hit.label}:${hit.detail}`"
+            v-for="(shown, c) in search.commands"
+            :id="optionId(c)"
+            :key="shown.command.id"
             role="option"
             class="palette__hit"
-            :aria-selected="search.selected === indexOf(g, h)"
+            :aria-selected="search.selected === c"
             @pointerdown.prevent
-            @click="openHit(hit, $event.ctrlKey || $event.metaKey)"
-            @pointermove="search.selected = indexOf(g, h)"
+            @click="runCommand(shown.command)"
+            @pointermove="search.selected = c"
           >
-            <span
-              v-if="hit.method"
-              class="palette__method"
-              :class="`palette__method--${hit.method.toLowerCase()}`"
-              >{{ hit.method }}</span
-            >
-            <span v-else class="palette__kind">{{ KIND_LABELS[hit.kind] ?? "" }}</span>
+            <span class="palette__kind" aria-hidden="true">{{
+              COMMAND_MARKS[shown.command.action.kind]
+            }}</span>
             <span class="palette__label"
-              ><template v-for="(part, p) in parts(hit)" :key="p"
-                ><mark v-if="part.mark" class="palette__mark">{{ part.text }}</mark
+              ><template v-for="(part, p) in shown.parts" :key="p"
+                ><mark v-if="part.hit" class="palette__mark">{{ part.text }}</mark
                 ><template v-else>{{ part.text }}</template></template
               ></span
             >
-            <span class="palette__detail">{{ hit.detail }}</span>
+            <span class="palette__detail">{{ shown.command.detail }}</span>
           </div>
         </div>
-        <p v-if="search.error" class="palette__empty" role="alert">{{ search.error }}</p>
-        <p
-          v-else-if="search.results && search.results.groups.length === 0 && search.text.trim()"
-          class="palette__empty"
-        >
-          Aucun résultat pour « {{ search.text.trim() }} ».
+        <p v-if="search.commandMode && search.commands.length === 0" class="palette__empty">
+          Aucune commande pour « {{ search.text.trim().slice(1).trim() }} ».
         </p>
-        <p v-else-if="!search.text.trim()" class="palette__empty">
-          Un nom, une adresse (POST /orders), une URL complète ou une #étiquette.
-        </p>
+        <template v-if="!search.commandMode">
+          <div
+            v-for="(group, g) in search.results?.groups ?? []"
+            :key="group.title"
+            role="group"
+            :aria-labelledby="`${listId}-g${String(g)}`"
+            class="palette__group"
+          >
+            <p :id="`${listId}-g${String(g)}`" class="palette__group-title">
+              {{ group.title }}
+              <span v-if="group.total > group.hits.length" class="palette__more">
+                · {{ group.hits.length }} sur {{ group.total }}
+              </span>
+            </p>
+            <div
+              v-for="(hit, h) in group.hits"
+              :id="optionId(indexOf(g, h))"
+              :key="`${hit.kind}:${hit.projectId}:${hit.path ?? hit.label}:${hit.detail}`"
+              role="option"
+              class="palette__hit"
+              :aria-selected="search.selected === indexOf(g, h)"
+              @pointerdown.prevent
+              @click="openHit(hit, $event.ctrlKey || $event.metaKey)"
+              @pointermove="search.selected = indexOf(g, h)"
+            >
+              <span
+                v-if="hit.method"
+                class="palette__method"
+                :class="`palette__method--${hit.method.toLowerCase()}`"
+                >{{ hit.method }}</span
+              >
+              <span v-else class="palette__kind">{{ KIND_LABELS[hit.kind] ?? "" }}</span>
+              <span class="palette__label"
+                ><template v-for="(part, p) in parts(hit)" :key="p"
+                  ><mark v-if="part.mark" class="palette__mark">{{ part.text }}</mark
+                  ><template v-else>{{ part.text }}</template></template
+                ></span
+              >
+              <span class="palette__detail">{{ hit.detail }}</span>
+            </div>
+          </div>
+          <p v-if="search.error" class="palette__empty" role="alert">{{ search.error }}</p>
+          <p
+            v-else-if="search.results && search.results.groups.length === 0 && search.text.trim()"
+            class="palette__empty"
+          >
+            Aucun résultat pour « {{ search.text.trim() }} ».
+          </p>
+          <p v-else-if="!search.text.trim()" class="palette__empty">
+            Un nom, une adresse (POST /orders), une URL complète ou une #étiquette.
+          </p>
+        </template>
       </div>
 
-      <p class="palette__keys">
-        ↑↓ choisir · Entrée ouvrir · Ctrl+Entrée dans une autre zone · Échap fermer
+      <p v-if="search.commandMode" class="palette__keys">
+        <kbd>↑↓</kbd> choisir · <kbd>Entrée</kbd> exécuter · <kbd>Échap</kbd> fermer
+      </p>
+      <p v-else class="palette__keys">
+        <kbd>↑↓</kbd> choisir · <kbd>Entrée</kbd> ouvrir · <kbd>Ctrl+Entrée</kbd> dans une autre
+        zone · <kbd>Échap</kbd> fermer · <kbd>&gt;</kbd> pour les commandes
       </p>
     </div>
   </div>
@@ -302,6 +458,14 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--color-border);
 }
 
+.palette__icon {
+  flex: none;
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
 .palette__input {
   flex: 1;
   min-width: 0;
@@ -318,9 +482,59 @@ onBeforeUnmount(() => {
 }
 
 .palette__scope {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: 0.5rem;
   font-size: var(--text-small);
   color: var(--color-muted);
+}
+
+.palette__key,
+.palette__keys kbd {
+  font: var(--text-caption) var(--font-mono);
+  color: var(--color-muted);
+}
+
+.palette__key {
+  padding: 0.0625rem 0.3125rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+/* Portée (X10) : deux choix accolés, le choisi en surface. */
+.palette__scopes {
+  display: flex;
+  padding: 0.125rem;
+  border-radius: var(--radius-md);
+  background-color: var(--color-chip);
+}
+
+.palette__scope-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.5rem;
+  padding: 0 0.625rem;
+  border: none;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--text-small);
+  color: var(--color-muted);
+  background: none;
+  cursor: pointer;
+}
+
+.palette__scope-option[aria-checked="true"] {
+  font-weight: 600;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.palette__scope-all {
+  font-weight: 600;
+  color: var(--color-text);
 }
 
 .palette__results {
@@ -416,5 +630,10 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--color-border);
   font-size: var(--text-small);
   color: var(--color-muted);
+}
+
+.palette__keys kbd {
+  font-weight: 600;
+  color: var(--color-text);
 }
 </style>

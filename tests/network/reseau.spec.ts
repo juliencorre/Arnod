@@ -143,10 +143,15 @@ describe("lot H - échec réseau expliqué (5.1-i)", () => {
     await click(app, '[role="treeitem"]', "Créer");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
+    // La requête préparée, secrets masqués, gardée par le cœur avec l'échec.
     await click(app, ".result__tab", "Envoyé");
     expect(app.get(".result__panel").text()).toContain(
       "Rien n'est parti : la connexion à recette.boutique.local a échoué",
     );
+    const sent = app.get(".sent");
+    expect(sent.get(".sent__url").text()).toBe("https://recette.boutique.local/orders");
+    expect(sent.text()).toContain("Bearer ••••••••");
+    expect(sent.get(".sent__body").text()).toContain('"coupon": "BIENVENUE"');
     await click(app, ".result__tab", "Chronologie");
     const rows = app
       .findAll(".timeline__row")

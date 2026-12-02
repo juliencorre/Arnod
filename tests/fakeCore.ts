@@ -168,6 +168,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     "run_retry_failures",
     "run_ignore_check",
     "result_ignore_check",
+    "result_unignore_check",
   ]);
 
   mockIPC(

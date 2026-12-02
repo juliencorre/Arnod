@@ -634,6 +634,71 @@ fn unions_typescript_concordantes() {
     );
 }
 
+/// E1 (5.1-a) : l'observateur posé autour de l'envoi reçoit chaque phase franchie, dans
+/// l'ordre ; une connexion reprise du pool ne montre que le premier octet.
+#[tokio::test]
+async fn e1_chronologie_en_direct_pendant_l_envoi() {
+    let server = MockServer::start().await;
+    Mock::given(path("/ok"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("ok"))
+        .mount(&server)
+        .await;
+    let net = network();
+    let seen: Arc<std::sync::Mutex<Vec<phases::Progress>>> = Arc::default();
+    let send = |seen: Arc<std::sync::Mutex<Vec<phases::Progress>>>| {
+        let observer: phases::Observer = Arc::new(move |progress| {
+            seen.lock().unwrap().push(progress);
+        });
+        let url = format!("{}/ok", server.uri());
+        let net = &net;
+        phases::observed(observer, async move {
+            net.send(&mut prepared(url), None, &Cancel::new()).await
+        })
+    };
+
+    send(Arc::clone(&seen)).await.unwrap();
+
+    let first: Vec<phases::Progress> = std::mem::take(&mut *seen.lock().unwrap());
+    assert!(first.len() >= 3, "{first:?}");
+    assert!(
+        first[0].connecting && first[0].connect_ms.is_none(),
+        "{first:?}"
+    );
+    let connected = first.iter().position(|p| p.connect_ms.is_some()).unwrap();
+    let received = first
+        .iter()
+        .position(|p| p.first_byte_ms.is_some())
+        .unwrap();
+    assert!(connected < received, "{first:?}");
+    assert!(first.iter().all(|p| !p.secure));
+    // La connexion suivante est reprise du pool : rien n'est connecté, le premier octet arrive.
+    send(Arc::clone(&seen)).await.unwrap();
+    let again = seen.lock().unwrap().clone();
+    assert_eq!(again.len(), 1, "{again:?}");
+    assert!(!again[0].connecting && again[0].first_byte_ms.is_some());
+    // Sans observateur, l'envoi se mesure comme avant.
+    let plain = net
+        .send(
+            &mut prepared(format!("{}/ok", server.uri())),
+            None,
+            &Cancel::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(plain.status, 200);
+    let json = serde_json::to_value(first[0]).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "connecting": true,
+            "dnsMs": null,
+            "connectMs": null,
+            "firstByteMs": null,
+            "secure": false
+        })
+    );
+}
+
 #[tokio::test]
 async fn k4_chronologie_connexion_mesuree_puis_reutilisee() {
     let server = MockServer::start().await;

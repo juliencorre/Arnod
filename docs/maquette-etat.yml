@@ -228,6 +228,7 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : pastille réduite sur la ligne du projet avec ▶, + et ⋯ visibles, un seul état de pointeur, « Filtrer » pour le seul projet ouvert, onglet du test comme 4.2-a ; a ter : « Depuis un template ▸ » masqué dans un projet vide."
       - "2026-12-02 : a : ▶ sur la ligne d'un test, menu ⋯ d'un dossier avec « Nouveau ▸ », création nommée sur place (code aligné selon etude-parcours-utilisateurs, lot T1)."
       - "2026-12-02 : a : onglet du test aligné sur 4.2-a, étapes numérotées d'après le schéma du test, compteurs en pastille (code aligné selon etude-parcours-utilisateurs, lot T2)."
+      - "2026-12-02 : a, a ter : pastille d'environnement réduite sur la ligne du projet, champ-bouton « Rechercher… Ctrl+K », ⋯ sur un projet replié, « Filtrer » pour le seul projet ouvert, pied « + Projet ▾ » ; « Ajouter un contrat… » ouvre une seule fenêtre (coller un texte ou une adresse, fichier, contrat vide), « Importer… » dans le menu « + » du projet (code aligné selon etude-parcours-utilisateurs, lot N)."
     ecrans:
       "0": { etat: remplacé }
       a:
@@ -235,10 +236,8 @@ pages:
         pr: [33]
         captures: [03-workspace-boutique]
         ecart:
-          - texte: "En 1.2-a bis et 1.2-a ter, la maquette dessine encore une rangée d'onglets de workspaces (S8) et des requêtes sans section avant « CONTRATS » ; l'application a le sélecteur et les sections « Contrats de service » puis « Référentiel de tests », avec leurs icônes (RC6, I1)."
-            aligner: maquette
-          - texte: "L'application met la pastille d'environnement, en taille normale, sur une ligne à part sous le projet ouvert ; aucun champ-bouton ne lance la recherche (Ctrl+K seulement) ; un projet replié n'a pas de ⋯ ; chaque projet déplié a son champ « Filtrer », pas seulement le projet ouvert ; le pied affiche « + Ouvrir un projet » ou « + Ajouter un projet » au lieu de « + Projet ▾ » (étude des parcours : O1, O9, O10, O11, X8, X10)."
-            aligner: code
+          texte: "En 1.2-a bis et 1.2-a ter, la maquette dessine encore une rangée d'onglets de workspaces (S8) et des requêtes sans section avant « CONTRATS » ; l'application a le sélecteur et les sections « Contrats de service » puis « Référentiel de tests », avec leurs icônes (RC6, I1)."
+          aligner: maquette
       "a bis":
         etat: livré
         pr: [33]
@@ -251,10 +250,8 @@ pages:
         pr: [33, 48, 65]
         captures: [22-menu-ajouter]
         ecart:
-          - texte: "La zone principale d'un projet vide garde ses quatre points de départ (1.2-d), dont « + Test »."
-            aligner: maquette
-          - texte: "« Ajouter un contrat » ouvre ses quatre façons dans un sous-menu, au lieu de la fenêtre de collage qui propose aussi fichier et contrat vide ; le menu « + » du projet n'a pas « Importer… » (l'import n'est possible que dans un projet vide) (étude des parcours : S1, D9)."
-            aligner: code
+          texte: "La zone principale d'un projet vide garde ses quatre points de départ (1.2-d), dont « + Test »."
+          aligner: maquette
       b: { etat: variante }
       c: { etat: variante }
       d:
@@ -391,16 +388,15 @@ pages:
       - "2026-11-27 : Recherche Ctrl+K (plan-v2, lot A) : palette au-dessus de la zone, portée du workspace affiché ; par nom sans casse ni accents (terme surligné, #étiquette, méthode), par adresse (POST /orders, modèle, URL complète collée : correspondance exacte, endpoints de la ressource, tests qui l'appellent) ; ↑ ↓, Entrée, Ctrl+Entrée dans une autre zone, Échap ; raccourci modifiable."
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : a : portée changeable dans la palette (workspace ou tous les projets) et groupe « Commandes » (X10, O13)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : commandes seulement après « > » (indication au pied de la palette), champ-bouton « Rechercher… » dans la barre latérale."
+      - "2026-12-02 : a : portée changée dans la palette (Tab ou clic) sans changer de workspace, commandes après « > » (exécuter le test ou le dossier de l'onglet actif, changer d'environnement, gérer les environnements, nouveau projet, importer), champ-bouton « Rechercher… » en tête de la barre latérale (code aligné selon etude-parcours-utilisateurs, lot N)."
     ecrans:
       a:
         etat: livré
         pr: [96]
         captures: [v2-recherche]
         ecart:
-          - texte: "Les groupes sont Tests, Dossiers, Endpoints, Contrats, Environnements et Projets : « Exigences » (V7), « Mocks et anomalies » (V5, V7) viendront avec leurs versions ; une ligne du pied de la palette rappelle les touches, la portée est à droite du champ."
-            aligner: maquette
-          - texte: "La palette affiche sa portée sans pouvoir la changer ; elle ne connaît aucune commande, ni après « > » ; aucun champ-bouton ne l'ouvre, Ctrl+K seulement (étude des parcours : X10, O13)."
-            aligner: code
+          texte: "Les groupes sont Tests, Dossiers, Endpoints, Contrats, Environnements et Projets : « Exigences » (V7), « Mocks et anomalies » (V5, V7) viendront avec leurs versions ; une ligne du pied de la palette rappelle les touches, la portée est à droite du champ."
+          aligner: maquette
       b:
         etat: livré
         pr: [96]
@@ -759,28 +755,21 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : 0 : pastille dans la ligne de titre et réduite sur la ligne du projet, éditeur aligné sur 3.2-a ; a : « Utiliser » près du titre, « actif » neutre, conséquence de la suppression écrite ; b : aides en infobulle ; c : la confirmation d'un environnement protégé reste à chaque envoi (case retirée), cadenas dans « Envoyer »."
       - "2026-12-02 : 0, c : pastille d'environnement dans la ligne de titre de l'éditeur ; « Envoyer vers <nom> » avec cadenas pour un environnement protégé (code aligné selon etude-parcours-utilisateurs, lot A1)."
       - "2026-12-02 : 0 : la ligne d'état n'écrit l'environnement de l'envoi que s'il diffère de l'actif (code aligné selon etude-parcours-utilisateurs, lot A2)."
+      - "2026-12-02 : 0 : pastille d'environnement réduite sur la ligne du projet (code aligné selon etude-parcours-utilisateurs, lot N)."
+      - "2026-12-02 : a, b : un seul « + Nouvel environnement », plus d'introduction ni d'aides permanentes, environnement actif marqué et « Utiliser » sur les autres ; une variable ajoutée n'est écrite qu'une fois son nom et sa portée fixés, « + Variable » et « + Variable locale » mettent le curseur dans le nom, portée locale proposée pour un nom de secret ; « Utiliser maintenant » coché par défaut, sauf pour un environnement protégé (code aligné selon etude-parcours-utilisateurs, lot E)."
     ecrans:
       "0":
         etat: livré
         pr: [33]
         captures: [08b-menu-environnement]
-        ecart:
-          texte: "La pastille d'environnement est sur une ligne à part sous le projet, au lieu d'une pastille réduite sur la ligne du projet (étude des parcours : X8)."
-          aligner: code
       a:
         etat: livré
         pr: [27]
         captures: [08c-environnements]
-        ecart:
-          texte: "La page a deux « + Nouvel environnement », une introduction et des aides permanentes, et ne marque pas l'environnement actif ni ne propose « Utiliser » ; « + Variable » ajoute une ligne partagée sans focus, la portée locale se choisit ensuite et la valeur déjà tapée est écrite dans le projet ; pas de « + Variable locale » (valeur masquée, focus dans le nom) (étude des parcours : S8, S9, X3, X4)."
-          aligner: code
       b:
         etat: livré
         pr: [27]
         captures: [08d-nouvel-environnement]
-        ecart:
-          texte: "La fenêtre n'a pas de case « Utiliser maintenant » et garde quatre aides permanentes sous les champs ; la maquette coche la case par défaut, sauf pour un environnement protégé (étude des parcours : S10, X3)."
-          aligner: code
       c:
         etat: livré
         pr: [27]
@@ -806,6 +795,7 @@ pages:
       - "2026-11-26 : b : « Type » et « Hériter » ; carte de l'authentification héritée (nature, réglée sur le projet, « Ouvrir », jeton, Envoyé dans, Valeurs) ; section « Jeton OAuth 2 » de l'onglet Envoyé (plan-alignement-maquette, lot D, AM35)."
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : a : plus de rangée d'un seul onglet, environnement du secret et du jeton choisi dans la fenêtre, explication en « ? » (O9, S14, X3)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : rangée des trois onglets rétablie (Authentification, Général, Critères de sortie), un seul « ? », sous-titre retiré."
+      - "2026-12-02 : a : explication derrière « ? », secret client et jeton choisis pour un environnement dans la fenêtre ; une nouvelle requête hérite de l'authentification du projet quand son adresse vise le projet, « Aucune » sinon (code aligné selon etude-parcours-utilisateurs, lot E)."
     ecrans:
       a:
         etat: livré
@@ -817,8 +807,6 @@ pages:
             aligner: maquette
           - texte: "« OAuth 2 (identifiants client) » en un seul choix au lieu de « Type » et « Flux », sans la phrase sur le code d'autorisation ; « Identifiants envoyés » et la note du jeton en plus ; « requêtes » au lieu de « tests » (R8, R9, OA4)."
             aligner: maquette
-          - texte: "La fenêtre n'a qu'un onglet (Authentification) : Général et Critères de sortie manquent ; elle garde son paragraphe d'explication ; le secret client et le jeton valent pour l'environnement actif, sans choix dans la fenêtre ; une nouvelle requête est « Aucune » même quand son adresse vise le projet (étude des parcours : S13, S14, X3)."
-            aligner: code
       b:
         etat: livré
         pr: [27, 32]
@@ -1250,13 +1238,12 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a, b, b bis, b ter, h, i : pastille dans la ligne de titre (adresse entière), ligne d'état sur une ligne, rangée du résultat avec Assertions ; b : résultats des assertions et leurs actions dans l'onglet Assertions du résultat ; b bis : un seul état (filtre ouvert) ; h : barre des étapes fondue dans la ligne de titre ; i : « Faire confiance » puis « Renvoyer », onglets Erreur, Envoyé, Chronologie."
       - "2026-12-02 : a, b, b bis, h : ligne de titre de l'éditeur, assertions marquées ✓ / ✕, onglets fixes ; la saisie de deux accolades propose les variables connues (code aligné selon etude-parcours-utilisateurs, lot A1)."
       - "2026-12-02 : a, b, b bis, i : temps écoulé pendant l'envoi, une rangée d'onglets (Chronologie dans « Plus ▾ »), plus d'horloge ni de panneau des échecs, onglet Assertions avec « Ignorer pour ce résultat » et « Retirer », filtre derrière l'entonnoir, échec réseau avec onglets Erreur, Envoyé, Chronologie, « Faire confiance » sur place et « Réessayer » (code aligné selon etude-parcours-utilisateurs, lot A2)."
+      - "2026-12-02 : a, i : chronologie remplie en direct pendant l'envoi (arnod://envoi), onglet Envoyé de l'échec réseau avec la requête préparée ; « Effacer » du résultat et « Ignorer pour ce résultat » se rattrapent (code aligné selon etude-parcours-utilisateurs, lot A2)."
+      - "2026-12-02 : b ter : « Ajouter » d'une variable inconnue saisit sur place la valeur et la portée (locale proposée pour un nom de secret), rien n'est écrit avant (code aligné selon etude-parcours-utilisateurs, lot E)."
     ecrans:
       a:
         etat: livré
         pr: [27]
-        ecart:
-          texte: "La chronologie ne se remplit pas en direct pendant l'envoi : elle s'affiche à la réponse (étude des parcours : E1)."
-          aligner: code
       b:
         etat: livré
         pr: [27, 42]
@@ -1279,8 +1266,6 @@ pages:
             aligner: maquette
           - texte: "À 1280 px, éditeur et résultat côte à côte, la ligne de titre ne tient pas en entier : nom de la pastille coupé (« Recett… »), « Modifié depuis l'envoi » abrégé (étude des parcours, Q13)."
             aligner: à décider
-          - texte: "« Ajouter » déclare la variable inconnue vide dans l'environnement actif et « Environnements… » ouvre la page : ni valeur ni portée ne se saisissent sur place (étude des parcours : S9)."
-            aligner: code
       "b quater":
         {
           etat: livré,
@@ -1324,10 +1309,8 @@ pages:
         pr: [58]
         captures: [h2-echec-reseau]
         ecart:
-          - texte: "« Utiliser mon compte Windows » (407) attend l'identification Windows (V3)."
-            aligner: maquette
-          - texte: "Sur un échec réseau, l'onglet Envoyé dit seulement que rien n'est parti, sans montrer la requête préparée (étude des parcours : E7)."
-            aligner: code
+          texte: "« Utiliser mon compte Windows » (407) attend l'identification Windows (V3)."
+          aligner: maquette
   "5.2":
     nom: "Exécution d'un dossier"
     version: MVP

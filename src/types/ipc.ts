@@ -62,6 +62,7 @@ export type CommandName =
   | "request_result"
   | "request_statuses"
   | "result_ignore_check"
+  | "result_unignore_check"
   | "request_propose_assertions"
   | "request_example_from_response"
   | "environments_load"
@@ -75,6 +76,8 @@ export type CommandName =
   | "environment_usage"
   | "environments_reorder"
   | "local_set"
+  // Lot E des parcours : portée proposée d'une variable nouvelle (S9, défaut 1).
+  | "variable_scope"
   | "run_start"
   | "run_status"
   | "run_cancel"
@@ -100,6 +103,7 @@ export type CommandName =
   | "response_filter"
   | "response_save"
   | "response_clear"
+  | "response_clear_undo"
   // Lot D - Barre latérale
   | "contract_count"
   // Lot B : saisie et cURL
@@ -782,7 +786,15 @@ export interface NewEnvironment {
   /** Environnement après lequel il prend place ; `null` : en tête de la chaîne. */
   after: string | null;
   protected: boolean;
+  /** « Utiliser maintenant » (S10) : l'environnement créé devient l'actif, sauf s'il est protégé. */
+  useNow: boolean;
 }
+
+/**
+ * Portée d'une variable d'environnement : partagée (valeur écrite dans le projet) ou locale
+ * (valeur sur le poste, au coffre). Équivalent Rust : `environment::Scope`.
+ */
+export type VariableScope = "shared" | "local";
 
 /**
  * Environnements après une suppression, et le jeton de « Annuler » (`environment_delete_undo`,
@@ -1067,6 +1079,13 @@ export interface ResultChange {
   result: RequestResult;
   /** Fenêtre à l'origine de l'envoi, qui l'a déjà appliqué. */
   origin: string;
+}
+
+/** Réponse effacée (`response_clear`) et jeton de `response_clear_undo` (E3, X11). */
+export interface ClearedResult {
+  result: RequestResult;
+  /** Absent quand il n'y avait rien à effacer. */
+  undoToken: string | null;
 }
 
 /**
@@ -1912,6 +1931,30 @@ export interface NetworkFailure {
   connectMs: number | null;
   /** Adresse en HTTPS : la connexion comprend la négociation TLS. */
   secure: boolean;
+  /** Requête préparée, secrets masqués, pour l'onglet « Envoyé » d'un échec (E7). */
+  sent: Sent | null;
+}
+
+/**
+ * Avancement d'un envoi en cours (`network::phases::Progress`, 5.1-a, E1) : les phases franchies,
+ * en ms ; la phase en cours se déduit de la dernière.
+ */
+export interface SendPhases {
+  /** Une nouvelle connexion a commencé ; faux tant qu'aucune n'a commencé (ou pool). */
+  connecting: boolean;
+  dnsMs: number | null;
+  /** Connexion après le DNS (TCP, puis TLS), une fois établie. */
+  connectMs: number | null;
+  /** Premier octet de la réponse, depuis le début de l'envoi. */
+  firstByteMs: number | null;
+  secure: boolean;
+}
+
+/** Avancement d'un envoi diffusé par `arnod://envoi` (`SendProgress`). */
+export interface SendProgress {
+  projectId: string;
+  path: string;
+  progress: SendPhases;
 }
 
 /** État d'un jeton OAuth 2, sans sa valeur (`TokenStatus`). */

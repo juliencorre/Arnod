@@ -6,10 +6,13 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { EVENTS } from "@/lib/ipc";
 import { FILTER_DEBOUNCE_MS } from "@/stores/response";
 import { AUTOSAVE_MS } from "@/stores/workbench";
+import type { SendPhases, SendProgress } from "@/types/ipc";
 
 import type { FakeCore } from "../fakeCore";
+import { BOUTIQUE_TESTS } from "../fixtures";
 import { okOutcome } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
 import { click, openProject } from "./helpers";
@@ -260,6 +263,15 @@ describe("corps de la réponse (5.1-b bis)", () => {
     });
     expect(app.get(".response").text()).toContain("Envoyez la requête pour voir la réponse.");
     expect(app.find(".response .body").exists()).toBe(false);
+    // E3, X11 : « Annuler » dans la notification rétablit la réponse effacée.
+    expect(app.get(".toast__message").text()).toBe("Réponse effacée.");
+    await click(app, ".toast__action", "Annuler");
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "response_clear_undo")?.args).toEqual({
+      token: "efface-1",
+    });
+    expect(app.get(".result__code").text()).toBe("201 Created");
+    expect(app.get(".response .code").text()).toContain('"sku": "TSH-BLU-M"');
   });
 
   it("les actions du corps se jouent au clavier", async () => {
@@ -311,8 +323,8 @@ describe("onglets du résultat (5.1-b ; étude des parcours, X2)", () => {
   it("5.1-a : pendant l'envoi, le temps écoulé sur la ligne d'état, la rangée reste", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     try {
-      ({ app } = await openProject((core) => {
-        respond(core, ORDER, "application/json");
+      ({ app } = await openProject((c) => {
+        respond(c, ORDER, "application/json");
       }));
       await click(app, '[role="treeitem"]', "Créer");
       const workbench = (await import("@/stores/workbench")).useWorkbenchStore();
@@ -330,6 +342,70 @@ describe("onglets du résultat (5.1-b ; étude des parcours, X2)", () => {
       editor.sending = false;
       await flushPromises();
       expect(app.find(".result__elapsed").exists()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("5.1-a, E1 : la Chronologie se remplit en direct, phase par phase", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      let core;
+      ({ app, core } = await openProject((c) => {
+        respond(c, ORDER, "application/json");
+      }));
+      await click(app, '[role="treeitem"]', "Créer");
+      const workbench = (await import("@/stores/workbench")).useWorkbenchStore();
+      const editor = Object.values(workbench.editors)[0];
+      if (!editor) throw new Error("éditeur absent");
+      editor.sending = true;
+      await flushPromises();
+      await click(app, ".result__more");
+      await click(app, '[role="menuitemradio"]', "Chronologie");
+      const rows = () =>
+        app
+          ?.findAll(".timeline__row")
+          .map((r) => [r.get(".timeline__label").text(), r.get(".timeline__ms").text()]);
+      const progress = (phases: Partial<SendPhases>) =>
+        core.emit(EVENTS.sendProgress, {
+          projectId: BOUTIQUE_TESTS,
+          path: "Clients/creer.yml",
+          progress: {
+            connecting: false,
+            dnsMs: null,
+            connectMs: null,
+            firstByteMs: null,
+            secure: true,
+            ...phases,
+          },
+        } satisfies SendProgress);
+      await progress({ connecting: true });
+      await flushPromises();
+      expect(rows()).toEqual([["Connexion et TLS", "en cours…"]]);
+      vi.advanceTimersByTime(300);
+      await progress({ connecting: true, dnsMs: 2, connectMs: 23 });
+      await flushPromises();
+      expect(rows()).toEqual([
+        ["DNS", "2 ms"],
+        ["Connexion et TLS", "23 ms"],
+        ["Attente du serveur", "en cours…"],
+      ]);
+      await progress({ connecting: true, dnsMs: 2, connectMs: 23, firstByteMs: 250 });
+      vi.advanceTimersByTime(100);
+      await flushPromises();
+      expect(rows()).toEqual([
+        ["DNS", "2 ms"],
+        ["Connexion et TLS", "23 ms"],
+        ["Attente du serveur", "225 ms"],
+        ["Réception", "en cours…"],
+      ]);
+      expect(app.get(".timeline__total").text()).toBe("Écoulé0,4 s");
+      // Un autre envoi repart d'une chronologie vide.
+      editor.sending = false;
+      await flushPromises();
+      editor.sending = true;
+      await flushPromises();
+      expect(rows()).toEqual([["Attente du serveur", "en cours…"]]);
     } finally {
       vi.useRealTimers();
     }

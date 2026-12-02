@@ -13,6 +13,7 @@ import type {
   PairsText,
   RequestInput,
   UnknownVariable,
+  VariableScope,
 } from "@/types/ipc";
 
 /**
@@ -96,6 +97,47 @@ export const useInputStore = defineStore("input", () => {
       },
       env.name,
     );
+    return env.name;
+  }
+
+  /**
+   * « Ajouter » d'une variable inconnue avec sa valeur et sa portée (5.1-b ter, S9), choisies sur
+   * place : partagée, la valeur est écrite dans l'environnement actif du projet ; locale, le nom
+   * y est déclaré et la valeur va au coffre de ce poste. Rien n'est écrit avant cet appel. Rend
+   * le nom de l'environnement.
+   */
+  async function declareValue(
+    projectId: string,
+    name: string,
+    value: string,
+    scope: VariableScope,
+  ): Promise<string> {
+    const view = workbench.environments[projectId];
+    const env = view?.environments.find((e) => e.name === view.active);
+    if (!env) throw new Error("Aucun environnement actif.");
+    const doc = {
+      name: env.name,
+      color: env.color,
+      protected: env.protected,
+      variables: env.variables.filter((v) => v.name !== name),
+      locals: env.locals.filter((n) => n !== name),
+    };
+    if (scope === "shared") {
+      await workbench.saveEnvironment(
+        projectId,
+        { ...doc, variables: [...doc.variables, { name, value }] },
+        env.name,
+      );
+      return env.name;
+    }
+    if (!env.locals.includes(name)) {
+      await workbench.saveEnvironment(
+        projectId,
+        { ...doc, locals: [...doc.locals, name] },
+        env.name,
+      );
+    }
+    if (value !== "") await workbench.setLocal(projectId, env.name, name, value, true);
     return env.name;
   }
 
@@ -202,6 +244,7 @@ export const useInputStore = defineStore("input", () => {
     forget,
     curl,
     declare,
+    declareValue,
     toText,
     fromText,
     dynamicValues,

@@ -5,9 +5,10 @@
  * ressource en opérations « MÉTHODE /chemin », une opération en requêtes liées ; « Hors contrat »
  * regroupe celles dont l'opération manque (R4). Un clic sur une opération ouvre son endpoint, ou
  * crée sa requête ; la requête de l'onglet actif est révélée (RC4) et, repliée, mise en évidence
- * sur sa ligne visible la plus proche (RC2). Le « + » de la section propose d'importer un
- * fichier, de coller un contrat, de le lire à une adresse ou d'en créer un vide. Les lignes
- * suivent la grille de la barre latérale (B5) ; `add` est exposé au menu « + » du projet.
+ * sur sa ligne visible la plus proche (RC2). Le « + » de la section ouvre la fenêtre d'ajout
+ * (étude des parcours, S1) : coller un contrat ou son adresse, choisir un fichier ou créer un
+ * contrat vide. Les lignes suivent la grille de la barre latérale (B5) ; `add` est exposé au menu
+ * « + » du projet.
  *
  * Lot D (docs/plan-mvp-d-barre-laterale.md) : la section se replie, vide elle l'est par défaut
  * (D1, R6). La ligne d'une opération est son endpoint (Q4) : le nombre de ses réponses attendues,
@@ -16,7 +17,6 @@
  */
 import { computed, onMounted, ref, watch } from "vue";
 
-import { CONTRACT_ADD_ITEMS } from "@/components/contracts/addItems";
 import { useContractAdd } from "@/composables/useContractAdd";
 import ContractDialog from "@/components/contracts/ContractDialog.vue";
 import FileTrialsDialog from "@/components/contracts/FileTrialsDialog.vue";
@@ -104,12 +104,10 @@ const list = computed(() => contracts.lists[props.projectId] ?? []);
 
 const sidebar = useSidebarStore();
 const adding = useContractAdd(() => props.projectId);
-const { mode, error, busy } = adding;
+const { mode, text, error, busy } = adding;
 /** Requête liée en cours de renommage (RC5). */
 const renaming = ref<LinkedView | null>(null);
 const renameError = ref<string | null>(null);
-
-const ADD_ITEMS = CONTRACT_ADD_ITEMS;
 
 /** Section dépliée : vide, repliée par défaut (D1, R6). */
 const open = computed(() =>
@@ -420,21 +418,18 @@ async function rename(name: string): Promise<void> {
       :expanded="open"
       @toggle="toggleSection"
     >
-      <BaseMenu :items="ADD_ITEMS" label="Ajouter un contrat" align="end" @select="onAdd">
-        <template #trigger="{ attrs }">
-          <button
-            type="button"
-            class="contracts__tool"
-            v-bind="attrs"
-            :aria-label="`Ajouter un contrat à ${projectName}`"
-            :title="`Ajouter un contrat à ${projectName}`"
-          >
-            <svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M6 2.5v7M2.5 6h7" />
-            </svg>
-          </button>
-        </template>
-      </BaseMenu>
+      <button
+        type="button"
+        class="contracts__tool"
+        aria-haspopup="dialog"
+        :aria-label="`Ajouter un contrat à ${projectName}`"
+        :title="`Ajouter un contrat à ${projectName}`"
+        @click="onAdd('text')"
+      >
+        <svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M6 2.5v7M2.5 6h7" />
+        </svg>
+      </button>
     </SectionHeading>
     <ul v-if="open && list.length > 0" class="contracts__list">
       <li v-for="contract in list" :key="contract.path" class="contracts__item">
@@ -713,20 +708,25 @@ async function rename(name: string): Promise<void> {
         </ul>
       </li>
     </ul>
-    <BaseMenu v-else-if="open" :items="ADD_ITEMS" label="Ajouter un contrat" @select="onAdd">
-      <template #trigger="{ attrs }">
-        <button type="button" class="contracts__ghost" v-bind="attrs">
-          <span class="contracts__lead" aria-hidden="true">+</span>
-          Ajouter un contrat
-        </button>
-      </template>
-    </BaseMenu>
+    <button
+      v-else-if="open"
+      type="button"
+      class="contracts__ghost"
+      aria-haspopup="dialog"
+      @click="onAdd('text')"
+    >
+      <span class="contracts__lead" aria-hidden="true">+</span>
+      Ajouter un contrat
+    </button>
     <ContractDialog
+      v-model:text="text"
       :mode="mode"
       :error="error"
       :busy="busy"
       @close="adding.close"
       @submit="adding.submit"
+      @file="adding.pickFile"
+      @mode="adding.switchMode"
     />
     <NameDialog
       :open="renaming !== null"

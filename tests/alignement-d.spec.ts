@@ -89,6 +89,8 @@ describe("fenêtre « Nouvel environnement » (AM34, 3.3-b)", () => {
       copyFrom: "Recette",
       after: "Local",
       protected: true,
+      // S10 : un environnement protégé ne devient jamais actif à sa création.
+      useNow: false,
     });
     expect(core.workbench.envs.map((e) => e.name)).toEqual(["Local", "Recette client", "Recette"]);
     // L'environnement créé est ouvert dans la page des environnements.

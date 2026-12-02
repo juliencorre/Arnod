@@ -7,9 +7,9 @@
 import { defineStore } from "pinia";
 import { reactive } from "vue";
 
-import { ipc } from "@/lib/ipc";
+import { events, ipc } from "@/lib/ipc";
 import { useToastStore } from "@/stores/toasts";
-import { useWorkbenchStore } from "@/stores/workbench";
+import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type {
   Assertion,
   FilterMatch,
@@ -17,6 +17,7 @@ import type {
   HtmlNode,
   RenderedBody,
   ResponseFormat,
+  SendPhases,
 } from "@/types/ipc";
 
 /** Attente après la dernière frappe avant d'évaluer le filtre. */
@@ -206,20 +207,62 @@ export const useResponseStore = defineStore("response", () => {
     }
   }
 
-  /** Efface la réponse affichée, dans toutes les fenêtres (R9). */
+  /**
+   * Efface la réponse affichée, dans toutes les fenêtres (R9) ; la notification propose
+   * « Annuler », qui la rétablit (étude des parcours E3, X11).
+   */
   async function clear(key: string): Promise<void> {
     const editor = workbench.editors[key];
     if (!editor) return;
     try {
-      workbench.applyResult(await ipc.responseClear(editor.projectId, editor.path));
+      const cleared = await ipc.responseClear(editor.projectId, editor.path);
+      workbench.applyResult(cleared.result);
       const current = view(key);
       current.rendered = null;
       current.nodes = null;
       current.result = null;
       current.current = 0;
+      const token = cleared.undoToken;
+      toasts.show(
+        "Réponse effacée.",
+        token === null
+          ? {}
+          : {
+              action: {
+                label: "Annuler",
+                run: async () => {
+                  workbench.applyResult(await ipc.responseClearUndo(token));
+                },
+              },
+            },
+      );
     } catch (error) {
       toasts.showError(error);
     }
+  }
+
+  // --- Chronologie en direct (5.1-a, étude des parcours E1) ------------------------------
+
+  /** Phases franchies par l'envoi en cours de chaque requête, diffusées par le cœur. */
+  const phases = reactive<Record<string, SendPhases>>({});
+  let listening = false;
+
+  /** Écoute l'avancement des envois (une fois par fenêtre). */
+  function followProgress(): void {
+    if (listening) return;
+    listening = true;
+    events
+      .onSendProgress((change) => {
+        phases[requestKey(change.projectId, change.path)] = change.progress;
+      })
+      .catch(() => {
+        listening = false;
+      });
+  }
+
+  /** Un envoi commence : les phases du précédent sont oubliées. */
+  function resetPhases(key: string): void {
+    Reflect.deleteProperty(phases, key);
   }
 
   /**
@@ -292,12 +335,17 @@ export const useResponseStore = defineStore("response", () => {
     toasts.show(`Assertion ${removed.target} retirée de la requête.`, {
       action: {
         label: "Annuler",
-        run: () => {
-          const current = workbench.editors[key]?.draft;
-          if (!current || current.assertions.some((a) => a.id === removed.id)) return;
+        run: async () => {
+          const editor = workbench.editors[key];
+          const current = editor?.draft;
+          if (!editor || !current || current.assertions.some((a) => a.id === removed.id)) return;
           const list = [...current.assertions];
           list.splice(Math.min(index, list.length), 0, removed);
           current.assertions = list;
+          // Le résultat affiché ne l'ignore plus : son échec compte de nouveau.
+          workbench.applyResult(
+            await ipc.resultUnignoreCheck(editor.projectId, editor.path, removed.id),
+          );
         },
       },
     });
@@ -322,5 +370,8 @@ export const useResponseStore = defineStore("response", () => {
     matchAt,
     extractAt,
     removeAssertion,
+    phases,
+    followProgress,
+    resetPhases,
   };
 });

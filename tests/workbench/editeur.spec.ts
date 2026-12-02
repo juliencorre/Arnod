@@ -135,6 +135,9 @@ describe("onglets fixes par nature (X1)", () => {
     expect(app.get(".editor__tab[aria-selected='true']").text()).toBe("Paramètres");
     await click(app, '[role="treeitem"]', "Créer");
     expect(app.get(".editor__tab[aria-selected='true']").text()).toMatch(/^Assertions/);
+    // Enregistrée ici : sinon l'enregistrement automatique, encore attendu, écrirait « Santé » en
+    // POST dans le faux cœur du test suivant.
+    expect(await useWorkbenchStore().saveAll()).toEqual([]);
   });
 });
 

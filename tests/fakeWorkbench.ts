@@ -707,8 +707,28 @@ function writeStep(wb: FakeWorkbench, folder: string, name: string, seq: number)
     .toLowerCase()
     .replaceAll(" ", "-");
   const path = `${folder}/${slug}.yml`;
-  wb.requests.set(path, newRequest(name, { seq, assertions: [] }));
+  wb.requests.set(path, createdRequest(name, { seq, assertions: [] }));
   return path;
+}
+
+/**
+ * Requête créée par Arnod (S13, `tree::new_request`) : son adresse `{{baseUrl}}/` vise le projet,
+ * elle hérite donc de son authentification.
+ */
+function createdRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
+  const request = newRequest(name, overrides);
+  request.auth.type = "inherit";
+  return request;
+}
+
+/** Nom qui ressemble à un secret, comme `import::looks_secret` (S9) : portée locale proposée. */
+function proposedScope(name: string): "shared" | "local" {
+  const key = name.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  if (/(url|uri|endpoint|host|path|type|name|header|policy|expiry)$/.test(key)) return "shared";
+  const secret =
+    ["pwd", "pass", "key", "pin", "jwt", "auth"].includes(key) ||
+    /token|password|passwd|secret|apikey|privatekey|accesskey|credential|bearer/.test(key);
+  return secret ? "local" : "shared";
 }
 
 /** Environnements supprimés, à remettre par « Annuler » (ER1), par jeton. */
@@ -763,7 +783,7 @@ export function handleWorkbench(
       const path = `${folder === "" ? "" : `${folder}/`}${name.toLowerCase().replaceAll(" ", "-")}.yml`;
       if ([...wb.requests.values()].some((r) => r.name.toLowerCase() === name.toLowerCase()))
         fail("nameTaken", `Une requête « ${name} » existe déjà dans ce dossier.`);
-      wb.requests.set(path, newRequest(name));
+      wb.requests.set(path, createdRequest(name));
       return path;
     }
     case "tree_rename": {
@@ -826,13 +846,14 @@ export function handleWorkbench(
     }
     case "request_statuses":
       return structuredClone(wb.statuses);
-    case "result_ignore_check": {
+    case "result_ignore_check":
+    case "result_unignore_check": {
       const path = String(args.path);
       const result = wb.results.get(path) ?? fail("notFound", "Aucun résultat.");
       const outcome = result.outcome ?? fail("notFound", "Aucun résultat.");
       const check =
         outcome.assertions.find((a) => a.id === args.check) ?? fail("notFound", "Absente.");
-      check.ignored = true;
+      check.ignored = cmd === "result_ignore_check";
       outcome.passed = outcome.assertions.every((a) => a.passed || a.ignored);
       wb.statuses[path] = { passed: outcome.passed, at: 2 };
       return structuredClone(result);
@@ -912,6 +933,8 @@ export function handleWorkbench(
       const at =
         created.after === null ? 0 : wb.envs.findIndex((e) => e.name === created.after) + 1;
       wb.envs.splice(at, 0, env);
+      // S10 (environment::selected_on_create) : jamais un environnement protégé.
+      if (created.useNow && !created.protected) wb.active = created.name;
       return envView(wb);
     }
     case "environment_copy": {
@@ -959,6 +982,8 @@ export function handleWorkbench(
       return envView(wb);
     case "local_set":
       return envView(wb);
+    case "variable_scope":
+      return proposedScope(String(args.name));
     case "run_start": {
       const run = runOf(wb, String(args.folder), undefined, String(args.project));
       wb.lastRun = run;

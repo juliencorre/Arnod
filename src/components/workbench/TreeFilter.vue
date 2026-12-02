@@ -2,7 +2,8 @@
 /**
  * Champ de filtre du référentiel de tests (docs/plan-mvp-d-barre-laterale.md, F1, F5) : le
  * champ de recherche commun (`SearchInput`, Échap efface), le compte « 2 sur 66 » et un bouton
- * qui efface. Le filtre lui-même est fait par `lib/treeFilter.ts`.
+ * qui efface. Le filtre lui-même est fait par `lib/treeFilter.ts`. Seul le projet ouvert le
+ * montre (étude des parcours, O11 : `TreePanel`, `filterable`).
  */
 import { useTemplateRef } from "vue";
 
@@ -33,9 +34,9 @@ defineExpose({
 
 <template>
   <div ref="root" class="tree-filter" @focusin="emit('focus')" @focusout="emit('blur')">
+    <!-- 1.2-a : un entonnoir, pour ne pas le confondre avec « Rechercher… » (Ctrl+K). -->
     <svg class="tree-filter__icon" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-      <circle cx="5" cy="5" r="3.4" />
-      <path d="M7.6 7.6 10.5 10.5" />
+      <path d="M1.5 2h9L7.2 6.1V10L4.8 8.8V6.1z" />
     </svg>
     <SearchInput v-model="model" class="tree-filter__input" :label="label" placeholder="Filtrer" />
     <span v-if="count !== null" class="tree-filter__count" role="status">{{ count }}</span>
@@ -66,12 +67,11 @@ defineExpose({
   pointer-events: none;
 }
 
-.tree-filter__icon circle,
 .tree-filter__icon path {
   fill: none;
   stroke: var(--color-muted);
   stroke-width: 1.3;
-  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .tree-filter__input {

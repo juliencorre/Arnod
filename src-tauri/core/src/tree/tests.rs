@@ -126,6 +126,31 @@ fn nouvelle_requete_par_defaut_numerotee() {
     assert_eq!(names(&tree), ["Nouvelle requête", "Nouvelle requête 2"]);
 }
 
+/// S13 (étude des parcours) : une requête, un test ou une étape créés visent le projet
+/// (`{{baseUrl}}/`) et héritent donc de son authentification ; une requête qui vise un autre
+/// service garde « Aucune ».
+#[test]
+fn s13_requete_nouvelle_herite_quand_elle_vise_le_projet() {
+    let dir = project();
+    let path = create_request(dir.path(), "", Some("Lister")).unwrap();
+    let request = file::read(&dir.path().join(&path)).unwrap();
+    assert_eq!(request.url, "{{baseUrl}}/");
+    assert_eq!(request.auth.kind, AuthKind::Inherit);
+    let created = create_test(dir.path(), "").unwrap();
+    let step = file::read(&dir.path().join(&created.step)).unwrap();
+    assert_eq!(step.auth.kind, AuthKind::Inherit);
+    let next = add_step(dir.path(), &created.folder).unwrap();
+    let next = file::read(&dir.path().join(&next)).unwrap();
+    assert_eq!(next.auth.kind, AuthKind::Inherit);
+    // L'authentification « Aucune » reste celle d'une requête qui vise un autre service
+    // (`environment::url_targets_project`, testée règle par règle).
+    assert_eq!(Request::new("Hors projet").auth.kind, AuthKind::None);
+    assert!(!crate::environment::targets_project(
+        dir.path(),
+        "https://api.paiement.example/charges"
+    ));
+}
+
 #[test]
 fn renommer_un_dossier_le_renomme_sur_disque() {
     let dir = project();

@@ -304,6 +304,8 @@ async fn run(client: &reqwest::Client, prepared: &Prepared) -> Result<HttpRespon
         .await
         .map_err(|e| Failed::Http(e, millis(started.elapsed())))?;
     let wait = started.elapsed();
+    // 5.1-a : la réception commence, la chronologie en direct le montre.
+    crate::network::phases::first_byte();
     let status = response.status();
     let headers = response
         .headers()

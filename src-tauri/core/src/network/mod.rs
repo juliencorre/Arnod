@@ -408,7 +408,8 @@ impl Network {
             .as_ref()
             .and_then(|u| effective.for_url(u.scheme(), &host));
         let started = Instant::now();
-        let (sent, measured) = phases::measured(http::send_with(&client, prepared, cancel)).await;
+        let (sent, measured) =
+            phases::measured(&prepared.url, http::send_with(&client, prepared, cancel)).await;
         match sent {
             Ok(mut response) => {
                 response.timeline = http::Timeline::of(&response, measured, &prepared.url);

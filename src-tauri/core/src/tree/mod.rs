@@ -16,7 +16,7 @@ use crate::opencollection::request::is_internal_tag;
 use crate::opencollection::schema::{self, Part};
 use crate::opencollection::{FOLDER_FILE, ROOT_FILE, yaml};
 use crate::request::file;
-use crate::request::model::{Method, Request};
+use crate::request::model::{AuthKind, Method, Request};
 
 /// Dossier réservé aux environnements, à la racine du projet.
 pub const ENVIRONMENTS_DIR: &str = "environments";
@@ -895,8 +895,19 @@ pub fn create_request(
         return Err(name_taken(&name));
     }
     let path = dir.join(free_file_name(&dir, &slug(&name)));
-    file::write(&path, &Request::new(name))?;
+    file::write(&path, &new_request(root, name))?;
     Ok(relative_path(root, &path))
+}
+
+/// Requête neuve `name` du projet `root` (S13, étude des parcours) : « Hériter » quand son
+/// adresse vise le projet (`environment::targets_project`), « Aucune » sinon, pour ne pas envoyer
+/// l'authentification du projet à un autre service.
+pub(crate) fn new_request(root: &Path, name: impl Into<String>) -> Request {
+    let mut request = Request::new(name);
+    if crate::environment::targets_project(root, &request.url) {
+        request.auth.kind = AuthKind::Inherit;
+    }
+    request
 }
 
 fn unique_default_name(dir: &Path) -> String {

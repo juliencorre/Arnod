@@ -36,10 +36,10 @@ async function setup(withContract = false): Promise<{ app: AppWrapper; core: Fak
   return opened;
 }
 
-async function addMenu(wrapper: AppWrapper, item: string): Promise<void> {
+/** « + » de la section : ouvre la fenêtre unique d'ajout (S1, 1.2-a ter). */
+async function addDialog(wrapper: AppWrapper): Promise<void> {
   await wrapper.get('[aria-label="Ajouter un contrat à boutique-tests"]').trigger("click");
   await flushPromises();
-  await click(wrapper, '[role="menuitem"]', item);
 }
 
 async function openContract(wrapper: AppWrapper, name = "Petstore"): Promise<void> {
@@ -58,14 +58,20 @@ describe("ajouter un contrat (C1 à C4)", () => {
   it("colle un contrat : refusé avec la raison, puis ajouté et ouvert", async () => {
     const { core } = await setup();
     // Projet sans contrat : section repliée (lot D, R6) ; dépliée, une ligne « Ajouter un
-    // contrat » à la place d'un texte d'aide (B4).
+    // contrat » à la place d'un texte d'aide (B4), qui ouvre la fenêtre unique (S1).
     expect(app?.find(".contracts__ghost").exists()).toBe(false);
     await click(app as AppWrapper, ".contracts .section-head__toggle");
     expect(app?.get(".contracts__ghost").text()).toBe("+ Ajouter un contrat");
 
-    await addMenu(app as AppWrapper, "Coller un contrat…");
+    await click(app as AppWrapper, ".contracts__ghost");
     const dialog = app?.get("dialog[open]");
-    expect(dialog?.get("h2").text()).toBe("Coller un contrat");
+    expect(dialog?.get("h2").text()).toBe("Ajouter un contrat");
+    expect(dialog?.findAll("button").map((b) => b.text())).toEqual([
+      "Fichier…",
+      "Contrat vide",
+      "Annuler",
+      "Ajouter",
+    ]);
     await dialog?.get("textarea").setValue("titre: pas un contrat");
     await dialog?.get("form").trigger("submit");
     await flushPromises();
@@ -87,18 +93,25 @@ describe("ajouter un contrat (C1 à C4)", () => {
     expect(app?.get(".toast").text()).toContain("Contrat « Petstore » ajouté.");
   });
 
-  it("une adresse injoignable est signalée dans le dialogue", async () => {
-    await setup();
-    await addMenu(app as AppWrapper, "Depuis une adresse…");
-    await app?.get("dialog[open] input").setValue("https://exemple.invalid/openapi.json");
+  it("une adresse collée est lue par le cœur ; injoignable, elle est signalée (S1)", async () => {
+    const { core } = await setup();
+    await addDialog(app as AppWrapper);
+    await app?.get("dialog[open] textarea").setValue("https://exemple.invalid/openapi.json");
     await app?.get("dialog[open] form").trigger("submit");
     await flushPromises();
+    // Pas de champ propre à l'adresse : le texte part tel quel, le cœur la reconnaît.
+    expect(core.calls.filter((c) => c.cmd === "contract_add").at(-1)?.args).toMatchObject({
+      source: { kind: "text", text: "https://exemple.invalid/openapi.json" },
+    });
     expect(app?.get("dialog[open] [role='alert']").text()).toContain("Impossible de joindre");
   });
 
   it("un nouveau contrat vide s'ouvre sur sa source", async () => {
     await setup();
-    await addMenu(app as AppWrapper, "Nouveau contrat…");
+    await addDialog(app as AppWrapper);
+    await click(app as AppWrapper, "dialog[open] button", "Contrat vide");
+    expect(app?.get("dialog[open] h2").text()).toBe("Nouveau contrat de service");
+    expect(document.activeElement).toBe(app?.get("dialog[open] input").element);
     await app?.get("dialog[open] input").setValue("Paiements");
     await app?.get("dialog[open] form").trigger("submit");
     await flushPromises();
@@ -109,16 +122,20 @@ describe("ajouter un contrat (C1 à C4)", () => {
     );
   });
 
-  it("importe un fichier choisi ; rien si le choix est annulé", async () => {
+  it("« Fichier… » importe un fichier choisi ; rien si le choix est annulé", async () => {
     const { core } = await setup();
-    await addMenu(app as AppWrapper, "Importer un fichier…");
+    await addDialog(app as AppWrapper);
+    await click(app as AppWrapper, "dialog[open] button", "Fichier…");
     expect(core.contracts.files.size).toBe(0);
+    // Choix annulé : la fenêtre reste ouverte.
+    expect(app?.find("dialog[open]").exists()).toBe(true);
 
     core.contracts.pickedFile = PETSTORE_SOURCE;
-    await addMenu(app as AppWrapper, "Importer un fichier…");
+    await click(app as AppWrapper, "dialog[open] button", "Fichier…");
     expect(core.calls.filter((c) => c.cmd === "contract_import_file").at(-1)?.args).toMatchObject({
       replace: null,
     });
+    expect(app?.find("dialog[open]").exists()).toBe(false);
     expect(app?.get(".contract__name").text()).toBe("Petstore");
   });
 });
@@ -310,19 +327,41 @@ describe("source et suppression (C9, C11)", () => {
 });
 
 describe("au clavier et entre fenêtres", () => {
-  it("le menu « + » des contrats s'ouvre et se parcourt au clavier", async () => {
-    await setup();
+  it("la fenêtre d'ajout s'utilise au clavier : Ctrl+Entrée ajoute, Échap garde le texte", async () => {
+    const { core } = await setup();
     const trigger = app?.get('[aria-label="Ajouter un contrat à boutique-tests"]');
-    await trigger?.trigger("keydown", { key: "ArrowDown" });
+    expect(trigger?.attributes("aria-haspopup")).toBe("dialog");
+    (trigger?.element as HTMLElement).focus();
+    await trigger?.trigger("click");
     await flushPromises();
-    const items = app?.findAll('[role="menuitem"]').map((i) => i.text()) ?? [];
-    expect(items.slice(0, 4).map((t) => t.split("OpenAPI")[0]?.trim())).toEqual([
-      "Importer un fichier…",
-      "Coller un contrat…",
-      "Depuis une adresse…",
-      "Nouveau contrat…",
-    ]);
-    expect(document.activeElement?.textContent).toContain("Importer un fichier…");
+    const textarea = app?.get("dialog[open] textarea");
+    expect(textarea?.attributes("aria-keyshortcuts")).toBe("Control+Enter");
+
+    // Échap ferme sans perdre le texte collé et rend le focus au « + ».
+    await textarea?.setValue(PETSTORE_SOURCE);
+    await app?.get("dialog[open]").trigger("cancel");
+    await flushPromises();
+    expect(app?.find("dialog[open]").exists()).toBe(false);
+    expect(document.activeElement).toBe(trigger?.element);
+    expect(core.contracts.files.size).toBe(0);
+
+    await trigger?.trigger("click");
+    await flushPromises();
+    const reopened = app?.get("dialog[open] textarea");
+    expect((reopened?.element as HTMLTextAreaElement).value).toBe(PETSTORE_SOURCE);
+    // Entrée seule passe à la ligne ; Ctrl+Entrée ajoute.
+    await reopened?.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(core.contracts.files.size).toBe(0);
+    await reopened?.trigger("keydown", { key: "Enter", ctrlKey: true });
+    await flushPromises();
+    expect(core.contracts.files.size).toBe(1);
+    expect(app?.find("dialog[open]").exists()).toBe(false);
+
+    // Le contrat ajouté vide le texte : la prochaine ouverture repart d'un champ vide.
+    await trigger?.trigger("click");
+    await flushPromises();
+    expect((app?.get("dialog[open] textarea").element as HTMLTextAreaElement).value).toBe("");
   });
 
   it("suit les contrats ajoutés dans une autre fenêtre (F11)", async () => {

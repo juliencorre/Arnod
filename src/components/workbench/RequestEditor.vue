@@ -45,6 +45,7 @@ import PairsEditor from "@/components/workbench/PairsEditor.vue";
 import SettingsEditor from "@/components/workbench/SettingsEditor.vue";
 import StepBar from "@/components/workbench/StepBar.vue";
 import TrialGeneralize from "@/components/workbench/TrialGeneralize.vue";
+import UnknownVariables from "@/components/workbench/UnknownVariables.vue";
 import TeamHistory from "@/components/sync/TeamHistory.vue";
 import TrialTransfer from "@/components/workbench/TrialTransfer.vue";
 import TagsEditor from "@/components/workbench/TagsEditor.vue";
@@ -419,33 +420,6 @@ onBeforeUnmount(() => {
   clearTimeout(inspectTimer);
   inputs.forget(props.editorKey);
 });
-
-/** « définie dans Local (v2) », ou rien. */
-function definedIn(variable: UnknownVariable): string {
-  const places = variable.definedIn.map((source) =>
-    source.value === null
-      ? `${source.environment} (locale)`
-      : source.value === ""
-        ? source.environment
-        : `${source.environment} (${source.value})`,
-  );
-  return places.length === 0 ? "" : ` ; définie dans ${places.join(", ")}`;
-}
-
-async function addVariable(variable: UnknownVariable): Promise<void> {
-  if (!editor.value) return;
-  try {
-    const env = await inputs.declare(editor.value.projectId, [variable]);
-    toasts.show(`✓ Variable « ${variable.name} » ajoutée à ${env}.`);
-  } catch (cause) {
-    toasts.showError(cause);
-  }
-}
-
-/** « Environnements… » : la page des environnements du projet (3.3-a, AM43). */
-function manageEnvironments(): void {
-  if (editor.value) void workbench.openEnvironments(editor.value.projectId).catch(toasts.showError);
-}
 
 // --- Copier en cURL (5.1-b quater) -------------------------------------------------
 
@@ -921,23 +895,14 @@ watch(
       </BaseButton>
     </form>
     <TrialGeneralize :editor-key="editorKey" />
-    <div v-if="unknown.length > 0" :id="ids.unknown" class="unknown" role="status">
-      <span class="unknown__icon" aria-hidden="true">!</span>
-      <ul class="unknown__list">
-        <li v-for="variable in unknown" :key="variable.name" class="unknown__item">
-          <span>
-            <code class="unknown__name">{{ variable.name }}</code> est inconnue dans
-            {{ input?.environment }}{{ definedIn(variable) }}.
-          </span>
-          <button type="button" class="link" @click="addVariable(variable)">
-            Ajouter<span class="sr-only"> {{ variable.name }} à {{ input?.environment }}</span>
-          </button>
-        </li>
-      </ul>
-      <button type="button" class="link unknown__manage" @click="manageEnvironments">
-        Environnements…
-      </button>
-    </div>
+    <!-- 5.1-b ter (S9) : valeur et portée d'une variable inconnue saisies sur place. -->
+    <UnknownVariables
+      v-if="unknown.length > 0 && editor"
+      :id="ids.unknown"
+      :project-id="editor.projectId"
+      :environment="input?.environment ?? ''"
+      :variables="unknown"
+    />
 
     <!-- X1 : un ensemble fixe par nature, puis « Plus ▾ » ; l'onglet de « Plus » choisi rejoint
          la rangée. Un onglet vide est estompé. -->
@@ -1453,70 +1418,6 @@ watch(
   padding: 0.75rem 0.875rem;
   font-size: var(--text-body);
   color: var(--color-danger);
-}
-
-/* Variables inconnues de l'environnement actif (5.1-b ter). */
-.unknown {
-  display: flex;
-  align-items: baseline;
-  gap: 0.625rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-md);
-  font-size: var(--text-body);
-  background-color: var(--color-danger-soft);
-}
-
-.unknown__icon {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  align-self: flex-start;
-  width: 1.125rem;
-  height: 1.125rem;
-  margin-top: 0.0625rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-surface);
-  background-color: var(--color-danger);
-}
-
-.unknown__list {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.unknown__item {
-  display: flex;
-  align-items: baseline;
-  gap: 0.625rem;
-}
-
-.unknown__item > span {
-  flex: 1;
-  min-width: 0;
-}
-
-.unknown__item > .link {
-  flex: none;
-}
-
-.unknown__name {
-  font-family: var(--font-mono);
-  font-weight: 600;
-  color: var(--color-danger);
-}
-
-.unknown__manage {
-  flex: none;
 }
 
 /* Les onglets et « Plus ▾ » sur une rangée ; zone étroite : la rangée défile. */

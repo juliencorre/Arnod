@@ -1343,3 +1343,46 @@ async fn am43_utilisation_dernier_run_de_chaque_environnement() {
         ("Local", 2, "")
     );
 }
+
+/// E7 (5.1-i) : un échec réseau garde la requête préparée, secrets masqués et origine de chaque
+/// variable, pour l'onglet « Envoyé » du résultat.
+#[tokio::test]
+async fn e7_un_echec_reseau_garde_ce_qui_etait_pret_a_partir() {
+    let f = fixture();
+    // Port 1 : rien n'écoute, la connexion est refusée.
+    set_base_url(&f, "http://127.0.0.1:1");
+    let mut env = environment::list(&f.ctx.root).remove(0);
+    env.locals = vec!["token".into()];
+    f.bench
+        .save_environment(&f.ctx, &env, Some("Local"))
+        .unwrap();
+    f.bench
+        .set_local(&f.ctx, "Local", "token", "s3cr3t-jeton", true)
+        .unwrap();
+    let mut request = Request::new("Créer");
+    request.method = Method::Post;
+    request.url = "{{baseUrl}}/commandes".into();
+    request.headers = vec![crate::request::model::Pair::new(
+        "Authorization",
+        "Bearer {{token}}",
+    )];
+    request.body = Body::raw(BodyKind::Json, r#"{"jeton": "{{token}}"}"#);
+
+    let error = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap_err();
+
+    let failure = error.failure.expect("échec réseau classé");
+    let sent = failure.sent.expect("requête préparée gardée");
+    assert_eq!(sent.method, "POST");
+    assert_eq!(sent.url, "http://127.0.0.1:1/commandes");
+    assert_eq!(sent.environment, "Local");
+    let json = serde_json::to_string(&sent).unwrap();
+    assert!(!json.contains("s3cr3t-jeton"), "{json}");
+    let token = sent.used.iter().find(|u| u.name == "token").unwrap();
+    assert_eq!(token.source, UsedSource::Local);
+    let base = sent.used.iter().find(|u| u.name == "baseUrl").unwrap();
+    assert_eq!(base.source, UsedSource::Environment);
+}

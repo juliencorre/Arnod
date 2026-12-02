@@ -200,6 +200,7 @@ pub fn run() {
             commands::requests::request_result,
             commands::requests::request_statuses,
             commands::requests::result_ignore_check,
+            commands::requests::result_unignore_check,
             commands::requests::request_propose_assertions,
             commands::requests::request_example_from_response,
             commands::environments::environments_load,
@@ -212,6 +213,7 @@ pub fn run() {
             commands::environments::environment_usage,
             commands::environments::environments_reorder,
             commands::environments::local_set,
+            commands::environments::variable_scope,
             commands::runs::run_start,
             commands::runs::run_status,
             commands::runs::run_cancel,
@@ -228,6 +230,7 @@ pub fn run() {
             commands::response::response_filter,
             commands::response::response_save,
             commands::response::response_clear,
+            commands::response::response_clear_undo,
             // Lot D - Barre latérale
             commands::contracts::contract_count,
             // Lot B : saisie et cURL (docs/plan-mvp-b-saisie-curl.md)

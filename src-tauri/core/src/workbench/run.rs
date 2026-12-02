@@ -10,7 +10,7 @@ use std::sync::Arc;
 use tokio::sync::Semaphore;
 
 use super::{
-    CaseResult, FlowInfo, ItemStatus, ProjectCtx, RunHandle, RunItem, SendOutcome, TestEnd,
+    CaseResult, FlowInfo, ItemStatus, ProjectCtx, RunHandle, RunItem, SendOutcome, Sent, TestEnd,
     Workbench, sent_data,
 };
 use crate::dataset;
@@ -586,6 +586,16 @@ impl Workbench {
         let variables = variables.hiding(&prepared.hidden);
         let raw = raw.map_err(|mut e| {
             e.message = variables.mask(&e.message);
+            // Échec réseau (5.1-i, E7) : ce qui était prêt à partir, masqué, pour « Envoyé ».
+            if let Some(failure) = e.failure.as_mut() {
+                failure.sent = Some(Box::new(Sent::of(
+                    &prepared,
+                    &variables,
+                    &[],
+                    &BTreeMap::new(),
+                    Vec::new(),
+                )));
+            }
             e
         })?;
         let data = raw.data();

@@ -28,6 +28,7 @@ import type {
   TransferredTrial,
   NetworkFailure,
   NewEnvironment,
+  VariableScope,
 } from "@/types/ipc";
 
 /** Attente après la dernière modification avant l'enregistrement automatique (EP1). */
@@ -948,6 +949,11 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     environments.value[projectId] = await ipc.localSet(projectId, environment, name, value, secret);
   }
 
+  /** Portée proposée pour une variable nouvelle nommée `name` (S9) : locale pour un secret. */
+  function variableScope(name: string): Promise<VariableScope> {
+    return ipc.variableScope(name);
+  }
+
   // --- Runs ------------------------------------------------------------------
 
   /**
@@ -1534,6 +1540,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     environmentUsage,
     environmentFocus,
     setLocal,
+    variableScope,
     runFolder,
     runContract,
     cancelRun,

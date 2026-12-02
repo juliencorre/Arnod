@@ -8,6 +8,8 @@
  * Étude des parcours (X8, Q13) : `variant="title"`, la pastille de la ligne de titre de l'éditeur,
  * bordée, de largeur limitée (nom complet en infobulle) ; `reduced` la ramène au carré de couleur
  * quand l'éditeur est étroit (le nom reste dans l'infobulle et dans son nom accessible).
+ * `variant="project"` (1.2-a, 3.3-0, O10) : la forme réduite de la ligne d'un projet, carré de
+ * couleur et nom court, sans ▾ ; avec `compact` (projet replié), en texte estompé.
  */
 import { computed, ref } from "vue";
 
@@ -25,8 +27,8 @@ const props = withDefaults(
   defineProps<{
     projectId: string;
     compact?: boolean;
-    /** `title` : dans la ligne de titre de l'éditeur (X8). */
-    variant?: "sidebar" | "title";
+    /** `title` : dans la ligne de titre de l'éditeur (X8) ; `project` : sur la ligne d'un projet. */
+    variant?: "sidebar" | "title" | "project";
     /** Avec `variant="title"` : le carré de couleur seul (Q13). */
     reduced?: boolean;
   }>(),
@@ -103,7 +105,7 @@ defineExpose({ manage });
     :items="items"
     :label="`Environnements de ${projectName}`"
     :heading="`Environnements · ${projectName}`"
-    :align="compact || variant === 'title' ? 'end' : 'start'"
+    :align="compact || variant !== 'sidebar' ? 'end' : 'start'"
     @select="onSelect"
   >
     <template #trigger="{ open, attrs }">
@@ -116,6 +118,7 @@ defineExpose({ manage });
           'chip--compact': compact,
           'chip--title': variant === 'title',
           'chip--reduced': variant === 'title' && reduced,
+          'chip--project': variant === 'project',
         }"
         :aria-label="`Environnement de ${projectName} : ${active.name}${active.protected ? ' (protégé)' : ''}`"
         :title="open ? undefined : `Environnement du projet : ${active.name}`"
@@ -124,7 +127,7 @@ defineExpose({ manage });
         <span v-if="!(variant === 'title' && reduced)" class="chip__name">{{ active.name }}</span>
         <!-- AM31 : un environnement protégé porte son cadenas sur la pastille. -->
         <LockIcon v-if="active.protected" class="chip__lock" />
-        <span class="chip__caret" aria-hidden="true">▾</span>
+        <span v-if="variant !== 'project'" class="chip__caret" aria-hidden="true">▾</span>
       </button>
     </template>
   </BaseMenu>
@@ -189,6 +192,22 @@ defineExpose({ manage });
 .chip--title[aria-expanded="true"] {
   box-shadow: none;
   border-color: var(--color-border-control);
+}
+
+/* Ligne d'un projet (1.2-a, O10) : carré de couleur et nom court, 20 px de haut ; la cible
+   cliquable garde 24 px par son pseudo-élément. Replié (`compact`), le texte est estompé. */
+.chip--project {
+  position: relative;
+  min-width: 1.5rem;
+  height: 1.25rem;
+  padding: 0 0.375rem;
+  font-size: var(--text-caption);
+}
+
+.chip--project::after {
+  content: "";
+  position: absolute;
+  inset: -0.125rem 0;
 }
 
 /* Q13 : éditeur étroit, le carré de couleur seul (24 px de large au moins). */

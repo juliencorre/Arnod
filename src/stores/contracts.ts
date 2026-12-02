@@ -14,8 +14,11 @@ import type {
   ProjectChange,
 } from "@/types/ipc";
 
-/** Façon d'ajouter un contrat dans le dialogue (C2 à C4). */
-export type ContractDialogMode = "text" | "url" | "template";
+/**
+ * Façon d'ajouter un contrat dans la fenêtre (C2 à C4, S1) : coller un contrat ou son adresse, ou
+ * créer un contrat vide.
+ */
+export type ContractDialogMode = "text" | "template";
 
 /** Contrat ouvert dans un onglet : vue du cœur et source en cours de modification. */
 export interface OpenContract {
@@ -243,16 +246,18 @@ export const useContractsStore = defineStore("contracts", () => {
     return view;
   }
 
-  /** Importe un fichier choisi dans le sélecteur natif (C1). */
-  async function importFile(projectId: string): Promise<void> {
+  /** Importe un fichier choisi dans le sélecteur natif (C1) ; `true` si un contrat est ajouté. */
+  async function importFile(projectId: string): Promise<boolean> {
     try {
       const view = await ipc.contractImportFile(projectId, null);
-      if (view === null) return;
+      if (view === null) return false;
       await sync(projectId);
       await show(projectId, view.path);
       toasts.show(`Contrat « ${view.name} » ajouté.`);
+      return true;
     } catch (caught) {
       toasts.showError(caught);
+      return false;
     }
   }
 

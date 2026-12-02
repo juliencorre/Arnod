@@ -399,8 +399,9 @@ plan quand elle est livrée.
 - Sélecteur (`WorkspaceSwitcher.vue`) : en tête de la colonne de la barre latérale, à la hauteur de
   `.zone__bar` ; sans barre latérale (gestion, catalogue, barre détachée), dans une rangée en haut.
   « Tous les projets » garde la barre latérale (S9) : on en sort en ouvrant un projet ou par le
-  sélecteur ; hors workspace, sa ligne d'ajout est « + Ouvrir un projet » (dossier existant). Plus
-  de rangée d'onglets de workspaces. Son menu (`role="menu"`, `menuitemradio`) porte
+  sélecteur. Pied de la barre latérale : « + Projet ▾ » (Nouveau projet…, Ouvrir un dossier…,
+  Importer…, et dans un workspace « Ajouter un projet existant… »). Plus de rangée d'onglets de
+  workspaces. Son menu (`role="menu"`, `menuitemradio`) porte
   la création, les actions d'un workspace (« ⋯ », clic droit, Maj+F10 : renommer F2, couleur,
   gérer, supprimer Suppr) et le dépôt d'un projet glissé ; Ctrl+0…9 et Ctrl+Maj+W partout (code de
   la touche, pour l'AZERTY). Tests : aides `tests/switcher.ts`.
@@ -523,12 +524,13 @@ Référence : `docs/plan-configuration-endpoint.md` (cas EP1 à EP10, règles R1
 Référence : `docs/plan-barre-laterale-projet.md` (cas B1 à B6), maquette « Arnod - Barre latérale
 du projet » (option a), captures `docs/maquettes/6*.png`.
 
-- Un projet = `SidebarProject.vue` : chevron, pastille, nom, puis ▶ (exécuter), + (ajouter) et ⋯
-  (autres), visibles au survol, au focus et sur le projet ouvert ; sous le nom, la pastille
-  d'environnement (`EnvironmentChip`) ; puis `ContractsSection` (« Contrats de service », avec les
-  requêtes liées) et `TreePanel` (« Référentiel de tests » : les requêtes sans contrat), dont les
-  créations passent par leurs méthodes exposées. Plus de section « Requêtes ». Un projet replié
-  montre sa pastille compacte à droite.
+- Un projet = `SidebarProject.vue` : chevron, pastille, nom, pastille d'environnement réduite
+  (`EnvironmentChip` `variant="project"` : point de couleur et nom court, le carré seul à
+  l'étroit), puis ▶ (exécuter), + (ajouter) et ⋯ (autres, aussi sur un projet replié), visibles au
+  survol, au focus et sur le projet ouvert ; puis `ContractsSection` (« Contrats de service », avec
+  les requêtes liées) et `TreePanel` (« Référentiel de tests » : les requêtes sans contrat), dont
+  les créations passent par leurs méthodes exposées. En tête de la barre latérale, le champ-bouton
+  « Rechercher… Ctrl+K » ouvre la palette.
 - Toute ligne de la barre latérale suit la grille `--tree-pad`, `--tree-indent`, `--tree-lead`,
   `--tree-gap` (définie par `AppSidebar`) : une colonne de tête de largeur fixe, le libellé
   après ; une nouvelle ligne la reprend au lieu de marges propres.
@@ -579,8 +581,10 @@ Référence : `docs/plan-mvp-a-reponse.md` (lot A, cas F1 à F8, règles R1 à R
   sur une valeur du corps propose « Extraire dans une variable » : `response.extractAt` relit son
   chemin canonique par `response_filter` (AM32) ; la valeur extraite est marquée « → nom ».
 - Enregistrer passe par `response_save` (sélecteur natif appelé depuis Rust) ; effacer par
-  `response_clear` (`ResultBook::clear`, diffusé par `arnod://resultat`). Un corps tronqué à 5 Mo
-  est signalé à la copie et à l'enregistrement.
+  `response_clear` (`ResultBook::clear_undoable`, diffusé par `arnod://resultat`), qui rend un jeton
+  pour « Annuler » (`response_clear_undo`, `MAX_CLEARED` réponses gardées, refusé si la requête a
+  été renvoyée depuis). « Ignorer pour ce résultat » se reprend par `result_unignore_check`. Un
+  corps tronqué à 5 Mo est signalé à la copie et à l'enregistrement.
 
 ## Lot D - Barre latérale
 
@@ -591,7 +595,8 @@ R1 à R6), écrans 1.2-e, 1.2-d, 1.2-a ter, 3.2-a3 et 1.1-a.
   fait dans l'interface (Q4 du plan d'ensemble), sur `TreeNode` (`url`, `tags` fournis par le cœur).
   Termes cumulés : `#mot` (début d'étiquette), méthode en capitales, sinon nom ou adresse sans casse
   ni accents. Pendant un filtre, les dossiers sont dépliés sans toucher à l'état replié enregistré.
-  Ctrl+F ne vaut que quand la barre latérale a le focus.
+  Le champ « Filtrer » n'est montré que pour le projet ouvert ; Ctrl+F ne vaut que quand la barre
+  latérale a le focus.
 - État d'affichage propre à la fenêtre dans le store `sidebar` : texte du filtre par projet,
   sections dépliées, réponse attendue à ouvrir (`openExample`, servie par `ResultSide` et
   `ExpectedResponses`), nombre de contrats des cartes (`contract_count`, sans lire les contrats).
@@ -601,9 +606,12 @@ R1 à R6), écrans 1.2-e, 1.2-d, 1.2-a ter, 3.2-a3 et 1.1-a.
   statut, nombre de réponses attendues (`LinkedView.examples`) et menu ⋯ ; dépliée, ses réponses
   attendues par code, puis les autres requêtes de l'opération.
 - Projet vide (ni requête ni contrat) : `ProjectWelcome` montre quatre points de départ ; l'ajout
-  d'un contrat passe par `useContractAdd`, partagé avec `ContractsSection`.
-- Menu « + » du projet : Nouvelle requête (Ctrl+N), Nouveau dossier (Ctrl+Maj+N), Ajouter un
-  contrat ▸, Nouvel environnement… ; une création déplie la section concernée.
+  d'un contrat passe par `useContractAdd`, partagé avec `ContractsSection` : une seule fenêtre
+  (`ContractDialog`) propose de coller un texte ou une adresse (reconnue par
+  `contract::file::pasted_address`), un fichier ou un contrat vide.
+- Menu « + » du projet : Nouveau test (Ctrl+N), Requête libre, Nouveau dossier (Ctrl+Maj+N),
+  Ajouter un contrat…, Importer…, Nouvel environnement… ; une création déplie la section
+  concernée.
 
 ## Saisie, texte et cURL
 
@@ -776,6 +784,11 @@ règles R1 à R15), écrans 1.6-e, 5.1-i, 3.4-a, 3.4-g.
 - Authentification héritée (3.4-b, AM35) : « Type » propose « Hériter » ; la carte de
   `AuthEditor` lit le jeton par `network.tokenStatus` (sans toucher aux réglages ouverts) et
   `Sent.oauth2` (`SentToken`, jamais la valeur) donne la section « Jeton OAuth 2 » de l'onglet Envoyé.
+- Une requête nouvelle (requête, étape, test) prend « Hériter » seulement si son adresse vise le
+  projet (`environment::targets_project` : `{{baseUrl}}` en tête, ou hôte et port d'une `baseUrl`
+  du projet), « Aucune » sinon (S13). Réglages du projet : la carte du jeton choisit son
+  environnement (« Environnement : »), le secret client suit ce choix ; l'explication est derrière
+  « ? ».
 - Préférences : `PreferencesDialog` (Ctrl+, et `arnod://preferences` du menu Fichier, adressé à
   une fenêtre) ; une section de plus s'ajoute à `SECTIONS` et au type `PreferencesSection` du
   store `network`.
@@ -940,6 +953,9 @@ Référence : lot K, écrans 1.2-a ter, 4.2-c, 5.1-b bis et 5.1-c.
   `tower-service`) dans une variable locale à la tâche de l'envoi ; `http::Timeline` (DNS,
   connexion et TLS, attente du serveur, réception) va dans `HttpResponse.timeline`, onglet
   « Chronologie » (`TimelinePanel.vue`). Une connexion reprise du pool n'a ni DNS ni connexion.
+  Pendant l'envoi, un observateur (`phases::observed`) diffuse l'avancement par `arnod://envoi`
+  (`SendProgress`) : la chronologie se remplit en direct (5.1-a). Un échec réseau garde la requête
+  préparée (`NetworkFailure.sent`), montrée par l'onglet Envoyé (5.1-i).
 
 ## Sélection multiple
 
@@ -978,7 +994,16 @@ AC4, AC7, AC8 ; décision Q5).
   seul tableau Variable, Valeur, Portée (partagée : dans le projet ; locale : valeur au coffre,
   sauf une valeur déjà en clair sur le poste) ; ⋮⋮ réordonne la chaîne (glisser, ↑ ↓) ;
   « Copier depuis un autre projet… » (`environment_copy`, sans valeurs locales ni secrets) ;
-  « Utilisation » : dernier run de l'environnement (`environment_usage`).
+  « Utilisation » : dernier run de l'environnement (`environment_usage`). L'actif est marqué,
+  « Utiliser » sur les autres, un seul « + Nouvel environnement ».
+- Une variable ajoutée (« + Variable », « + Variable locale » à valeur masquée, curseur dans le
+  nom) reste hors du brouillon tant que son nom et sa portée ne sont pas fixés : rien n'est écrit
+  avant (défaut 1 de l'étude des parcours). La portée proposée vient du cœur
+  (`environment::proposed_scope`, commande `variable_scope` : locale pour un nom de secret). Même
+  règle pour « Ajouter » d'une variable inconnue de l'éditeur (`UnknownVariables.vue` : valeur et
+  portée saisies sur place, écrites dans l'environnement actif). « Utiliser maintenant » de
+  « Nouvel environnement » est coché par défaut, jamais suivi pour un environnement protégé
+  (`environment::selected_on_create`).
 - Ajouter une ligne : un `BaseButton` « + Nom » ; la retirer : `RowRemoveButton` (×, 24 px).
 - Arbre du référentiel (T25, AC1) : un seul arrêt de tabulation (`TREE_TAB_STOP`, fourni par
   `TreePanel` : dernière ligne focalisée, sinon celle de l'onglet actif, sinon la première) ;
@@ -1075,6 +1100,11 @@ Référence : `docs/plan-v2.md`, lot A (cas RH1 à RH6, règles R1 à R3), écra
 - Interface : `SearchPalette.vue` (montée par `AppShell`, motif combobox, Entrée, Ctrl+Entrée
   dans une autre zone, Échap rend le focus), store `search` (150 ms après la dernière frappe, une
   réponse dépassée est ignorée) ; raccourci « Rechercher » (Ctrl+K) des raccourcis modifiables.
+- Portée changée dans la palette (Tab ou clic : workspace affiché ou tous les projets,
+  `search.allProjects`) sans changer de workspace. Après « > », des commandes
+  (`lib/paletteCommands.ts`, liste déclarative et pure) : exécuter le test ou le dossier de
+  l'onglet actif, changer d'environnement, gérer les environnements, nouveau projet, importer ;
+  chacune passe par une action existante des stores.
 
 ## Étiquettes partagées
 

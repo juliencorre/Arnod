@@ -52,10 +52,26 @@ pub struct ResultChange {
     pub origin: String,
 }
 
+/// Réponse effacée (`response_clear`) et jeton qui la rétablit (`response_clear_undo`), absent
+/// quand il n'y avait rien à effacer (étude des parcours E3, X11).
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ClearedResult {
+    pub result: RequestResult,
+    pub undo_token: Option<Uuid>,
+}
+
+/// Réponses effacées gardées pour « Annuler » (5.1-b bis, étude des parcours E3, X11) : peu, car
+/// un corps pèse jusqu'à 5 Mo.
+pub const MAX_CLEARED: usize = 5;
+
 /// Résultats, du plus récent au plus ancien.
 #[derive(Debug, Default)]
 pub struct ResultBook {
     entries: VecDeque<RequestResult>,
+    /// Résultats effacés, du plus récent au plus ancien, avec le jeton qui les rétablit.
+    cleared: VecDeque<(Uuid, RequestResult)>,
 }
 
 impl ResultBook {
@@ -151,6 +167,27 @@ impl ResultBook {
         path: &str,
         check: &str,
     ) -> Result<RequestResult, CommandError> {
+        self.set_ignored(project_id, path, check, true)
+    }
+
+    /// Lève l'ignorance d'une vérification (« Annuler » après « Retirer » l'assertion, étude des
+    /// parcours E6, X11) et recalcule le verdict.
+    pub fn unignore(
+        &mut self,
+        project_id: Uuid,
+        path: &str,
+        check: &str,
+    ) -> Result<RequestResult, CommandError> {
+        self.set_ignored(project_id, path, check, false)
+    }
+
+    fn set_ignored(
+        &mut self,
+        project_id: Uuid,
+        path: &str,
+        check: &str,
+        ignored: bool,
+    ) -> Result<RequestResult, CommandError> {
         let missing = || {
             CommandError::new(
                 CommandErrorKind::NotFound,
@@ -163,7 +200,12 @@ impl ResultBook {
             .find(|e| e.project_id == project_id && e.path == path)
             .ok_or_else(missing)?;
         let outcome = entry.outcome.as_mut().ok_or_else(missing)?;
-        if !assertions::ignore(&mut outcome.assertions, check) {
+        let found = if ignored {
+            assertions::ignore(&mut outcome.assertions, check)
+        } else {
+            assertions::unignore(&mut outcome.assertions, check)
+        };
+        if !found {
             return Err(missing());
         }
         outcome.passed = assertions::request_passed(&outcome.assertions, outcome.response.status);
@@ -173,6 +215,56 @@ impl ResultBook {
     /// Efface la réponse affichée d'une requête (`docs/plan-mvp-a-reponse.md`, R9) : le résultat
     /// est oublié ; un envoi en cours n'est pas touché.
     pub fn clear(&mut self, project_id: Uuid, path: &str) -> RequestResult {
+        self.clear_undoable(project_id, path).0
+    }
+
+    /// Efface comme `clear` et garde le résultat effacé (réponse ou erreur) pour « Annuler »
+    /// (étude des parcours E3, X11) : le jeton le rétablit par `restore`. Pas de jeton quand il
+    /// n'y avait rien à effacer.
+    pub fn clear_undoable(
+        &mut self,
+        project_id: Uuid,
+        path: &str,
+    ) -> (RequestResult, Option<Uuid>) {
+        let token = self
+            .get(project_id, path)
+            .filter(|r| r.outcome.is_some() || r.error.is_some())
+            .cloned()
+            .map(|mut previous| {
+                previous.sending = false;
+                let token = Uuid::new_v4();
+                self.cleared.push_front((token, previous));
+                self.cleared.truncate(MAX_CLEARED);
+                token
+            });
+        (self.clear_now(project_id, path), token)
+    }
+
+    /// Rétablit le résultat effacé sous `token` (une seule fois). Refusé si la requête a été
+    /// renvoyée depuis : son nouveau résultat n'est jamais remplacé par l'ancien.
+    pub fn restore(&mut self, token: Uuid) -> Result<RequestResult, CommandError> {
+        let expired = || {
+            CommandError::new(
+                CommandErrorKind::UndoExpired,
+                "Cette réponse effacée ne peut plus être rétablie.",
+            )
+        };
+        let index = self
+            .cleared
+            .iter()
+            .position(|(t, _)| *t == token)
+            .ok_or_else(expired)?;
+        let (_, previous) = self.cleared.remove(index).ok_or_else(expired)?;
+        if self.get(previous.project_id, &previous.path).is_some() {
+            return Err(CommandError::new(
+                CommandErrorKind::UndoExpired,
+                "La requête a été renvoyée depuis : la réponse effacée n'est pas rétablie.",
+            ));
+        }
+        Ok(self.put(previous))
+    }
+
+    fn clear_now(&mut self, project_id: Uuid, path: &str) -> RequestResult {
         let sending = self.get(project_id, path).is_some_and(|r| r.sending);
         let cleared = RequestResult {
             project_id,
@@ -206,9 +298,10 @@ impl ResultBook {
         Some(entry.clone())
     }
 
-    /// Une requête renommée ou déplacée garde son résultat.
+    /// Une requête renommée ou déplacée garde son résultat, et sa réponse effacée.
     pub fn rename(&mut self, project_id: Uuid, from: &str, to: &str) {
-        for entry in &mut self.entries {
+        let cleared = self.cleared.iter_mut().map(|(_, entry)| entry);
+        for entry in self.entries.iter_mut().chain(cleared) {
             if entry.project_id == project_id && entry.path == from {
                 to.clone_into(&mut entry.path);
             }
@@ -445,6 +538,93 @@ mod tests {
                 "origin": "main"
             })
         );
+    }
+
+    #[test]
+    fn e6_lever_l_ignorance_recalcule_le_verdict() {
+        let mut book = ResultBook::default();
+        let mut failed = outcome(201);
+        failed.passed = false;
+        failed.assertions = vec![assertions::AssertionResult {
+            id: "a1".into(),
+            target: "headers.Location".into(),
+            passed: false,
+            message: Some("absent".into()),
+            actual: None,
+            ignored: false,
+        }];
+        book.finish(P, "a.yml", &Ok(failed), 1);
+        assert!(
+            book.ignore(P, "a.yml", "a1")
+                .unwrap()
+                .outcome
+                .unwrap()
+                .passed
+        );
+
+        let after = book.unignore(P, "a.yml", "a1").unwrap();
+
+        let outcome = after.outcome.unwrap();
+        assert!(!outcome.passed);
+        assert!(!outcome.assertions[0].ignored);
+        assert_eq!(
+            book.unignore(P, "a.yml", "absente").unwrap_err().kind,
+            CommandErrorKind::NotFound
+        );
+    }
+
+    #[test]
+    fn e3_une_reponse_effacee_se_retablit_une_fois_sauf_apres_un_nouvel_envoi() {
+        let mut book = ResultBook::default();
+        book.finish(P, "a.yml", &Ok(outcome(200)), 7);
+        let (cleared, token) = book.clear_undoable(P, "a.yml");
+        assert!(cleared.outcome.is_none());
+        let token = token.expect("jeton d'annulation");
+
+        let restored = book.restore(token).unwrap();
+
+        assert_eq!(restored.outcome.unwrap().response.status, 200);
+        assert_eq!(restored.received_at, Some(7));
+        assert!(book.get(P, "a.yml").is_some());
+        // Un jeton ne sert qu'une fois.
+        assert_eq!(
+            book.restore(token).unwrap_err().kind,
+            CommandErrorKind::UndoExpired
+        );
+        // Renvoyée depuis l'effacement : l'ancienne réponse ne remplace pas la nouvelle.
+        let (_, token) = book.clear_undoable(P, "a.yml");
+        book.finish(P, "a.yml", &Ok(outcome(404)), 8);
+        assert_eq!(
+            book.restore(token.unwrap()).unwrap_err().kind,
+            CommandErrorKind::UndoExpired
+        );
+        assert_eq!(
+            book.get(P, "a.yml")
+                .and_then(|r| r.outcome.as_ref())
+                .map(|o| o.response.status),
+            Some(404)
+        );
+        // Rien à effacer : pas de jeton ; renommée entre-temps, elle revient sous son nom.
+        assert!(book.clear_undoable(P, "vide.yml").1.is_none());
+        let (_, token) = book.clear_undoable(P, "a.yml");
+        book.rename(P, "a.yml", "b.yml");
+        assert_eq!(book.restore(token.unwrap()).unwrap().path, "b.yml");
+    }
+
+    #[test]
+    fn e3_seules_les_max_cleared_dernieres_reponses_effacees_sont_gardees() {
+        let mut book = ResultBook::default();
+        let mut tokens = Vec::new();
+        for n in 0..=MAX_CLEARED {
+            let path = format!("{n}.yml");
+            book.finish(P, &path, &Ok(outcome(200)), 1);
+            tokens.push(book.clear_undoable(P, &path).1.unwrap());
+        }
+        assert_eq!(
+            book.restore(tokens[0]).unwrap_err().kind,
+            CommandErrorKind::UndoExpired
+        );
+        assert!(book.restore(tokens[MAX_CLEARED]).is_ok());
     }
 
     #[test]
