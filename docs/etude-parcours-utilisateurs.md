@@ -782,8 +782,10 @@ l'éditeur, l'écran d'une requête compte quatre rangées d'onglets, cinq dans 
 « Réponses attendues » s'affiche même quand il n'y en a aucune. L'historique a deux entrées
 (l'horloge et l'onglet).
 
-**Proposition.** Une seule rangée : Corps, En-têtes, Assertions, Envoyé, Historique ;
-« Chronologie » et ce qui ne tient pas passent dans « Plus ▾ », dans un ordre fixe.
+**Proposition.** Une seule rangée : Corps, En-têtes, Envoyé, Historique ; « Chronologie » et ce
+qui ne tient pas passent dans « Plus ▾ », dans un ordre fixe. Les assertions se lisent dans
+l'onglet « Assertions » de l'éditeur, qui réunit définitions et résultats (E6, Q2) ; la ligne d'état
+en donne le verdict, qui y mène.
 « Réponses attendues (n) » rejoint cette rangée pour une requête liée à un contrat ou qui en a
 déjà ; ailleurs, l'action « Garder comme réponse attendue » de la ligne d'état suffit (S6).
 L'horloge disparaît au profit de l'onglet. Les deux icônes (place du résultat, détacher) passent
@@ -1137,18 +1139,18 @@ de preuve. Les lots sont à rapprocher, avant planification, des lots encore ouv
 
 ## 9. Questions à trancher
 
-| Question                                                                                                                                           | Recommandation                                                                                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q1 · Le nom de la requête devient-il le titre modifiable de l'éditeur, la description passant dans « Docs » (X1) ?                                 | Oui : c'est le plus gros gain de place de l'écran le plus utilisé.                                                                                  |
-| Q2 · Un seul onglet « Assertions », dans l'éditeur, qui réunit définitions et résultats (E6) ?                                                     | Oui. À défaut, garder deux onglets mais avec les mêmes actions (« Ignorer », « Retirer ») et deux noms distincts.                                   |
-| Q3 · Quels onglets restent visibles dans la rangée unique du résultat (X2) ?                                                                       | Corps, En-têtes, Assertions, Envoyé, Historique ; « Réponses attendues » pour une requête liée à un contrat ou qui en a ; le reste dans « Plus ▾ ». |
-| Q4 · Le run garde-t-il les réponses (E9) ? Combien, où ?                                                                                           | Le dernier run de chaque projet, en mémoire, corps coupés à 256 Ko comme l'historique.                                                              |
-| Q5 · Environnement protégé : une confirmation par session et par environnement (S12) ?                                                             | À décider : c'est un garde-fou. Proposer la case, décochée par défaut.                                                                              |
-| Q6 · « Hériter » par défaut pour une requête nouvelle (S13) ?                                                                                      | Oui, pour les seules requêtes créées ; aucun fichier existant n'est réécrit.                                                                        |
-| Q7 · « + Étape » en Liste : rester dans l'onglet du test avec le panneau de l'étape, comme le Schéma, ou ouvrir l'éditeur comme aujourd'hui (T2) ? | Rester dans l'onglet du test, avec « Ouvrir dans l'éditeur » à un double-clic.                                                                      |
-| Q8 · L'écran « Gérer les workspaces » disparaît-il (O8) ?                                                                                          | Oui, si la vue d'un workspace reprend la couleur et la suppression.                                                                                 |
-| Q9 · L'export des rapports (JUnit, Allure, HTML) entre-t-il dans l'interface (E9) ?                                                                | Oui, le cœur les sait déjà écrire (`report/`).                                                                                                      |
-| Q10 · Un essai lancé depuis l'accueil reste-t-il sur l'accueil (résultat sous l'entrée) ou ouvre-t-il « Non classés » comme aujourd'hui (D2) ?     | Comme aujourd'hui, avec l'essai suivant par Ctrl+K.                                                                                                 |
+| Question                                                                                                                                           | Recommandation                                                                                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1 · Le nom de la requête devient-il le titre modifiable de l'éditeur, la description passant dans « Docs » (X1) ?                                 | Oui : c'est le plus gros gain de place de l'écran le plus utilisé.                                                                                                          |
+| Q2 · Un seul onglet « Assertions », dans l'éditeur, qui réunit définitions et résultats (E6) ?                                                     | Oui. À défaut, garder deux onglets mais avec les mêmes actions (« Ignorer », « Retirer ») et deux noms distincts.                                                           |
+| Q3 · Quels onglets restent visibles dans la rangée unique du résultat (X2) ?                                                                       | Corps, En-têtes, Envoyé, Historique (les assertions dans l'éditeur, Q2) ; « Réponses attendues » pour une requête liée à un contrat ou qui en a ; le reste dans « Plus ▾ ». |
+| Q4 · Le run garde-t-il les réponses (E9) ? Combien, où ?                                                                                           | Le dernier run de chaque projet, en mémoire, corps coupés à 256 Ko comme l'historique.                                                                                      |
+| Q5 · Environnement protégé : une confirmation par session et par environnement (S12) ?                                                             | À décider : c'est un garde-fou. Proposer la case, décochée par défaut.                                                                                                      |
+| Q6 · « Hériter » par défaut pour une requête nouvelle (S13) ?                                                                                      | Oui, pour les seules requêtes créées ; aucun fichier existant n'est réécrit.                                                                                                |
+| Q7 · « + Étape » en Liste : rester dans l'onglet du test avec le panneau de l'étape, comme le Schéma, ou ouvrir l'éditeur comme aujourd'hui (T2) ? | Rester dans l'onglet du test, avec « Ouvrir dans l'éditeur » à un double-clic.                                                                                              |
+| Q8 · L'écran « Gérer les workspaces » disparaît-il (O8) ?                                                                                          | Oui, si la vue d'un workspace reprend la couleur et la suppression.                                                                                                         |
+| Q9 · L'export des rapports (JUnit, Allure, HTML) entre-t-il dans l'interface (E9) ?                                                                | Oui, le cœur les sait déjà écrire (`report/`).                                                                                                                              |
+| Q10 · Un essai lancé depuis l'accueil reste-t-il sur l'accueil (résultat sous l'entrée) ou ouvre-t-il « Non classés » comme aujourd'hui (D2) ?     | Comme aujourd'hui, avec l'essai suivant par Ctrl+K.                                                                                                                         |
 
 ## 10. Limites et couverture e2e
 
