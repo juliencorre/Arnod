@@ -259,6 +259,8 @@ export type Jar = { cookies: Array<StoredCookie>, disabledDomains: Array<string>
 
 export type JournalEntry = { author: string, at: number, detail: string, message: string, before: string | null, after: string | null, };
 
+export type KnownVariable = { name: string, source: string, value: string | null, secret: boolean, };
+
 export type LayoutNode = { "kind": "zone" } & ZoneView | { "kind": "split", id: string, axis: Axis, ratio: number, first: LayoutNode, second: LayoutNode, };
 
 export type LayoutPreset = "one" | "twoColumns" | "twoRows" | "three" | "four";
@@ -355,7 +357,7 @@ export type RequestConflict = { items: Array<ConflictItem>, modifiedAt: number |
 
 export type RequestDoc = { name: string, description: string, tags: Array<string>, method: HttpMethod, url: string, params: Array<Pair>, headers: Array<Pair>, auth: Auth, body: Body, settings: RequestSettings, docs: string, assertions: Array<Assertion>, extractions: Array<Extraction>, seq?: number, examples: Array<Example>, contract?: ContractLink, data?: DataLink, preserved: Array<string>, inherited: Inherited, };
 
-export type RequestInput = { environment: string, known: Array<string>, unknown: Array<UnknownVariable>, added: Array<AddedHeader>, secrets: Array<ClearSecret>, };
+export type RequestInput = { environment: string, known: Array<string>, variables: Array<KnownVariable>, unknown: Array<UnknownVariable>, added: Array<AddedHeader>, secrets: Array<ClearSecret>, };
 
 export type RequestResult = { projectId: string, path: string, sending: boolean, outcome: SendOutcome | null, error: string | null, failure?: NetworkFailure, receivedAt: number | null, request: RequestDoc | null, };
 
@@ -723,6 +725,7 @@ export type CheckVariableSource = Check<Same<Ipc.VariableSource, VariableSource>
 export type CheckUnknownVariable = Check<Same<Ipc.UnknownVariable, UnknownVariable>>;
 export type CheckAddedOrigin = Check<Same<Ipc.AddedOrigin, AddedOrigin>>;
 export type CheckAddedHeader = Check<Same<Ipc.AddedHeader, AddedHeader>>;
+export type CheckKnownVariable = Check<Same<Ipc.KnownVariable, KnownVariable>>;
 export type CheckRequestInput = Check<Same<Ipc.RequestInput, RequestInput>>;
 export type CheckCurlCopy = Check<Same<Ipc.CurlCopy, CurlCopy>>;
 export type CheckPairsFormat = Check<Same<Ipc.PairsFormat, PairsFormat>>;

@@ -2,7 +2,14 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { dynamicQuery, filterDynamic, insertDynamic } from "@/lib/dynamicValues";
+import {
+  dynamicQuery,
+  filterDynamic,
+  filterVariables,
+  insertDynamic,
+  variableQuery,
+} from "@/lib/dynamicValues";
+import type { KnownVariable } from "@/types/ipc";
 
 import { FAKE_DYNAMIC_VALUES } from "../fakeInput";
 import { newRequest } from "../fakeWorkbench";
@@ -47,6 +54,12 @@ async function typeIn(wrapper: AppWrapper, selector: string, text: string): Prom
   field.element.value = text;
   field.element.setSelectionRange(text.length, text.length);
   await field.trigger("input");
+  await flushPromises();
+}
+
+/** Laisse le cœur lire les variables connues (`request_input`, 250 ms après une frappe). */
+async function readInput(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 300));
   await flushPromises();
 }
 
@@ -96,6 +109,78 @@ describe("saisie d'une valeur dynamique (pur)", () => {
   });
 });
 
+describe("variables connues à la frappe de {{ (5.1-h, X12)", () => {
+  it("repère la saisie {{nom qui finit au curseur, sans {{$", () => {
+    expect([
+      variableQuery("{{baseU", 7),
+      variableQuery('{"id": "{{order.id', 18),
+      variableQuery("{{", 2),
+      variableQuery("{{base url", 10),
+      variableQuery("{{baseUrl}} ", 12),
+    ]).toEqual([
+      { start: 0, query: "baseU" },
+      { start: 8, query: "order.id" },
+      { start: 0, query: "" },
+      null,
+      null,
+    ]);
+  });
+
+  it("filtre par début du nom, puis par nom ou source qui contient le texte", () => {
+    const list: KnownVariable[] = [
+      { name: "baseUrl", source: "Recette", value: "https://r", secret: false },
+      { name: "client.id", source: "extraite avant", value: "cus_31", secret: false },
+      { name: "token", source: "locale", value: null, secret: true },
+    ];
+    expect(filterVariables(list, "id").map((v) => v.name)).toEqual(["client.id"]);
+    expect(filterVariables(list, "loc").map((v) => v.name)).toEqual(["token"]);
+    expect(filterVariables(list, "").map((v) => v.name)).toEqual(["baseUrl", "client.id", "token"]);
+  });
+
+  it("insère {{nom}} d'une variable, sans doubler un }} ni garder la fin d'un nom pointé", () => {
+    expect(insertDynamic("{{cli.x}}/a", { start: 0, query: "cli" }, 5, "client.id")).toEqual({
+      text: "{{client.id}}/a",
+      caret: 13,
+    });
+  });
+
+  it("{{ propose les variables connues, avec leur source, puis les valeurs dynamiques", async () => {
+    app = await openOrder();
+    await readInput();
+    await typeIn(app, ".body__content", '{"ref": "{{');
+    const groups = app.findAll(".dynamic-values__title").map((t) => t.text());
+    expect(groups).toEqual(["Variables", "Valeurs dynamiques"]);
+    const first = app.get('[role="option"]');
+    expect([
+      first.get(".dynamic-values__name").text(),
+      first.get(".dynamic-values__desc").text(),
+    ]).toEqual(["baseUrl", "Local"]);
+    expect(app.find('[role="group"][aria-label="Variables"]').exists()).toBe(true);
+    // Entrée insère la variable choisie.
+    const field = app.get(".body__content");
+    await field.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect((field.element as HTMLTextAreaElement).value).toBe('{"ref": "{{baseUrl}}');
+    expect(app.find(".dynamic-values").exists()).toBe(false);
+  });
+
+  it("une variable locale garde sa valeur masquée ; le texte tapé filtre", async () => {
+    const opened = await openProject((core) => {
+      core.workbench.requests.set("commandes.yml", structuredClone(ORDER));
+      core.workbench.envs[0]?.locals.push("token");
+    });
+    app = opened.app;
+    await click(app, '[role="treeitem"]', "Créer une commande");
+    await readInput();
+    await typeIn(app, ".editor__url", "{{to");
+    const option = app.get('[role="option"]');
+    expect(option.get(".dynamic-values__name").text()).toBe("token");
+    expect(option.get(".dynamic-values__desc").text()).toBe("locale");
+    expect(option.get(".dynamic-values__example").text()).toBe("••••••••");
+    expect(app.findAll(".dynamic-values__title").map((t) => t.text())).toEqual(["Variables"]);
+  });
+});
+
 describe("liste des valeurs dynamiques (5.1-h)", () => {
   it("s'ouvre à la frappe de {{$ dans le corps, avec description et exemple", async () => {
     app = await openOrder();
@@ -134,17 +219,17 @@ describe("liste des valeurs dynamiques (5.1-h)", () => {
     }).toEqual({ value: "{{baseUrl}}/orders/{{$randomInt}}", open: false });
   });
 
-  it("Échap ferme la liste sans rien insérer ; une variable ordinaire ne l'ouvre pas", async () => {
+  it("Échap ferme la liste sans rien insérer ; un nom qui ne répond à rien ne l'ouvre pas", async () => {
     app = await openOrder();
     await typeIn(app, ".body__content", "{{$ra");
     const shown = options(app).length;
     await app.get(".body__content").trigger("keydown", { key: "Escape" });
-    await typeIn(app, ".body__content", "{{baseU");
+    await typeIn(app, ".body__content", "{{inconnue");
     expect({
       shown,
       open: app.find(".dynamic-values").exists(),
       value: app.get<HTMLTextAreaElement>(".body__content").element.value,
-    }).toEqual({ shown: 5, open: false, value: "{{baseU" });
+    }).toEqual({ shown: 5, open: false, value: "{{inconnue" });
   });
 
   it("un clic sur une valeur l'insère", async () => {

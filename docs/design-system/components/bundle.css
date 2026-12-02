@@ -387,6 +387,11 @@ input[type="search"]::-webkit-search-decoration {
   box-shadow: var(--shadow-popover);
 }
 
+/* Second sous-menu, au-dessus du premier. */
+.menu__list--deep {
+  z-index: 22;
+}
+
 .menu__item {
   position: relative;
   display: flex;

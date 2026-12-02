@@ -55,11 +55,17 @@ describe("barre latérale du projet", () => {
     await flushPromises();
     await app.findAll('[role="menuitem"]')[1]?.trigger("keydown", { key: "Enter" });
     await flushPromises();
-    await app.get("dialog[open] input").setValue("Supprimer");
-    await app.get("dialog[open] form").trigger("submit");
-    await flushPromises();
+    // X6 : la requête est créée, puis nommée sur place dans l'arbre (plus de fenêtre de nom).
     expect(core.calls.find((c) => c.cmd === "tree_create_request")?.args).toMatchObject({
       folder: "",
+      name: null,
+    });
+    const field = app.get(".row__input");
+    expect(document.activeElement).toBe(field.element);
+    await field.setValue("Supprimer");
+    await field.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_rename")?.args).toMatchObject({
       name: "Supprimer",
     });
   });
@@ -184,13 +190,19 @@ describe("sections d'un projet", () => {
     await flushPromises();
     await app.findAll('[role="menuitem"]')[2]?.trigger("keydown", { key: "Enter" });
     await flushPromises();
-    expect(app.get("dialog[open] h2").text()).toBe("Nouveau dossier");
-    await app.get("dialog[open] input").setValue("Paiements");
-    await app.get("dialog[open] form").trigger("submit");
-    await flushPromises();
+    // X6 : « Nouveau dossier » créé, nommé sur place ; Entrée le renomme et ouvre sa vue.
     expect(core.calls.find((c) => c.cmd === "tree_create_folder")?.args).toMatchObject({
       parent: "",
+      name: null,
+    });
+    const field = app.get(".row__input");
+    await field.setValue("Paiements");
+    await field.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_rename")?.args).toMatchObject({
+      path: "Nouveau dossier",
       name: "Paiements",
     });
+    expect(core.workbench.folders.has("Paiements")).toBe(true);
   });
 });

@@ -675,13 +675,14 @@ describe("Fenêtres et zones", () => {
     await browser.$("aside nav").$("button*=boutique-tests").click();
     await waitForHeading(browser, "boutique-tests");
 
-    // « + » de la ligne du projet, puis « Requête libre » (barre latérale du projet, B3, 1.2-a ter).
+    // « + » de la ligne du projet, puis « Requête libre » (barre latérale du projet, B3, 1.2-a ter),
+    // nommée sur place dans l'arbre (étude des parcours, X6).
     const freeRequest = async (name: string): Promise<void> => {
       await browser.$('aside button[aria-label="Ajouter au projet boutique-tests"]').click();
       await browser.$('[role="menuitem"]*=Requête libre').click();
-      const dialog = browser.$("dialog[open]");
-      await dialog.waitForDisplayed();
-      await dialog.$("input").setValue(name);
+      const field = browser.$("aside .row__input");
+      await field.waitForDisplayed();
+      await field.setValue(name);
       await browser.keys("Enter");
     };
     await freeRequest("Nouvelle requête");
@@ -1061,7 +1062,9 @@ describe("Contrats de services", () => {
 
   it("configure l'endpoint : réglages et réponses attendues (EP7 à EP9)", async () => {
     // Onglet de la requête liée, dans sa zone (d'autres zones peuvent en afficher d'autres).
-    const inTab = (step: "expected" | "fromLast" | "back" | "settings" | "ten" | "state") =>
+    const inTab = (
+      step: "expected" | "fromLast" | "back" | "more" | "settings" | "ten" | "state",
+    ) =>
       browser.execute((action) => {
         const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find((t) =>
           t.querySelector(".editor__contract")?.textContent.includes("GET /pets/{petId}"),
@@ -1072,7 +1075,13 @@ describe("Contrats de services", () => {
         if (action === "expected") find("Réponses attendues")?.click();
         if (action === "fromLast") find("Depuis la dernière réponse reçue")?.click();
         if (action === "back") find("← Réponses attendues")?.click();
-        if (action === "settings") find("Réglages")?.click();
+        // X1 : « Réglages » est rangé dans « Plus ▾ ».
+        if (action === "more") tab.querySelector<HTMLButtonElement>(".editor__more")?.click();
+        if (action === "settings") {
+          Array.from(tab.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+            .find((item) => item.textContent.trim().startsWith("Réglages"))
+            ?.click();
+        }
         if (action === "ten") {
           tab
             .querySelector<HTMLButtonElement>(
@@ -1082,7 +1091,9 @@ describe("Contrats de services", () => {
         }
         return {
           rows: Array.from(tab.querySelectorAll(".expected__name")).map((n) => n.textContent),
-          saved: tab.querySelector(".editor__saved")?.textContent.trim() ?? "",
+          // « Modifié depuis l'envoi » prend la place de « ✓ Enregistré » (X1) : l'état est lu
+          // sur `data-save`.
+          saved: tab.querySelector(".editor__state")?.getAttribute("data-save") ?? "",
           fromLast: find("Depuis la dernière réponse reçue")?.disabled ?? true,
         };
       }, step);
@@ -1097,9 +1108,10 @@ describe("Contrats de services", () => {
       timeout: 10_000,
       timeoutMsg: "réponse reçue non reprise",
     });
+    await inTab("more");
     await inTab("settings");
     await inTab("ten");
-    await browser.waitUntil(async () => (await inTab("state")).saved === "✓ Enregistré", {
+    await browser.waitUntil(async () => (await inTab("state")).saved === "saved", {
       timeout: 10_000,
       timeoutMsg: "endpoint non enregistré",
     });
@@ -1350,7 +1362,8 @@ describe("Accueil, catalogue des étapes et Non classés", () => {
   async function markTrial(name: string): Promise<boolean> {
     return browser.execute((n) => {
       const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find(
-        (t) => t.querySelector<HTMLInputElement>(".meta__input")?.value === n,
+        (t) =>
+          t.querySelector<HTMLInputElement>('input[aria-label="Nom de la requête"]')?.value === n,
       );
       tab?.setAttribute("data-essai", "");
       return tab !== undefined;
@@ -1507,13 +1520,13 @@ describe("Premier usage : assertions, run et statuts", () => {
     await clickText('aside [role="menuitem"]', action);
   }
 
-  /** Saisit `name` dans la fenêtre de nom ouverte et valide. */
+  /** Saisit `name` dans la ligne créée, nommée sur place dans l'arbre (X6), et valide. */
   async function nameIt(name: string): Promise<void> {
-    const dialog = browser.$("dialog[open]");
-    await dialog.waitForDisplayed();
-    await dialog.$("input").setValue(name);
+    const field = browser.$("aside .row__input");
+    await field.waitForDisplayed();
+    await field.setValue(name);
     await browser.keys("Enter");
-    await dialog.waitForExist({ reverse: true, timeout: 10_000 });
+    await field.waitForExist({ reverse: true, timeout: 10_000 });
   }
 
   type Step =
@@ -1533,7 +1546,9 @@ describe("Premier usage : assertions, run et statuts", () => {
     return browser.execute(
       (label, action) => {
         const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find(
-          (t) => t.querySelector<HTMLInputElement>(".meta__input")?.value === label,
+          (t) =>
+            t.querySelector<HTMLInputElement>('input[aria-label="Nom de la requête"]')?.value ===
+            label,
         );
         if (!tab) throw new Error(`onglet « ${label} » introuvable`);
         const input = (el: HTMLInputElement | HTMLSelectElement | null, value: string): void => {
@@ -1589,7 +1604,9 @@ describe("Premier usage : assertions, run et statuts", () => {
           checks: Array.from(
             tab.querySelectorAll<HTMLInputElement>('.assertion input[aria-label^="Cible"]'),
           ).map((i) => i.value),
-          saved: tab.querySelector(".editor__saved")?.textContent.trim() ?? "",
+          // « Modifié depuis l'envoi » prend la place de « ✓ Enregistré » (X1) : l'état est lu
+          // sur `data-save`.
+          saved: tab.querySelector(".editor__state")?.getAttribute("data-save") ?? "",
         };
       },
       name,
@@ -1640,9 +1657,7 @@ describe("Premier usage : assertions, run et statuts", () => {
     // 4.1-a bis (AM37) : un clic sur le dossier ouvre sa vue ; l'onglet est refermé ensuite.
     await clickHidden('aside [role="treeitem"][data-path="Commandes"]');
     await browser.$(".folder").waitForExist({ timeout: 10_000 });
-    expect(await browser.$(".folder__summary").getText()).toBe(
-      "dossier · 0 test · 0 test au total",
-    );
+    expect(await browser.$(".folder__summary").getText()).toBe("0 test");
     await screenshot(browser, "21b-vue-dossier");
     await clickHidden('button[aria-label="Fermer Commandes"]');
     await browser.$(".folder").waitForExist({ reverse: true, timeout: 10_000 });
@@ -2030,7 +2045,9 @@ describe("Lot B : saisie, texte et cURL", () => {
     return browser.execute(
       (label, step) => {
         const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find(
-          (t) => t.querySelector<HTMLInputElement>(".meta__input")?.value === label,
+          (t) =>
+            t.querySelector<HTMLInputElement>('input[aria-label="Nom de la requête"]')?.value ===
+            label,
         );
         if (!tab) throw new Error(`onglet « ${label} » introuvable`);
         const set = (field: HTMLInputElement | HTMLTextAreaElement, value: string): void => {
@@ -2114,13 +2131,18 @@ describe("Lot B : saisie, texte et cURL", () => {
         /^Essai \d+$/.test(
           await browser.execute(
             () =>
-              document.querySelector<HTMLInputElement>(".request-tab .meta__input")?.value ?? "",
+              document.querySelector<HTMLInputElement>(
+                '.request-tab input[aria-label="Nom de la requête"]',
+              )?.value ?? "",
           ),
         ),
       { timeout: 15_000, timeoutMsg: "onglet de l'essai envoyé attendu" },
     );
     essai = await browser.execute(
-      () => document.querySelector<HTMLInputElement>(".request-tab .meta__input")?.value ?? "",
+      () =>
+        document.querySelector<HTMLInputElement>(
+          '.request-tab input[aria-label="Nom de la requête"]',
+        )?.value ?? "",
     );
     // Le serveur a reçu les en-têtes de la commande.
     await browser.waitUntil(
@@ -2460,6 +2482,9 @@ describe("Lot E - tests et étapes", () => {
     await browser.waitUntil(() => existsSync(path.join(project(), "Nouveau test", "etape-1.yml")), {
       timeoutMsg: "étape 1 du nouveau test attendue",
     });
+    // X6 : le test se nomme sur place ; Entrée garde le nom proposé et ouvre l'étape 1.
+    await browser.$("aside .row__input").waitForDisplayed();
+    await browser.keys("Enter");
     // L'étape s'ouvre après la création : le curseur arrive dans l'adresse une fois l'éditeur monté.
     await browser.waitUntil(
       () =>
@@ -2499,7 +2524,9 @@ describe("Lot E - tests et étapes", () => {
           browser.execute(
             (n) =>
               Array.from(
-                document.querySelectorAll<HTMLInputElement>(".request-tab .meta__input"),
+                document.querySelectorAll<HTMLInputElement>(
+                  '.request-tab input[aria-label="Nom de la requête"]',
+                ),
               ).some((input) => input.value === n) &&
               document.querySelector(".request-tab .tag__add") !== null,
             name,
@@ -2508,13 +2535,13 @@ describe("Lot E - tests et étapes", () => {
       );
     };
     await open("Lire le client");
-    await clickText(".request-tab .tag__add", "+ Étiquette");
+    await clickText(".request-tab .tag__add", "+");
     await browser.keys([..."parcours".split(""), "Enter"]);
     await browser.waitUntil(() => readFileSync(file("lire.yml"), "utf8").includes("parcours"), {
       timeoutMsg: "étiquette enregistrée attendue",
     });
     await open("Supprimer le client");
-    await clickText(".request-tab .tag__add", "+ Étiquette");
+    await clickText(".request-tab .tag__add", "+");
     await browser.keys("par".split(""));
     await browser.waitUntil(
       async () =>
@@ -3268,12 +3295,9 @@ describe("Version 2 - Étiquettes partagées (4.9-b)", () => {
         ),
       { timeout: 10_000, timeoutMsg: "étiquette du dossier sur les lignes attendue" },
     );
-    await browser.execute(() => {
-      const select = document.querySelector<HTMLSelectElement>(".folder__filter-add");
-      if (!select) throw new Error("filtre d'étiquettes introuvable");
-      select.value = "smoke";
-      select.dispatchEvent(new Event("change"));
-    });
+    // T9 : « Filtrer ▾ » au bout des onglets, les étiquettes à cocher.
+    await clickHidden(".folder__filter-button");
+    await clickText('[role="menuitemcheckbox"]', "smoke");
     await browser.$(".folder__filter-summary").waitForExist({ timeout: 5_000 });
     expect(await browser.$(".folder__filter-summary").getText()).toContain("1 test sur 2");
     await screenshot(browser, "v2-etiquettes-dossier");
@@ -3594,6 +3618,8 @@ describe("Sélection multiple (4.1-a quater)", () => {
         ),
       { timeout: 10_000, timeoutMsg: "onglet « Sel A » actif attendu" },
     );
+    // T8 : le premier Ctrl+clic ne prend que l'élément cliqué, pas celui de l'onglet actif.
+    await clickRow("Sel A", true);
     await clickRow("Sel B", true);
     await browser.$(".selection").waitForDisplayed({ timeout: 10_000 });
     expect(
@@ -3861,7 +3887,9 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
 
   it("un jeu de données joue la requête une fois par cas, avec le résultat de chaque cas (4.7-a, 4.7-b)", async () => {
     await openTreeRequest("Lire un pays");
-    await clickText(".request-tab .editor__tab", "Données");
+    // X1 : « Données » est rangé dans « Plus ▾ ».
+    await clickText(".request-tab .editor__more", "Plus");
+    await clickText('.request-tab [role="menuitem"]', "Données");
     await browser.$(".data__table").waitForExist({ timeout: 10_000 });
     expect(await browser.$$(".data__table tbody tr").length).toBe(3);
     // Les colonnes du tableau sont les variables de la requête : aucune n'est inconnue.
@@ -3904,15 +3932,14 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
   });
 
   it("« Avant le dossier » se joue une fois avant ses tests (4.7-c)", async () => {
-    await clickText(".folder__view", "Contenu");
-    await clickText(".folder button", "+ Avant / Après");
-    // Deux blocs : les phases d'avant en tête de la vue, celles d'après à la fin.
+    // T12 : un onglet « Avant / Après » ; une phase vide est un bouton qui choisit la nature.
+    await clickText(".folder__view", "Avant / Après");
     await browser.waitUntil(
-      () => browser.execute(() => document.querySelectorAll(".hooks__phase").length === 4),
-      { timeout: 5_000, timeoutMsg: "quatre phases d'Avant / Après attendues" },
+      () => browser.execute(() => document.querySelectorAll(".hooks__new").length === 4),
+      { timeout: 5_000, timeoutMsg: "quatre phases à ajouter attendues" },
     );
-    await clickText(".hooks__phase:first-child button", "+ Étape");
-    await pick("Variable");
+    await clickText(".hooks__new", "+ Avant le dossier");
+    await clickText('[role="menuitem"]', "Variable");
     await browser.waitUntil(() => rootFile().includes("beforeAll"), {
       timeout: 10_000,
       timeoutMsg: "Avant du dossier écrit dans opencollection.yml attendu",
@@ -3935,6 +3962,7 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
       { timeout: 15_000, timeoutMsg: "run du dossier réussi attendu" },
     );
     await openFolder("Suite V4");
+    await clickText(".folder__view", "Avant / Après");
     await browser.waitUntil(
       () =>
         browser.execute(() =>
@@ -3957,7 +3985,9 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
     await screenshot(browser, "v4-plus");
     await clickHidden('aside button[aria-label^="Plus de sections pour boutique-tests"]');
 
-    await clickText(".folder button", "Créer un template de ce dossier");
+    // T14 : dans le menu ⋯ de l'en-tête du dossier.
+    await clickHidden('.folder [aria-label="Actions pour Suite V4"]');
+    await clickText('[role="menuitem"]', "Créer un template de ce dossier");
     await browser.$(".tpl").waitForDisplayed({ timeout: 10_000 });
     await browser.waitUntil(async () => (await browser.$(".tpl").getText()).includes("pays"), {
       timeoutMsg: "paramètre « pays » détecté attendu",

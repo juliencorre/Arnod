@@ -731,6 +731,27 @@ pub fn use_in(
     Ok(path)
 }
 
+/// « Depuis un template ▸ » d'un dossier (étude des parcours, T14, X6) : sans nom, l'utilisation
+/// prend celui du template (« Paiement », sinon « Paiement 2 »…), à renommer ensuite sur place.
+pub fn use_in_named(
+    root: &Path,
+    template: &str,
+    folder: &str,
+    name: Option<&str>,
+) -> Result<String, CommandError> {
+    let name = match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => name.to_owned(),
+        None => {
+            let source = tree::resolve(root, template)?;
+            if !source.is_dir() {
+                return Err(not_found("Ce template n'existe plus."));
+            }
+            tree::free_folder_name(root, folder, &folder_name(&source))?
+        }
+    };
+    use_in(root, template, folder, &name)
+}
+
 /// Valeurs des paramètres de l'utilisation `path` (R17) : saisie ici, sinon propriété des
 /// dossiers parents, sinon valeur par défaut.
 pub fn values(root: &Path, path: &str, template: &str) -> Vec<ParamValue> {

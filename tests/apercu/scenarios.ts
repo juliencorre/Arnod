@@ -414,7 +414,8 @@ const LOT_E: Record<string, Scenario> = {
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
       await g.cliquer(".editor__tab", "Variables");
-      await g.saisir(".meta__input", "Créer une commande v3");
+      // Le nom se renomme par Entrée (X1) : une adresse modifiée suffit à « Modifié depuis l'envoi ».
+      await g.saisir(".editor__url", "{{baseUrl}}/orders?v=3");
       await g.attendre(200);
     },
   },
@@ -1178,7 +1179,8 @@ function erreurLotG(problem: StartupProblem): FakeCore {
 /** Liste des valeurs dynamiques proposée à la frappe de `{{$` (5.1-h). */
 Object.assign(SCENARIOS, {
   "5.1-h-liste": {
-    description: "Liste des valeurs dynamiques ouverte à la frappe de {{$ dans le corps (5.1-h)",
+    description:
+      "Liste ouverte à la frappe de {{ dans le corps : variables connues, puis valeurs dynamiques (5.1-h)",
     setup: commandesLotE,
     play: async (g: Gestes) => {
       await ouvrirProjet(g);
@@ -1189,9 +1191,10 @@ Object.assign(SCENARIOS, {
       await g.cliquer(".editor__tab", "Corps");
       await g.saisir(
         ".body__content",
-        '{\n  "externalRef": "{{$randomUUID}}",\n  "customerId": "cus_31",\n  "customerEmail": "{{$randomEmail}}",\n  "deliveryDate": "{{$date:+3d}}",\n  "requestedAt": "{{$',
+        '{\n  "externalRef": "{{$randomUUID}}",\n  "customerId": "cus_31",\n  "customerEmail": "{{$randomEmail}}",\n  "deliveryDate": "{{$date:+3d}}",\n  "requestedAt": "{{',
       );
-      await g.attendre(200);
+      // Les variables connues viennent du cœur, 250 ms après la frappe.
+      await g.attendre(400);
     },
   },
 } satisfies Record<string, Scenario>);
@@ -1522,6 +1525,195 @@ Object.assign(SCENARIOS, {
       await g.cliquer(".preferences__section", "Mises à jour");
       await g.cliquer(".updates__card button", "Installer");
       await g.attendre(150);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- Étude des parcours, lot T1 : arborescence et vue des dossiers ----------------------------
+// (4.1-a, 4.1-a bis, 4.1-b, 4.7-c, 5.2-d)
+
+/** « commandes/v2 » de la maquette : quatre requêtes, deux sous-dossiers, Avant / Après. */
+function dossierV2(): FakeCore {
+  const core = largeur(installFakeCore(boutiqueSnapshot()), 320);
+  const wb = core.workbench;
+  const at = Date.now() - 5 * 60_000;
+  for (const folder of [
+    "catalogue",
+    "commandes",
+    "commandes/v2",
+    "commandes/v2/cas-erreurs",
+    "commandes/v2/paiements",
+    "commandes/v2/paiements/cas-erreurs",
+    "commandes/v1-legacy",
+    "clients",
+  ])
+    wb.folders.add(folder);
+  wb.folderSeq.set("commandes/v2/cas-erreurs", 5);
+  wb.folderSeq.set("commandes/v2/paiements", 6);
+  wb.folderTags.set("commandes/v2", ["non-régression"]);
+  const requests: [string, string, "GET" | "POST" | "PATCH" | "DELETE", boolean][] = [
+    ["lister", "Lister les commandes", "GET", true],
+    ["creer", "Créer une commande", "POST", false],
+    ["lire", "Lire une commande", "GET", true],
+    ["changer", "Changer le statut", "PATCH", true],
+  ];
+  requests.forEach(([file, name, method, passed], index) => {
+    const path = `commandes/v2/${file}.yml`;
+    wb.requests.set(path, newRequest(name, { method, seq: index + 1 }));
+    wb.statuses[path] = { passed, at };
+  });
+  for (const [path, name] of [
+    ["commandes/v2/cas-erreurs/carte.yml", "Carte refusée"],
+    ["commandes/v2/paiements/creer.yml", "Créer un paiement"],
+    ["commandes/v2/paiements/lire.yml", "Lire un paiement"],
+    ["commandes/v2/paiements/cas-erreurs/montant.yml", "Montant négatif"],
+    ["commandes/v1-legacy/lister.yml", "Lister (v1)"],
+    ["catalogue/produits.yml", "Lister les produits"],
+    ["clients/lister.yml", "Lister les clients"],
+  ] as const) {
+    wb.requests.set(path, newRequest(name));
+    wb.statuses[path] = { passed: true, at };
+  }
+  // Avant / Après (4.7-c) : trois phases utilisées, « Après chaque test » encore vide.
+  const hook = (file: string, name: string, method: "POST" | "DELETE"): string => {
+    wb.requests.set(`commandes/v2/${file}`, newRequest(name, { method }));
+    return file;
+  };
+  wb.hooks.set("commandes/v2", {
+    beforeAll: [
+      {
+        id: "h1",
+        name: "",
+        kind: "request",
+        file: hook("client-test.yml", "Créer un client de test", "POST"),
+      },
+    ],
+    beforeEach: [
+      {
+        id: "h2",
+        name: "",
+        kind: "request",
+        file: hook("panier.yml", "Vider le panier", "DELETE"),
+      },
+    ],
+    afterEach: [],
+    afterAll: [
+      {
+        id: "h3",
+        name: "",
+        kind: "request",
+        file: hook("supprimer-client.yml", "Supprimer le client de test", "DELETE"),
+      },
+    ],
+  });
+  return core;
+}
+
+async function ouvrirV2(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer('[role="treeitem"][data-path="commandes/v2"]');
+  await g.attendre(150);
+}
+
+Object.assign(SCENARIOS, {
+  "4.1-a": {
+    description: "Menu ⋯ d'un dossier : « Nouveau ▸ » ouvert, sept entrées (4.1-a)",
+    setup: dossierV2,
+    play: async (g: Gestes) => {
+      await ouvrirV2(g);
+      await g.cliquer('.row:has([data-path="commandes/v2/paiements"]) .row__more');
+      await g.attendre(50);
+      await g.touche("ArrowRight", { selecteur: '[role="menu"] [data-level="0"]' });
+      await g.attendre(100);
+    },
+  },
+  "4.1-a bis": {
+    description: "Vue d'un dossier : en-tête commun, onglets, « Filtrer ▾ » (4.1-a bis)",
+    setup: dossierV2,
+    play: ouvrirV2,
+  },
+  "4.1-b nommer": {
+    description: "Nouveau test nommé sur place dans l'arbre, Entrée ouvre l'étape 1 (4.1-b)",
+    setup: dossierV2,
+    play: async (g: Gestes) => {
+      await ouvrirV2(g);
+      await g.cliquer('.row:has([data-path="commandes/v2/paiements"]) .row__tool[aria-haspopup]');
+      await g.cliquer('[role="menuitem"]', "Nouveau test");
+      await g.attendre(150);
+    },
+  },
+  "4.7-c": {
+    description: "Onglet « Avant / Après » d'un dossier, nature d'une phase vide (4.7-c)",
+    setup: dossierV2,
+    play: async (g: Gestes) => {
+      await ouvrirV2(g);
+      await g.cliquer(".folder__view", "Avant / Après");
+      await g.cliquer(".hooks__new", "+ Après chaque test");
+      await g.attendre(100);
+    },
+  },
+  "5.2-d": {
+    description: "Vue d'un dossier, ▶ sur la ligne d'un test au survol (5.2-d)",
+    setup: dossierV2,
+    play: ouvrirV2,
+  },
+} satisfies Record<string, Scenario>);
+
+/** Étude des parcours (4.7-a) : onglet « Données » choisi, le cas choisi dans la zone du résultat. */
+Object.assign(SCENARIOS, {
+  "4.7-a": {
+    description:
+      "Onglet « Données » : tableau de 11 cas, le cas 4 dans la zone du résultat (4.7-a)",
+    setup: () => {
+      const core = boutique();
+      const wb = core.workbench;
+      wb.folders.add("v2");
+      wb.folders.add("v2/paiements");
+      wb.requests.set(
+        "v2/lister.yml",
+        newRequest("Lister les commandes", {
+          url: "{{baseUrl}}/orders?status={{statut}}&limit={{limite}}",
+          data: { file: "données/lister-les-commandes.csv", editable: true },
+          assertions: [
+            {
+              id: "a0",
+              target: "status",
+              operator: "equals",
+              value: 200,
+              origin: "manual",
+              enabled: true,
+            },
+          ],
+        }),
+      );
+      const cas = [
+        ["pending", "10", "200"],
+        ["paid", "10", "200"],
+        ["shipped", "10", "200"],
+        ["cancelled", "10", "200"],
+        ["pending", "1", "200"],
+        ["pending", "100", "200"],
+        ["pending", "0", "400"],
+        ["pending", "101", "400"],
+        ["inconnu", "10", "400"],
+        ["paid", "50", "200"],
+        ["shipped", "100", "200"],
+      ];
+      wb.datasets.set("v2/lister.yml", {
+        columns: ["statut", "limite", "statutAttendu"],
+        rows: cas,
+      });
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Lister les commandes");
+      await g.cliquer(".editor__more");
+      await g.cliquer('[role="menuitem"]', "Données");
+      await g.attendre(200);
+      await g.cliquer('[aria-label="Choisir le cas 4"]');
+      await g.cliquer('[aria-label="Choisir le cas 4"]');
+      await g.attendre(200);
     },
   },
 } satisfies Record<string, Scenario>);

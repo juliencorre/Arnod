@@ -98,10 +98,14 @@ describe("clavier de l'arbre (AC1)", () => {
     let core;
     ({ app, core } = await openProject());
     (item(app, "sante.yml").element as HTMLElement).focus();
+    // X6 : F2 renomme sur place ; Échap annule et rend le focus à la ligne.
     await press("F2");
-    expect(app.get("dialog[open]").text()).toContain("Renommer");
-    await app.get("dialog[open]").trigger("cancel");
+    expect(app.get(".row__input").attributes("aria-label")).toBe("Nouveau nom de « Santé »");
+    expect(document.activeElement).toBe(app.get(".row__input").element);
+    await app.get(".row__input").trigger("keydown", { key: "Escape" });
     await flushPromises();
+    expect(app.find(".row__input").exists()).toBe(false);
+    expect(focusedPath()).toBe("sante.yml");
 
     (item(app, "sante.yml").element as HTMLElement).focus();
     await press("F10", { shiftKey: true });

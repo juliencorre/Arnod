@@ -293,7 +293,8 @@ export const ipc = {
   treeSetCollapsed: (project: string, collapsed: string[]): Promise<void> =>
     call<null>("tree_set_collapsed", { project, collapsed }).then(() => undefined),
 
-  treeCreateFolder: (project: string, parent: string, name: string): Promise<string> =>
+  /** Crée un dossier ; sans `name`, « Nouveau dossier » (nom libre suivant, X6). */
+  treeCreateFolder: (project: string, parent: string, name: string | null): Promise<string> =>
     call<string>("tree_create_folder", { project, parent, name }),
 
   /** Crée une requête ; sans `name`, un nom par défaut est choisi. Renvoie son chemin. */
@@ -799,9 +800,13 @@ export const ipc = {
     replace: boolean,
   ): Promise<TemplateView> =>
     call<TemplateView>("template_create", { project, folder, name, category, params, replace }),
-  /** « Utiliser dans un dossier… » (4.8-d) : chemin de l'utilisation. */
-  templateUse: (project: string, template: string, folder: string, name: string): Promise<string> =>
-    call<string>("template_use", { project, template, folder, name }),
+  /** « Utiliser dans un dossier… » (4.8-d) : chemin de l'utilisation ; sans nom, celui du template. */
+  templateUse: (
+    project: string,
+    template: string,
+    folder: string,
+    name: string | null,
+  ): Promise<string> => call<string>("template_use", { project, template, folder, name }),
   templateInstance: (project: string, path: string): Promise<InstanceView> =>
     call<InstanceView>("template_instance", { project, path }),
   templateSetValues: (

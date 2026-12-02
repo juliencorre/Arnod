@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Menu déroulant accessible, avec un niveau de sous-menu (« Ajouter à un autre
- * workspace ▸ »). Le déclencheur est fourni par le parent via le slot `trigger`,
- * qui reçoit les attributs à lier (`v-bind="attrs"`).
+ * Menu déroulant accessible, avec deux niveaux de sous-menu au plus (« Ajouter à un autre
+ * workspace ▸ », « Nouveau ▸ Depuis un template ▸ »). Le déclencheur est fourni par le parent
+ * via le slot `trigger`, qui reçoit les attributs à lier (`v-bind="attrs"`).
  *
  * Clavier : flèches, Début, Fin, Entrée ou Espace, flèche droite et gauche pour
  * le sous-menu, Échap pour fermer ; le focus revient au déclencheur. `open()` et
@@ -47,14 +47,29 @@ const active = ref(-1);
 const subOpen = ref<number | null>(null);
 /** Entrée active du sous-menu (-1 : focus dans le menu principal). */
 const subActive = ref(-1);
+/** Entrée du sous-menu dont le second sous-menu est ouvert. */
+const deepOpen = ref<number | null>(null);
+/** Entrée active du second sous-menu (-1 : focus dans le sous-menu). */
+const deepActive = ref(-1);
 let returnFocus: HTMLElement | null = null;
 /** Position fixe du menu et du sous-menu ouverts (`null` : pas encore mesurée). */
 const menuAt = ref<Point | null>(null);
 const subAt = ref<Point | null>(null);
+const deepAt = ref<Point | null>(null);
 
 const subItems = computed<MenuItem[]>(() =>
   subOpen.value === null ? [] : (props.items[subOpen.value]?.children ?? []),
 );
+const deepItems = computed<MenuItem[]>(() =>
+  deepOpen.value === null ? [] : (subItems.value[deepOpen.value]?.children ?? []),
+);
+
+/** Niveau qui a le focus : 0 (menu), 1 (sous-menu) ou 2 (second sous-menu). */
+function focusLevel(): 0 | 1 | 2 {
+  if (deepOpen.value !== null && deepActive.value >= 0) return 2;
+  if (subOpen.value !== null && subActive.value >= 0) return 1;
+  return 0;
+}
 
 function hasChildren(item: MenuItem | undefined): boolean {
   return (item?.children?.length ?? 0) > 0;
@@ -71,11 +86,11 @@ function step(list: MenuItem[], from: number, delta: 1 | -1): number {
 
 async function focusActive(): Promise<void> {
   await nextTick();
-  const selector =
-    subOpen.value !== null && subActive.value >= 0
-      ? `[data-level="1"][data-index="${subActive.value}"]`
-      : `[data-level="0"][data-index="${active.value}"]`;
-  root.value?.querySelector<HTMLElement>(selector)?.focus();
+  const level = focusLevel();
+  const index = level === 2 ? deepActive.value : level === 1 ? subActive.value : active.value;
+  root.value
+    ?.querySelector<HTMLElement>(`[data-level="${String(level)}"][data-index="${String(index)}"]`)
+    ?.focus();
 }
 
 function viewport(): Size {
@@ -93,17 +108,19 @@ function place(): void {
   const menu = popover.value;
   if (!anchor || !menu) return;
   menuAt.value = placeBelow(anchor.getBoundingClientRect(), sizeOf(menu), viewport(), props.align);
-  const sub = menu.querySelector<HTMLElement>(".menu__list--sub");
-  const item = sub?.parentElement;
-  subAt.value =
-    sub && item
+  const beside = (list: HTMLElement | null): Point | null => {
+    const item = list?.parentElement;
+    return list && item
       ? placeBeside(
           item.getBoundingClientRect(),
-          sizeOf(sub),
+          sizeOf(list),
           viewport(),
           props.align === "end" ? "start" : "end",
         )
       : null;
+  };
+  subAt.value = beside(menu.querySelector<HTMLElement>(".menu__list--sub"));
+  deepAt.value = beside(menu.querySelector<HTMLElement>(".menu__list--deep"));
 }
 
 /** Coordonnées CSS d'un menu placé ; sans elles, il garde sa place naturelle pour être mesuré. */
@@ -112,7 +129,7 @@ function at(point: Point | null): Record<string, string> | undefined {
 }
 
 // Après le rendu : le menu (ou le sous-menu) vient d'apparaître, ou ses entrées ont changé.
-watch([isOpen, subOpen, () => props.items], place, { flush: "post" });
+watch([isOpen, subOpen, deepOpen, () => props.items], place, { flush: "post" });
 
 /** Clic ailleurs : fermeture ; défilement d'une colonne (capture) ou fenêtre redimensionnée : le menu suit. */
 function listen(on: boolean): void {
@@ -137,6 +154,7 @@ function open(last = false): void {
   isOpen.value = true;
   subOpen.value = null;
   subActive.value = -1;
+  closeDeep(false);
   active.value = step(props.items, -1, last ? -1 : 1);
   void focusActive();
   listen(true);
@@ -149,6 +167,7 @@ function close(restore = true): void {
   active.value = -1;
   subOpen.value = null;
   subActive.value = -1;
+  closeDeep(false);
   menuAt.value = null;
   subAt.value = null;
   listen(false);
@@ -184,13 +203,30 @@ function openSub(index: number): void {
   active.value = index;
   subOpen.value = index;
   subActive.value = step(props.items[index]?.children ?? [], -1, 1);
+  closeDeep(false);
   void focusActive();
 }
 
 function closeSub(): void {
   subOpen.value = null;
   subActive.value = -1;
+  closeDeep(false);
   void focusActive();
+}
+
+function openDeep(index: number): void {
+  subActive.value = index;
+  deepOpen.value = index;
+  deepActive.value = step(subItems.value[index]?.children ?? [], -1, 1);
+  void focusActive();
+}
+
+/** Ferme le second sous-menu ; `refocus` rend le focus à l'entrée du sous-menu. */
+function closeDeep(refocus = true): void {
+  deepOpen.value = null;
+  deepActive.value = -1;
+  deepAt.value = null;
+  if (refocus) void focusActive();
 }
 
 function activate(index: number): void {
@@ -206,6 +242,17 @@ function activate(index: number): void {
 
 function activateSub(index: number): void {
   const item = subItems.value[index];
+  if (!item || item.disabled === true) return;
+  if (hasChildren(item)) {
+    openDeep(index);
+    return;
+  }
+  emit("select", item.id);
+  close();
+}
+
+function activateDeep(index: number): void {
+  const item = deepItems.value[index];
   if (!item || item.disabled === true) return;
   emit("select", item.id);
   close();
@@ -226,16 +273,30 @@ function hover(index: number): void {
 function hoverSub(index: number): void {
   if (subItems.value[index]?.disabled === true) return;
   subActive.value = index;
+  if (hasChildren(subItems.value[index])) {
+    deepOpen.value = index;
+    deepActive.value = -1;
+  } else closeDeep(false);
+  void focusActive();
+}
+
+function hoverDeep(index: number): void {
+  if (deepItems.value[index]?.disabled === true) return;
+  deepActive.value = index;
   void focusActive();
 }
 
 function onMenuKeydown(event: KeyboardEvent): void {
-  const inSub = subOpen.value !== null && subActive.value >= 0;
-  const list = inSub ? subItems.value : props.items;
-  const current = inSub ? subActive.value : active.value;
+  const level = focusLevel();
+  const inSub = level === 1;
+  const list = level === 2 ? deepItems.value : inSub ? subItems.value : props.items;
+  const current = level === 2 ? deepActive.value : inSub ? subActive.value : active.value;
   const move = (index: number): void => {
-    if (inSub) {
+    if (level === 2) {
+      deepActive.value = index;
+    } else if (inSub) {
       subActive.value = index;
+      closeDeep(false);
     } else {
       active.value = index;
       subOpen.value = null;
@@ -258,19 +319,23 @@ function onMenuKeydown(event: KeyboardEvent): void {
       break;
     case "Enter":
     case " ":
-      if (inSub) activateSub(current);
+      if (level === 2) activateDeep(current);
+      else if (inSub) activateSub(current);
       else activate(current);
       break;
     case "ArrowRight":
-      if (inSub || !hasChildren(props.items[current])) return;
-      openSub(current);
+      if (level === 2 || !hasChildren(list[current])) return;
+      if (inSub) openDeep(current);
+      else openSub(current);
       break;
     case "ArrowLeft":
-      if (!inSub) return;
-      closeSub();
+      if (level === 2) closeDeep();
+      else if (inSub) closeSub();
+      else return;
       break;
     case "Escape":
-      if (inSub) closeSub();
+      if (level === 2) closeDeep();
+      else if (inSub) closeSub();
       else close();
       break;
     case "Tab":
@@ -356,36 +421,73 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
             <ul
               v-if="subOpen === index"
               role="menu"
-              :aria-label="item.label"
+              :aria-label="item.heading ?? item.label"
               class="menu__list menu__list--sub"
               :style="at(subAt)"
             >
-              <li
-                v-for="(child, childIndex) in item.children"
-                :key="child.id"
-                :role="role(child)"
-                tabindex="-1"
-                class="menu__item"
-                :class="{
-                  'menu__item--danger': child.tone === 'danger',
-                  'menu__item--link': child.tone === 'link',
-                  'menu__item--active': childIndex === subActive,
-                }"
-                :data-level="1"
-                :data-index="childIndex"
-                :aria-disabled="child.disabled === true ? 'true' : undefined"
-                :aria-checked="child.checked === undefined ? undefined : child.checked"
-                @click.stop="activateSub(childIndex)"
-                @mouseenter="hoverSub(childIndex)"
-              >
-                <span v-if="child.checked !== undefined" class="menu__check" aria-hidden="true">
-                  {{ child.checked ? "✓" : "" }}
-                </span>
-                <span class="menu__text">
-                  <span class="menu__label">{{ child.label }}</span>
-                  <span v-if="child.hint" class="menu__hint">{{ child.hint }}</span>
-                </span>
-              </li>
+              <li v-if="item.heading" role="none" class="menu__heading">{{ item.heading }}</li>
+              <template v-for="(child, childIndex) in item.children" :key="child.id">
+                <li v-if="child.separatorBefore" role="separator" class="menu__separator" />
+                <li
+                  :role="role(child)"
+                  tabindex="-1"
+                  class="menu__item"
+                  :class="{
+                    'menu__item--danger': child.tone === 'danger',
+                    'menu__item--link': child.tone === 'link',
+                    'menu__item--active': childIndex === subActive,
+                  }"
+                  :data-level="1"
+                  :data-index="childIndex"
+                  :aria-disabled="child.disabled === true ? 'true' : undefined"
+                  :aria-checked="child.checked === undefined ? undefined : child.checked"
+                  :aria-haspopup="hasChildren(child) ? 'menu' : undefined"
+                  :aria-expanded="hasChildren(child) ? deepOpen === childIndex : undefined"
+                  @click.stop="activateSub(childIndex)"
+                  @mouseenter="hoverSub(childIndex)"
+                >
+                  <span v-if="child.checked !== undefined" class="menu__check" aria-hidden="true">
+                    {{ child.checked ? "✓" : "" }}
+                  </span>
+                  <span class="menu__text">
+                    <span class="menu__label">{{ child.label }}</span>
+                    <span v-if="child.hint" class="menu__hint">{{ child.hint }}</span>
+                  </span>
+                  <span v-if="child.detail" class="menu__detail">{{ child.detail }}</span>
+                  <kbd v-if="child.shortcut" class="menu__shortcut">{{ child.shortcut }}</kbd>
+                  <span v-if="hasChildren(child)" class="menu__arrow" aria-hidden="true">▸</span>
+                  <ul
+                    v-if="deepOpen === childIndex"
+                    role="menu"
+                    :aria-label="child.heading ?? child.label"
+                    class="menu__list menu__list--sub menu__list--deep"
+                    :style="at(deepAt)"
+                  >
+                    <li v-if="child.heading" role="none" class="menu__heading">
+                      {{ child.heading }}
+                    </li>
+                    <li
+                      v-for="(leaf, leafIndex) in child.children"
+                      :key="leaf.id"
+                      :role="role(leaf)"
+                      tabindex="-1"
+                      class="menu__item"
+                      :class="{ 'menu__item--active': leafIndex === deepActive }"
+                      :data-level="2"
+                      :data-index="leafIndex"
+                      :aria-disabled="leaf.disabled === true ? 'true' : undefined"
+                      @click.stop="activateDeep(leafIndex)"
+                      @mouseenter="hoverDeep(leafIndex)"
+                    >
+                      <span class="menu__text">
+                        <span class="menu__label">{{ leaf.label }}</span>
+                        <span v-if="leaf.hint" class="menu__hint">{{ leaf.hint }}</span>
+                      </span>
+                      <span v-if="leaf.detail" class="menu__detail">{{ leaf.detail }}</span>
+                    </li>
+                  </ul>
+                </li>
+              </template>
             </ul>
           </li>
         </template>
@@ -438,6 +540,11 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-popover);
+}
+
+/* Second sous-menu, au-dessus du premier. */
+.menu__list--deep {
+  z-index: 22;
 }
 
 .menu__item {

@@ -547,8 +547,13 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
     }
     case "template_use": {
       const folder = String(args.folder);
-      const name = String(args.name);
-      const use = folder === "" ? name : `${folder}/${name}`;
+      const at = (n: string): string => (folder === "" ? n : `${folder}/${n}`);
+      // T14 : sans nom, celui du template, puis le nom libre suivant (template::use_in_named).
+      const base = wb.templates.find((t) => t.path === args.template)?.name ?? "";
+      let name = typeof args.name === "string" ? args.name : base;
+      for (let n = 2; args.name === null && wb.folders.has(at(name)); n += 1)
+        name = `${base} ${String(n)}`;
+      const use = at(name);
       if (wb.folders.has(use)) fail("nameTaken", `« ${name} » existe déjà à cet endroit.`);
       wb.folders.add(use);
       wb.instances.set(use, String(args.template));

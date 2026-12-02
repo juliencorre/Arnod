@@ -10,7 +10,7 @@ import { AUTOSAVE_MS } from "@/stores/workbench";
 
 import { newRequest } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openEditorTab, openProject } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -37,19 +37,29 @@ describe("onglet « Données » (4.7-a)", () => {
       );
     }));
     await click(app, '[role="treeitem"]', "Lister les commandes");
-    await click(app, ".editor__tab", "Données");
-    await click(app, ".data button", "+ Tableau");
+    // X1 : « Données » est rangé dans « Plus ▾ » ; choisi, il rejoint la rangée.
+    await openEditorTab(app, "Données");
+    expect(app.get(".editor__tab[aria-selected='true']").text()).toBe("Données");
+    // T11 : « Tableau | Fichier CSV » est un choix ; « Tableau » met le curseur dans le tableau.
+    const sources = app.findAll(".data__source");
+    expect(sources.map((b) => [b.text(), b.attributes("aria-pressed")])).toEqual([
+      ["Tableau", "false"],
+      ["Fichier CSV", "false"],
+    ]);
+    await click(app, ".data__source", "Tableau");
+    expect(app.get(".data__source").attributes("aria-pressed")).toBe("true");
     const heads = app
       .findAll(".data__input--head")
       .map((i) => (i.element as HTMLInputElement).value);
     expect(heads).toEqual(["statut", "limite"]);
-    const cells = app.findAll("tbody .data__input");
-    await cells[0]?.setValue("pending");
-    await cells[1]?.setValue("10");
+    expect(document.activeElement).toBe(app.get('[data-cell="0:0"]').element);
+    await app.get('[data-cell="0:0"]').setValue("pending");
+    await app.get('[data-cell="0:1"]').setValue("10");
+    // X4 : « + Cas » met le curseur dans la ligne ajoutée.
     await click(app, ".data button", "+ Cas");
-    const more = app.findAll("tbody .data__input");
-    await more[2]?.setValue("cancelled");
-    await more[3]?.setValue("10");
+    expect(document.activeElement).toBe(app.get('[data-cell="1:0"]').element);
+    await app.get('[data-cell="1:0"]').setValue("cancelled");
+    await app.get('[data-cell="1:1"]').setValue("10");
     await wait(AUTOSAVE_MS + 50);
     await flushPromises();
     expect(core.calls.filter((c) => c.cmd === "data_save").at(-1)?.args).toMatchObject({
@@ -62,9 +72,63 @@ describe("onglet « Données » (4.7-a)", () => {
         ],
       },
     });
-    // La requête du cas choisi se lit résolue.
+    // Le cas choisi s'affiche dans la zone du résultat tant qu'il n'est pas envoyé (4.7-a).
     await flushPromises();
-    expect(app.get(".data__case-view").text()).toContain("Cas 1 sur 2");
+    const view = app.get(".request-tab__response .case");
+    expect(view.text()).toContain("Cas 1 sur 2");
+    expect(view.text()).toContain("Ces cas ne sont pas encore envoyés.");
+    expect(app.find(".request-tab__response .side").exists()).toBe(false);
+    // Revenu sur un autre onglet de l'éditeur : le résultat revient.
+    await click(app, ".editor__tab", "Paramètres");
+    expect(app.find(".request-tab__response .case").exists()).toBe(false);
+  });
+
+  it("T11 : Tab et Entrée vont de cellule en cellule, et ajoutent un cas en bas", async () => {
+    ({ app } = await openProject((c) => {
+      c.workbench.requests.set(
+        "commandes.yml",
+        newRequest("Lister les commandes", {
+          url: "{{baseUrl}}/orders?status={{statut}}&limit={{limite}}",
+          data: { file: "données/lister.csv", editable: true },
+        }),
+      );
+      c.workbench.datasets.set("commandes.yml", {
+        columns: ["statut", "limite"],
+        rows: [["pending", "10"]],
+      });
+    }));
+    await click(app, '[role="treeitem"]', "Lister les commandes");
+    await openEditorTab(app, "Données");
+    const cell = (r: number, c: number) => app?.get(`[data-cell="${String(r)}:${String(c)}"]`);
+    // Entrée sur la dernière ligne remplie : un cas de plus, le curseur dans la même colonne.
+    await cell(0, 1)?.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(app.findAll("tbody tr")).toHaveLength(2);
+    expect(document.activeElement).toBe(cell(1, 1)?.element);
+    // Maj+Entrée remonte ; Entrée sur une dernière ligne vide n'en ajoute pas.
+    await cell(1, 1)?.trigger("keydown", { key: "Enter", shiftKey: true });
+    await flushPromises();
+    expect(document.activeElement).toBe(cell(0, 1)?.element);
+    await cell(1, 0)?.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(app.findAll("tbody tr")).toHaveLength(2);
+    // Tab sur la dernière cellule d'une ligne remplie : un cas de plus, première cellule.
+    await cell(1, 0)?.setValue("paid");
+    await cell(1, 1)?.trigger("keydown", { key: "Tab" });
+    await flushPromises();
+    expect(app.findAll("tbody tr")).toHaveLength(3);
+    expect(document.activeElement).toBe(cell(2, 0)?.element);
+  });
+
+  it("T11 : « Données » n'est jamais proposé sur l'étape d'un test", async () => {
+    ({ app } = await openProject());
+    await click(app, '[role="treeitem"]', "Lister");
+    const shown = app.findAll(".editor__tab").map((t) => t.text().replace(/\d+$/, "").trim());
+    expect(shown).toEqual(["Paramètres", "Corps", "En-têtes", "Auth", "Assertions", "Variables"]);
+    await app.get(".editor__more").trigger("click");
+    await flushPromises();
+    const more = app.findAll('[role="menuitem"]').map((i) => i.text());
+    expect(more).toEqual(["Réglages", "Docs"]);
   });
 
   it("« Envoyer » joue chaque cas ; la réponse montrée est celle du cas choisi (4.7-b)", async () => {

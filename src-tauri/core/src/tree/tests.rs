@@ -93,6 +93,30 @@ fn nom_de_fichier_derive_avec_suffixe() {
     assert_eq!(second, "creer-2.yml");
 }
 
+/// Étude des parcours, X6 : un dossier créé sans nom prend « Nouveau dossier », puis le nom libre
+/// suivant (sans tenir compte de la casse) ; un nom donné garde ses règles.
+#[test]
+fn x6_nouveau_dossier_sans_nom_numerote() {
+    let dir = project();
+    let first = create_folder_named(dir.path(), "", None).unwrap();
+    fs::create_dir(dir.path().join("nouveau dossier 2")).unwrap();
+    let second = create_folder_named(dir.path(), "", Some("  ")).unwrap();
+    assert_eq!(first, "Nouveau dossier");
+    assert_eq!(second, "Nouveau dossier 3");
+    let named = create_folder_named(dir.path(), &first, Some("Paiements")).unwrap();
+    assert_eq!(named, "Nouveau dossier/Paiements");
+    assert_eq!(
+        free_folder_name(dir.path(), &first, NEW_FOLDER).unwrap(),
+        "Nouveau dossier"
+    );
+    assert_eq!(
+        create_folder_named(dir.path(), "", Some("nouveau dossier"))
+            .unwrap_err()
+            .kind,
+        CommandErrorKind::NameTaken
+    );
+}
+
 #[test]
 fn nouvelle_requete_par_defaut_numerotee() {
     let dir = project();

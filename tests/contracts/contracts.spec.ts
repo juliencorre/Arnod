@@ -213,9 +213,13 @@ describe("onglet du contrat (C5, C6, C10)", () => {
     await app?.get('[aria-label="Ouvrir la requête de GET /pets"]').trigger("click");
     await flushPromises();
 
-    await click(app as AppWrapper, ".editor__crumbs button", "Délier");
+    // S6 : « Délier » est dans le menu ⋯ de la ligne de titre, avec « Annuler ».
+    await app?.get(".editor__menu").trigger("click");
+    await flushPromises();
+    await click(app as AppWrapper, '[role="menuitem"]', "Délier du contrat");
     expect(app?.find(".editor__contract").exists()).toBe(false);
     expect(app?.get(".editor__saved").text()).toContain("Modifications en attente");
+    expect(document.body.textContent).toContain("n'est plus liée au contrat.");
 
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));
     await flushPromises();
@@ -223,6 +227,14 @@ describe("onglet du contrat (C5, C6, C10)", () => {
       request: Record<string, unknown>;
     };
     expect(saved.request).not.toHaveProperty("contract");
+
+    // « Annuler » la relie de nouveau.
+    const undo = [...document.querySelectorAll<HTMLButtonElement>(".toast button")].find(
+      (b) => b.textContent.trim() === "Annuler",
+    );
+    undo?.click();
+    await flushPromises();
+    expect(app?.get(".editor__contract").text()).toBe("Petstore · GET /pets");
   });
 
   it("exécute les requêtes du contrat (C10)", async () => {

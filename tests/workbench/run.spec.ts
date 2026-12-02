@@ -194,8 +194,9 @@ describe("écran du run (maquette 1f)", () => {
     const row = app
       .findAll('li[role="presentation"]')
       .find((li) => li.get('[role="treeitem"]').text().includes("Vide"));
-    await row?.get(".row__more").trigger("click");
-    await click(app, '[role="menuitem"]', "Exécuter les tests du dossier");
+    // X7 (4.1-a) : ▶ sur la ligne ; le menu ⋯ n'a plus « Exécuter les tests du dossier ».
+    await row?.get('[aria-label="Exécuter les tests de Vide"]').trigger("click");
+    await flushPromises();
     expect(core.commands()).toContain("run_start");
     expect(app.get(".run__empty").text()).toBe("Aucune requête à exécuter dans ce dossier.");
   });

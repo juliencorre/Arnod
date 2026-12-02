@@ -664,18 +664,27 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     if (trees.value[projectId]?.collapsed.includes(path)) await toggleFolder(projectId, path);
   }
 
-  /** « Nouveau test » (NT1) : dossier et étape 1 créés, étape ouverte, curseur dans l'adresse. */
+  /**
+   * « Nouveau test » (NT1) : dossier et étape 1 créés, étape ouverte, curseur dans l'adresse.
+   * `open` faux (X6) : rien ne s'ouvre, le test se nomme d'abord sur place dans l'arbre.
+   */
   async function createTest(
     projectId: string,
     parent: string,
     name: string | null = null,
+    open = true,
   ): Promise<string> {
     const created = await ipc.treeCreateTest(projectId, parent, name);
     await unfold(projectId, parent);
     await refreshTree(projectId);
-    focusUrl.value = requestKey(projectId, created.step);
-    await openRequest(projectId, created.step);
+    if (open) await openAtUrl(projectId, created.step);
     return created.step;
+  }
+
+  /** Ouvre une requête ou une étape, le curseur dans son adresse (NT1, X6). */
+  async function openAtUrl(projectId: string, path: string): Promise<void> {
+    focusUrl.value = requestKey(projectId, path);
+    await openRequest(projectId, path);
   }
 
   /** « + Étape » (NT2) : étape suivante du test, ouverte, curseur dans l'adresse. */
@@ -737,21 +746,29 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     return windows.openSelection({ kind: "request", projectId, path }, preview);
   }
 
+  /** Crée une requête et l'ouvre ; `open` faux (X6) : elle se nomme d'abord sur place. */
   async function createRequest(
     projectId: string,
     folder: string,
     name: string | null = null,
+    open = true,
   ): Promise<string> {
     const path = await ipc.treeCreateRequest(projectId, folder, name);
     const tree = trees.value[projectId];
     if (tree?.collapsed.includes(folder)) await toggleFolder(projectId, folder);
     await refreshTree(projectId);
-    await openRequest(projectId, path);
+    if (open) await openRequest(projectId, path);
     return path;
   }
 
-  async function createFolder(projectId: string, parent: string, name: string): Promise<string> {
+  /** Crée un dossier, parent déplié ; sans nom, « Nouveau dossier », nommé sur place (X6). */
+  async function createFolder(
+    projectId: string,
+    parent: string,
+    name: string | null,
+  ): Promise<string> {
     const path = await ipc.treeCreateFolder(projectId, parent, name);
+    await unfold(projectId, parent);
     await refreshTree(projectId);
     return path;
   }
@@ -767,7 +784,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     }
   }
 
-  async function rename(projectId: string, path: string, name: string): Promise<void> {
+  /** Renomme ; rend le nouveau chemin (un dossier ou un nom de fichier dérivé change, R3). */
+  async function rename(projectId: string, path: string, name: string): Promise<string> {
     await saveUnder(projectId, path);
     const next = await ipc.treeRename(projectId, path, name);
     moveEditors(projectId, path, next);
@@ -777,6 +795,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
         await reload(requestKey(projectId, next));
       }
     }
+    return next;
   }
 
   async function duplicate(projectId: string, path: string): Promise<void> {
@@ -1504,6 +1523,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     loadTest,
     openTest,
     openFolder,
+    openAtUrl,
     createTest,
     addStep,
     keepDrawn,

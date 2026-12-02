@@ -190,7 +190,8 @@ describe("corps de la réponse (5.1-b bis)", () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     ({ app } = await sent(ORDER, "application/json", true));
-    expect(app.get(".body").text()).toContain("Le corps dépasse 5 Mo");
+    // L'éditeur d'un POST s'ouvre sur son corps (X9) : le corps de la réponse est sous `.response`.
+    expect(app.get(".response .body").text()).toContain("Le corps dépasse 5 Mo");
     await click(app, 'button[aria-label="Copier le corps"]');
     expect(writeText).toHaveBeenCalledWith(ORDER);
     expect(document.body.textContent).toContain("Corps copié (tronqué à 5 Mo).");
@@ -222,7 +223,7 @@ describe("corps de la réponse (5.1-b bis)", () => {
       path: "Clients/creer.yml",
     });
     expect(app.get(".response").text()).toContain("Envoyez la requête pour voir la réponse.");
-    expect(app.find(".body").exists()).toBe(false);
+    expect(app.find(".response .body").exists()).toBe(false);
   });
 
   it("les actions du corps se jouent au clavier", async () => {

@@ -58,7 +58,12 @@ function focus(select = true) {
   if (select) input.value?.select();
 }
 
-defineExpose({ focus });
+/** Rend le nom retenu par le parent (renommage refusé par le cœur). */
+function reset() {
+  draft.value = props.name;
+}
+
+defineExpose({ focus, reset });
 </script>
 
 <template>
@@ -108,6 +113,8 @@ defineExpose({ focus });
 .editable-title__input {
   width: 100%;
   min-width: 0;
+  /* Sans largeur propre : le calque du texte seul donne la taille (pas de blanc après « v2 »). */
+  contain: inline-size;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background-color: transparent;

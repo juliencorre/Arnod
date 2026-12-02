@@ -165,9 +165,11 @@ async function run(): Promise<void> {
 
 async function onAdd(item: string): Promise<void> {
   if (!(await ensureExpanded())) return;
-  if (item === "test") await tree.value?.newTest();
-  else if (item === "request") tree.value?.newRequest();
-  else if (item === "folder") tree.value?.newFolder();
+  // Ctrl+N, Ctrl+Maj+N (« …-here ») : à la place de la ligne ou de l'onglet actif (T1, X6).
+  if (item === "test" || item === "test-here") await tree.value?.newTest(item === "test-here");
+  else if (item === "request") await tree.value?.newRequest();
+  else if (item === "folder" || item === "folder-here")
+    await tree.value?.newFolder(item === "folder-here");
   else if (item === "environment") environment.value?.manage(true);
   else if (item.startsWith("contract:")) contracts.value?.add(item.slice("contract:".length));
 }
@@ -203,9 +205,9 @@ async function focusFilter(): Promise<boolean> {
 
 /** Raccourcis de la barre latérale : Ctrl+N, Ctrl+Maj+N, Ctrl+Maj+E (B6, M2) et Ctrl+F (F5). */
 defineExpose({
-  newTest: () => onAdd("test"),
+  newTest: () => onAdd("test-here"),
   newRequest: () => onAdd("request"),
-  newFolder: () => onAdd("folder"),
+  newFolder: () => onAdd("folder-here"),
   manageEnvironments: () => onMore("environments"),
   focusFilter,
 });

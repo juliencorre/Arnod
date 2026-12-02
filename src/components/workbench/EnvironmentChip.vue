@@ -4,6 +4,10 @@
  * bouton qui ouvre le menu des environnements (couleur, nom, adresse, protégé), puis
  * « Gérer les environnements… » et « + Nouvel environnement ». `compact` : la version d'un
  * projet replié, à droite de son nom.
+ *
+ * Étude des parcours (X8, Q13) : `variant="title"`, la pastille de la ligne de titre de l'éditeur,
+ * bordée, de largeur limitée (nom complet en infobulle) ; `reduced` la ramène au carré de couleur
+ * quand l'éditeur est étroit (le nom reste dans l'infobulle et dans son nom accessible).
  */
 import { computed, ref } from "vue";
 
@@ -17,9 +21,17 @@ import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { EnvironmentView } from "@/types/ipc";
 
-const props = withDefaults(defineProps<{ projectId: string; compact?: boolean }>(), {
-  compact: false,
-});
+const props = withDefaults(
+  defineProps<{
+    projectId: string;
+    compact?: boolean;
+    /** `title` : dans la ligne de titre de l'éditeur (X8). */
+    variant?: "sidebar" | "title";
+    /** Avec `variant="title"` : le carré de couleur seul (Q13). */
+    reduced?: boolean;
+  }>(),
+  { compact: false, variant: "sidebar", reduced: false },
+);
 
 const workbench = useWorkbenchStore();
 const toasts = useToastStore();
@@ -91,7 +103,7 @@ defineExpose({ manage });
     :items="items"
     :label="`Environnements de ${projectName}`"
     :heading="`Environnements · ${projectName}`"
-    :align="compact ? 'end' : 'start'"
+    :align="compact || variant === 'title' ? 'end' : 'start'"
     @select="onSelect"
   >
     <template #trigger="{ open, attrs }">
@@ -100,12 +112,16 @@ defineExpose({ manage });
         v-bind="attrs"
         type="button"
         class="chip"
-        :class="{ 'chip--compact': compact }"
+        :class="{
+          'chip--compact': compact,
+          'chip--title': variant === 'title',
+          'chip--reduced': variant === 'title' && reduced,
+        }"
         :aria-label="`Environnement de ${projectName} : ${active.name}${active.protected ? ' (protégé)' : ''}`"
         :title="open ? undefined : `Environnement du projet : ${active.name}`"
       >
         <span class="chip__swatch" :style="{ background: swatch(active) }" aria-hidden="true" />
-        <span class="chip__name">{{ active.name }}</span>
+        <span v-if="!(variant === 'title' && reduced)" class="chip__name">{{ active.name }}</span>
         <!-- AM31 : un environnement protégé porte son cadenas sur la pastille. -->
         <LockIcon v-if="active.protected" class="chip__lock" />
         <span class="chip__caret" aria-hidden="true">▾</span>
@@ -156,6 +172,30 @@ defineExpose({ manage });
   font-size: var(--text-caption);
   font-weight: 400;
   color: var(--color-muted);
+}
+
+/* Ligne de titre de l'éditeur (X8) : bordée comme un contrôle, largeur limitée. */
+.chip--title {
+  max-width: 10rem;
+  min-height: var(--control-sm);
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-border-strong);
+  font-size: var(--text-body);
+  font-weight: 400;
+  background-color: var(--color-surface);
+}
+
+.chip--title:hover,
+.chip--title[aria-expanded="true"] {
+  box-shadow: none;
+  border-color: var(--color-border-control);
+}
+
+/* Q13 : éditeur étroit, le carré de couleur seul (24 px de large au moins). */
+.chip--reduced {
+  min-width: 1.5rem;
+  gap: 0.25rem;
+  padding: 0 0.375rem;
 }
 
 .chip__swatch {

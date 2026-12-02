@@ -45,18 +45,12 @@ async function openFolder(setup?: (core: FakeCore) => void): Promise<FakeCore> {
 describe("Avant / Après d'un dossier (4.7-c)", () => {
   it("ajoute une requête « Avant le dossier » ; elle quitte l'arborescence (R14)", async () => {
     const core = await openFolder();
-    await click(page(), ".folder button", "+ Avant / Après");
-    const before = page()
-      .findAll(".hooks__phase")
-      .find((p) => p.text().includes("Avant le dossier"));
-    expect(before?.text()).toContain("une fois, au début de v2");
-    await before
-      ?.findAll("button")
-      .find((b) => b.text().includes("+ Étape"))
-      ?.trigger("click");
-    await flushPromises();
-    await page().get(".hooks__picker .picker__input").trigger("keydown", { key: "Enter" });
-    await flushPromises();
+    // T12 : Avant / Après dans son onglet ; une phase vide est un bouton, qui choisit la nature.
+    await click(page(), ".folder__view", "Avant / Après");
+    expect(page().findAll(".hooks__phase")).toHaveLength(0);
+    await click(page(), ".hooks__new", "+ Avant le dossier");
+    await click(page(), '[role="menuitem"]', "Requête");
+    expect(page().get(".hooks__phase").text()).toContain("une fois, au début de v2");
     expect(core.calls.find((c) => c.cmd === "hooks_add_step")?.args).toMatchObject({
       path: "v2",
       phase: "beforeAll",
@@ -100,7 +94,9 @@ describe("propriétés d'un dossier (4.8-a)", () => {
 describe("templates (4.8-b à 4.8-d)", () => {
   it("crée un template du dossier, l'ouvre et remplace le dossier par une utilisation", async () => {
     const core = await openFolder();
-    await click(page(), ".folder button", "Créer un template de ce dossier");
+    // T14 : « Créer un template de ce dossier » est dans le menu ⋯ de l'en-tête.
+    await click(page(), '.folder [aria-label="Actions pour v2"]');
+    await click(page(), '[role="menuitem"]', "Créer un template de ce dossier");
     await flushPromises();
     const dialog = page().get(".tpl");
     expect(dialog.text()).toContain("devise");

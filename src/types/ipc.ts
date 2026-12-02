@@ -1408,11 +1408,25 @@ export interface AddedHeader {
   source: string | null;
 }
 
+/**
+ * Variable connue proposée à la frappe de `{{` (5.1-h) : la source qui l'emporte à l'envoi
+ * (« Recette », « locale », « dossier « v2 » », « extraite avant », « jeu de données ») et sa
+ * valeur, jamais celle d'un secret.
+ */
+export interface KnownVariable {
+  name: string;
+  source: string;
+  value: string | null;
+  secret: boolean;
+}
+
 /** Réponse de `request_input` : variables connues et inconnues, en-têtes ajoutés. */
 export interface RequestInput {
   environment: string;
   /** Variables connues : environnement actif, dossiers et collection (R1). */
   known: string[];
+  /** Les mêmes avec leur source, pour la liste ouverte à la frappe de `{{` (5.1-h). */
+  variables: KnownVariable[];
   /** Variables utilisées et inconnues, valeurs dynamiques `$…` exclues (R2). */
   unknown: UnknownVariable[];
   added: AddedHeader[];

@@ -775,6 +775,36 @@ pub fn create_folder(root: &Path, parent: &str, name: &str) -> Result<String, Co
     Ok(relative_path(root, &path))
 }
 
+/// Nom proposé d'un dossier créé sans nom (étude des parcours, X6).
+pub const NEW_FOLDER: &str = "Nouveau dossier";
+
+/// Premier nom libre de `parent` : `base`, puis « `base` 2 », « `base` 3 »… (sans tenir compte
+/// de la casse), pour une création nommée ensuite sur place (X6).
+pub fn free_folder_name(root: &Path, parent: &str, base: &str) -> Result<String, CommandError> {
+    let dir = resolve(root, parent)?;
+    let mut name = base.to_owned();
+    let mut n = 2;
+    while exists_ignoring_case(&dir, &name) {
+        name = format!("{base} {n}");
+        n += 1;
+    }
+    Ok(name)
+}
+
+/// Crée un dossier nommé, ou, sans nom, « Nouveau dossier » (nom libre suivant), à nommer sur
+/// place dans l'arbre (X6). Renvoie son chemin relatif.
+pub fn create_folder_named(
+    root: &Path,
+    parent: &str,
+    name: Option<&str>,
+) -> Result<String, CommandError> {
+    let name = match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => name.to_owned(),
+        None => free_folder_name(root, parent, NEW_FOLDER)?,
+    };
+    create_folder(root, parent, &name)
+}
+
 /// Crée une requête neuve dans un dossier (B1). Renvoie son chemin relatif.
 pub fn create_request(
     root: &Path,

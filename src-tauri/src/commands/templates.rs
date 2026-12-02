@@ -116,7 +116,8 @@ pub fn template_create(
     Ok(view)
 }
 
-/// « Utiliser dans un dossier… » (4.8-c, 4.8-d) : rend le chemin de l'utilisation.
+/// « Utiliser dans un dossier… » (4.8-c, 4.8-d) : rend le chemin de l'utilisation. Sans nom
+/// (« Depuis un template ▸ » d'un dossier, T14), elle prend celui du template, nom libre suivant.
 #[tauri::command]
 pub fn template_use(
     window: WebviewWindow,
@@ -124,10 +125,10 @@ pub fn template_use(
     project: Uuid,
     template: String,
     folder: String,
-    name: String,
+    name: Option<String>,
 ) -> Result<String, CommandError> {
     let ctx = state.project_ctx(project)?;
-    let path = template::use_in(&ctx.root, &template, &folder, &name)?;
+    let path = template::use_in_named(&ctx.root, &template, &folder, name.as_deref())?;
     tree_changed(&window, project);
     Ok(path)
 }

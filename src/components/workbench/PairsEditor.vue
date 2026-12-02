@@ -7,6 +7,8 @@
  * Avec `textFormat`, « Éditer en texte » bascule la liste en zone de texte, une ligne par paire
  * (docs/plan-mvp-b-saisie-curl.md, 5.1-b quater) : le cœur lit et écrit le texte, chaque saisie
  * lisible met la liste à jour, « Revenir au tableau » attend un texte sans ligne illisible.
+ *
+ * Étude des parcours (X4) : le bouton d'ajout met le curseur dans le nom de la ligne ajoutée.
  */
 import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 
@@ -34,6 +36,7 @@ const input = useInputStore();
 const known = useKnownVariables();
 const ids = { title: useId(), text: useId(), hint: useId(), errors: useId() };
 const textArea = useTemplateRef<HTMLTextAreaElement>("textArea");
+const root = useTemplateRef<HTMLElement>("root");
 const gutter = useTemplateRef<HTMLElement>("gutter");
 
 /** Lignes affichées, avec leur place dans la liste complète. */
@@ -43,11 +46,14 @@ const rows = computed(() =>
     .filter(({ pair }) => props.kind === undefined || pair.kind === props.kind),
 );
 
-function add(): void {
+async function add(): Promise<void> {
   pairs.value = [
     ...pairs.value,
     { name: "", value: "", enabled: true, kind: props.kind ?? "query", description: "" },
   ];
+  await nextTick();
+  const names = root.value?.querySelectorAll<HTMLInputElement>(".pairs__name");
+  names?.[names.length - 1]?.focus();
 }
 
 function remove(index: number): void {
@@ -122,7 +128,7 @@ function syncGutter(): void {
 </script>
 
 <template>
-  <div class="pairs" role="group" :aria-label="label">
+  <div ref="root" class="pairs" role="group" :aria-label="label">
     <div v-if="title !== undefined || textFormat !== undefined" class="pairs__top">
       <h3 :id="ids.title" class="pairs__title">
         <template v-if="title !== undefined">{{ title }} · </template>
@@ -192,7 +198,7 @@ function syncGutter(): void {
         <input
           v-model="pair.name"
           v-variables="known"
-          class="pairs__input pairs__input--mono"
+          class="pairs__input pairs__input--mono pairs__name"
           type="text"
           autocomplete="off"
           spellcheck="false"

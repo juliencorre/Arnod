@@ -50,31 +50,41 @@ describe("arborescence du projet", () => {
     expect(app.get('[role="treeitem"][aria-selected="true"]').text()).toContain("Lister");
   });
 
-  it("crée une requête depuis la fenêtre de nom", async () => {
+  it("crée une requête nommée sur place, puis l'ouvre (X6)", async () => {
     let core;
     ({ app, core } = await openProject());
     // « + » de la ligne du projet, puis « Requête libre » (B3, 1.2-a ter).
     await click(app, '[aria-label="Ajouter au projet boutique-tests"]');
     await click(app, '[role="menuitem"]', "Requête libre");
-    const input = app.get("dialog[open] input");
-    await input.setValue("Supprimer");
-    await app.get("dialog[open] form").trigger("submit");
-    await flushPromises();
     expect(core.calls.find((c) => c.cmd === "tree_create_request")?.args).toMatchObject({
       folder: "",
-      name: "Supprimer",
+      name: null,
     });
+    const input = app.get(".row__input");
+    // Nom proposé, sélectionné : la frappe le remplace.
+    expect((input.element as HTMLInputElement).value).toBe("Nouvelle requête");
+    expect((input.element as HTMLInputElement).selectionEnd).toBe("Nouvelle requête".length);
+    await input.setValue("Supprimer");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
     expect(app.findAll('[role="treeitem"]').map((i) => i.text())).toContain("GETSupprimer");
+    expect(document.activeElement).toBe(app.get(".editor__url").element);
   });
 
-  it("affiche l'erreur du cœur quand le nom est déjà pris", async () => {
-    ({ app } = await openProject());
+  it("affiche sous le champ l'erreur du cœur quand le nom est déjà pris", async () => {
+    let core;
+    ({ app, core } = await openProject());
     await click(app, '[aria-label="Ajouter au projet boutique-tests"]');
     await click(app, '[role="menuitem"]', "Nouveau dossier");
-    await app.get("dialog[open] input").setValue("Clients");
-    await app.get("dialog[open] form").trigger("submit");
+    await app.get(".row__input").setValue("Clients");
+    await app.get(".row__input").trigger("keydown", { key: "Enter" });
     await flushPromises();
-    expect(app.get("dialog[open] [role='alert']").text()).toContain("existe déjà");
+    expect(app.get(".row__naming[role='alert']").text()).toContain("existe déjà");
+    // La saisie reste ouverte ; Échap garde le nom proposé.
+    await app.get(".row__input").trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(app.find(".row__input").exists()).toBe(false);
+    expect(core.workbench.folders.has("Nouveau dossier")).toBe(true);
   });
 
   it("met un élément à la corbeille avec une notification", async () => {

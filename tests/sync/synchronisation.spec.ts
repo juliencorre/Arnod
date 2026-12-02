@@ -13,7 +13,7 @@ import { initial, statusLabel } from "@/lib/sync";
 import type { FakeCore } from "../fakeCore";
 import { item, linked, unlinked } from "../fakeSync";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openEditorTab, openProject } from "../workbench/helpers";
 
 const PROJECT = "p-boutique-tests";
 
@@ -271,7 +271,8 @@ describe("synchronisation (7.1)", () => {
     expect(row.get(".row__author").text()).toContain("modifiée par Marc");
     await row.trigger("click");
     await flushPromises();
-    await click(app, '[role="tab"]', "Équipe");
+    // X1 : « Équipe » est rangé dans « Plus ▾ ».
+    await openEditorTab(app, "Équipe");
     expect(core.calls.find((c) => c.cmd === "sync_journal")?.args).toEqual({
       project: PROJECT,
       path: "Clients/lister.yml",

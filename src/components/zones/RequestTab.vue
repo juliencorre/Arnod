@@ -8,15 +8,21 @@
  * L'icône de l'en-tête du résultat, Ctrl+J et le menu Fenêtre le mettent dessous
  * ou à côté (lot F, 1.4-j) ; revenir au côté que donnerait l'automatique rend la
  * place automatique.
+ *
+ * Étude des parcours (X1) : la barre des étapes est dans la ligne de titre de l'éditeur. Onglet
+ * « Données » de l'éditeur ouvert et cas pas encore envoyés (4.7-a) : la zone du résultat montre
+ * le cas choisi.
  */
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 
 import ConflictPanel from "@/components/workbench/ConflictPanel.vue";
+import CaseView from "@/components/workbench/CaseView.vue";
 import RequestEditor from "@/components/workbench/RequestEditor.vue";
-import StepBar from "@/components/workbench/StepBar.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import ResultSide from "@/components/zones/ResultSide.vue";
 import { useTabActions } from "@/composables/useTabActions";
+import { useDatasetsStore } from "@/stores/datasets";
+import { useEditorViewStore } from "@/stores/editorView";
 import { type ShownPlacement, useWindowsStore } from "@/stores/windows";
 import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type { Placement } from "@/types/ipc";
@@ -41,6 +47,15 @@ const key = computed(() => requestKey(props.projectId, props.path));
 const editor = computed(() => workbench.editors[key.value] ?? null);
 const below = computed(() =>
   props.placement === "auto" ? width.value < NARROW : props.placement === "below",
+);
+const datasets = useDatasetsStore();
+const editorView = useEditorViewStore();
+/** 4.7-a : onglet « Données » ouvert, cas pas encore envoyés : le résultat montre le cas choisi. */
+const showCase = computed(
+  () =>
+    editorView.tabOf(key.value) === "data" &&
+    Boolean(datasets.sets[key.value]) &&
+    !datasets.outcomes[key.value],
 );
 
 let observer: ResizeObserver | null = null;
@@ -111,11 +126,10 @@ async function closeRemoved(): Promise<void> {
     />
     <template v-else>
       <div class="request-tab__editor">
-        <StepBar :project-id="projectId" :path="path" />
         <RequestEditor :editor-key="key" />
       </div>
       <div v-if="!windows.resultDetached" class="request-tab__response">
-        <ResultSide :editor-key="key">
+        <component :is="showCase ? CaseView : ResultSide" :editor-key="key">
           <template #tools>
             <button
               type="button"
@@ -145,7 +159,7 @@ async function closeRemoved(): Promise<void> {
               </svg>
             </button>
           </template>
-        </ResultSide>
+        </component>
       </div>
     </template>
   </div>

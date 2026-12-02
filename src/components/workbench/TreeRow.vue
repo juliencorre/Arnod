@@ -14,10 +14,16 @@
  * DE5 : un nom coupé a son infobulle.
  *
  * Lot E de l'alignement (AM36, AM39, 4.1-a, 5.2-d) : le menu ⋯ d'un dossier suit la maquette
- * (« Dans le dossier « … » », raccourcis, « Dupliquer un test… », « Déplacer vers… ») ; au
- * survol d'un dossier, ▶ lance son run et « + » y crée un test, une requête ou un sous-dossier.
+ * (« Dupliquer un test… », « Déplacer vers… ») ; au survol d'un dossier, ▶ lance son run et « + »
+ * y crée un test, une requête ou un sous-dossier.
+ *
+ * Étude des parcours (X6, X7, T1, T8, T14 ; 4.1-a, 4.1-b, 5.2-d) : ▶ aussi sur la ligne d'un test ;
+ * le menu ⋯ d'un dossier en sept entrées, « Nouveau ▸ » (test, requête libre, dossier, « Depuis un
+ * template ▸ » quand le projet en a) et « Créer un template… » ; une ligne créée ou renommée se
+ * nomme sur place (`TREE_NAMING`) ; Ctrl+N sur un test ajoute une étape ; le premier Ctrl+clic ne
+ * prend que l'élément cliqué.
  */
-import { computed, inject, ref, useTemplateRef } from "vue";
+import { computed, inject, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
@@ -29,9 +35,11 @@ import { initial } from "@/lib/sync";
 import { highlight, matchedByUrl, type TreeFilter } from "@/lib/treeFilter";
 import { REQUEST_DRAG, dragged, startRequestDrag } from "@/lib/requestDrag";
 import { firstChildItem, parentItem, TREE_TAB_STOP } from "@/lib/treeKeyboard";
+import { TREE_NAMING } from "@/lib/treeNaming";
 import { vTitleIfCut } from "@/lib/truncate";
 import { useToastStore } from "@/stores/toasts";
 import { useSelectionStore } from "@/stores/selection";
+import { useTemplatesStore } from "@/stores/templates";
 import { useTransferStore } from "@/stores/transfer";
 import { useWindowsStore } from "@/stores/windows";
 import { useSyncStore } from "@/stores/sync";
@@ -104,6 +112,29 @@ const dirty = computed(
     props.node.kind === "request" && workbench.isDirty(`${props.projectId}::${props.node.path}`),
 );
 
+/** « Depuis un template ▸ » (T14) : les templates du projet ; masqué tant qu'il n'y en a pas. */
+const templates = useTemplatesStore();
+const fromTemplate = computed<MenuItem[]>(() => {
+  const found = templates.list(props.projectId);
+  return found.length === 0
+    ? []
+    : [
+        {
+          id: "from-template",
+          label: "Depuis un template",
+          children: found.map((t) => ({ id: `use-template:${t.path}`, label: t.name })),
+        },
+      ];
+});
+
+/** Ce qui se crée dans un dossier (« + » au survol, « Nouveau ▸ » du menu ⋯, 4.1-a). */
+const newItems = computed<MenuItem[]>(() => [
+  { id: "new-test", label: "Nouveau test", shortcut: "Ctrl+N" },
+  { id: "new-request", label: "Requête libre" },
+  { id: "new-folder", label: "Nouveau dossier", shortcut: "Ctrl+Maj+N" },
+  ...fromTemplate.value,
+]);
+
 const items = computed<MenuItem[]>(() => {
   const move: MenuItem = {
     id: "move",
@@ -130,19 +161,25 @@ const items = computed<MenuItem[]>(() => {
       { id: "run", label: "Exécuter le test", separatorBefore: true },
       // V2, lot D (5.3-c) : la même exécution dans un terminal ou une chaîne d'intégration.
       { id: "copy-command", label: "Copier la commande" },
+      // T14 : un test devient un template comme un dossier.
+      { id: "create-template", label: "Créer un template…" },
       { id: "rename", label: "Renommer", separatorBefore: true },
       move,
       remove,
     ];
   }
   if (props.node.kind === "folder") {
-    // AM36 (4.1-a) : les entrées de la maquette, avec leurs raccourcis.
+    // 4.1-a (AM36, X7, T14) : les sept entrées de la maquette ; ▶ sur la ligne exécute.
     const tests = props.node.children.filter(
       (child): child is FolderNode => child.kind === "folder" && child.test,
     );
     return [
-      { id: "new-test", label: "Nouveau test", shortcut: "Ctrl+N" },
-      { id: "new-folder", label: "Nouveau dossier", shortcut: "Ctrl+Maj+N" },
+      {
+        id: "new",
+        label: "Nouveau",
+        heading: `Dans le dossier « ${props.node.name} »`,
+        children: newItems.value,
+      },
       {
         id: "duplicate-test",
         label: "Dupliquer un test…",
@@ -151,7 +188,7 @@ const items = computed<MenuItem[]>(() => {
       },
       { id: "rename", label: "Renommer", shortcut: "F2", separatorBefore: true },
       { id: "move-to", label: "Déplacer vers…" },
-      { id: "run", label: "Exécuter les tests du dossier", separatorBefore: true },
+      { id: "create-template", label: "Créer un template…" },
       { id: "copy-command", label: "Copier la commande" },
       { id: "delete", label: "Supprimer le dossier", tone: "danger", separatorBefore: true },
     ];
@@ -170,15 +207,43 @@ function onSelect(id: string): void {
   if (id.startsWith("move:")) emit("action", "move", props.node, id.slice(5));
   else if (id.startsWith("duplicate-test:"))
     emit("action", "duplicate-test", props.node, id.slice(15));
+  else if (id.startsWith("use-template:")) emit("action", "use-template", props.node, id.slice(13));
   else emit("action", id, props.node);
 }
 
-/** « + » au survol d'un dossier (AM36) : ce qui se crée dedans. */
-const ADD_ITEMS: MenuItem[] = [
-  { id: "new-test", label: "Nouveau test", shortcut: "Ctrl+N" },
-  { id: "new-request", label: "Requête libre" },
-  { id: "new-folder", label: "Nouveau dossier", shortcut: "Ctrl+Maj+N" },
-];
+// --- Nom saisi sur place (X6) -------------------------------------------------------
+
+const naming = inject(TREE_NAMING, null);
+const isNaming = computed(() => naming !== null && naming.path.value === props.node.path);
+const draft = ref("");
+const field = useTemplateRef<HTMLInputElement>("field");
+const namingHintId = useId();
+
+watch(
+  isNaming,
+  async (on) => {
+    if (!on) return;
+    draft.value = props.node.name;
+    await nextTick();
+    field.value?.focus();
+    field.value?.select();
+    // Les touches de la saisie, sous le champ, restent visibles en bas de la barre latérale.
+    document.getElementById(namingHintId)?.scrollIntoView({ block: "nearest" });
+  },
+  { immediate: true },
+);
+
+/** Entrée valide, Échap garde le nom ; aucune touche ne sort du champ (arbre, raccourcis). */
+function onNameKeydown(event: KeyboardEvent): void {
+  event.stopPropagation();
+  if (event.key !== "Enter" && event.key !== "Escape") return;
+  event.preventDefault();
+  naming?.done(draft.value, event.key === "Enter" ? "enter" : "escape");
+}
+
+function onNameBlur(): void {
+  if (isNaming.value) naming?.done(draft.value, "blur");
+}
 
 // --- Lot J : copier, couper, coller, annuler et glisser ----------------------------
 
@@ -221,15 +286,20 @@ function onKeydown(event: KeyboardEvent): void {
 
 /** Touches de l'arbre propres à la ligne ; `true` si la touche est prise. */
 function onTreeKey(event: KeyboardEvent): boolean {
-  // AM36 : sur un dossier, Ctrl+N et Ctrl+Maj+N créent dedans (code de la touche, pour l'AZERTY).
+  // AM36 : sur un dossier, Ctrl+N et Ctrl+Maj+N créent dedans (code de la touche, pour l'AZERTY) ;
+  // T1 : sur un test, Ctrl+N ajoute une étape.
   if (
     (event.ctrlKey || event.metaKey) &&
     !event.altKey &&
     event.code === "KeyN" &&
     props.node.kind === "folder" &&
-    !isTest.value
+    !(isTest.value && event.shiftKey)
   ) {
-    emit("action", event.shiftKey ? "new-folder" : "new-test", props.node);
+    emit(
+      "action",
+      isTest.value ? "add-step" : event.shiftKey ? "new-folder" : "new-test",
+      props.node,
+    );
     return true;
   }
   if (event.altKey || event.ctrlKey || event.metaKey) return false;
@@ -317,7 +387,7 @@ async function onDrop(event: DragEvent): Promise<void> {
 const selection = useSelectionStore();
 const picked = computed(() => selection.has(props.projectId, props.node.path));
 
-/** Élément ouvert dans l'onglet actif, qui entre dans la sélection avec le premier Ctrl+clic. */
+/** Élément ouvert dans l'onglet actif : départ d'une plage (Maj+clic) sans dernier choisi. */
 function currentPath(): string | null {
   const content = windows.activeTab?.content;
   return (content?.kind === "request" || content?.kind === "test") &&
@@ -334,10 +404,13 @@ function shownOrder(element: Element): string[] {
   );
 }
 
-/** Ctrl+clic ajoute ou retire, Maj+clic prend la plage ; un clic simple vide la sélection. */
+/**
+ * Ctrl+clic ajoute ou retire, Maj+clic prend la plage ; un clic simple vide la sélection. Le
+ * premier Ctrl+clic ne prend que l'élément cliqué, pas celui de l'onglet actif (T8).
+ */
 function onClick(event: MouseEvent): void {
   if (event.ctrlKey || event.metaKey) {
-    selection.toggle(props.projectId, props.node.path, currentPath());
+    selection.toggle(props.projectId, props.node.path);
     return;
   }
   if (event.shiftKey && event.currentTarget instanceof Element) {
@@ -357,7 +430,7 @@ function onClick(event: MouseEvent): void {
 function onSpace(event: KeyboardEvent): void {
   if (event.ctrlKey || event.metaKey) {
     event.preventDefault();
-    selection.toggle(props.projectId, props.node.path, currentPath());
+    selection.toggle(props.projectId, props.node.path);
   } else if (event.shiftKey && event.currentTarget instanceof Element) {
     event.preventDefault();
     selection.range(
@@ -386,7 +459,64 @@ function toggleFromChevron(): void {
 
 <template>
   <li role="presentation">
+    <!-- X6 : la ligne en saisie de son nom (création ou renommage), un champ à la place du nom. -->
+    <template v-if="isNaming && naming">
+      <div class="row row--naming" :style="{ '--depth': depth + 1 }">
+        <div
+          class="row__main"
+          role="treeitem"
+          aria-selected="true"
+          :aria-level="depth + 1"
+          :aria-expanded="node.kind === 'folder' ? isOpen : undefined"
+          tabindex="-1"
+          :data-path="node.path"
+        >
+          <span v-if="node.kind === 'folder'" class="row__lead" aria-hidden="true">
+            <span class="row__chevron">{{ isOpen ? "▾" : "▸" }}</span>
+            <svg v-if="isTest" class="row__flask" width="14" height="14" viewBox="0 0 16 16">
+              <path v-for="(d, index) in FLASK" :key="index" :d="d" />
+            </svg>
+            <svg v-else class="row__folder" width="14" height="14" viewBox="0 0 14 14">
+              <path d="M1.5 3.5h4l1.2 1.4h5.8v6.6h-11z" />
+            </svg>
+          </span>
+          <span
+            v-else
+            class="row__lead row__method"
+            :class="node.method && `row__method--${node.method.toLowerCase()}`"
+            aria-hidden="true"
+            >{{ node.method }}</span
+          >
+          <input
+            ref="field"
+            v-model="draft"
+            class="row__input"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            :aria-label="naming.label.value"
+            :aria-describedby="namingHintId"
+            :aria-invalid="naming.error.value !== null"
+            @keydown="onNameKeydown"
+            @blur="onNameBlur"
+          />
+        </div>
+      </div>
+      <p :id="namingHintId" class="row__naming" :style="{ '--depth': depth + 1 }">
+        <span><b>Entrée</b> : {{ naming.keys.value.enter }}</span>
+        <span><b>Échap</b> : {{ naming.keys.value.escape }}</span>
+      </p>
+      <p
+        v-if="naming.error.value"
+        class="row__naming row__naming--error"
+        role="alert"
+        :style="{ '--depth': depth + 1 }"
+      >
+        {{ naming.error.value }}
+      </p>
+    </template>
     <div
+      v-else
       class="row"
       :class="{ 'row--selected': isSelected, 'row--drop': dropping, 'row--picked': picked }"
       :style="{ '--depth': depth + 1 }"
@@ -454,23 +584,29 @@ function toggleFromChevron(): void {
           </span>
         </template>
       </button>
-      <!-- AM39 (5.2-d) et AM36 : ▶ et « + » au survol d'un dossier ; au clavier, le menu ⋯. -->
+      <!--
+        AM39 (5.2-d) et AM36 : ▶ et « + » au survol d'un dossier ; X7 : ▶ aussi sur un test. Au
+        clavier, le menu ⋯ (Maj+F10), ou la vue du dossier et l'onglet du test.
+      -->
+      <button
+        v-if="node.kind === 'folder'"
+        type="button"
+        class="row__tool"
+        tabindex="-1"
+        :aria-label="
+          isTest ? `Exécuter le test ${node.name}` : `Exécuter les tests de ${node.name}`
+        "
+        :title="isTest ? `Exécuter le test ${node.name}` : `Exécuter les tests de ${node.name}`"
+        @click="emit('action', 'run', node)"
+      >
+        ▶
+      </button>
       <template v-if="node.kind === 'folder' && !isTest">
-        <button
-          type="button"
-          class="row__tool"
-          tabindex="-1"
-          :aria-label="`Exécuter les tests de ${node.name}`"
-          :title="`Exécuter les tests de ${node.name}`"
-          @click="emit('action', 'run', node)"
-        >
-          ▶
-        </button>
         <BaseMenu
-          :items="ADD_ITEMS"
+          :items="newItems"
           :label="`Ajouter dans ${node.name}`"
           align="end"
-          @select="(id) => emit('action', id, node)"
+          @select="onSelect"
         >
           <template #trigger="{ attrs }">
             <button
@@ -490,9 +626,6 @@ function toggleFromChevron(): void {
         ref="menu"
         :items="items"
         :label="`Actions pour ${node.name}`"
-        :heading="
-          node.kind === 'folder' && !isTest ? `Dans le dossier « ${node.name} »` : undefined
-        "
         align="end"
         @select="onSelect"
       >
@@ -734,5 +867,49 @@ function toggleFromChevron(): void {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* X6 (4.1-b) : la ligne en saisie de son nom, champ sur fond accent doux. */
+.row--naming {
+  background: var(--color-accent-soft);
+}
+
+.row__input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-sm);
+  padding: 0 0.375rem;
+  border: 1px solid var(--color-focus);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--text-body);
+  color: var(--color-text);
+  background-color: var(--color-surface);
+}
+
+.row__input:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+/* Touches de la saisie, sous le champ, alignées sur le nom. */
+.row__naming {
+  display: flex;
+  flex-direction: column;
+  margin: 0.125rem 0 0.25rem;
+  padding-left: calc(
+    var(--tree-pad) + var(--tree-indent) * var(--depth) + var(--tree-lead) + var(--tree-gap)
+  );
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.row__naming b {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.row__naming--error {
+  color: var(--color-danger);
 }
 </style>

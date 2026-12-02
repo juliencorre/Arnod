@@ -658,9 +658,13 @@ export function handleWorkbench(
     }
     case "tree_create_folder": {
       const parent = String(args.parent);
-      const path = parent === "" ? String(args.name) : `${parent}/${String(args.name)}`;
-      if (wb.folders.has(path))
-        fail("nameTaken", `Un dossier « ${String(args.name)} » existe déjà.`);
+      const at = (n: string): string => (parent === "" ? n : `${parent}/${n}`);
+      // X6 : sans nom, « Nouveau dossier », puis le nom libre suivant (tree::create_folder_named).
+      let name = typeof args.name === "string" ? args.name : "Nouveau dossier";
+      for (let n = 2; args.name === null && wb.folders.has(at(name)); n += 1)
+        name = `Nouveau dossier ${String(n)}`;
+      const path = at(name);
+      if (wb.folders.has(path)) fail("nameTaken", `Un dossier « ${name} » existe déjà.`);
       wb.folders.add(path);
       return path;
     }
@@ -677,7 +681,22 @@ export function handleWorkbench(
       const path = String(args.path);
       const request = wb.requests.get(path);
       if (request) request.name = String(args.name);
-      return path;
+      if (!wb.folders.has(path)) return path;
+      // Un dossier change de chemin, et tout ce qu'il range avec lui (X6, T5).
+      const next = [...path.split("/").slice(0, -1), String(args.name)].join("/");
+      if (next !== path && wb.folders.has(next))
+        fail("nameTaken", `« ${String(args.name)} » existe déjà dans ce dossier.`);
+      const moved = (p: string): string =>
+        p === path || p.startsWith(`${path}/`) ? `${next}${p.slice(path.length)}` : p;
+      for (const folder of [...wb.folders].filter((f) => moved(f) !== f)) {
+        wb.folders.delete(folder);
+        wb.folders.add(moved(folder));
+      }
+      for (const [p, r] of [...wb.requests].filter(([p]) => moved(p) !== p)) {
+        wb.requests.delete(p);
+        wb.requests.set(moved(p), r);
+      }
+      return next;
     }
     case "tree_duplicate": {
       const path = String(args.path);
