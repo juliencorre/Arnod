@@ -1,7 +1,8 @@
 # Étude - Parcours utilisateurs : moins de clics, des écrans plus clairs
 
-**Version** 0.1 · **Date** 2026-12-02 · **Statut** Étude, décisions à prendre (§ 9) · **Base** code
-de la branche principale au 2 décembre 2026 (V4 livrée, plan de qualité du MVP en cours)
+**Version** 0.2 · **Date** 2026-12-02 · **Statut** Étude revue (§ 12), décisions à prendre (§ 9) ·
+**Base** code de la branche principale au 2 décembre 2026 (V4 livrée, plan de qualité du MVP en
+cours)
 
 Cette étude recense tous les parcours de l'application telle qu'elle est livrée, décrit pour chacun
 les actions qui mènent à son objectif (§ 4), puis reprend chaque parcours étape par étape pour
@@ -11,6 +12,10 @@ Une contrainte pèse autant que le nombre de clics : un écran reste lisible. Un
 gagne un clic en ajoutant un bouton permanent n'est retenue que si elle retire autre chose. La
 plupart des gains viennent au contraire de ce qu'on enlève : un choix inutile, un détour par un
 autre écran, une aide affichée en permanence, un doublon.
+
+La version 0.2 intègre une revue critique de la version 0.1 (§ 12) : plusieurs propositions ont été
+corrigées ou retirées parce qu'elles affaiblissaient un garde-fou, cassaient un cas d'usage ou
+reposaient sur un fait faux ; quatre parcours oubliés ont été ajoutés (N1 à N4).
 
 ## 1. Méthode
 
@@ -51,90 +56,96 @@ contrôles au plus, listes non comprises.
 
 ## 3. Carte des parcours
 
-73 parcours, en cinq familles qui suivent les pages de la maquette. « Coût actuel » : chemin le plus
+77 parcours : 73 relevés en cinq familles qui suivent les pages de la maquette, et quatre ajoutés
+par la revue (N1 à N4). « Coût actuel » : chemin le plus
 courant (§ 4) ; « Coût visé » : après les propositions des § 5 et 6.
 
-| ID    | Parcours                                                                           | Fréq. | Coût actuel                                                              | Coût visé                                   |
-| ----- | ---------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------ | ------------------------------------------- |
-| **D** | **Démarrer** (0.3, 2.1 à 2.3, 4.4)                                                 |       |                                                                          |                                             |
-| D1    | Créer le premier projet                                                            | r     | 2 C + 1 S                                                                | 2 C + 1 S, formulaire plus court            |
-| D2    | Essayer une étape sans projet                                                      | Q     | 1 C + 1 S ; essai suivant 3 C + 1 S + 1 T                                | 1 C + 1 S ; essai suivant 1 S + 2 T         |
-| D3    | Coller une commande cURL                                                           | R     | 1 C + 1 S                                                                | 1 C + 1 S                                   |
-| D4    | Parcourir le catalogue des étapes                                                  | r     | 2 C, saisie en cours perdue                                              | 2 C, saisie gardée                          |
-| D5    | Généraliser le chemin d'un essai                                                   | R     | 1 C                                                                      | 1 C                                         |
-| D6    | Faire d'un essai un test                                                           | R     | 2 C + 1 S ; vers un autre projet + 4 C par requête                       | 3 C sans saisie, tout projet                |
-| D7    | Ranger les essais dans un projet                                                   | R     | 3 C, menu au survol                                                      | 2 C                                         |
-| D8    | Transférer une requête vers les templates                                          | r     | 2 C                                                                      | 2 C                                         |
-| D9    | Importer (Bruno, OpenCollection, OpenAPI)                                          | r     | 2 à 3 C + 1 N ; impossible dans un projet non vide                       | 2 C + 1 N partout                           |
-| D10   | Reprendre les scripts signalés par l'import                                        | r     | 2 C par script                                                           | 1 C par script                              |
-| D11   | Repartir après un démarrage en erreur                                              | r     | 1 C                                                                      | Entrée                                      |
-| **O** | **Organiser et naviguer** (1.1 à 1.6)                                              |       |                                                                          |                                             |
-| O1    | Créer un projet                                                                    | r     | 2 C + 1 S ; 4 C + 1 S depuis un projet ouvert                            | 2 à 3 C + 1 S partout                       |
-| O2    | Inscrire un projet existant                                                        | r     | 2 C + 1 N, projet non ouvert                                             | 1 à 2 C + 1 N, projet ouvert                |
-| O3    | Ouvrir un projet, changer de workspace                                             | Q     | 1 C ; changer de workspace masque les onglets                            | 1 C, onglets gardés                         |
-| O4    | Voir « Tous les projets »                                                          | R     | 2 C ou Ctrl+0                                                            | 2 C ou Ctrl+0, lignes ouvrables             |
-| O5    | Ajouter un projet à un workspace                                                   | r     | 2 à 3 C, six chemins                                                     | 2 à 3 C, quatre chemins                     |
-| O6    | Créer un workspace et le remplir                                                   | r     | 5 C + 1 S + 1 T                                                          | 2 C + 1 S + 1 T                             |
-| O7    | Renommer, colorer, supprimer un workspace                                          | r     | 3 C + 1 S, trois façons de renommer                                      | 3 C + 1 S, une seule façon                  |
-| O8    | Gérer les workspaces                                                               | r     | 2 C, écran sans barre latérale                                           | écran retiré (Q8)                           |
-| O9    | Retirer, oublier, régler un projet                                                 | r     | 2 à 3 C                                                                  | 2 C                                         |
-| O10   | Parcourir la barre latérale d'un projet                                            | Q     | 2 à 6 C de dépliage à chaque lancement                                   | 0                                           |
-| O11   | Filtrer le référentiel                                                             | Q     | 1 C + 1 S                                                                | 1 S                                         |
-| O12   | Afficher une section masquée ; projet sans onglet                                  | r     | 2 C ; rouvrir un élément : 2 à 4 C                                       | 2 C ; rouvrir : 1 C                         |
-| O13   | Rechercher (Ctrl+K)                                                                | Q     | 1 T + 1 S + 1 T, portée figée                                            | idem, portée changeable, commandes          |
-| O14   | Gérer les onglets                                                                  | Q     | 1 C                                                                      | 1 C (+ clic du milieu)                      |
-| O15   | Diviser, déplacer, agrandir une zone                                               | R     | 1 C ou 1 G                                                               | 1 C ou 1 G                                  |
-| O16   | Détacher, rattacher                                                                | R     | 1 C                                                                      | 1 C                                         |
-| O17   | Placer le résultat, masquer la barre latérale                                      | R     | 1 T                                                                      | 1 T                                         |
-| O18   | Régler ses préférences                                                             | r     | 1 T + 2 C                                                                | 1 T + 1 C                                   |
-| **S** | **Services, environnements, authentification, équipe** (3.1 à 3.4, 7.1)            |       |                                                                          |                                             |
-| S1    | Ajouter un contrat                                                                 | R     | coller 3 C + 1 S ; fichier 2 C + 1 N                                     | coller 2 C + 1 S                            |
-| S2    | Lire un contrat                                                                    | R     | 1 C                                                                      | 1 C, en-tête allégé                         |
-| S3    | Créer les requêtes des opérations                                                  | R     | 1 C (onglet) ; 3 C (barre latérale, à chaque session)                    | 1 C partout                                 |
-| S4    | Exécuter le contrat, lire un écart                                                 | R     | 1 C (onglet) ; 2 C (barre latérale)                                      | 1 C partout                                 |
-| S5    | Supprimer un contrat                                                               | r     | 2 C                                                                      | 2 C ou Suppr                                |
-| S6    | Configurer un endpoint                                                             | R     | réponse attendue depuis la dernière réponse : 4 C                        | 2 C                                         |
-| S7    | Transférer un endpoint au référentiel                                              | R     | 2 C, puis chercher le test                                               | 3 C, test ouvert en 1 C                     |
-| S8    | Changer l'environnement actif                                                      | Q     | 2 C, depuis la barre latérale seulement                                  | 2 C, depuis l'en-tête de la requête         |
-| S9    | Ajouter une variable d'environnement                                               | R     | partagée 4 C + 2 S ; locale ≈ 7 C + 2 S ; inconnue 3 C + 1 S             | 3 C + 2 S ; 3 C + 2 S ; 1 C + 1 S           |
-| S10   | Créer un environnement et l'utiliser                                               | r     | 5 C + 1 S                                                                | 3 C + 1 S                                   |
-| S11   | Réordonner, copier des environnements                                              | r     | 1 G ; copier 3 C + 1 C par environnement                                 | 1 G ; copier 2 C                            |
-| S12   | Envoyer vers un environnement protégé                                              | R     | + 1 C à chaque envoi                                                     | + 1 C par session (Q5)                      |
-| S13   | Authentifier une requête, ranger un secret                                         | R     | 4 C + 1 S ; « Hériter » à poser à la main (3 C)                          | 4 C + 1 S ; « Hériter » d'office            |
-| S14   | Régler OAuth 2 pour le projet                                                      | r     | ≈ 5 C + 3 S, puis 3 C par requête                                        | ≈ 5 C + 3 S, puis 0                         |
-| S15   | Voir ou vider les cookies                                                          | r     | 2 C                                                                      | 2 C                                         |
-| S16   | Relier un projet à un dépôt                                                        | r     | 4 C + 1 S                                                                | 3 C + 1 S                                   |
-| S17   | Récupérer, envoyer                                                                 | Q     | récupérer 3 C ; envoyer 2 C                                              | récupérer 1 C ; envoyer 2 C                 |
-| S18   | Régler un conflit d'équipe                                                         | R     | 4 C pour un élément                                                      | 1 à 2 C                                     |
-| S19   | Renseigner les secrets manquants                                                   | r     | 3 à 4 C + 1 S par secret                                                 | 1 C + 1 S, puis Tab + S                     |
-| S20   | Lire l'historique de l'équipe                                                      | r     | 2 C                                                                      | 2 C                                         |
-| **T** | **Construire des tests** (4.1 à 4.9)                                               |       |                                                                          |                                             |
-| T1    | Créer un test                                                                      | Q     | 2 C, puis 3 C + 1 S pour le nommer                                       | 2 C + 1 S                                   |
-| T2    | Ajouter une étape                                                                  | Q     | 1 C + 1 S ; étape POST avec corps JSON 7 C + 2 S                         | 1 C + 1 S ; 3 C + 2 S                       |
-| T3    | Passer une valeur d'une étape à l'autre                                            | Q     | 3 C après un envoi, 4 C + 2 S sinon ; relue sans proposition             | 3 C ; relue par complétion                  |
-| —     | _Scénario : test de 3 étapes, l'étape 1 crée une commande, l'étape 3 relit son id_ | Q     | 16 C + 7 S                                                               | 8 C + 7 S                                   |
-| T4    | Créer un dossier ou une requête libre                                              | R     | 3 C + 1 S, dans une fenêtre                                              | 2 C + 1 S, sur place                        |
-| T5    | Renommer, supprimer, annuler                                                       | R     | renommer 3 C + 1 S ; supprimer 2 C                                       | renommer 1 C + 1 S depuis l'onglet ; 2 C    |
-| T6    | Réordonner                                                                         | R     | 1 G ; racine impossible                                                  | 1 G partout                                 |
-| T7    | Copier ou déplacer                                                                 | R     | 4 C ; dupliquer un test 4 C                                              | 4 C ; dupliquer 2 C                         |
-| T8    | Agir sur plusieurs éléments                                                        | R     | n Ctrl+clics + 1 C                                                       | n Ctrl+clics + 1 C                          |
-| T9    | Étiqueter                                                                          | R     | 1 C + 1 S par étiquette                                                  | 1 C + n S                                   |
-| T10   | Composer un test (natures, Liste, Schéma)                                          | R     | insérer une condition 2 C + 1 G ; modifier une étape 2 C + 1 C de retour | 2 C ; 1 double-clic                         |
-| T11   | Jouer une requête sur un jeu de données                                            | r     | ≈ 11 C + 6 S (2 colonnes, 3 cas)                                         | 2 C + 6 S                                   |
-| T12   | Avant / Après d'un dossier                                                         | r     | 4 C + 1 S, entrée cachée dans une note                                   | 3 C + 1 S                                   |
-| T13   | Propriétés d'un dossier                                                            | r     | 5 C + 2 S                                                                | 4 C + 2 S                                   |
-| T14   | Créer et utiliser un template                                                      | r     | créer 2 C ; utiliser 4 à 6 C                                             | créer 2 C ; utiliser 3 C                    |
-| **E** | **Envoyer, vérifier, exécuter** (5.1 à 5.3, 4.1-e)                                 |       |                                                                          |                                             |
-| E1    | Écrire et envoyer une requête                                                      | Q     | 3 C + 1 S ; requête libre 4 C + 2 S + 1 T                                | 1 double-clic + 1 S + 1 T ; 2 C + 1 S + 1 T |
-| E2    | Copier la requête en cURL                                                          | R     | 2 C                                                                      | 1 C                                         |
-| E3    | Lire la réponse                                                                    | Q     | 1 C de plus à chaque retour sur l'onglet                                 | 0                                           |
-| E4    | Faire d'une valeur une assertion                                                   | Q     | 3 C + 1 S (JSONPath)                                                     | 3 C                                         |
-| E5    | Ajouter les assertions proposées                                                   | R     | 3 C                                                                      | 1 C                                         |
-| E6    | Lire un échec, l'ignorer, retirer l'assertion                                      | Q     | 1 C, mais pas depuis l'onglet « Assertions »                             | 1 C partout, « Annuler »                    |
-| E7    | Comprendre un échec réseau (certificat)                                            | r     | 3 C, fermer, renvoyer                                                    | 1 C                                         |
-| E8    | Régler un conflit avec le disque                                                   | r     | 1 à 2 C                                                                  | 1 à 2 C                                     |
-| E9    | Exécuter et lire un run                                                            | Q     | test 2 C ; réponse d'une ligne : renvoyer la requête                     | 1 C ; 1 C, sans renvoi                      |
-| E10   | Copier la commande `arnod run`                                                     | r     | 2 C, commande liée au dossier courant                                    | 2 C, commande complète                      |
+| ID    | Parcours                                                                           | Fréq. | Coût actuel                                                              | Coût visé                                                        |
+| ----- | ---------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| **D** | **Démarrer** (0.3, 2.1 à 2.3, 4.4)                                                 |       |                                                                          |                                                                  |
+| D1    | Créer le premier projet                                                            | r     | 2 C + 1 S                                                                | 2 C + 1 S, formulaire plus court                                 |
+| D2    | Essayer une étape sans projet                                                      | Q     | 1 C + 1 S ; essai suivant 3 C + 1 S + 1 T                                | 1 C + 1 S ; essai suivant 1 S + 3 T                              |
+| D3    | Coller une commande cURL                                                           | R     | 1 C + 1 S                                                                | 1 C + 1 S                                                        |
+| D4    | Parcourir le catalogue des étapes                                                  | r     | 2 C, saisie en cours perdue                                              | 2 C, saisie gardée                                               |
+| D5    | Généraliser le chemin d'un essai                                                   | R     | 1 C                                                                      | 1 C                                                              |
+| D6    | Faire d'un essai un test                                                           | R     | 2 C + 1 S ; vers un autre projet + 4 C par requête                       | 3 C sans saisie, tout projet                                     |
+| D7    | Ranger les essais dans un projet                                                   | R     | 3 C, menu au survol                                                      | 3 C, visibles                                                    |
+| D8    | Transférer une requête vers les templates                                          | r     | 2 C                                                                      | 2 C                                                              |
+| D9    | Importer (Bruno, OpenCollection, OpenAPI)                                          | r     | 2 à 3 C + 1 N ; impossible dans un projet non vide                       | 3 C + 1 N, aussi dans un projet non vide                         |
+| D10   | Reprendre les scripts signalés par l'import                                        | r     | 2 C par script                                                           | 1 C par script                                                   |
+| D11   | Repartir après un démarrage en erreur                                              | r     | 1 C                                                                      | Entrée                                                           |
+| **O** | **Organiser et naviguer** (1.1 à 1.6)                                              |       |                                                                          |                                                                  |
+| O1    | Créer un projet                                                                    | r     | 2 C + 1 S ; 4 C + 1 S depuis un projet ouvert                            | 2 à 3 C + 1 S partout                                            |
+| O2    | Inscrire un projet existant                                                        | r     | 2 C + 1 N, projet non ouvert                                             | 1 à 2 C + 1 N, projet ouvert                                     |
+| O3    | Ouvrir un projet, changer de workspace                                             | Q     | 1 C ; changer de workspace masque les onglets                            | 1 C, onglets gardés                                              |
+| O4    | Voir « Tous les projets »                                                          | R     | 2 C ou Ctrl+0                                                            | 2 C ou Ctrl+0, lignes ouvrables                                  |
+| O5    | Ajouter un projet à un workspace                                                   | r     | 2 à 3 C, six chemins                                                     | 2 à 3 C, quatre chemins                                          |
+| O6    | Créer un workspace et le remplir                                                   | r     | 5 C + 1 S + 1 T                                                          | 2 C + 1 S + 1 T                                                  |
+| O7    | Renommer, colorer, supprimer un workspace                                          | r     | 3 C + 1 S, trois façons de renommer                                      | 3 C + 1 S, une seule façon                                       |
+| O8    | Gérer les workspaces                                                               | r     | 2 C, écran sans barre latérale                                           | 2 C (écran gardé)                                                |
+| O9    | Retirer, oublier, régler un projet                                                 | r     | 2 à 3 C                                                                  | 2 C                                                              |
+| O10   | Parcourir la barre latérale d'un projet                                            | Q     | 2 à 6 C de dépliage à chaque lancement                                   | 0                                                                |
+| O11   | Filtrer le référentiel                                                             | Q     | 1 C + 1 S                                                                | 1 S                                                              |
+| O12   | Afficher une section masquée ; projet sans onglet                                  | r     | 2 C ; rouvrir un élément : 2 à 4 C                                       | 2 C ; rouvrir : 1 C                                              |
+| O13   | Rechercher (Ctrl+K)                                                                | Q     | 1 T + 1 S + 1 T, portée figée                                            | idem, portée changeable, commandes                               |
+| O14   | Gérer les onglets                                                                  | Q     | 1 C                                                                      | 1 C (+ clic du milieu)                                           |
+| O15   | Diviser, déplacer, agrandir une zone                                               | R     | 1 C ou 1 G                                                               | 1 C ou 1 G                                                       |
+| O16   | Détacher, rattacher                                                                | R     | 1 C                                                                      | 1 C                                                              |
+| O17   | Placer le résultat, masquer la barre latérale                                      | R     | 1 T                                                                      | 1 T                                                              |
+| O18   | Régler ses préférences                                                             | r     | 1 T + 2 C                                                                | 1 T + 1 C                                                        |
+| **S** | **Services, environnements, authentification, équipe** (3.1 à 3.4, 7.1)            |       |                                                                          |                                                                  |
+| S1    | Ajouter un contrat                                                                 | R     | coller 3 C + 1 S ; fichier 2 C + 1 N                                     | coller 2 C + 1 S                                                 |
+| S2    | Lire un contrat                                                                    | R     | 1 C                                                                      | 1 C, en-tête allégé                                              |
+| S3    | Créer les requêtes des opérations                                                  | R     | 1 C (onglet) ; 3 C (barre latérale, à chaque session)                    | 1 C partout                                                      |
+| S4    | Exécuter le contrat, lire un écart                                                 | R     | 1 C (onglet) ; 2 C (barre latérale)                                      | 1 C partout                                                      |
+| S5    | Supprimer un contrat                                                               | r     | 2 C                                                                      | 2 C ou Suppr                                                     |
+| S6    | Configurer un endpoint                                                             | R     | réponse attendue depuis la dernière réponse : 4 C                        | 2 C                                                              |
+| S7    | Transférer un endpoint au référentiel                                              | R     | 2 C, puis chercher le test                                               | 3 C, test ouvert en 1 C                                          |
+| S8    | Changer l'environnement actif                                                      | Q     | 2 C, depuis la barre latérale seulement                                  | 2 C, depuis l'en-tête de la requête                              |
+| S9    | Ajouter une variable d'environnement                                               | R     | partagée 4 C + 2 S ; locale ≈ 7 C + 2 S ; inconnue 3 C + 1 S             | 3 C + 2 S ; 3 C + 2 S ; 1 C + 1 S                                |
+| S10   | Créer un environnement et l'utiliser                                               | r     | 5 C + 1 S                                                                | 3 C + 1 S                                                        |
+| S11   | Réordonner, copier des environnements                                              | r     | 1 G ; copier 3 C + 1 C par environnement                                 | 1 G ; copier 2 C                                                 |
+| S12   | Envoyer vers un environnement protégé                                              | R     | + 1 C à chaque envoi                                                     | + 1 C par envoi (garde-fou gardé)                                |
+| S13   | Authentifier une requête, ranger un secret                                         | R     | 4 C + 1 S ; « Hériter » à poser à la main (3 C)                          | 4 C + 1 S ; « Hériter » d'office quand la requête vise le projet |
+| S14   | Régler OAuth 2 pour le projet                                                      | r     | ≈ 5 C + 3 S, puis 3 C par requête                                        | ≈ 5 C + 3 S, puis 0                                              |
+| S15   | Voir ou vider les cookies                                                          | r     | 2 C                                                                      | 2 C                                                              |
+| S16   | Relier un projet à un dépôt                                                        | r     | 4 C + 1 S                                                                | 3 C + 1 S                                                        |
+| S17   | Récupérer, envoyer                                                                 | Q     | récupérer 3 C ; envoyer 2 C                                              | récupérer 1 C ; envoyer 2 C                                      |
+| S18   | Régler un conflit d'équipe                                                         | R     | 4 C pour un élément                                                      | 2 C                                                              |
+| S19   | Renseigner les secrets manquants                                                   | r     | 3 à 4 C + 1 S par secret                                                 | 1 C + 1 S, puis Tab + S                                          |
+| S20   | Lire l'historique de l'équipe                                                      | r     | 2 C                                                                      | 2 C                                                              |
+| **T** | **Construire des tests** (4.1 à 4.9)                                               |       |                                                                          |                                                                  |
+| T1    | Créer un test                                                                      | Q     | 2 C, puis 3 C + 1 S pour le nommer                                       | 2 C + 1 S                                                        |
+| T2    | Ajouter une étape                                                                  | Q     | 1 C + 1 S ; étape POST avec corps JSON 7 C + 2 S                         | 1 C + 1 S ; 3 C + 2 S                                            |
+| T3    | Passer une valeur d'une étape à l'autre                                            | Q     | 3 C après un envoi, 4 C + 2 S sinon ; relue sans proposition             | 3 C ; relue par complétion                                       |
+| —     | _Scénario : test de 3 étapes, l'étape 1 crée une commande, l'étape 3 relit son id_ | Q     | 17 C + 7 S                                                               | 8 C + 7 S                                                        |
+| T4    | Créer un dossier ou une requête libre                                              | R     | 3 C + 1 S, dans une fenêtre                                              | 2 C + 1 S, sur place                                             |
+| T5    | Renommer, supprimer, annuler                                                       | R     | renommer 3 C + 1 S ; supprimer 2 C                                       | renommer 1 C + 1 S depuis l'onglet ; 2 C                         |
+| T6    | Réordonner                                                                         | R     | 1 G ; racine impossible                                                  | 1 G partout                                                      |
+| T7    | Copier ou déplacer                                                                 | R     | 4 C ; dupliquer un test 4 C                                              | 4 C ; dupliquer 2 C                                              |
+| T8    | Agir sur plusieurs éléments                                                        | R     | n Ctrl+clics + 1 C                                                       | n Ctrl+clics + 1 C                                               |
+| T9    | Étiqueter                                                                          | R     | 1 C + 1 S par étiquette                                                  | 1 C + n S                                                        |
+| T10   | Composer un test (natures, Liste, Schéma)                                          | R     | insérer une condition 2 C + 1 G ; modifier une étape 2 C + 1 C de retour | 2 C ; 1 double-clic                                              |
+| T11   | Jouer une requête sur un jeu de données                                            | r     | ≈ 11 C + 6 S (2 colonnes, 3 cas)                                         | 2 C + 6 S                                                        |
+| T12   | Avant / Après d'un dossier                                                         | r     | 4 C + 1 S, entrée cachée dans une note                                   | 3 C + 1 S                                                        |
+| T13   | Propriétés d'un dossier                                                            | r     | 5 C + 2 S                                                                | 4 C + 2 S                                                        |
+| T14   | Créer et utiliser un template                                                      | r     | créer 2 C ; utiliser 4 à 6 C                                             | créer 2 C ; utiliser 3 C                                         |
+| **E** | **Envoyer, vérifier, exécuter** (5.1 à 5.3, 4.1-e)                                 |       |                                                                          |                                                                  |
+| E1    | Écrire et envoyer une requête                                                      | Q     | 3 C + 1 S ; requête libre 4 C + 2 S + 1 T                                | 1 double-clic + 1 S + 1 T ; 2 C + 1 S + 1 T                      |
+| E2    | Copier la requête en cURL                                                          | R     | 2 C                                                                      | 1 C                                                              |
+| E3    | Lire la réponse                                                                    | Q     | 1 C de plus à chaque retour sur l'onglet                                 | 0                                                                |
+| E4    | Faire d'une valeur une assertion                                                   | Q     | 3 C + 1 S (JSONPath)                                                     | 3 C                                                              |
+| E5    | Ajouter les assertions proposées                                                   | R     | 3 C                                                                      | 2 C                                                              |
+| E6    | Lire un échec, l'ignorer, retirer l'assertion                                      | Q     | 1 C, mais pas depuis l'onglet « Assertions »                             | 1 C partout, « Annuler »                                         |
+| E7    | Comprendre un échec réseau (certificat)                                            | r     | 3 C, fermer, renvoyer                                                    | 2 C (faire confiance, renvoyer)                                  |
+| E8    | Régler un conflit avec le disque                                                   | r     | 1 à 2 C                                                                  | 1 à 2 C                                                          |
+| E9    | Exécuter et lire un run                                                            | Q     | test 2 C ; réponse d'une ligne : renvoyer la requête                     | 1 C ; 1 C, sans renvoi                                           |
+| E10   | Copier la commande `arnod run`                                                     | r     | 2 C, commande liée au dossier courant                                    | 2 C, commande complète                                           |
+| **N** | **Parcours ajoutés par la revue** (§ 12)                                           |       |                                                                          |                                                                  |
+| N1    | Déboguer l'étape N d'un test                                                       | R     | N étapes envoyées une à une : 2 N C                                      | 2 C                                                              |
+| N2    | Retrouver les valeurs extraites après un redémarrage                               | R     | 2 à 4 C                                                                  | 1 C                                                              |
+| N3    | Travailler avec le résultat sur un second écran                                    | R     | allers-retours entre fenêtres                                            | 0                                                                |
+| N4    | Enregistrer par réflexe (Ctrl+S)                                                   | Q     | sans effet dans une requête                                              | 1 T                                                              |
 
 ## 4. Parcours et actions, tels qu'ils sont aujourd'hui
 
@@ -576,11 +587,11 @@ Scénario complet, un test de trois étapes dont l'étape 1 crée une commande e
 | Phase                                          | Actions                                                                                   | C      | S     |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------- | ------ | ----- |
 | Créer le test                                  | « + », « Nouveau test »                                                                   | 2      | 0     |
-| Étape 1 (POST, corps JSON, extraction de `id`) | méthode (2), adresse, « Corps », JSON (2), zone, corps, extraction sans envoi (4 C + 2 S) | 9      | 4     |
+| Étape 1 (POST, corps JSON, extraction de `id`) | méthode (2), adresse, « Corps », JSON (2), zone, corps, extraction sans envoi (4 C + 2 S) | 10     | 4     |
 | Étape 2                                        | « + Étape », adresse                                                                      | 1      | 1     |
 | Étape 3 (adresse avec `{{id}}`)                | « + Étape », adresse                                                                      | 1      | 1     |
 | Nommer le test                                 | ⋯, « Renommer », nom, « Renommer »                                                        | 3      | 1     |
-| **Total**                                      |                                                                                           | **16** | **7** |
+| **Total**                                      |                                                                                           | **17** | **7** |
 
 Aucun e2e ne construit ce test par l'interface : celui du lot E est écrit sur disque (e2e l. 2364).
 
@@ -744,72 +755,114 @@ e2e l. 1699.
 `--projet`, donc à lancer depuis le dossier du projet (`src-tauri/core/src/command/mod.rs:61`).
 e2e l. 3285.
 
+### 4.6 Parcours ajoutés par la revue
+
+**N1 · Déboguer l'étape N d'un test** · 4.2-a · R · **2 N C**
+Pour voir l'étape 3 telle qu'elle part après les étapes 1 et 2, il faut exécuter tout le test (2 C ;
+l'onglet du run prend la place) ou envoyer les étapes une à une (2 C chacune) : rejouer « jusqu'à »
+ou « à partir de » une étape n'existe pas (reste à décider, page 4.2 de `docs/maquette-etat.yml`).
+
+**N2 · Retrouver les valeurs extraites après un redémarrage** · 4.2-b bis · R · **2 à 4 C**
+Les valeurs extraites sont gardées par projet pour la session (`Workbench::runtime_variables`).
+Après un redémarrage, l'étape 3 envoyée seule bute sur `{{id}}` inconnue : il faut rejouer les
+étapes qui la produisent.
+
+**N3 · Travailler avec le résultat sur un second écran** · 1.4-i · R
+Le résultat détaché suit la requête active (D1 à D7 de `docs/plan-resultat-detachable.md`). Ce qu'on
+y lit doit permettre d'agir sans revenir à la fenêtre principale ; la version 0.1 de cette étude y
+aurait retiré les assertions (E6, § 12).
+
+**N4 · Enregistrer par réflexe** · 5.1-b · Q · **sans effet**
+L'enregistrement est automatique, 600 ms après la dernière frappe. Ctrl+S n'enregistre que la source
+d'un contrat (action `saveContract`, `src/lib/shortcuts.ts:23`) ; dans une requête, il ne fait rien,
+alors que c'est le premier geste des habitués de SoapUI et de Bruno.
+
 ## 5. Améliorations transverses
 
-Douze motifs reviennent dans plusieurs parcours. Les traiter une fois règle la plupart des cas du
-§ 6, qui y renvoie (X1 à X12).
+Treize motifs reviennent dans plusieurs parcours. Les traiter une fois règle la plupart des cas du
+§ 6, qui y renvoie (X1 à X13). La revue de la version 0.2 (§ 12) en a corrigé plusieurs : le texte
+qui suit est la version corrigée.
 
 ### X1 · Un éditeur de requête allégé
 
 **Constat.** Sous l'adresse, trois champs « Nom », « Description », « Étiquettes » occupent une
 rangée entière (environ 70 px) alors qu'ils changent rarement ; le nom figure déjà dans l'onglet et
-la barre latérale. Neuf à dix onglets suivent (« Paramètres » à « Données », « Équipe ») et sont
-coupés à 1280 px (« Do », « Donné… »). Le fil d'Ariane et « ✓ Enregistré » prennent une ligne de
-plus. Écrans 5.1-b, 3.2-a, 4.1-b.
+la barre latérale. Neuf à dix onglets suivent et sont coupés à 1280 px (« Do », « Donné… »). Le fil
+d'Ariane et « ✓ Enregistré » prennent une ligne de plus. Sur l'étape d'un test, la barre des étapes
+ajoute encore une rangée. Écrans 5.1-b, 3.2-a, 4.1-b.
 
 **Proposition.**
 
-- Le nom devient le titre de l'éditeur, modifiable sur place (un clic, comme le titre d'un test,
-  T5), précédé du dossier en petit (« Clients › Lister les clients ») ; il remplace le fil
-  d'Ariane. L'état d'enregistrement reste à droite de ce titre.
-- La description rejoint l'onglet « Docs », qui porte déjà la documentation ; les étiquettes
-  deviennent des pastilles à côté du titre, avec un « + » compact.
-- Onglets visibles : Paramètres, Corps, En-têtes, Auth, Assertions. « Variables », « Données »,
-  « Réglages », « Docs » et « Équipe » passent dans « Plus ▾ », sauf quand ils ont du contenu :
-  ils s'affichent alors avec leur compteur.
-- Onglet ouvert par défaut : « Corps » pour une méthode qui en porte un, « Paramètres » sinon ;
-  ensuite le dernier choisi (X9).
+- Le nom devient le titre de l'éditeur, modifiable sur place. Il est validé par Entrée ou à la
+  sortie du champ, par la même commande que « Renommer » (qui fait suivre le fichier quand son nom
+  en dérive), jamais pendant la frappe : l'enregistrement automatique ne renomme pas un fichier
+  toutes les 600 ms. Le dossier le précède en petit (« Clients › »).
+- La ligne de titre porte aussi les étiquettes (pastilles et un « + » compact), la pastille
+  d'environnement (X8), l'état d'enregistrement et le menu ⋯ de la requête.
+- La description s'affiche sur une ligne sous le titre quand elle existe (un clic la modifie) ;
+  sinon « Ajouter une description » est dans le menu ⋯.
+- Les onglets forment un ensemble **fixe par nature**, dans un ordre fixe :
+  - une étape ou une requête libre : Paramètres, Corps, En-têtes, Auth, Assertions, Variables ;
+  - un endpoint : Paramètres, Corps, En-têtes, Auth, Assertions, Docs.
+    Le reste (Réglages, Données, Docs ou Variables selon la nature, Équipe) est dans « Plus ▾ », qui
+    porte un compteur quand un onglet caché a du contenu. Un onglet ne paraît ni ne disparaît selon
+    son contenu : un onglet vide est estompé, jamais déplacé.
+- L'onglet ouvert est le dernier choisi pour cet onglet de zone (X9) ; à défaut, Corps pour une
+  méthode qui en porte un, Paramètres sinon.
+- Sur l'étape d'un test, la barre des étapes devient la ligne de titre (« TEST Créer puis lire un
+  client › ‹ 2/3 › Lire le client ») : une rangée de moins.
 
-**À l'écran.** Une rangée de champs et une ligne de fil d'Ariane en moins, rendues aux paramètres et
-au corps ; 9 à 10 onglets ramenés à 5 à 7, sans coupure. Un onglet rare et vide coûte un clic de
-plus (règle C2). La carte « Requête au point ? » disparaît aussi de l'éditeur (D6, S6).
+**À l'écran.** Une rangée de champs, le fil d'Ariane et, sur une étape, la barre des étapes en
+moins ; 9 à 10 onglets ramenés à 6 et « Plus ▾ », sans coupure. Un onglet rare coûte un clic de
+plus (règle C2).
 
-### X2 · Le résultat sur une seule rangée d'onglets
+### X2 · Le résultat : une rangée d'onglets, une ligne d'état courte
 
 **Constat.** Le côté résultat empile deux rangées : « Réponse | Réponses attendues » puis « Corps,
-En-têtes, Assertions, Envoyé, Chronologie, Historique ». Avec la barre des zones et les onglets de
-l'éditeur, l'écran d'une requête compte quatre rangées d'onglets, cinq dans l'historique.
-« Réponses attendues » s'affiche même quand il n'y en a aucune. L'historique a deux entrées
-(l'horloge et l'onglet).
+En-têtes, Assertions, Envoyé, Chronologie, Historique ». « Réponses attendues » s'affiche même quand
+il n'y en a aucune. L'historique a deux entrées (l'horloge et l'onglet). Un échec d'assertion
+s'affiche deux fois : dans l'onglet Assertions et dans un panneau sous le corps (DE10).
 
-**Proposition.** Une seule rangée : Corps, En-têtes, Envoyé, Historique ; « Chronologie » et ce
-qui ne tient pas passent dans « Plus ▾ », dans un ordre fixe. Les assertions se lisent dans
-l'onglet « Assertions » de l'éditeur, qui réunit définitions et résultats (E6, Q2) ; la ligne d'état
-en donne le verdict, qui y mène.
-« Réponses attendues (n) » rejoint cette rangée pour une requête liée à un contrat ou qui en a
-déjà ; ailleurs, l'action « Garder comme réponse attendue » de la ligne d'état suffit (S6).
-L'horloge disparaît au profit de l'onglet. Les deux icônes (place du résultat, détacher) passent
-à droite de la ligne d'état.
+**Proposition.**
 
-**À l'écran.** Une rangée d'onglets et une icône en moins ; la ligne d'état porte une action de
-plus. Le contenu choisi (Q3) se règle dans la maquette 5.1-b.
+- Une seule rangée : Corps, En-têtes, Assertions, Envoyé, Historique, puis « Plus ▾ »
+  (Chronologie). « Réponses attendues (n) » rejoint la rangée pour une requête liée à un contrat ou
+  qui en a déjà. Les deux icônes (place du résultat, détacher ⧉) restent au bout de cette rangée.
+- **L'onglet Assertions reste au résultat** (révisé, § 12). Il montre chaque résultat avec ✓ ou ✕,
+  son message, « Ignorer pour ce résultat » et « Retirer » (avec « Annuler »). Il couvre aussi la
+  conformité au contrat et les `test()` des scripts Bruno, qui n'ont pas de ligne dans l'éditeur.
+  Le résultat reste ainsi complet quand il est détaché sur un second écran. Sur un échec, il
+  s'ouvre de lui-même, et le panneau des échecs sous le corps disparaît. L'éditeur, lui, marque
+  chaque assertion ✓ ou ✕ (il reçoit déjà les résultats).
+- La ligne d'état tient sur une ligne : statut, durée, taille, verdict (lien vers l'onglet
+  Assertions). L'environnement de l'envoi n'y est écrit que s'il diffère de l'environnement actif.
+  « Garder comme réponse attendue » n'y est que pour une requête liée à un contrat ; ailleurs, dans
+  « Plus ▾ ».
+- Plus d'horloge : l'onglet Historique suffit.
 
-### X3 · Plus d'aide affichée en permanence
+**À l'écran.** Une rangée d'onglets, une icône et un panneau en double en moins ; la ligne d'état ne
+passe plus à la ligne.
+
+### X3 · L'aide au premier usage, pas en permanence
 
 **Constat.** Une quinzaine de textes d'aide restent visibles une fois le geste connu : sous le
-filtre JSONPath (« Ctrl+F ouvre le filtre… »), dans la barre des étapes (« Un test est un dossier
-d'étapes… »), sous la liste d'un test (note de trois lignes et résumé), « Paramètres de chemin »
-quand il n'y en a aucun, sous les réponses attendues, l'historique et « Envoyé », sur la page des
-environnements (introduction, aides de « + Variable » et de la suppression), à l'accueil (« Un
-workspace est facultatif… », « Un projet = un dossier… »), dans un projet sans onglet, sous
-« Plus », dans les réglages du projet, dans le rapport d'import et dans la vue d'un dossier.
+filtre JSONPath, dans la barre des étapes, sous la liste d'un test (note et résumé), « Paramètres de
+chemin » quand il n'y en a aucun, sous les réponses attendues, l'historique et « Envoyé », sur la
+page des environnements, à l'accueil, dans un projet sans onglet, sous « Plus », dans les réglages
+du projet, dans le rapport d'import et dans la vue d'un dossier.
 
-**Proposition.** Chaque texte prend l'une de trois formes : l'aide de l'état vide (elle disparaît
-dès qu'il y a du contenu), une infobulle derrière un « ? » à côté du titre de la section, ou rien
-quand l'écran parle de lui-même. « Paramètres de chemin » ne s'affiche que si l'adresse en contient.
+**Proposition.**
 
-**À l'écran.** Une à trois lignes de moins sur la plupart des écrans ; aucun clic en plus pour
-l'utilisateur régulier.
+- Chaque texte devient l'aide d'un état vide, ou une aide affichée **jusqu'au premier usage** du
+  geste (un drapeau par aide dans `interface.json`, sur le poste, que « Revoir les aides » des
+  préférences remet à zéro), ou rien quand l'écran parle de lui-même.
+- Un « ? » au plus par écran, à droite d'un titre de section, cible de 24 px, ouvert au clavier.
+  Une conséquence (« archivé, rattrapable par Annuler ») s'écrit dans le libellé ou la
+  notification, jamais seulement derrière un « ? ».
+- « Paramètres de chemin » ne s'affiche que si l'adresse en contient.
+
+**À l'écran.** Une à trois lignes de moins par écran pour l'utilisateur régulier ; le débutant garde
+son aide le temps d'apprendre le geste.
 
 ### X4 · Le focus va dans la ligne ajoutée
 
@@ -825,14 +878,16 @@ champ d'une ligne remplie en ajoute une autre.
 ### X5 · Une notification propose la suite
 
 **Constat.** Plusieurs notifications annoncent un résultat sans permettre d'en faire quelque chose :
-« ✓ Essai gardé », chemin généralisé, essai ou endpoint transféré au référentiel, variable inconnue
-ajoutée, autorité de confiance ajoutée, conflit d'équipe réglé.
+« ✓ Essai gardé », chemin généralisé, essai ou endpoint transféré au référentiel, autorité de
+confiance ajoutée, conflit d'équipe réglé.
 
-**Proposition.** Chacune porte l'action qui suit naturellement : « Ranger dans un projet… »,
-« Annuler », « Ouvrir le test », « Renvoyer la requête », « Envoyer ».
+**Proposition.** Chacune porte l'action qui suit, une seule comme aujourd'hui : « Ouvrir le test »
+après un transfert, « Renvoyer » après « Faire confiance », « Envoyer » après un conflit réglé,
+« Annuler » après un chemin généralisé ou une action destructrice. Un raccourci déclenche l'action
+de la notification affichée (X13). Les notifications ne s'empilent pas : la règle « une à la fois »
+reste.
 
-**À l'écran.** Un bouton dans des notifications existantes. Gain : 1 à 3 C par cas, et un chemin
-trouvé sans le chercher.
+**À l'écran.** Un bouton dans des notifications existantes. Gain : 1 à 3 C par cas.
 
 ### X6 · Créer d'abord, nommer sur place
 
@@ -841,51 +896,64 @@ créer ; « Nouveau test » impose « Nouveau test » et « Étape 1 », qu'il f
 autre fenêtre (⋯, « Renommer »). La vue d'un dossier, elle, nomme sur place (« + Test »,
 « + Sous-dossier »).
 
-**Proposition.** Une création ajoute la ligne dans l'arbre, en saisie, nom proposé et sélectionné ;
-Entrée valide, Échap garde le nom proposé. Une étape ou une requête libre prend le nom tiré de sa
-méthode et de son chemin (« POST /orders ») tant qu'on ne l'a pas renommée. Le renommage se fait
-aussi sur place (F2, titre de l'onglet), nom sélectionné.
+**Proposition.** Une création (test, dossier, requête libre) ajoute la ligne dans l'arbre, en
+saisie, nom proposé et sélectionné ; Entrée valide par la commande de renommage, Échap garde le nom
+proposé. Une requête libre créée depuis une adresse collée prend **une fois**, à la création, le nom
+tiré de sa méthode et de son chemin (« POST /orders ») ; ensuite il ne change plus seul : aucun
+drapeau à écrire dans le fichier OpenCollection, aucun fichier renommé à chaque changement
+d'adresse, et l'unicité des noms d'un test reste vérifiée comme aujourd'hui.
 
 **À l'écran.** La fenêtre `NameDialog` disparaît. Gain : 1 à 3 C par création (T1, T4, E1).
 
 ### X7 · Les actions fréquentes sur l'objet
 
-**Constat.** Certaines actions fréquentes ne se trouvent que dans un menu ⋯ qui paraît au survol :
-exécuter un test (le ▶ n'existe que sur un dossier ordinaire), exécuter un contrat, ranger les
-essais de « Non classés ». Un projet replié n'a pas de ⋯.
+**Constat.** Exécuter un test (le ▶ n'existe que sur un dossier ordinaire), exécuter un contrat ou
+ranger les essais de « Non classés » ne se trouvent que dans un menu ⋯ qui paraît au survol. Un
+projet replié n'a pas de ⋯.
 
 **Proposition.** ▶ sur la ligne d'un test et d'un contrat, comme sur un dossier, visible sur la
-ligne active, au focus et au survol ; ⋯ sur un projet replié ; « Ranger dans un projet… » dans
-l'en-tête d'un essai de « Non classés ».
+ligne active et au survol ; ⋯ sur un projet replié. Au clavier, le gain vient du raccourci
+« Exécuter » (X13) : dans un arbre à un seul arrêt de tabulation, un ▶ visible au focus n'aide que
+l'œil.
 
-**À l'écran.** Un bouton par ligne concernée, qui n'apparaît qu'au survol ou sur la ligne active :
-la barre latérale ne se charge pas au repos. Gain : 1 C par exécution.
+**À l'écran.** Un bouton par ligne concernée, au survol ou sur la ligne active seulement. Gain : 1 C
+par exécution.
 
-### X8 · L'environnement à côté de l'action
+### X8 · L'environnement, visible là où l'on envoie
 
 **Constat.** L'environnement actif ne se voit et ne se change que dans la barre latérale, sur une
-ligne à part sous le projet ; barre latérale masquée, il n'apparaît qu'après l'envoi, dans la ligne
-d'état. On envoie sans voir où.
+ligne à part sous le projet ; barre latérale masquée, il n'apparaît qu'après l'envoi. On envoie sans
+voir où.
 
-**Proposition.** Une pastille compacte « ● Recette ▾ » juste avant « Envoyer », dans l'en-tête de
-l'onglet d'un test (avant « ▶ Exécuter le test »), d'un contrat et d'un run. Dans la barre latérale,
-la pastille rejoint la ligne du projet, comme pour un projet replié. La page des environnements
-marque l'actif.
+**Proposition** (révisée, § 12).
 
-**À l'écran.** Une pastille dans chaque en-tête d'exécution, une ligne de moins par projet déplié.
-Gain : pas de détour par la barre latérale ; moins d'envois vers le mauvais environnement.
+- Dans l'éditeur, la pastille d'environnement va dans la **ligne de titre**, à droite, où il y a de
+  la place, et pas dans la rangée d'adresse, qui reste entière. Largeur limitée (≈ 160 px), nom
+  complet en infobulle.
+- Pour un environnement protégé, « Envoyer » porte un cadenas et son nom accessible dit
+  l'environnement (« Envoyer vers Production »).
+- Dans l'en-tête d'un test, d'un dossier ou d'un contrat, la pastille est juste avant
+  « ▶ Exécuter… ». L'en-tête d'un run écrit l'environnement du run, sans pastille : le run est
+  passé, la pastille dirait autre chose (le prochain envoi).
+- Dans la barre latérale, la pastille rejoint la ligne du projet, réduite (point de couleur et nom
+  court) ; ▶, + et ⋯ du projet ouvert restent visibles.
+- Les garde-fous ne bougent pas : la confirmation d'un environnement protégé reste demandée à chaque
+  envoi (S12 retiré, § 12).
+
+**À l'écran.** Une pastille dans chaque en-tête d'exécution, une ligne de moins par projet déplié,
+une adresse jamais rognée.
 
 ### X9 · Ce qui est ouvert le reste
 
 **Constat.** Revenir sur l'onglet d'une requête remet l'éditeur sur « Paramètres » et la réponse sur
-« Corps » ; l'état déplié des projets, des sections, des contrats et des ressources est perdu à
-chaque lancement ; le choix Liste ou Schéma d'un test, les filtres d'un run et la section des
-préférences ne sont pas gardés.
+« Corps » ; l'état déplié des sections, des contrats et des ressources est perdu à chaque
+lancement ; le choix Liste ou Schéma d'un test, les filtres d'un run et la section des préférences
+ne sont pas gardés.
 
 **Proposition.** Le sous-onglet de l'éditeur et de la réponse est gardé par onglet de zone (dans le
-store, sans `KeepAlive`) ; l'état déplié est enregistré avec la disposition (`windows.json`) ou sur
-le poste (`local.json`) ; Liste ou Schéma par test ; filtres du run par run ; dernière section des
-préférences.
+store, sans `KeepAlive`). L'état replié des sections, des contrats et des ressources rejoint celui
+des dossiers, déjà gardé dans `local.json` (`collapsed`). Liste ou Schéma par test ; filtres du run
+par run ; dernière section des préférences.
 
 **À l'écran.** Rien. Gain : 1 C à chaque retour sur un onglet, 2 à 6 C à chaque lancement.
 
@@ -894,282 +962,336 @@ préférences.
 **Constat.** La palette ne s'ouvre qu'au clavier (aucun bouton), ne cherche que dans le workspace
 courant et ne connaît que des éléments, pas des actions.
 
-**Proposition.**
+**Proposition** (révisée, § 12).
 
-- Un champ-bouton « Rechercher… Ctrl+K » en tête de la barre latérale, à côté du sélecteur.
-- Requête vide : les éléments récents.
-- Portée changeable dans la palette (workspace courant ou tous les projets), sans changer de
-  workspace.
-- Une adresse ou une commande cURL collée propose « Essayer » en premier (D2).
-- Des commandes : « Nouveau test », « Exécuter le test », « Environnement : Recette »,
-  « Préférences : Apparence », « Détacher la zone »…
+- Un champ-bouton « Rechercher… Ctrl+K » en tête de la barre latérale.
+- Requête vide : les éléments récents. Portée changeable dans la palette (workspace courant ou tous
+  les projets), sans changer de workspace.
+- Les commandes ne paraissent qu'après « > » (« > Exécuter le test », « > Environnement :
+  Recette »), pour ne pas se mêler aux éléments du même nom.
+- Une adresse ou une commande cURL collée propose « Essayer » : Entrée **ouvre** l'essai prérempli,
+  Ctrl+Entrée l'envoie. Un DELETE collé ne part pas sans avoir été vu.
 
 **À l'écran.** Un champ-bouton. Gain : les actions rares n'ont plus besoin d'un bouton à l'écran
 (C2), et un geste clavier remplace 2 à 4 C de menus.
 
-### X11 · « Annuler » partout, et Ctrl+Z
+### X11 · « Annuler » partout, sans risque
 
 **Constat.** « Retirer l'assertion », « Délier », « Supprimer l'étape », le retrait d'une autorité
-et l'effacement d'une réponse n'ont pas d'« Annuler ». Une seule notification s'affiche à la fois,
-pendant 6 s : une seconde action fait perdre l'« Annuler » de la première. Dans l'arbre, Ctrl+Z
-n'annule qu'un transfert.
+et l'effacement d'une réponse n'ont pas d'« Annuler ». Dans l'arbre, Ctrl+Z n'annule qu'un
+transfert.
 
-**Proposition.** Chaque action destructrice propose « Annuler » ; les notifications d'annulation
-s'empilent (trois au plus) ; Ctrl+Z dans la barre latérale annule la dernière action sur l'arbre
-(suppression, déplacement, sélection multiple).
+**Proposition** (révisée, § 12). Chaque action destructrice propose « Annuler » dans sa
+notification. Ctrl+Z dans la barre latérale déclenche l'« Annuler » de la notification encore
+affichée, **pas au-delà** : une annulation réécrit et supprime des fichiers sans vérifier ce qu'ils
+sont devenus (`tree/undo.rs:51-80`). L'étendre demanderait qu'elle refuse un fichier changé depuis
+(empreintes du registre `watch`).
 
-**À l'écran.** Rien de permanent. Gain : pas de confirmation à ajouter (règle « rien n'est perdu
-sans le dire »).
+**À l'écran.** Rien de permanent. Gain : pas de confirmation à ajouter.
 
 ### X12 · Une saisie qui comprend
 
 **Constat.** Une étape POST avec corps JSON coûte 7 C pour régler méthode, onglet et type de corps ;
-une adresse sans `https://` est refusée ; `{{` ne propose pas les variables connues ; un paramètre
+une adresse sans protocole est refusée ; `{{` ne propose pas les variables connues ; un paramètre
 tapé dans l'adresse n'apparaît pas dans le tableau.
 
-**Proposition.** Le cœur sait déjà lire la plupart de ces formes (`curl/`, méthode en tête dans
-`steps_detect`) :
+**Proposition** (révisée, § 12).
 
-- méthode tapée en tête de l'adresse (« POST {{baseUrl}}/orders ») ;
-- commande cURL collée dans l'adresse d'une requête ou d'une étape : méthode, en-têtes et corps
-  remplis, comme dans l'essai ;
-- corps collé qui commence par `{` ou `[` : type JSON choisi ;
-- adresse sans protocole : `https://` ajouté et signalé ;
+- Méthode tapée en tête de l'adresse (« POST {{baseUrl}}/orders »).
+- Commande cURL collée dans l'adresse d'une nouvelle requête ou étape : méthode, en-têtes et corps
+  remplis, comme dans l'essai. Collée sur une requête existante, elle remplace avec « Annuler » et
+  passe par l'avis de secret en clair (`SecretNotice`).
+- Corps collé qui commence par `{` ou `[` : type JSON choisi.
+- Adresse sans protocole : `http://` pour localhost, 127.0.0.1 et les adresses privées, `https://`
+  ailleurs, et c'est dit.
 - `{{` propose les variables connues (environnement, valeurs extraites avant, colonnes du jeu de
-  données, propriétés), comme `{{$` propose les valeurs dynamiques ;
-- les paramètres de l'adresse apparaissent dans le tableau « Paramètres ».
+  données, propriétés), comme `{{$` propose les valeurs dynamiques.
+- Paramètres de l'adresse : d'abord une seule source de vérité (le cœur ajoute aujourd'hui le
+  tableau à une adresse qui garde sa partie `?…`, voir l'annexe), ensuite seulement leur affichage
+  dans le tableau.
 
-**À l'écran.** La liste de complétion existante sert aussi à `{{`. Gain : 4 C par étape POST, et
-moins de fautes de frappe dans les noms de variables.
+**À l'écran.** La liste de complétion existante sert aussi à `{{`. Gain : 4 C par étape POST.
+
+### X13 · Le clavier d'abord
+
+**Constat.** L'étude compte des clics ; aucun parcours n'est mené au clavier, alors que les
+utilisateurs travaillent « clavier en main » (`PRODUCT.md`). On ne passe pas d'une région à l'autre
+(barre latérale, éditeur, résultat), on ne va pas à l'adresse, on ne change pas de sous-onglet, on
+ne déclenche pas l'action d'une notification, on n'exécute pas le test ouvert sans souris. Ctrl+S
+n'enregistre qu'un contrat.
+
+**Proposition.** Des actions de `interface::ACTIONS`, donc modifiables, à vérifier contre les
+raccourcis existants :
+
+- F6 et Maj+F6 parcourent barre latérale, éditeur, résultat ;
+- Ctrl+L va à l'adresse de la requête active ;
+- Ctrl+Pg suiv et Ctrl+Pg préc changent de sous-onglet dans la zone focalisée ;
+- un raccourci déclenche l'action de la notification affichée ;
+- « Exécuter » lance le test ou le dossier de l'onglet actif ;
+- Ctrl+S enregistre tout de suite l'onglet actif (requête, environnements, réglages).
+
+**À l'écran.** Rien. Gain : plusieurs Tab ou un détour par la souris par geste.
 
 ## 6. Améliorations parcours par parcours
 
 Pour chaque parcours, l'étape concernée (numéro du § 4), l'amélioration, ce qu'elle change à
 l'écran et le coût avant et après. Un parcours absent des tableaux n'appelle pas de changement.
-Deux propositions ajoutent un clic à une action hebdomadaire pour retirer un bloc permanent de
-l'écran le plus utilisé (D6, S7 : la carte « Requête au point ? » passe dans le menu ⋯) ; c'est
-voulu (règle C2).
+« (révisé) » marque une proposition corrigée par la revue (§ 12). Deux propositions ajoutent un clic
+à une action hebdomadaire pour retirer un bloc permanent (S7, et D6 pour un endpoint) : c'est voulu
+(règle C2).
 
 ### 6.1 Démarrer
 
-| Parcours · étape | Amélioration                                                                                                                                                                                                                      | Impact sur l'interface                                             | Avant → après                                    |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
-| D1 · options     | Retirer « Rangement » du formulaire : la notification « Ranger dans un workspace… » suffit, et un projet créé depuis un workspace y est rangé d'office.                                                                           | Formulaire : trois blocs → deux.                                   | 2 C + 1 S, formulaire plus court                 |
-| D1 · après       | « + Ouvrir un projet » visible même quand la barre latérale est vide (et cité par l'écran D11).                                                                                                                                   | Une ligne dans l'état vide.                                        | rouvrir un projet : 3 C + 1 N → 1 C + 1 N        |
-| D1 · accueil     | Accroche réduite à ce qui existe ; rangée « Ou choisissez : REST » retirée tant qu'il n'y a qu'une nature (« Parcourir le catalogue… » reste) ; aides en infobulle (X3).                                                          | Accueil : une rangée et deux textes de moins.                      | —                                                |
-| D2 · 1           | Adresse sans protocole acceptée (X12).                                                                                                                                                                                            | Aucun.                                                             | erreur, puis reprise → 0                         |
-| D2 · 2           | Essai suivant depuis Ctrl+K : une adresse collée dans la palette propose « Essayer » (X10).                                                                                                                                       | Un groupe « Essayer » dans la palette.                             | 3 C + 1 S + 1 T → 1 S + 2 T                      |
-| D2 · 2           | Notification « ✓ Essai gardé » avec « Ranger dans un projet… » (X5).                                                                                                                                                              | Un bouton dans la notification.                                    | D7 : 3 C → 2 C                                   |
-| D2 · formulaire  | Retirer la ligne d'origine « Intégrée à Arnod · moteur HTTP… » du formulaire (elle reste dans le catalogue).                                                                                                                      | Une ligne de moins.                                                | —                                                |
-| D2 · après       | L'essai s'ouvre dans l'éditeur allégé (X1), ce qui tranche l'écart 2.2-a.                                                                                                                                                         | Voir X1.                                                           | —                                                |
-| D3               | Garder la commande collée, repliée (« Commande collée ▸ »), et le jeton tant que l'essai n'est pas abandonné ; en-têtes en tableau.                                                                                               | Une ligne repliée.                                                 | —                                                |
-| D4               | Catalogue ouvert en onglet, sans démonter l'accueil ; Échap revient ; une seule nature : la fiche seule, avec « Essayer ».                                                                                                        | Tableau masqué tant qu'il n'y a qu'une nature.                     | saisie perdue → gardée                           |
-| D5               | « Généraliser » en premier ; notification avec « Annuler » (X5).                                                                                                                                                                  | Ordre des boutons.                                                 | 1 C                                              |
-| D6 · 2           | Nom proposé tiré de l'opération (« GET /orders/{id}/tracking ») plutôt que « Essai 3 » (X6).                                                                                                                                      | —                                                                  | 2 C + 1 S → 2 C                                  |
-| D6 · 2           | « Ranger dans » liste aussi les dossiers des autres projets.                                                                                                                                                                      | Liste groupée par projet.                                          | autre projet : + 4 C par requête → 2 C + 1 liste |
-| D6 · entrée      | Carte permanente « Requête au point ? » retirée : « Transférer au référentiel… » et « Transférer vers les templates… » passent dans le ⋯ de la requête et dans Ctrl+K (C2).                                                       | Un bloc de moins sous chaque requête liée.                         | 1 C → 2 C (action rare)                          |
-| D6 · 3           | Notification « Ouvrir le test » et « Annuler » (X5).                                                                                                                                                                              | —                                                                  | ouvrir le test : 2 à 4 C → 1 C                   |
-| D7               | « Ranger dans un projet… » visible dans l'en-tête d'un essai de « Non classés » et dans la notification d'un essai (X7) ; projet proposé : le dernier ouvert du workspace courant ; « Créer un projet… » quand la liste est vide. | Un bouton dans l'en-tête des seuls essais.                         | 3 C (menu au survol) → 2 C                       |
-| D8               | Texte juste (« La requête … devient un template ») ; « Ranger dans » en liste, comme ailleurs.                                                                                                                                    | —                                                                  | 2 C                                              |
-| D9 · entrée      | Tout « Importer… » ouvre directement le sélecteur de dossier (Bruno, projet) ; « ou un fichier… » reste un lien ; « Changer… » accepte les deux.                                                                                  | Fenêtre d'import vide supprimée (et `ImportStart.vue`, inutilisé). | 3 C + 1 N → 2 C + 1 N                            |
-| D9 · entrée      | « Importer… » dans le menu « + » d'un projet qui a déjà du contenu (collection Bruno en dossier, contrat).                                                                                                                        | Une entrée de menu.                                                | impossible → 3 C + 1 N                           |
-| D9 · 3           | Workspace courant proposé pour un nouveau projet.                                                                                                                                                                                 | Une ligne préremplie dans la fenêtre.                              | rangement après coup : 3 C → 0                   |
-| D10              | Ligne choisie au départ : le premier script à reprendre ; après une action, le suivant ; « Remplacer par une assertion… » ouvre la requête dans une zone à côté, le code Bruno restant visible.                                   | Aucun.                                                             | 2 C → 1 C par script                             |
-| D11              | Focus sur l'issue recommandée ; un seul « Ouvrir le dossier ».                                                                                                                                                                    | Un bouton de moins.                                                | 1 C → Entrée                                     |
+| Parcours · étape | Amélioration                                                                                                                                                                                                                                                                    | Impact sur l'interface                                        | Avant → après                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------- |
+| D1 · options     | Retirer « Rangement » du formulaire : la notification « Ranger dans un workspace… » suffit, et un projet créé depuis un workspace y est rangé d'office.                                                                                                                         | Formulaire : trois blocs → deux.                              | 2 C + 1 S, formulaire plus court                         |
+| D1 · après       | « + Ouvrir un projet » visible même quand la barre latérale est vide (et cité par l'écran D11).                                                                                                                                                                                 | Une ligne dans l'état vide.                                   | rouvrir un projet : 3 C + 1 N → 1 C + 1 N                |
+| D1 · accueil     | Accroche réduite à ce qui existe ; rangée « Ou choisissez : REST » retirée tant qu'il n'y a qu'une nature ; aides au premier usage (X3).                                                                                                                                        | Une rangée et deux textes de moins.                           | —                                                        |
+| D2 · 1           | Adresse sans protocole : `http://` pour une adresse locale, `https://` ailleurs (X12).                                                                                                                                                                                          | Aucun.                                                        | erreur, puis reprise → 0                                 |
+| D2 · 2           | (révisé) Essai suivant depuis Ctrl+K : Entrée ouvre l'essai prérempli, Ctrl+Entrée l'envoie (X10).                                                                                                                                                                              | Un groupe « Essayer » dans la palette.                        | 3 C + 1 S + 1 T → 1 S + 3 T                              |
+| D2 · formulaire  | Retirer la ligne d'origine « Intégrée à Arnod · moteur HTTP… » (elle reste dans le catalogue).                                                                                                                                                                                  | Une ligne de moins.                                           | —                                                        |
+| D2 · après       | L'essai s'ouvre dans l'éditeur allégé (X1), ce qui tranche l'écart 2.2-a.                                                                                                                                                                                                       | Voir X1.                                                      | —                                                        |
+| D3               | Garder la commande collée, repliée, et le jeton tant que l'essai n'est pas abandonné ; en-têtes en tableau.                                                                                                                                                                     | Une ligne repliée.                                            | —                                                        |
+| D4               | Catalogue ouvert en onglet, sans démonter l'accueil ; Échap revient ; une seule nature : la fiche seule, avec « Essayer ».                                                                                                                                                      | Tableau masqué tant qu'il n'y a qu'une nature.                | saisie perdue → gardée                                   |
+| D5               | « Généraliser » en premier ; notification avec « Annuler ».                                                                                                                                                                                                                     | Ordre des boutons.                                            | 1 C                                                      |
+| D6, D7 · entrée  | (révisé) Un seul bouton « Ranger ▾ » dans l'en-tête d'un essai, avec les deux sorties de « Non classés » : « Comme test du référentiel… » (D6) et « Dans un projet, avec son contrat… » (D7). Il remplace la carte « Requête au point ? » et le menu ⋯ caché du contrat déduit. | Un bouton dans l'en-tête des seuls essais ; un bloc de moins. | D6 : 2 C + 1 S → 3 C ; D7 : 3 C au survol → 3 C visibles |
+| D6 · nom         | Nom proposé tiré de l'opération (« GET /orders/{id}/tracking ») plutôt que « Essai 3 ».                                                                                                                                                                                         | —                                                             | 1 S → 0                                                  |
+| D6 · destination | « Ranger dans » liste aussi les dossiers des autres projets.                                                                                                                                                                                                                    | Liste groupée par projet.                                     | autre projet : + 4 C par requête → 0                     |
+| D6 · après       | Notification « Ouvrir le test » (X5).                                                                                                                                                                                                                                           | —                                                             | ouvrir le test : 2 à 4 C → 1 C                           |
+| D7 · projet      | Projet proposé : le dernier ouvert du workspace courant ; « Créer un projet… » quand la liste est vide.                                                                                                                                                                         | —                                                             | —                                                        |
+| D8               | Texte juste (« La requête … devient un template ») ; « Ranger dans » en liste.                                                                                                                                                                                                  | —                                                             | 2 C                                                      |
+| D9 · entrée      | (révisé) « Importer… » dans le menu « + » d'un projet qui a déjà du contenu. La fenêtre intermédiaire reste : un sélecteur natif ne choisit pas fichier et dossier d'un coup.                                                                                                   | Une entrée de menu.                                           | impossible → 3 C + 1 N                                   |
+| D9 · 3           | Workspace courant proposé pour un nouveau projet, dans le texte de l'option.                                                                                                                                                                                                    | —                                                             | rangement après coup : 3 C → 0                           |
+| D10              | Ligne choisie au départ : le premier script à reprendre ; après une action, le suivant ; « Remplacer par une assertion… » ouvre la requête dans une zone à côté.                                                                                                                | —                                                             | 2 C → 1 C par script                                     |
+| D11              | Focus sur l'issue recommandée ; un seul « Ouvrir le dossier ».                                                                                                                                                                                                                  | Un bouton de moins.                                           | 1 C → Entrée                                             |
 
 ### 6.2 Organiser et naviguer
 
-| Parcours · étape | Amélioration                                                                                                                                                                                                                                                                          | Impact sur l'interface                                                       | Avant → après                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| O1               | Une seule entrée en pied de barre latérale, « + Projet ▾ » (Nouveau projet…, Ouvrir un dossier…, Importer…, et dans un workspace « Ajouter un projet existant… ») ; « Nouveau projet » dans Ctrl+K (X10).                                                                             | Remplace « + Ajouter un projet » ou « + Ouvrir un projet », à la même place. | depuis un projet ouvert : 4 C + 1 S → 3 C + 1 S               |
-| O1 · après       | Focus sur la première carte de « Par où commencer ? ».                                                                                                                                                                                                                                | —                                                                            | —                                                             |
-| O2 · 3           | « Ouvrir un dossier… » ouvre le projet après l'avoir inscrit et le range dans le workspace courant.                                                                                                                                                                                   | —                                                                            | 2 C + 1 N → 1 à 2 C + 1 N, projet ouvert                      |
-| O3               | Changer de workspace ne remplace plus la zone de travail : les onglets restent ; la vue du workspace ne s'affiche que si aucun onglet n'est ouvert.                                                                                                                                   | —                                                                            | onglets masqués, + 1 C → 0                                    |
-| O3 · O4          | Une ligne du tableau « Tous les projets » ouvre le projet (clic sur le nom, Entrée).                                                                                                                                                                                                  | —                                                                            | —                                                             |
-| O4               | Un seul bouton plein (« Nouveau projet ») ; « Essayer » devient secondaire.                                                                                                                                                                                                           | Un bouton plein de moins.                                                    | —                                                             |
-| O5               | « Ajouter à un workspace ▸ » dans le ⋯ d'un projet de la barre latérale ; bloc du formulaire retiré (D1).                                                                                                                                                                             | Une entrée de menu en plus, un bloc de formulaire en moins.                  | depuis la barre latérale : 3 C → 3 C sans changer de vue      |
-| O6               | La fenêtre « Nouveau workspace » liste les projets à cocher, le projet ouvert pré-coché.                                                                                                                                                                                              | Une liste de cases dans la fenêtre.                                          | 5 C + 1 S + 1 T → 2 C + 1 S + 1 T                             |
-| O7               | Renommer sur place partout (F2 dans le menu du sélecteur, titre de la vue du workspace), sans fenêtre.                                                                                                                                                                                | Fenêtre de renommage supprimée.                                              | 3 C + 1 S, une seule façon                                    |
-| O8               | Retirer l'écran « Gérer les workspaces » : la vue d'un workspace et le menu du sélecteur font tout ; Ctrl+Maj+W ouvre la vue du workspace courant (Q8).                                                                                                                               | Un écran de moins.                                                           | —                                                             |
-| O9               | ⋯ aussi sur un projet replié (X7) ; « Oublier ce projet » dans ce ⋯ ; fenêtre des réglages du projet sans rangée d'onglets tant qu'elle n'en a qu'un.                                                                                                                                 | Une rangée d'un seul onglet retirée.                                         | 3 C → 2 C                                                     |
-| O10              | Pastille d'environnement sur la ligne du projet (X8) ; état déplié gardé (X9).                                                                                                                                                                                                        | Une ligne de moins par projet déplié.                                        | 2 à 6 C par lancement → 0                                     |
-| O11              | Taper sur l'arbre focalisé filtre ; le champ « Filtrer » n'apparaît qu'à la frappe ou au-delà d'une quinzaine de lignes ; Ctrl+F filtre la barre latérale quand le focus n'est ni dans un champ ni dans une réponse ; le filtre vaut aussi pour les requêtes rangées sous un contrat. | Un champ de moins par petit projet déplié.                                   | 1 C + 1 S → 1 S                                               |
-| O12              | Projet ouvert sans onglet : ses cinq derniers éléments ouverts (« Récents ») à la place des deux lignes d'aide ; « Masquer » sur une section affichée par « Plus ».                                                                                                                   | Une liste courte remplace un texte.                                          | rouvrir : 2 à 4 C → 1 C                                       |
-| O13              | Champ-bouton « Rechercher… Ctrl+K », portée changeable, récents, commandes (X10).                                                                                                                                                                                                     | Un champ-bouton en tête de barre latérale.                                   | chercher dans un autre workspace : 2 C, onglets masqués → 1 T |
-| O14              | Clic du milieu ferme un onglet.                                                                                                                                                                                                                                                       | —                                                                            | 1 C                                                           |
-| O15 · O16        | ⤢ reçoit un raccourci modifiable ; le ⧉ de la barre latérale paraît aussi au focus de la poignée.                                                                                                                                                                                     | —                                                                            | —                                                             |
-| O18              | Les préférences s'ouvrent sur la dernière section consultée (X9).                                                                                                                                                                                                                     | —                                                                            | 1 T + 2 C → 1 T + 1 C                                         |
+| Parcours · étape | Amélioration                                                                                                                                                                                                                                                             | Impact sur l'interface                   | Avant → après                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------ |
+| O1               | Une seule entrée en pied de barre latérale, « + Projet ▾ » (Nouveau projet…, Ouvrir un dossier…, Importer…, et dans un workspace « Ajouter un projet existant… ») ; « > Nouveau projet » dans Ctrl+K.                                                                    | Même place que « + Ajouter un projet ».  | depuis un projet ouvert : 4 C + 1 S → 3 C + 1 S  |
+| O2 · 3           | « Ouvrir un dossier… » ouvre le projet inscrit et le range dans le workspace courant.                                                                                                                                                                                    | —                                        | 2 C + 1 N → 1 à 2 C + 1 N, projet ouvert         |
+| O3               | (révisé) Changer de workspace garde les onglets ; la vue du workspace s'ouvre depuis le sélecteur, ou seule s'il n'y a aucun onglet. Barre latérale, Ctrl+K et Ctrl+N suivent le workspace choisi ; un onglet d'un autre workspace garde son projet.                     | —                                        | onglets masqués, + 1 C → 0                       |
+| O3 · O4          | Une ligne du tableau « Tous les projets » ouvre le projet (clic sur le nom, Entrée).                                                                                                                                                                                     | —                                        | —                                                |
+| O4               | Un seul bouton plein (« Nouveau projet ») ; « Essayer » devient secondaire.                                                                                                                                                                                              | Un bouton plein de moins.                | —                                                |
+| O5               | « Ajouter à un workspace ▸ » dans le ⋯ d'un projet de la barre latérale ; bloc du formulaire retiré (D1).                                                                                                                                                                | Une entrée de menu, un bloc de moins.    | 3 C sans changer de vue                          |
+| O6               | La fenêtre « Nouveau workspace » liste les projets à cocher, le projet ouvert précoché.                                                                                                                                                                                  | Une liste de cases dans la fenêtre.      | 5 C + 1 S + 1 T → 2 C + 1 S + 1 T                |
+| O7               | Renommer sur place partout, sans fenêtre.                                                                                                                                                                                                                                | Fenêtre de renommage supprimée.          | 3 C + 1 S, une seule façon                       |
+| O8               | (révisé) L'écran « Gérer les workspaces » reste : la vue d'un workspace ne s'affiche plus d'office (O3), elle ne peut donc pas le remplacer.                                                                                                                             | —                                        | 2 C                                              |
+| O9               | ⋯ aussi sur un projet replié ; « Oublier ce projet » dans ce ⋯ ; pas de rangée d'onglets tant qu'une fenêtre n'en a qu'un.                                                                                                                                               | —                                        | 3 C → 2 C                                        |
+| O10              | Pastille d'environnement réduite sur la ligne du projet (X8) ; état replié gardé (X9).                                                                                                                                                                                   | Une ligne de moins par projet déplié.    | 2 à 6 C par lancement → 0                        |
+| O11              | (révisé) Un seul champ « Filtrer », celui du projet ouvert, et non un par projet déplié ; taper sur l'arbre focalisé y écrit ; le filtre couvre aussi les requêtes rangées sous un contrat. Ctrl+F garde ses deux sens actuels selon le focus (barre latérale, réponse). | Un champ au lieu d'un par projet déplié. | 1 C + 1 S → 1 S                                  |
+| O12              | Projet ouvert sans onglet : ses cinq derniers éléments ouverts (« Récents ») à la place des deux lignes d'aide ; « Masquer » sur une section affichée par « Plus ».                                                                                                      | Une liste courte remplace un texte.      | rouvrir : 2 à 4 C → 1 C                          |
+| O13              | Champ-bouton « Rechercher… Ctrl+K », portée changeable, récents, commandes après « > » (X10).                                                                                                                                                                            | Un champ-bouton.                         | chercher ailleurs : 2 C et onglets masqués → 1 T |
+| O14              | Clic du milieu ferme un onglet.                                                                                                                                                                                                                                          | —                                        | 1 C                                              |
+| O15 · O16        | ⤢ reçoit un raccourci modifiable ; le ⧉ de la barre latérale paraît aussi au focus de la poignée.                                                                                                                                                                        | —                                        | —                                                |
+| O18              | Les préférences s'ouvrent sur la dernière section consultée (X9).                                                                                                                                                                                                        | —                                        | 1 T + 2 C → 1 T + 1 C                            |
 
 ### 6.3 Services, environnements, authentification, équipe
 
-| Parcours · étape | Amélioration                                                                                                                                                                                                                          | Impact sur l'interface                                                         | Avant → après                             |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------- |
-| S1 · 1-2         | « + » ouvre directement la fenêtre de collage (focus dans la zone, Ctrl+Entrée ajoute), avec deux liens « Fichier… » et « Contrat vide » ; une adresse collée est reconnue comme adresse ; un clic sur le fond ne vide plus le texte. | Menu de quatre sources supprimé.                                               | coller : 3 C + 1 S → 2 C + 1 S            |
-| S1 · entrée      | La carte « + Contrat » d'un projet vide ouvre la même fenêtre (et non un contrat vide d'office).                                                                                                                                      | —                                                                              | —                                         |
-| S2               | Chemin du fichier en infobulle du nom ; filtre des opérations au-delà d'une quinzaine ; « Enregistrer » de la source visible seulement quand elle est modifiée.                                                                       | Une ligne de moins dans l'en-tête.                                             | —                                         |
-| S3               | Une fois toutes les requêtes créées, le bouton plein devient « ▶ Exécuter (N) » ; « Créer » d'une opération visible sur la ligne active ; état déplié gardé (X9).                                                                     | Le bouton désactivé « Créer les requêtes (0) » disparaît.                      | barre latérale : 3 C par session → 1 C    |
-| S4               | ▶ sur la ligne d'un contrat (X7) ; le bouton dit l'environnement (X8) ; sans environnement actif, un message ; dans le run, « conformité au contrat » écrit une fois et « Voir l'opération » ouvre l'onglet du contrat sur elle.      | ▶ sur la ligne ; une ligne de run plus courte.                                 | 2 C → 1 C                                 |
-| S5               | Suppr sur la ligne d'un contrat ; « Annuler » rouvre aussi les onglets fermés.                                                                                                                                                        | —                                                                              | 2 C ou 1 T                                |
-| S6 · 1-4         | « Garder comme réponse attendue » dans la ligne d'état de la réponse (X2) ; après l'envoi, le côté résultat reste sur l'onglet choisi.                                                                                                | Une action dans la ligne d'état.                                               | 4 C → 2 C                                 |
-| S6 · en-tête     | « Délier » passe dans le ⋯ de la requête, avec « Annuler » (X11) ; carte « Requête au point ? » retirée (D6).                                                                                                                         | Un lien et un bloc de moins.                                                   | —                                         |
-| S7               | Notification « Ouvrir le test » et « Annuler » (X5) ; « Ranger dans » propose aussi les tests existants, où l'endpoint devient une étape.                                                                                             | —                                                                              | ouvrir le test : 2 à 4 C → 1 C            |
-| S8               | Pastille d'environnement dans l'en-tête de l'éditeur, du test, du contrat et du run (X8) ; la page des environnements marque l'actif et propose « Utiliser » ; « Environnement : … » dans Ctrl+K.                                     | Une pastille compacte par en-tête ; une ligne de moins dans la barre latérale. | 2 C sur place, sans barre latérale        |
-| S9 · partagée    | Focus dans le nom après « + Variable » (X4).                                                                                                                                                                                          | —                                                                              | 4 C + 2 S → 3 C + 2 S                     |
-| S9 · locale      | « + Variable locale » ajoute une ligne locale, valeur masquée : la valeur ne transite jamais par le fichier du projet.                                                                                                                | Un bouton de plus, à côté de « + Variable ».                                   | ≈ 7 C + 2 S → 3 C + 2 S                   |
-| S9 · inconnue    | « Ajouter » d'une variable inconnue ouvre un champ de valeur sur place (portée partagée ou locale).                                                                                                                                   | Un champ dans la ligne d'alerte.                                               | 3 C + 1 S → 1 C + 1 S                     |
-| S9 · page        | Un seul « + Nouvel environnement » ; introduction et aides en infobulle (X3).                                                                                                                                                         | Un bouton et trois textes de moins.                                            | —                                         |
-| S10              | Le nouvel environnement devient l'environnement actif (case « Utiliser maintenant », cochée).                                                                                                                                         | Une case dans la fenêtre.                                                      | 5 C + 1 S → 3 C + 1 S                     |
-| S11              | Copier : tous les environnements cochés ; projet proposé : le dernier ouvert du workspace courant.                                                                                                                                    | —                                                                              | 3 C + n C → 2 C                           |
-| S12              | Confirmation d'un environnement protégé : « Ne plus demander pour cette session », par environnement (Q5).                                                                                                                            | Une case dans la fenêtre.                                                      | + 1 C par envoi → + 1 C par session       |
-| S13              | Une requête nouvelle hérite de l'authentification (« Hériter ») ; « Aucune » reste un choix explicite (Q6) ; une pastille ⚠ sur l'onglet « Auth » signale un secret en clair depuis les autres onglets.                               | —                                                                              | « Hériter » à poser : 3 C par requête → 0 |
-| S14              | Authentification d'un dossier dans sa vue (onglet « Propriétés ») ; réglages du projet sans rangée d'un seul onglet ; environnement du secret et du jeton choisi dans la fenêtre.                                                     | Une section dans la vue d'un dossier.                                          | dossier : impossible → 3 C + saisies      |
-| S16              | « Partager avec l'équipe… » dans le ⋯ du projet ; dépôt du même nom présélectionné.                                                                                                                                                   | Une entrée de menu.                                                            | 4 C + 1 S → 3 C + 1 S                     |
-| S17              | La barre d'état récupère en un clic quand il y a à récupérer et rien à envoyer (« ↓ 3 à récupérer ») ; le panneau se ferme après un succès ; un seul « Récupérer ».                                                                   | Un bouton de moins dans le panneau.                                            | 3 C → 1 C                                 |
-| S18              | Choix suggéré par le cœur pré-sélectionné, comme dans le conflit avec le disque (E8) ; « Tout garder le mien », « Tout prendre de l'équipe » ; « Valider et envoyer » quand des envois attendent.                                     | Deux boutons en tête de la fenêtre.                                            | 4 C → 1 à 2 C                             |
-| S19              | « Renseigner » ouvre l'environnement nommé, focus sur le premier secret vide ; tous les environnements concernés sont listés.                                                                                                         | —                                                                              | 3 à 4 C + 1 S → 1 C + 1 S                 |
+| Parcours · étape | Amélioration                                                                                                                                                                                                                                                                                                                                                                     | Impact sur l'interface                     | Avant → après                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------- |
+| S1 · 1-2         | « + » ouvre directement la fenêtre de collage (Ctrl+Entrée ajoute), avec « Fichier… » et « Contrat vide » ; une adresse collée est reconnue ; un clic sur le fond ne vide plus le texte.                                                                                                                                                                                         | Menu de quatre sources supprimé.           | coller : 3 C + 1 S → 2 C + 1 S                                |
+| S1 · entrée      | La carte « + Contrat » d'un projet vide ouvre la même fenêtre.                                                                                                                                                                                                                                                                                                                   | —                                          | —                                                             |
+| S2               | Chemin du fichier en infobulle ; filtre des opérations au-delà d'une quinzaine ; « Enregistrer » de la source visible seulement quand elle est modifiée.                                                                                                                                                                                                                         | Une ligne de moins.                        | —                                                             |
+| S3               | (révisé) Une fois toutes les requêtes créées, « Créer les requêtes » disparaît ; « ▶ Exécuter (N) » reste secondaire, à sa place : un second clic au même endroit ne lance pas toutes les opérations, DELETE compris. « Créer » visible sur la ligne active ; état replié gardé (X9).                                                                                            | Bouton désactivé retiré.                   | barre latérale : 3 C par session → 1 C                        |
+| S4               | ▶ sur la ligne d'un contrat ; pastille avant le bouton ; un message sans environnement actif ; « conformité au contrat » écrit une fois, « Voir l'opération ».                                                                                                                                                                                                                   | ▶ sur la ligne ; ligne de run plus courte. | 2 C → 1 C                                                     |
+| S5               | Suppr sur la ligne d'un contrat ; « Annuler » rouvre aussi les onglets fermés.                                                                                                                                                                                                                                                                                                   | —                                          | 2 C ou 1 T                                                    |
+| S6 · 1-4         | « Garder comme réponse attendue » dans la ligne d'état d'une requête liée (X2) ; le côté résultat reste sur l'onglet choisi.                                                                                                                                                                                                                                                     | Une action dans la ligne d'état.           | 4 C → 2 C                                                     |
+| S6 · en-tête     | « Délier » passe dans le menu ⋯, avec « Annuler » ; carte « Requête au point ? » retirée sous un endpoint.                                                                                                                                                                                                                                                                       | Un lien et un bloc de moins.               | —                                                             |
+| S7               | Transfert depuis le menu ⋯ ; nom tiré de l'opération ; tests existants proposés ; notification « Ouvrir le test ».                                                                                                                                                                                                                                                               | —                                          | 2 C → 3 C (action rare passée au menu) ; ouvrir le test : 1 C |
+| S8               | Pastille dans l'en-tête (X8) ; la page des environnements marque l'actif et propose « Utiliser » ; « > Environnement : … » dans Ctrl+K.                                                                                                                                                                                                                                          | Une pastille par en-tête.                  | 2 C sur place                                                 |
+| S9 · ordre       | (révisé) La valeur d'une ligne nouvelle n'est écrite qu'une fois son nom et sa portée posés ; un nom qui ressemble à un secret (`import::looks_secret`) est proposé en « locale » d'office.                                                                                                                                                                                      | —                                          | ferme le défaut 1 de l'annexe                                 |
+| S9 · partagée    | Focus dans le nom après « + Variable » (X4).                                                                                                                                                                                                                                                                                                                                     | —                                          | 4 C + 2 S → 3 C + 2 S                                         |
+| S9 · locale      | « + Variable locale » ajoute une ligne locale, valeur masquée.                                                                                                                                                                                                                                                                                                                   | Un bouton à côté de « + Variable ».        | ≈ 7 C + 2 S → 3 C + 2 S                                       |
+| S9 · inconnue    | « Ajouter » d'une variable inconnue ouvre un champ de valeur sur place ; portée proposée selon le nom.                                                                                                                                                                                                                                                                           | Un champ dans la ligne d'alerte.           | 3 C + 1 S → 1 C + 1 S                                         |
+| S9 · page        | Un seul « + Nouvel environnement » ; aides au premier usage (X3).                                                                                                                                                                                                                                                                                                                | Un bouton et trois textes de moins.        | —                                                             |
+| S10              | (révisé) « Utiliser maintenant » cochée, sauf pour un environnement protégé, qui ne devient jamais actif à sa création.                                                                                                                                                                                                                                                          | Une case dans la fenêtre.                  | 5 C + 1 S → 3 C + 1 S                                         |
+| S11              | Copier : tous les environnements cochés ; projet proposé : le dernier ouvert du workspace courant.                                                                                                                                                                                                                                                                               | —                                          | 3 C + n C → 2 C                                               |
+| S12              | (retiré) La confirmation d'un environnement protégé reste demandée à chaque envoi : X8 et X10 rendent le changement d'environnement plus facile, ce n'est pas le moment d'alléger le garde-fou.                                                                                                                                                                                  | —                                          | + 1 C par envoi (gardé)                                       |
+| S13              | (révisé) « Hériter » d'office pour une requête nouvelle dont l'adresse vise le projet (elle commence par `{{baseUrl}}` ou un hôte de ses environnements) ; « Aucune » sinon, pour ne pas envoyer le jeton du projet à un autre service. Une requête créée d'un contrat garde l'authentification calculée. Pastille ⚠ sur « Auth » pour un secret en clair.                       | —                                          | 3 C par requête → 0 quand elle vise le projet                 |
+| S14              | Authentification d'un dossier dans sa vue (onglet « Propriétés ») ; pas de rangée d'onglets tant qu'il n'y en a qu'un ; environnement du secret et du jeton choisi dans la fenêtre.                                                                                                                                                                                              | Une section dans la vue d'un dossier.      | dossier : impossible → 3 C + saisies                          |
+| S16              | « Partager avec l'équipe… » dans le ⋯ du projet ; dépôt du même nom présélectionné.                                                                                                                                                                                                                                                                                              | Une entrée de menu.                        | 4 C + 1 S → 3 C + 1 S                                         |
+| S17              | La barre d'état récupère en un clic quand il y a à récupérer et rien à envoyer ; le panneau se ferme après un succès ; un seul « Récupérer ».                                                                                                                                                                                                                                    | Un bouton de moins.                        | 3 C → 1 C                                                     |
+| S18              | (révisé) Rien n'est précoché : la fusion règle déjà seule les éléments changés d'un seul côté, et la fenêtre ne montre que ceux changés des deux, pour lesquels aucun choix n'est sûr. « Garder les deux » pour une ligne de liste ; « Valider et envoyer » quand des envois attendent. Pas de « Tout garder le mien » : il ferait perdre le travail d'un collègue sans le voir. | —                                          | 4 C → 2 C pour un élément                                     |
+| S19              | « Renseigner » ouvre l'environnement nommé, focus sur le premier secret vide ; le bandeau nomme tous les environnements et leurs secrets.                                                                                                                                                                                                                                        | —                                          | 3 à 4 C + 1 S → 1 C + 1 S                                     |
 
 ### 6.4 Construire des tests
 
-| Parcours · étape | Amélioration                                                                                                                                                                                                                          | Impact sur l'interface                                 | Avant → après                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
-| T1               | Le test se crée sur place dans l'arbre, nom sélectionné ; Entrée valide et ouvre l'étape 1 (X6).                                                                                                                                      | Pas de fenêtre de renommage ensuite.                   | 5 C + 1 S → 2 C + 1 S                                  |
-| T1 · Ctrl+N      | Ctrl+N crée dans le dossier de la ligne focalisée ou de l'onglet actif ; sur un test, il ajoute une étape.                                                                                                                            | —                                                      | déplacer le test créé à la racine : 4 C → 0            |
-| T2 · 2           | Méthode en tête de l'adresse, cURL collé, JSON reconnu au collage (X12).                                                                                                                                                              | —                                                      | étape POST avec corps JSON : 7 C + 2 S → 3 C + 2 S     |
-| T2 · 1           | « Dupliquer l'étape » dans le ⋯ d'une étape et dans la barre des étapes : la suivante reprend adresse, en-têtes et authentification.                                                                                                  | Une entrée de menu.                                    | étape voisine : 1 C + 1 S + réglages → 2 C + retouches |
-| T2 · 1           | « + Étape » se comporte de même en Liste et en Schéma : « Service / Opération » proposés dans les deux (Q7).                                                                                                                          | —                                                      | —                                                      |
-| T3 · relire      | `{{` propose les variables connues (X12).                                                                                                                                                                                             | Liste de complétion existante.                         | nom tapé de mémoire → choisi                           |
-| T3 · extraire    | « Extraire dans une variable » montre le nom proposé, modifiable sur place ; dans le panneau d'une étape, la section « Extraire » devient modifiable.                                                                                 | Un champ dans le menu de la valeur.                    | renommer : détour par « Variables » → 0                |
-| T3 · scénario    | Test nommé à la création (T1), étape 1 saisie en « POST {{baseUrl}}/orders » et corps collé (T2), extraction sans envoi avec focus (X4), `{{id}}` choisi (T3).                                                                        | —                                                      | 16 C + 7 S → 8 C + 7 S                                 |
-| T4               | Dossier créé sur place, parent déplié, dossier ouvert (X6) ; « Requête libre » aussi dans le ⋯ et la vue d'un dossier.                                                                                                                | Fenêtre de nom supprimée.                              | 3 C + 1 S → 2 C + 1 S                                  |
-| T5               | Titres de l'onglet d'un test, de la vue d'un dossier et de l'éditeur modifiables sur place ; nom présélectionné ; « Supprimer l'étape » et suppressions de l'arbre annulables par Ctrl+Z ; notifications empilées (X11).              | —                                                      | renommer depuis l'onglet : 3 C + 1 S → 1 C + 1 S       |
-| T6               | Vue de la racine du référentiel (clic sur l'en-tête « Référentiel de tests ») pour en régler l'ordre ; repère de dépôt dans la liste d'un test.                                                                                       | —                                                      | racine : impossible → 1 G                              |
-| T7               | Une seule fenêtre « Copier ou déplacer… » pour requête, test et dossier (le sous-menu « Déplacer vers ▸ » disparaît) ; tests et dossiers glissables ; « Dupliquer » dans le ⋯ d'un test.                                              | Un sous-menu de moins.                                 | dupliquer un test : 4 C → 2 C                          |
-| T8               | Le premier Ctrl+clic ne prend que l'élément cliqué ; sélection aussi dans la vue d'un dossier.                                                                                                                                        | Cases dans la vue d'un dossier.                        | —                                                      |
-| T9               | Le champ d'étiquette reste ouvert après Entrée (Échap ferme) ; étiquettes dans l'en-tête de l'onglet d'un test ; le filtre de la vue d'un dossier s'appelle « Filtrer ▾ ».                                                            | —                                                      | n étiquettes : n C + n S → 1 C + n S                   |
-| T10 · insérer    | « + » entre deux étapes au survol et au focus de la Liste, comme sur un lien du Schéma ; les huit liens sous la liste sont remplacés par le seul « + Étape ▾ » (en bas de liste ; celui de l'en-tête disparaît).                      | Huit liens → un bouton.                                | condition entre deux étapes : 2 C + 1 G → 2 C          |
-| T10 · modifier   | Double-clic sur une étape requête : l'ouvre dans l'éditeur ; « TEST » de la barre des étapes ramène au test.                                                                                                                          | —                                                      | 2 C → 1 double-clic                                    |
-| T10 · exécuter   | « ▶ Exécuter le test » reste dans l'onglet du test : marques et durées s'affichent sur les étapes ; « Voir le run » ouvre son onglet.                                                                                                 | Un lien « Voir le run ».                               | revenir au test : 1 C → 0                              |
-| T10 · lire       | Résumé en double et note retirés (X3) ; « puis → n » masqué quand l'étape suivante est la suivante ; une seule numérotation (toutes les natures) partout ; Liste ou Schéma gardé par test (X9).                                       | Environ cinq contrôles et deux textes de moins.        | —                                                      |
-| T11              | Grille de tableur : Tab passe à la cellule suivante, Entrée sur la dernière ligne ajoute un cas, focus dans la ligne ajoutée ; « Tableau / Fichier CSV » en vrai choix ; onglet « Données » masqué sur une étape de test.             | —                                                      | 2 colonnes, 3 cas : ≈ 11 C + 6 S → 2 C + 6 S           |
-| T12              | « Avant / Après » devient un onglet de la vue d'un dossier (Contenu, Propriétés, Avant / Après) qui ne montre que les phases remplies ; seules les natures jouables sont proposées ; une étape Template reçoit son choix de template. | Un onglet ; quatre blocs vides → les phases utilisées. | 4 C + 1 S → 3 C + 1 S                                  |
-| T13              | Focus dans le nom après « + Propriété » (X4).                                                                                                                                                                                         | —                                                      | 5 C + 2 S → 4 C + 2 S                                  |
-| T14              | « Créer un template… » dans le ⋯ d'un dossier ou d'un test (le lien en tête de la vue d'un dossier disparaît) ; « Depuis un template ▸ » dans le menu « + » d'un dossier.                                                             | Un lien de moins en tête de vue, une entrée de menu.   | utiliser : 4 à 6 C → 3 C                               |
+| Parcours · étape | Amélioration                                                                                                                                                                                                                                                        | Impact sur l'interface                      | Avant → après                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------ |
+| T1               | Le test se crée sur place dans l'arbre, nom sélectionné ; Entrée valide (par le renommage) et ouvre l'étape 1 (X6).                                                                                                                                                 | Pas de fenêtre de renommage.                | 5 C + 1 S → 2 C + 1 S                                  |
+| T1 · Ctrl+N      | Ctrl+N crée dans le dossier de la ligne focalisée ou de l'onglet actif ; sur un test, il ajoute une étape.                                                                                                                                                          | —                                           | test déplacé de la racine : 4 C → 0                    |
+| T2 · 2           | Méthode en tête de l'adresse, cURL collé, JSON reconnu au collage (X12).                                                                                                                                                                                            | —                                           | étape POST avec corps JSON : 7 C + 2 S → 3 C + 2 S     |
+| T2 · 1           | « Dupliquer l'étape » dans le ⋯ d'une étape et dans la barre des étapes.                                                                                                                                                                                            | Une entrée de menu.                         | étape voisine : 1 C + 1 S + réglages → 2 C + retouches |
+| T2 · 1           | « + Étape » se comporte de même en Liste et en Schéma (Q7).                                                                                                                                                                                                         | —                                           | —                                                      |
+| T3 · relire      | `{{` propose les variables connues (X12).                                                                                                                                                                                                                           | Liste de complétion existante.              | nom tapé de mémoire → choisi                           |
+| T3 · extraire    | « Extraire dans une variable » montre le nom proposé, modifiable sur place ; dans le panneau d'une étape, la section « Extraire » devient modifiable.                                                                                                               | Un champ dans le menu de la valeur.         | renommer : détour → 0                                  |
+| T3 · scénario    | (révisé) Test nommé à la création (T1), étape 1 saisie en « POST {{baseUrl}}/orders » et corps collé (T2), onglet Variables visible sur une étape (X1), extraction avec focus (X4), `{{id}}` choisi (T3).                                                           | —                                           | 17 C + 7 S → 8 C + 7 S                                 |
+| T4               | Dossier créé sur place, parent déplié, dossier ouvert (X6) ; « Requête libre » aussi dans le ⋯ et la vue d'un dossier.                                                                                                                                              | Fenêtre de nom supprimée.                   | 3 C + 1 S → 2 C + 1 S                                  |
+| T5               | (révisé) Titres de l'onglet d'un test, de la vue d'un dossier et de l'éditeur modifiables sur place, validés par Entrée ou à la sortie du champ ; nom présélectionné ; « Supprimer l'étape » avec « Annuler » ; Ctrl+Z tant que la notification est affichée (X11). | —                                           | renommer depuis l'onglet : 3 C + 1 S → 1 C + 1 S       |
+| T6               | Vue de la racine du référentiel ; repère de dépôt dans la liste d'un test.                                                                                                                                                                                          | —                                           | racine : impossible → 1 G                              |
+| T7               | Une seule fenêtre « Copier ou déplacer… » pour requête, test et dossier ; tests et dossiers glissables ; « Dupliquer » dans le ⋯ d'un test.                                                                                                                         | Un sous-menu de moins.                      | dupliquer un test : 4 C → 2 C                          |
+| T8               | (révisé) Le premier Ctrl+clic ne prend que l'élément cliqué ; dans la vue d'un dossier, Ctrl+clic et Maj+clic sur les lignes, sans colonne de cases permanente.                                                                                                     | —                                           | —                                                      |
+| T9               | Le champ d'étiquette reste ouvert après Entrée ; étiquettes dans l'en-tête d'un test ; le filtre de la vue d'un dossier s'appelle « Filtrer ▾ ».                                                                                                                    | —                                           | n étiquettes : n C + n S → 1 C + n S                   |
+| T10 · insérer    | « + » entre deux étapes au survol et au focus de la Liste ; un seul « + Étape ▾ », sous la liste.                                                                                                                                                                   | Huit liens → un bouton.                     | condition entre deux étapes : 2 C + 1 G → 2 C          |
+| T10 · modifier   | Double-clic sur une étape requête : l'ouvre dans l'éditeur.                                                                                                                                                                                                         | —                                           | 2 C → 1 double-clic                                    |
+| T10 · exécuter   | « ▶ Exécuter le test » reste dans l'onglet du test : marques et durées sur les étapes ; « Voir le run ».                                                                                                                                                            | Un lien.                                    | revenir au test : 1 C → 0                              |
+| T10 · lire       | (révisé) Résumé et note retirés ; « puis → n » masqué quand l'étape suivante est la suivante ; une seule numérotation ; Liste ou Schéma gardé ; la dernière exécution en un seul lien ; « Réglages du test » et « Dans les campagnes » dans Propriétés.             | Environ sept éléments de moins.             | —                                                      |
+| T11              | Grille de tableur : Tab, Entrée sur la dernière ligne, focus dans la ligne ajoutée ; « Tableau / Fichier CSV » en vrai choix ; onglet « Données » masqué sur une étape de test.                                                                                     | —                                           | 2 colonnes, 3 cas : ≈ 11 C + 6 S → 2 C + 6 S           |
+| T12              | « Avant / Après » devient un onglet de la vue d'un dossier, qui ne montre que les phases remplies ; seules les natures jouables sont proposées ; une étape Template reçoit son choix de template.                                                                   | Un onglet ; les phases utilisées seulement. | 4 C + 1 S → 3 C + 1 S                                  |
+| T13              | Focus dans le nom après « + Propriété » (X4).                                                                                                                                                                                                                       | —                                           | 5 C + 2 S → 4 C + 2 S                                  |
+| T14              | « Créer un template… » dans le ⋯ d'un dossier ou d'un test ; « Depuis un template ▸ » dans le menu « + » d'un dossier, masqué tant que le projet n'a pas de template.                                                                                               | Un lien de moins, une entrée de menu.       | utiliser : 4 à 6 C → 3 C                               |
 
 ### 6.5 Envoyer, vérifier, exécuter
 
-| Parcours · étape       | Amélioration                                                                                                                                                                                                                                                                       | Impact sur l'interface                                        | Avant → après                                    |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------ |
-| E1 · 1-2               | Ouvrir sans aperçu (double-clic, Entrée) place le curseur dans l'adresse ; le simple clic laisse le focus dans l'arbre.                                                                                                                                                            | —                                                             | 3 C + 1 S → 1 double-clic + 1 S + 1 T            |
-| E1 · requête libre     | Créée sur place, sans fenêtre de nom, nommée d'après sa méthode et son chemin (X6).                                                                                                                                                                                                | Fenêtre de nom supprimée.                                     | 4 C + 2 S + 1 T → 2 C + 1 S + 1 T                |
-| E1 · saisie            | Méthode en tête, cURL collé, JSON reconnu, paramètres de l'adresse dans le tableau (X12) ; focus dans la ligne ajoutée (X4) ; temps écoulé pendant l'envoi.                                                                                                                        | —                                                             | corps JSON : + 4 C + 1 S → + 1 C + 1 S           |
-| E1 · variable inconnue | Valeur saisie sur place dans la ligne d'alerte (S9).                                                                                                                                                                                                                               | Un champ dans la ligne d'alerte.                              | 3 C + 1 S → 1 C + 1 S                            |
-| E1 · environnement     | Pastille d'environnement juste avant « Envoyer » (X8).                                                                                                                                                                                                                             | Une pastille compacte.                                        | —                                                |
-| E2                     | `</>` copie aussitôt, comme Ctrl+Maj+C ; la notification propose « Voir ».                                                                                                                                                                                                         | —                                                             | 2 C → 1 C                                        |
-| E3                     | Une rangée d'onglets (X2) ; sous-onglet gardé (X9) ; filtre JSONPath replié derrière une icône de la barre du corps, ouvert par Ctrl+F dans l'onglet, aides en infobulle (X3) ; « Effacer » avec « Annuler ».                                                                      | Une rangée d'onglets, une ligne d'aide et une icône de moins. | + 1 C à chaque retour → 0                        |
-| E4                     | Le menu d'une valeur du corps propose « + Assertion (égal à « … ») » avant « Extraire » ; l'assertion ajoutée est évaluée aussitôt sur la dernière réponse (✓ ou ✕ sans renvoyer).                                                                                                 | Une entrée dans le menu d'une valeur.                         | 3 C + 1 S (JSONPath) → 3 C                       |
-| E5                     | Après le premier envoi d'une requête sans assertion, la ligne d'état propose « N assertions proposées · Ajouter » ; l'onglet « Assertions » les montre cochées, « Ajouter les cochées » les écrit.                                                                                 | Une action dans la ligne d'état.                              | 3 C → 1 C (toutes)                               |
-| E6                     | Un seul onglet « Assertions », dans l'éditeur, qui réunit définitions et résultats (✓ ou ✕, message, « Ignorer pour ce résultat », « Retirer » avec « Annuler ») ; côté réponse, le verdict « 1 assertion en échec » y mène (Q2) ; le panneau des échecs passe au-dessus du corps. | Un onglet de moins ; panneau d'échecs visible sans défiler.   | agir sur un échec : changer d'onglet → 0         |
-| E7                     | La carte du certificat s'affiche dans le panneau d'échec, avec « Faire confiance et renvoyer » ; « Réessayer » dans tout échec réseau.                                                                                                                                             | Une carte dans le panneau.                                    | 3 C, fermer, renvoyer → 1 C                      |
-| E8                     | Ne lister que les éléments qui diffèrent.                                                                                                                                                                                                                                          | Des lignes de moins.                                          | 1 à 2 C                                          |
-| E9 · lancer            | ▶ sur la ligne d'un test (X7) ; raccourci modifiable « Exécuter » (le test ou le dossier de l'onglet actif) ; lancé depuis l'onglet d'un test, le run s'y affiche (T10).                                                                                                           | ▶ sur la ligne.                                               | test : 2 C → 1 C                                 |
-| E9 · lire              | Le run garde la réponse de chaque ligne (dernier run du projet, corps coupés comme l'historique) : ouvrir une ligne montre sa réponse, sans renvoyer, ce qui évite de rejouer un POST pour lire un échec ; cible et comptes écrits une fois ; filtres gardés (X9) (Q4).            | Ligne de run : dix éléments → sept environ.                   | voir la réponse d'une ligne : 2 C + renvoi → 1 C |
-| E9 · rouvrir           | Le dernier run d'un dossier se rouvre sans relancer : clic sur son compte (« 3/4 ») dans la barre latérale ou la vue d'un dossier.                                                                                                                                                 | —                                                             | relancer → 1 C                                   |
-| E9 · rapports          | « Exporter ▾ » (JUnit, Allure, HTML) dans l'en-tête du run (Q9).                                                                                                                                                                                                                   | Un bouton secondaire.                                         | impossible → 2 C + 1 N                           |
-| E10                    | La commande copiée porte `--projet "<dossier>"` et marche de n'importe où ; « Copier la commande » aussi dans l'en-tête d'un run et d'un test.                                                                                                                                     | —                                                             | 2 C, commande complète                           |
+| Parcours · étape       | Amélioration                                                                                                                                                                                                                                                                                                                              | Impact sur l'interface                   | Avant → après                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------ |
+| E1 · 1-2               | Ouvrir sans aperçu (double-clic, Entrée) place le curseur dans l'adresse ; Ctrl+L y va de partout (X13).                                                                                                                                                                                                                                  | —                                        | 3 C + 1 S → 1 double-clic + 1 S + 1 T            |
+| E1 · requête libre     | Créée sur place, sans fenêtre de nom ; nom tiré une fois de l'adresse collée (X6).                                                                                                                                                                                                                                                        | Fenêtre de nom supprimée.                | 4 C + 2 S + 1 T → 2 C + 1 S + 1 T                |
+| E1 · saisie            | Méthode en tête, cURL collé, JSON reconnu (X12) ; focus dans la ligne ajoutée (X4) ; temps écoulé pendant l'envoi.                                                                                                                                                                                                                        | —                                        | corps JSON : + 4 C + 1 S → + 1 C + 1 S           |
+| E1 · variable inconnue | Valeur et portée saisies sur place (S9).                                                                                                                                                                                                                                                                                                  | Un champ dans la ligne d'alerte.         | 3 C + 1 S → 1 C + 1 S                            |
+| E1 · environnement     | (révisé) Pastille dans la ligne de titre ; cadenas sur « Envoyer » pour un environnement protégé (X8).                                                                                                                                                                                                                                    | Une pastille réduite.                    | —                                                |
+| E2                     | `</>` copie aussitôt, comme Ctrl+Maj+C ; la notification propose « Voir ».                                                                                                                                                                                                                                                                | —                                        | 2 C → 1 C                                        |
+| E3                     | Une rangée d'onglets (X2) ; sous-onglet gardé (X9) ; filtre JSONPath derrière une icône du corps (Ctrl+F) ; « Effacer » avec « Annuler ».                                                                                                                                                                                                 | Une rangée et une ligne d'aide de moins. | + 1 C à chaque retour → 0                        |
+| E4                     | Le menu d'une valeur du corps propose « + Assertion (égal à « … ») » avant « Extraire » ; l'assertion est évaluée aussitôt sur la dernière réponse, sans changer ni le statut de la requête ni son historique.                                                                                                                            | Une entrée de menu.                      | 3 C + 1 S (JSONPath) → 3 C                       |
+| E5                     | (révisé) Les propositions s'affichent dans l'onglet Assertions vide du résultat, en liste à cocher : le statut est coché, les égalités sur les données (fragiles) ne le sont pas ; « Ajouter les cochées ». Aucune invite permanente.                                                                                                     | —                                        | 3 C → 2 C                                        |
+| E6                     | (révisé) L'onglet Assertions reste au résultat, avec ✓ ou ✕, le message, « Ignorer pour ce résultat » et « Retirer » (« Annuler ») ; il s'ouvre de lui-même sur un échec ; le panneau des échecs disparaît ; l'éditeur marque ses lignes ✓ ou ✕.                                                                                          | Un panneau en double de moins.           | agir sur un échec : 1 C partout                  |
+| E7                     | (révisé) La carte du certificat s'affiche dans le panneau d'échec ; « Faire confiance », puis « Renvoyer » : une décision de sécurité ne déclenche pas d'envoi. « Réessayer » dans tout échec réseau ; « Envoyé » et « Chronologie » restent consultables.                                                                                | Une carte dans le panneau.               | 3 C, fermer, renvoyer → 2 C                      |
+| E8                     | Ne lister que les éléments qui diffèrent.                                                                                                                                                                                                                                                                                                 | Des lignes de moins.                     | 1 à 2 C                                          |
+| E9 · lancer            | ▶ sur la ligne d'un test (X7) ; raccourci « Exécuter » (X13) ; lancé depuis l'onglet d'un test, le run s'y affiche (T10).                                                                                                                                                                                                                 | ▶ sur la ligne.                          | test : 2 C → 1 C                                 |
+| E9 · lire              | (révisé) Une ligne de run alimente le résultat gardé (`ResultBook`) comme un envoi : ouvrir la requête montre sa dernière exécution, celle du run, sans la renvoyer et sans stockage nouveau (relever `MAX_RESULTS`). Une ligne à plusieurs cas montre le dernier et sa barre des cas. Cible et comptes écrits une fois ; filtres gardés. | Ligne de run : dix éléments → sept.      | voir la réponse d'une ligne : 2 C + renvoi → 1 C |
+| E9 · rouvrir           | (révisé) « Dernier run » dans le ⋯ d'un dossier ou d'un test rouvre l'onglet du dernier run gardé. Le compte « 3/4 » de la barre latérale n'y mène pas : il compte les dernières exécutions, envois seuls compris.                                                                                                                        | Une entrée de menu.                      | relancer → 2 C                                   |
+| E9 · rapports          | « Exporter ▾ » (JUnit, Allure, HTML) dans l'en-tête du run (Q9).                                                                                                                                                                                                                                                                          | Un bouton secondaire.                    | impossible → 2 C + 1 N                           |
+| E10                    | (révisé) La commande copiée reste relative, pour la CI lancée depuis le dossier du projet ; « Copier la commande » propose aussi la forme avec `--projet`, pour un lancement d'ailleurs ; elle est aussi dans l'en-tête d'un run et d'un test.                                                                                            | —                                        | 2 C                                              |
+
+### 6.6 Parcours ajoutés par la revue
+
+| Parcours                                    | Amélioration                                                                                                                                                                                         | Impact sur l'interface             | Avant → après                             |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------- |
+| N1 · Déboguer l'étape N                     | « ▶ Jusqu'ici » dans le ⋯ d'une étape : joue les étapes 1 à N et s'arrête ; l'éditeur de l'étape montre sa réponse. « ▶ À partir d'ici » rejoue la suite avec les valeurs extraites gardées.         | Deux entrées de menu.              | N étapes envoyées une à une (2 N C) → 2 C |
+| N2 · Valeurs extraites après un redémarrage | Une variable inconnue qui est extraite par une étape précédente propose « Rejouer les étapes 1 à N−1 » dans sa ligne d'alerte. Rien n'est gardé sur disque : une valeur extraite peut être un jeton. | Une action dans la ligne d'alerte. | 2 à 4 C → 1 C                             |
+| N3 · Résultat sur un second écran           | Le résultat détaché garde tout ce qu'il faut pour agir : onglet Assertions, « Garder comme réponse attendue », « Envoyé » (X2, E6) ; Ctrl+Entrée depuis sa fenêtre renvoie la requête active.        | —                                  | aller-retour entre fenêtres → 0           |
+| N4 · Enregistrer par réflexe                | Ctrl+S enregistre tout de suite l'onglet actif et montre « ✓ Enregistré » (X13).                                                                                                                     | —                                  | sans effet → 1 T                          |
 
 ## 7. Ce que chaque écran perd et gagne
 
 Le bilan doit rester négatif en nombre d'éléments affichés : chaque ajout du § 6 est compensé sur le
 même écran.
 
-| Écran                                                                      | Aujourd'hui                                                                                                                                      | Retiré                                                                                                                  | Ajouté                                                                                                              | Après                                                   |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Onglet d'une requête (5.1-b, 3.2-a, 4.1-b)                                 | ≈ 35 contrôles ; quatre rangées d'onglets (zone, éditeur, deux au résultat) ; 9 à 10 onglets coupés ; 2 à 4 aides ; carte « Requête au point ? » | rangée Nom / Description / Étiquettes, fil d'Ariane, 4 à 5 onglets rares, une rangée du résultat, horloge, aides, carte | titre modifiable, pastille d'environnement, « Garder comme réponse attendue », « + Assertion » au menu d'une valeur | ≈ 24 contrôles ; trois rangées d'onglets, zone comprise |
-| Onglet d'un test (4.2-a)                                                   | ≈ 19 contrôles, huit liens d'ajout, résumé répété, note de trois lignes                                                                          | huit liens, « + Étape ▾ » de l'en-tête, résumé répété, note, « puis → n » linéaires                                     | « + » entre étapes au survol, pastille d'environnement, « Voir le run »                                             | ≈ 12 contrôles                                          |
-| Vue d'un dossier (4.1-a)                                                   | quatre actions au même rang, deux « + Étiquette », note avec lien                                                                                | « Créer un template » (→ ⋯), note                                                                                       | onglet « Avant / Après »                                                                                            | trois actions, un seul « + Étiquette »                  |
-| Barre latérale, projet déplié (1.2-a)                                      | ≈ 15 contrôles fixes, ligne de pastille, champ de filtre par projet                                                                              | ligne de pastille, champ de filtre des petits projets                                                                   | champ-bouton « Rechercher… », ▶ sur un test et un contrat (au survol)                                               | deux lignes de moins par projet                         |
-| Accueil (2.1-a)                                                            | six blocs, huit boutons, deux champs, trois aides                                                                                                | rangée REST, « Rangement », ligne d'origine, aides                                                                      | —                                                                                                                   | quatre blocs                                            |
-| Tous les projets (1.1-e)                                                   | deux boutons pleins, projets listés deux fois                                                                                                    | un bouton plein                                                                                                         | lignes ouvrables                                                                                                    | un bouton plein                                         |
-| Environnements (3.3-a)                                                     | deux « + Nouvel environnement », introduction, deux aides                                                                                        | un bouton, trois textes                                                                                                 | « + Variable locale », marque de l'actif                                                                            | un bouton plein                                         |
-| Run (5.2-d)                                                                | lignes de dix éléments, comptes répétés                                                                                                          | cible et comptes en double                                                                                              | « Exporter ▾ », « Copier la commande »                                                                              | lignes de sept éléments                                 |
-| Contrat (3.1-e)                                                            | chemin du fichier, bouton désactivé « (0) »                                                                                                      | chemin (→ infobulle), bouton désactivé                                                                                  | filtre au-delà de quinze opérations                                                                                 | —                                                       |
-| Synchronisation (7.1-b)                                                    | deux « Récupérer »                                                                                                                               | un « Récupérer »                                                                                                        | —                                                                                                                   | —                                                       |
-| Fenêtres « Nouveau projet », « Nouveau workspace », « Réglages du projet » | « Rangement » ; rien à cocher ; rangée d'un seul onglet                                                                                          | « Rangement », rangée d'onglets                                                                                         | projets à cocher (workspace)                                                                                        | —                                                       |
+| Écran                                      | Aujourd'hui                                                                                                                                                                                       | Retiré                                                                                                                                                                                         | Ajouté                                                                                                                                    | Après                                                                                                             |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Onglet d'une requête (5.1-b, 3.2-a, 4.1-b) | ≈ 35 contrôles ; quatre rangées d'onglets (zone, éditeur, deux au résultat), cinq sur une étape ; 9 à 10 onglets coupés ; 2 à 4 aides ; panneau d'échecs en double ; carte « Requête au point ? » | rangée Nom / Description / Étiquettes, fil d'Ariane, barre des étapes (fondue dans le titre), onglets rares, rangée « Réponse \| Réponses attendues », horloge, panneau d'échecs, aides, carte | titre modifiable, pastille réduite dans la ligne de titre, description sur une ligne si elle existe, « + Assertion » au menu d'une valeur | ≈ 24 contrôles ; trois rangées d'onglets, zone comprise, y compris sur une étape                                  |
+| Onglet d'un test (4.2-a)                   | ≈ 19 contrôles, huit liens d'ajout, résumé répété, note de trois lignes                                                                                                                           | huit liens, « + Étape ▾ » de l'en-tête, résumé et « 3 étapes » répétés, note, « puis → n » linéaires, réglages et campagnes                                                                    | « + » entre étapes au survol, pastille, « Voir le run »                                                                                   | ≈ 12 contrôles                                                                                                    |
+| Vue d'un dossier (4.1-a bis)               | quatre actions au même rang, deux « + Étiquette », note avec lien                                                                                                                                 | « Créer un template » (→ ⋯), note                                                                                                                                                              | onglet « Avant / Après », pastille                                                                                                        | trois actions et ⋯, un « + Étiquette », pas de colonne de cases ; un seul en-tête pour toutes les vues de dossier |
+| Barre latérale, projet déplié (1.2-a)      | ≈ 15 contrôles fixes, ligne de pastille, un champ de filtre par projet déplié                                                                                                                     | ligne de pastille, champs de filtre des projets non ouverts                                                                                                                                    | champ-bouton « Rechercher… », ▶ sur un test et un contrat (au survol)                                                                     | une à deux lignes de moins par projet                                                                             |
+| Accueil (2.1-a)                            | six blocs, huit boutons, deux champs, trois aides                                                                                                                                                 | rangée REST, « Rangement », ligne d'origine, aides                                                                                                                                             | —                                                                                                                                         | quatre blocs                                                                                                      |
+| Tous les projets (1.1-e)                   | deux boutons pleins, projets listés deux fois                                                                                                                                                     | un bouton plein                                                                                                                                                                                | lignes ouvrables                                                                                                                          | un bouton plein                                                                                                   |
+| Environnements (3.3-a)                     | deux « + Nouvel environnement », introduction, deux aides                                                                                                                                         | un bouton, trois textes                                                                                                                                                                        | « + Variable locale », marque de l'actif, « Utiliser »                                                                                    | —                                                                                                                 |
+| Run (5.2-f)                                | lignes de dix éléments, comptes répétés                                                                                                                                                           | cible et comptes en double                                                                                                                                                                     | « Exporter ▾ », « Copier la commande », réponse de la ligne choisie                                                                       | lignes de sept éléments                                                                                           |
+| Contrat (3.1-e)                            | chemin du fichier, bouton désactivé « (0) »                                                                                                                                                       | chemin (→ infobulle), bouton désactivé                                                                                                                                                         | filtre au-delà de quinze opérations                                                                                                       | —                                                                                                                 |
+| Synchronisation (7.1-b)                    | deux « Récupérer »                                                                                                                                                                                | un « Récupérer »                                                                                                                                                                               | —                                                                                                                                         | —                                                                                                                 |
 
 ## 8. Priorités et découpage en lots
 
 Le rang croise la fréquence du parcours (§ 3), les clics gagnés par passage et le gain de clarté ;
 l'effort est une estimation (S : quelques jours, M : une à deux semaines, L : plus, avec le cœur).
+La sécurité passe avant les clics.
 
-| Rang | Proposition                                                                                                                                  | Parcours         | Gain                                                       | Effort | Lot |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ---------------------------------------------------------- | ------ | --- |
-| 1    | Éditeur allégé, résultat sur une rangée, aides retirées de l'onglet d'une requête (X1, X2, X3)                                               | E1, E3, S6, T2   | l'écran le plus utilisé passe de ≈ 35 à ≈ 24 contrôles     | M      | A   |
-| 2    | Assertion depuis une valeur, assertions proposées au premier envoi, un seul onglet « Assertions » (E4 à E6)                                  | E4, E5, E6       | 3 C + 1 S → 3 C ; 3 C → 1 C ; plus de JSONPath obligatoire | M      | A   |
-| 3    | Ce qui est ouvert le reste (X9)                                                                                                              | O10, S3, E3, T10 | 1 C par retour sur un onglet, 2 à 6 C par lancement        | S      | A   |
-| 4    | Saisie qui comprend et complétion de `{{` (X12)                                                                                              | E1, T2, T3       | 4 C par étape POST ; noms de variables sans faute          | M      | B   |
-| 5    | Créer puis nommer sur place, Ctrl+N contextuel (X6)                                                                                          | T1, T4, E1       | 3 C par test, 1 C par dossier                              | S      | C   |
-| 6    | Run : ▶ sur un test, run dans l'onglet du test, réponses gardées (E9, T10)                                                                   | E9, T10          | 1 C par run ; plus de renvoi pour lire un échec            | L      | D   |
-| 7    | Environnement à côté de l'action, nouvel environnement actif, « + Variable locale », valeur d'une variable inconnue sur place (X8, S8 à S10) | S8, S9, S10, E1  | 2 à 4 C ; plus de secret écrit dans le projet par erreur   | M      | E   |
-| 8    | « Hériter » par défaut, authentification d'un dossier (S13, S14)                                                                             | S13, S14         | 3 C par requête                                            | S, M   | E   |
-| 9    | Changer de workspace garde les onglets (O3)                                                                                                  | O3               | contexte gardé, 1 C                                        | S      | F   |
-| 10   | Ctrl+K pour tout (X10)                                                                                                                       | O13, D2, S8      | actions rares sorties de l'écran                           | M      | F   |
-| 11   | Notifications avec suite, « Annuler » partout (X5, X11)                                                                                      | D6, S7, E6, T5   | 1 C par cas                                                | S      | C   |
-| 12   | Échec de certificat réglé sur place (E7)                                                                                                     | E7               | 3 C + 2 gestes → 1 C                                       | S      | E   |
-| 13   | Grille du jeu de données (T11)                                                                                                               | T11              | ≈ 9 C                                                      | S      | D   |
-| 14   | Sortir de « Non classés » (D2, D6, D7)                                                                                                       | D2, D6, D7       | 1 à 4 C par essai rangé                                    | S      | G   |
-| 15   | Synchronisation en un clic, conflits préréglés (S17, S18)                                                                                    | S17, S18         | 2 C par récupération, 2 à 3 C par conflit                  | S      | H   |
-| 16   | Import et projets (D9, O1, O2, O6)                                                                                                           | D9, O1, O2, O6   | 1 à 3 C ; entrée manquante                                 | S      | G   |
+| Rang | Proposition                                                                                                                               | Parcours           | Gain                                                    | Effort | Lot                     |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------- | ------ | ----------------------- |
+| 0    | Défaut 1 de l'annexe : ne rien écrire d'une variable nouvelle avant son nom et sa portée ; « locale » proposée pour un nom de secret (S9) | S9                 | plus de secret écrit dans le projet par erreur          | S      | qualité, avant tout lot |
+| 1    | Éditeur allégé, résultat sur une rangée, aides au premier usage (X1, X2, X3)                                                              | E1, E3, S6, T2     | l'écran le plus utilisé passe de ≈ 35 à ≈ 24 contrôles  | M      | A                       |
+| 2    | Assertion depuis une valeur, propositions dans l'onglet vide, panneau d'échecs supprimé (E4 à E6)                                         | E4, E5, E6         | 3 C + 1 S → 3 C ; 3 C → 2 C ; un échec affiché une fois | M      | A                       |
+| 3    | Ce qui est ouvert le reste (X9)                                                                                                           | O10, S3, E3, T10   | 1 C par retour sur un onglet, 2 à 6 C par lancement     | S      | A                       |
+| 4    | Clavier (X13) et Ctrl+S (N4)                                                                                                              | toute la famille E | plusieurs Tab par geste                                 | S      | B                       |
+| 5    | Saisie qui comprend et complétion de `{{` (X12), après la source de vérité des paramètres                                                 | E1, T2, T3         | 4 C par étape POST                                      | M      | B                       |
+| 6    | Créer puis nommer sur place, Ctrl+N contextuel (X6)                                                                                       | T1, T4, E1         | 3 C par test, 1 C par dossier                           | S      | C                       |
+| 7    | Run : ▶ sur un test, run dans l'onglet du test, ligne de run dans le résultat gardé, « Dernier run » (E9, T10)                            | E9, T10            | 1 C par run ; plus de renvoi pour lire un échec         | M      | D                       |
+| 8    | Déboguer une étape et retrouver les valeurs extraites (N1, N2)                                                                            | N1, N2             | 2 N C → 2 C                                             | M      | D                       |
+| 9    | Environnement visible (X8), nouvel environnement actif sauf protégé, « + Variable locale », valeur sur place (S8 à S10)                   | S8, S9, S10, E1    | 2 à 4 C                                                 | M      | E                       |
+| 10   | « Hériter » quand la requête vise le projet, authentification d'un dossier (S13, S14)                                                     | S13, S14           | 3 C par requête                                         | S, M   | E                       |
+| 11   | Workspace : onglets gardés (O3)                                                                                                           | O3                 | contexte gardé, 1 C                                     | S      | F                       |
+| 12   | Ctrl+K (X10)                                                                                                                              | O13, D2, S8        | actions rares sorties de l'écran                        | M      | F                       |
+| 13   | Notifications avec suite, « Annuler » partout dans la limite de la notification (X5, X11)                                                 | D6, S7, E6, T5     | 1 C par cas                                             | S      | C                       |
+| 14   | Échec de certificat en deux temps (E7)                                                                                                    | E7                 | 3 C + 2 gestes → 2 C                                    | S      | E                       |
+| 15   | Grille du jeu de données (T11)                                                                                                            | T11                | ≈ 9 C                                                   | S      | D                       |
+| 16   | Sortir de « Non classés » par « Ranger ▾ » (D6, D7)                                                                                       | D6, D7             | sortie visible                                          | S      | G                       |
+| 17   | Synchronisation en un clic, « Valider et envoyer » (S17, S18)                                                                             | S17, S18           | 2 C par récupération ou par conflit                     | S      | H                       |
+| 18   | Import et projets (D9, O1, O2, O6)                                                                                                        | D9, O1, O2, O6     | 1 à 3 C ; entrée manquante                              | S      | G                       |
 
-Découpage proposé. Chaque lot suit le processus du dépôt : la maquette change d'abord
-(`docs/maquette-etat.yml`), puis un plan rédigé à partir de `docs/modele-plan.md`, une branche
-`claude/parcours-<lot>` et une pull request ; chaque changement de comportement vient avec son test
-de preuve. Les lots sont à rapprocher, avant planification, des lots encore ouverts de
+Avant le lot A, les parcours quotidiens sont écrits en e2e avec un compteur d'actions (§ 10), pour
+mesurer chaque lot avant et après. Chaque lot suit le processus du dépôt : la maquette change
+d'abord (`docs/maquette-etat.yml`), puis un plan rédigé à partir de `docs/modele-plan.md`, une
+branche `claude/parcours-<lot>` et une pull request ; chaque changement de comportement vient avec
+son test de preuve. Les lots sont à rapprocher, avant planification, des lots encore ouverts de
 `docs/plan-qualite-mvp.md` et de `docs/plan-alignement-maquette.md`.
 
-| Lot                                    | Contenu                                | Écrans de la maquette à reprendre d'abord |
-| -------------------------------------- | -------------------------------------- | ----------------------------------------- |
-| A · L'onglet d'une requête             | X1, X2, X3 (requête), X9, E2 à E6, S6  | 5.1-b, 5.1-b bis, 5.1-c, 3.2-a, 4.1-b     |
-| B · Saisie                             | X12, X4, T3, E1                        | 5.1-b ter, 5.1-h                          |
-| C · Créer, nommer, annuler             | X5, X6, X11, T1, T4, T5, T7, T9        | 4.1-a, 4.1-b, 4.1-f                       |
-| D · Tests et runs                      | X7 (test, contrat), T10 à T14, E9, E10 | 4.2-a, 4.3-a, 4.7-a, 4.7-c, 5.2-d         |
-| E · Environnements et authentification | X8, S8 à S14, E7                       | 3.3-a, 3.3-b, 3.4-a, 3.4-b, 5.1-i         |
-| F · Navigation                         | X10, O3 à O13, O18                     | 1.1-a à 1.1-e, 1.2-a, 1.5-a               |
-| G · Démarrer et « Non classés »        | D1 à D11, O1, O2, O6                   | 2.1-a, 2.2-a à 2.2-d, 2.3-a, 2.3-b        |
-| H · Équipe                             | S16 à S19                              | 7.1-a à 7.1-e                             |
+| Lot                                    | Contenu                                        | Écrans de la maquette à reprendre d'abord |
+| -------------------------------------- | ---------------------------------------------- | ----------------------------------------- |
+| A · L'onglet d'une requête             | X1, X2, X3 (requête), X9, E2 à E6, S6, N3      | 5.1-b, 5.1-b bis, 5.1-c, 3.2-a, 4.1-b     |
+| B · Clavier et saisie                  | X12, X13, X4, T3, E1, N4                       | 5.1-b ter, 5.1-h                          |
+| C · Créer, nommer, annuler             | X5, X6, X11, T1, T4, T5, T7, T9                | 4.1-a, 4.1-b, 4.1-f                       |
+| D · Tests et runs                      | X7 (test, contrat), T10 à T14, E9, E10, N1, N2 | 4.2-a, 4.3-a, 4.7-a, 4.7-c, 5.2-d         |
+| E · Environnements et authentification | X8, S8 à S14, E7                               | 3.3-a, 3.3-b, 3.4-a, 3.4-b, 5.1-i         |
+| F · Navigation                         | X10, O3 à O13, O18                             | 1.1-a à 1.1-e, 1.2-a, 1.5-a               |
+| G · Démarrer et « Non classés »        | D1 à D11, O1, O2, O6                           | 2.1-a, 2.2-a à 2.2-d, 2.3-a, 2.3-b        |
+| H · Équipe                             | S16 à S19                                      | 7.1-a à 7.1-e                             |
 
 ## 9. Questions à trancher
 
-| Question                                                                                                                                           | Recommandation                                                                                                                                                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q1 · Le nom de la requête devient-il le titre modifiable de l'éditeur, la description passant dans « Docs » (X1) ?                                 | Oui : c'est le plus gros gain de place de l'écran le plus utilisé.                                                                                                          |
-| Q2 · Un seul onglet « Assertions », dans l'éditeur, qui réunit définitions et résultats (E6) ?                                                     | Oui. À défaut, garder deux onglets mais avec les mêmes actions (« Ignorer », « Retirer ») et deux noms distincts.                                                           |
-| Q3 · Quels onglets restent visibles dans la rangée unique du résultat (X2) ?                                                                       | Corps, En-têtes, Envoyé, Historique (les assertions dans l'éditeur, Q2) ; « Réponses attendues » pour une requête liée à un contrat ou qui en a ; le reste dans « Plus ▾ ». |
-| Q4 · Le run garde-t-il les réponses (E9) ? Combien, où ?                                                                                           | Le dernier run de chaque projet, en mémoire, corps coupés à 256 Ko comme l'historique.                                                                                      |
-| Q5 · Environnement protégé : une confirmation par session et par environnement (S12) ?                                                             | À décider : c'est un garde-fou. Proposer la case, décochée par défaut.                                                                                                      |
-| Q6 · « Hériter » par défaut pour une requête nouvelle (S13) ?                                                                                      | Oui, pour les seules requêtes créées ; aucun fichier existant n'est réécrit.                                                                                                |
-| Q7 · « + Étape » en Liste : rester dans l'onglet du test avec le panneau de l'étape, comme le Schéma, ou ouvrir l'éditeur comme aujourd'hui (T2) ? | Rester dans l'onglet du test, avec « Ouvrir dans l'éditeur » à un double-clic.                                                                                              |
-| Q8 · L'écran « Gérer les workspaces » disparaît-il (O8) ?                                                                                          | Oui, si la vue d'un workspace reprend la couleur et la suppression.                                                                                                         |
-| Q9 · L'export des rapports (JUnit, Allure, HTML) entre-t-il dans l'interface (E9) ?                                                                | Oui, le cœur les sait déjà écrire (`report/`).                                                                                                                              |
-| Q10 · Un essai lancé depuis l'accueil reste-t-il sur l'accueil (résultat sous l'entrée) ou ouvre-t-il « Non classés » comme aujourd'hui (D2) ?     | Comme aujourd'hui, avec l'essai suivant par Ctrl+K.                                                                                                                         |
+| Question                                                                                                                                                                    | Recommandation                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1 · Le nom de la requête devient-il le titre modifiable de l'éditeur, validé par Entrée ou à la sortie du champ, la description passant sur une ligne sous le titre (X1) ? | Oui.                                                                                                                                                                                                        |
+| Q2 · Où lire les résultats des assertions (E6) ?                                                                                                                            | Tranché par la revue : dans l'onglet Assertions du résultat, avec ses actions ; l'éditeur marque ses lignes ✓ ou ✕. Le résultat détaché, la conformité au contrat et les tests des scripts Bruno l'exigent. |
+| Q3 · Quels onglets restent visibles dans la rangée du résultat (X2) ?                                                                                                       | Corps, En-têtes, Assertions, Envoyé, Historique ; « Réponses attendues » pour une requête liée à un contrat ou qui en a ; Chronologie dans « Plus ▾ ».                                                      |
+| Q4 · Comment rouvrir la réponse d'une ligne de run (E9) ?                                                                                                                   | Par le résultat gardé (`ResultBook`), alimenté par le run comme par un envoi : aucun stockage nouveau.                                                                                                      |
+| Q5 · (retirée) Confirmation d'un environnement protégé une fois par session ?                                                                                               | Non : elle reste à chaque envoi (S12).                                                                                                                                                                      |
+| Q6 · « Hériter » par défaut pour une requête nouvelle (S13) ?                                                                                                               | Seulement quand son adresse vise le projet ; aucun fichier existant n'est réécrit.                                                                                                                          |
+| Q7 · « + Étape » en Liste : rester dans l'onglet du test, comme le Schéma (T2) ?                                                                                            | Oui, avec « Ouvrir dans l'éditeur » à un double-clic.                                                                                                                                                       |
+| Q8 · (révisée) L'écran « Gérer les workspaces » disparaît-il ?                                                                                                              | Non : il reste (O3, O8).                                                                                                                                                                                    |
+| Q9 · L'export des rapports (JUnit, Allure, HTML) entre-t-il dans l'interface (E9) ?                                                                                         | Oui, le cœur les sait déjà écrire (`report/`).                                                                                                                                                              |
+| Q10 · Un essai lancé depuis Ctrl+K s'envoie-t-il par Entrée (D2) ?                                                                                                          | Non : Entrée ouvre l'essai prérempli, Ctrl+Entrée l'envoie.                                                                                                                                                 |
+| Q11 · Conflit d'équipe : une action « Tout garder le mien » (S18) ?                                                                                                         | Non : chaque élément changé des deux côtés se choisit ; une action groupée ferait perdre le travail d'un collègue sans le voir.                                                                             |
+| Q12 · Aides au premier usage (X3) : lesquelles, et comment les revoir ?                                                                                                     | Une par écran au plus ; « Revoir les aides » dans la section Apparence des préférences.                                                                                                                     |
 
-## 10. Limites et couverture e2e
+## 10. Limites, couverture e2e et mesure
 
 Les comptes viennent de la lecture des gabarits et de l'aperçu sur le faux cœur, pas d'une mesure
-dans l'application réelle. Plusieurs parcours ne sont pilotés par aucun e2e : la fenêtre d'import,
-l'inscription d'un dossier existant, Ctrl+Entrée, l'annulation d'un envoi, « Relancer les échecs »,
-l'exécution d'une sélection ou d'un projet, « Faire confiance », l'ajout d'un contrat par adresse ou
-par fichier, la suppression d'un contrat, « Délier », « Hériter », la portée locale d'une variable,
-la copie d'environnements, la confirmation d'un environnement protégé, la fenêtre de transfert d'un
+dans l'application réelle ; la revue a trouvé une erreur de compte (le scénario de T3 coûtait 17 C,
+pas 16). Plusieurs parcours ne sont pilotés par aucun e2e : la fenêtre d'import, l'inscription d'un
+dossier existant, Ctrl+Entrée, l'annulation d'un envoi, « Relancer les échecs », l'exécution d'une
+sélection ou d'un projet, « Faire confiance », l'ajout d'un contrat par adresse ou par fichier, la
+suppression d'un contrat, « Délier », « Hériter », la portée locale d'une variable, la copie
+d'environnements, la confirmation d'un environnement protégé, la fenêtre de transfert d'un
 endpoint, l'envoi seul de la synchronisation, les secrets manquants, le renommage et la suppression
 dans l'arbre, Ctrl+C / Ctrl+V, le transfert vers les templates et la construction d'un test par
 l'interface. Chaque lot du § 8 qui touche l'un de ces parcours lui ajoute son scénario.
 
+Pour vérifier les gains au lieu de les estimer :
+
+- **Compteur d'actions.** Les parcours quotidiens (D2, O3, O10, O11, O13, S8, S17, T1, T2, T3,
+  E1, E3, E4, E6, E9) sont écrits en e2e, avec un compteur de clics et de touches ; chaque lot les
+  rejoue et donne le compte avant et après.
+- **Budget d'écran.** `scripts/apercu.mjs` vérifie sur l'aperçu, comme le détecteur Impeccable, les
+  rangées `role="tablist"` visibles (deux au plus sous la barre des zones), les éléments
+  focalisables hors listes (25 au plus), un seul bouton `primary`, aucune aide permanente hors état
+  vide.
+- **Débutant.** Un parcours « première heure » (essayer, créer un projet, importer, écrire un test
+  de trois étapes, l'exécuter, lire un échec) est testé avec trois à cinq personnes venues de Bruno
+  ou de SoapUI, avant le lot A et après le lot C : X3, « Plus ▾ » et les actions passées au menu ⋯
+  ne doivent pas perdre le débutant.
+
 ## 11. Nouvelle version de la maquette
 
 La maquette (Claude Design, « Application Tests Automatiques ») a été redessinée le 2 décembre 2026
-selon cette étude, en prenant les recommandations du § 9 comme décidées. Elle reste la référence :
-chaque écran redessiné porte dans `docs/maquette-etat.yml` un écart « aligner : code » qui dit ce
-que l'application fait encore autrement ; les lots du § 8 les retirent un à un.
+selon cette étude, en deux passes : la première selon la version 0.1, la seconde selon la revue
+(§ 12), qui a corrigé ou retiré des propositions déjà dessinées (onglet Assertions revenu au
+résultat, pastille d'environnement sortie de la rangée d'adresse, préchoix d'un conflit d'équipe et
+dispense de confirmation d'un environnement protégé retirés, un état par écran, en-tête commun des
+vues de dossier). Elle reste la référence : chaque écran redessiné porte dans
+`docs/maquette-etat.yml` un écart « aligner : code » qui dit ce que l'application fait encore
+autrement ; les lots du § 8 les retirent un à un.
 
 | Page                         | Écrans redessinés        | Propositions                                 |
 | ---------------------------- | ------------------------ | -------------------------------------------- |
@@ -1177,12 +1299,12 @@ que l'application fait encore autrement ; les lots du § 8 les retirent un à un
 | 1.2 Barre latérale           | a, a ter                 | O1, O9, O10, O11, X7, X8, X10, D9, T14       |
 | 1.5 Recherche                | a                        | X10, O13                                     |
 | 2.1 Accueil et premier essai | a, a bis                 | D1, X3                                       |
-| 2.2 Non classés              | a, b, d                  | D6, D7, X1, X2, X5, X7, X8                   |
+| 2.2 Non classés              | a, b, d                  | D6, D7, X1, X2, X5, X8                       |
 | 2.3 Import                   | b                        | D9                                           |
 | 3.1 Contrats de service      | e, g                     | S2, S3, S4, X8                               |
 | 3.2 Endpoint                 | a, c                     | X1, X2, X8, S6, S7, D6                       |
-| 3.3 Environnements           | 0, a, b, c               | S8, S9, S10, S12, X3, X4, X8                 |
-| 3.4 Authentification         | a                        | O9, S14, X3                                  |
+| 3.3 Environnements           | 0, a, b, c               | S8, S9, S10, X3, X4, X8                      |
+| 3.4 Authentification         | a                        | S14, X3                                      |
 | 4.1 Référentiel de tests     | a, a bis, b              | T1, T4, T5, T8, T9, T12, T14, X1, X3, X6, X7 |
 | 4.2 Tests et étapes          | a, b bis                 | T3, T5, T9, T10, E4, X1, X2, X3, X4, X8      |
 | 4.7 Jeux de données          | a, c                     | T11, T12, X3, X4                             |
@@ -1190,29 +1312,102 @@ que l'application fait encore autrement ; les lots du § 8 les retirent un à un
 | 5.2 Exécution d'un dossier   | d, f                     | E9, X3, X7, X8                               |
 | 7.1 Synchronisation          | b, c, e                  | S17, S18, S19                                |
 
-Deux écarts transverses (« aligner : maquette ») suivent ce qui reste à reprendre dans la maquette
+Des écarts transverses (« aligner : maquette ») suivent ce qui reste à reprendre dans la maquette
 elle-même : les autres écrans qui montrent l'onglet d'une requête gardent l'ancienne forme (X1, X2),
-et les autres barres latérales gardent la pastille d'environnement sur une ligne à part (X8). Non
-dessiné : la création d'un workspace avec ses projets à cocher (O6), que la maquette montre comme un
-champ du menu du sélecteur (1.1-b bis). Nouvel écart « à décider » : la règle du choix suggéré dans
-un conflit d'équipe (7.1-c), où les deux côtés ont changé.
+les autres barres latérales gardent la pastille d'environnement sur une ligne à part (X8), et le
+statut d'un test y est encore un point de couleur seul. Non dessiné : la création d'un workspace
+avec ses projets à cocher (O6), que la maquette montre comme un champ du menu du sélecteur
+(1.1-b bis), et les parcours ajoutés N1 à N4.
+
+## 12. Revue critique (version 0.2)
+
+La version 0.1 a été relue de trois façons : une autocritique, une revue des propositions
+confrontées au code et aux règles du produit, et une revue des 37 écrans redessinés sur leurs
+captures avant et après. Ce qui suit dit ce que chaque lecture a trouvé et ce qui a changé ; les
+sections 5 à 11 portent déjà les corrections.
+
+### 12.1 Propositions corrigées ou retirées
+
+| Proposition                                    | Ce qui n'allait pas                                                                                                                                                                                                                                                                                                   | Correction                                                                                                        |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| S18 · conflit d'équipe préréglé                | La fusion règle déjà seule tout élément changé d'un seul côté (`sync/merge.rs:167-175`) ; la fenêtre ne montre que les éléments changés des deux côtés (`watch/conflict.rs:311-318`) : aucun choix n'y est sûr. « Tout garder le mien » ferait perdre le travail d'un collègue sans le voir.                          | Rien de précoché, pas d'action groupée ; « Valider et envoyer » gardé.                                            |
+| X11 · Ctrl+Z sur toute action de l'arbre       | L'annulation supprime et réécrit sans vérifier ce que les fichiers sont devenus (`tree/undo.rs:51-80`) ; disponible longtemps après coup, elle effacerait un travail fait depuis.                                                                                                                                     | Ctrl+Z limité à la notification affichée.                                                                         |
+| S13 · « Hériter » par défaut                   | L'authentification héritée part quelle que soit l'adresse (`request/resolve.rs:452-459`) : le jeton du projet irait à un autre service.                                                                                                                                                                               | « Hériter » seulement quand la requête vise le projet.                                                            |
+| S10, S12, X8, X10 · garde-fous d'environnement | Ensemble, ils rendaient le changement d'environnement plus facile et la confirmation d'un environnement protégé plus rare.                                                                                                                                                                                            | S12 retiré ; S10 jamais pour un environnement protégé ; cadenas sur « Envoyer » ; un run écrit son environnement. |
+| S9 · ordre de saisie                           | « + Variable locale » comptait sur le bon choix de l'utilisateur ; la valeur sur place d'une variable inconnue reproduisait le défaut 1.                                                                                                                                                                              | Rien d'écrit avant nom et portée ; « locale » proposée pour un nom de secret ; rang 0 des priorités.              |
+| X1 · onglets selon le contenu                  | Un onglet qui paraît et disparaît casse la mémoire spatiale ; « Variables » passait dans « Plus ▾ » alors que T3 est quotidien.                                                                                                                                                                                       | Ensemble fixe par nature (Variables sur une étape, Docs sur un endpoint).                                         |
+| X1, X6 · renommer, nommer                      | Un titre enregistré à 600 ms renommerait le fichier à chaque pause ; un nom « qui suit l'adresse » demandait un champ qu'OpenCollection n'a pas et heurtait l'unicité des noms d'un test.                                                                                                                             | Titre validé par Entrée ou à la sortie du champ ; nom tiré une fois, à la création d'une requête libre.           |
+| E6 · assertions dans l'éditeur                 | Le résultat détaché perdait ses assertions ; la conformité au contrat et les `test()` Bruno n'ont pas de ligne dans l'éditeur ; la ligne d'état se chargeait et passait à la ligne.                                                                                                                                   | Onglet Assertions au résultat, panneau des échecs supprimé ; l'éditeur marque ses lignes.                         |
+| E9 · réponses du run                           | Le compte « 3/4 » n'est pas un run ; garder les réponses par run demandait un stockage et alourdissait `arnod://run`.                                                                                                                                                                                                 | La ligne de run alimente `ResultBook` ; « Dernier run » dans le ⋯.                                                |
+| X12 · saisie                                   | `https://` d'office est le mauvais défaut pour localhost ; afficher les paramètres de l'adresse avant de régler leur double source ; un cURL collé sur une requête existante écrasait tout.                                                                                                                           | `http://` en local ; source de vérité d'abord ; « Annuler » et avis de secret.                                    |
+| O3 et O8                                       | O8 retirait l'écran « Gérer » parce que la vue du workspace « fait tout », alors qu'O3 ne l'affiche plus d'office.                                                                                                                                                                                                    | O8 retiré.                                                                                                        |
+| D6 et D7                                       | Deux sorties de « Non classés » aux noms et places différents ; la carte retirée était le seul pont visible pour un débutant.                                                                                                                                                                                         | Un seul « Ranger ▾ » visible dans l'en-tête d'un essai.                                                           |
+| Barre des étapes                               | Sur une étape : titre, barre des étapes et deux rangées d'onglets, au-delà du budget.                                                                                                                                                                                                                                 | La barre des étapes devient la ligne de titre.                                                                    |
+| S3, X10 · un geste anodin qui exécute          | Le bouton plein « Créer » devenait « ▶ Exécuter » au même endroit ; Entrée envoyait un cURL collé dans la palette.                                                                                                                                                                                                    | Bouton masqué ; Entrée ouvre sans envoyer ; commandes après « > ».                                                |
+| X3 · « ? » partout                             | Un « ? » est un contrôle de plus ; les écrans en ont posé à toutes les places, et une conséquence de suppression se retrouvait derrière.                                                                                                                                                                              | Aide au premier usage ; un « ? » par écran, à droite d'un titre.                                                  |
+| O11, X5, E10, E4, E5, E7, X9, D9               | Champ qui apparaît au gré des dépliages ; notifications empilées contre la règle ; `--projet` retiré alors que sa forme relative sert la CI ; propositions ajoutées d'un clic (égalités fragiles) ; décision de sécurité liée à un envoi ; mécanisme de dépliage déjà existant ; fenêtre d'import utile aux contrats. | Voir chaque ligne « (révisé) » du § 6.                                                                            |
+
+Gardé tel quel : les règles C1 à C8 et le budget d'écran, le parti de retirer plutôt qu'ajouter, X4,
+X9, D11, E2, O14, et le découpage en lots.
+
+### 12.2 Ce qui manquait
+
+- **Le clavier** : aucun parcours n'était mené au clavier → X13.
+- **Le débutant** : l'effet cumulé de X3, « Plus ▾ » et des actions passées au menu n'était pas
+  évalué → test « première heure » (§ 10).
+- **La mesure** : les gains étaient estimés, et un compte était faux → compteur d'actions en e2e et
+  budget d'écran vérifié sur l'aperçu (§ 10).
+- **Quatre parcours** : déboguer l'étape N, retrouver les valeurs extraites après un redémarrage,
+  travailler avec le résultat sur un second écran, enregistrer par réflexe → N1 à N4.
+- **Le processus** : la maquette, qui fait référence, appliquait des choix encore ouverts au § 9 ;
+  ceux que la revue a retirés (S12, S18) en sont sortis.
+
+### 12.3 Écrans repris
+
+La revue des écrans a relevé des problèmes transverses, repris dans la seconde passe :
+
+- **Contradiction.** 2.2-b et 3.2-c disaient l'inverse sur le lien au contrat (une étape n'est
+  jamais liée) : 3.2-c est corrigé.
+- **Une même vue dessinée de plusieurs façons.**
+  - La vue d'un dossier avait quatre en-têtes : un seul en-tête commun.
+  - L'ancien éditeur restait derrière des écrans redessinés (3.3-c, 7.1-e, 4.7-a).
+  - La pastille d'environnement avait quatre formes et rognait l'adresse.
+  - La ligne d'état passait sur deux lignes et répétait l'environnement.
+- **Design system.** Les icônes de détachement différaient et les compteurs étaient tantôt en
+  pastille, tantôt en texte. Sur les écrans repris, la sélection n'est plus bleue et les cases ne
+  sont plus sombres.
+- **Aides.** Des aides permanentes restaient et des « ? » étaient posés sans règle.
+- **Réalisme.** Plusieurs états étaient montrés à la fois (deux survols, un menu et une saisie, un
+  encart « autre état ») : un état par écran.
+
+Pertes relevées par la revue des écrans et tranchées :
+
+- **3.2-a**, « + Test » et l'onglet « Tests et templates » : la perte est voulue. L'écart demandait
+  d'aligner la maquette sur l'application, qui n'a pas ces entrées.
+- **3.4-a**, « Général » et « Critères de sortie » : la rangée de trois onglets revient. O9 ne vaut
+  que pour une rangée d'un seul onglet.
+- **5.1-i**, « Envoyé » et « Chronologie » sur un échec réseau : ils reviennent, car c'est là qu'ils
+  servent le plus.
+- **5.2-f**, nombre de réussites : le titre devient « 3 en échec sur 28 ».
 
 ## Annexe - Défauts relevés en passant
 
 Hors nombre de clics, ces défauts ont été vus pendant le relevé. Ils sont à confirmer puis à
 corriger dans le lot qui touche l'écran, ou dans le plan de qualité.
 
-| #   | Défaut                                                                                                                                                                                                      | Où                                                                                                                        |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Une valeur tapée dans une variable nouvelle de la page des environnements est écrite dans le fichier du projet 600 ms après la frappe, avant le passage en « locale » : un secret peut finir dans le dépôt. | `workbench/EnvironmentsTab.vue:273`, `composables/useAutosave.ts`                                                         |
-| 2   | Avant / Après : Condition, Boucle et Attente sont proposées puis ignorées sans message ; une étape Template n'a pas de choix de template.                                                                   | `zones/FolderHooks.vue:69-74, 181-230`                                                                                    |
-| 3   | « Supprimer l'étape » du panneau d'un test met le fichier à la corbeille sans notification ni « Annuler ».                                                                                                  | `flow/StepPanel.vue:153`                                                                                                  |
-| 4   | « Copier la commande » écrit `arnod run` sans `--projet` : la commande ne marche que lancée depuis le dossier du projet.                                                                                    | `src-tauri/core/src/command/mod.rs:61`                                                                                    |
-| 5   | Envoyer ou exécuter un contrat sans environnement actif ne fait rien et ne dit rien.                                                                                                                        | `stores/workbench.ts:521, 980, 995`                                                                                       |
-| 6   | Ctrl+0 sert à la fois au retour à 100 % du zoom et à « Tous les projets » (à vérifier sous WebView2 et WebKitGTK).                                                                                          | `preferences/AppearanceSection.vue:110`, `layout/WorkspaceSwitcher.vue:371`                                               |
-| 7   | La barre latérale et la barre des étapes ne numérotent que les requêtes, l'onglet du test toutes les natures.                                                                                               | `workbench/StepBar.vue:25`, `flow/FlowList.vue:93`                                                                        |
-| 8   | Le premier Ctrl+clic sélectionne aussi l'élément de l'onglet actif.                                                                                                                                         | `workbench/TreeRow.vue:321-327`                                                                                           |
-| 9   | « Transférer vers les templates » annonce « Le test « … » devient un template » pour une requête.                                                                                                           | `workbench/TrialTransfer.vue`                                                                                             |
-| 10  | `ImportStart.vue` n'est monté nulle part.                                                                                                                                                                   | `import/ImportStart.vue`                                                                                                  |
-| 11  | L'onglet « Données » est proposé sur une étape de test, où il n'a aucun effet.                                                                                                                              | `workbench/DataEditor.vue:175`                                                                                            |
-| 12  | « Retirer l'assertion », « Délier », le retrait d'une autorité et « Effacer » la réponse n'ont pas d'« Annuler » ; une seconde notification fait perdre l'« Annuler » de la première.                       | `stores/workbench.ts:950`, `workbench/RequestEditor.vue:111`, `preferences/NetworkSection.vue:112`, `stores/toasts.ts:22` |
+| #   | Défaut                                                                                                                                                                                                                                       | Où                                                                                                                        |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Une valeur tapée dans une variable nouvelle de la page des environnements est écrite dans le fichier du projet 600 ms après la frappe, avant le passage en « locale » : un secret peut finir dans le dépôt.                                  | `workbench/EnvironmentsTab.vue:273`, `composables/useAutosave.ts`                                                         |
+| 2   | Avant / Après : Condition, Boucle et Attente sont proposées puis ignorées sans message ; une étape Template n'a pas de choix de template.                                                                                                    | `zones/FolderHooks.vue:69-74, 181-230`                                                                                    |
+| 3   | « Supprimer l'étape » du panneau d'un test met le fichier à la corbeille sans notification ni « Annuler ».                                                                                                                                   | `flow/StepPanel.vue:153`                                                                                                  |
+| 4   | « Copier la commande » écrit `arnod run` sans `--projet` : la commande ne marche que lancée depuis le dossier du projet.                                                                                                                     | `src-tauri/core/src/command/mod.rs:61`                                                                                    |
+| 5   | Envoyer ou exécuter un contrat sans environnement actif ne fait rien et ne dit rien.                                                                                                                                                         | `stores/workbench.ts:521, 980, 995`                                                                                       |
+| 6   | Ctrl+0 sert à la fois au retour à 100 % du zoom et à « Tous les projets » (à vérifier sous WebView2 et WebKitGTK).                                                                                                                           | `preferences/AppearanceSection.vue:110`, `layout/WorkspaceSwitcher.vue:371`                                               |
+| 7   | La barre latérale et la barre des étapes ne numérotent que les requêtes, l'onglet du test toutes les natures.                                                                                                                                | `workbench/StepBar.vue:25`, `flow/FlowList.vue:93`                                                                        |
+| 8   | Le premier Ctrl+clic sélectionne aussi l'élément de l'onglet actif.                                                                                                                                                                          | `workbench/TreeRow.vue:321-327`                                                                                           |
+| 9   | « Transférer vers les templates » annonce « Le test « … » devient un template » pour une requête.                                                                                                                                            | `workbench/TrialTransfer.vue`                                                                                             |
+| 10  | `ImportStart.vue` n'est monté nulle part.                                                                                                                                                                                                    | `import/ImportStart.vue`                                                                                                  |
+| 11  | L'onglet « Données » est proposé sur une étape de test, où il n'a aucun effet.                                                                                                                                                               | `workbench/DataEditor.vue:175`                                                                                            |
+| 12  | « Retirer l'assertion », « Délier », le retrait d'une autorité et « Effacer » la réponse n'ont pas d'« Annuler » ; une seconde notification fait perdre l'« Annuler » de la première.                                                        | `stores/workbench.ts:950`, `workbench/RequestEditor.vue:111`, `preferences/NetworkSection.vue:112`, `stores/toasts.ts:22` |
+| 13  | Les paramètres de requête sont ajoutés à une adresse qui garde sa partie `?…` : une requête importée de Bruno qui a les deux (`?source=web` et le paramètre `source`) part probablement avec `source=web&source=web`. À prouver par un test. | `src-tauri/core/src/request/resolve.rs:428-431`, `bruno/tests.rs:115-122`                                                 |
+| 14  | L'annulation d'une action sur l'arbre réécrit et supprime sans vérifier ce que les fichiers sont devenus : sans risque tant qu'elle n'est offerte que le temps de la notification (X11).                                                     | `src-tauri/core/src/tree/undo.rs:51-80`                                                                                   |
