@@ -47,7 +47,9 @@ import StepBar from "@/components/workbench/StepBar.vue";
 import TrialGeneralize from "@/components/workbench/TrialGeneralize.vue";
 import UnknownVariables from "@/components/workbench/UnknownVariables.vue";
 import TeamHistory from "@/components/sync/TeamHistory.vue";
-import TrialTransfer from "@/components/workbench/TrialTransfer.vue";
+import TemplateTransferDialog from "@/components/workbench/TemplateTransferDialog.vue";
+import TestTransferDialog from "@/components/workbench/TestTransferDialog.vue";
+import TrialFiling from "@/components/workbench/TrialFiling.vue";
 import TagsEditor from "@/components/workbench/TagsEditor.vue";
 import VariablesEditor from "@/components/workbench/VariablesEditor.vue";
 import { useGuard } from "@/composables/useGuard";
@@ -280,6 +282,13 @@ const menuItems = computed<MenuItem[]>(() => {
     { id: "copy-move", label: "Copier ou déplacer…" },
   );
   if (nature.value === "endpoint") {
+    // Un essai de « Non classés » se range par « Ranger ▾ » (2.2-a) ; un endpoint d'un projet
+    // devient un test ou un template par son menu (3.2-c, 3.2-d).
+    if (!inbox.value)
+      items.push(
+        { id: "to-test", label: "Transférer au référentiel de tests…", separatorBefore: true },
+        { id: "to-template", label: "Transférer vers les templates…" },
+      );
     items.push({ id: "unlink", label: "Délier du contrat", separatorBefore: true });
   } else {
     items.push({
@@ -300,6 +309,11 @@ const menuItems = computed<MenuItem[]>(() => {
   });
   return items;
 });
+
+/** Essai de « Non classés » : « Ranger ▾ » dans la ligne de titre (2.2-a). */
+const inbox = computed(() => catalog.isInbox(editor.value?.projectId ?? ""));
+/** Fenêtre de transfert ouverte depuis le menu ⋯ d'un endpoint (3.2-c, 3.2-d). */
+const transferring = ref<"test" | "template" | null>(null);
 
 function onMenu(id: string): void {
   const current = editor.value;
@@ -325,6 +339,12 @@ function onMenu(id: string): void {
       break;
     case "copy-move":
       transfer.openDialog({ projectId, path, name: draft.name });
+      break;
+    case "to-test":
+      transferring.value = "test";
+      break;
+    case "to-template":
+      transferring.value = "template";
       break;
     case "unlink":
       unlinkContract();
@@ -733,6 +753,7 @@ watch(
         label="Étiquettes de la requête"
       />
       <span class="editor__spacer" />
+      <TrialFiling v-if="inbox && request.contract" :editor-key="editorKey" />
       <slot name="actions" />
       <EnvironmentChip
         v-if="editor"
@@ -1082,10 +1103,17 @@ watch(
       />
     </div>
 
-    <TrialTransfer
-      v-if="editor"
+    <TestTransferDialog
+      v-if="transferring === 'test'"
+      open
       :editor-key="editorKey"
-      :project-name="catalog.projects.find((p) => p.id === editor?.projectId)?.name ?? ''"
+      @close="transferring = null"
+    />
+    <TemplateTransferDialog
+      v-if="transferring === 'template'"
+      open
+      :editor-key="editorKey"
+      @close="transferring = null"
     />
     <p v-if="request.preserved.length > 0" class="editor__preserved" role="note">
       Conservé dans le fichier sans être modifié par Arnod : {{ request.preserved.join(", ") }}.

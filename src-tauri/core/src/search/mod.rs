@@ -200,11 +200,11 @@ fn strip_query(path: &str) -> &str {
 // ------------------------------------------------------------------------- chemins
 
 /// Segment variable : `{id}`, `{{id}}`, `:id`.
-fn is_variable(segment: &str) -> bool {
+pub(crate) fn is_variable(segment: &str) -> bool {
     segment.starts_with(':') || (segment.starts_with('{') && segment.ends_with('}'))
 }
 
-fn segments(path: &str) -> Vec<&str> {
+pub(crate) fn segments(path: &str) -> Vec<&str> {
     path.trim_matches('/')
         .split('/')
         .filter(|s| !s.is_empty())
@@ -229,7 +229,7 @@ fn follows(template: &str, path: &str) -> bool {
 
 /// Le chemin saisi correspond au modèle d'une opération, lui ou une de ses fins (une URL peut
 /// porter le préfixe du serveur : `/v2/orders/42` pour `/orders/{id}`).
-fn path_served(template: &str, path: &str) -> bool {
+pub(crate) fn path_served(template: &str, path: &str) -> bool {
     let segs = segments(path);
     (0..segs.len().max(1)).any(|skip| {
         let tail = format!("/{}", segs.get(skip..).unwrap_or_default().join("/"));
@@ -238,7 +238,7 @@ fn path_served(template: &str, path: &str) -> bool {
 }
 
 /// Chemin d'une adresse de requête : `{{baseUrl}}/orders/{{id}}?x=1` donne `/orders/{{id}}`.
-fn request_path(url: &str) -> String {
+pub(crate) fn request_path(url: &str) -> String {
     let url = strip_query(url.trim());
     let rest = if let Some(after) = url.split_once("://").map(|(_, rest)| rest) {
         after.find('/').map_or("", |i| &after[i..])

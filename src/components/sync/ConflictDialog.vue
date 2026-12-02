@@ -3,7 +3,8 @@
  * Conflit d'une récupération (`docs/plan-v2.md`, lot F, 7.1-c, CF1 à CF3) : pour chaque élément
  * changé des deux côtés, « Vous » ou le collègue, avec la date ; « Garder les deux » pour une
  * ligne de liste (une assertion) ; ce qu'un seul côté a changé est déjà fusionné (CF2). Rien
- * n'est écrit avant « Valider la résolution » ; abandonner laisse le projet tel quel (R13).
+ * n'est précoché ni groupé (S18) ; rien n'est écrit avant « Valider la résolution », ou « Valider
+ * et envoyer » quand un envoi attend ; abandonner laisse le projet tel quel (R13).
  */
 import { computed, ref, watch } from "vue";
 
@@ -38,6 +39,10 @@ const chosen = computed(() =>
     0,
   ),
 );
+
+const remaining = computed(() => total.value - chosen.value);
+/** Modifications dont l'envoi a été arrêté par ce conflit (S18). */
+const waiting = computed(() => (sync.conflicts ? sync.waiting(sync.conflicts.projectId) : 0));
 
 function pick(file: string, key: string, choice: SyncChoice): void {
   choices.value = { ...choices.value, [file]: { ...choices.value[file], [key]: choice } };
@@ -133,11 +138,22 @@ function shown(value: string | null): string {
       <BaseButton :disabled="sync.busy" @click="guard(() => sync.abandon())"
         >Abandonner la récupération</BaseButton
       >
+      <p class="conflict__status" role="status">
+        <span v-if="remaining > 0" class="conflict__remaining">{{
+          countLabel(remaining, "choix restant", "choix restants")
+        }}</span>
+        <template v-if="remaining > 0 && waiting > 0"> · </template>
+        <template v-if="waiting > 0">{{
+          waiting > 1
+            ? `${String(waiting)} modifications attendent d'être envoyées`
+            : "1 modification attend d'être envoyée"
+        }}</template>
+      </p>
       <BaseButton
         variant="primary"
-        :disabled="sync.busy || chosen < total"
-        @click="guard(() => sync.resolve(choices))"
-        >Valider la résolution</BaseButton
+        :disabled="sync.busy || remaining > 0"
+        @click="guard(() => sync.resolve(choices, waiting > 0))"
+        >{{ waiting > 0 ? "Valider et envoyer" : "Valider la résolution" }}</BaseButton
       >
     </template>
   </BaseDialog>
@@ -224,6 +240,19 @@ function shown(value: string | null): string {
 
 .conflict__ok {
   color: var(--color-success);
+}
+
+.conflict__status {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-small);
+  text-align: right;
+  color: var(--color-muted);
+}
+
+.conflict__remaining {
+  font-weight: 600;
+  color: var(--color-link);
 }
 
 .conflict__yaml {

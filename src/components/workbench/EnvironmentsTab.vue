@@ -134,8 +134,19 @@ onMounted(async () => {
     focus?.projectId === props.projectId ? focus.name : (view.value?.active ?? undefined);
   if (focus?.projectId === props.projectId) workbench.environmentFocus = null;
   load(list.value.find((e) => e.name === wanted) ?? list.value[0]);
+  if (focus?.projectId === props.projectId) await focusSecret(focus.secret);
   await loadUsage();
 });
+
+/** Curseur dans la valeur de la variable locale `name` (secret à renseigner, 7.1-e, S19). */
+async function focusSecret(name: string | null): Promise<void> {
+  if (name === null) return;
+  await nextTick();
+  const inputs = formRef.value?.querySelectorAll<HTMLInputElement>("input[data-local]") ?? [];
+  Array.from(inputs)
+    .find((input) => input.dataset.local === name)
+    ?.focus();
+}
 
 /** Ouverte une seconde fois sur un environnement (après sa création ailleurs) : il est choisi. */
 watch(
@@ -144,7 +155,10 @@ watch(
     if (focus?.projectId !== props.projectId) return;
     workbench.environmentFocus = null;
     const env = list.value.find((e) => e.name === focus.name);
-    if (env && (await settle())) load(env);
+    if (env && (await settle())) {
+      load(env);
+      await focusSecret(focus.secret);
+    }
   },
 );
 
@@ -694,6 +708,7 @@ async function remove(): Promise<void> {
               <td>
                 <input
                   v-model="localValues[name]"
+                  :data-local="name"
                   :type="clearValue(current, name) === null ? 'password' : 'text'"
                   autocomplete="off"
                   :placeholder="localPlaceholder(name)"

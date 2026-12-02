@@ -525,7 +525,7 @@ export type TemplateView = { parameters: Array<TemplateParam>, content: Array<Tr
 
 export type TestEnd = { test: string, passed: boolean, reason: string | null, failedStep: string | null, };
 
-export type TestTarget = { path: string, name: string, steps: Array<string>, current: number | null, };
+export type TestTarget = { path: string, name: string, steps: Array<string>, current: number | null, uses: boolean, };
 
 export type TestView = { path: string, name: string, test: boolean, steps: Array<StepView>, flow: Flow, info: Array<FlowStepInfo>, };
 
@@ -545,9 +545,9 @@ export type TransferDone = { projectId: string, path: string, name: string, undo
 
 export type TransferMode = "copy" | "move";
 
-export type TransferTarget = { "kind": "folder", folder: string, } | { "kind": "step", test: string, position: number, } | { "kind": "operation", contract: string, operation: string, };
+export type TransferTarget = { "kind": "folder", folder: string, } | { "kind": "step", test: string, position: number, } | { "kind": "operation", contract: string, operation: string, } | { "kind": "newTest", folder: string, name: string, };
 
-export type TransferTargets = { method: string, operations: Array<OperationTarget>, folders: Array<FolderTarget>, tests: Array<TestTarget>, };
+export type TransferTargets = { method: string, testName: string, proposed: string | null, operations: Array<OperationTarget>, folders: Array<FolderTarget>, tests: Array<TestTarget>, };
 
 export type TransferredRequest = { path: string, name: string, };
 

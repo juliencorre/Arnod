@@ -19,7 +19,6 @@ import { computed, onMounted, ref, watch } from "vue";
 
 import { useContractAdd } from "@/composables/useContractAdd";
 import ContractDialog from "@/components/contracts/ContractDialog.vue";
-import FileTrialsDialog from "@/components/contracts/FileTrialsDialog.vue";
 import LinkedRequestRow from "@/components/contracts/LinkedRequestRow.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import SectionHeading from "@/components/ui/SectionHeading.vue";
@@ -27,6 +26,7 @@ import type { MenuItem } from "@/components/ui/menu";
 import NameDialog from "@/components/workbench/NameDialog.vue";
 import StatusCount from "@/components/workbench/StatusCount.vue";
 import StatusMark from "@/components/workbench/StatusMark.vue";
+import TrialFilingDialog from "@/components/workbench/TrialFilingDialog.vue";
 import { countLabel } from "@/lib/format";
 import { countStatuses } from "@/lib/status";
 import { vTitleIfCut } from "@/lib/truncate";
@@ -239,10 +239,25 @@ function itemsFor(contract: ContractSummary): MenuItem[] {
 /** Contrat déduit dont les essais sont à ranger dans un projet (2.2-d). */
 const filing = ref<ContractSummary | null>(null);
 
+/** Le contrat a des requêtes à exécuter : sa ligne porte ▶ (X7, S4). */
+function runnable(contract: ContractSummary): boolean {
+  return (
+    contract.error === null &&
+    contract.resources.some((r) => r.operations.some((o) => o.requests.length > 0))
+  );
+}
+
+/** ▶ de la ligne d'un contrat : son nom dit l'environnement du run (X8). */
+function runLabel(contract: ContractSummary): string {
+  const environment = workbench.activeEnvironment(props.projectId);
+  const what = `Exécuter le contrat ${contract.name}`;
+  return environment ? `${what} sur ${environment}` : what;
+}
+
 async function onItem(id: string, contract: ContractSummary): Promise<void> {
   try {
     if (id === "open") await contracts.show(props.projectId, contract.path);
-    else if (id === "run") await workbench.runContract(props.projectId, contract.path);
+    else if (id === "run") await contracts.runContract(props.projectId, contract.path);
     else if (id === "file") filing.value = contract;
     else if (id === "delete") await contracts.remove(props.projectId, contract.path, contract.name);
   } catch (caught) {
@@ -459,6 +474,19 @@ async function rename(name: string): Promise<void> {
             <span v-if="contract.error" class="contract-row__invalid" aria-label="illisible"
               >⚠</span
             >
+          </button>
+          <!-- X7, S4 : ▶ sur la ligne du contrat, au survol, au focus et sur la ligne active. -->
+          <button
+            v-if="runnable(contract)"
+            type="button"
+            class="contract-row__run"
+            :aria-label="runLabel(contract)"
+            :title="runLabel(contract)"
+            @click="contracts.runContract(projectId, contract.path)"
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M4 2.8v6.4L9.2 6z" />
+            </svg>
           </button>
           <BaseMenu
             :items="itemsFor(contract)"
@@ -738,7 +766,7 @@ async function rename(name: string): Promise<void> {
       @close="renaming = null"
       @submit="rename"
     />
-    <FileTrialsDialog
+    <TrialFilingDialog
       v-if="filing"
       :open="filing !== null"
       :project-id="projectId"
@@ -903,6 +931,42 @@ async function rename(name: string): Promise<void> {
   padding: 0.125rem 0.5rem;
   color: var(--color-muted);
   cursor: pointer;
+}
+
+/* ▶ du contrat (X7) : caché, il ne prend aucune largeur ; visible au survol, au focus et sur la
+   ligne active, cible de 24 × 24 px. */
+.contract-row__run {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 0;
+  height: var(--control-sm);
+  margin-left: 0.25rem;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.contract-row:hover .contract-row__run,
+.contract-row:focus-within .contract-row__run,
+.contract-row--selected .contract-row__run {
+  width: var(--control-sm);
+  border: 1px solid var(--color-border-control);
+  opacity: 1;
+}
+
+.contract-row__run path {
+  fill: var(--color-text);
+}
+
+.contract-row__run:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 /* Ressources, opérations et groupe « Hors contrat » : même grille que l'arborescence. Une

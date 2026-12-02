@@ -290,13 +290,14 @@ describe("Arnod, de bout en bout", () => {
     expect(await heading(browser)).toBe("Bienvenue dans Arnod");
     expect(await currentWorkspace()).toBe("Tous les projets");
     expect(await workspaceNames()).toEqual(["Tous les projets"]);
-    expect(await browser.$("aside").getText()).toBe("Aucun projet pour l'instant.");
+    // 2.1-a (D1) : barre latérale vide avec « + Ouvrir un projet » ; aides derrière « ? » (X3).
+    const aside = await browser.$("aside").getText();
+    expect(aside).toContain("Aucun projet pour l'instant.");
+    expect(aside).toContain("Ouvrir un projet");
     const main = await browser.$("main").getText();
     expect(main).toContain("Essayer une étape");
     expect(main).toContain("Créer un projet");
-    expect(main).toContain(
-      "Un projet = un dossier sur votre poste, prêt à être partagé avec l'équipe.",
-    );
+    expect(main).not.toContain("Un projet = un dossier");
 
     const state = readState(sandbox);
     expect(state.workspaces).toEqual([]);
@@ -306,8 +307,11 @@ describe("Arnod, de bout en bout", () => {
     await screenshot(browser, "01-premier-lancement");
   });
 
-  it("choisir REST ouvre son formulaire, créer et importer se réduisent à une ligne (A3, A4)", async () => {
-    await browser.$('main button[title^="REST"]').click();
+  it("choisir REST dans « Auto ▾ » ouvre son formulaire, créer et importer se réduisent à une ligne (A3, A4)", async () => {
+    // « Auto ▾ » choisit la nature (2.1-a : plus de rangée « Ou choisissez »).
+    await browser.$("main .try__nature").click();
+    await browser.$('[role="menuitemradio"]').waitForExist({ timeoutMsg: "natures attendues" });
+    await clickText('[role="menuitemradio"]', "REST");
     const form = browser.$('main [role="group"][aria-label="Formulaire de la nature REST"]');
     await form.waitForDisplayed();
     expect(await browser.$("main .first-run__compact").isDisplayed()).toBe(true);
@@ -997,7 +1001,7 @@ describe("Contrats de services", () => {
   });
 
   it("exécute le contrat : réponses conformes (C10)", async () => {
-    await browser.$(".contract__actions").$("button*=Exécuter (3)").click();
+    await browser.$(".contract__run").click();
     const progress = browser.$(".run__progress");
     await progress.waitForDisplayed({ timeout: 10_000 });
     await browser.waitUntil(async () => (await progress.getText()) === "3 réussies sur 3", {
@@ -1013,7 +1017,7 @@ describe("Contrats de services", () => {
   it("un écart au contrat fait échouer la conformité, avec le chemin (C8)", async () => {
     broken = true;
     await clickText(".zone__tab-button", "Animalerie");
-    await browser.$(".contract__actions").$("button*=Exécuter (3)").click();
+    await browser.$(".contract__run").click();
     const progress = browser.$(".run__progress");
     await browser.waitUntil(async () => (await progress.getText()).includes("3 en échec"), {
       timeout: 15_000,
@@ -1387,7 +1391,10 @@ describe("Accueil, catalogue des étapes et Non classés", () => {
     );
     expect(readFileSync(essai(), "utf8")).toContain("/commandes/{id}/suivi");
 
-    await clickText("[data-essai] .trial-transfer > button", "Transférer au référentiel");
+    // 2.2-a : « Ranger ▾ » de la ligne de titre de l'essai, puis « Comme test du référentiel… ».
+    await clickText("[data-essai] .trial-filing", "Ranger");
+    await browser.$('[role="menuitem"]').waitForExist({ timeoutMsg: "menu « Ranger » attendu" });
+    await clickText('[role="menuitem"]', "Comme test du référentiel…");
     const input = browser.$("[data-essai] .transfer input");
     await input.waitForDisplayed({ timeoutMsg: "fenêtre de transfert attendue" });
     await browser.execute(() => {
@@ -3094,22 +3101,23 @@ describe("Lot J - Copier et déplacer (4.1-f, 4.1-g, 3.2-c)", () => {
         }),
       { timeoutMsg: "opération POST /orders attendue" },
     );
+    // 3.2-c : le transfert part du menu ⋯ de la requête liée.
     await browser.waitUntil(
       () =>
-        browser.execute(() =>
-          Array.from(document.querySelectorAll<HTMLElement>(".trial-transfer")).some(
-            (t) => t.offsetParent !== null,
-          ),
-        ),
-      { timeoutMsg: "« Requête au point ? » attendu sous la requête liée" },
+        browser.execute(() => {
+          const menu = Array.from(document.querySelectorAll<HTMLElement>(".editor__menu")).find(
+            (b) => b.offsetParent !== null,
+          );
+          menu?.click();
+          return menu !== undefined;
+        }),
+      { timeoutMsg: "menu ⋯ de la requête liée attendu" },
     );
-    expect(
-      await browser.execute(
-        () =>
-          document.querySelector(".trial-transfer")?.textContent.includes("Glissez-la") ?? false,
-      ),
-    ).toBe(true);
+    await browser.$('[role="menuitem"]').waitForExist({ timeoutMsg: "menu ⋯ ouvert attendu" });
+    await clickText('[role="menuitem"]', "Transférer au référentiel de tests…");
+    await browser.$(".transfer").waitForDisplayed({ timeoutMsg: "fenêtre de transfert attendue" });
     await screenshot(browser, "30-transferer-un-endpoint");
+    await clickText(".transfer button", "Annuler");
   });
 });
 
@@ -3381,8 +3389,10 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
       () =>
         browser.execute(
           (n) =>
-            document.querySelector("dialog[open] #sync-incoming")?.textContent.trim() ===
-            `À récupérer · ${String(n)}`,
+            document
+              .querySelector("dialog[open] #sync-incoming")
+              ?.textContent.replace(/\s+/g, " ")
+              .trim() === `À récupérer ${String(n)}`,
           count,
         ),
       { timeout: 20_000, timeoutMsg: `${String(count)} élément(s) à récupérer attendu(s)` },
@@ -3420,12 +3430,16 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
     expect(panel).toContain("adresse modifiée");
     expect(panel).toContain("Marc");
     // Ce que seul le collègue a changé n'est pas « à envoyer ».
-    expect(panel).toContain("Mes modifications · 0");
+    expect(panel).toContain("Aucune modification à envoyer.");
     await screenshot(browser, "v2-synchroniser");
     await clickText("dialog[open] button", "Récupérer");
     await statusIs("À jour avec l'équipe");
     expect(readFileSync(path.join(project(), smoke), "utf8")).toContain("smoke-v2");
-    await clickHidden("dialog[open] .dialog__close");
+    // S17 : le panneau se ferme après la récupération.
+    await browser.waitUntil(async () => !(await browser.$("dialog[open]").isExisting()), {
+      timeout: 10_000,
+      timeoutMsg: "panneau de synchronisation resté ouvert",
+    });
     // 7.1-d : la pastille du collègue dans la barre latérale.
     await browser.waitUntil(
       () =>
@@ -3461,7 +3475,8 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
       );
       radios[1]?.click();
     });
-    await clickText("dialog[open] button", "Valider la résolution");
+    // S18 : « Valider et envoyer » quand l'envoi de la modification locale attend.
+    await clickText("dialog[open] button", "Valider");
     await browser.waitUntil(() => readFileSync(file, "utf8").includes("smoke-marc"), {
       timeout: 20_000,
       timeoutMsg: "version de Marc écrite attendue",

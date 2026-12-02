@@ -78,6 +78,23 @@ describe("useToastStore", () => {
     expect(toasts.current).toBeNull();
   });
 
+  it("X5 : une seconde action (« Ouvrir le test » puis « Annuler »), seulement après la première", async () => {
+    const toasts = useToastStore();
+    const open = vi.fn();
+    const undo = vi.fn();
+    toasts.show("« Suivre » rejoint le référentiel de tests.", {
+      action: { label: "Ouvrir le test", run: open },
+      secondary: { label: "Annuler", run: undo },
+    });
+    expect(toasts.current?.secondary?.label).toBe("Annuler");
+
+    await toasts.runAction("secondary");
+
+    expect([open.mock.calls.length, undo.mock.calls.length, toasts.current]).toEqual([0, 1, null]);
+    toasts.show("Sans première action", { secondary: { label: "Annuler", run: undo } });
+    expect(toasts.current?.secondary).toBeNull();
+  });
+
   it("notifie l'échec de l'action", async () => {
     const toasts = useToastStore();
     const failure = new IpcError("undo", {

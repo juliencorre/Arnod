@@ -151,9 +151,13 @@ describe("templates (4.8-b à 4.8-d)", () => {
       );
     }));
     await click(app, '[role="treeitem"]', "Commande simple");
-    await click(app, ".trial-transfer button", "Transférer vers les templates");
+    // 3.2-c : le transfert part du menu ⋯ de la requête liée.
+    await click(app, ".editor__menu");
+    await click(app, '[role="menuitem"]', "Transférer vers les templates…");
     await flushPromises();
-    const rows = app.findAll(".transfer__literal").map((r) => r.text().replace(/\s+/g, ""));
+    const rows = app
+      .findAll(".transfer-template__literal")
+      .map((r) => r.text().replace(/\s+/g, ""));
     expect(rows).toEqual([
       "customerIdcus_31devientunparamètre",
       "skuTSHdevientunparamètre",

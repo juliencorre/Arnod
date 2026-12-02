@@ -155,8 +155,13 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   const windows = useWindowsStore();
   const trees = ref<Record<string, TreeView>>({});
   const environments = ref<Record<string, EnvironmentsView>>({});
-  /** Environnement à montrer à la prochaine ouverture de la page des environnements (AM43). */
-  const environmentFocus = ref<{ projectId: string; name: string } | null>(null);
+  /**
+   * Environnement à montrer à la prochaine ouverture de la page des environnements (AM43), et le
+   * secret à saisir (7.1-e, S19).
+   */
+  const environmentFocus = ref<{ projectId: string; name: string; secret: string | null } | null>(
+    null,
+  );
   const runs = ref<Record<string, RunView | null>>({});
   /** Dernière exécution de chaque requête, par projet (`docs/plan-fin-premier-usage.md`, R5). */
   const statuses = ref<Record<string, RequestStatuses>>({});
@@ -918,10 +923,14 @@ export const useWorkbenchStore = defineStore("workbench", () => {
 
   /**
    * Ouvre la page des environnements du projet (3.3-a, AM43, Q7), sur l'environnement `focus`
-   * s'il est donné (sinon l'actif).
+   * s'il est donné (sinon l'actif), curseur dans la valeur de la variable locale `secret` (S19).
    */
-  async function openEnvironments(projectId: string, focus: string | null = null): Promise<void> {
-    environmentFocus.value = focus === null ? null : { projectId, name: focus };
+  async function openEnvironments(
+    projectId: string,
+    focus: string | null = null,
+    secret: string | null = null,
+  ): Promise<void> {
+    environmentFocus.value = focus === null ? null : { projectId, name: focus, secret };
     await windows.openSelection({ kind: "environments", projectId });
   }
 

@@ -640,6 +640,11 @@ input[type="search"]::-webkit-search-decoration {
   text-decoration: underline;
 }
 
+/* Deux actions (« Ouvrir le test », « Annuler ») restent groupées. */
+.toast__action + .toast__action {
+  margin-left: -0.75rem;
+}
+
 .toast__action:focus-visible,
 .toast__close:focus-visible {
   outline: 2px solid var(--color-toast-action);

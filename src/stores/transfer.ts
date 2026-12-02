@@ -6,7 +6,7 @@ import { ipc } from "@/lib/ipc";
 import { useContractsStore } from "@/stores/contracts";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { TransferDone, TransferMode, TransferTarget } from "@/types/ipc";
+import type { TransferDone, TransferMode, TransferTarget, TransferTargets } from "@/types/ipc";
 
 /** Requête à copier ou déplacer (dialogue 4.1-g, presse-papiers de la barre latérale). */
 export interface TransferSource {
@@ -50,6 +50,11 @@ export const useTransferStore = defineStore("transfer", () => {
     dialog.value = null;
   }
 
+  /** Destinations de `source` dans le projet `target` (dossiers, tests, proposition : 3.2-c). */
+  function targets(source: TransferSource, target: string): Promise<TransferTargets> {
+    return ipc.transferTargets(source.projectId, source.path, target);
+  }
+
   function copy(source: TransferSource, mode: TransferMode): void {
     clipboard.value = { ...source, mode };
     useToastStore().show(
@@ -69,8 +74,8 @@ export const useTransferStore = defineStore("transfer", () => {
     if (folder) await workbench.reloadIn(folder.projectId, folder.path);
   }
 
-  /** Copie ou déplace `source` vers `destination` du projet `target`, avec « Annuler ». */
-  async function apply(
+  /** Copie ou déplace `source` vers `destination` du projet `target`, sans notification. */
+  async function run(
     source: TransferSource,
     target: string,
     destination: TransferTarget,
@@ -80,7 +85,7 @@ export const useTransferStore = defineStore("transfer", () => {
     // Les requêtes ouvertes sont enregistrées : rien ne réécrit un rang d'étape renuméroté. Un
     // brouillon non enregistré de la requête ou de sa destination arrête l'action (R6).
     const into =
-      destination.kind === "folder"
+      destination.kind === "folder" || destination.kind === "newTest"
         ? destination.folder
         : destination.kind === "step"
           ? destination.test
@@ -102,16 +107,55 @@ export const useTransferStore = defineStore("transfer", () => {
     if (clipboard.value?.mode === "move" && clipboard.value.path === source.path)
       clipboard.value = null;
     await refresh(projects, { projectId: target, path: parentOf(done.path) });
+    return done;
+  }
+
+  /** « Annuler » d'une notification : l'échec est notifié par `runAction` (IN7). */
+  const undoAction = {
+    label: "Annuler",
+    run: async () => {
+      await undo();
+    },
+  };
+
+  /** Copie ou déplace `source` vers `destination` du projet `target`, avec « Annuler ». */
+  async function apply(
+    source: TransferSource,
+    target: string,
+    destination: TransferTarget,
+    mode: TransferMode,
+  ): Promise<TransferDone> {
+    const done = await run(source, target, destination, mode);
     useToastStore().show(
       mode === "copy" ? `« ${done.name} » copiée.` : `« ${done.name} » déplacée.`,
+      { action: undoAction },
+    );
+    return done;
+  }
+
+  /**
+   * « Transférer au référentiel de tests » (2.2-b, 3.2-c) : `source` devient l'étape 1 d'un
+   * nouveau test ou une étape de plus d'un test existant du projet `target` ; la notification
+   * propose « Ouvrir le test » puis « Annuler » (X5).
+   */
+  async function toTest(
+    source: TransferSource,
+    target: string,
+    destination: TransferTarget,
+  ): Promise<TransferDone> {
+    const done = await run(source, target, destination, "move");
+    const test = parentOf(done.path);
+    const name = test.slice(test.lastIndexOf("/") + 1);
+    useToastStore().show(
+      destination.kind === "newTest"
+        ? `« ${name} » rejoint le référentiel de tests.`
+        : `« ${done.name} » rejoint le test « ${name} ».`,
       {
         action: {
-          label: "Annuler",
-          // L'échec de l'annulation est notifié par `runAction` (IN7) : la promesse lui est rendue.
-          run: async () => {
-            await undo();
-          },
+          label: "Ouvrir le test",
+          run: () => useWorkbenchStore().openTest(done.projectId, test),
         },
+        secondary: undoAction,
       },
     );
     return done;
@@ -159,5 +203,17 @@ export const useTransferStore = defineStore("transfer", () => {
     return true;
   }
 
-  return { dialog, clipboard, last, openDialog, closeDialog, copy, apply, paste, undo };
+  return {
+    dialog,
+    clipboard,
+    last,
+    openDialog,
+    closeDialog,
+    targets,
+    copy,
+    apply,
+    toTest,
+    paste,
+    undo,
+  };
 });

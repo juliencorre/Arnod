@@ -53,6 +53,12 @@ En parallèle, alignement du code sur la maquette selon `docs/plan-alignement-ma
 entrelacés avec les lots I, J et T25 du plan de qualité, ordre au § 8). Le lot G retire les deux
 derniers écarts : plus aucun écran n'a d'écart `aligner: code`.
 
+Livré ensuite : étude des parcours utilisateurs `docs/etude-parcours-utilisateurs.md` (version
+0.2 : moins de clics, écrans sans aides permanentes, motifs X1 à X13), maquette redessinée selon
+elle, puis code aligné sur cette maquette (lots A1, A2, T1, T2, E, N, S, C et Y : éditeur, résultat,
+arborescence et tests, environnements, navigation, démarrage et essais, contrats,
+synchronisation). Plus aucun écran n'a d'écart `aligner: code`.
+
 ## Architecture
 
 - **Le frontend ne contient aucune logique métier.** Il affiche l'état et appelle des
@@ -479,6 +485,12 @@ Référence : `docs/plan-contrats-services.md` (cas C1 à C12, règles R1 à R12
   (`resources`, `unplaced`) et `TreeView.tests` (`tree::tests_view`). Sur disque, rien ne change
   (`<contrat>/<tag>/`). Côté interface, relire l'arborescence relit les contrats du projet (et
   inversement, `contracts.sync`) ; l'état déplié est en mémoire (store `contracts`).
+- Onglet d'un contrat (3.1-e, 3.1-g) : chemin du fichier en infobulle du nom ; « Créer les
+  requêtes (N) » masqué une fois tout créé ; « ▶ Exécuter » (secondaire, aussi sur la ligne du
+  contrat dans la barre latérale) précédé de la pastille d'environnement, refusé par une
+  notification sans environnement actif ; filtre des opérations au-delà de 15. Dans le run d'un
+  contrat, la conformité de la ligne choisie s'écrit une fois, à droite, avec « Voir
+  l'opération ».
 
 ## Format OpenCollection
 
@@ -552,10 +564,13 @@ l'étude `docs/etude-catalogue-etapes.md` (catalogue synchronisé, non implémen
   natures de champ restent fermées (miroirs `StepFamily`, `StepFieldKind` testés).
 - La source du catalogue (`arnod-steps`, `synced: false`) prépare la synchronisation décrite dans
   l'étude (index signé, cache local, épinglage par projet) : ne pas l'implémenter sans un plan.
-- Accueil (`FirstRun.vue`) et « Tous les projets » : une entrée « Essayer une étape » (`TryStep`) ; le
+- Accueil (`FirstRun.vue`) et « Tous les projets » : une entrée « Essayer une étape » (`TryStep`,
+  « Auto ▾ » ou la nature choisie, « Essayer » en bouton secondaire, aide derrière « ? ») ; le
   cœur reconnaît la nature (`steps_detect`, une méthode en tête passe dans le formulaire) ; la
   nature choisie ouvre son formulaire sous l'entrée et réduit créer / importer à une ligne. Le
   formulaire est généré depuis la définition (`NatureForm.vue`), jamais écrit à la main par nature.
+  Une ligne du tableau de « Tous les projets » ouvre son projet au clic et par Entrée ; le
+  formulaire du premier lancement n'a que Nom et Dossier (le rangement est proposé ensuite).
 - « Non classés » est un vrai projet par poste (`inboxProjectId` dans `arnod.json`), créé au
   premier essai dans `<emplacement par défaut>/Non classés`, premier de la liste, jamais dans un
   workspace (refusé par le cœur), avec son icône de bac. `trial_send` envoie dans l'environnement
@@ -721,13 +736,18 @@ Référence : écrans `2.2-c` et `2.2-b`.
   (fusionnée si le chemin existe) et fait suivre les requêtes liées, `trial_keep_path` l'écarte
   (`x-arnod-path-kept`). Un essai suivant au même chemin rejoint l'opération généralisée
   (`deduce::add_exchange`).
-- `trial::transfer` (`trial_transfer`) : l'essai devient l'étape 1 d'un nouveau test du
-  référentiel, sans lien au contrat. Un dossier qui ne range que des requêtes liées n'est pas un
-  test (`tree::is_test`).
-- Interface : `TrialGeneralize.vue` sous l'adresse de toute requête liée à un contrat déduit,
-  `TrialTransfer.vue` (« Requête au point ? ») sous l'éditeur d'un essai de « Non classés ».
-- « Ranger dans un projet… » (2.2-d, menu ⋯ d'un contrat déduit de « Non classés »,
-  `FileTrialsDialog.vue`) : `trial::filing::file_into` (`trial_file`) déplace les essais sous une
+- Un essai ou un endpoint devient l'étape 1 d'un nouveau test (2.2-b, 3.2-c), sans lien au
+  contrat, par le transfert (`tree/transfer.rs`, destination `NewTest`, annulable) : nom tiré de
+  l'opération (`test_name_from`), dossier proposé d'après les autres tests de l'opération, ou
+  étape d'un test existant qui l'appelle. Un dossier qui ne range que des requêtes liées n'est
+  pas un test (`tree::is_test`). `trial::transfer` (`trial_transfer`) ne sert plus à l'interface.
+- Interface : `TrialGeneralize.vue` sous l'adresse de toute requête liée à un contrat déduit ; un
+  seul « Ranger ▾ » dans la ligne de titre d'un essai de « Non classés » (`TrialFiling.vue` :
+  « Comme test du référentiel… », `TestTransferDialog.vue` ; « Dans un projet… »,
+  `TrialFilingDialog.vue`, liste `ChoiceList`). Plus de carte « Requête au point ? ».
+- « Ranger dans un projet… » (2.2-d, « Ranger ▾ » d'un essai ou menu ⋯ d'un contrat déduit de
+  « Non classés », `TrialFilingDialog.vue` : projets du workspace, le dernier ouvert en tête,
+  « Créer un projet… ») : `trial::filing::file_into` (`trial_file`) déplace les essais sous une
   copie du contrat, ou sous un contrat du projet (opération qui sert le chemin, adresse en
   `{{baseUrl}}` ; un contrat du projet n'est jamais modifié ; un essai sans opération reste). Le
   contrat déduit quitte la boîte quand plus rien n'y est lié. « Annuler » (`trial_file_undo`)
@@ -893,7 +913,9 @@ Référence : écrans 4.1-f, 4.1-g et 3.2-c (lot J).
   (juste après) ou une opération, Ctrl+Z ; glisser déplace, Ctrl+glisser copie
   (`lib/requestDrag.ts`). Avant un transfert, les brouillons sont enregistrés et les requêtes
   ouvertes du dossier relues (`workbench.reloadIn`).
-- « Requête au point ? » (`TrialTransfer.vue`) s'affiche sous toute requête liée à un contrat.
+- Le menu ⋯ d'un endpoint porte « Transférer au référentiel de tests… » (`TestTransferDialog.vue`,
+  notification « Ouvrir le test » et « Annuler ») et « Transférer vers les templates… »
+  (`TemplateTransferDialog.vue`).
 
 ## Mises à jour
 
@@ -1177,7 +1199,12 @@ Q1, Q2, Q6, Q8, Q10, Q11), écrans 7.1-a à 7.1-e.
   fenêtre, Q6 ; `arnod://synchro`), `components/sync/` : `StatusBar` (montée par `AppShell`),
   `SyncPanel` (7.1-b), `LinkDialog` (7.1-a), `ConflictDialog` (7.1-c), `MissingSecrets` (7.1-e),
   `TeamHistory` (onglet « Équipe » de l'éditeur, 7.1-d) ; pastilles dans `TreeRow` et `FolderTab`.
-  Une récupération enregistre d'abord les brouillons (`useDrafts`).
+  Une récupération enregistre d'abord les brouillons (`useDrafts`). Barre d'état : sans rien à
+  envoyer, un clic récupère, sinon il ouvre le panneau (`lib/sync.ts`, `statusAction` et
+  `statusTitle`, purs). Conflit : rien de précoché, « N choix restants », et « Valider et envoyer »
+  reprend un envoi arrêté par le conflit. « Renseigner » d'un secret manquant ouvre la page des
+  environnements sur l'environnement nommé, curseur dans son premier secret vide
+  (`workbench.openEnvironments(…, secret)`).
 - Connexion par le navigateur (flux « device ») seulement si `ARNOD_GITHUB_CLIENT_ID` ou
   `ARNOD_GITLAB_CLIENT_ID` sont fournis à la construction (Q2) ; sinon, jeton personnel.
 
@@ -1274,7 +1301,7 @@ Référence : `docs/plan-v4.md`, lots F et G (cas TP1 à TP6, PL1, PL2 ; règles
   joue avec le contenu du template (`template::effective_values`), jamais une copie.
 - `template_create` : paramètres proposés par `template_candidates` (variables lues par les tests,
   propriétés cochées, environnement non coché), dossier remplacé par une utilisation ou gardé ;
-  `template_from_request` (3.2-d, « Transférer vers les templates » de `TrialTransfer.vue`) fait
+  `template_from_request` (3.2-d, « Transférer vers les templates… » du menu ⋯ d'un endpoint) fait
   des valeurs écrites en dur (`template_literals`) des paramètres.
 - Interface : `TemplatesSection`, `TemplateTab` (paramètres, contenu, utilisations), `InstanceTab`
   (valeurs seulement), `CreateTemplateDialog` ; `FolderTab` montre l'un ou l'autre selon le chemin.

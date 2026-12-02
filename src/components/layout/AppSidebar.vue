@@ -177,7 +177,18 @@ onBeforeUnmount(() => {
       <span class="sidebar__search-text">Rechercher…</span>
       <kbd v-if="searchKeys" class="sidebar__search-keys">{{ searchKeys }}</kbd>
     </button>
-    <p v-if="catalog.isFirstRun" class="sidebar__empty">Aucun projet pour l'instant.</p>
+    <!-- Barre latérale vide (2.1-a, D1) : rouvrir un projet reste à un clic. -->
+    <div v-if="catalog.isFirstRun" class="sidebar__section">
+      <p class="sidebar__empty">Aucun projet pour l'instant.</p>
+      <button
+        type="button"
+        class="sidebar__add sidebar__add--empty"
+        @click="addExistingProject(null)"
+      >
+        <span class="sidebar__add-lead" aria-hidden="true">+</span>
+        <span>Ouvrir un projet</span>
+      </button>
+    </div>
     <nav v-else class="sidebar__section" :aria-labelledby="projectsLabelId">
       <h2 :id="projectsLabelId" class="sidebar__label">
         Projets <span class="sidebar__count">· {{ projects.length }}</span>
@@ -309,6 +320,11 @@ onBeforeUnmount(() => {
   flex: none;
   width: var(--tree-lead);
   text-align: right;
+}
+
+/* Barre vide : « + » au bord, aligné sur « Aucun projet pour l'instant. ». */
+.sidebar__add--empty .sidebar__add-lead {
+  width: auto;
 }
 
 .sidebar__add-caret {

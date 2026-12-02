@@ -2135,7 +2135,9 @@ export type TransferTarget =
   /** Test, à la place `position` (0 : avant la première étape). */
   | { kind: "step"; test: string; position: number }
   /** Opération d'un contrat du projet (`contracts/…`, `POST /orders`). */
-  | { kind: "operation"; contract: string; operation: string };
+  | { kind: "operation"; contract: string; operation: string }
+  /** Nouveau test `name` créé dans `folder` (`""` : racine), la requête en étape 1 (2.2-b, 3.2-c). */
+  | { kind: "newTest"; folder: string; name: string };
 
 /** Opération de même méthode qui peut recevoir la requête. */
 export interface OperationTarget {
@@ -2159,12 +2161,18 @@ export interface TestTarget {
   steps: string[];
   /** Place actuelle de la requête dans ce test. */
   current: number | null;
+  /** Une de ses étapes appelle l'opération de la requête (3.2-c). */
+  uses: boolean;
 }
 
 /** Destinations d'une requête dans un projet (`transfer_targets`). */
 export interface TransferTargets {
   /** Méthode de la requête, pour le titre du dialogue. */
   method: string;
+  /** Nom proposé pour un nouveau test, tiré de l'opération liée (2.2-b, 3.2-c). */
+  testName: string;
+  /** Dossier proposé pour un nouveau test (autres tests de l'opération) ; `null` : aucun. */
+  proposed: string | null;
   operations: OperationTarget[];
   folders: FolderTarget[];
   tests: TestTarget[];

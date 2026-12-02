@@ -6,7 +6,7 @@ use crate::error::{CommandError, CommandErrorKind};
 pub const MAX_NAME_CHARS: usize = 64;
 
 /// Caractères interdits dans un nom de dossier sous Windows (R10).
-const FORBIDDEN_CHARS: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+pub(crate) const FORBIDDEN_CHARS: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 
 /// Noms de périphériques réservés par Windows, avec ou sans extension (R10).
 const RESERVED_NAMES: [&str; 22] = [

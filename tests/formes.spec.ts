@@ -39,8 +39,9 @@ describe("formes et dispositions (lot B)", () => {
 
   it("AM23 (2.2-b, 2.2-d) : libellés des champs en texte secondaire, taille small", () => {
     for (const [file, selector] of [
-      ["src/components/workbench/TrialTransfer.vue", ".transfer__label"],
-      ["src/components/contracts/FileTrialsDialog.vue", ".filing__label"],
+      ["src/components/workbench/TestTransferDialog.vue", ".transfer__label"],
+      ["src/components/workbench/TemplateTransferDialog.vue", ".transfer-template__label"],
+      ["src/components/workbench/TrialFilingDialog.vue", ".filing__label"],
     ] as const) {
       expect(cssValue(file, selector, "color")).toBe("var(--color-muted)");
       expect(cssValue(file, selector, "font-size")).toBe("var(--text-small)");

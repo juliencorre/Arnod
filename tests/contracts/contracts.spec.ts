@@ -3,7 +3,8 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EVENTS } from "@/lib/ipc";
-import { AUTOSAVE_MS } from "@/stores/workbench";
+import { AUTOSAVE_MS, useWorkbenchStore } from "@/stores/workbench";
+import type { AssertionResult } from "@/types/ipc";
 
 import type { FakeCore } from "../fakeCore";
 import { PETSTORE_OPERATIONS, PETSTORE_SOURCE } from "../fakeContracts";
@@ -252,18 +253,30 @@ describe("onglet du contrat (C5, C6, C10)", () => {
     undo?.click();
     await flushPromises();
     expect(app?.get(".editor__contract").text()).toBe("Petstore · GET /pets");
+    // Le lien remis s'enregistre ici, pas dans le faux cœur du test suivant.
+    expect(await useWorkbenchStore().saveAll()).toEqual([]);
   });
 
   it("exécute les requêtes du contrat (C10)", async () => {
     const { core } = await setup(true);
     await openContract(app as AppWrapper);
-    const run = app
-      ?.findAll(".contract__actions button")
-      .find((b) => b.text().includes("Exécuter"));
-    expect(run?.attributes("disabled")).toBeDefined();
+    expect(app?.get(".contract__run").attributes("disabled")).toBeDefined();
 
     await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes");
-    await click(app as AppWrapper, ".contract__actions button", "▶ Exécuter (3)");
+    // S3 : tout créé, « Créer les requêtes » disparaît (pas de bouton plein à « (0) ») ; X8 :
+    // « ▶ Exécuter » reste à sa place, précédé de la pastille d'environnement.
+    expect(app?.findAll("button").some((b) => b.text().startsWith("Créer les requêtes"))).toBe(
+      false,
+    );
+    const title = app?.get(".contract__title");
+    expect(title?.find(".env-chip, [aria-label^='Environnement de boutique-tests']").exists()).toBe(
+      true,
+    );
+    expect(title?.get(".contract__run").text()).toBe("▶ Exécuter (3)");
+    expect(title?.get(".contract__run").attributes("title")).toBe(
+      "Exécuter les requêtes du contrat sur Local",
+    );
+    await click(app as AppWrapper, ".contract__run");
 
     expect(core.calls.find((c) => c.cmd === "contract_run")?.args).toEqual({
       project: BOUTIQUE_TESTS,
@@ -273,6 +286,145 @@ describe("onglet du contrat (C5, C6, C10)", () => {
     });
     expect(app?.get(".run__title").text()).toContain("Contrats de service / Petstore /");
     expect(app?.findAll(".run__item")).toHaveLength(3);
+  });
+});
+
+describe("contrat selon 3.1-e et 3.1-g", () => {
+  it("3.1-e : le chemin du fichier est hors de l'en-tête, en infobulle du nom", async () => {
+    await setup(true);
+    await openContract(app as AppWrapper);
+    const name = app?.get(".contract__name");
+    expect(name?.text()).toBe("Petstore");
+    expect(name?.attributes("title")).toBe("contracts/petstore.yaml");
+    expect(app?.get(".contract__title").text()).not.toContain("contracts/petstore.yaml");
+  });
+
+  it("3.1-e : au-delà de 15 opérations, un filtre par chemin, résumé, méthode ou #tag", async () => {
+    await openProject((core) => {
+      core.contracts.files.set("contracts/grand.yaml", {
+        name: "Grand",
+        version: "1.0.0",
+        source: PETSTORE_SOURCE,
+        operations: Array.from({ length: 16 }, (_, n) => ({
+          key: `${n % 2 ? "POST" : "GET"} /res${String(n)}`,
+          method: n % 2 ? "POST" : "GET",
+          path: `/res${String(n)}`,
+          summary: n === 3 ? "Créer un panier" : `Ressource ${String(n)}`,
+          tag: n < 4 ? "paniers" : null,
+        })),
+      });
+    }).then((opened) => (app = opened.app));
+    await openContract(app as AppWrapper, "Grand");
+    const filter = app?.get('.contract input[aria-label="Filtrer les opérations"]');
+    expect(app?.findAll(".op")).toHaveLength(16);
+    await filter?.setValue("créer");
+    expect(operationRows(app as AppWrapper)).toEqual(["POST /res3 Créer un panier"]);
+    await filter?.setValue("GET #paniers");
+    expect(operationRows(app as AppWrapper)).toEqual([
+      "GET /res0 Ressource 0",
+      "GET /res2 Ressource 2",
+    ]);
+    await filter?.setValue("introuvable");
+    expect(app?.get(".contract__hint").text()).toBe("Aucune opération ne correspond au filtre.");
+    // Au clavier : Échap vide le filtre.
+    await filter?.trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(app?.findAll(".op")).toHaveLength(16);
+  });
+
+  it("3.1-e : un contrat de 15 opérations au plus n'a pas de filtre", async () => {
+    await setup(true);
+    await openContract(app as AppWrapper);
+    expect(app?.find('.contract input[aria-label="Filtrer les opérations"]').exists()).toBe(false);
+  });
+
+  it("X7 : ▶ sur la ligne du contrat l'exécute sur l'environnement actif", async () => {
+    const { core } = await setup(true);
+    // Sans requête liée, pas de ▶.
+    expect(app?.find(".contract-row__run").exists()).toBe(false);
+    await openContract(app as AppWrapper);
+    await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes");
+    const run = app?.get(".contract-row__run");
+    expect(run?.attributes("aria-label")).toBe("Exécuter le contrat Petstore sur Local");
+    expect(run?.element.tagName).toBe("BUTTON");
+    await run?.trigger("click");
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "contract_run")?.args).toMatchObject({
+      project: BOUTIQUE_TESTS,
+      path: "contracts/petstore.yaml",
+      environment: "Local",
+    });
+  });
+
+  it("3.1-g : sans environnement actif, l'exécution le dit au lieu de ne rien faire", async () => {
+    let core: FakeCore;
+    ({ app, core } = await openProject((c) => {
+      c.contracts.files.set("contracts/petstore.yaml", {
+        name: "Petstore",
+        version: "1.0.0",
+        source: PETSTORE_SOURCE,
+        operations: structuredClone(PETSTORE_OPERATIONS),
+      });
+      c.workbench.envs = [];
+      c.workbench.active = "";
+    }));
+    await openContract(app);
+    await click(app, ".contract__actions button", "Créer les requêtes");
+    await click(app, ".contract__run");
+    expect(core.commands()).not.toContain("contract_run");
+    const toast = app.get(".toast");
+    expect(toast.text()).toContain("Aucun environnement actif");
+    expect(toast.findAll("button").some((b) => b.text() === "Environnements")).toBe(true);
+  });
+
+  it("3.1-g : la conformité est écrite une fois, à droite, avec « Voir l'opération »", async () => {
+    const { core } = await setup(true);
+    await openContract(app as AppWrapper);
+    await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes");
+    const failed: AssertionResult = {
+      id: "contrat",
+      target: "contrat",
+      passed: false,
+      message: "headers.Location : absent, présent dans la réponse attendue 201",
+      actual: null,
+      ignored: false,
+    };
+    core.workbench.runStatus.set("Petstore/animaux/creer-un-animal.yml", "failed");
+    core.workbench.runChecks.set("Petstore/animaux/creer-un-animal.yml", [failed]);
+    await click(app as AppWrapper, ".contract__run");
+
+    // S4 : la ligne en échec ne répète pas « conformité au contrat ».
+    const line = app?.get(".run__item--failed");
+    expect(line?.text()).toContain("headers.Location : absent");
+    expect(line?.text()).not.toContain("conformité au contrat");
+    const side = app?.get(".run__side");
+    expect(side?.get(".run__conformity").text()).toContain("Conformité au contrat");
+    expect(side?.get(".run__conformity").text()).toContain("✕ headers.Location : absent");
+
+    // « Voir l'opération » : l'onglet du contrat, l'opération marquée et focalisée.
+    await click(app as AppWrapper, ".run__side button", "Voir l'opération");
+    const row = app?.get('.op[aria-current="true"]');
+    expect(row?.attributes("data-operation")).toBe("POST /pets");
+    expect(document.activeElement).toBe(row?.element);
+  });
+
+  it("3.1-g : une ligne conforme le dit à droite", async () => {
+    const { core } = await setup(true);
+    await openContract(app as AppWrapper);
+    await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes");
+    core.workbench.runChecks.set("Petstore/sante.yml", [
+      {
+        id: "contrat",
+        target: "contrat",
+        passed: true,
+        message: null,
+        actual: null,
+        ignored: false,
+      },
+    ]);
+    await click(app as AppWrapper, ".contract__run");
+    await click(app as AppWrapper, ".run__name", "Santé");
+    expect(app?.get(".run__conformity").text()).toContain("✓ Conforme");
   });
 });
 

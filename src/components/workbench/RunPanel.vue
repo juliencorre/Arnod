@@ -26,6 +26,7 @@ import { formatBytes, formatDuration, formatFinished } from "@/lib/format";
 import { envSwatch } from "@/lib/environments";
 import { bodyPathOf } from "@/lib/sent";
 import { onTablistKeydown } from "@/lib/tablist";
+import { useContractsStore } from "@/stores/contracts";
 import { useRunsStore, type LineResult } from "@/stores/runs";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -43,6 +44,7 @@ const props = defineProps<{ projectId: string }>();
 
 const workbench = useWorkbenchStore();
 const runs = useRunsStore();
+const contracts = useContractsStore();
 const toasts = useToastStore();
 const guard = useGuard();
 const sideTitleId = useId();
@@ -209,6 +211,18 @@ const shown = computed(() =>
 const label = (check: AssertionResult): string =>
   check.target === CONTRACT_CHECK ? "conformité au contrat" : check.target || check.id;
 
+const isContractCheck = (check: AssertionResult): boolean =>
+  check.id === CONTRACT_CHECK || check.target === CONTRACT_CHECK;
+
+const isContractRun = computed(() => (run.value?.contract ?? null) !== null);
+
+/**
+ * Cible écrite sur une ligne en échec : dans le run d'un contrat, la conformité ne se répète pas
+ * ligne à ligne (S4) ; elle est écrite une fois, à droite, pour la ligne choisie.
+ */
+const lineLabel = (check: AssertionResult): string | null =>
+  isContractRun.value && isContractCheck(check) ? null : label(check);
+
 const failures = (item: RunItem): AssertionResult[] =>
   item.assertions.filter((a) => !a.passed && !a.ignored);
 
@@ -263,6 +277,11 @@ const line = computed<RunItem | null>(() => {
   const list = shown.value;
   return list.find((item) => item.path === picked.value) ?? list.find(isBad) ?? list[0] ?? null;
 });
+
+/** Conformité au contrat de la ligne choisie, écrite une fois à droite dans le run d'un contrat (S4). */
+const conformity = computed<AssertionResult | null>(() =>
+  isContractRun.value ? (line.value?.assertions.find(isContractCheck) ?? null) : null,
+);
 
 /** Une ligne qui joue une requête du projet (pas une étape d'une autre nature : `#`). */
 const playsRequest = (item: RunItem): boolean =>
@@ -501,8 +520,9 @@ function openLine(item: RunItem): void {
                 <ul v-if="failures(item).length + ignored(item).length > 0" class="run__checks">
                   <li v-for="check in failures(item)" :key="check.id" class="run__failure">
                     <span class="run__error"
-                      ><span class="run__target">{{ label(check) }}</span> —
-                      {{ check.message ?? "en échec" }}</span
+                      ><template v-if="lineLabel(check) !== null"
+                        ><span class="run__target">{{ lineLabel(check) }}</span> — </template
+                      >{{ check.message ?? "en échec" }}</span
                     >
                     <button
                       type="button"
@@ -591,6 +611,24 @@ function openLine(item: RunItem): void {
             <p v-else-if="line.status === 'skipped'" class="run__side-help">
               Non jouée : une étape précédente du test a échoué.
             </p>
+            <div v-if="isContractRun && playsRequest(line)" class="run__conformity">
+              <p class="run__side-label">Conformité au contrat</p>
+              <p v-if="conformity" class="run__conformity-line">
+                <span
+                  class="run__mark"
+                  :class="conformity.passed ? 'run__mark--ok' : 'run__mark--ko'"
+                  aria-hidden="true"
+                  >{{ conformity.passed ? "✓" : "✕" }}</span
+                >
+                {{ conformity.passed ? "Conforme" : (conformity.message ?? "Écart au contrat") }}
+              </p>
+              <BaseButton
+                variant="link"
+                class="run__operation"
+                @click="contracts.showOperation(projectId, line.path)"
+                >Voir l'opération</BaseButton
+              >
+            </div>
             <div class="run__side-actions">
               <BaseButton v-if="playsRequest(line)" @click="openLine(line)"
                 >Ouvrir la requête</BaseButton
@@ -1131,6 +1169,26 @@ function openLine(item: RunItem): void {
 .tok--read {
   border-radius: var(--radius-sm);
   background-color: var(--color-match);
+}
+
+/* Conformité au contrat de la ligne choisie (3.1-g). */
+.run__conformity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.run__conformity-line {
+  margin: 0;
+}
+
+.run__mark--ok {
+  color: var(--color-success);
+}
+
+.run__mark--ko {
+  color: var(--color-danger);
 }
 
 .run__side-actions {

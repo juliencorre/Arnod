@@ -180,6 +180,9 @@ describe("ligne de titre (X1, X8)", () => {
       "Renommer",
       "Dupliquer",
       "Copier ou déplacer…",
+      // 3.2-c, 3.2-d : le transfert d'un endpoint part de son menu ⋯.
+      "Transférer au référentiel de tests…",
+      "Transférer vers les templates…",
       "Délier du contrat",
       "Mettre à la corbeille",
     ]);

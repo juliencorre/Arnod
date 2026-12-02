@@ -156,6 +156,7 @@ pages:
       - "2026-11-27 : c : « Importer… » passe par l'import unique (collection Bruno, projet Arnod ou OpenCollection, contrat OpenAPI), rangé dans le workspace (plan-alignement-maquette, lot F, AM40)."
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : e : « Essayer » en bouton secondaire, aide en « ? », sans rangée REST ; les lignes du tableau ouvrent leur projet (O3, O4, X3)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : e : un seul état (une ligne survolée), « Essayer une étape » en ligne comme en 2.1-a, aides permanentes retirées, compteurs en pastille."
+      - "2026-12-02 : e : « Essayer » en bouton secondaire, aide derrière « ? », sans rangée REST ; une ligne du tableau ouvre son projet au clic et par Entrée (code aligné selon etude-parcours-utilisateurs, lot S)."
     ecrans:
       a:
         etat: livré
@@ -196,8 +197,6 @@ pages:
             aligner: à décider
           - texte: "Le rappel « Ouvrez un projet ici… » est sous « + Ouvrir un projet », sans « Vous êtes sur… » (S9) ; au dépôt d'un projet, « Ajouter à « X » » au lieu de « Déposer : ajouter à… » (S6)."
             aligner: maquette
-          - texte: "« Essayer » est un bouton plein (deux avec « Nouveau projet ») ; l'aide « Arnod reconnaît… » est écrite en texte et la rangée « Ou choisissez : REST » est affichée ; une ligne du tableau n'ouvre pas le projet, ni au clic ni par Entrée (étude des parcours : O3, O4, X3)."
-            aligner: code
   "1.2":
     nom: "Barre latérale du projet"
     version: [MVP, V4]
@@ -470,20 +469,15 @@ pages:
       - "2026-11-26 : a : un seul bouton plein (« Essayer »), contrôles à la hauteur courante (plan-qualite-mvp, lot I, DE9)."
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : a : accroche réduite à ce qui existe, sans rangée REST, aides en « ? », « + Ouvrir un projet » dans la barre latérale vide, carte Importer alignée sur l'application ; a bis : formulaire sans « Rangement » (D1, X3)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : un seul « ? », celui de « Essayer une étape »."
+      - "2026-12-02 : a, a bis : accroche et texte indicatif de la maquette, « Auto ▾ » choisit la nature, une seule aide « ? », plus de notes permanentes ni de rangée REST, barre latérale vide avec « + Ouvrir un projet » ; le formulaire du premier lancement n'a plus que Nom et Dossier, la notification qui suit propose le rangement (code aligné selon etude-parcours-utilisateurs, lot S)."
     ecrans:
       a:
         etat: livré
         pr: [8, 35]
         captures: [01-premier-lancement]
-        ecart:
-          texte: "L'accroche cite API, bases de données, messages et écrans ; « Arnod reconnaît… » et « Sans projet : l'essai est gardé… » restent affichés ; rangée « Ou choisissez : REST » ; texte indicatif « Collez ce que vous voulez essayer… » ; bloc « Rangement » et note « Un projet = un dossier… » ; barre latérale vide sans « + Ouvrir un projet » (étude des parcours : D1, X3)."
-          aligner: code
       "a bis":
         etat: livré
         pr: [27]
-        ecart:
-          texte: "Le formulaire garde « Rangement » (« + Ajouter à un workspace ▾ », création sur place) et l'aide « Un workspace est facultatif… » ; la maquette ne garde que Nom, Dossier et « Créer le projet » : la notification qui suit la création propose le rangement (étude des parcours : D1)."
-          aligner: code
       "a ter":
         etat: en partie
         version: V6
@@ -524,24 +518,23 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a, b, d : un seul bouton « Ranger ▾ » dans l'en-tête de l'essai (comme test du référentiel, ou dans un projet avec son contrat), éditeur d'un endpoint aux formes communes, notification sans action, « Local » dans la barre latérale ; d : en-tête de boutique-tests rétabli."
       - "2026-12-02 : a : ligne de titre de l'éditeur (nom modifiable sur place, étiquettes, pastille d'environnement, ⋯), onglets fixes (code aligné selon etude-parcours-utilisateurs, lot A1)."
       - "2026-12-02 : a : résultat sur une rangée d'onglets, ligne d'état sans l'environnement quand c'est l'actif (code aligné selon etude-parcours-utilisateurs, lot A2)."
+      - "2026-12-02 : a, b, d : plus de carte « Requête au point ? », un seul « Ranger ▾ » dans la ligne de titre d'un essai (« Comme test du référentiel… », « Dans un projet… »), notification « Essai gardé dans « Non classés » » ; nom tiré de l'opération, « Ranger dans » groupé par projet du workspace avec le dossier proposé ; projet proposé : le dernier ouvert, « Créer un projet… » (code aligné selon etude-parcours-utilisateurs, lot S)."
     ecrans:
       a:
         etat: livré
         pr: [35, 40]
         captures: [17-essai-non-classes]
         ecart:
-          - texte: "Dans la barre latérale, la ligne de l'opération est l'essai lui-même (« GET /sante 1 ») ; la maquette met une ligne « Essai 1 » sous « GET /products » (plan-mvp-d : la ligne d'une opération est son endpoint) (aussi 2.2-c)."
-            aligner: maquette
-          - texte: "La carte « Requête au point ? » est affichée ; pas de « Ranger ▾ » dans la ligne de titre (« Ranger dans un projet… » n'est que dans le menu ⋯ du contrat déduit) ; la notification ajoute « , sous le contrat de son serveur. » (étude des parcours : D6, D7)."
-            aligner: code
+          texte: "Dans la barre latérale, la ligne de l'opération est l'essai lui-même (« GET /sante 1 ») ; la maquette met une ligne « Essai 1 » sous « GET /products » (plan-mvp-d : la ligne d'une opération est son endpoint) (aussi 2.2-c)."
+          aligner: maquette
       b:
         etat: livré
         version: MVP
         pr: [59]
         captures: [28-transferer-au-referentiel]
         ecart:
-          texte: "Le transfert part de la carte « Requête au point ? » sous l'éditeur, pas de « Ranger ▾ › Comme test du référentiel… » ; le nom proposé est « Essai N » ; « Ranger dans » ne liste que les dossiers de « Non classés » (étude des parcours : D6, X6)."
-          aligner: code
+          texte: "Le nom proposé s'écrit sans « / », interdit dans un nom de dossier (« GET orders {id} tracking ») ; « Ranger dans » écrit le chemin d'un dossier en préfixe (« commandes / v2 ») au lieu de le décaler selon sa profondeur."
+          aligner: maquette
       c:
         etat: livré
         version: MVP
@@ -556,10 +549,8 @@ pages:
         pr: [60]
         captures: [29-ranger-dans-un-projet]
         ecart:
-          - texte: "Une fenêtre choisit le projet et le contrat (copie du contrat déduit ou contrat du projet, dont chaque essai rejoint l'opération qui sert son chemin) ; un essai sans opération reste dans « Non classés » ; la notification dit « N essais rangés » (pas « tests »)."
-            aligner: maquette
-          - texte: "« Ranger dans un projet… » n'est que dans le menu ⋯ du contrat déduit, pas dans « Ranger ▾ » de l'en-tête d'un essai ; le projet proposé est le premier du catalogue ; pas de « Créer un projet… » : sans autre projet, la liste est vide et « Ranger » désactivé (étude des parcours : D7)."
-            aligner: code
+          texte: "Une fenêtre choisit le projet et le contrat (copie du contrat déduit ou contrat du projet, dont chaque essai rejoint l'opération qui sert son chemin) ; un essai sans opération reste dans « Non classés » ; la notification dit « N essais rangés » (pas « tests »)."
+          aligner: maquette
       f:
         etat: livré
         pr: [35, 39]
@@ -589,6 +580,7 @@ pages:
       - "2026-11-27 : f : « Remplacer par une assertion… » et « Accepter sans ce script » retirent le script du fichier, avec « Annuler » ; « Rapport d'import » dans le menu ⋯ du projet ; une variable secrète sans coffre ne répète plus « à renseigner » ni l'erreur du système (plan-alignement-maquette, lot F, AM42)."
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : b : workspace courant proposé pour un nouveau projet, « Changer… ▾ » pour un dossier ou un fichier (D9)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : b : le workspace courant dit dans le texte de l'option « Nouveau projet », plus de rangée « Rangement » sous une option non choisie ; cases et radios en orange."
+      - "2026-12-02 : b : « Changer… ▾ » choisit un dossier ou un fichier ; un nouveau projet est rangé dans le workspace courant, dit dans la destination (code aligné selon etude-parcours-utilisateurs, lot S)."
     ecrans:
       a:
         etat: livré
@@ -605,8 +597,6 @@ pages:
             aligner: maquette
           - texte: "Pied des fenêtres sans bande teintée ni trait au-dessus : le Dialog du design system n'en a pas."
             aligner: maquette
-          - texte: "« Changer… » ne choisit qu'un dossier ; un nouveau projet va dans « Tous les projets » sans proposer le workspace courant (étude des parcours : D9)."
-            aligner: code
       d: { etat: à faire, version: V4 }
       e: { etat: à faire, version: V5 }
       f:
@@ -636,6 +626,7 @@ pages:
       - "2026-11-26 : e : version du contrat en pastille « v2.1.0 » (plan-alignement-maquette, lot B, AM24)."
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : e : chemin du fichier en infobulle, « ▶ Exécuter (7) » en bouton plein avec la pastille d'environnement, ▶ sur la ligne du contrat ; g : « Voir l'opération », pastille d'environnement (S2, S3, S4, X8)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : e : plus de « Créer les requêtes » une fois tout créé, « ▶ Exécuter (7) » secondaire, aucun bouton plein, aides retirées ; g : environnement du run écrit, sans pastille, comptes sur une ligne."
+      - "2026-12-02 : e, g : chemin du fichier en infobulle du nom, « Créer les requêtes (N) » masqué une fois tout créé, pastille d'environnement avant « ▶ Exécuter », ▶ sur la ligne du contrat, filtre des opérations au-delà de 15 ; l'exécution nomme son environnement (sans environnement actif, une notification le dit), conformité écrite une fois pour la ligne choisie avec « Voir l'opération » (code aligné selon etude-parcours-utilisateurs, lot C)."
     ecrans:
       e:
         etat: livré
@@ -646,8 +637,6 @@ pages:
             aligner: à décider
           - texte: "« 3 opérations · 3 avec requête » et « Requête › » sur chaque ligne au lieu de « Endpoints de ce contrat » (7, en pastille) et ▶ par ligne (C5, C10)."
             aligner: maquette
-          - texte: "Le chemin du fichier est dans l'en-tête ; « Créer les requêtes (N) » reste affiché une fois toutes les requêtes créées, bouton plein désactivé à « (0) » ; « ▶ Exécuter » sans pastille ; pas de ▶ sur la ligne du contrat ; pas de filtre des opérations (étude des parcours : S2, S3, S4, X8)."
-            aligner: code
       f:
         etat: livré
         pr: [28]
@@ -659,10 +648,8 @@ pages:
         pr: [28]
         captures: [10-run-contrat]
         ecart:
-          - texte: "Les résultats s'affichent en place dans la vue du contrat (conformes / écarts, détail à droite) ; l'application ouvre un onglet de run (réussi / en échec, résultat par dossier). Une partie de l'écran n'est pas rendue (gabarits « {{ … }} »)."
-            aligner: à décider
-          - texte: "Le bouton d'exécution ne montre pas l'environnement (sans environnement actif, rien ne se passe ni n'est dit) ; une ligne en échec répète « conformité au contrat » ; pas de « Voir l'opération » (étude des parcours : S4, X8)."
-            aligner: code
+          texte: "Les résultats s'affichent en place dans la vue du contrat (conformes / écarts, détail à droite) ; l'application ouvre un onglet de run (réussi / en échec, résultat par dossier). Une partie de l'écran n'est pas rendue (gabarits « {{ … }} »)."
+          aligner: à décider
   "3.2":
     nom: "Endpoint"
     version: [MVP, V4]
@@ -687,14 +674,12 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : pastille dans la ligne de titre, ligne d'état sur une ligne avec « Garder comme réponse attendue », rangée du résultat avec Assertions et Réponses attendues ; c : contradiction corrigée (l'étape quitte l'endpoint), fond aux formes communes."
       - "2026-12-02 : a : contrat et opération dans la ligne de titre, « Délier du contrat » dans le ⋯ avec « Annuler », six onglets et « Plus ▾ », pastille d'environnement (code aligné selon etude-parcours-utilisateurs, lot A1)."
       - "2026-12-02 : a : résultat sur une rangée avec « Réponses attendues (n) », « Garder comme réponse attendue » sur la ligne d'état, environnement écrit seulement s'il diffère de l'actif (code aligné selon etude-parcours-utilisateurs, lot A2)."
+      - "2026-12-02 : a, c : plus de carte « Requête au point ? » ; « Transférer au référentiel de tests… » du menu ⋯ : nom tiré de l'opération, dossier proposé d'après les autres tests de l'opération, tests existants qui l'appellent, notification « Ouvrir le test » et « Annuler » (code aligné selon etude-parcours-utilisateurs, lot S)."
     ecrans:
       a:
         etat: livré
         pr: [32]
         captures: [12-endpoint]
-        ecart:
-          texte: "La carte « Requête au point ? » reste sous l'éditeur (étude des parcours : D6)."
-          aligner: code
       a2:
         etat: livré
         pr: [32]
@@ -726,8 +711,8 @@ pages:
         ecart:
           - texte: "Une étape n'est jamais liée à un contrat (lot E, R1) : le test quitte l'endpoint au lieu d'y rester lié ; pas de « Version métier du test » ; « Transférer vers les templates » est à côté (3.2-d)."
             aligner: à décider
-          - texte: "Le transfert part de la carte « Requête au point ? » et non du menu ⋯ ; le nom proposé est celui de la requête ; « Ranger dans » ne liste que la racine et les dossiers, ni les tests existants ni de proposition d'après les autres tests de l'opération ; la notification n'a ni « Ouvrir le test » ni « Annuler » (étude des parcours : S7, D6, X5, X6)."
-            aligner: code
+          - texte: "Le nom proposé s'écrit sans « / », interdit dans un nom de dossier (« POST orders » au lieu de « POST /orders »)."
+            aligner: maquette
       d:
         etat: livré
         pr: [97]
@@ -1474,6 +1459,7 @@ pages:
       - "2026-11-27 : Synchronisation (plan-v2, lots E et F) : barre d'état, relier à GitHub, GitLab ou une adresse Git (jeton au coffre, transport par le réseau du poste), récupérer puis envoyer les éléments choisis avec un message, fusion élément par élément, conflit réglé assertion par assertion sans rien écrire avant de valider, secrets manquants après une récupération, pastilles et historique en clair."
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : b : « ↓ 3 à récupérer » récupère d'un clic quand rien n'attend, un seul « Récupérer » ; c : choix suggérés précochés, « Tout garder le mien », « Tout prendre de l'équipe », « Valider et envoyer » ; e : tous les environnements concernés nommés, « Renseigner » ouvre celui qui est nommé (S17, S18, S19)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : b : encart « autre état » retiré, compteurs en pastille ; c : plus rien de précoché, plus de « Tout garder le mien », « Valider et envoyer » avec « 1 choix restant » ; e : bandeau avec tous les environnements et leurs secrets, éditeur aux formes communes."
+      - "2026-12-02 : b, c, e : sans rien à envoyer, un clic sur la barre d'état récupère, infobulle de ce que fera le clic, un seul « Récupérer », compteurs en pastille, note sur les secrets derrière « ? » ; conflit sans choix précoché, « N choix restants », modifications en attente et « Valider et envoyer » ; bandeau des secrets manquants qui nomme chaque environnement, « Renseigner » ouvre l'environnement nommé, curseur dans son premier secret vide (code aligné selon etude-parcours-utilisateurs, lot Y)."
     ecrans:
       a:
         etat: livré
@@ -1489,8 +1475,6 @@ pages:
         ecart:
           - texte: "Le panneau s'ouvre en fenêtre modale depuis la barre d'état ; les éléments sont des étapes, requêtes, endpoints, dossiers, contrats, environnements ou réglages (exigences et anomalies en V7) ; les entrées « mocks » et « catalogue » de la barre d'état viennent en V5 et V6."
             aligner: maquette
-          - texte: "La barre d'état n'a qu'un bouton, qui ouvre toujours le panneau : sans rien à envoyer, un clic ne récupère pas, et il n'a pas d'infobulle hors erreur ; le panneau garde un « Récupérer » en tête de « À récupérer » en plus du bouton plein ; ses compteurs sont en texte et la note sur les secrets est permanente (étude des parcours : S17, X3)."
-            aligner: code
           - texte: "La maquette montre « Envoyer seulement » alors que des éléments sont à récupérer ; l'application ne le montre que quand rien n'arrive."
             aligner: à décider
       c:
@@ -1498,10 +1482,8 @@ pages:
         pr: [96]
         captures: [v2-conflit]
         ecart:
-          - texte: "Le conflit s'ouvre en fenêtre modale, pas dans la zone principale ; un fichier qui n'est pas une requête (environnement, contrat, réglages) se garde en entier, d'un côté ou de l'autre (Q8) ; « Abandonner la récupération » laisse le projet tel quel."
-            aligner: maquette
-          - texte: "Le bouton reste « Valider la résolution » même quand des modifications attendent d'être envoyées ; il faut ensuite passer par la barre d'état ; la fenêtre n'affiche ni « 1 choix restant » ni le nombre de modifications en attente (étude des parcours : S18)."
-            aligner: code
+          texte: "Le conflit s'ouvre en fenêtre modale, pas dans la zone principale ; un fichier qui n'est pas une requête (environnement, contrat, réglages) se garde en entier, d'un côté ou de l'autre (Q8) ; « Abandonner la récupération » laisse le projet tel quel."
+          aligner: maquette
       d:
         etat: livré
         pr: [96]
@@ -1513,10 +1495,8 @@ pages:
         etat: livré
         pr: [96]
         ecart:
-          - texte: "Bandeau en haut de la zone principale après une récupération (sans capture e2e : vérifié par Vitest) ; « Plus tard » ferme jusqu'à un nouveau secret manquant ; le coffre est « celui du système »."
-            aligner: maquette
-          - texte: "Le bandeau ne nomme que le premier environnement où il manque des secrets ; « Renseigner » ouvre la page des environnements sur l'environnement actif, pas celui qui est nommé, sans placer le curseur dans le premier secret vide (étude des parcours : S19)."
-            aligner: code
+          texte: "Bandeau en haut de la zone principale après une récupération (sans capture e2e : vérifié par Vitest) ; « Plus tard » ferme jusqu'à un nouveau secret manquant ; le coffre est « celui du système »."
+          aligner: maquette
 # Feuille de route (écran 0.1-a), générée par scripts/maquette-sync.py. L'état d'une fonction se
 # déduit des écrans qu'elle cite (« ecrans ») : un code de page prend les écrans de la page de la
 # même version (version de l'écran, sinon la première de la page) ; un repère prend son écran.
