@@ -387,6 +387,11 @@ input[type="search"]::-webkit-search-decoration {
   box-shadow: var(--shadow-popover);
 }
 
+/* Second sous-menu, au-dessus du premier. */
+.menu__list--deep {
+  z-index: 22;
+}
+
 .menu__item {
   position: relative;
   display: flex;
@@ -633,6 +638,11 @@ input[type="search"]::-webkit-search-decoration {
 
 .toast__action:hover {
   text-decoration: underline;
+}
+
+/* Deux actions (« Ouvrir le test », « Annuler ») restent groupées. */
+.toast__action + .toast__action {
+  margin-left: -0.75rem;
 }
 
 .toast__action:focus-visible,

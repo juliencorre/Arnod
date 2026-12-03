@@ -315,7 +315,10 @@ export function handleContracts(
       return view(fc, wb, path);
     case "contract_add": {
       const source = args.source as ContractSource;
-      if (source.kind === "url") {
+      // S1 : une adresse collée à la place du texte est lue comme une adresse
+      // (`contract::file::pasted_address`).
+      const pasted = source.kind === "text" && /^https?:\/\/\S+$/i.test(source.text.trim());
+      if (source.kind === "url" || pasted) {
         return fail(
           "network",
           "Impossible de joindre exemple.invalid. Vérifiez l'adresse et la connexion.",

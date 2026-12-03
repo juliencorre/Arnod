@@ -34,21 +34,26 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
     const core = installFakeCore(firstRunSnapshot());
     wrapper = await mountApp();
     expect(folderPreview(wrapper)).toBe(DEFAULT_LOCATION);
-    // AM3 (2.1-a) : indication, rappel du rangement, rien sous le bouton.
-    expect(wrapper.text()).toContain(
-      "Un workspace est facultatif ; vous pourrez ranger le projet plus tard.",
-    );
-    expect(wrapper.text()).not.toContain("Vous pourrez toujours le ranger");
+    // 2.1-a bis (D1) : seulement le nom et le dossier ; la notification propose le rangement.
+    const card = wrapper.get(".first-run__card");
+    expect(card.findAll(".field__label").map((l) => l.text())).toEqual([
+      "Nom du projet",
+      "Dossier",
+    ]);
+    expect(card.text()).not.toContain("Rangement");
+    expect(card.text()).not.toContain("Un workspace est facultatif");
     expect(wrapper.get(".first-run__card form input").attributes("placeholder")).toBe(
       "par exemple boutique-tests",
     );
-    expect(wrapper.findAll(".storage__chip").map((c) => c.text().replace(/\s+/g, " "))).toEqual([
-      "Tous les projets par défaut",
-    ]);
+    // Un seul bouton plein : « Essayer », puis « Créer le projet » dès qu'un nom est saisi.
+    const primary = (): string[] =>
+      wrapper?.findAll("main .button--primary").map((b) => b.text()) ?? [];
+    expect(primary()).toEqual(["Essayer"]);
 
     await wrapper.get(".first-run__card form input").setValue("boutique-tests");
     await flushPromises();
     expect(folderPreview(wrapper)).toBe(`${DEFAULT_LOCATION}/boutique-tests`);
+    expect(primary()).toEqual(["Créer le projet"]);
 
     await wrapper.get(".first-run__card form").trigger("submit");
     await flushPromises();
@@ -71,14 +76,22 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
     expect(toast.text()).toContain(
       "✓ « boutique-tests » créé · visible dans « Tous les projets ».",
     );
-    expect(toast.text()).toContain("Ranger dans un workspace…");
+    expect(toast.findAll(".toast__action").map((b) => b.text())).toEqual([
+      "Ranger dans un workspace…",
+    ]);
+    await toast.get(".toast__action").trigger("click");
+    await flushPromises();
+    expect(useDialogStore().addToWorkspaces).toEqual({ projectId: "p-boutique-tests" });
   });
 
-  it("crée un workspace sans quitter le formulaire et y range le projet (1a bis)", async () => {
+  it("la fenêtre « Nouveau projet » crée un workspace sans se fermer et y range le projet (1.1-a bis)", async () => {
     const core = installFakeCore(firstRunSnapshot());
     wrapper = await mountApp();
+    useDialogStore().openNewProject(null);
+    await flushPromises();
+    const dialog = wrapper.get("dialog[open]");
 
-    const add = wrapper.get(".storage__add");
+    const add = dialog.get(".storage__add");
     (add.element as HTMLElement).focus();
     await add.trigger("click");
     await flushPromises();
@@ -93,7 +106,7 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
       "Il apparaîtra dans le sélecteur, après « Tous les projets ».",
     );
 
-    const input = wrapper.get(".storage__create input");
+    const input = dialog.get(".storage__create input");
     expect(document.activeElement).toBe(input.element);
     await input.setValue("E-commerce");
     await input.trigger("keydown", { key: "Enter" });
@@ -102,15 +115,13 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
     expect(core.calls.find((c) => c.cmd === "workspace_create")?.args).toEqual({
       name: "E-commerce",
     });
-    expect(wrapper.findAll(".storage__chip").map((c) => c.text().replace(/\s+/g, " "))).toEqual([
+    expect(dialog.findAll(".storage__chip").map((c) => c.text().replace(/\s+/g, " "))).toEqual([
       "Tous les projets par défaut",
       "E-commerce ×",
     ]);
-    // Le workspace est déjà dans le sélecteur, après « Tous les projets ».
-    expect(await switcherNames(wrapper)).toEqual(["Tous les projets", "E-commerce"]);
 
-    await wrapper.get(".first-run__card form input").setValue("boutique-tests");
-    await wrapper.get(".first-run__card form").trigger("submit");
+    await dialog.get("form input").setValue("boutique-tests");
+    await dialog.get("form").trigger("submit");
     await flushPromises();
     const created = core.calls.find((c) => c.cmd === "project_create")?.args;
     expect(created?.workspaceId).toBe("ws-e-commerce");
@@ -118,6 +129,8 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
       "✓ « boutique-tests » créé dans « E-commerce » · visible dans « Tous les projets ».",
     );
     expect(currentWorkspace(wrapper)).toBe("E-commerce");
+    // Le workspace est dans le sélecteur, après « Tous les projets ».
+    expect(await switcherNames(wrapper)).toEqual(["Tous les projets", "E-commerce"]);
   });
 
   it("« Changer » choisit l'emplacement parent du dossier", async () => {

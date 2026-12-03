@@ -105,16 +105,20 @@ export const useTemplatesStore = defineStore("templates", () => {
     return created;
   }
 
-  /** « Utiliser dans un dossier… » (4.8-d) : l'utilisation créée s'ouvre. */
+  /**
+   * « Utiliser dans un dossier… » (4.8-d) : l'utilisation créée s'ouvre. « Depuis un template ▸ »
+   * d'un dossier (T14, X6) : sans nom (celui du template), sans l'ouvrir, nommée sur place.
+   */
   async function use(
     projectId: string,
     template: string,
     folder: string,
-    name: string,
+    name: string | null,
+    open = true,
   ): Promise<string> {
     const path = await ipc.templateUse(projectId, template, folder, name);
     await workbench.refreshTree(projectId);
-    await workbench.openFolder(projectId, path);
+    if (open) await workbench.openFolder(projectId, path);
     return path;
   }
 

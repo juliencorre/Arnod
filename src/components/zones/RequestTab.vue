@@ -8,15 +8,21 @@
  * L'icône de l'en-tête du résultat, Ctrl+J et le menu Fenêtre le mettent dessous
  * ou à côté (lot F, 1.4-j) ; revenir au côté que donnerait l'automatique rend la
  * place automatique.
+ *
+ * Étude des parcours (X1) : la barre des étapes est dans la ligne de titre de l'éditeur. Onglet
+ * « Données » de l'éditeur ouvert et cas pas encore envoyés (4.7-a) : la zone du résultat montre
+ * le cas choisi.
  */
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 
 import ConflictPanel from "@/components/workbench/ConflictPanel.vue";
+import CaseView from "@/components/workbench/CaseView.vue";
 import RequestEditor from "@/components/workbench/RequestEditor.vue";
-import StepBar from "@/components/workbench/StepBar.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import ResultSide from "@/components/zones/ResultSide.vue";
 import { useTabActions } from "@/composables/useTabActions";
+import { useDatasetsStore } from "@/stores/datasets";
+import { useEditorViewStore } from "@/stores/editorView";
 import { type ShownPlacement, useWindowsStore } from "@/stores/windows";
 import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type { Placement } from "@/types/ipc";
@@ -41,6 +47,15 @@ const key = computed(() => requestKey(props.projectId, props.path));
 const editor = computed(() => workbench.editors[key.value] ?? null);
 const below = computed(() =>
   props.placement === "auto" ? width.value < NARROW : props.placement === "below",
+);
+const datasets = useDatasetsStore();
+const editorView = useEditorViewStore();
+/** 4.7-a : onglet « Données » ouvert, cas pas encore envoyés : le résultat montre le cas choisi. */
+const showCase = computed(
+  () =>
+    editorView.tabOf(key.value) === "data" &&
+    Boolean(datasets.sets[key.value]) &&
+    !datasets.outcomes[key.value],
 );
 
 let observer: ResizeObserver | null = null;
@@ -111,11 +126,10 @@ async function closeRemoved(): Promise<void> {
     />
     <template v-else>
       <div class="request-tab__editor">
-        <StepBar :project-id="projectId" :path="path" />
         <RequestEditor :editor-key="key" />
       </div>
       <div v-if="!windows.resultDetached" class="request-tab__response">
-        <ResultSide :editor-key="key">
+        <component :is="showCase ? CaseView : ResultSide" :editor-key="key">
           <template #tools>
             <button
               type="button"
@@ -145,7 +159,7 @@ async function closeRemoved(): Promise<void> {
               </svg>
             </button>
           </template>
-        </ResultSide>
+        </component>
       </div>
     </template>
   </div>
@@ -155,7 +169,7 @@ async function closeRemoved(): Promise<void> {
 .request-tab {
   display: flex;
   flex: 1;
-  gap: 1.25rem;
+  gap: 1rem;
   min-width: 0;
   padding: 1rem 1.25rem;
 }
@@ -166,14 +180,15 @@ async function closeRemoved(): Promise<void> {
 
 .request-tab__editor {
   display: flex;
-  flex: 1 1 58%;
+  flex: 1 1 56%;
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
 }
 
+/* Le résultat tient sa rangée d'onglets entière à 1280 px (X2, 5.1-b). */
 .request-tab__response {
-  flex: 1 1 42%;
+  flex: 1 1 44%;
   min-width: 0;
 }
 
@@ -182,15 +197,17 @@ async function closeRemoved(): Promise<void> {
   flex-basis: 100%;
 }
 
+/* Au bout de la rangée d'onglets du résultat (X2) : deux icônes, sans cadre. */
 .detach {
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.625rem;
-  border: 1px solid var(--color-border);
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-md);
   color: var(--color-muted);
-  background: var(--color-surface);
+  background: none;
   cursor: pointer;
 }
 
@@ -203,7 +220,7 @@ async function closeRemoved(): Promise<void> {
 
 .detach:hover {
   color: var(--color-text);
-  border-color: var(--color-border-strong);
+  background-color: var(--color-chip);
 }
 
 .detach:focus-visible {
@@ -217,7 +234,7 @@ async function closeRemoved(): Promise<void> {
 }
 
 .request-tab:not(.request-tab--below) .request-tab__response {
-  padding-left: 1.25rem;
+  padding-left: 1rem;
   border-left: 1px solid var(--color-border);
 }
 
@@ -232,12 +249,13 @@ async function closeRemoved(): Promise<void> {
 .placement {
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.625rem;
-  border: 1px solid var(--color-accent-soft);
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-md);
-  color: var(--color-link);
-  background: var(--color-accent-soft);
+  color: var(--color-muted);
+  background: none;
   cursor: pointer;
 }
 
@@ -249,7 +267,8 @@ async function closeRemoved(): Promise<void> {
 }
 
 .placement:hover {
-  border-color: var(--color-border-strong);
+  color: var(--color-text);
+  background-color: var(--color-chip);
 }
 
 .placement:focus-visible {

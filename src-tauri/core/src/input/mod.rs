@@ -17,7 +17,8 @@ use serde::Serialize;
 pub use added::{AddedHeader, AddedOrigin, added_headers, fill};
 pub use text::{PairsFormat, PairsText, TextError, from_text, to_text};
 pub use variables::{
-    UnknownVariable, VariableSource, known_names, unknown, used_names, written_names,
+    KnownSources, KnownVariable, UnknownVariable, VariableSource, known_names, known_variables,
+    unknown, used_names, written_names,
 };
 
 /// Ce que l'éditeur montre pendant la saisie (`request_input`).
@@ -30,6 +31,9 @@ pub struct RequestInput {
     /// Variables connues : environnement actif (partagées et locales
     /// renseignées), puis dossiers et collection (R1).
     pub known: Vec<String>,
+    /// Les mêmes, avec leur source et leur valeur, pour la liste ouverte à la frappe de `{{`
+    /// (5.1-h).
+    pub variables: Vec<KnownVariable>,
     /// Variables utilisées par la requête et inconnues (R2), valeurs dynamiques
     /// `$…` exclues.
     pub unknown: Vec<UnknownVariable>,

@@ -279,7 +279,7 @@ fn write_reports(
                 if let Ok(entries) = fs::read_dir(&results) {
                     for entry in entries.flatten() {
                         let name = entry.file_name().to_string_lossy().into_owned();
-                        if name.ends_with("-result.json") || name == "environment.properties" {
+                        if report::allure::is_previous(&name) {
                             let _ = fs::remove_file(entry.path());
                         }
                     }

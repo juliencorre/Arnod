@@ -14,6 +14,7 @@ fn request(name: &str, path: &str, method: Method, url: &str, tags: &[&str]) -> 
         contract: None,
         url: url.into(),
         tags: tags.iter().map(|&t| t.to_owned()).collect(),
+        step: None,
     }
 }
 
@@ -26,6 +27,7 @@ fn folder(name: &str, path: &str, test: bool, children: Vec<TreeNode>) -> TreeNo
         test,
         tags: Vec::new(),
         template: None,
+        steps: 0,
     }
 }
 

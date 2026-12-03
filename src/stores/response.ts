@@ -7,9 +7,9 @@
 import { defineStore } from "pinia";
 import { reactive } from "vue";
 
-import { ipc } from "@/lib/ipc";
+import { events, ipc } from "@/lib/ipc";
 import { useToastStore } from "@/stores/toasts";
-import { useWorkbenchStore } from "@/stores/workbench";
+import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type {
   Assertion,
   FilterMatch,
@@ -17,6 +17,7 @@ import type {
   HtmlNode,
   RenderedBody,
   ResponseFormat,
+  SendPhases,
 } from "@/types/ipc";
 
 /** Attente après la dernière frappe avant d'évaluer le filtre. */
@@ -35,6 +36,8 @@ export interface BodyView {
   result: FilterResult | null;
   /** Correspondance courante, surlignée plus fort et cible de « + Vérification ». */
   current: number;
+  /** Filtre ouvert par l'entonnoir de la barre du corps ou Ctrl+F (5.1-b bis, E3). */
+  filterOpen: boolean;
 }
 
 function emptyView(): BodyView {
@@ -46,6 +49,7 @@ function emptyView(): BodyView {
     expression: "",
     result: null,
     current: 0,
+    filterOpen: false,
   };
 }
 
@@ -139,6 +143,21 @@ export const useResponseStore = defineStore("response", () => {
     );
   }
 
+  /** Ouvre ou ferme le filtre ; fermé, son expression et ses correspondances sont oubliées. */
+  function setFilterOpen(key: string, open: boolean): void {
+    const current = view(key);
+    current.filterOpen = open;
+    if (open) return;
+    const pending = timers.get(key);
+    if (pending !== undefined) clearTimeout(pending);
+    timers.delete(key);
+    // Un filtre encore en route est ignoré à son retour.
+    filterTurn.set(key, (filterTurn.get(key) ?? 0) + 1);
+    current.expression = "";
+    current.result = null;
+    current.current = 0;
+  }
+
   /** Passe à la correspondance suivante (`delta` 1) ou précédente (-1), en boucle. */
   function move(key: string, delta: number): void {
     const current = view(key);
@@ -188,20 +207,62 @@ export const useResponseStore = defineStore("response", () => {
     }
   }
 
-  /** Efface la réponse affichée, dans toutes les fenêtres (R9). */
+  /**
+   * Efface la réponse affichée, dans toutes les fenêtres (R9) ; la notification propose
+   * « Annuler », qui la rétablit (étude des parcours E3, X11).
+   */
   async function clear(key: string): Promise<void> {
     const editor = workbench.editors[key];
     if (!editor) return;
     try {
-      workbench.applyResult(await ipc.responseClear(editor.projectId, editor.path));
+      const cleared = await ipc.responseClear(editor.projectId, editor.path);
+      workbench.applyResult(cleared.result);
       const current = view(key);
       current.rendered = null;
       current.nodes = null;
       current.result = null;
       current.current = 0;
+      const token = cleared.undoToken;
+      toasts.show(
+        "Réponse effacée.",
+        token === null
+          ? {}
+          : {
+              action: {
+                label: "Annuler",
+                run: async () => {
+                  workbench.applyResult(await ipc.responseClearUndo(token));
+                },
+              },
+            },
+      );
     } catch (error) {
       toasts.showError(error);
     }
+  }
+
+  // --- Chronologie en direct (5.1-a, étude des parcours E1) ------------------------------
+
+  /** Phases franchies par l'envoi en cours de chaque requête, diffusées par le cœur. */
+  const phases = reactive<Record<string, SendPhases>>({});
+  let listening = false;
+
+  /** Écoute l'avancement des envois (une fois par fenêtre). */
+  function followProgress(): void {
+    if (listening) return;
+    listening = true;
+    events
+      .onSendProgress((change) => {
+        phases[requestKey(change.projectId, change.path)] = change.progress;
+      })
+      .catch(() => {
+        listening = false;
+      });
+  }
+
+  /** Un envoi commence : les phases du précédent sont oubliées. */
+  function resetPhases(key: string): void {
+    Reflect.deleteProperty(phases, key);
   }
 
   /**
@@ -232,27 +293,62 @@ export const useResponseStore = defineStore("response", () => {
 
   /**
    * « Extraire dans une variable » (lot E, 4.2-b bis) : la valeur trouvée devient une extraction
-   * de la requête, que les étapes suivantes du test lisent.
+   * de la requête, que les étapes suivantes du test lisent. `name` : le nom saisi, sinon celui
+   * tiré de la place de la valeur.
    */
-  function addExtraction(key: string, found: FilterMatch): string | null {
+  function addExtraction(key: string, found: FilterMatch, name?: string): string | null {
     const target = found.assertion?.target;
     if (target === undefined) return null;
-    const name = workbench.addExtraction(key, target);
-    if (name !== null) toasts.show(`Variable « ${name} » extraite de ${target}.`);
-    return name;
+    const added = workbench.addExtraction(key, target, name);
+    if (added !== null) toasts.show(`Variable « ${added} » extraite de ${target}.`);
+    return added;
   }
 
   /**
-   * « Extraire dans une variable » d'une valeur cliquée dans le corps (4.2-b bis, AM32) : le cœur
-   * relit le chemin canonique de la valeur comme une expression JSONPath et donne sa cible,
-   * comme pour une correspondance du filtre.
+   * Valeur cliquée dans le corps (4.2-b bis, AM32, E4) : le cœur relit son chemin canonique
+   * comme une expression JSONPath et donne l'assertion d'égalité qu'elle porte, comme pour une
+   * correspondance du filtre. `null` si la valeur ne s'écrit pas en notation pointée.
    */
-  async function extractAt(key: string, path: string): Promise<string | null> {
+  async function matchAt(key: string, path: string): Promise<FilterMatch | null> {
     const received = response(key);
     if (!received) return null;
     const result = await ipc.responseFilter(received.body, path);
-    const found = result.matches[0];
-    return found ? addExtraction(key, found) : null;
+    return result.matches[0] ?? null;
+  }
+
+  /** « Extraire dans une variable » d'une valeur cliquée dans le corps (AM32). */
+  async function extractAt(key: string, path: string, name?: string): Promise<string | null> {
+    const found = await matchAt(key, path);
+    return found ? addExtraction(key, found, name) : null;
+  }
+
+  /**
+   * « Retirer » une assertion depuis le résultat (E6, X11) : elle quitte la requête (enregistrée
+   * comme toute modification) et la notification propose « Annuler », qui la remet à sa place.
+   */
+  async function removeAssertion(key: string, id: string): Promise<void> {
+    const draft = workbench.editors[key]?.draft;
+    const index = draft?.assertions.findIndex((a) => a.id === id) ?? -1;
+    const removed = draft?.assertions[index];
+    if (!draft || !removed) return;
+    await workbench.removeCheck(key, id);
+    toasts.show(`Assertion ${removed.target} retirée de la requête.`, {
+      action: {
+        label: "Annuler",
+        run: async () => {
+          const editor = workbench.editors[key];
+          const current = editor?.draft;
+          if (!editor || !current || current.assertions.some((a) => a.id === removed.id)) return;
+          const list = [...current.assertions];
+          list.splice(Math.min(index, list.length), 0, removed);
+          current.assertions = list;
+          // Le résultat affiché ne l'ignore plus : son échec compte de nouveau.
+          workbench.applyResult(
+            await ipc.resultUnignoreCheck(editor.projectId, editor.path, removed.id),
+          );
+        },
+      },
+    });
   }
 
   return {
@@ -263,6 +359,7 @@ export const useResponseStore = defineStore("response", () => {
     setPreview,
     runFilter,
     setExpression,
+    setFilterOpen,
     move,
     currentMatch,
     copy,
@@ -270,6 +367,11 @@ export const useResponseStore = defineStore("response", () => {
     clear,
     addAssertion,
     addExtraction,
+    matchAt,
     extractAt,
+    removeAssertion,
+    phases,
+    followProgress,
+    resetPhases,
   };
 });

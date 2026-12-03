@@ -2,6 +2,7 @@
  * Lectures d'affichage dans l'arborescence fournie par le cœur (`TreeNode`) : aucune règle, le cœur
  * décide déjà ce qu'est un test (`TreeNode.test`).
  */
+import { countLabel } from "@/lib/format";
 import type { TreeNode } from "@/types/ipc";
 
 /** Dossier de l'arborescence (`TreeNode` de nature `folder`). */
@@ -72,4 +73,55 @@ export function folderSummary(folder: FolderNode): FolderSummary {
     else folders += 1;
   }
   return { tests, folders, requests, total: testCount(folder) };
+}
+
+/** Nœud `path` de l'arborescence (dossier, test ou requête), s'il y est. */
+export function findNode(nodes: TreeNode[], path: string): TreeNode | null {
+  for (const node of nodes) {
+    if (node.path === path) return node;
+    if (node.kind === "folder" && path.startsWith(`${node.path}/`)) {
+      return findNode(node.children, path);
+    }
+  }
+  return null;
+}
+
+/** Dossier parent d'un chemin (`""` à la racine). */
+export function parentPath(path: string): string {
+  const index = path.lastIndexOf("/");
+  return index < 0 ? "" : path.slice(0, index);
+}
+
+/** Ancêtres d'un chemin, du plus haut au plus proche (`a`, `a/b` pour `a/b/c`). */
+export function ancestors(path: string): string[] {
+  const parts = path.split("/").slice(0, -1);
+  return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
+}
+
+/**
+ * Où crée Ctrl+N (étude des parcours, T1) depuis la ligne ou l'onglet `path` : le dossier de la
+ * ligne (lui-même s'il est un dossier ordinaire), ou le test qui la range, où l'on ajoute une
+ * étape. Hors du référentiel (chemin inconnu), la racine.
+ */
+export function creationPlace(
+  nodes: TreeNode[],
+  path: string | null,
+): { folder: string; test: string | null } {
+  const node = path === null ? null : findNode(nodes, path);
+  if (node === null) return { folder: "", test: null };
+  const folder = node.kind === "folder" ? node : findFolder(nodes, parentPath(node.path));
+  if (folder === null) return { folder: "", test: null };
+  return folder.test
+    ? { folder: parentPath(folder.path), test: folder.path }
+    : { folder: folder.path, test: null };
+}
+
+/** « 4 tests · 1 requête libre · 2 sous-dossiers » : en-tête d'un dossier (4.1-a bis). */
+export function folderCounts(folder: FolderNode): string[] {
+  const counts = folderSummary(folder);
+  const parts = [countLabel(counts.tests, "test", "tests")];
+  if (counts.requests > 0)
+    parts.push(countLabel(counts.requests, "requête libre", "requêtes libres"));
+  if (counts.folders > 0) parts.push(countLabel(counts.folders, "sous-dossier", "sous-dossiers"));
+  return parts;
 }

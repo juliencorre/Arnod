@@ -213,8 +213,8 @@ describe("copier, couper, coller et glisser dans la barre latérale (4.1-f)", ()
   });
 });
 
-describe("« Requête au point ? » sous un endpoint (3.2-c)", () => {
-  it("s'affiche pour une requête liée d'un projet, pas seulement dans « Non classés »", async () => {
+describe("transfert d'un endpoint vers un test (3.2-c)", () => {
+  it("part du menu ⋯ de la requête liée ; plus de carte « Requête au point ? »", async () => {
     ({ app } = await openProject((core) => {
       core.contracts.files.set("contracts/commandes.yaml", {
         name: "API Commandes",
@@ -234,6 +234,14 @@ describe("« Requête au point ? » sous un endpoint (3.2-c)", () => {
     }));
     await useWorkbenchStore().openRequest(BOUTIQUE_TESTS, "API Commandes/commande-simple.yml");
     await flushPromises();
-    expect(app.get(".trial-transfer").text()).toContain("Glissez-la dans un test");
+    await app.get(".editor__menu").trigger("click");
+    await flushPromises();
+    const items = app.findAll('[role="menuitem"]').map((i) => i.text());
+    expect({
+      card: app.text().includes("Requête au point ?"),
+      ranger: app.find(".trial-filing").exists(),
+      transfer: items.includes("Transférer au référentiel de tests…"),
+      template: items.includes("Transférer vers les templates…"),
+    }).toEqual({ card: false, ranger: false, transfer: true, template: true });
   });
 });

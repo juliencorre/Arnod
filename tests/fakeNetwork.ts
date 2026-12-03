@@ -56,6 +56,27 @@ export function certificateFailureLotH(): CommandError {
     proxy: null,
     connectTimeoutMs: 10000,
     elapsedMs: 312,
+    dnsMs: 2,
+    connectMs: null,
+    secure: true,
+    // E7 : ce qui était prêt à partir, secrets masqués.
+    sent: {
+      environment: "Recette fonctionnelle",
+      method: "POST",
+      url: "https://recette.boutique.local/orders",
+      headers: [
+        ["Content-Type", "application/json"],
+        ["Authorization", "Bearer ••••••••"],
+      ],
+      body: '{"customerId":"cus_31","items":[{"sku":"TSH-BLU-M","qty":2}],"coupon":"BIENVENUE"}',
+      drawn: [],
+      used: [
+        { name: "baseUrl", value: "https://recette.boutique.local", source: "environment" },
+        { name: "token", value: "••••••••", source: "local" },
+      ],
+      extracted: [],
+      oauth2: null,
+    },
     certificate: {
       problem: "unknownIssuer",
       server: certificateLotH("recette.boutique.local", "Boutique Interne CA"),

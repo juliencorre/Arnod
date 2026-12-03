@@ -4,6 +4,8 @@
  * fois, reprise par les requêtes qui l'héritent. OAuth 2 par identifiants client : le secret va
  * au coffre de l'environnement, le fichier n'en garde que la référence ; le jeton de
  * l'environnement est obtenu et renouvelé seul (lot H, docs/plan-mvp-h-reseau-auth.md).
+ * L'environnement du secret et du jeton se choisit dans la fenêtre (carte « Jeton », S14),
+ * l'actif d'abord ; l'explication est derrière le « ? » de cette carte (X3).
  * Les réglages s'enregistrent seuls, comme une requête (ER2) : fermer enregistre d'abord ce qui
  * attend, et un échec garde la fenêtre ouverte.
  */
@@ -15,6 +17,7 @@ import SaveState from "@/components/ui/SaveState.vue";
 import AuthEditor from "@/components/workbench/AuthEditor.vue";
 import { useAutosave } from "@/composables/useAutosave";
 import { authLabel, formatClock } from "@/lib/auth";
+import { envSwatch } from "@/lib/environments";
 import { countLabel } from "@/lib/format";
 import { useCatalogStore } from "@/stores/catalog";
 import { useNetworkStore } from "@/stores/network";
@@ -27,14 +30,36 @@ const catalog = useCatalogStore();
 const workbench = useWorkbenchStore();
 const toasts = useToastStore();
 const secretId = useId();
+const environmentId = useId();
+const helpId = useId();
 
 const projectId = computed(() => network.projectSettings?.projectId ?? null);
 const projectName = computed(
   () => catalog.projects.find((p) => p.id === projectId.value)?.name ?? "",
 );
-const environment = computed(() =>
-  projectId.value === null ? null : workbench.activeEnvironment(projectId.value),
+/** Environnement du secret client et du jeton (S14) : l'actif à l'ouverture, puis celui choisi. */
+const environment = ref<string | null>(null);
+watch(
+  projectId,
+  (id) => {
+    environment.value = id === null ? null : workbench.activeEnvironment(id);
+  },
+  { immediate: true },
 );
+const environments = computed(() =>
+  projectId.value === null
+    ? []
+    : (workbench.environments[projectId.value]?.environments ?? []).map((env) => env.name),
+);
+/** Couleur de l'environnement choisi, en pastille devant la liste (3.4-a). */
+const environmentColor = computed(() => {
+  const id = projectId.value;
+  if (id === null) return null;
+  const env = workbench.environments[id]?.environments.find((e) => e.name === environment.value);
+  return env ? envSwatch(env.color) : null;
+});
+/** Aide de la carte « Jeton », derrière son « ? » (X3). */
+const helpOpen = ref(false);
 const view = computed(() => network.projectAuth);
 
 /** Brouillon de l'authentification, repris de la vue renvoyée par le cœur. */
@@ -117,13 +142,34 @@ function forget(): Promise<void> {
     await network.forgetToken(projectId.value, environment.value);
   });
 }
+
+/**
+ * « Environnement : » de la carte du jeton (S14) : ce qui attend est enregistré dans l'ancien,
+ * puis le jeton et le secret de `next` sont relus ; la saisie du secret repart de zéro.
+ */
+async function chooseEnvironment(event: Event): Promise<void> {
+  const select = event.target as HTMLSelectElement;
+  const id = projectId.value;
+  const next = select.value;
+  if (id === null || next === environment.value) return;
+  if (!(await autosave.flush())) {
+    select.value = environment.value ?? "";
+    return;
+  }
+  await run(async () => {
+    await network.loadProjectAuth(id, next);
+    environment.value = next;
+    secret.value = "";
+    autosave.reset();
+  });
+  select.value = environment.value ?? "";
+}
 </script>
 
 <template>
   <BaseDialog
     :open="network.projectSettings !== null"
     :title="`${projectName} · Réglages du projet`"
-    description="Valent pour tout le projet ; un dossier ou une requête peut les remplacer."
     wide
     @close="close"
   >
@@ -138,7 +184,9 @@ function forget(): Promise<void> {
           <AuthEditor v-model="draft" :inherited="NO_INHERIT" project>
             <template #secret>
               <div class="settings__secret">
-                <label :for="secretId">Secret client</label>
+                <label :for="secretId"
+                  >Secret client<span v-if="environment"> · {{ environment }}</span></label
+                >
                 <input
                   :id="secretId"
                   v-model="secret"
@@ -151,11 +199,6 @@ function forget(): Promise<void> {
               </div>
             </template>
           </AuthEditor>
-          <p class="settings__hint">
-            Les valeurs viennent de l'environnement du projet : chaque environnement a son URL, son
-            identifiant et son secret. Le secret saisi va au coffre de ce poste, jamais dans le
-            projet.
-          </p>
         </div>
         <aside class="settings__side">
           <section
@@ -163,7 +206,47 @@ function forget(): Promise<void> {
             class="settings__card"
             aria-labelledby="token-title"
           >
-            <h3 id="token-title" class="settings__card-title">Jeton · {{ environment }}</h3>
+            <div class="settings__card-head">
+              <h3 id="token-title" class="settings__card-title">Jeton</h3>
+              <!-- X3 : l'explication derrière un « ? », à droite du titre, ouverte au clavier. -->
+              <button
+                type="button"
+                class="settings__help"
+                aria-label="Aide sur le jeton et le secret client"
+                :aria-expanded="helpOpen"
+                :aria-controls="helpId"
+                @click="helpOpen = !helpOpen"
+              >
+                ?
+              </button>
+            </div>
+            <p v-show="helpOpen" :id="helpId" class="settings__muted settings__small">
+              Les valeurs viennent de l'environnement choisi : chaque environnement a son URL, son
+              identifiant, son secret et son jeton. Le secret saisi va au coffre de ce poste, jamais
+              dans le projet ; le jeton reste sur ce poste et n'apparaît que masqué.
+            </p>
+            <div class="settings__env-field">
+              <label :for="environmentId">Environnement :</label>
+              <!-- La pastille et la liste passent ensemble à la ligne si le nom ne tient pas. -->
+              <span class="settings__env-choice">
+                <span
+                  v-if="environmentColor"
+                  class="settings__swatch"
+                  :style="{ background: environmentColor }"
+                  aria-hidden="true"
+                />
+                <select
+                  :id="environmentId"
+                  :value="environment ?? ''"
+                  :disabled="busy"
+                  @change="chooseEnvironment"
+                >
+                  <option v-for="name in environments" :key="name" :value="name">
+                    {{ name }}
+                  </option>
+                </select>
+              </span>
+            </div>
             <template v-if="token">
               <p class="settings__strong">
                 Obtenu automatiquement à {{ formatClock(token.obtainedAt) }}
@@ -182,9 +265,6 @@ function forget(): Promise<void> {
               <BaseButton v-if="token" variant="link" :disabled="busy" @click="forget">
                 Oublier le jeton
               </BaseButton>
-            </p>
-            <p class="settings__muted settings__small">
-              Un jeton par environnement. Il reste sur ce poste et n'apparaît que masqué.
             </p>
           </section>
           <section class="settings__card" aria-labelledby="usage-title">
@@ -248,7 +328,7 @@ function forget(): Promise<void> {
 
 .settings__body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 15rem;
+  grid-template-columns: minmax(0, 1fr) 18rem;
   gap: 1.25rem;
 }
 
@@ -281,7 +361,6 @@ function forget(): Promise<void> {
   background-color: var(--color-surface);
 }
 
-.settings__hint,
 .settings__muted {
   margin: 0;
   color: var(--color-muted);
@@ -304,6 +383,76 @@ function forget(): Promise<void> {
   padding: 0.75rem 1rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+}
+
+.settings__card-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* « ? » à droite d'un titre (X3) : cible de 24 px, ouvert au clavier. */
+.settings__help {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+  background-color: var(--color-surface);
+  cursor: pointer;
+}
+
+.settings__help[aria-expanded="true"] {
+  border-color: var(--color-border-control);
+  color: var(--color-text);
+}
+
+.settings__help:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.settings__env-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.375rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.settings__env-choice {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.375rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.settings__env-field label {
+  flex: none;
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.settings__swatch {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-sm);
+}
+
+.settings__env-choice select {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--control-sm);
+  font-size: var(--text-small);
 }
 
 .settings__card-title {

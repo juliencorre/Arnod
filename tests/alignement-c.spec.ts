@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { drawnParts } from "@/lib/sent";
 import { targetOf } from "@/lib/url";
-import type { Sent } from "@/types/ipc";
+import { AUTOSAVE_MS } from "@/stores/workbench";
+import type { RequestDoc, Sent } from "@/types/ipc";
 
 import { cssValue } from "./css";
 import { newRequest, okOutcome } from "./fakeWorkbench";
@@ -56,17 +57,31 @@ async function sent(): Promise<AppWrapper> {
   return opened.app;
 }
 
-describe("ligne d'état de la réponse (AM28, 5.1-b)", () => {
-  it("statut en pastille, durée, taille, et l'environnement de l'envoi à droite", async () => {
+describe("ligne d'état de la réponse (AM28, 5.1-b ; étude des parcours, X2)", () => {
+  it("statut en pastille, durée, taille, verdict, et l'environnement de l'envoi s'il diffère", async () => {
     app = await sent();
-    const status = app.get(".response__status");
-    expect(status.classes()).toContain("response__status--ok");
-    expect(app.get(".response__env").text()).toBe("Recette");
-    const file = "src/components/workbench/ResponsePanel.vue";
-    expect(cssValue(file, ".response__status", "border-radius")).toBe("var(--radius-pill)");
-    expect(cssValue(file, ".response__status--ok", "background")).toBe("var(--color-success-soft)");
-    expect(cssValue(file, ".response__status--ko", "background")).toBe("var(--color-danger-soft)");
-    expect(cssValue(file, ".response__env", "margin-left")).toBe("auto");
+    const status = app.get(".result__code");
+    expect(status.classes()).toContain("result__code--ok");
+    // L'envoi est parti dans « Recette », l'environnement actif est « Local » : il est écrit.
+    expect(app.get(".result__env").text()).toBe("Recette");
+    const file = "src/components/zones/ResultSide.vue";
+    expect(cssValue(file, ".result__code", "border-radius")).toBe("var(--radius-md)");
+    expect(cssValue(file, ".result__code--ok", "background")).toBe("var(--color-success-soft)");
+    expect(cssValue(file, ".result__code--ko", "background")).toBe("var(--color-danger-soft)");
+    expect(cssValue(file, ".result__status", "flex-wrap")).toBe("wrap");
+  });
+
+  it("X2 : l'environnement de l'envoi n'est pas écrit quand c'est l'environnement actif", async () => {
+    ({ app } = await openProject((c) => {
+      c.workbench.nextSend = okOutcome({
+        sent: { ...structuredClone(SENT), environment: "Local" },
+      });
+    }));
+    await click(app, '[role="treeitem"]', "Lister");
+    await click(app, "button", "Envoyer");
+    await flushPromises();
+    expect(app.get(".result__status").text()).toContain("200 OK");
+    expect(app.find(".result__env").exists()).toBe(false);
   });
 });
 
@@ -169,7 +184,7 @@ describe("confirmation d'un environnement protégé (AM31, 3.3-c)", () => {
   });
 });
 
-describe("extraire depuis une valeur du corps (AM32, 4.2-b bis)", () => {
+describe("assertion ou extraction depuis une valeur du corps (AM32, E4, 4.2-b bis)", () => {
   it("un clic sur une valeur propose « Extraire dans une variable », puis la marque « → nom »", async () => {
     ({ app } = await openProject((c) => {
       const body = '{"id":"cus_7","items":[{"sku":"A1"}]}';
@@ -188,15 +203,61 @@ describe("extraire depuis une valeur du corps (AM32, 4.2-b bis)", () => {
     const value = app.get('.code [data-path="$.id"]');
     await value.trigger("click");
     await flushPromises();
-    const item = app.get('.body__pick [role="menuitem"]');
-    expect(document.activeElement).toBe(item.element);
-    await item.trigger("click");
+    const pick = app.get('.body__pick[role="dialog"]');
+    // « + Assertion » d'abord, qui reçoit le focus, avec l'égalité tirée par le cœur.
+    const assertion = pick.get(".body__pick-item");
+    expect(document.activeElement).toBe(assertion.element);
+    expect(assertion.text().replace(/\s+/g, " ")).toBe("+ Assertion · égal à « cus_7 »");
+    // Le nom proposé vient de la place de la valeur ; il se modifie avant « Extraire ».
+    const name = pick.get<HTMLInputElement>(".body__pick-name");
+    expect(name.element.value).toBe("id");
+    await name.setValue("client.id");
+    await pick.get("form").trigger("submit");
     await flushPromises();
-    expect(app.get(".toast").text()).toContain("Variable « id » extraite de body.id");
+    expect(app.get(".toast").text()).toContain("Variable « client.id » extraite de body.id");
     expect(app.find(".body__pick").exists()).toBe(false);
-    expect(app.get(".tok__extracted").text()).toBe("→ id");
+    expect(app.get(".tok__extracted").text()).toBe("→ client.id");
     // Une clé ne se propose pas : seules les valeurs portent leur chemin.
     expect(app.findAll(".code .tok--key[data-path]")).toHaveLength(0);
+  });
+
+  it("E4 : « + Assertion » ajoute l'égalité sur la valeur cliquée ; Échap ferme sans rien ajouter", async () => {
+    let core;
+    ({ app, core } = await openProject((c) => {
+      const body = '{"id":"cus_7","items":[{"sku":"A1"}]}';
+      const outcome = okOutcome();
+      outcome.response = {
+        ...outcome.response,
+        headers: [["content-type", "application/json"]],
+        body,
+        sizeBytes: body.length,
+      };
+      c.workbench.nextSend = outcome;
+    }));
+    await click(app, '[role="treeitem"]', "Créer");
+    await app.get(".editor__line").trigger("submit");
+    await flushPromises();
+    // Échap ferme la proposition et rend le focus au corps.
+    await app.get('.code [data-path="$.items[0].sku"]').trigger("click");
+    await flushPromises();
+    await app.get(".body__pick").trigger("keydown", { key: "Escape" });
+    expect(app.find(".body__pick").exists()).toBe(false);
+    expect(document.activeElement).toBe(app.get(".code").element);
+    // « + Assertion » : l'égalité rejoint les assertions de la requête, enregistrée.
+    await app.get('.code [data-path="$.items[0].sku"]').trigger("click");
+    await flushPromises();
+    await app.get(".body__pick-item").trigger("click");
+    await flushPromises();
+    expect(app.get(".toast").text()).toContain("Assertion ajoutée sur body.items[0].sku");
+    await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));
+    await flushPromises();
+    const saved = core.calls.filter((c) => c.cmd === "request_save").at(-1)?.args.request as
+      RequestDoc | undefined;
+    expect(saved?.assertions.at(-1)).toMatchObject({
+      target: "body.items[0].sku",
+      operator: "equals",
+      value: "A1",
+    });
   });
 });
 

@@ -106,14 +106,18 @@ export function seconds(ms: number): string {
   return `${String(ms / 1000).replace(".", ",")} s`;
 }
 
+/** Adresse d'une requête sans `{{baseUrl}}` en tête : « /customers/{{client.id}} ». */
+export function requestPath(request: StepView): string {
+  return request.url.replace(/^\{\{\s*baseUrl\s*\}\}/, "") || request.url;
+}
+
 /** Ce que porte une étape (colonne « Données » de 4.3-a, ligne 2 d'un nœud de 4.3-b). */
 export function stepSummary(step: FlowStep, requests: StepView[]): string {
   switch (step.kind) {
     case "request": {
       const request = stepRequest(step, requests);
       if (!request) return step.file;
-      const path = request.url.replace(/^\{\{\s*baseUrl\s*\}\}/, "") || request.url;
-      return `${request.method ?? "?"} ${path}`;
+      return `${request.method ?? "?"} ${requestPath(request)}`;
     }
     case "condition":
       return checkLabel(step.check);
@@ -175,15 +179,26 @@ export function chain(flow: Flow, index: number): { label: string; target: strin
   return [{ label: "puis", target: targetLabel(flow, next) }];
 }
 
-/** « 6 étapes · 1 condition » (en-tête de 4.3-a). */
-export function flowCounts(flow: Flow): string {
-  const steps = flow.steps.length;
-  const conditions = flow.steps.filter((s) => s.kind === "condition").length;
-  const kinds = new Set(flow.steps.map((s) => s.kind)).size;
-  const parts = [`${String(steps)} étape${steps > 1 ? "s" : ""}`];
-  if (conditions > 0) parts.push(`${String(conditions)} condition${conditions > 1 ? "s" : ""}`);
-  else if (kinds > 1) parts.push(`${String(kinds)} natures`);
-  return parts.join(" · ");
+/**
+ * Enchaînement écrit sur la ligne d'une étape de la liste (4.2-a, T10) : seulement quand il ne
+ * va pas à la ligne suivante (la dernière ligne : à la fin réussie). Une condition et une boucle
+ * gardent le leur.
+ */
+export function shownChain(flow: Flow, index: number): { label: string; target: string }[] {
+  const step = flow.steps[index];
+  if (!step) return [];
+  if (step.kind === "condition" || step.kind === "loop") return chain(flow, index);
+  const next = flow.steps[index + 1]?.id ?? "end";
+  return following(flow, index) === next ? [] : chain(flow, index);
+}
+
+/**
+ * Lien de la liste entre l'étape `index` et la suivante, où « + » insère une étape (T10) : la
+ * suite de l'étape est la ligne d'après.
+ */
+export function linksToNext(flow: Flow, index: number): boolean {
+  const next = flow.steps[index + 1];
+  return next !== undefined && following(flow, index) === next.id;
 }
 
 /** Ligne du run d'une étape du schéma. */
@@ -191,22 +206,27 @@ export function stepItem(items: RunItem[] | undefined, test: string, id: string)
   return items?.find((i) => i.test === test && i.stepId === id) ?? null;
 }
 
-/** Marque d'une ligne de run (4.3-d) : « ✓ 52 ms », « ✓ oui », « ✕ 9/12 », « non jouée ». */
+/**
+ * Marque d'une ligne de run (4.3-d, 4.2-a) : « ✓ 201 · 88 ms » pour une requête (code HTTP de
+ * sa dernière exécution, puis durée), « ✓ oui », « ✕ 9/12 », « non jouée ».
+ */
 export function runMark(
   item: RunItem | null,
 ): { text: string; tone: "ok" | "ko" | "muted" } | null {
   if (item === null) return null;
   const time = item.durationMs === null ? "" : ` ${formatMs(item.durationMs)}`;
   const detail = item.detail === null ? "" : ` ${item.detail}`;
+  const exchange = [
+    item.httpStatus === null ? null : String(item.httpStatus),
+    item.durationMs === null ? null : formatMs(item.durationMs),
+  ].filter((part) => part !== null);
+  const request = exchange.length === 0 ? "" : ` ${exchange.join(" · ")}`;
   switch (item.status) {
     case "passed":
-      return { text: `✓${item.kind === "request" ? time : detail || time}`, tone: "ok" };
+      return { text: `✓${item.kind === "request" ? request : detail || time}`, tone: "ok" };
     case "failed":
     case "error":
-      return {
-        text: `✕${item.kind === "request" && item.httpStatus !== null ? ` ${String(item.httpStatus)}` : detail}`,
-        tone: "ko",
-      };
+      return { text: `✕${item.kind === "request" ? request : detail}`, tone: "ko" };
     case "skipped":
       return { text: "non jouée", tone: "muted" };
     case "running":

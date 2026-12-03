@@ -24,8 +24,10 @@ export interface MenuItem {
   badge?: string;
   /** Trait de séparation avant l'entrée. */
   separatorBefore?: boolean;
-  /** Sous-menu (un seul niveau). */
+  /** Sous-menu ; une entrée d'un sous-menu peut avoir le sien (deux niveaux au plus). */
   children?: MenuItem[];
+  /** Titre du sous-menu (« Dans le dossier « paiements » »), en tête de `children`. */
+  heading?: string;
 }
 
 /** Attributs et écouteurs à lier au déclencheur du menu (`v-bind="attrs"`). */

@@ -1,5 +1,7 @@
 //! Copier ou déplacer une requête (lot J, écrans 4.1-f et 4.1-g) : vers un dossier du référentiel,
-//! une place dans un test, une opération d'un contrat, ou un autre projet.
+//! une place dans un test, une opération d'un contrat, ou un autre projet. Transférer au référentiel
+//! de tests (2.2-b, 3.2-c) : un nouveau test dont la requête est l'étape 1, ou une étape de plus
+//! d'un test existant, avec le nom et le dossier proposés d'après l'opération.
 //!
 //! Tout le contenu du fichier suit (corps et variantes, en-têtes, vérifications, étiquettes,
 //! docs, champs conservés) ; seuls le lien au contrat et le rang d'étape changent selon la
@@ -46,6 +48,9 @@ pub enum Target {
     Step { test: String, position: usize },
     /// Opération d'un contrat du projet (`contract` : `contracts/…`, `operation` : `POST /orders`).
     Operation { contract: String, operation: String },
+    /// Nouveau test `name` créé dans le dossier `folder` (`""` : racine) : la requête en est
+    /// l'étape 1 (2.2-b, 3.2-c).
+    NewTest { folder: String, name: String },
 }
 
 /// Opération d'un contrat qui peut recevoir la requête (même méthode).
@@ -82,6 +87,9 @@ pub struct TestTarget {
     pub steps: Vec<String>,
     /// Place actuelle de la requête dans ce test.
     pub current: Option<usize>,
+    /// Une de ses étapes appelle l'opération de la requête (« Comme étape d'un test existant »,
+    /// 3.2-c).
+    pub uses: bool,
 }
 
 /// Destinations d'une requête dans un projet.
@@ -92,6 +100,12 @@ pub struct TestTarget {
 pub struct Targets {
     /// Méthode de la requête, pour le titre du dialogue.
     pub method: String,
+    /// Nom proposé pour un nouveau test (2.2-b, 3.2-c) : tiré de l'opération liée, sinon le nom de
+    /// la requête.
+    pub test_name: String,
+    /// Dossier proposé pour un nouveau test : celui des autres tests de l'opération, à défaut de
+    /// sa ressource ; aucun sans test qui l'appelle.
+    pub proposed: Option<String>,
     pub operations: Vec<OperationTarget>,
     pub folders: Vec<FolderTarget>,
     pub tests: Vec<TestTarget>,
@@ -147,8 +161,12 @@ pub fn targets(
     let request = file::read(&resolve(source_root, path)?)?;
     let method = request.method.as_str().to_uppercase();
     let link = request.contract.as_ref().filter(|_| same);
+    let operation = request.contract.as_ref().map(|l| l.operation.clone());
     let mut out = Targets {
         method: method.clone(),
+        test_name: operation
+            .as_deref()
+            .map_or_else(|| request.name.clone(), test_name_from),
         ..Targets::default()
     };
     for summary in contract_file::list(target_root) {
@@ -181,7 +199,105 @@ pub fn targets(
         current: here == Some(""),
     });
     collect(&tests, here, path, &mut out);
+    if let Some(key) = operation.as_deref() {
+        out.proposed = propose(&tests, key, &mut out.tests);
+    }
     Ok(out)
+}
+
+/// Nom de test tiré de l'opération `key` (« POST /orders ») : sa méthode et son chemin, sans les
+/// caractères interdits dans un nom de dossier (« POST orders », « GET orders {id} tracking »).
+pub fn test_name_from(key: &str) -> String {
+    key.split(|c: char| crate::catalog::names::FORBIDDEN_CHARS.contains(&c))
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// L'étape `method` `url` appelle l'opération `key` (« GET /orders/{id} ») : même méthode, et un
+/// chemin que le modèle de l'opération sert (un segment variable vaut n'importe lequel).
+fn calls(key: &str, method: Option<&str>, url: &str) -> bool {
+    let Some((op_method, template)) = key.split_once(' ') else {
+        return false;
+    };
+    method.is_some_and(|m| m.eq_ignore_ascii_case(op_method))
+        && crate::search::path_served(template, &crate::search::request_path(url))
+}
+
+/// L'étape `url` vise la ressource de l'opération `key` : le premier segment fixe de son chemin
+/// (`/orders` pour `POST /orders/{id}/status`).
+fn same_resource(key: &str, url: &str) -> bool {
+    let Some((_, template)) = key.split_once(' ') else {
+        return false;
+    };
+    let Some(resource) = crate::search::segments(template)
+        .into_iter()
+        .find(|s| !crate::search::is_variable(s))
+    else {
+        return false;
+    };
+    crate::search::segments(&crate::search::request_path(url)).contains(&resource)
+}
+
+/// Dossier proposé pour un nouveau test de l'opération `key` (3.2-c) : celui qui range le plus de
+/// tests qui l'appellent, à défaut le plus de tests qui appellent sa ressource ; aucun sinon (à
+/// égalité, le premier dans l'ordre de l'arborescence). Marque aussi les tests qui l'appellent.
+fn propose(tests: &[TreeNode], key: &str, targets: &mut [TestTarget]) -> Option<String> {
+    let mut exact: Vec<(String, usize)> = Vec::new();
+    let mut near: Vec<(String, usize)> = Vec::new();
+    let mut visit = |path: &str, steps: &[(Option<String>, String)]| {
+        let parent = parent_of(path).to_owned();
+        let bump =
+            |list: &mut Vec<(String, usize)>| match list.iter_mut().find(|(p, _)| *p == parent) {
+                Some((_, n)) => *n += 1,
+                None => list.push((parent.clone(), 1)),
+            };
+        if steps.iter().any(|(m, url)| calls(key, m.as_deref(), url)) {
+            bump(&mut exact);
+            if let Some(target) = targets.iter_mut().find(|t| t.path == path) {
+                target.uses = true;
+            }
+        } else if steps.iter().any(|(_, url)| same_resource(key, url)) {
+            bump(&mut near);
+        }
+    };
+    walk_tests(tests, &mut visit);
+    let best = |list: Vec<(String, usize)>| {
+        let max = list.iter().map(|(_, n)| *n).max()?;
+        list.into_iter().find(|(_, n)| *n == max).map(|(p, _)| p)
+    };
+    best(exact).or_else(|| best(near))
+}
+
+/// Appelle `visit` pour chaque test (chemin, puis méthode et adresse de ses étapes), dans l'ordre
+/// de l'arborescence.
+fn walk_tests(nodes: &[TreeNode], visit: &mut impl FnMut(&str, &[(Option<String>, String)])) {
+    for node in nodes {
+        let TreeNode::Folder {
+            path,
+            children,
+            test,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if *test {
+            let steps: Vec<(Option<String>, String)> = children
+                .iter()
+                .filter_map(|c| match c {
+                    TreeNode::Request { method, url, .. } => Some((
+                        method.as_ref().map(|m| m.as_str().to_uppercase()),
+                        url.clone(),
+                    )),
+                    TreeNode::Folder { .. } => None,
+                })
+                .collect();
+            visit(path, &steps);
+        }
+        walk_tests(children, visit);
+    }
 }
 
 fn collect(nodes: &[TreeNode], here: Option<&str>, path: &str, out: &mut Targets) {
@@ -218,6 +334,7 @@ fn collect(nodes: &[TreeNode], here: Option<&str>, path: &str, out: &mut Targets
                     TreeNode::Request { path: p, .. } => p == path,
                     TreeNode::Folder { .. } => false,
                 }),
+                uses: false,
             });
         }
         if !*test {
@@ -261,6 +378,17 @@ fn place(
                 }),
             ))
         }
+        Target::NewTest { folder, name } => {
+            let name = name.trim();
+            Ok((
+                if folder.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{folder}/{name}")
+                },
+                None,
+            ))
+        }
     }
 }
 
@@ -281,7 +409,8 @@ fn free_name(dir: &Path, name: &str, copy_beside: bool) -> String {
     candidate
 }
 
-/// Copie ou déplace la requête `path` de `source_root` vers `target` dans `target_root`.
+/// Copie ou déplace la requête `path` de `source_root` vers `target` dans `target_root`. Un échec
+/// en chemin remet ce qui était déjà écrit (un nouveau test créé est retiré).
 pub fn transfer(
     source_root: &Path,
     path: &str,
@@ -289,13 +418,39 @@ pub fn transfer(
     target: &Target,
     mode: Mode,
 ) -> Result<(Transferred, Undo), CommandError> {
+    let mut undo = Undo::default();
+    match write(source_root, path, target_root, target, mode, &mut undo) {
+        Ok(done) => Ok((done, undo)),
+        Err(error) => {
+            let _ = undo.apply();
+            Err(error)
+        }
+    }
+}
+
+fn write(
+    source_root: &Path,
+    path: &str,
+    target_root: &Path,
+    target: &Target,
+    mode: Mode,
+    undo: &mut Undo,
+) -> Result<Transferred, CommandError> {
     let source = resolve(source_root, path)?;
     if !source.is_file() {
         return Err(not_found("Cette requête n'existe plus."));
     }
     let original = read_text(&source)?;
     let request = file::read(&source)?;
-    let (folder, link) = place(target_root, target)?;
+    let (folder, link) = match target {
+        // Le test est créé d'abord : un nom refusé ou déjà pris ne déplace rien.
+        Target::NewTest { folder, name } => {
+            let created = super::create_folder(target_root, folder, name)?;
+            undo.created_dir(resolve(target_root, &created)?);
+            (created, None)
+        }
+        _ => place(target_root, target)?,
+    };
     let dir = resolve(target_root, &folder)?;
     if !matches!(target, Target::Operation { .. }) && !dir.is_dir() {
         return Err(not_found("Ce dossier n'existe plus."));
@@ -314,7 +469,6 @@ pub fn transfer(
     fs::create_dir_all(&dir)
         .map_err(|e| CommandError::io("Création du dossier impossible", &dir, &e))?;
 
-    let mut undo = Undo::default();
     let beside = source.parent() == Some(dir.as_path());
     // Déplacée dans son propre dossier : seul son rang (ou son lien) change, sur place.
     let in_place = mode == Mode::Move && beside;
@@ -331,11 +485,12 @@ pub fn transfer(
 
     let mut moved = file::read(&written)?;
     moved.contract = link;
-    moved.seq = None;
+    // L'étape 1 d'un nouveau test ; ailleurs, le rang est posé par la renumérotation.
+    moved.seq = matches!(target, Target::NewTest { .. }).then_some(1.0);
     file::write(&written, &moved)?;
 
     if let Target::Step { test, position } = target {
-        renumber(target_root, test, &written, *position, &mut undo)?;
+        renumber(target_root, test, &written, *position, undo)?;
     }
 
     if mode == Mode::Move && !in_place {
@@ -344,13 +499,10 @@ pub fn transfer(
         crate::watch::settle(&source);
         undo.restored(source, original);
     }
-    Ok((
-        Transferred {
-            path: relative_path(target_root, &written),
-            name,
-        },
-        undo,
-    ))
+    Ok(Transferred {
+        path: relative_path(target_root, &written),
+        name,
+    })
 }
 
 /// Range `step` à la place `position` du test et renumérote `seq` de 1 à n (les fichiers
@@ -497,6 +649,24 @@ pub fn preview(
             changes.push(Change {
                 title: format!("Rangée dans {place}{elsewhere}"),
                 detail: "Une requête du référentiel de tests, hors de tout test.".to_owned(),
+                warning: false,
+            });
+        }
+        Target::NewTest {
+            folder: parent,
+            name,
+        } => {
+            let place = if parent.is_empty() {
+                "à la racine".to_owned()
+            } else {
+                format!("dans « {parent} »")
+            };
+            changes.push(Change {
+                title: format!(
+                    "Devient l'étape 1 du nouveau test « {} »{elsewhere}",
+                    name.trim()
+                ),
+                detail: format!("Le test est créé {place}."),
                 warning: false,
             });
         }

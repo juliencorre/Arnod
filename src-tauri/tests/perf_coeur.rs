@@ -902,6 +902,7 @@ fn seed_statuses(project: &Project, paths: &[String]) {
                 RequestStatus {
                     passed: true,
                     at: 1_800_000_000_000,
+                    http_status: Some(200),
                 },
             )
         })
@@ -1160,14 +1161,20 @@ fn request_input(
     let extracted = path
         .map(|path| tree::extracted_before(&ctx.root, path))
         .unwrap_or_default();
-    for name in extracted
-        .into_iter()
-        .chain(project.bench.runtime_variables(ctx.id).into_keys())
-    {
-        if !known.contains(&name) {
-            known.push(name);
+    let runtime = project.bench.runtime_variables(ctx.id);
+    for name in extracted.iter().chain(runtime.keys()) {
+        if !known.contains(name) {
+            known.push(name.clone());
         }
     }
+    let variables = input::known_variables(&input::KnownSources {
+        env: &active,
+        locals: &locals,
+        inherited: &request.inherited.variables,
+        extracted: &extracted,
+        runtime: &runtime,
+        columns: &[],
+    });
     let unknown = input::unknown(&input::used_names(&request), &known, &all, &active.name);
     let mut values: BTreeMap<String, String> = active
         .variables
@@ -1184,6 +1191,7 @@ fn request_input(
         added: input::added_headers(&request, &values),
         secrets: input::secret::clear_secrets(&request, &known),
         known,
+        variables,
         unknown,
     }
 }

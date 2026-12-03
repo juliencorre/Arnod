@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::commands::requests::share;
 use crate::error::{CommandError, CommandErrorKind};
 use crate::response::{self, FilterResult, HtmlNode, RenderedBody, ResponseFormat, file_name};
-use crate::results::{RequestResult, ResultBook};
+use crate::results::{ClearedResult, RequestResult, ResultBook};
 
 /// Corps mis en forme dans `format`, ou dans le format détecté (R1 à R3).
 #[tauri::command]
@@ -87,23 +87,39 @@ pub async fn response_save(
     Ok(Some(target.display().to_string()))
 }
 
-/// Efface la réponse affichée d'une requête dans toutes les fenêtres (R9).
+fn unavailable() -> CommandError {
+    CommandError::new(
+        CommandErrorKind::Io,
+        "Les résultats sont indisponibles : redémarrez l'application.",
+    )
+}
+
+/// Efface la réponse affichée d'une requête dans toutes les fenêtres (R9) ; le jeton rendu la
+/// rétablit par `response_clear_undo` (étude des parcours E3, X11).
 #[tauri::command]
 pub fn response_clear(
     window: WebviewWindow,
     results: State<'_, Mutex<ResultBook>>,
     project: Uuid,
     path: String,
-) -> Result<RequestResult, CommandError> {
-    let result = results
+) -> Result<ClearedResult, CommandError> {
+    let (result, undo_token) = results
         .lock()
-        .map_err(|_| {
-            CommandError::new(
-                CommandErrorKind::Io,
-                "Les résultats sont indisponibles : redémarrez l'application.",
-            )
-        })?
-        .clear(project, &path);
+        .map_err(|_| unavailable())?
+        .clear_undoable(project, &path);
+    share(&window, result.clone());
+    Ok(ClearedResult { result, undo_token })
+}
+
+/// « Annuler » l'effacement : la réponse revient dans toutes les fenêtres, sauf si la requête a
+/// été renvoyée depuis.
+#[tauri::command]
+pub fn response_clear_undo(
+    window: WebviewWindow,
+    results: State<'_, Mutex<ResultBook>>,
+    token: Uuid,
+) -> Result<RequestResult, CommandError> {
+    let result = results.lock().map_err(|_| unavailable())?.restore(token)?;
     share(&window, result.clone());
     Ok(result)
 }

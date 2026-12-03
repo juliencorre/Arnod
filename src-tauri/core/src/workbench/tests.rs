@@ -493,16 +493,37 @@ async fn c8_c10_le_run_du_contrat_verifie_la_conformite() {
 
 // ------------------------------------------------- fin du premier usage
 
+/// Requête jouée par un run (E9) : chemin, code reçu ou message d'échec, adresse jouée.
+type Played = (String, Result<u16, String>, String);
+
 /// Notificateur qui garde ce qu'on lui diffuse.
 #[derive(Default)]
 struct Recorder {
     runs: Mutex<Vec<RunView>>,
     statuses: Mutex<Vec<Statuses>>,
+    played: Mutex<Vec<Played>>,
 }
 
 impl Notifier for Recorder {
     fn run_changed(&self, _project: Uuid, run: &RunView) {
         self.runs.lock().unwrap().push(run.clone());
+    }
+
+    fn request_played(
+        &self,
+        _project: Uuid,
+        path: &str,
+        request: &Request,
+        played: &Result<SendOutcome, CommandError>,
+    ) {
+        let result = match played {
+            Ok(outcome) => Ok(outcome.response.status),
+            Err(error) => Err(error.message.clone()),
+        };
+        self.played
+            .lock()
+            .unwrap()
+            .push((path.to_owned(), result, request.url.clone()));
     }
 
     fn statuses_changed(&self, _project: Uuid, statuses: &Statuses) {
@@ -722,10 +743,52 @@ async fn r3_r4_l_avancement_et_les_statuts_sont_diffuses() {
     let statuses = f.bench.statuses(&f.ctx);
     assert!(statuses[&ok].passed);
     assert!(!statuses[&ko].passed);
+    // 4.2-a : le statut garde le code reçu, pour la marque d'une étape sans run.
+    assert_eq!(statuses[&ok].http_status, Some(200));
+    assert_eq!(statuses[&ko].http_status, Some(500));
     assert_eq!(recorder.statuses.lock().unwrap().len(), 2);
     // Gardés sur disque (R5).
     let restarted = Workbench::new(f.store.clone());
     assert_eq!(restarted.statuses(&f.ctx), statuses);
+}
+
+#[tokio::test]
+async fn e9_chaque_ligne_du_run_devient_la_derniere_execution_de_sa_requete() {
+    let server = ok_ko_server().await;
+    let f = fixture();
+    let recorder = Arc::new(Recorder::default());
+    f.bench.set_notifier(recorder.clone());
+    set_base_url(&f, &server.uri());
+    tree::create_folder(&f.ctx.root, "", "D").unwrap();
+    tree::create_folder(&f.ctx.root, "D", "Sous").unwrap();
+    let ok = add_request(&f, "D/Sous", "Bon", "{{baseUrl}}/ok", Method::Get);
+    let ko = add_request(&f, "D", "Mauvais", "{{baseUrl}}/ko", Method::Get);
+    let missing = add_request(&f, "D", "Sans hôte", "{{absente}}/x", Method::Get);
+
+    let started = f
+        .bench
+        .start_run(&f.ctx, "D", "Local", None, false)
+        .unwrap();
+    wait(&f.bench, started.id).await;
+
+    let mut played = recorder.played.lock().unwrap().clone();
+    played.sort();
+    assert_eq!(
+        played
+            .iter()
+            .map(|(path, result, _)| (path.as_str(), result.clone()))
+            .collect::<Vec<_>>(),
+        [
+            (ok.as_str(), Ok(200)),
+            (ko.as_str(), Ok(500)),
+            (
+                missing.as_str(),
+                Err("Variable « absente » absente de l'environnement Local.".to_owned())
+            ),
+        ]
+    );
+    // La version jouée est celle du fichier, variables non résolues (comparée au brouillon).
+    assert!(played.iter().any(|(_, _, url)| url == "{{baseUrl}}/ok"));
 }
 
 #[test]
@@ -733,8 +796,8 @@ fn r5_les_statuts_suivent_renommage_et_suppression() {
     let f = fixture();
     let recorder = Arc::new(Recorder::default());
     f.bench.set_notifier(recorder.clone());
-    f.bench.record_status(&f.ctx, "D/a.yml", true);
-    f.bench.record_status(&f.ctx, "D/b.yml", false);
+    f.bench.record_status(&f.ctx, "D/a.yml", true, Some(200));
+    f.bench.record_status(&f.ctx, "D/b.yml", false, None);
     f.bench.rename_status(&f.ctx, "D", "E");
     let statuses = f.bench.statuses(&f.ctx);
     assert_eq!(
@@ -1279,4 +1342,47 @@ async fn am43_utilisation_dernier_run_de_chaque_environnement() {
         ),
         ("Local", 2, "")
     );
+}
+
+/// E7 (5.1-i) : un échec réseau garde la requête préparée, secrets masqués et origine de chaque
+/// variable, pour l'onglet « Envoyé » du résultat.
+#[tokio::test]
+async fn e7_un_echec_reseau_garde_ce_qui_etait_pret_a_partir() {
+    let f = fixture();
+    // Port 1 : rien n'écoute, la connexion est refusée.
+    set_base_url(&f, "http://127.0.0.1:1");
+    let mut env = environment::list(&f.ctx.root).remove(0);
+    env.locals = vec!["token".into()];
+    f.bench
+        .save_environment(&f.ctx, &env, Some("Local"))
+        .unwrap();
+    f.bench
+        .set_local(&f.ctx, "Local", "token", "s3cr3t-jeton", true)
+        .unwrap();
+    let mut request = Request::new("Créer");
+    request.method = Method::Post;
+    request.url = "{{baseUrl}}/commandes".into();
+    request.headers = vec![crate::request::model::Pair::new(
+        "Authorization",
+        "Bearer {{token}}",
+    )];
+    request.body = Body::raw(BodyKind::Json, r#"{"jeton": "{{token}}"}"#);
+
+    let error = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap_err();
+
+    let failure = error.failure.expect("échec réseau classé");
+    let sent = failure.sent.expect("requête préparée gardée");
+    assert_eq!(sent.method, "POST");
+    assert_eq!(sent.url, "http://127.0.0.1:1/commandes");
+    assert_eq!(sent.environment, "Local");
+    let json = serde_json::to_string(&sent).unwrap();
+    assert!(!json.contains("s3cr3t-jeton"), "{json}");
+    let token = sent.used.iter().find(|u| u.name == "token").unwrap();
+    assert_eq!(token.source, UsedSource::Local);
+    let base = sent.used.iter().find(|u| u.name == "baseUrl").unwrap();
+    assert_eq!(base.source, UsedSource::Environment);
 }

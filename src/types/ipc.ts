@@ -62,6 +62,7 @@ export type CommandName =
   | "request_result"
   | "request_statuses"
   | "result_ignore_check"
+  | "result_unignore_check"
   | "request_propose_assertions"
   | "request_example_from_response"
   | "environments_load"
@@ -75,11 +76,14 @@ export type CommandName =
   | "environment_usage"
   | "environments_reorder"
   | "local_set"
+  // Lot E des parcours : portée proposée d'une variable nouvelle (S9, défaut 1).
+  | "variable_scope"
   | "run_start"
   | "run_status"
   | "run_cancel"
   | "run_retry_failures"
   | "run_last"
+  | "run_export"
   | "run_ignore_check"
   | "project_last_runs"
   | "contract_list"
@@ -99,6 +103,7 @@ export type CommandName =
   | "response_filter"
   | "response_save"
   | "response_clear"
+  | "response_clear_undo"
   // Lot D - Barre latérale
   | "contract_count"
   // Lot B : saisie et cURL
@@ -407,6 +412,8 @@ export type TreeNode =
       tags: string[];
       /** Utilisation d'un template : son chemin (étiquette `template:`, V4, R17). */
       template: string | null;
+      /** Nombre d'étapes du schéma d'un test, toutes natures comprises (4.2-a) ; 0 sinon. */
+      steps: number;
     }
   | {
       kind: "request";
@@ -425,6 +432,11 @@ export type TreeNode =
        * ses dossiers parents (V2, R4).
        */
       tags: string[];
+      /**
+       * Numéro de l'étape dans le schéma de son test, toutes natures comprises (4.2-a : une seule
+       * numérotation) ; `null` hors d'un test.
+       */
+      step: number | null;
     };
 
 /** Arborescence et dossiers repliés (`TreeView`). */
@@ -774,7 +786,15 @@ export interface NewEnvironment {
   /** Environnement après lequel il prend place ; `null` : en tête de la chaîne. */
   after: string | null;
   protected: boolean;
+  /** « Utiliser maintenant » (S10) : l'environnement créé devient l'actif, sauf s'il est protégé. */
+  useNow: boolean;
 }
+
+/**
+ * Portée d'une variable d'environnement : partagée (valeur écrite dans le projet) ou locale
+ * (valeur sur le poste, au coffre). Équivalent Rust : `environment::Scope`.
+ */
+export type VariableScope = "shared" | "local";
 
 /**
  * Environnements après une suppression, et le jeton de « Annuler » (`environment_delete_undo`,
@@ -893,6 +913,8 @@ export interface RequestStatus {
   passed: boolean;
   /** Fin de l'exécution, en millisecondes depuis l'époque Unix. */
   at: number;
+  /** Code HTTP reçu (4.2-a) ; absent sans réponse et dans un fichier écrit avant lui. */
+  httpStatus?: number;
 }
 
 /** Statuts d'un projet, par chemin de requête (`Statuses`, R5). */
@@ -1057,6 +1079,13 @@ export interface ResultChange {
   result: RequestResult;
   /** Fenêtre à l'origine de l'envoi, qui l'a déjà appliqué. */
   origin: string;
+}
+
+/** Réponse effacée (`response_clear`) et jeton de `response_clear_undo` (E3, X11). */
+export interface ClearedResult {
+  result: RequestResult;
+  /** Absent quand il n'y avait rien à effacer. */
+  undoToken: string | null;
 }
 
 /**
@@ -1408,11 +1437,25 @@ export interface AddedHeader {
   source: string | null;
 }
 
+/**
+ * Variable connue proposée à la frappe de `{{` (5.1-h) : la source qui l'emporte à l'envoi
+ * (« Recette », « locale », « dossier « v2 » », « extraite avant », « jeu de données ») et sa
+ * valeur, jamais celle d'un secret.
+ */
+export interface KnownVariable {
+  name: string;
+  source: string;
+  value: string | null;
+  secret: boolean;
+}
+
 /** Réponse de `request_input` : variables connues et inconnues, en-têtes ajoutés. */
 export interface RequestInput {
   environment: string;
   /** Variables connues : environnement actif, dossiers et collection (R1). */
   known: string[];
+  /** Les mêmes avec leur source, pour la liste ouverte à la frappe de `{{` (5.1-h). */
+  variables: KnownVariable[];
   /** Variables utilisées et inconnues, valeurs dynamiques `$…` exclues (R2). */
   unknown: UnknownVariable[];
   added: AddedHeader[];
@@ -1882,6 +1925,36 @@ export interface NetworkFailure {
   connectTimeoutMs: number;
   elapsedMs: number;
   certificate: CertificateFailure | null;
+  /** Chronologie jusqu'à l'échec (5.1-i, E7) : DNS, absent s'il n'a pas eu lieu. */
+  dnsMs: number | null;
+  /** Connexion après le DNS (TCP, puis TLS) ; `null` : l'échec est survenu pendant la connexion. */
+  connectMs: number | null;
+  /** Adresse en HTTPS : la connexion comprend la négociation TLS. */
+  secure: boolean;
+  /** Requête préparée, secrets masqués, pour l'onglet « Envoyé » d'un échec (E7). */
+  sent: Sent | null;
+}
+
+/**
+ * Avancement d'un envoi en cours (`network::phases::Progress`, 5.1-a, E1) : les phases franchies,
+ * en ms ; la phase en cours se déduit de la dernière.
+ */
+export interface SendPhases {
+  /** Une nouvelle connexion a commencé ; faux tant qu'aucune n'a commencé (ou pool). */
+  connecting: boolean;
+  dnsMs: number | null;
+  /** Connexion après le DNS (TCP, puis TLS), une fois établie. */
+  connectMs: number | null;
+  /** Premier octet de la réponse, depuis le début de l'envoi. */
+  firstByteMs: number | null;
+  secure: boolean;
+}
+
+/** Avancement d'un envoi diffusé par `arnod://envoi` (`SendProgress`). */
+export interface SendProgress {
+  projectId: string;
+  path: string;
+  progress: SendPhases;
 }
 
 /** État d'un jeton OAuth 2, sans sa valeur (`TokenStatus`). */
@@ -2062,7 +2135,9 @@ export type TransferTarget =
   /** Test, à la place `position` (0 : avant la première étape). */
   | { kind: "step"; test: string; position: number }
   /** Opération d'un contrat du projet (`contracts/…`, `POST /orders`). */
-  | { kind: "operation"; contract: string; operation: string };
+  | { kind: "operation"; contract: string; operation: string }
+  /** Nouveau test `name` créé dans `folder` (`""` : racine), la requête en étape 1 (2.2-b, 3.2-c). */
+  | { kind: "newTest"; folder: string; name: string };
 
 /** Opération de même méthode qui peut recevoir la requête. */
 export interface OperationTarget {
@@ -2086,12 +2161,18 @@ export interface TestTarget {
   steps: string[];
   /** Place actuelle de la requête dans ce test. */
   current: number | null;
+  /** Une de ses étapes appelle l'opération de la requête (3.2-c). */
+  uses: boolean;
 }
 
 /** Destinations d'une requête dans un projet (`transfer_targets`). */
 export interface TransferTargets {
   /** Méthode de la requête, pour le titre du dialogue. */
   method: string;
+  /** Nom proposé pour un nouveau test, tiré de l'opération liée (2.2-b, 3.2-c). */
+  testName: string;
+  /** Dossier proposé pour un nouveau test (autres tests de l'opération) ; `null` : aucun. */
+  proposed: string | null;
   operations: OperationTarget[];
   folders: FolderTarget[];
   tests: TestTarget[];
@@ -2366,6 +2447,9 @@ export interface SearchResults {
  * cœur prend celui du système (PowerShell sous Windows, sh ailleurs).
  */
 export type CliShell = "powerShell" | "sh";
+
+/** Rapport exporté depuis l'en-tête d'un run (`ReportFormat`, 5.2-f, E9, Q9). */
+export type ReportFormat = "junit" | "allure" | "html";
 
 // --- Version 2, lots E et F : synchronisation Git (docs/plan-v2.md, 7.1-a à 7.1-e) ---
 

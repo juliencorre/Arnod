@@ -214,7 +214,7 @@ fn unique_folder_name(dir: &Path) -> String {
 
 /// Écrit une étape neuve `name` de rang `seq` dans `dir`.
 fn write_step(root: &Path, dir: &Path, name: &str, seq: f64) -> Result<String, CommandError> {
-    let mut request = Request::new(name);
+    let mut request = super::new_request(root, name);
     request.seq = Some(seq);
     let path = dir.join(free_file_name(dir, &slug(name)));
     file::write(&path, &request)?;

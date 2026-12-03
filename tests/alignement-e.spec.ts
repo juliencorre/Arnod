@@ -57,19 +57,28 @@ describe("menu d'un dossier et outils au survol (AM36, AM39 ; 4.1-a, 5.2-d)", ()
     await folderRow(app, "commandes").get(".row__more").trigger("click");
     await flushPromises();
     const menu = app.get('[role="menu"][aria-label="Actions pour commandes"]');
-    expect(menu.element.parentElement?.querySelector(".menu__heading")?.textContent).toBe(
-      "Dans le dossier « commandes »",
-    );
+    // Étude des parcours (X7, T14) : sept entrées, ▶ sur la ligne exécute le dossier.
     expect(entries(menu)).toEqual([
-      "Nouveau test Ctrl+N",
-      "Nouveau dossier Ctrl+Maj+N",
+      "Nouveau",
       "Dupliquer un test…",
       "Renommer F2",
       "Déplacer vers…",
-      "Exécuter les tests du dossier",
+      "Créer un template…",
       "Copier la commande",
       "Supprimer le dossier",
     ]);
+    // « Nouveau ▸ » porte le titre « Dans le dossier « … » » et les raccourcis.
+    await menu.get('[role="menuitem"]').trigger("keydown", { key: "ArrowRight" });
+    await flushPromises();
+    const sub = app.get(".menu__list--sub");
+    expect(sub.get(".menu__heading").text()).toBe("Dans le dossier « commandes »");
+    expect(
+      sub.findAll('[role="menuitem"]').map((item) => {
+        const shortcut = item.find(".menu__shortcut");
+        const label = item.get(".menu__label").text();
+        return shortcut.exists() ? `${label} ${shortcut.text()}` : label;
+      }),
+    ).toEqual(["Nouveau test Ctrl+N", "Requête libre", "Nouveau dossier Ctrl+Maj+N"]);
   });
 
   it("« Dupliquer un test… » copie le test choisi ; « Déplacer vers… » ouvre le choix du dossier", async () => {
@@ -99,11 +108,20 @@ describe("menu d'un dossier et outils au survol (AM36, AM39 ; 4.1-a, 5.2-d)", ()
     expect(core.calls.find((c) => c.cmd === "tree_create_test")?.args).toMatchObject({
       parent: "commandes",
     });
+    // X6 : le test se nomme sur place ; Échap garde le nom proposé.
+    await app.get(".row__input").trigger("keydown", { key: "Escape" });
+    await flushPromises();
     await app
       .get('[role="treeitem"][data-path="commandes"]')
       .trigger("keydown", { key: "N", code: "KeyN", ctrlKey: true, shiftKey: true });
     await flushPromises();
-    expect(app.get("dialog[open]").text()).toContain("Nouveau dossier");
+    expect(core.calls.find((c) => c.cmd === "tree_create_folder")?.args).toMatchObject({
+      parent: "commandes",
+      name: null,
+    });
+    expect(app.find("dialog[open]").exists()).toBe(false);
+    expect(document.activeElement).toBe(app.get(".row__input").element);
+    expect(app.get(".row__input").attributes("aria-label")).toBe("Nom du nouveau dossier");
   });
 
   it("▶ au survol lance le run du dossier ; « + » propose test, requête et dossier", async () => {
@@ -122,8 +140,12 @@ describe("menu d'un dossier et outils au survol (AM36, AM39 ; 4.1-a, 5.2-d)", ()
       "Requête libre",
       "Nouveau dossier Ctrl+Maj+N",
     ]);
-    // Le test lui-même garde son menu : pas de ▶ ni de « + » sur sa ligne.
-    expect(folderRow(app, "commandes/v2").find(".row__tool").exists()).toBe(false);
+    // X7 : un test a son ▶, pas de « + » (on y ajoute une étape).
+    expect(
+      folderRow(app, "commandes/v2")
+        .findAll(".row__tool")
+        .map((tool) => tool.attributes("aria-label")),
+    ).toEqual(["Exécuter le test v2"]);
   });
 });
 
@@ -142,12 +164,10 @@ describe("vue d'un dossier (AM37, 4.1-a bis)", () => {
       preview: true,
     });
     if (!app) throw new Error("application absente");
-    expect(app.get(".folder__crumbs").text().replace(/\s+/g, " ")).toBe(
-      "Référentiel de tests / commandes",
-    );
-    expect(app.get(".folder__summary").text()).toBe(
-      "dossier · 1 test et 1 requête libre · 1 test au total",
-    );
+    // Étude des parcours (T5) : un fil court, le titre modifiable, ce que range le dossier.
+    expect(app.get(".folder__crumbs").text()).toBe("Référentiel de tests ›");
+    expect((app.get(".folder__title input").element as HTMLInputElement).value).toBe("commandes");
+    expect(app.get(".folder__summary").text()).toBe("1 test · 1 requête libre");
     const rows = app.findAll(".folder__row").map((row) =>
       row
         .findAll("td")

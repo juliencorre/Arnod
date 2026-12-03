@@ -52,16 +52,17 @@ describe("couleurs d'état et de texte (DE1, DE2, AC6)", () => {
 });
 
 describe("vue partagée à 1280 px (DE3)", () => {
-  it("l'éditeur a 58 % de la largeur et chaque rangée d'onglets tient sur une ligne", () => {
+  it("l'éditeur a 56 % de la largeur et chaque rangée d'onglets tient sur une ligne", () => {
+    // Étude des parcours (X2) : la rangée unique du résultat tient entière à 1280 px (5.1-b).
     const tab = "src/components/zones/RequestTab.vue";
-    expect(cssValue(tab, ".request-tab__editor", "flex")).toBe("1 1 58%");
-    expect(cssValue(tab, ".request-tab__response", "flex")).toBe("1 1 42%");
+    expect(cssValue(tab, ".request-tab__editor", "flex")).toBe("1 1 56%");
+    expect(cssValue(tab, ".request-tab__response", "flex")).toBe("1 1 44%");
     const editor = "src/components/workbench/RequestEditor.vue";
     expect(cssValue(editor, ".editor__tabs", "flex-wrap")).toBe("nowrap");
     expect(cssValue(editor, ".editor__tab", "white-space")).toBe("nowrap");
-    const response = "src/components/workbench/ResponsePanel.vue";
-    expect(cssValue(response, ".response__tabs", "flex-wrap")).toBe("nowrap");
-    expect(cssValue(response, ".response__tab", "white-space")).toBe("nowrap");
+    const result = "src/components/zones/ResultSide.vue";
+    expect(cssValue(result, ".result__tabs", "flex-wrap")).toBe("nowrap");
+    expect(cssValue(result, ".result__tab", "white-space")).toBe("nowrap");
   });
 });
 

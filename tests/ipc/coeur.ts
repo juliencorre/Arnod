@@ -73,6 +73,8 @@ export type CertificateProblem = "unknownIssuer" | "expired" | "notYetValid" | "
 
 export type ClearSecret = { field: string, label: string, suggested: string, };
 
+export type ClearedResult = { result: RequestResult, undoToken: string | null, };
+
 export type CliShell = "powerShell" | "sh";
 
 export type CommandError = { kind: CommandErrorKind, message: string, failure?: NetworkFailure, };
@@ -259,6 +261,8 @@ export type Jar = { cookies: Array<StoredCookie>, disabledDomains: Array<string>
 
 export type JournalEntry = { author: string, at: number, detail: string, message: string, before: string | null, after: string | null, };
 
+export type KnownVariable = { name: string, source: string, value: string | null, secret: boolean, };
+
 export type LayoutNode = { "kind": "zone" } & ZoneView | { "kind": "split", id: string, axis: Axis, ratio: number, first: LayoutNode, second: LayoutNode, };
 
 export type LayoutPreset = "one" | "twoColumns" | "twoRows" | "three" | "four";
@@ -279,7 +283,7 @@ export type MenuShortcut = "placement" | "sidebar";
 
 export type MissingSecrets = { environment: string, names: Array<string>, };
 
-export type NetworkFailure = { cause: FailureCause, title: string, explanation: string, notSent: boolean, host: string, port: number, proxy: string | null, connectTimeoutMs: number, elapsedMs: number, certificate: CertificateFailure | null, };
+export type NetworkFailure = { cause: FailureCause, title: string, explanation: string, notSent: boolean, host: string, port: number, proxy: string | null, connectTimeoutMs: number, elapsedMs: number, certificate: CertificateFailure | null, dnsMs: number | null, connectMs: number | null, secure: boolean, sent: Sent | null, };
 
 export type NetworkPrefs = { format: number, proxy: ProxyPrefs, connectTimeoutMs: number, authorities: Array<StoredAuthority>, };
 
@@ -287,7 +291,7 @@ export type NetworkPrefsInput = { proxy: ProxyPrefs, proxyPassword: string | nul
 
 export type NetworkView = { proxy: ProxyPrefs, hasProxyPassword: boolean, system: SystemProxy, connectTimeoutMs: number, systemAuthorities: number, authorities: Array<AuthorityView>, };
 
-export type NewEnvironment = { name: string, baseUrl: string, copyFrom: string | null, after: string | null, protected: boolean, };
+export type NewEnvironment = { name: string, baseUrl: string, copyFrom: string | null, after: string | null, protected: boolean, useNow: boolean, };
 
 export type OAuth2 = { accessTokenUrl: string, clientId: string, clientSecret: string, scope: string, credentials: CredentialsPlacement, tokenPlacement: TokenPlacement, tokenName: string, };
 
@@ -351,17 +355,19 @@ export type RenamedFile = { from: string, to: string, };
 
 export type RenderedBody = { format: ResponseFormat, detected: ResponseFormat, lines: Array<Array<BodyToken>>, notice: string | null, };
 
+export type ReportFormat = "junit" | "allure" | "html";
+
 export type RequestConflict = { items: Array<ConflictItem>, modifiedAt: number | null, };
 
 export type RequestDoc = { name: string, description: string, tags: Array<string>, method: HttpMethod, url: string, params: Array<Pair>, headers: Array<Pair>, auth: Auth, body: Body, settings: RequestSettings, docs: string, assertions: Array<Assertion>, extractions: Array<Extraction>, seq?: number, examples: Array<Example>, contract?: ContractLink, data?: DataLink, preserved: Array<string>, inherited: Inherited, };
 
-export type RequestInput = { environment: string, known: Array<string>, unknown: Array<UnknownVariable>, added: Array<AddedHeader>, secrets: Array<ClearSecret>, };
+export type RequestInput = { environment: string, known: Array<string>, variables: Array<KnownVariable>, unknown: Array<UnknownVariable>, added: Array<AddedHeader>, secrets: Array<ClearSecret>, };
 
 export type RequestResult = { projectId: string, path: string, sending: boolean, outcome: SendOutcome | null, error: string | null, failure?: NetworkFailure, receivedAt: number | null, request: RequestDoc | null, };
 
 export type RequestSettings = { timeoutMs: number | null, followRedirects: boolean | null, maxRedirects: number | null, encodeUrl: boolean | null, };
 
-export type RequestStatus = { passed: boolean, at: number, };
+export type RequestStatus = { passed: boolean, at: number, httpStatus?: number, };
 
 export type ResolvedSettings = { timeoutMs: number, followRedirects: boolean, maxRedirects: number, encodeUrl: boolean, };
 
@@ -402,6 +408,10 @@ export type SearchKind = "request" | "test" | "folder" | "operation" | "contract
 export type SearchResults = { text: string, address: boolean, groups: Array<SearchGroup>, };
 
 export type SendOutcome = { response: HttpResponse, assertions: Array<AssertionResult>, passed: boolean, slow: boolean, sent: Sent | null, };
+
+export type SendPhases = { connecting: boolean, dnsMs: number | null, connectMs: number | null, firstByteMs: number | null, secure: boolean, };
+
+export type SendProgress = { projectId: string, path: string, progress: SendPhases, };
 
 export type Sent = { environment: string, method: string, url: string, headers: Array<[string, string]>, body: string | null, drawn: Array<DrawnValue>, used: Array<UsedVariable>, extracted: Array<ExtractedValue>, oauth2: SentToken | null, };
 
@@ -515,7 +525,7 @@ export type TemplateView = { parameters: Array<TemplateParam>, content: Array<Tr
 
 export type TestEnd = { test: string, passed: boolean, reason: string | null, failedStep: string | null, };
 
-export type TestTarget = { path: string, name: string, steps: Array<string>, current: number | null, };
+export type TestTarget = { path: string, name: string, steps: Array<string>, current: number | null, uses: boolean, };
 
 export type TestView = { path: string, name: string, test: boolean, steps: Array<StepView>, flow: Flow, info: Array<FlowStepInfo>, };
 
@@ -535,15 +545,15 @@ export type TransferDone = { projectId: string, path: string, name: string, undo
 
 export type TransferMode = "copy" | "move";
 
-export type TransferTarget = { "kind": "folder", folder: string, } | { "kind": "step", test: string, position: number, } | { "kind": "operation", contract: string, operation: string, };
+export type TransferTarget = { "kind": "folder", folder: string, } | { "kind": "step", test: string, position: number, } | { "kind": "operation", contract: string, operation: string, } | { "kind": "newTest", folder: string, name: string, };
 
-export type TransferTargets = { method: string, operations: Array<OperationTarget>, folders: Array<FolderTarget>, tests: Array<TestTarget>, };
+export type TransferTargets = { method: string, testName: string, proposed: string | null, operations: Array<OperationTarget>, folders: Array<FolderTarget>, tests: Array<TestTarget>, };
 
 export type TransferredRequest = { path: string, name: string, };
 
 export type TransferredTrial = { test: string, step: string, };
 
-export type TreeNode = { "kind": "folder", name: string, path: string, children: Array<TreeNode>, requestCount: number, test: boolean, tags: Array<string>, template: string | null, } | { "kind": "request", name: string, path: string, method: HttpMethod | null, assertionCount: number, invalid: boolean, contract: string | null, url: string, tags: Array<string>, };
+export type TreeNode = { "kind": "folder", name: string, path: string, children: Array<TreeNode>, requestCount: number, test: boolean, tags: Array<string>, template: string | null, steps: number, } | { "kind": "request", name: string, path: string, method: HttpMethod | null, assertionCount: number, invalid: boolean, contract: string | null, url: string, tags: Array<string>, step: number | null, };
 
 export type TreeView = { nodes: Array<TreeNode>, tests: Array<TreeNode>, collapsed: Array<string>, templates: Array<TemplateSummary>, sections: Array<string>, };
 
@@ -564,6 +574,8 @@ export type UsedSource = "environment" | "local" | "extracted";
 export type UsedVariable = { name: string, value: string, source: UsedSource, };
 
 export type ValueOrigin = { "kind": "here" } | { "kind": "property", folder: string, } | { "kind": "default" } | { "kind": "missing" };
+
+export type VariableScope = "shared" | "local";
 
 export type VariableSource = { environment: string, value: string | null, };
 
@@ -656,6 +668,7 @@ export type CheckEnvironmentView = Check<Same<Ipc.EnvironmentView, EnvironmentVi
 export type CheckEnvironmentsView = Check<Same<Ipc.EnvironmentsView, EnvironmentsView>>;
 export type CheckEnvironmentUsage = Check<Same<Ipc.EnvironmentUsage, EnvironmentUsage>>;
 export type CheckNewEnvironment = Check<Same<Ipc.NewEnvironment, NewEnvironment>>;
+export type CheckVariableScope = Check<Same<Ipc.VariableScope, VariableScope>>;
 export type CheckEnvironmentDeleted = Check<Same<Ipc.EnvironmentDeleted, EnvironmentDeleted>>;
 export type CheckRunItemStatus = Check<Same<Ipc.RunItemStatus, RunItemStatus>>;
 export type CheckRunItem = Check<Same<Ipc.RunItem, RunItem>>;
@@ -684,6 +697,7 @@ export type CheckWindowContext = Check<Same<Ipc.WindowContext, WindowContext>>;
 export type CheckActiveRequest = Check<Same<Ipc.ActiveRequest, ActiveRequest>>;
 export type CheckRequestResult = Check<Same<Ipc.RequestResult, RequestResult>>;
 export type CheckResultChange = Check<Same<Ipc.ResultChange, ResultChange>>;
+export type CheckClearedResult = Check<Same<Ipc.ClearedResult, ClearedResult>>;
 export type CheckRunChange = Check<Same<Ipc.RunChange, RunChange>>;
 export type CheckProjectScope = Check<Same<Ipc.ProjectScope, ProjectScope>>;
 export type CheckProjectChange = Check<Same<Ipc.ProjectChange, ProjectChange>>;
@@ -723,6 +737,7 @@ export type CheckVariableSource = Check<Same<Ipc.VariableSource, VariableSource>
 export type CheckUnknownVariable = Check<Same<Ipc.UnknownVariable, UnknownVariable>>;
 export type CheckAddedOrigin = Check<Same<Ipc.AddedOrigin, AddedOrigin>>;
 export type CheckAddedHeader = Check<Same<Ipc.AddedHeader, AddedHeader>>;
+export type CheckKnownVariable = Check<Same<Ipc.KnownVariable, KnownVariable>>;
 export type CheckRequestInput = Check<Same<Ipc.RequestInput, RequestInput>>;
 export type CheckCurlCopy = Check<Same<Ipc.CurlCopy, CurlCopy>>;
 export type CheckPairsFormat = Check<Same<Ipc.PairsFormat, PairsFormat>>;
@@ -777,6 +792,8 @@ export type CheckFailureCause = Check<Same<Ipc.FailureCause, FailureCause>>;
 export type CheckCertificateProblem = Check<Same<Ipc.CertificateProblem, CertificateProblem>>;
 export type CheckCertificateFailure = Check<Same<Ipc.CertificateFailure, CertificateFailure>>;
 export type CheckNetworkFailure = Check<Same<Ipc.NetworkFailure, NetworkFailure>>;
+export type CheckSendPhases = Check<Same<Ipc.SendPhases, SendPhases>>;
+export type CheckSendProgress = Check<Same<Ipc.SendProgress, SendProgress>>;
 export type CheckTokenStatus = Check<Same<Ipc.TokenStatus, TokenStatus>>;
 export type CheckAuthOverride = Check<Same<Ipc.AuthOverride, AuthOverride>>;
 export type CheckAuthUsage = Check<Same<Ipc.AuthUsage, AuthUsage>>;
@@ -833,6 +850,7 @@ export type CheckSearchHit = Check<Same<Ipc.SearchHit, SearchHit>>;
 export type CheckSearchGroup = Check<Same<Ipc.SearchGroup, SearchGroup>>;
 export type CheckSearchResults = Check<Same<Ipc.SearchResults, SearchResults>>;
 export type CheckCliShell = Check<Same<Ipc.CliShell, CliShell>>;
+export type CheckReportFormat = Check<Same<Ipc.ReportFormat, ReportFormat>>;
 export type CheckSyncForge = Check<Same<Ipc.SyncForge, SyncForge>>;
 export type CheckSyncAccount = Check<Same<Ipc.SyncAccount, SyncAccount>>;
 export type CheckSyncRemote = Check<Same<Ipc.SyncRemote, SyncRemote>>;

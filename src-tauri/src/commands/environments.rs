@@ -6,7 +6,7 @@ use serde::Serialize;
 use tauri::{Manager, State, WebviewWindow};
 use uuid::Uuid;
 
-use crate::environment::{self, Environment, NewEnvironment};
+use crate::environment::{self, Environment, NewEnvironment, Scope};
 use crate::error::{CommandError, CommandErrorKind};
 use crate::state::AppState;
 use crate::tree::undo::UndoBook;
@@ -145,7 +145,8 @@ pub fn environment_delete_undo(
     Ok(bench.environments(&ctx))
 }
 
-/// Crée un environnement depuis la fenêtre « Nouvel environnement » (3.3-b, AM34).
+/// Crée un environnement depuis la fenêtre « Nouvel environnement » (3.3-b, AM34) ; « Utiliser
+/// maintenant » le rend actif, sauf s'il est protégé (S10).
 #[tauri::command]
 pub fn environment_create(
     window: WebviewWindow,
@@ -156,6 +157,10 @@ pub fn environment_create(
 ) -> Result<EnvironmentsView, CommandError> {
     let ctx = state.project_ctx(project)?;
     environment::create(&ctx.root, &environment)?;
+    // « Utiliser maintenant » (3.3-b, S10) : jamais pour un environnement protégé.
+    if environment::selected_on_create(&environment) {
+        bench.select_environment(&ctx, environment.name.trim())?;
+    }
     windows::project_changed(
         window.app_handle(),
         window.label(),
@@ -254,4 +259,12 @@ pub fn environment_usage(
     project: Uuid,
 ) -> Result<Vec<EnvironmentUsage>, CommandError> {
     Ok(bench.environment_usage(&state.project_ctx(project)?))
+}
+
+/// Portée proposée pour une variable nouvelle d'après son nom (étude des parcours, S9, défaut 1) :
+/// « locale » pour un nom de secret. Rien n'est écrit : la page des environnements et « Ajouter »
+/// d'une variable inconnue la montrent avant que l'utilisateur la fixe.
+#[tauri::command]
+pub fn variable_scope(name: String) -> Scope {
+    environment::proposed_scope(&name)
 }

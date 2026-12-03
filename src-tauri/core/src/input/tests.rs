@@ -351,3 +351,89 @@ fn r11_aller_retour() {
     );
     assert_eq!(read.pairs, pairs);
 }
+
+// --- Variables connues avec leur source (5.1-h) -------------------------------------
+
+fn inherited(name: &str, value: &str, folder: &str) -> InheritedVariable {
+    InheritedVariable {
+        name: name.to_owned(),
+        value: value.to_owned(),
+        source: if folder.is_empty() {
+            "projet « Boutique »".to_owned()
+        } else {
+            format!("dossier « {folder} »")
+        },
+        folder: folder.to_owned(),
+    }
+}
+
+fn known_variable(name: &str, source: &str, value: Option<&str>, secret: bool) -> KnownVariable {
+    KnownVariable {
+        name: name.to_owned(),
+        source: source.to_owned(),
+        value: value.map(str::to_owned),
+        secret,
+    }
+}
+
+#[test]
+fn connues_avec_leur_source_triees_par_nom_secret_masque() {
+    let recette = env(
+        "Recette",
+        &[("baseUrl", "https://r.test")],
+        &["token", "user", "vide"],
+    );
+    let locals = [
+        local("token", Some("t0k"), true),
+        local("user", Some("ana"), false),
+    ];
+    let runtime = BTreeMap::from([("client.id".to_owned(), "cus_31".to_owned())]);
+    let variables = known_variables(&KnownSources {
+        env: &recette,
+        locals: &locals,
+        inherited: &[inherited("tenant", "acme", "v2")],
+        extracted: &["client.id".to_owned(), "order.id".to_owned()],
+        runtime: &runtime,
+        columns: &["statut".to_owned()],
+    });
+    assert_eq!(
+        variables,
+        [
+            known_variable("baseUrl", "Recette", Some("https://r.test"), false),
+            known_variable("client.id", "extraite avant", Some("cus_31"), false),
+            known_variable("order.id", "extraite avant", None, false),
+            known_variable("statut", "jeu de données", None, false),
+            known_variable("tenant", "dossier « v2 »", Some("acme"), false),
+            // Un secret du coffre n'a jamais de valeur ici ; une locale vide n'est pas connue.
+            known_variable("token", "locale", None, true),
+            known_variable("user", "locale", Some("ana"), false),
+        ]
+    );
+}
+
+#[test]
+fn connues_la_source_qui_l_emporte_a_l_envoi() {
+    // Collection < environnement < propriété du dossier < extraite < colonne du jeu de données.
+    let recette = env("Recette", &[("id", "env"), ("region", "eu")], &[]);
+    let runtime = BTreeMap::from([("id".to_owned(), "extrait".to_owned())]);
+    let variables = known_variables(&KnownSources {
+        env: &recette,
+        locals: &[],
+        inherited: &[
+            inherited("region", "fr", "v2"),
+            inherited("region", "us", ""),
+            inherited("pays", "FR", ""),
+        ],
+        extracted: &[],
+        runtime: &runtime,
+        columns: &["id".to_owned()],
+    });
+    assert_eq!(
+        variables,
+        [
+            known_variable("id", "jeu de données", None, false),
+            known_variable("pays", "projet « Boutique »", Some("FR"), false),
+            known_variable("region", "dossier « v2 »", Some("fr"), false),
+        ]
+    );
+}

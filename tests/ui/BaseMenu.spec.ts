@@ -268,4 +268,80 @@ describe("BaseMenu, position", () => {
     // 552 - 6 - 240 : à gauche de l'entrée, première entrée alignée sur la sienne.
     expect(placement(".menu__list--sub")).toEqual({ top: "194px", left: "306px" });
   });
+  /** Menu ⋯ d'un dossier (4.1-a) : « Nouveau ▸ », titré, puis « Depuis un template ▸ ». */
+  const nested: MenuItem[] = [
+    {
+      id: "new",
+      label: "Nouveau",
+      heading: "Dans le dossier « paiements »",
+      children: [
+        { id: "new-test", label: "Nouveau test", shortcut: "Ctrl+N" },
+        {
+          id: "from",
+          label: "Depuis un template",
+          children: [
+            { id: "use:a", label: "Paiement", detail: "test" },
+            { id: "use:b", label: "Remboursement", detail: "dossier" },
+          ],
+        },
+      ],
+    },
+    { id: "rename", label: "Renommer", shortcut: "F2" },
+  ];
+
+  function mountNested() {
+    return mount(BaseMenu, {
+      props: { items: nested, label: "Actions pour paiements" },
+      slots: {
+        trigger: ({ attrs }: { attrs: MenuTriggerAttrs }) =>
+          h("button", { ...attrs, type: "button", class: "trigger" }, "⋯"),
+      },
+      attachTo: document.body,
+    });
+  }
+
+  it("un sous-menu porte son titre et ses raccourcis ; un second niveau s'ouvre au clavier", async () => {
+    const nestedMenu = mountNested();
+    wrapper = nestedMenu;
+    await openWithClick(wrapper);
+    await press("ArrowRight");
+    const sub = nestedMenu.get(".menu__list--sub");
+    expect(sub.attributes("aria-label")).toBe("Dans le dossier « paiements »");
+    expect(sub.get(".menu__heading").text()).toBe("Dans le dossier « paiements »");
+    expect(sub.get('[data-level="1"][data-index="0"] .menu__shortcut').text()).toBe("Ctrl+N");
+    expect(focusedText()).toBe("Nouveau test");
+
+    await press("ArrowDown");
+    expect(focusedText()).toBe("Depuis un template");
+    await press("ArrowRight");
+    const from = nestedMenu.get('[data-level="1"][data-index="1"]');
+    expect(from.attributes("aria-haspopup")).toBe("menu");
+    expect(from.attributes("aria-expanded")).toBe("true");
+    expect(nestedMenu.findAll('[data-level="2"]').map((leaf) => leaf.text())).toEqual([
+      "Paiementtest",
+      "Remboursementdossier",
+    ]);
+    expect(focusedText()).toBe("Paiement");
+
+    // Gauche referme le second niveau, Échap le premier ; le menu reste ouvert.
+    await press("ArrowLeft");
+    expect(nestedMenu.find('[data-level="2"]').exists()).toBe(false);
+    expect(focusedText()).toBe("Depuis un template");
+    await press("ArrowRight");
+    await press("ArrowDown");
+    await press("Enter");
+    expect(nestedMenu.emitted("select")).toEqual([["use:b"]]);
+    expect(nestedMenu.find('[role="menu"]').exists()).toBe(false);
+  });
+
+  it("le second niveau s'ouvre au survol et se choisit à la souris", async () => {
+    const nestedMenu = mountNested();
+    wrapper = nestedMenu;
+    await openWithClick(wrapper);
+    await nestedMenu.get('[data-level="0"][data-index="0"]').trigger("mouseenter");
+    await nestedMenu.get('[data-level="1"][data-index="1"]').trigger("mouseenter");
+    await flushPromises();
+    await nestedMenu.get('[data-level="2"][data-index="0"]').trigger("click");
+    expect(nestedMenu.emitted("select")).toEqual([["use:a"]]);
+  });
 });

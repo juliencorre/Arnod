@@ -8,8 +8,11 @@
  *
  * AM44 (4.2-b bis) : chaque ligne choisit sa portée, « le test » (variable d'exécution) ou
  * « l'environnement » (gardée aussi en variable locale de l'environnement de l'envoi).
+ *
+ * Étude des parcours (X3, X4 ; 4.2-b bis) : « + Variable » met le curseur dans le nom de la ligne
+ * ajoutée ; l'aide ne s'affiche que tant qu'il n'y a aucune variable (état vide).
  */
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
@@ -43,11 +46,17 @@ function scopesOf(extraction: Extraction): { id: ExtractionScope; label: string 
   return other === undefined ? SCOPES : [...SCOPES, { id: extraction.scope, label: other }];
 }
 
-function add(): void {
+const table = useTemplateRef<HTMLElement>("table");
+
+/** « + Variable » (X4) : une ligne de plus, le curseur dans son nom. */
+async function add(): Promise<void> {
   extractions.value = [
     ...extractions.value,
     { name: "", source: "body.", enabled: true, scope: "runtime" },
   ];
+  await nextTick();
+  const names = table.value?.querySelectorAll<HTMLInputElement>(".vars__name");
+  names?.[names.length - 1]?.focus();
 }
 
 function remove(index: number): void {
@@ -86,7 +95,13 @@ watch(
 
 <template>
   <div class="vars stack">
-    <div class="vars__table" role="group" aria-label="Variables extraites">
+    <p v-if="extractions.length === 0" class="hint">
+      Une variable range une valeur de la réponse (<code>body.chemin</code>,
+      <code>headers.Nom</code>, <code>status</code>) à chaque exécution de cette requête ; les
+      étapes suivantes du test la reçoivent, sans script. « Garder » une valeur tirée dans « Envoyé
+      » en ajoute une.
+    </p>
+    <div ref="table" class="vars__table" role="group" aria-label="Variables extraites">
       <div v-if="extractions.length > 0" class="vars__head" aria-hidden="true">
         <span />
         <span>Variable</span>
@@ -144,14 +159,12 @@ watch(
     </div>
     <p class="vars__add">
       <BaseButton @click="add">+ Variable</BaseButton>
-      <span class="hint"
-        >ou «&nbsp;Garder&nbsp;» une valeur tirée dans «&nbsp;Envoyé&nbsp;» ;
-        <code>body.chemin</code>, <code>headers.Nom</code>, <code>status</code></span
-      >
     </p>
 
     <template v-if="users.length > 0">
-      <h3 class="section">Utilisée par · {{ users.length }}</h3>
+      <h3 class="section">
+        Utilisée par <span class="vars__count">{{ users.length }}</span>
+      </h3>
       <ul class="vars__users">
         <li v-for="user in users" :key="user.path">
           <button
@@ -168,11 +181,6 @@ watch(
         </li>
       </ul>
     </template>
-
-    <p class="vars__note" role="note">
-      La variable est remplie à chaque exécution de cette requête ; les étapes suivantes du test la
-      reçoivent. Aucun script à écrire.
-    </p>
   </div>
 </template>
 
@@ -265,6 +273,7 @@ watch(
 }
 
 .hint {
+  margin: 0;
   font-size: var(--text-small);
   color: var(--color-muted);
 }
@@ -336,13 +345,13 @@ watch(
   color: var(--color-muted);
 }
 
-.vars__note {
-  margin: 0.75rem 0 0;
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-lg);
-  font-size: var(--text-body);
-  color: var(--color-muted);
-  background: var(--color-sidebar);
+.vars__count {
+  margin-left: 0.25rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-caption);
+  letter-spacing: 0;
+  background: var(--color-chip);
 }
 
 :is(.vars__input, .vars__user):focus-visible,

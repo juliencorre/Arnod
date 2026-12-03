@@ -4,20 +4,41 @@
  * natures variées et leur enchaînement, le panneau de l'étape choisie, « Si une étape échoue » et
  * le dernier résultat. Le cœur joue le schéma (R5 à R8) ; ce composant affiche et compte, et
  * enregistre seul le brouillon du schéma (`flow_save`).
+ *
+ * Étude des parcours (T5, T9, T10, E9, X3, X7, X8) : l'en-tête commun des vues d'un dossier
+ * (`ViewHeader` : « TEST », dossier parent, titre modifiable sur place, étiquettes, pastille
+ * d'environnement juste avant « ▶ Exécuter le test », ⋯) ; dessous, la dernière exécution en un
+ * seul lien, qui ouvre le run, et l'état de l'enregistrement. Onglets Étapes et Propriétés, « Liste
+ * · Schéma » au bout. Un seul « + Étape ▾ », sous les étapes ; « + » entre deux étapes de la liste.
+ * « ▶ Exécuter le test » reste dans l'onglet : marques et durées sur les étapes.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+} from "vue";
 
 import FlowDiagram from "@/components/flow/FlowDiagram.vue";
 import FlowList from "@/components/flow/FlowList.vue";
 import StepPanel from "@/components/flow/StepPanel.vue";
 import StepPicker from "@/components/flow/StepPicker.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import type { MenuItem } from "@/components/ui/menu";
 import SaveState from "@/components/ui/SaveState.vue";
+import FolderProperties from "@/components/zones/FolderProperties.vue";
+import ViewHeader from "@/components/zones/ViewHeader.vue";
 import { useAutosave } from "@/composables/useAutosave";
-import { KIND_LABELS, PALETTE, flowCounts, paletteLabel } from "@/lib/flow";
-import { countLabel, formatAgo } from "@/lib/format";
+import { KIND_LABELS } from "@/lib/flow";
+import { formatAgo } from "@/lib/format";
 import { onTablistKeydown } from "@/lib/tablist";
+import { findFolder, parentPath } from "@/lib/tree";
 import { useFlowsStore, type FlowMode } from "@/stores/flows";
+import { useRunsStore } from "@/stores/runs";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { OnFailure, StepKind } from "@/types/ipc";
@@ -26,11 +47,12 @@ const props = defineProps<{ projectId: string; path: string }>();
 
 const workbench = useWorkbenchStore();
 const flows = useFlowsStore();
+const runs = useRunsStore();
 const toasts = useToastStore();
+const titleId = useId();
 const key = computed(() => flows.key(props.projectId, props.path));
 const view = computed(() => workbench.tests[key.value] ?? null);
 const flow = computed(() => flows.drafts[key.value] ?? null);
-const parents = computed(() => props.path.split("/").slice(0, -1));
 /** Message d'un test illisible ou disparu. */
 const error = ref<string | null>(null);
 const selected = computed(() => flows.selected[key.value] ?? null);
@@ -66,20 +88,105 @@ const items = computed(() => run.value?.items.filter((i) => i.test === props.pat
 const end = computed(() => run.value?.ends.find((e) => e.test === props.path) ?? null);
 const statuses = computed(() => workbench.statuses[props.projectId] ?? {});
 
-/** Résumé du dernier passage : étapes exécutées, réussies, et quand (statuts des étapes). */
-const last = computed(() => {
-  const steps = view.value?.steps ?? [];
-  const known = steps.map((s) => statuses.value[s.path]).filter((s) => s !== undefined);
-  if (known.length === 0) return null;
-  const passed = known.filter((s) => s.passed).length;
-  const at = Math.max(...known.map((s) => s.at));
-  return { passed, total: steps.length, ok: passed === steps.length, at };
-});
-
-/** Verdict du test dans le run montré (R4). */
+/** Verdict du test dans le run montré (R4) : le run a joué ce test. */
 const verdict = computed(() => run.value?.tests.find((t) => t.path === props.path) ?? null);
 
 const running = computed(() => run.value !== null && !run.value.finished && verdict.value !== null);
+
+// --- En-tête (T5, T9, X8) ------------------------------------------------------------------
+
+/** Le dossier du test dans l'arborescence : ses étiquettes. */
+const node = computed(() => findFolder(workbench.trees[props.projectId]?.tests ?? [], props.path));
+const name = computed(() => view.value?.name ?? props.path.split("/").at(-1) ?? props.path);
+/** Fil court (T5) : le dossier parent, ou le référentiel pour un test de premier niveau. */
+const parent = computed(() => {
+  const above = parentPath(props.path);
+  return above === "" ? "Référentiel de tests" : (above.split("/").at(-1) ?? above);
+});
+
+const header = useTemplateRef<InstanceType<typeof ViewHeader>>("header");
+
+/** Titre validé (Entrée ou sortie du champ) : la même commande que « Renommer ». */
+async function rename(next: string): Promise<void> {
+  try {
+    await autosave.flush();
+    await workbench.rename(props.projectId, props.path, next);
+  } catch (caught) {
+    header.value?.reset();
+    toasts.showError(caught);
+  }
+}
+
+/** Étiquettes du test (T9) : celles de son dossier, écrites dans `folder.yml`. */
+const tags = ref<string[]>([]);
+watch(
+  () => node.value?.tags,
+  (saved) => {
+    tags.value = [...(saved ?? [])];
+  },
+  { immediate: true },
+);
+watch(
+  tags,
+  (next) => {
+    const saved = node.value?.tags ?? [];
+    if (next.join("\u0000") === saved.join("\u0000")) return;
+    void guard(() => workbench.setFolderTags(props.projectId, props.path, [...next]));
+  },
+  { deep: true },
+);
+
+/** ⋯ : « Dernier run » quand le run du projet a joué ce test (E9), « Copier la commande » (E10). */
+const menu = computed<MenuItem[]>(() => [
+  ...(verdict.value ? [{ id: "run", label: "Dernier run" }] : []),
+  { id: "command", label: "Copier la commande" },
+]);
+
+const menuLabel = computed(() =>
+  view.value?.test === false ? `Actions pour ${name.value}` : "Plus d'actions sur le test",
+);
+
+function onMenu(id: string): void {
+  if (id === "run") void guard(() => runs.open(props.projectId));
+  else void guard(() => workbench.copyCommand(props.projectId, props.path));
+}
+
+/**
+ * La dernière exécution, en un seul lien vers le run (4.2-a, T10) : « ✓ Réussi il y a 5 min ».
+ * Sans run qui ait joué le test, celle de ses requêtes, sans lien.
+ */
+const last = computed<{ text: string; tone: "ok" | "ko" | "muted"; link: boolean } | null>(() => {
+  const current = run.value;
+  const test = verdict.value;
+  if (current && test) {
+    if (!current.finished) {
+      const done = (items.value ?? []).filter(
+        (i) => !["pending", "running"].includes(i.status),
+      ).length;
+      return {
+        text: `En cours · ${String(done)}/${String(test.steps)}`,
+        tone: "muted",
+        link: true,
+      };
+    }
+    const ago = current.finishedAt === null ? "" : ` ${formatAgo(current.finishedAt)}`;
+    if (current.cancelled) return { text: `Annulé${ago}`, tone: "muted", link: true };
+    const passed = end.value ? end.value.passed : test.status === "passed";
+    if (passed) return { text: `✓ Réussi${ago}`, tone: "ok", link: true };
+    const where = test.failedStep === null ? "" : ` à l'étape ${String(test.failedStep)}`;
+    return { text: `✕ En échec${where}${ago}`, tone: "ko", link: true };
+  }
+  const known = (view.value?.steps ?? []).flatMap((s) => {
+    const status = statuses.value[s.path];
+    return status ? [status] : [];
+  });
+  if (known.length === 0) return null;
+  const ok = known.every((s) => s.passed);
+  const ago = formatAgo(Math.max(...known.map((s) => s.at)));
+  return ok
+    ? { text: `✓ Réussi ${ago}`, tone: "ok", link: false }
+    : { text: `✕ En échec ${ago}`, tone: "ko", link: false };
+});
 
 async function guard(work: () => Promise<unknown>): Promise<void> {
   try {
@@ -89,14 +196,34 @@ async function guard(work: () => Promise<unknown>): Promise<void> {
   }
 }
 
+/** « ▶ Exécuter le test » : le run s'affiche dans l'onglet du test (T10, E9). */
 const runTest = (): Promise<void> =>
   guard(async () => {
     await autosave.flush();
-    await workbench.runFolder(props.projectId, props.path);
+    await workbench.runFolder(props.projectId, props.path, false, true);
   });
+
+// --- Onglets (O9) ----------------------------------------------------------------------------
+
+type Tab = "steps" | "properties";
+const tab = ref<Tab>("steps");
+const TABS: { id: Tab; label: string }[] = [
+  { id: "steps", label: "Étapes" },
+  { id: "properties", label: "Propriétés" },
+];
+
+// --- Étapes ----------------------------------------------------------------------------------
 
 /** « + Étape ▾ » ouvert (4.3-e). */
 const picking = ref(false);
+const addMenu = ref<HTMLElement | null>(null);
+
+/** Échap : le choix se ferme, le focus revient sur « + Étape ▾ ». */
+async function closePicker(): Promise<void> {
+  picking.value = false;
+  await nextTick();
+  addMenu.value?.querySelector("button")?.focus();
+}
 
 /** Une requête reprend « + Étape » : nouvelle requête ouverte, curseur dans l'adresse (NT2). */
 async function addKind(kind: StepKind): Promise<void> {
@@ -112,6 +239,16 @@ async function addKind(kind: StepKind): Promise<void> {
   });
 }
 
+/** « + » entre deux étapes (T10) : la nature choisie s'insère après `after`, liens reconnectés. */
+async function insert(kind: StepKind, after: string): Promise<void> {
+  await guard(async () => {
+    await autosave.flush();
+    // Le store choisit l'étape insérée (« à configurer ») et garde de quoi l'annuler.
+    await flows.add(props.projectId, props.path, kind, { kind: "link", after, otherwise: false });
+    autosave.reset();
+  });
+}
+
 function select(id: string): void {
   flows.select(props.projectId, props.path, selected.value === id ? null : id);
 }
@@ -123,11 +260,47 @@ function setMode(value: FlowMode): void {
 const onFailure = computed({
   get: () => flow.value?.onFailure ?? "stop",
   set: (value: OnFailure) => {
+    if (value === flow.value?.onFailure) return;
     flows.edit(props.projectId, props.path, (f) => {
       f.onFailure = value;
     });
   },
 });
+
+/** « Si une étape échoue » en choix segmenté (4.2-a) : deux boutons radio. */
+const failureId = useId();
+const FAILURES: { id: OnFailure; label: string; title: string }[] = [
+  { id: "stop", label: "Arrêter le test", title: "Les étapes suivantes ne sont pas jouées" },
+  {
+    id: "continue",
+    label: "Continuer",
+    title: "Les étapes suivantes sont jouées ; le test reste en échec",
+  },
+];
+
+/** Motif « radio group » : les flèches, Début et Fin choisissent et déplacent le focus. */
+function onFailureKeydown(event: KeyboardEvent): void {
+  const index = FAILURES.findIndex((f) => f.id === onFailure.value);
+  const moves: Record<string, number> = {
+    ArrowRight: index + 1,
+    ArrowDown: index + 1,
+    ArrowLeft: index - 1,
+    ArrowUp: index - 1,
+    Home: 0,
+    End: FAILURES.length - 1,
+  };
+  const target = moves[event.key];
+  if (target === undefined) return;
+  const option = FAILURES[(target + FAILURES.length) % FAILURES.length];
+  if (!option) return;
+  event.preventDefault();
+  onFailure.value = option.id;
+  const group = event.currentTarget;
+  void nextTick(() => {
+    if (group instanceof HTMLElement)
+      group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+  });
+}
 
 /** Ctrl+Z : annule la dernière insertion (4.3-b quater). */
 function onKeydown(event: KeyboardEvent): void {
@@ -146,34 +319,82 @@ onBeforeUnmount(() => {
   root.value?.removeEventListener("keydown", onKeydown);
   void autosave.flush();
 });
-
-/** Raccourcis d'ajout sous la liste (4.3-a). */
-const QUICK: StepKind[] = PALETTE.flatMap((g) => g.kinds);
 </script>
 
 <template>
-  <section ref="root" class="test" :aria-label="`Test ${view?.name ?? ''}`">
+  <section ref="root" class="test" :aria-labelledby="titleId">
     <p v-if="error" class="test__error" role="alert">{{ error }}</p>
     <template v-else-if="view && flow">
-      <header class="test__head">
-        <span class="test__badge">TEST</span>
-        <span v-for="parent in parents" :key="parent" class="test__parent"
-          >{{ parent }} <span aria-hidden="true">›</span></span
-        >
-        <h2 class="test__title">{{ view.name }}</h2>
-        <span v-if="view.test" class="test__counts">{{ flowCounts(flow) }}</span>
-        <SaveState
-          v-if="view.test"
-          :state="autosave.state.value"
-          :error="autosave.error.value"
-          @retry="autosave.flush()"
-        />
-        <span class="test__spacer" />
+      <ViewHeader
+        ref="header"
+        v-model:tags="tags"
+        block="test"
+        :project-id="projectId"
+        badge="TEST"
+        :name="name"
+        :title-label="view.test ? 'Nom du test' : 'Nom du dossier'"
+        :title-id="titleId"
+        :parent="parent"
+        :tags-label="view.test ? 'Étiquettes du test' : 'Étiquettes du dossier'"
+        :run-label="view.test ? '▶ Exécuter le test' : '▶ Exécuter le dossier'"
+        :running="running"
+        :menu="menu"
+        :menu-label="menuLabel"
+        @rename="rename"
+        @run="runTest"
+        @menu="onMenu"
+      >
+        <template #summary>
+          <div class="test__line">
+            <p v-if="!view.test" class="test__summary">
+              Ce dossier range des dossiers : ce n'est pas un test.
+            </p>
+            <template v-else-if="last">
+              <button
+                v-if="last.link"
+                type="button"
+                class="test__last"
+                :class="`test__last--${last.tone}`"
+                :aria-label="`${last.text}, voir le run`"
+                @click="guard(() => runs.open(projectId))"
+              >
+                {{ last.text }}
+              </button>
+              <span v-else class="test__last" :class="`test__last--${last.tone}`">{{
+                last.text
+              }}</span>
+            </template>
+            <span class="test__spacer" />
+            <SaveState
+              v-if="view.test"
+              :state="autosave.state.value"
+              :error="autosave.error.value"
+              @retry="autosave.flush()"
+            />
+          </div>
+        </template>
+      </ViewHeader>
+
+      <div v-if="view.test" class="test__bar">
+        <div class="test__tabs" role="tablist" aria-label="Test" @keydown="onTablistKeydown">
+          <button
+            v-for="t in TABS"
+            :key="t.id"
+            type="button"
+            role="tab"
+            class="test__tab"
+            :aria-selected="tab === t.id"
+            :tabindex="tab === t.id ? 0 : -1"
+            @click="tab = t.id"
+          >
+            {{ t.label }}
+          </button>
+        </div>
         <div
-          v-if="view.test"
+          v-if="tab === 'steps'"
           class="test__modes"
           role="tablist"
-          aria-label="Affichage du test"
+          aria-label="Affichage des étapes"
           @keydown="onTablistKeydown"
         >
           <button
@@ -189,52 +410,14 @@ const QUICK: StepKind[] = PALETTE.flatMap((g) => g.kinds);
             {{ m === "list" ? "Liste" : "Schéma" }}
           </button>
         </div>
-        <div v-if="view.test || view.steps.length === 0" class="test__add-menu">
-          <BaseButton :aria-expanded="picking" @click="picking = !picking">+ Étape ▾</BaseButton>
-          <div v-if="picking" class="test__picker">
-            <StepPicker @pick="addKind" @close="picking = false" />
-          </div>
-        </div>
-        <BaseButton variant="primary" :disabled="running" @click="runTest">
-          ▶ {{ view.test ? "Exécuter le test" : "Exécuter le dossier" }}
-        </BaseButton>
-      </header>
+      </div>
 
-      <p class="test__summary">
-        <template v-if="view.test">
-          {{ countLabel(flow.steps.length, "étape", "étapes") }}, chacune dit où l'on va ensuite
-        </template>
-        <template v-else>Ce dossier range des dossiers : ce n'est pas un test.</template>
-        <template v-if="verdict && verdict.failedStep !== null">
-          ·
-          <span class="test__ko">
-            ✕ dernière exécution en échec à l'étape {{ verdict.failedStep }},
-            {{ verdict.passed }}/{{ verdict.steps }} étapes
-          </span>
-        </template>
-        <template v-else-if="end && !end.passed">
-          ·
-          <span class="test__ko"
-            >✕ dernière exécution en échec : {{ end.reason ?? "étape en échec" }}</span
-          >
-        </template>
-        <template v-else-if="verdict?.status === 'passed'">
-          ·
-          <span class="test__ok">
-            ✓ dernière exécution réussie, {{ verdict.passed }}/{{ verdict.steps }} étapes</span
-          ><template v-if="run?.finishedAt">, {{ formatAgo(run.finishedAt) }}</template>
-        </template>
-        <template v-else-if="last">
-          ·
-          <span :class="last.ok ? 'test__ok' : 'test__ko'">
-            {{ last.ok ? "✓ dernière exécution réussie" : "✕ dernière exécution en échec" }},
-            {{ last.passed }}/{{ last.total }} étapes</span
-          >, {{ formatAgo(last.at) }}
-        </template>
-        <template v-if="view.test"> · les valeurs extraites passent aux étapes suivantes</template>
-      </p>
-
-      <div v-if="view.test" class="test__body" :class="{ 'test__body--panel': selectedStep }">
+      <FolderProperties
+        v-if="view.test && tab === 'properties'"
+        :project-id="projectId"
+        :path="path"
+      />
+      <div v-else-if="view.test" class="test__body" :class="{ 'test__body--panel': selectedStep }">
         <div class="test__main">
           <FlowList
             v-if="mode === 'list'"
@@ -245,6 +428,7 @@ const QUICK: StepKind[] = PALETTE.flatMap((g) => g.kinds);
             :items="items"
             :selected="selected"
             @select="select"
+            @insert="insert"
           />
           <FlowDiagram
             v-else
@@ -257,29 +441,35 @@ const QUICK: StepKind[] = PALETTE.flatMap((g) => g.kinds);
             :selected="selected"
             @select="select"
           />
-          <div v-if="mode === 'list'" class="test__quick" aria-label="Ajouter une étape">
-            <button
-              v-for="kind in QUICK"
-              :key="kind"
-              type="button"
-              class="test__link"
-              @click="addKind(kind)"
-            >
-              + {{ kind === "request" ? "Requête" : paletteLabel(kind) }}
-            </button>
+          <div ref="addMenu" class="test__add-menu">
+            <BaseButton :aria-expanded="picking" @click="picking = !picking">+ Étape ▾</BaseButton>
+            <div v-if="picking" class="test__picker">
+              <StepPicker @pick="addKind" @close="closePicker" />
+            </div>
           </div>
-          <p v-if="mode === 'list'" class="test__note">
-            Les étapes s'exécutent dans l'ordre ; une condition renvoie vers une autre étape, et
-            chaque étape indique où l'on va ensuite. Glisser ⋮⋮ réordonne ; les renvois suivent
-            l'étape, pas son numéro.
-          </p>
-          <label class="test__failure">
-            <span>Si une étape échoue</span>
-            <select v-model="onFailure" class="test__select">
-              <option value="stop">Arrêter le test</option>
-              <option value="continue">Continuer (le test reste en échec)</option>
-            </select>
-          </label>
+          <div class="test__failure">
+            <span :id="failureId">Si une étape échoue</span>
+            <div
+              class="test__segments"
+              role="radiogroup"
+              :aria-labelledby="failureId"
+              @keydown="onFailureKeydown"
+            >
+              <button
+                v-for="option in FAILURES"
+                :key="option.id"
+                type="button"
+                role="radio"
+                class="test__segment"
+                :aria-checked="onFailure === option.id"
+                :tabindex="onFailure === option.id ? 0 : -1"
+                :title="option.title"
+                @click="onFailure = option.id"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+          </div>
         </div>
         <StepPanel
           v-if="selectedStep"
@@ -311,50 +501,97 @@ const QUICK: StepKind[] = PALETTE.flatMap((g) => g.kinds);
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.75rem;
   min-width: 0;
   padding: 1rem 1.25rem;
   font-size: var(--text-body);
 }
 
-.test__head {
+/* Sous le titre : la dernière exécution, à gauche ; l'enregistrement, à droite. */
+.test__line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-.test__badge {
-  padding: 0 0.375rem;
-  border-radius: var(--radius-sm);
-  font: 700 var(--text-caption) var(--font-mono);
-  color: var(--color-family-data-text);
-  background: var(--color-family-data-bg);
-}
-
-.test__parent,
-.test__counts {
-  color: var(--color-muted);
-}
-
-.test__title {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
+  min-height: 1.5rem;
 }
 
 .test__spacer {
   flex: 1;
 }
 
+.test__summary {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.test__last {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+button.test__last {
+  min-height: 1.5rem;
+  cursor: pointer;
+}
+
+button.test__last:hover {
+  text-decoration: underline;
+}
+
+.test__last--ok {
+  color: var(--color-success);
+}
+
+.test__last--ko {
+  color: var(--color-danger);
+}
+
+/* Onglets Étapes et Propriétés, « Liste · Schéma » au bout (4.2-a). */
+.test__bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.test__tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.test__tab {
+  min-height: var(--control-md);
+  padding: 0 0.75rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font: inherit;
+  color: var(--color-muted);
+  background: none;
+  cursor: pointer;
+}
+
+.test__tab[aria-selected="true"] {
+  border-bottom-color: var(--color-accent);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
 .test__modes {
   display: flex;
+  margin-bottom: 0.375rem;
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
 }
 
 .test__mode {
-  min-height: var(--control-md);
+  min-height: var(--control-sm);
   padding: 0 0.75rem;
   border: 0;
   border-radius: var(--radius-md);
@@ -370,7 +607,9 @@ const QUICK: StepKind[] = PALETTE.flatMap((g) => g.kinds);
   background: var(--color-accent-soft);
 }
 
+.test__tab:focus-visible,
 .test__mode:focus-visible,
+.test__last:focus-visible,
 .test__link:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
@@ -378,26 +617,14 @@ const QUICK: StepKind[] = PALETTE.flatMap((g) => g.kinds);
 
 .test__add-menu {
   position: relative;
+  align-self: flex-start;
 }
 
 .test__picker {
   position: absolute;
   top: calc(100% + 0.25rem);
-  right: 0;
+  left: 0;
   z-index: 3;
-}
-
-.test__summary {
-  margin: 0;
-  color: var(--color-muted);
-}
-
-.test__ok {
-  color: var(--color-success);
-}
-
-.test__ko {
-  color: var(--color-danger);
 }
 
 .test__error {
@@ -413,7 +640,6 @@ const QUICK: StepKind[] = PALETTE.flatMap((g) => g.kinds);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
-  margin-top: 0.5rem;
 }
 
 .test__body--panel {
@@ -423,15 +649,8 @@ const QUICK: StepKind[] = PALETTE.flatMap((g) => g.kinds);
 .test__main {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.75rem;
   min-width: 0;
-}
-
-.test__quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.875rem;
-  padding-left: 0.75rem;
 }
 
 .test__link {
@@ -444,29 +663,55 @@ const QUICK: StepKind[] = PALETTE.flatMap((g) => g.kinds);
   cursor: pointer;
 }
 
-.test__note,
 .test__hint {
   margin: 0;
   font-size: var(--text-small);
   color: var(--color-muted);
 }
 
+/* « Si une étape échoue », séparé des étapes par un trait (4.2-a). */
 .test__failure {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
   font-size: var(--text-small);
   color: var(--color-muted);
 }
 
-.test__select {
-  min-height: var(--control-md);
-  padding: 0 0.5rem;
+/* Choix segmenté, comme « Liste · Schéma ». */
+.test__segments {
+  display: flex;
+  overflow: hidden;
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
+}
+
+.test__segment {
+  min-height: var(--control-md);
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0;
   font: inherit;
+  color: var(--color-muted);
+  background: none;
+  cursor: pointer;
+}
+
+.test__segment + .test__segment {
+  border-left: 1px solid var(--color-border-control);
+}
+
+.test__segment[aria-checked="true"] {
+  font-weight: 600;
   color: var(--color-text);
-  background-color: var(--color-bg);
+  background: var(--color-accent-soft);
+}
+
+.test__segment:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 
 .test__add {

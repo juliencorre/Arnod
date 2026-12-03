@@ -40,7 +40,7 @@ const empty = computed(
     (contracts.lists[props.projectId]?.length ?? 0) === 0,
 );
 const adding = useContractAdd(() => props.projectId);
-const { mode, error, busy } = adding;
+const { mode, text, error, busy } = adding;
 const creatingEnvironment = ref(false);
 
 /** Lot K (1.2-a ter) : le premier test, son étape 1 ouverte. */
@@ -126,11 +126,14 @@ function onEnvironmentCreated(name: string): void {
       <p class="start__more-hint">Une section s'affiche seule à sa première utilisation.</p>
     </section>
     <ContractDialog
+      v-model:text="text"
       :mode="mode"
       :error="error"
       :busy="busy"
       @close="adding.close"
       @submit="adding.submit"
+      @file="adding.pickFile"
+      @mode="adding.switchMode"
     />
     <NewEnvironmentDialog
       v-if="creatingEnvironment"

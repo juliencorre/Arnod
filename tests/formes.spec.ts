@@ -39,8 +39,9 @@ describe("formes et dispositions (lot B)", () => {
 
   it("AM23 (2.2-b, 2.2-d) : libellés des champs en texte secondaire, taille small", () => {
     for (const [file, selector] of [
-      ["src/components/workbench/TrialTransfer.vue", ".transfer__label"],
-      ["src/components/contracts/FileTrialsDialog.vue", ".filing__label"],
+      ["src/components/workbench/TestTransferDialog.vue", ".transfer__label"],
+      ["src/components/workbench/TemplateTransferDialog.vue", ".transfer-template__label"],
+      ["src/components/workbench/TrialFilingDialog.vue", ".filing__label"],
     ] as const) {
       expect(cssValue(file, selector, "color")).toBe("var(--color-muted)");
       expect(cssValue(file, selector, "font-size")).toBe("var(--text-small)");
@@ -48,15 +49,12 @@ describe("formes et dispositions (lot B)", () => {
     }
   });
 
-  it("AM25 (3.2-a) : une rangée au-dessus de l'adresse ; Nom, Description, Étiquettes sur une rangée", () => {
+  it("AM25, X1 (3.2-a) : une seule ligne de titre au-dessus de l'adresse, sans rangée Nom / Description / Étiquettes", () => {
     const file = "src/components/workbench/RequestEditor.vue";
-    expect(cssValue(file, ".editor__top", "flex-wrap")).toBe("nowrap");
-    expect(cssValue(file, ".editor__crumbs", "flex-wrap")).toBe("nowrap");
-    expect(cssValue(file, ".editor__contract", "text-overflow")).toBe("ellipsis");
-    expect(cssValue(file, ".editor__saved", "flex")).toBe("none");
-    expect(cssValue(file, ".editor__meta", "grid-template-columns")).toBe(
-      "repeat(auto-fit, minmax(10rem, 1fr))",
-    );
+    expect(cssValue(file, ".editor__title", "flex-wrap")).toBe("nowrap");
+    expect(cssValue(file, ".editor__prefix", "text-overflow")).toBe("ellipsis");
+    expect(cssValue(file, ".editor__state", "flex")).toBe("none");
+    expect(cssValue(file, ".editor__meta", "grid-template-columns")).toBeUndefined();
   });
 
   it("AM26 (3.4-a) : le libellé « Type » au-dessus de sa liste, comme les autres champs", () => {

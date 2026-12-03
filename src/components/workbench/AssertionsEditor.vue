@@ -2,7 +2,12 @@
 /**
  * Vérifications d'une requête (V2) : opérateurs d'OpenCollection et de Bruno, activables une
  * à une ; la conformité au contrat lié est rappelée (R8 du format OpenCollection).
+ *
+ * Étude des parcours (E6, X4 ; 5.1-b) : chaque ligne est marquée ✓ ou ✕ d'après le dernier
+ * résultat, jamais par la couleur seule ; « + Assertion » met le curseur dans la ligne ajoutée.
  */
+import { nextTick, useTemplateRef } from "vue";
+
 import BaseButton from "@/components/ui/BaseButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import { OPERATORS, manualAssertion } from "@/lib/assertions";
@@ -67,8 +72,14 @@ function setValue(index: number, text: string): void {
   }
 }
 
-function add(): void {
+const list = useTemplateRef<HTMLElement>("list");
+
+/** « + Assertion » (X4) : le curseur dans la cible de la ligne ajoutée. */
+async function add(): Promise<void> {
   assertions.value.push(manualAssertion());
+  await nextTick();
+  const targets = list.value?.querySelectorAll<HTMLInputElement>(".assertion__target");
+  targets?.[targets.length - 1]?.focus();
 }
 
 function remove(index: number): void {
@@ -98,7 +109,7 @@ function resultFor(id: string): boolean | null {
       La réponse est conforme au contrat (statut prévu, corps conforme au schéma) : vérifié à chaque
       envoi tant que la requête est liée.
     </p>
-    <ul class="assertions">
+    <ul ref="list" class="assertions">
       <li
         v-for="(assertion, index) in assertions"
         :key="assertion.id"
@@ -115,8 +126,23 @@ function resultFor(id: string): boolean | null {
           class="assertion__check"
           :aria-label="`Activer l'assertion ${index + 1}`"
         />
+        <span
+          class="assertion__mark"
+          :class="{
+            'assertion__mark--ok': assertion.enabled && resultFor(assertion.id) === true,
+            'assertion__mark--ko': assertion.enabled && resultFor(assertion.id) === false,
+          }"
+        >
+          <template v-if="assertion.enabled && resultFor(assertion.id) !== null">
+            <span aria-hidden="true">{{ resultFor(assertion.id) ? "✓" : "✕" }}</span>
+            <span class="visually-hidden">{{
+              resultFor(assertion.id) ? "Réussie au dernier envoi" : "En échec au dernier envoi"
+            }}</span>
+          </template>
+        </span>
         <input
           v-model="assertion.target"
+          class="assertion__target"
           type="text"
           spellcheck="false"
           :aria-label="`Cible de l'assertion ${index + 1}`"
@@ -172,7 +198,7 @@ function resultFor(id: string): boolean | null {
 
 .assertion {
   display: grid;
-  grid-template-columns: auto 1.4fr 1.2fr 1fr auto auto;
+  grid-template-columns: auto 1rem 1.4fr 1.2fr 1fr auto auto;
   gap: 0.375rem;
   align-items: center;
   padding: 0.25rem;
@@ -213,6 +239,20 @@ function resultFor(id: string): boolean | null {
   font-size: var(--text-body);
   color: var(--color-text);
   background-color: var(--color-surface);
+}
+
+.assertion__mark {
+  font-size: var(--text-small);
+  font-weight: 700;
+  text-align: center;
+}
+
+.assertion__mark--ok {
+  color: var(--color-success);
+}
+
+.assertion__mark--ko {
+  color: var(--color-danger);
 }
 
 .assertion__origin {
