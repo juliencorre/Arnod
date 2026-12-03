@@ -74,7 +74,9 @@ jobs:
             exit 0
           fi
           current=$(node -p 'require("./package.json").version')
-          version=$(node scripts/release-version.mjs)
+          # Tags existants en arguments (un tag ne contient pas d'espace).
+          # shellcheck disable=SC2046
+          version=$(node scripts/release-version.mjs $(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##'))
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           refs=("refs/tags/v$version")
