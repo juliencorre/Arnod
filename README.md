@@ -278,7 +278,8 @@ faire à la main.
 1. **Fusionner `Develop` dans `main`** avec un commit de merge.
 2. **La CI choisit la version** (job « Version à publier » de `build.yml`,
    `scripts/release-version.mjs`) : celle des fichiers si son tag `vX.Y.Z` n'existe pas encore,
-   sinon la suivante libre (0.1.0 → 0.1.1 ; 0.2.0-beta.1 → 0.2.0-beta.2). Dans ce second cas, elle
+   sinon la suivante libre (0.1.0 → 0.1.1 ; 0.2.0-beta.1 → 0.2.0-beta.2 ; 0.2.0-beta9 →
+   0.2.0-beta9.1). Dans ce second cas, elle
    l'écrit dans les dix sources (`scripts/set-version.mjs`) et commite `chore: version X.Y.Z` sur
    `main`. Elle pose le tag `vX.Y.Z` avant les builds.
 3. **La CI publie la release** : build, tests, contrôle tag = version, puis release GitHub avec
@@ -295,7 +296,8 @@ dans les dix sources (`package.json`, `package-lock.json`, les trois `Cargo.toml
 `tauri.conf.json`) ; `node scripts/check-version.mjs` vérifie qu'elles concordent, et
 `npm run check` et la CI le lancent aussi.
 
-Si un job échoue, **relancer les jobs en échec** republie la même version : le tag est déjà posé.
+Si un job échoue, **relancer l'exécution** (les jobs en échec ou toute l'exécution) republie la
+même version : le tag est déjà posé.
 Deux fusions rapprochées passent une à une ; si `main` a avancé entre-temps, seule l'exécution du
 dernier commit publie (elle contient les deux). Un tag `vX.Y.Z` poussé à la main publie aussi
 (préversion depuis une autre branche, par exemple). Si `main` est un jour protégée, autoriser

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Version à publier pour une fusion dans main (README, « Publier une version ») : celle des
 // fichiers si son tag `vX.Y.Z` n'est pas parmi les tags donnés, sinon la suivante libre. Un
-// correctif passe au suivant (0.1.0 → 0.1.1) ; une préversion incrémente son dernier nombre
-// (0.2.0-beta.1 → 0.2.0-beta.2) ou en reçoit un (0.2.0-beta → 0.2.0-beta.1). Écrit la version sur
+// correctif passe au suivant (0.1.0 → 0.1.1) ; une préversion incrémente son dernier identifiant
+// s'il est numérique (0.2.0-beta.1 → 0.2.0-beta.2), sinon en reçoit un (0.2.0-beta9 →
+// 0.2.0-beta9.1). Écrit la version sur
 // la sortie standard, sans rien modifier : la CI l'écrit ensuite par set-version.mjs.
 //
 // Usage : node scripts/release-version.mjs [vX.Y.Z…]
@@ -15,11 +16,13 @@ function bump(version) {
   if (match === null) throw new Error(`« ${version} » n'est pas une version X.Y.Z.`);
   const [, major, minor, patch, pre] = match;
   if (pre === undefined) return `${major}.${minor}.${Number(patch) + 1}`;
-  // Chiffres de fin du suffixe, lus sans expression régulière (aucun retour arrière).
-  let start = pre.length;
-  while (start > 0 && "0123456789".includes(pre.charAt(start - 1))) start--;
-  if (start === pre.length) return `${version}.1`;
-  return `${major}.${minor}.${patch}-${pre.slice(0, start)}${Number(pre.slice(start)) + 1}`;
+  // SemVer compare un identifiant numérique en nombre, un autre en texte (beta10 < beta9) : seul
+  // un dernier identifiant tout en chiffres s'incrémente, sinon `.1` s'ajoute.
+  const ids = pre.split(".");
+  const last = ids.at(-1) ?? "";
+  const numeric = last !== "" && [...last].every((c) => c >= "0" && c <= "9");
+  if (!numeric) return `${version}.1`;
+  return `${major}.${minor}.${patch}-${[...ids.slice(0, -1), Number(last) + 1].join(".")}`;
 }
 
 /** Première version, à partir de `current`, dont le tag n'est pas dans `tags`. */

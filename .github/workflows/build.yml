@@ -31,9 +31,9 @@ jobs:
   # Une fusion dans main publie une version (README, « Publier une version ») : celle des
   # fichiers si son tag n'existe pas encore, sinon la suivante (release-version.mjs), que la CI
   # commite sur main (`chore: version X.Y.Z`). Le tag est posé ici, avant les builds : deux
-  # fusions rapprochées ne prennent pas le même numéro, et relancer les jobs en échec republie la
-  # même version. Un tag `v*` poussé à la main publie aussi. Ailleurs, rien n'est publié : `tag`
-  # reste vide. `sha` donne le commit à construire quand la CI a changé la version.
+  # fusions rapprochées ne prennent pas le même numéro, et relancer l'exécution (en entier ou
+  # seulement les jobs en échec) republie la même version. Un tag `v*` poussé à la main publie
+  # aussi. Ailleurs, rien n'est publié : `tag` reste vide. `sha` donne le commit à construire.
   version:
     name: Version à publier
     runs-on: ubuntu-22.04
@@ -65,12 +65,37 @@ jobs:
         id: main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          # Commit déjà publié (exécution relancée en entier) : même tag, pas de nouvelle version.
-          tagged=$(git ls-remote --tags origin 'v*' | awk -v sha="$GITHUB_SHA" \
-            '$1 == sha { sub("refs/tags/", "", $2); sub(/\^\{\}$/, "", $2); print $2; exit }')
+          # Tag `v*` d'un commit sur origin (vide s'il n'en a pas).
+          tag_of() {
+            git ls-remote --tags origin 'v*' | awk -v sha="$1" \
+              '$1 == sha { sub("refs/tags/", "", $2); sub(/\^\{\}$/, "", $2); print $2; exit }'
+          }
+          publish() { # tag, commit à construire
+            echo "tag=$1" >> "$GITHUB_OUTPUT"
+            echo "sha=$2" >> "$GITHUB_OUTPUT"
+            echo "Publication de $1." >> "$GITHUB_STEP_SUMMARY"
+          }
+          git fetch -q --depth=2 origin main
+          head=$(git rev-parse FETCH_HEAD)
+          # Exécution relancée en entier : ce commit, ou le commit de version posé juste au-dessus
+          # par la première tentative, porte déjà son tag. On le reprend, sans nouvelle version.
+          tagged=$(tag_of "$GITHUB_SHA")
           if [ -n "$tagged" ]; then
             echo "Commit déjà publié sous $tagged."
-            echo "tag=$tagged" >> "$GITHUB_OUTPUT"
+            publish "$tagged" "$GITHUB_SHA"
+            exit 0
+          fi
+          if [ "$head" != "$GITHUB_SHA" ] && [ "$(git rev-parse -q --verify FETCH_HEAD^)" = "$GITHUB_SHA" ]; then
+            tagged=$(tag_of "$head")
+            if [ -n "$tagged" ]; then
+              echo "Commit de version déjà publié sous $tagged."
+              publish "$tagged" "$head"
+              exit 0
+            fi
+          fi
+          # main a avancé : seule l'exécution de son dernier commit publie (elle contient celui-ci).
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::notice::main a avancé depuis ce commit : l'exécution du dernier commit de main publie."
             exit 0
           fi
           current=$(node -p 'require("./package.json").version')
@@ -96,9 +121,7 @@ jobs:
             echo "::error::Impossible de pousser le tag v$version (README, « Publier une version »)."
             exit 1
           fi
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "Publication de la version $version (tag v$version)." >> "$GITHUB_STEP_SUMMARY"
+          publish "v$version" "$(git rev-parse HEAD)"
 
   lint:
     name: Lint et format

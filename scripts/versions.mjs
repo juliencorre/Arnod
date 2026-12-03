@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Version SemVer acceptée : X.Y.Z, éventuellement suivie d'un suffixe de préversion. */
-export const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+/** Version SemVer acceptée : X.Y.Z, éventuellement suivie d'une préversion aux identifiants non
+ * vides séparés par des points (0.2.0-beta.1). */
+export const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/;
 
 // Motifs à trois groupes : ce qui précède la version, la version, ce qui la suit.
 
