@@ -3,9 +3,10 @@
  * Synchroniser (`docs/plan-v2.md`, lot E, 7.1-b, SY5, SY6) : ce qui arrive des collègues
  * (élément, ce qui a changé, auteur, quand), mes modifications par élément, à cocher, un
  * message, puis « Récupérer puis envoyer » ; « Envoyer seulement » quand rien n'arrive. Tout
- * se décrit en clair (R14) : jamais un fichier ni un commit.
+ * se décrit en clair (R14) : jamais un fichier ni un commit. Un seul « Récupérer », compteurs en
+ * pastille, la note sur les secrets derrière « ? » (S17, X3) ; un succès ferme le panneau.
  */
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
@@ -20,13 +21,17 @@ const guard = useGuard();
 const view = computed(() => (sync.panel ? (sync.views[sync.panel] ?? null) : null));
 const chosen = ref<string[]>([]);
 const message = ref("");
+/** Aide « ? » (X3) : la note sur les secrets, montrée à la demande. */
+const helpOpen = ref(false);
+const helpId = useId();
 
-// À chaque ouverture : toutes mes modifications cochées, message vide.
+// À chaque ouverture : toutes mes modifications cochées, message vide, aide fermée.
 watch(
   () => sync.panel,
   () => {
     chosen.value = view.value?.outgoing.map((item) => item.key) ?? [];
     message.value = "";
+    helpOpen.value = false;
   },
 );
 // Une modification qui disparaît (envoyée, annulée) n'est plus cochée.
@@ -47,12 +52,11 @@ function close(): void {
   sync.panel = null;
 }
 
+/** Le store ferme le panneau après un succès (S17). */
 function run(pull: boolean, push: boolean): Promise<void> {
   const id = sync.panel;
   if (!id) return Promise.resolve();
-  return sync.pullPush(id, push ? chosen.value : [], message.value, pull, push).then(() => {
-    if (push && sync.conflicts === null) close();
-  });
+  return sync.pullPush(id, push ? chosen.value : [], message.value, pull, push);
 }
 </script>
 
@@ -85,12 +89,9 @@ function run(pull: boolean, push: boolean): Promise<void> {
 
       <section class="panel__section" aria-labelledby="sync-incoming">
         <div class="panel__head">
-          <h3 id="sync-incoming" class="panel__title">À récupérer · {{ incoming.length }}</h3>
-          <BaseButton
-            :disabled="sync.busy || incoming.length === 0"
-            @click="guard(() => run(true, false))"
-            >Récupérer</BaseButton
-          >
+          <h3 id="sync-incoming" class="panel__title">
+            À récupérer <span class="panel__count">{{ incoming.length }}</span>
+          </h3>
         </div>
         <p v-if="incoming.length === 0" class="panel__muted">Rien de nouveau dans l'équipe.</p>
         <ul v-else class="panel__list">
@@ -108,11 +109,28 @@ function run(pull: boolean, push: boolean): Promise<void> {
 
       <section class="panel__section" aria-labelledby="sync-outgoing">
         <div class="panel__head">
-          <h3 id="sync-outgoing" class="panel__title">Mes modifications · {{ outgoing.length }}</h3>
+          <h3 id="sync-outgoing" class="panel__title">
+            Mes modifications <span class="panel__count">{{ outgoing.length }}</span>
+          </h3>
+          <button
+            type="button"
+            class="panel__help"
+            aria-label="Aide : ce qui part avec un envoi"
+            :aria-expanded="helpOpen"
+            :aria-controls="helpId"
+            @click="helpOpen = !helpOpen"
+          >
+            ?
+          </button>
+          <span class="panel__spacer" />
           <span class="panel__muted">{{
             countLabel(chosen.length, "sélectionnée", "sélectionnées")
           }}</span>
         </div>
+        <p v-show="helpOpen" :id="helpId" class="panel__muted panel__note">
+          Les secrets (variables locales) ne quittent jamais votre poste. Arnod récupère toujours
+          avant d'envoyer.
+        </p>
         <p v-if="outgoing.length === 0" class="panel__muted">Aucune modification à envoyer.</p>
         <ul v-else class="panel__list">
           <li v-for="item in outgoing" :key="item.key" class="panel__item">
@@ -138,10 +156,6 @@ function run(pull: boolean, push: boolean): Promise<void> {
     </template>
 
     <template #footer>
-      <p class="panel__note">
-        Les secrets (variables locales) ne quittent jamais votre poste. Arnod récupère toujours
-        avant d'envoyer.
-      </p>
       <div class="panel__actions">
         <BaseButton
           v-if="incoming.length === 0"
@@ -227,14 +241,55 @@ function run(pull: boolean, push: boolean): Promise<void> {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  justify-content: space-between;
+  min-height: var(--control-sm);
   margin-bottom: 0.25rem;
 }
 
 .panel__title {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
   margin: 0;
   font-size: var(--text-body);
   font-weight: 600;
+}
+
+/* Compteur en pastille (7.1-b). */
+.panel__count {
+  min-width: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+  text-align: center;
+  color: var(--color-muted);
+  background: var(--color-chip);
+}
+
+/* Aide « ? » à droite du titre (X3). */
+.panel__help {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+  background-color: var(--color-surface);
+  cursor: pointer;
+}
+
+.panel__help[aria-expanded="true"] {
+  border-color: var(--color-border-control);
+  color: var(--color-text);
+}
+
+.panel__help:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .panel__list {
@@ -279,10 +334,7 @@ function run(pull: boolean, push: boolean): Promise<void> {
 }
 
 .panel__note {
-  flex: 1;
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
+  margin: 0 0 0.25rem;
 }
 
 .panel__actions {

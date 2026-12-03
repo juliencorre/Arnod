@@ -1,16 +1,22 @@
 <script setup lang="ts">
 /**
- * Un test en liste (4.3-a) : étapes numérotées, nature, données (« extrait », « utilise »),
- * enchaînement (« puis → 2 », « si oui → 4 · sinon → 6 ») et dernier résultat. ⋮⋮ réordonne, au
- * glisser ou par ↑ ↓ ; les renvois suivent l'étape, pas son numéro (R3). Affichage seulement.
+ * Un test en liste (4.3-a, 4.2-a) : étapes numérotées, toutes natures comprises, nature, données
+ * (« extrait », « utilise »), enchaînement quand il ne va pas à la ligne suivante (« si oui → 4 ·
+ * sinon → 6 », « puis → Fin en échec ») et dernier résultat (code HTTP et durée d'une requête).
+ * ⋮⋮ réordonne, au glisser ou par ↑ ↓ ; les renvois suivent l'étape, pas son numéro (R3). Entre
+ * deux étapes qui se suivent, « + » (au survol et au focus) insère une étape choisie dans
+ * `StepPicker` (T10). Affichage seulement : le cœur insère et reconnecte.
  */
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 
+import StepPicker from "@/components/flow/StepPicker.vue";
 import {
   KIND_FAMILY,
   KIND_LABELS,
-  chain,
+  linksToNext,
+  requestPath,
   runMark,
+  shownChain,
   stepItem,
   stepName,
   stepRequest,
@@ -18,7 +24,7 @@ import {
 } from "@/lib/flow";
 import { useFlowsStore } from "@/stores/flows";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { Flow, FlowStep, RunItem, TestView } from "@/types/ipc";
+import type { Flow, FlowStep, RunItem, StepKind, TestView } from "@/types/ipc";
 
 const props = defineProps<{
   projectId: string;
@@ -28,7 +34,7 @@ const props = defineProps<{
   items: RunItem[] | undefined;
   selected: string | null;
 }>();
-const emit = defineEmits<{ select: [id: string] }>();
+const emit = defineEmits<{ select: [id: string]; insert: [kind: StepKind, after: string] }>();
 
 const flows = useFlowsStore();
 const workbench = useWorkbenchStore();
@@ -38,7 +44,16 @@ function info(step: FlowStep) {
   return props.view.info.find((i) => i.id === step.id) ?? null;
 }
 
-/** Dernier résultat : ligne du run montré, sinon statut de sa dernière exécution (requête). */
+/** Données d'une étape : le chemin d'une requête (sa méthode est déjà en tête), sinon son résumé. */
+function detail(step: FlowStep): string {
+  const request = step.kind === "request" ? stepRequest(step, props.view.steps) : null;
+  return request ? requestPath(request) : stepSummary(step, props.view.steps);
+}
+
+/**
+ * Dernier résultat : ligne du run montré (code HTTP et durée), sinon statut et code de la
+ * dernière exécution de sa requête.
+ */
 function mark(step: FlowStep): { text: string; tone: string } | null {
   const fromRun = runMark(stepItem(props.items, props.path, step.id));
   if (fromRun) return fromRun;
@@ -46,8 +61,13 @@ function mark(step: FlowStep): { text: string; tone: string } | null {
   if (step.kind !== "request" || !request) return null;
   const status = statuses.value[request.path];
   if (!status) return null;
-  return status.passed ? { text: "✓", tone: "ok" } : { text: "✕", tone: "ko" };
+  // Sans run, le code HTTP de sa dernière exécution, gardé avec son statut (4.2-a).
+  const code = status.httpStatus === undefined ? "" : ` ${String(status.httpStatus)}`;
+  return status.passed ? { text: `✓${code}`, tone: "ok" } : { text: `✕${code}`, tone: "ko" };
 }
+
+/** Le verdict en mots, pour une marque qui ne le dit que par ✓ ou ✕ (jamais la couleur seule). */
+const VERDICTS: Record<string, string> = { ok: "réussie", ko: "en échec" };
 
 const dragging = ref<string | null>(null);
 
@@ -66,75 +86,123 @@ function onDrop(index: number): void {
   if (dragging.value !== null) flows.move(props.projectId, props.path, dragging.value, index);
   dragging.value = null;
 }
+
+// --- « + » entre deux étapes (T10) ------------------------------------------------------
+
+/** Étape après laquelle insérer, choix de la nature ouvert. */
+const inserting = ref<string | null>(null);
+
+function insertLabel(index: number): string {
+  return `Insérer une étape entre l'étape ${String(index + 1)} et l'étape ${String(index + 2)}`;
+}
+
+function pick(kind: StepKind): void {
+  const after = inserting.value;
+  inserting.value = null;
+  if (after !== null) emit("insert", kind, after);
+}
+
+/** Échap : le choix se ferme, le focus revient sur son « + ». */
+async function closePicker(): Promise<void> {
+  const after = inserting.value;
+  inserting.value = null;
+  await nextTick();
+  if (after !== null)
+    document.querySelector<HTMLElement>(`[data-insert-after="${CSS.escape(after)}"]`)?.focus();
+}
 </script>
 
 <template>
   <ol class="steps" aria-label="Étapes du test">
-    <li
-      v-for="(step, index) in flow.steps"
-      :key="step.id"
-      class="step"
-      :class="{ 'step--selected': selected === step.id }"
-      @dragover.prevent
-      @drop.prevent="onDrop(index)"
-    >
-      <button
-        type="button"
-        class="step__handle"
-        draggable="true"
-        :data-step-handle="step.id"
-        :aria-label="`Déplacer l'étape ${index + 1} (↑ ↓)`"
-        @dragstart="dragging = step.id"
-        @dragend="dragging = null"
-        @keydown="onKeydown($event, index, step.id)"
+    <template v-for="(step, index) in flow.steps" :key="step.id">
+      <li
+        class="step"
+        :class="{ 'step--selected': selected === step.id }"
+        @dragover.prevent
+        @drop.prevent="onDrop(index)"
       >
-        ⋮⋮
-      </button>
-      <span class="step__number" aria-hidden="true">{{ index + 1 }}</span>
-      <span
-        v-if="step.kind === 'request'"
-        class="step__method"
-        :class="`step__method--${(stepRequest(step, view.steps)?.method ?? 'get').toLowerCase()}`"
-        >{{ stepRequest(step, view.steps)?.method ?? "?" }}</span
-      >
-      <span v-else class="step__kind" :class="`step__kind--${KIND_FAMILY[step.kind]}`">{{
-        KIND_LABELS[step.kind]
-      }}</span>
-      <button
-        type="button"
-        class="step__name"
-        :aria-label="`Étape ${index + 1} : ${stepName(step, view.steps)}`"
-        :aria-pressed="selected === step.id"
-        @click="emit('select', step.id)"
-      >
-        {{ stepName(step, view.steps) }}
-      </button>
-      <code class="step__url">{{ stepSummary(step, view.steps) }}</code>
-      <span class="step__spacer" />
-      <span v-if="info(step)?.inputs.length" class="step__uses"
-        >utilise
-        {{
-          info(step)
-            ?.inputs.map((i) => i.name)
-            .join(", ")
-        }}</span
-      >
-      <span
-        v-for="name in info(step)?.extracts ?? []"
-        :key="name"
-        class="step__extract"
-        :title="`Valeur extraite : ${name}`"
-        >→ {{ name }}</span
-      >
-      <span class="step__chain">
-        <span v-for="link in chain(flow, index)" :key="link.label" class="step__link"
-          >{{ link.label }} <b>→ {{ link.target }}</b></span
+        <button
+          type="button"
+          class="step__handle"
+          draggable="true"
+          :data-step-handle="step.id"
+          :aria-label="`Déplacer l'étape ${index + 1} (↑ ↓)`"
+          @dragstart="dragging = step.id"
+          @dragend="dragging = null"
+          @keydown="onKeydown($event, index, step.id)"
         >
-      </span>
-      <span v-if="mark(step)" class="step__mark" :class="`step__mark--${mark(step)?.tone}`">{{
-        mark(step)?.text
-      }}</span>
-    </li>
+          ⋮⋮
+        </button>
+        <span class="step__number" aria-hidden="true">{{ index + 1 }}</span>
+        <span
+          v-if="step.kind === 'request'"
+          class="step__method"
+          :class="`step__method--${(stepRequest(step, view.steps)?.method ?? 'get').toLowerCase()}`"
+          >{{ stepRequest(step, view.steps)?.method ?? "?" }}</span
+        >
+        <span v-else class="step__kind" :class="`step__kind--${KIND_FAMILY[step.kind]}`">{{
+          KIND_LABELS[step.kind]
+        }}</span>
+        <button
+          type="button"
+          class="step__name"
+          :aria-label="`Étape ${index + 1} : ${stepName(step, view.steps)}`"
+          :aria-pressed="selected === step.id"
+          @click="emit('select', step.id)"
+        >
+          {{ stepName(step, view.steps) }}
+        </button>
+        <code class="step__url">{{ detail(step) }}</code>
+        <span class="step__spacer" />
+        <span v-if="info(step)?.inputs.length" class="step__uses"
+          >utilise
+          {{
+            info(step)
+              ?.inputs.map((i) => i.name)
+              .join(", ")
+          }}</span
+        >
+        <span
+          v-for="name in info(step)?.extracts ?? []"
+          :key="name"
+          class="step__extract"
+          :title="`Valeur extraite : ${name}`"
+          >→ {{ name }}</span
+        >
+        <span v-if="shownChain(flow, index).length > 0" class="step__chain">
+          <span v-for="link in shownChain(flow, index)" :key="link.label" class="step__link"
+            >{{ link.label }} <b>→ {{ link.target }}</b></span
+          >
+        </span>
+        <span v-if="mark(step)" class="step__mark" :class="`step__mark--${mark(step)?.tone}`"
+          >{{ mark(step)?.text
+          }}<span v-if="VERDICTS[mark(step)?.tone ?? '']" class="visually-hidden"
+            >, {{ VERDICTS[mark(step)?.tone ?? ""] }}</span
+          ></span
+        >
+      </li>
+      <li
+        v-if="linksToNext(flow, index)"
+        class="steps__gap"
+        :class="{ 'steps__gap--open': inserting === step.id }"
+        role="presentation"
+      >
+        <button
+          type="button"
+          class="steps__insert"
+          :data-insert-after="step.id"
+          :aria-label="insertLabel(index)"
+          :title="insertLabel(index)"
+          :aria-expanded="inserting === step.id"
+          @click="inserting = inserting === step.id ? null : step.id"
+        >
+          +
+        </button>
+        <div v-if="inserting === step.id" class="steps__picker">
+          <StepPicker :label="insertLabel(index)" @pick="pick" @close="closePicker" />
+        </div>
+      </li>
+    </template>
   </ol>
 </template>
 
@@ -146,6 +214,68 @@ function onDrop(index: number): void {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* « + » entre deux étapes (T10) : un trait et un bouton, au survol et au focus. */
+/* La bande couvre l'espace entre les deux étapes, sans l'agrandir (marges négatives). */
+.steps__gap {
+  position: relative;
+  z-index: 1;
+  height: 0.375rem;
+  margin: -0.375rem 0;
+}
+
+.steps__gap::before {
+  position: absolute;
+  top: 50%;
+  right: 0.75rem;
+  left: 0.75rem;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--color-accent);
+  content: "";
+  opacity: 0;
+}
+
+.steps__insert {
+  position: absolute;
+  top: 50%;
+  left: 2.25rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: -0.75rem;
+  padding: 0;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.steps__gap:hover::before,
+.steps__gap:focus-within::before,
+.steps__gap--open::before,
+.steps__gap:hover .steps__insert,
+.steps__gap:focus-within .steps__insert,
+.steps__gap--open .steps__insert {
+  opacity: 1;
+}
+
+.steps__insert:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.steps__picker {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 2.25rem;
+  z-index: 3;
 }
 
 .step {

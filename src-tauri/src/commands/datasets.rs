@@ -218,7 +218,13 @@ pub async fn request_send_cases(
         .iter()
         .any(|c| c.outcome.is_some() || c.error.is_some())
     {
-        bench.record_status(&ctx, &path, outcome.passed);
+        // Code du dernier cas qui a reçu une réponse (4.2-a : la marque de l'étape le montre).
+        let http_status = outcome
+            .cases
+            .iter()
+            .rev()
+            .find_map(|c| c.outcome.as_ref().map(|o| o.response.status));
+        bench.record_status(&ctx, &path, outcome.passed, http_status);
     }
     Ok(outcome)
 }

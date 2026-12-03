@@ -9,11 +9,16 @@
  * un nouveau), avec le nombre de variables qu'il y ajoute ; les valeurs qui ressemblent à des
  * secrets vont en variables locales, au coffre (case cochée par défaut). Le cœur applique ;
  * l'interface ne fait que compter.
+ *
+ * D9 (2.3-b) : « Changer… ▾ » choisit un autre dossier ou un autre fichier ; un nouveau projet
+ * est rangé dans le workspace courant, et la destination le dit.
  */
 import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import BaseMenu from "@/components/ui/BaseMenu.vue";
+import type { MenuItem } from "@/components/ui/menu";
 import { ALL_PROJECTS, useProjectActions } from "@/composables/useProjectActions";
 import { IpcError } from "@/lib/ipc";
 import { envSwatch } from "@/lib/environments";
@@ -181,6 +186,17 @@ const sourceName = computed(() => {
   return s.path.split(/[\\/]/).filter(Boolean).at(-1) ?? s.path;
 });
 
+/** « Changer… ▾ » : un autre dossier (collection Bruno, projet) ou un autre fichier (2.3-b). */
+const changeItems: MenuItem[] = [
+  { id: "folder", label: "Un dossier…" },
+  { id: "file", label: "Un fichier…" },
+];
+
+/** Où va un nouveau projet : le workspace courant s'il y en a un (D9). */
+const newProjectPlace = computed(() =>
+  workspace.value ? `, rangé dans « ${workspace.value.name} »` : "",
+);
+
 async function pick(file: boolean): Promise<void> {
   error.value = null;
   try {
@@ -259,9 +275,19 @@ async function submit(): Promise<void> {
           <strong class="import__source-name">{{ sourceName }}</strong>
           <span class="import__summary">{{ summary }}</span>
         </span>
-        <span class="import__change">
-          <BaseButton variant="link" @click="pick(false)">Changer…</BaseButton>
-        </span>
+        <BaseMenu
+          class="import__change"
+          :items="changeItems"
+          label="Changer la source de l'import"
+          align="end"
+          @select="(id) => pick(id === 'file')"
+        >
+          <template #trigger="{ attrs }">
+            <button v-bind="attrs" type="button" class="import__change-button">
+              Changer… <span aria-hidden="true">▾</span>
+            </button>
+          </template>
+        </BaseMenu>
       </div>
       <div v-else class="import__pick">
         <p class="import__text">
@@ -298,9 +324,8 @@ async function submit(): Promise<void> {
             <label class="import__choice">
               <input v-model="destination" type="radio" value="newProject" />
               <span>
-                <span class="import__choice-title">Nouveau projet</span>
-                <span class="import__hint"
-                  >« {{ source.name }} », dans « {{ ALL_PROJECTS }} ».</span
+                <span class="import__choice-title"
+                  >Nouveau projet « {{ source.name }} »{{ newProjectPlace }}</span
                 >
               </span>
             </label>
@@ -310,8 +335,8 @@ async function submit(): Promise<void> {
             sans conversion.
           </span>
           <span v-else>
-            Nouveau projet « {{ source.name }} », dans « {{ ALL_PROJECTS }} »{{
-              workspace ? ` et « ${workspace.name} »` : ""
+            Nouveau projet « {{ source.name }} »{{
+              newProjectPlace || `, dans « ${ALL_PROJECTS} »`
             }}.
           </span>
         </dd>
@@ -468,6 +493,28 @@ async function submit(): Promise<void> {
 
 .import__change {
   flex: none;
+}
+
+/* « Changer… ▾ » : un lien qui ouvre un menu (2.3-b). */
+.import__change-button {
+  min-height: 1.5rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-link);
+  background: none;
+  cursor: pointer;
+}
+
+.import__change-button:hover {
+  text-decoration: underline;
+}
+
+.import__change-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 .import__pick {

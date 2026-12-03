@@ -408,7 +408,8 @@ impl Network {
             .as_ref()
             .and_then(|u| effective.for_url(u.scheme(), &host));
         let started = Instant::now();
-        let (sent, measured) = phases::measured(http::send_with(&client, prepared, cancel)).await;
+        let (sent, measured) =
+            phases::measured(&prepared.url, http::send_with(&client, prepared, cancel)).await;
         match sent {
             Ok(mut response) => {
                 response.timeline = http::Timeline::of(&response, measured, &prepared.url);
@@ -420,6 +421,7 @@ impl Network {
                         proxy,
                         connect_timeout_ms,
                         response.total_ms,
+                        measured,
                     ));
                 }
                 Ok(response)
@@ -430,20 +432,20 @@ impl Network {
                 &prepared.url,
                 used_proxy,
                 connect_timeout_ms,
-                (started, elapsed_ms),
+                (started, elapsed_ms, measured),
             )),
         }
     }
 
     /// Explique l'échec du client pour `url` (R5 à R7) : certificat refusé depuis `started`,
-    /// proxy utilisé, délai de connexion.
+    /// proxy utilisé, délai de connexion, phases mesurées jusqu'à l'échec (5.1-i).
     fn explain(
         &self,
         error: &reqwest::Error,
         url: &str,
         proxy: Option<String>,
         connect_timeout_ms: u64,
-        (started, elapsed_ms): (Instant, u64),
+        (started, elapsed_ms, phases): (Instant, u64, phases::Phases),
     ) -> CommandError {
         let host = Url::parse(url)
             .ok()
@@ -463,6 +465,7 @@ impl Network {
                 connect_timeout_ms,
                 elapsed_ms,
                 rejection,
+                phases,
             },
         )
     }
@@ -538,7 +541,7 @@ impl Network {
                 url,
                 used_proxy,
                 connect_timeout_ms,
-                (started, millis()),
+                (started, millis(), phases::Phases::default()),
             )),
         }
     }
@@ -635,7 +638,7 @@ impl Network {
                 url,
                 used_proxy,
                 connect_timeout_ms,
-                (started, elapsed_ms),
+                (started, elapsed_ms, phases::Phases::default()),
             ),
         })
     }

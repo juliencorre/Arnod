@@ -2,8 +2,12 @@
  * Liste des valeurs dynamiques proposée à la frappe de `{{$` (écran 5.1-h) : repérage de la saisie
  * en cours, filtre d'affichage et insertion. Le cœur fournit les noms, leurs descriptions et un
  * exemple (`dynamic_values`) et tire les valeurs à l'envoi ; ici, on ne fait qu'aider la frappe.
+ *
+ * Étude des parcours (X12, 5.1-h) : `{{` propose aussi les variables connues de la requête
+ * (environnement, valeurs extraites avant, colonnes du jeu de données, propriétés), que le cœur
+ * fournit avec leur source (`RequestInput.variables`).
  */
-import type { DynamicValue } from "@/types/ipc";
+import type { DynamicValue, KnownVariable } from "@/types/ipc";
 
 /** Saisie d'une valeur dynamique en cours : `{{` à `start`, texte tapé après le `$`. */
 export interface DynamicQuery {
@@ -16,6 +20,11 @@ function isNameChar(c: string): boolean {
   return /^[A-Za-z0-9:+-]$/.test(c);
 }
 
+/** Caractère possible dans un nom de variable en cours de frappe (`order.id`, `api_key`). */
+function isVariableChar(c: string): boolean {
+  return /^[A-Za-z0-9_.-]$/.test(c);
+}
+
 /**
  * La saisie `{{$…` qui finit au curseur `caret`, ou `null` : rien qu'un nom en cours de frappe
  * entre `{{$` et le curseur (pas d'espace, pas de `}}`).
@@ -25,6 +34,32 @@ export function dynamicQuery(text: string, caret: number): DynamicQuery | null {
   while (i > 0 && isNameChar(text.charAt(i - 1))) i--;
   if (i < 3 || text.slice(i - 3, i) !== "{{$") return null;
   return { start: i - 3, query: text.slice(i, caret) };
+}
+
+/**
+ * La saisie `{{…` d'une variable qui finit au curseur `caret`, ou `null` : rien qu'un nom en cours
+ * de frappe (lettres, chiffres, `.`, `_`, `-`) entre `{{` et le curseur. Une saisie `{{$…` est
+ * celle d'une valeur dynamique (`dynamicQuery`).
+ */
+export function variableQuery(text: string, caret: number): DynamicQuery | null {
+  let i = caret;
+  while (i > 0 && isVariableChar(text.charAt(i - 1))) i--;
+  if (i < 2 || text.slice(i - 2, i) !== "{{") return null;
+  return { start: i - 2, query: text.slice(i, caret) };
+}
+
+/**
+ * Variables connues qui répondent à `query` : celles dont le nom commence par lui, puis celles dont
+ * le nom ou la source le contient, dans l'ordre du cœur (par nom).
+ */
+export function filterVariables(list: readonly KnownVariable[], query: string): KnownVariable[] {
+  const q = fold(query);
+  if (q === "") return [...list];
+  const first = list.filter((v) => fold(v.name).startsWith(q));
+  const then = list.filter(
+    (v) => !fold(v.name).startsWith(q) && (fold(v.name).includes(q) || fold(v.source).includes(q)),
+  );
+  return [...first, ...then];
 }
 
 /** Sans casse ni accents, pour comparer. */
@@ -47,16 +82,20 @@ export function filterDynamic(list: readonly DynamicValue[], query: string): Dyn
   return [...first, ...then];
 }
 
-/** Texte et position du curseur après l'insertion de `{{name}}` à la place de la saisie. */
+/**
+ * Texte et position du curseur après l'insertion de `{{name}}` (valeur dynamique `$…` ou variable)
+ * à la place de la saisie.
+ */
 export function insertDynamic(
   text: string,
   at: DynamicQuery,
   caret: number,
   name: string,
 ): { text: string; caret: number } {
+  const inName = name.startsWith("$") ? isNameChar : isVariableChar;
   let end = caret;
   // Le reste d'un nom déjà écrit après le curseur est remplacé, et un `}}` qui suit est gardé.
-  while (end < text.length && isNameChar(text.charAt(end))) end++;
+  while (end < text.length && inName(text.charAt(end))) end++;
   const rest = text.startsWith("}}", end) ? text.slice(end + 2) : text.slice(end);
   const inserted = `{{${name}}}`;
   return {

@@ -4,8 +4,9 @@
  * ses workspaces en pastilles, sa dernière exécution (O12), « Ajouter à… » (P6) et
  * « Oublier » avec « Annuler » (P11) ; dossier introuvable signalé (P10). Le tableau
  * tient dans la largeur laissée par la barre latérale. Une ligne se glisse sur le
- * sélecteur pour ajouter le projet au workspace (S6). Sans projet : le premier
- * lancement (1a).
+ * sélecteur pour ajouter le projet au workspace (S6). Une ligne ouvre son projet, au clic
+ * (hors de ses actions) et par Entrée sur son nom ou sur la ligne (1.1-e, O3, O4). Sans
+ * projet : le premier lancement (1a).
  */
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
@@ -29,7 +30,7 @@ const props = defineProps<{ highlightProjectId: string | null }>();
 
 const catalog = useCatalogStore();
 const dialogs = useDialogStore();
-const { addToWorkspaces, forgetProject } = useProjectActions();
+const { addToWorkspaces, forgetProject, openProject } = useProjectActions();
 const imports = useImportStore();
 const titleId = useId();
 const table = useTemplateRef<HTMLElement>("table");
@@ -62,6 +63,13 @@ function addItems(project: ProjectView): MenuItem[] {
     const present = project.workspaceIds.includes(workspace.id);
     return { id: workspace.id, label: workspace.name, checked: present, disabled: present };
   });
+}
+
+/** Clic sur une ligne : ouvre le projet, sauf sur une de ses actions (« Ajouter à… », « Oublier »). */
+function onRowClick(event: MouseEvent, projectId: string): void {
+  const target = event.target as Element | null;
+  if (target?.closest("button, a, input, .menu")) return;
+  void openProject(projectId, null);
 }
 
 onMounted(async () => {
@@ -103,7 +111,7 @@ onMounted(async () => {
     </header>
 
     <div class="all__try">
-      <TryStep note="L'essai est gardé dans « Non classés »." />
+      <TryStep :primary="false" />
     </div>
 
     <div class="all__table-wrap">
@@ -129,11 +137,18 @@ onMounted(async () => {
             tabindex="-1"
             :draggable="!catalog.isInbox(project.id)"
             @dragstart="startProjectDrag($event, project.id)"
+            @click="onRowClick($event, project.id)"
+            @keydown.enter.self="openProject(project.id, null)"
           >
             <th scope="row" class="all__name">
-              <span class="all__project">
+              <button
+                type="button"
+                class="all__project"
+                :title="`Ouvrir ${project.name}`"
+                @click="openProject(project.id, null)"
+              >
                 <TrayIcon v-if="catalog.isInbox(project.id)" />{{ project.name }}
-              </span>
+              </button>
               <code class="all__path"
                 ><template v-for="(part, index) in pathSegments(project.path)" :key="index"
                   >{{ part }}<wbr /></template
@@ -222,10 +237,31 @@ onMounted(async () => {
   background: var(--color-surface);
 }
 
+/* Le nom ouvre le projet (1.1-e) : un bouton qui garde l'allure du nom, souligné au survol. */
 .all__project {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  color: var(--color-text);
+  background: none;
+  cursor: pointer;
+}
+
+.all__row:hover .all__project {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+.all__project:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 .all__row--inbox > * {
@@ -264,6 +300,14 @@ onMounted(async () => {
   font-size: var(--text-body-large);
   font-weight: 400;
   color: var(--color-muted);
+}
+
+.all__row {
+  cursor: pointer;
+}
+
+.all__row:hover > * {
+  background-color: var(--color-chip);
 }
 
 .all__row[draggable="true"] {

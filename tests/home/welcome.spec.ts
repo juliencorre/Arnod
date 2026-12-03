@@ -28,10 +28,13 @@ async function type(wrapper: AppWrapper, text: string): Promise<void> {
   await flushPromises();
 }
 
-function natureButton(wrapper: AppWrapper, name: string) {
-  const found = wrapper.findAll(".try__chip").find((chip) => chip.text() === name);
-  if (!found) throw new Error(`pastille ${name} absente`);
-  return found;
+/** Ouvre « Auto ▾ » au clavier (↓ sur le bouton) ; rend les entrées du menu des natures. */
+async function openNatures(wrapper: AppWrapper) {
+  const trigger = wrapper.get(".try__nature");
+  (trigger.element as HTMLButtonElement).focus();
+  await trigger.trigger("keydown", { key: "ArrowDown" });
+  await flushPromises();
+  return wrapper.findAll('[role="menuitemradio"]');
 }
 
 describe("accueil (A1 à A5)", () => {
@@ -41,15 +44,31 @@ describe("accueil (A1 à A5)", () => {
 
     expect(app.get("main h1").text()).toBe("Bienvenue dans Arnod");
     expect(app.get(".try__title").text()).toBe("Essayer une étape");
-    expect(app.get(".try__nature").text()).toBe("Auto");
-    expect(tryInput(app).attributes("placeholder")).toBe(
-      "Collez ce que vous voulez essayer, par exemple https://…",
+    // 2.1-a, D1, X3 : accroche réduite, texte indicatif court, pas de rangée « Ou choisissez ».
+    expect(app.get(".first-run__lead").text()).toBe(
+      "Envoyez une requête, vérifiez sa réponse et enchaînez les étapes dans un test.",
     );
-    expect(app.findAll(".try__chip").map((chip) => chip.text())).toEqual(["REST"]);
-    expect(app.get("main").text()).toContain("Parcourir le catalogue…");
-    expect(app.get("main").text()).toContain(
-      "Sans projet : l'essai est gardé dans « Non classés ».",
-    );
+    expect(app.get(".try__auto").text()).toBe("Auto");
+    expect(app.get(".try__nature").attributes("aria-label")).toBe("Nature de l'étape : Auto");
+    expect(tryInput(app).attributes("placeholder")).toBe("Une adresse ou une commande cURL…");
+    expect(app.find(".try__chips").exists()).toBe(false);
+    expect(app.get(".try__head").text()).toContain("Parcourir le catalogue…");
+    expect(app.get("main").text()).not.toContain("Un projet = un dossier");
+    expect(app.get(".first-run__card").text()).not.toContain("Rangement");
+    // X3 : l'aide « Sans projet… » est derrière « ? », ouverte au clavier comme à la souris.
+    const help = app.get(".try__help");
+    const about = app.get(`#${help.attributes("aria-controls") ?? ""}`);
+    expect([
+      help.attributes("aria-expanded"),
+      (about.element as HTMLElement).style.display,
+    ]).toEqual(["false", "none"]);
+    await help.trigger("click");
+    expect([
+      help.attributes("aria-expanded"),
+      (about.element as HTMLElement).style.display,
+    ]).toEqual(["true", ""]);
+    expect(about.text()).toContain("Sans projet, l'essai est gardé dans « Non classés ».");
+    await help.trigger("click");
     expect(app.find(".first-run__card").exists()).toBe(true);
     expect(app.find(".first-run__import").exists()).toBe(true);
     expect(app.find(".nature-form").exists()).toBe(false);
@@ -69,6 +88,17 @@ describe("accueil (A1 à A5)", () => {
     ).toBeUndefined();
   });
 
+  it("2.1-a (D1) : la barre latérale vide propose « + Ouvrir un projet »", async () => {
+    const core = installFakeCore(firstRunSnapshot());
+    app = await mountApp();
+    const aside = app.get("aside");
+    expect(aside.text()).toContain("Aucun projet pour l'instant.");
+    const open = aside.findAll("button").find((b) => b.text().includes("Ouvrir un projet"));
+    await open?.trigger("click");
+    await flushPromises();
+    expect(core.commands()).toContain("project_pick_folder");
+  });
+
   it("A2 : une adresse collée est reconnue REST ; le formulaire prend la place", async () => {
     const core = installFakeCore(firstRunSnapshot());
     app = await mountApp();
@@ -76,14 +106,22 @@ describe("accueil (A1 à A5)", () => {
     await type(app, URL_PRODUCTS);
 
     expect(core.calls.find((c) => c.cmd === "steps_detect")?.args).toEqual({ input: URL_PRODUCTS });
-    expect(app.get(".try__nature").text()).toBe("REST");
+    expect(app.get(".try__nature .pill").text()).toBe("REST");
+    expect(app.get(".try__nature").attributes("aria-label")).toBe(
+      "Nature de l'étape : REST, reconnue",
+    );
     expect(app.get('.try [aria-live="polite"]').text()).toBe("Reconnu : une requête HTTP.");
     // AM4, AM5 (2.1-a ter) : la note dit la nature reconnue, le formulaire « REST · requête ».
     expect(app.get(".try__note").text()).toBe("Reconnu : une requête HTTP.");
     expect(app.get(".nature-form__noun").text()).toBe("· requête");
     expect(app.get(".nature-form__title").text()).toBe("ce qu'il faut pour l'exécuter");
-    expect(natureButton(app, "REST").classes()).toContain("try__chip--current");
-    expect(natureButton(app, "REST").attributes("aria-pressed")).toBe("false");
+    // Reconnue, pas choisie : « Auto » reste coché dans le menu des natures.
+    expect((await openNatures(app)).map((i) => [i.text(), i.attributes("aria-checked")])).toEqual([
+      ["✓AutoReconnue d'après la saisie", "true"],
+      ["RESTUne requête HTTP", "false"],
+    ]);
+    await app.get('[role="menu"]').trigger("keydown", { key: "Escape" });
+    await flushPromises();
     expect(app.get(".first-run__compact").text()).toContain("⇩ Importer l'existant…");
     const method = app.get('[role="radiogroup"]');
     expect(method.get('[aria-checked="true"]').text()).toBe("GET");
@@ -110,16 +148,15 @@ describe("accueil (A1 à A5)", () => {
     ]);
   });
 
-  it("A3 : choisir la pastille ouvre le formulaire ; flèches dans la méthode", async () => {
+  it("A3 : choisir la nature dans « Auto ▾ » ouvre le formulaire ; flèches dans la méthode", async () => {
     installFakeCore(firstRunSnapshot());
     app = await mountApp();
-    const chip = natureButton(app, "REST");
-
-    (chip.element as HTMLButtonElement).focus();
-    await chip.trigger("click");
+    const rest = (await openNatures(app)).find((i) => i.text().startsWith("REST"));
+    if (!rest) throw new Error("nature REST absente du menu");
+    await rest.trigger("click");
     await flushPromises();
 
-    expect(chip.attributes("aria-pressed")).toBe("true");
+    expect(app.get(".try__nature").attributes("aria-label")).toBe("Nature de l'étape : REST");
     expect(document.activeElement).toBe(tryInput(app).element);
     expect(tryInput(app).attributes("placeholder")).toBe("https://…");
     expect(app.get('.try [aria-live="polite"]').text()).toBe(
@@ -164,9 +201,7 @@ describe("accueil (A1 à A5)", () => {
     expect(core.calls.find((c) => c.cmd === "layout_open_selection")?.args).toEqual({
       content: { kind: "request", projectId: INBOX, path: "api.boutique.dev/essai-1.yml" },
     });
-    expect(app.get(".toast").text()).toContain(
-      "✓ Essai gardé dans « Non classés », sous le contrat de son serveur.",
-    );
+    expect(app.get(".toast__message").text()).toBe("✓ Essai gardé dans « Non classés »");
     expect(app.get("aside").text()).toContain("Non classés");
     // Liée à l'opération du contrat déduit, sans version à montrer.
     expect(app.get(".editor__contract").text()).toBe("api.boutique.dev · GET /products");
@@ -298,6 +333,6 @@ describe("Non classés dans « Tous les projets » (N2, N3)", () => {
     expect(first.text()).toContain("Hors workspaces");
     expect(first.text()).not.toContain("Ajouter à…");
     expect(first.text()).toContain("Oublier");
-    expect(app.get(".all__try").text()).toContain("L'essai est gardé dans « Non classés ».");
+    expect(app.find(".all__try .try__input").exists()).toBe(true);
   });
 });

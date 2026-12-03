@@ -197,14 +197,26 @@ describe("sélecteur de workspace (S1, S2, S8)", () => {
     expect(wrapper.find(".sidebar__hint").exists()).toBe(false);
   });
 
-  it("« + Ouvrir un projet » inscrit un dossier projet existant dans « Tous les projets »", async () => {
+  it("« + Projet ▾ › Ouvrir un dossier… » inscrit un dossier projet existant dans « Tous les projets » (O1)", async () => {
     const core = installFakeCore(richSnapshot());
     core.pickedFolder = "/home/julien/dev/partenaires-v2";
     wrapper = await mountApp();
     await chooseWorkspace(wrapper, "Tous les projets");
 
-    const add = wrapper.findAll("aside button").find((b) => b.text() === "+ Ouvrir un projet");
-    await add?.trigger("click");
+    const add = wrapper.get('aside [aria-label="Ajouter un projet"]');
+    expect(add.text()).toBe("+Projet▾");
+    await add.trigger("click");
+    await flushPromises();
+    // Hors workspace, pas de « projet existant » à reprendre : tous y sont déjà.
+    expect(wrapper.findAll('[role="menuitem"]').map((i) => i.text())).toEqual([
+      "Nouveau projet…",
+      "Ouvrir un dossier…",
+      "Importer…",
+    ]);
+    const open = wrapper
+      .findAll('[role="menuitem"]')
+      .find((i) => i.text() === "Ouvrir un dossier…");
+    await open?.trigger("click");
     await flushPromises();
 
     expect(lastArgs(core, "project_add_existing")).toEqual({
@@ -213,6 +225,46 @@ describe("sélecteur de workspace (S1, S2, S8)", () => {
     });
     expect(wrapper.get("aside h2").text()).toBe("Projets · 4");
     expect(wrapper.get(".toast").text()).toBe("« partenaires-v2 » ajouté à « Tous les projets ».");
+  });
+
+  it("« + Projet ▾ » d'un workspace : créer, importer ou reprendre un projet existant, au clavier (O1)", async () => {
+    installFakeCore(richSnapshot());
+    wrapper = await mountApp();
+    const add = wrapper.get('aside [aria-label="Ajouter un projet"]');
+    (add.element as HTMLElement).focus();
+    await add.trigger("keydown", { key: "ArrowDown" });
+    await flushPromises();
+    const items = wrapper.findAll('[role="menuitem"]');
+    expect(items.map((i) => i.text())).toEqual([
+      "Nouveau projet…",
+      "Ouvrir un dossier…",
+      "Importer…",
+      "Ajouter un projet existant…",
+    ]);
+    expect(document.activeElement).toBe(items[0]?.element);
+    await items[0]?.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(wrapper.get("dialog[open] h2").text()).toContain("Nouveau projet");
+    await wrapper.get("dialog[open]").trigger("cancel");
+    await flushPromises();
+
+    await add.trigger("click");
+    await flushPromises();
+    const existing = wrapper
+      .findAll('[role="menuitem"]')
+      .find((i) => i.text() === "Ajouter un projet existant…");
+    await existing?.trigger("click");
+    await flushPromises();
+    expect(wrapper.get("dialog[open] h2").text()).toMatch(/^Ajouter un projet à « /);
+    await wrapper.get("dialog[open]").trigger("cancel");
+    await flushPromises();
+
+    await add.trigger("click");
+    await flushPromises();
+    const imports = wrapper.findAll('[role="menuitem"]').find((i) => i.text() === "Importer…");
+    await imports?.trigger("click");
+    await flushPromises();
+    expect(wrapper.get("dialog[open] h2").text()).toBe("Importer");
   });
 
   it("gestion des workspaces : sélecteur dans une rangée en haut, sans barre latérale", async () => {

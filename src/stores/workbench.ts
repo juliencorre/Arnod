@@ -28,6 +28,7 @@ import type {
   TransferredTrial,
   NetworkFailure,
   NewEnvironment,
+  VariableScope,
 } from "@/types/ipc";
 
 /** Attente après la dernière modification avant l'enregistrement automatique (EP1). */
@@ -102,7 +103,8 @@ function canonical(value: unknown): string {
 /** Action en attente de la confirmation d'un environnement protégé (R8). */
 export type PendingConfirmation =
   | { kind: "send"; key: string }
-  | { kind: "run"; projectId: string; folder: string }
+  /** `stay` : lancé depuis l'onglet d'un test, le run s'y affiche (T10, E9). */
+  | { kind: "run"; projectId: string; folder: string; stay?: boolean }
   | { kind: "contractRun"; projectId: string; path: string }
   | { kind: "retry"; projectId: string }
   /** Sélection multiple (4.1-a quater). */
@@ -153,8 +155,13 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   const windows = useWindowsStore();
   const trees = ref<Record<string, TreeView>>({});
   const environments = ref<Record<string, EnvironmentsView>>({});
-  /** Environnement à montrer à la prochaine ouverture de la page des environnements (AM43). */
-  const environmentFocus = ref<{ projectId: string; name: string } | null>(null);
+  /**
+   * Environnement à montrer à la prochaine ouverture de la page des environnements (AM43), et le
+   * secret à saisir (7.1-e, S19).
+   */
+  const environmentFocus = ref<{ projectId: string; name: string; secret: string | null } | null>(
+    null,
+  );
   const runs = ref<Record<string, RunView | null>>({});
   /** Dernière exécution de chaque requête, par projet (`docs/plan-fin-premier-usage.md`, R5). */
   const statuses = ref<Record<string, RequestStatuses>>({});
@@ -664,18 +671,27 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     if (trees.value[projectId]?.collapsed.includes(path)) await toggleFolder(projectId, path);
   }
 
-  /** « Nouveau test » (NT1) : dossier et étape 1 créés, étape ouverte, curseur dans l'adresse. */
+  /**
+   * « Nouveau test » (NT1) : dossier et étape 1 créés, étape ouverte, curseur dans l'adresse.
+   * `open` faux (X6) : rien ne s'ouvre, le test se nomme d'abord sur place dans l'arbre.
+   */
   async function createTest(
     projectId: string,
     parent: string,
     name: string | null = null,
+    open = true,
   ): Promise<string> {
     const created = await ipc.treeCreateTest(projectId, parent, name);
     await unfold(projectId, parent);
     await refreshTree(projectId);
-    focusUrl.value = requestKey(projectId, created.step);
-    await openRequest(projectId, created.step);
+    if (open) await openAtUrl(projectId, created.step);
     return created.step;
+  }
+
+  /** Ouvre une requête ou une étape, le curseur dans son adresse (NT1, X6). */
+  async function openAtUrl(projectId: string, path: string): Promise<void> {
+    focusUrl.value = requestKey(projectId, path);
+    await openRequest(projectId, path);
   }
 
   /** « + Étape » (NT2) : étape suivante du test, ouverte, curseur dans l'adresse. */
@@ -697,25 +713,40 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   }
 
   /**
-   * Ajoute l'extraction de `source` (`body.items[0].sku`) au brouillon, nommée d'après sa place
-   * (`sku`) ; renvoie le nom de la variable, celle qui existait déjà pour cette source.
+   * Nom de la variable qui recevrait `source` (`body.items[0].sku` → `sku`), ou `base` s'il est
+   * donné, rendu unique parmi les extractions ; celui de l'extraction qui lit déjà `source`.
    */
-  function addExtraction(key: string, source: string): string | null {
+  function extractionName(key: string, source: string, base?: string): string | null {
     const draft = editors[key]?.draft;
     if (!draft) return null;
     const existing = draft.extractions.find((e) => e.source === source);
     if (existing) return existing.name;
-    const base =
-      source
+    const first =
+      base?.trim() ||
+      (source
         .split(/[.[\]]/)
         .filter(Boolean)
-        .at(-1) ?? "valeur";
-    let name = base;
+        .at(-1) ??
+        "valeur");
+    let name = first;
     for (let n = 2; draft.extractions.some((e) => e.name === name); n += 1) {
-      name = `${base}${String(n)}`;
+      name = `${first}${String(n)}`;
     }
-    draft.extractions.push({ name, source, enabled: true, scope: "runtime" });
     return name;
+  }
+
+  /**
+   * Ajoute l'extraction de `source` (`body.items[0].sku`) au brouillon, nommée d'après sa place
+   * (`sku`) ou `name` (4.2-b bis, E4) ; renvoie le nom de la variable, celle qui existait déjà
+   * pour cette source.
+   */
+  function addExtraction(key: string, source: string, name?: string): string | null {
+    const draft = editors[key]?.draft;
+    const chosen = extractionName(key, source, name);
+    if (!draft || chosen === null) return null;
+    if (draft.extractions.some((e) => e.source === source)) return chosen;
+    draft.extractions.push({ name: chosen, source, enabled: true, scope: "runtime" });
+    return chosen;
   }
 
   /** Requêtes du projet qui lisent l'une des variables `names` de la requête `path` (EX5). */
@@ -737,21 +768,29 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     return windows.openSelection({ kind: "request", projectId, path }, preview);
   }
 
+  /** Crée une requête et l'ouvre ; `open` faux (X6) : elle se nomme d'abord sur place. */
   async function createRequest(
     projectId: string,
     folder: string,
     name: string | null = null,
+    open = true,
   ): Promise<string> {
     const path = await ipc.treeCreateRequest(projectId, folder, name);
     const tree = trees.value[projectId];
     if (tree?.collapsed.includes(folder)) await toggleFolder(projectId, folder);
     await refreshTree(projectId);
-    await openRequest(projectId, path);
+    if (open) await openRequest(projectId, path);
     return path;
   }
 
-  async function createFolder(projectId: string, parent: string, name: string): Promise<string> {
+  /** Crée un dossier, parent déplié ; sans nom, « Nouveau dossier », nommé sur place (X6). */
+  async function createFolder(
+    projectId: string,
+    parent: string,
+    name: string | null,
+  ): Promise<string> {
     const path = await ipc.treeCreateFolder(projectId, parent, name);
+    await unfold(projectId, parent);
     await refreshTree(projectId);
     return path;
   }
@@ -767,7 +806,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     }
   }
 
-  async function rename(projectId: string, path: string, name: string): Promise<void> {
+  /** Renomme ; rend le nouveau chemin (un dossier ou un nom de fichier dérivé change, R3). */
+  async function rename(projectId: string, path: string, name: string): Promise<string> {
     await saveUnder(projectId, path);
     const next = await ipc.treeRename(projectId, path, name);
     moveEditors(projectId, path, next);
@@ -777,6 +817,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
         await reload(requestKey(projectId, next));
       }
     }
+    return next;
   }
 
   async function duplicate(projectId: string, path: string): Promise<void> {
@@ -882,10 +923,14 @@ export const useWorkbenchStore = defineStore("workbench", () => {
 
   /**
    * Ouvre la page des environnements du projet (3.3-a, AM43, Q7), sur l'environnement `focus`
-   * s'il est donné (sinon l'actif).
+   * s'il est donné (sinon l'actif), curseur dans la valeur de la variable locale `secret` (S19).
    */
-  async function openEnvironments(projectId: string, focus: string | null = null): Promise<void> {
-    environmentFocus.value = focus === null ? null : { projectId, name: focus };
+  async function openEnvironments(
+    projectId: string,
+    focus: string | null = null,
+    secret: string | null = null,
+  ): Promise<void> {
+    environmentFocus.value = focus === null ? null : { projectId, name: focus, secret };
     await windows.openSelection({ kind: "environments", projectId });
   }
 
@@ -911,6 +956,11 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     secret: boolean,
   ): Promise<void> {
     environments.value[projectId] = await ipc.localSet(projectId, environment, name, value, secret);
+  }
+
+  /** Portée proposée pour une variable nouvelle nommée `name` (S9) : locale pour un secret. */
+  function variableScope(name: string): Promise<VariableScope> {
+    return ipc.variableScope(name);
   }
 
   // --- Runs ------------------------------------------------------------------
@@ -956,10 +1006,11 @@ export const useWorkbenchStore = defineStore("workbench", () => {
 
   /**
    * « Copier la commande » (5.3-c, LC6) : `arnod run` du test ou du dossier, avec l'environnement
-   * actif du projet, citée par le cœur pour le terminal du poste.
+   * actif du projet (celui du run pour l'en-tête d'un run, E10), citée par le cœur pour le
+   * terminal du poste.
    */
-  async function copyCommand(projectId: string, path: string): Promise<void> {
-    const environment = activeEnvironment(projectId);
+  async function copyCommand(projectId: string, path: string, env?: string): Promise<void> {
+    const environment = env ?? activeEnvironment(projectId);
     const command = await ipc.cliCommand(projectId, path, environment);
     const toasts = useToastStore();
     try {
@@ -975,17 +1026,26 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     );
   }
 
-  /** Exécute un dossier et ouvre l'onglet du run, là où suit la sélection. */
-  async function runFolder(projectId: string, folder: string, confirmed = false): Promise<void> {
+  /**
+   * Exécute un dossier et ouvre l'onglet du run, là où suit la sélection. `stay` : lancé depuis
+   * l'onglet d'un test, le run s'y affiche (marques et durées sur les étapes, lien vers le run)
+   * sans ouvrir celui du run (T10, E9).
+   */
+  async function runFolder(
+    projectId: string,
+    folder: string,
+    confirmed = false,
+    stay = false,
+  ): Promise<void> {
     const environment = activeEnvironment(projectId);
     if (environment === null) return;
     await saveAll();
     try {
       follow(projectId, await ipc.runStart(projectId, folder, environment, confirmed));
-      await windows.openSelection({ kind: "run", projectId });
+      if (!stay) await windows.openSelection({ kind: "run", projectId });
     } catch (caught) {
       if (caught instanceof IpcError && caught.kind === "protectedEnvironment") {
-        pending.value = { kind: "run", projectId, folder };
+        pending.value = { kind: "run", projectId, folder, stay };
       } else throw caught;
     }
   }
@@ -1047,7 +1107,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     pending.value = null;
     if (action === null) return;
     if (action.kind === "send") await send(action.key, true);
-    else if (action.kind === "run") await runFolder(action.projectId, action.folder, true);
+    else if (action.kind === "run")
+      await runFolder(action.projectId, action.folder, true, action.stay ?? false);
     else if (action.kind === "contractRun") await runContract(action.projectId, action.path, true);
     else if (action.kind === "selection") await runSelection(action.projectId, action.paths, true);
     else await retryFailures(action.projectId, true);
@@ -1488,6 +1549,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     environmentUsage,
     environmentFocus,
     setLocal,
+    variableScope,
     runFolder,
     runContract,
     cancelRun,
@@ -1504,10 +1566,12 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     loadTest,
     openTest,
     openFolder,
+    openAtUrl,
     createTest,
     addStep,
     keepDrawn,
     addExtraction,
+    extractionName,
     variableUsers,
     isChangedSinceSent,
     revertToSent,

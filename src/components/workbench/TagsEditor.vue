@@ -5,6 +5,9 @@
  *
  * Motif « combobox » : le champ garde le focus ; ↑ ↓ choisir, Entrée ajouter la proposition
  * choisie (sinon le texte tapé), Échap annuler ; quitter le champ ajoute le texte tapé.
+ *
+ * `compact` (étude des parcours, X1) : dans la ligne de titre de l'éditeur, des pastilles
+ * réduites et un « + » compact au lieu de « + Étiquette ».
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
@@ -12,7 +15,16 @@ import { placeBelow, type Point } from "@/components/ui/menu";
 import { suggestTags, tagCounts } from "@/lib/tags";
 import { useWorkbenchStore } from "@/stores/workbench";
 
-const props = defineProps<{ projectId: string; labelledby: string }>();
+const props = withDefaults(
+  defineProps<{
+    projectId: string;
+    /** Libellé visible de la liste ; sans lui, `label` la nomme. */
+    labelledby?: string;
+    label?: string;
+    compact?: boolean;
+  }>(),
+  { labelledby: undefined, label: "Étiquettes", compact: false },
+);
 const tags = defineModel<string[]>({ required: true });
 
 const workbench = useWorkbenchStore();
@@ -121,7 +133,12 @@ function style(): Record<string, string> {
 </script>
 
 <template>
-  <ul class="tags" :aria-labelledby="labelledby">
+  <ul
+    class="tags"
+    :class="{ 'tags--compact': compact }"
+    :aria-labelledby="labelledby"
+    :aria-label="labelledby === undefined ? label : undefined"
+  >
     <li v-for="(tag, index) in tags" :key="tag" class="tag">
       {{ tag }}
       <button
@@ -150,6 +167,16 @@ function style(): Record<string, string> {
         @keydown="onKeydown"
         @blur="finish(text)"
       />
+      <button
+        v-else-if="compact"
+        type="button"
+        class="tag__add tag__add--compact"
+        aria-label="Ajouter une étiquette"
+        title="Ajouter une étiquette"
+        @click="start"
+      >
+        +
+      </button>
       <button v-else type="button" class="tag__add" @click="start">+ Étiquette</button>
       <div v-if="open" ref="popover" class="tag-list" :style="style()">
         <ul :id="listId" role="listbox" aria-label="Étiquettes du projet" class="tag-list__items">
@@ -229,6 +256,30 @@ function style(): Record<string, string> {
   font-size: var(--text-body);
   color: var(--color-text);
   background: var(--color-surface);
+}
+
+/* Ligne de titre de l'éditeur (X1) : une rangée, pastilles réduites, « + » compact. */
+.tags--compact {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.tags--compact .tag {
+  flex: none;
+  padding: 0 0 0 0.5rem;
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.tag__add--compact {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  border-style: dashed;
+  color: var(--color-muted);
 }
 
 .tag__input {

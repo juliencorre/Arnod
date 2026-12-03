@@ -216,3 +216,43 @@ fn r19_transferer_un_endpoint_vers_les_templates() {
     assert!(body.contains(r#""qty": {{qty}}"#), "{body}");
     assert!(body.contains(r#""coupon": "BIENVENUE""#), "{body}");
 }
+
+/// « Depuis un template ▸ » d'un dossier (étude des parcours, T14, X6) : sans nom, l'utilisation
+/// prend le nom du template, puis le nom libre suivant ; un nom donné reste refusé s'il est pris.
+#[test]
+fn t14_utiliser_sans_nom_prend_celui_du_template() {
+    let dir = project();
+    payments(dir.path());
+    let view = create(
+        dir.path(),
+        "commandes/paiements",
+        "Payer une commande",
+        "paiements",
+        &[],
+        false,
+    )
+    .unwrap();
+    let template = view.summary.path;
+    let first = use_in_named(dir.path(), &template, "commandes", None).unwrap();
+    let second = use_in_named(dir.path(), &template, "commandes", None).unwrap();
+    assert_eq!(first, "commandes/Payer une commande");
+    assert_eq!(second, "commandes/Payer une commande 2");
+    assert_eq!(uses(dir.path(), &template).len(), 2);
+    assert_eq!(
+        use_in_named(
+            dir.path(),
+            &template,
+            "commandes",
+            Some("Payer une commande")
+        )
+        .unwrap_err()
+        .kind,
+        CommandErrorKind::NameTaken
+    );
+    assert_eq!(
+        use_in_named(dir.path(), "templates/absent", "commandes", None)
+            .unwrap_err()
+            .kind,
+        CommandErrorKind::NotFound
+    );
+}

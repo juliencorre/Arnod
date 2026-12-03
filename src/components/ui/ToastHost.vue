@@ -29,6 +29,14 @@ const toasts = useToastStore();
       >
         {{ toasts.current.action.label }}
       </button>
+      <button
+        v-if="toasts.current.secondary"
+        type="button"
+        class="toast__action"
+        @click="toasts.runAction('secondary')"
+      >
+        {{ toasts.current.secondary.label }}
+      </button>
       <!-- Toute notification se ferme ; une erreur ne se ferme que là (ER7). -->
       <!-- Le ✕ est dessiné par la feuille de style : le texte de la notification reste le message. -->
       <button
@@ -84,6 +92,11 @@ const toasts = useToastStore();
 
 .toast__action:hover {
   text-decoration: underline;
+}
+
+/* Deux actions (« Ouvrir le test », « Annuler ») restent groupées. */
+.toast__action + .toast__action {
+  margin-left: -0.75rem;
 }
 
 .toast__action:focus-visible,

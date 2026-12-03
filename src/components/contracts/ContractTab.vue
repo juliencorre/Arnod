@@ -2,20 +2,32 @@
 /**
  * Onglet d'un contrat (C5 à C10, C12) : en-tête, puis deux vues.
  * « Opérations » : opérations groupées par tag, cases à cocher pour créer les
- * requêtes manquantes, lien vers les requêtes liées, exécution du contrat et
- * requêtes hors contrat. « Source » : texte du contrat, enregistré s'il reste
- * lisible (Ctrl+S), ou remplacé par un fichier.
+ * requêtes manquantes, lien vers les requêtes liées et requêtes hors contrat.
+ * « Source » : texte du contrat, enregistré s'il reste lisible (Ctrl+S), ou
+ * remplacé par un fichier.
+ *
+ * Étude des parcours (S2, S3, S4, X8 ; écran 3.1-e) : le chemin du fichier en infobulle du nom ;
+ * « ▶ Exécuter (N) » dans l'en-tête, secondaire, précédé de la pastille d'environnement ;
+ * « Créer les requêtes (N) » masqué une fois toutes les requêtes créées (le bouton plein ne
+ * devient pas « Exécuter » au même endroit) ; un filtre des opérations au-delà d'une quinzaine.
+ * « Voir l'opération » d'un run (3.1-g) ouvre l'onglet sur l'opération, mise en évidence.
  */
-import { computed, onMounted, watch } from "vue";
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import SearchInput from "@/components/ui/SearchInput.vue";
+import EnvironmentChip from "@/components/workbench/EnvironmentChip.vue";
 import { onTablistKeydown } from "@/lib/tablist";
+import { fold, parseFilter } from "@/lib/treeFilter";
 import { contractKey, useContractsStore } from "@/stores/contracts";
 import { useInterfaceStore } from "@/stores/interface";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { OperationView } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; path: string }>();
+
+/** Au-delà de ce nombre d'opérations, un filtre les précède (S2). */
+const OPERATION_FILTER_MIN = 15;
 
 const contracts = useContractsStore();
 const shortcuts = useInterfaceStore();
@@ -26,6 +38,8 @@ const view = computed(() => entry.value?.view ?? null);
 
 onMounted(() => {
   void contracts.openTab(props.projectId, props.path);
+  // La pastille d'environnement de l'en-tête, même projet replié (X8).
+  void workbench.peekEnvironments(props.projectId);
 });
 watch(key, () => {
   void contracts.openTab(props.projectId, props.path);
@@ -46,10 +60,37 @@ const kindLabel = computed(() => {
     : `OpenAPI ${current.specVersion}`;
 });
 
+/** Texte du filtre des opérations (S2), propre à l'onglet. */
+const filterText = ref("");
+
+/**
+ * L'opération correspond-elle au filtre ? Mêmes termes que le filtre du référentiel : une méthode
+ * en capitales, `#tag` pour le début d'un tag, sinon le chemin, le résumé ou l'identifiant, sans
+ * casse ni accents.
+ */
+function shownByFilter(operation: OperationView): boolean {
+  const filter = parseFilter(filterText.value);
+  if (filter === null) return true;
+  if (filter.methods.some((method) => method !== operation.method)) return false;
+  const tag = fold(operation.tag ?? "");
+  if (!filter.tags.every((t) => tag.startsWith(t))) return false;
+  const text = fold(
+    [
+      operation.path,
+      operation.summary ?? "",
+      operation.operationId ?? "",
+      operation.tag ?? "",
+    ].join(" "),
+  );
+  return filter.words.every((word) => text.includes(word));
+}
+
+const filtered = computed(() => (view.value?.operations ?? []).filter(shownByFilter));
+
 /** Opérations groupées par tag, dans l'ordre du contrat. */
 const groups = computed(() => {
   const list: { tag: string | null; operations: OperationView[] }[] = [];
-  for (const operation of view.value?.operations ?? []) {
+  for (const operation of filtered.value) {
     let group = list.find((g) => g.tag === operation.tag);
     if (!group) {
       group = { tag: operation.tag, operations: [] };
@@ -68,6 +109,38 @@ const dirty = computed(() => contracts.isDirty(key.value));
 function creatable(operation: OperationView): boolean {
   return operation.supported && operation.request === null;
 }
+
+/** Il reste des requêtes à créer : sinon « Créer les requêtes » disparaît (S3). */
+const anyCreatable = computed(() => (view.value?.operations ?? []).some(creatable));
+
+/** « ▶ Exécuter (N) » : son infobulle dit l'environnement du run (S4, X8). */
+const runTitle = computed(() => {
+  const environment = workbench.activeEnvironment(props.projectId);
+  const what = `Exécuter les requêtes du contrat`;
+  return environment ? `${what} sur ${environment}` : what;
+});
+
+/** Opération mise en évidence par « Voir l'opération » (3.1-g). */
+const focused = ref<string | null>(null);
+const root = useTemplateRef<HTMLElement>("root");
+
+watch(
+  () => [contracts.operationFocus, view.value] as const,
+  async ([focus, current]) => {
+    if (focus?.key !== key.value || current === null) return;
+    contracts.operationFocus = null;
+    tab.value = "operations";
+    filterText.value = "";
+    focused.value = focus.operation;
+    await nextTick();
+    const row = root.value?.querySelector<HTMLElement>(
+      `[data-operation="${CSS.escape(focus.operation)}"]`,
+    );
+    row?.scrollIntoView({ block: "nearest" });
+    row?.focus();
+  },
+  { immediate: true },
+);
 
 function groupCreatable(operations: OperationView[]): string[] {
   return operations.filter(creatable).map((o) => o.key);
@@ -103,17 +176,28 @@ function onSourceKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <section class="contract" aria-label="Contrat">
+  <section ref="root" class="contract" aria-label="Contrat">
     <p v-if="entry?.loadError" class="contract__error" role="alert">{{ entry.loadError }}</p>
     <template v-else-if="view && entry">
       <header class="contract__head">
         <div class="contract__title">
-          <h2 class="contract__name">{{ view.name }}</h2>
+          <!-- S2 : le chemin du fichier en infobulle, plus dans l'en-tête. -->
+          <h2 class="contract__name" :title="view.path">{{ view.name }}</h2>
           <span v-if="view.version && !view.deduced" class="contract__version"
             >Contrat v{{ view.version }}</span
           >
           <span v-if="kindLabel" class="contract__kind">{{ kindLabel }}</span>
-          <code class="contract__file">{{ view.path }}</code>
+          <span class="contract__spacer" />
+          <!-- X8, S4 : la pastille juste avant « ▶ Exécuter », secondaire (S3). -->
+          <EnvironmentChip :project-id="projectId" />
+          <BaseButton
+            class="contract__run"
+            :disabled="linked === 0"
+            :title="runTitle"
+            @click="contracts.run(key)"
+          >
+            ▶ Exécuter ({{ linked }})
+          </BaseButton>
         </div>
         <p v-if="view.description" class="contract__description">{{ view.description }}</p>
         <p v-if="view.servers.length > 0" class="contract__servers">
@@ -164,18 +248,26 @@ function onSourceKeydown(event: KeyboardEvent): void {
             {{ total }} opération{{ total > 1 ? "s" : "" }} · {{ linked }} avec requête
           </p>
           <BaseButton
+            v-if="anyCreatable"
             variant="primary"
             :disabled="selected.length === 0 || entry.busy"
             @click="contracts.generate(key)"
           >
             Créer les requêtes ({{ selected.length }})
           </BaseButton>
-          <BaseButton :disabled="linked === 0" @click="contracts.run(key)">
-            ▶ Exécuter ({{ linked }})
-          </BaseButton>
         </div>
+        <SearchInput
+          v-if="total > OPERATION_FILTER_MIN"
+          v-model="filterText"
+          class="contract__filter"
+          label="Filtrer les opérations"
+          placeholder="Filtrer : chemin, résumé, GET, #tag"
+        />
         <p v-if="total === 0 && !view.error" class="contract__hint">
           Ce contrat ne décrit aucune opération : complétez-le dans « Source ».
+        </p>
+        <p v-else-if="filtered.length === 0 && total > 0" class="contract__hint" role="status">
+          Aucune opération ne correspond au filtre.
         </p>
 
         <section
@@ -196,7 +288,15 @@ function onSourceKeydown(event: KeyboardEvent): void {
             </label>
           </div>
           <ul class="group__list">
-            <li v-for="operation in group.operations" :key="operation.key" class="op">
+            <li
+              v-for="operation in group.operations"
+              :key="operation.key"
+              class="op"
+              :class="{ 'op--focused': focused === operation.key }"
+              :data-operation="operation.key"
+              :aria-current="focused === operation.key ? 'true' : undefined"
+              :tabindex="focused === operation.key ? -1 : undefined"
+            >
               <input
                 v-if="creatable(operation)"
                 type="checkbox"
@@ -316,8 +416,12 @@ function onSourceKeydown(event: KeyboardEvent): void {
 .contract__title {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0.375rem 0.75rem;
+}
+
+.contract__spacer {
+  flex: 1;
 }
 
 .contract__name {
@@ -338,11 +442,6 @@ function onSourceKeydown(event: KeyboardEvent): void {
 
 .contract__kind {
   font-size: var(--text-body);
-  color: var(--color-muted);
-}
-
-.contract__file {
-  font: var(--text-small) var(--font-mono);
   color: var(--color-muted);
 }
 
@@ -504,6 +603,20 @@ function onSourceKeydown(event: KeyboardEvent): void {
 
 .op + .op {
   border-top: 1px solid var(--color-border);
+}
+
+/* « Voir l'opération » (3.1-g) : la ligne de l'opération, en sélection. */
+.op--focused {
+  background: var(--color-accent-soft);
+}
+
+.op--focused:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.contract__filter {
+  max-width: 24rem;
 }
 
 .op__check {

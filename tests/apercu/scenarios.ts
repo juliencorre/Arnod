@@ -15,6 +15,8 @@ import { brunoSource } from "../fakeImports";
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
 import type { StartupProblem } from "@/types/ipc";
+// Lot C+Y : synchronisation (7.1-b, 7.1-c, 7.1-e).
+import { item as elementPartage, linked as projetRelie } from "../fakeSync";
 
 /** Gestes dans la page, par sélecteur CSS et texte visible. */
 export interface Gestes {
@@ -294,6 +296,10 @@ function boutiqueTests(): FakeCore {
   wb.requests.set("Catalogue/produits.yml", newRequest("Lister les produits"));
   wb.requests.set("Commandes/commande.yml", newRequest("Créer une commande", { method: "POST" }));
   wb.requests.set("sante.yml", newRequest("santé", { url: "{{baseUrl}}/health" }));
+  // 4.2-a : les étiquettes du test, et le code reçu par chaque étape au dernier run.
+  wb.folderTags.set(test, ["clients", "parcours"]);
+  wb.runCodes.set(`${test}/creer.yml`, 201);
+  wb.runCodes.set(`${test}/supprimer.yml`, 204);
   return core;
 }
 
@@ -414,8 +420,12 @@ const LOT_E: Record<string, Scenario> = {
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
       await g.cliquer(".editor__tab", "Variables");
-      await g.saisir(".meta__input", "Créer une commande v3");
+      // Le nom se renomme par Entrée (X1) : une adresse modifiée suffit à « Modifié depuis l'envoi ».
+      await g.saisir(".editor__url", "{{baseUrl}}/orders?v=3");
       await g.attendre(200);
+      // E4 : un clic sur une valeur du corps propose « + Assertion » et « Extraire ».
+      await g.cliquer(".code [data-path]", "cus_31");
+      await g.attendre(150);
     },
   },
   "5.1-h": {
@@ -427,7 +437,7 @@ const LOT_E: Record<string, Scenario> = {
       await g.cliquer(".editor__tab", "Corps");
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
-      await g.cliquer(".response__tab", "Envoyé");
+      await g.cliquer(".result__tab", "Envoyé");
       await g.cliquer(".sent__keep");
       await g.attendre(100);
     },
@@ -698,6 +708,9 @@ async function envoyerCommande(g: Gestes): Promise<void> {
 }
 
 async function filtrer(g: Gestes, expression: string): Promise<void> {
+  // Étude des parcours (E3) : le filtre s'ouvre par l'entonnoir de la barre du corps.
+  await g.cliquer('.body__tool[aria-label="Filtrer en JSONPath"]');
+  await g.attendre(50);
   await g.saisir(".filter__input", expression);
   await g.attendre(300);
 }
@@ -951,6 +964,57 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
     },
   },
+  "3.3-a": {
+    description: "Page des environnements : « Utiliser », « + Variable locale » en cours (3.3-a)",
+    setup: () => {
+      const core = commandeLotH();
+      core.workbench.envs = [
+        {
+          name: "Local",
+          color: "gray",
+          protected: false,
+          variables: [{ name: "baseUrl", value: "http://localhost:8080" }],
+          locals: [],
+        },
+        {
+          name: "Recette fabricant",
+          color: "blue",
+          protected: false,
+          variables: [
+            { name: "baseUrl", value: "https://rf.boutique.dev" },
+            { name: "clientId", value: "cus_31" },
+            { name: "devise", value: "EUR" },
+          ],
+          locals: ["token"],
+        },
+        {
+          name: "Recette fonctionnelle",
+          color: "orange",
+          protected: false,
+          variables: [{ name: "baseUrl", value: "https://recette.boutique.dev" }],
+          locals: [],
+        },
+        {
+          name: "Pré-production",
+          color: "red",
+          protected: true,
+          variables: [{ name: "baseUrl", value: "https://preprod.boutique.dev" }],
+          locals: [],
+        },
+      ];
+      core.workbench.active = "Recette fonctionnelle";
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[aria-label^="Environnement de boutique-tests"]');
+      await g.cliquer('[role="menuitem"]', "Gérer les environnements…");
+      await g.attendre(150);
+      await g.cliquer(".envs__item", "Recette fabricant");
+      await g.cliquer(".envs button", "+ Variable locale");
+      await g.attendre(150);
+    },
+  },
   "3.4-a": {
     description: "Réglages du projet → Authentification : OAuth 2 et jeton (3.4-a)",
     setup: () => {
@@ -1054,7 +1118,7 @@ Object.assign(SCENARIOS, {
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
       await g.cliquer(".editor__tab", "En-têtes");
-      await g.cliquer(".response__tab", "En-têtes");
+      await g.cliquer(".result__tab", "En-têtes");
       await g.attendre(150);
     },
   },
@@ -1178,20 +1242,22 @@ function erreurLotG(problem: StartupProblem): FakeCore {
 /** Liste des valeurs dynamiques proposée à la frappe de `{{$` (5.1-h). */
 Object.assign(SCENARIOS, {
   "5.1-h-liste": {
-    description: "Liste des valeurs dynamiques ouverte à la frappe de {{$ dans le corps (5.1-h)",
+    description:
+      "Liste ouverte à la frappe de {{ dans le corps : variables connues, puis valeurs dynamiques (5.1-h)",
     setup: commandesLotE,
     play: async (g: Gestes) => {
       await ouvrirProjet(g);
       await g.cliquer('[role="treeitem"]', "Créer une commande");
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
-      await g.cliquer(".response__tab", "Envoyé");
+      await g.cliquer(".result__tab", "Envoyé");
       await g.cliquer(".editor__tab", "Corps");
       await g.saisir(
         ".body__content",
-        '{\n  "externalRef": "{{$randomUUID}}",\n  "customerId": "cus_31",\n  "customerEmail": "{{$randomEmail}}",\n  "deliveryDate": "{{$date:+3d}}",\n  "requestedAt": "{{$',
+        '{\n  "externalRef": "{{$randomUUID}}",\n  "customerId": "cus_31",\n  "customerEmail": "{{$randomEmail}}",\n  "deliveryDate": "{{$date:+3d}}",\n  "requestedAt": "{{',
       );
-      await g.attendre(200);
+      // Les variables connues viennent du cœur, 250 ms après la frappe.
+      await g.attendre(400);
     },
   },
 } satisfies Record<string, Scenario>);
@@ -1291,21 +1357,21 @@ Object.assign(SCENARIOS, {
     setup: essaisNonClasses,
     play: async (g: Gestes) => {
       await ouvrirEssai3(g);
-      await g.cliquer(".trial-transfer button", "Transférer au référentiel de tests");
-      await g.saisir(".transfer input", "Suivre une commande");
-      await g.attendre(100);
+      await g.cliquer(".trial-filing");
+      await g.cliquer('[role="menuitem"]', "Comme test du référentiel…");
+      await g.attendre(150);
     },
   },
 } satisfies Record<string, Scenario>);
 
 Object.assign(SCENARIOS, {
   "2.2-d": {
-    description: "Fenêtre « Ranger dans un projet » d'un contrat déduit de Non classés (2.2-d)",
+    description: "« Ranger ▾ › Dans un projet… » d'un essai de Non classés (2.2-d)",
     setup: essaisNonClasses,
     play: async (g: Gestes) => {
-      await ouvrirProjet(g);
-      await g.cliquer('button[aria-label="Actions pour le contrat api.boutique.dev"]');
-      await g.cliquer('[role="menuitem"]', "Ranger dans un projet…");
+      await ouvrirEssai3(g);
+      await g.cliquer(".trial-filing");
+      await g.cliquer('[role="menuitem"]', "Dans un projet…");
       await g.attendre(150);
     },
   },
@@ -1340,7 +1406,8 @@ function copierDeplacer(): FakeCore {
   wb.folders.add("commandes/v2/Créer une commande");
   wb.requests.set(
     "commandes/v2/Créer une commande/creer.yml",
-    newRequest("Créer la commande", { method: "POST", seq: 1 }),
+    // Appelle POST /orders : le transfert d'un endpoint propose ce dossier et ce test (3.2-c).
+    newRequest("Créer la commande", { method: "POST", url: "{{baseUrl}}/orders", seq: 1 }),
   );
   wb.requests.set(
     "commandes/v2/Créer une commande/relire.yml",
@@ -1372,14 +1439,15 @@ Object.assign(SCENARIOS, {
     },
   },
   "3.2-c": {
-    description: "« Requête au point ? » sous une requête d'un endpoint, et sa fenêtre",
+    description: "« Transférer au référentiel de tests… » du menu ⋯ d'un endpoint (3.2-c)",
     setup: copierDeplacer,
     play: async (g: Gestes) => {
       await ouvrirCommandes(g);
       await g.cliquer('[aria-label="POST /orders"], [aria-label^="POST /orders,"]');
       await g.attendre(150);
-      await g.cliquer(".trial-transfer button", "Transférer au référentiel de tests");
-      await g.attendre(100);
+      await g.cliquer(".editor__menu");
+      await g.cliquer('[role="menuitem"]', "Transférer au référentiel de tests…");
+      await g.attendre(150);
     },
   },
 } satisfies Record<string, Scenario>);
@@ -1522,6 +1590,514 @@ Object.assign(SCENARIOS, {
       await g.cliquer(".preferences__section", "Mises à jour");
       await g.cliquer(".updates__card button", "Installer");
       await g.attendre(150);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- Étude des parcours, lot T1 : arborescence et vue des dossiers ----------------------------
+// (4.1-a, 4.1-a bis, 4.1-b, 4.7-c, 5.2-d)
+
+/** « commandes/v2 » de la maquette : quatre requêtes, deux sous-dossiers, Avant / Après. */
+function dossierV2(): FakeCore {
+  const core = largeur(installFakeCore(boutiqueSnapshot()), 320);
+  const wb = core.workbench;
+  const at = Date.now() - 5 * 60_000;
+  for (const folder of [
+    "catalogue",
+    "commandes",
+    "commandes/v2",
+    "commandes/v2/cas-erreurs",
+    "commandes/v2/paiements",
+    "commandes/v2/paiements/cas-erreurs",
+    "commandes/v1-legacy",
+    "clients",
+  ])
+    wb.folders.add(folder);
+  wb.folderSeq.set("commandes/v2/cas-erreurs", 5);
+  wb.folderSeq.set("commandes/v2/paiements", 6);
+  wb.folderTags.set("commandes/v2", ["non-régression"]);
+  const requests: [string, string, "GET" | "POST" | "PATCH" | "DELETE", boolean][] = [
+    ["lister", "Lister les commandes", "GET", true],
+    ["creer", "Créer une commande", "POST", false],
+    ["lire", "Lire une commande", "GET", true],
+    ["changer", "Changer le statut", "PATCH", true],
+  ];
+  requests.forEach(([file, name, method, passed], index) => {
+    const path = `commandes/v2/${file}.yml`;
+    wb.requests.set(path, newRequest(name, { method, seq: index + 1 }));
+    wb.statuses[path] = { passed, at };
+  });
+  for (const [path, name] of [
+    ["commandes/v2/cas-erreurs/carte.yml", "Carte refusée"],
+    ["commandes/v2/paiements/creer.yml", "Créer un paiement"],
+    ["commandes/v2/paiements/lire.yml", "Lire un paiement"],
+    ["commandes/v2/paiements/cas-erreurs/montant.yml", "Montant négatif"],
+    ["commandes/v1-legacy/lister.yml", "Lister (v1)"],
+    ["catalogue/produits.yml", "Lister les produits"],
+    ["clients/lister.yml", "Lister les clients"],
+  ] as const) {
+    wb.requests.set(path, newRequest(name));
+    wb.statuses[path] = { passed: true, at };
+  }
+  // Avant / Après (4.7-c) : trois phases utilisées, « Après chaque test » encore vide.
+  const hook = (file: string, name: string, method: "POST" | "DELETE"): string => {
+    wb.requests.set(`commandes/v2/${file}`, newRequest(name, { method }));
+    return file;
+  };
+  wb.hooks.set("commandes/v2", {
+    beforeAll: [
+      {
+        id: "h1",
+        name: "",
+        kind: "request",
+        file: hook("client-test.yml", "Créer un client de test", "POST"),
+      },
+    ],
+    beforeEach: [
+      {
+        id: "h2",
+        name: "",
+        kind: "request",
+        file: hook("panier.yml", "Vider le panier", "DELETE"),
+      },
+    ],
+    afterEach: [],
+    afterAll: [
+      {
+        id: "h3",
+        name: "",
+        kind: "request",
+        file: hook("supprimer-client.yml", "Supprimer le client de test", "DELETE"),
+      },
+    ],
+  });
+  return core;
+}
+
+async function ouvrirV2(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer('[role="treeitem"][data-path="commandes/v2"]');
+  await g.attendre(150);
+}
+
+Object.assign(SCENARIOS, {
+  "4.1-a": {
+    description: "Menu ⋯ d'un dossier : « Nouveau ▸ » ouvert, sept entrées (4.1-a)",
+    setup: dossierV2,
+    play: async (g: Gestes) => {
+      await ouvrirV2(g);
+      await g.cliquer('.row:has([data-path="commandes/v2/paiements"]) .row__more');
+      await g.attendre(50);
+      await g.touche("ArrowRight", { selecteur: '[role="menu"] [data-level="0"]' });
+      await g.attendre(100);
+    },
+  },
+  "4.1-a bis": {
+    description: "Vue d'un dossier : en-tête commun, onglets, « Filtrer ▾ » (4.1-a bis)",
+    setup: dossierV2,
+    play: ouvrirV2,
+  },
+  "4.1-b nommer": {
+    description: "Nouveau test nommé sur place dans l'arbre, Entrée ouvre l'étape 1 (4.1-b)",
+    setup: dossierV2,
+    play: async (g: Gestes) => {
+      await ouvrirV2(g);
+      await g.cliquer('.row:has([data-path="commandes/v2/paiements"]) .row__tool[aria-haspopup]');
+      await g.cliquer('[role="menuitem"]', "Nouveau test");
+      await g.attendre(150);
+    },
+  },
+  "4.7-c": {
+    description: "Onglet « Avant / Après » d'un dossier, nature d'une phase vide (4.7-c)",
+    setup: dossierV2,
+    play: async (g: Gestes) => {
+      await ouvrirV2(g);
+      await g.cliquer(".folder__view", "Avant / Après");
+      await g.cliquer(".hooks__new", "+ Après chaque test");
+      await g.attendre(100);
+    },
+  },
+  "5.2-d": {
+    description: "Vue d'un dossier, ▶ sur la ligne d'un test au survol (5.2-d)",
+    setup: dossierV2,
+    play: ouvrirV2,
+  },
+} satisfies Record<string, Scenario>);
+
+/** Étude des parcours (4.7-a) : onglet « Données » choisi, le cas choisi dans la zone du résultat. */
+Object.assign(SCENARIOS, {
+  "4.7-a": {
+    description:
+      "Onglet « Données » : tableau de 11 cas, le cas 4 dans la zone du résultat (4.7-a)",
+    setup: () => {
+      const core = boutique();
+      const wb = core.workbench;
+      wb.folders.add("v2");
+      wb.folders.add("v2/paiements");
+      wb.requests.set(
+        "v2/lister.yml",
+        newRequest("Lister les commandes", {
+          url: "{{baseUrl}}/orders?status={{statut}}&limit={{limite}}",
+          data: { file: "données/lister-les-commandes.csv", editable: true },
+          assertions: [
+            {
+              id: "a0",
+              target: "status",
+              operator: "equals",
+              value: 200,
+              origin: "manual",
+              enabled: true,
+            },
+          ],
+        }),
+      );
+      const cas = [
+        ["pending", "10", "200"],
+        ["paid", "10", "200"],
+        ["shipped", "10", "200"],
+        ["cancelled", "10", "200"],
+        ["pending", "1", "200"],
+        ["pending", "100", "200"],
+        ["pending", "0", "400"],
+        ["pending", "101", "400"],
+        ["inconnu", "10", "400"],
+        ["paid", "50", "200"],
+        ["shipped", "100", "200"],
+      ];
+      wb.datasets.set("v2/lister.yml", {
+        columns: ["statut", "limite", "statutAttendu"],
+        rows: cas,
+      });
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Lister les commandes");
+      await g.cliquer(".editor__more");
+      await g.cliquer('[role="menuitem"]', "Données");
+      await g.attendre(200);
+      await g.cliquer('[aria-label="Choisir le cas 4"]');
+      await g.cliquer('[aria-label="Choisir le cas 4"]');
+      await g.attendre(200);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- Lot T2 (étude des parcours) : run d'un dossier (5.2-f) ---------------------------------
+
+/** Échec d'assertion d'une ligne de run. */
+function echec(id: string, target: string, message: string) {
+  return { id, target, passed: false, message, actual: null, ignored: false };
+}
+
+/** « commandes/v2 » de la maquette : trois échecs, la dernière exécution de la ligne choisie. */
+function runCommandesV2(): FakeCore {
+  const core = installFakeCore(boutiqueSnapshot());
+  const wb = core.workbench;
+  wb.now = Date.now() - 2 * 60_000;
+  wb.envs = [
+    {
+      name: "Recette fonctionnelle",
+      color: "orange",
+      protected: false,
+      variables: [{ name: "baseUrl", value: "https://recette.boutique.dev" }],
+      locals: [],
+    },
+  ];
+  wb.active = "Recette fonctionnelle";
+  const v2 = "commandes/v2";
+  const tests: [string, [string, string, string][]][] = [
+    [
+      "Lister les commandes",
+      [
+        ["GET", "lister.yml", "Lister les commandes"],
+        ["GET", "par-client.yml", "Lister par client"],
+        ["GET", "annulees.yml", "Lister les commandes annulées"],
+      ],
+    ],
+    [
+      "Créer une commande",
+      [
+        ["POST", "creer.yml", "Créer une commande"],
+        ["GET", "lire.yml", "Lire la commande"],
+      ],
+    ],
+    [
+      "Changer le statut",
+      [
+        ["POST", "creer.yml", "Créer une commande"],
+        ["PATCH", "statut.yml", "Changer le statut"],
+      ],
+    ],
+    ["Lire une commande", [["GET", "lire.yml", "Lire une commande"]]],
+  ];
+  wb.folders.add("commandes");
+  wb.folders.add(v2);
+  for (const [test, steps] of tests) {
+    wb.folders.add(`${v2}/${test}`);
+    steps.forEach(([method, file, name], index) => {
+      wb.requests.set(
+        `${v2}/${test}/${file}`,
+        newRequest(name, {
+          method: method as "GET",
+          url: `{{baseUrl}}/orders/${file.replace(".yml", "")}`,
+          seq: index + 1,
+        }),
+      );
+    });
+  }
+  const annulees = `${v2}/Lister les commandes/annulees.yml`;
+  const creer = `${v2}/Créer une commande/creer.yml`;
+  const statut = `${v2}/Changer le statut/statut.yml`;
+  for (const path of [annulees, creer, statut]) wb.runStatus.set(path, "failed");
+  wb.runCodes.set(creer, 201);
+  wb.runCodes.set(statut, 409);
+  wb.runCodes.set(annulees, 200);
+  wb.runChecks.set(creer, [echec("l", "headers.Location", "en-tête absent de la réponse")]);
+  wb.runChecks.set(statut, [echec("s", "status", "attendu 200, reçu 409")]);
+  wb.runChecks.set(annulees, [
+    echec("a", "body.items[0].status", 'attendu "cancelled", reçu "canceled"'),
+  ]);
+  wb.runBodies.set(
+    annulees,
+    '{\n  "items": [\n    {\n      "id": "ord_7Q2M",\n      "status": "canceled",\n      "total": 59.8\n    }\n  ],\n  "count": 1\n}',
+  );
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "5.2-f": {
+    description: "Run de commandes/v2 : 3 en échec sur 8, la ligne choisie à droite (5.2-f)",
+    setup: runCommandesV2,
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "commandes");
+      await g.cliquer(".folder__name", "v2");
+      await g.cliquer(".folder button", "Exécuter le dossier");
+      await g.attendre(200);
+      await g.cliquer(".run__name", "Lister les commandes annulées");
+      await g.attendre(200);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- Lot N - Barre latérale et palette (1.2-a, 1.5-a ; étude des parcours, X10, O13) -----
+
+Object.assign(SCENARIOS, {
+  "1.5-a": {
+    description: "Palette ouverte par « Rechercher… » : portée Tab, résultats surlignés (1.5-a)",
+    setup: () => largeur(commandes(), 320),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Changer le statut");
+      await g.cliquer(".sidebar__search");
+      await g.saisir(".palette__input", "comm");
+      await g.attendre(300);
+    },
+  },
+  "1.5-a commandes": {
+    description: "Palette : « > » liste les commandes de l'onglet et du projet (1.5-a, O13)",
+    setup: () => largeur(commandes(), 320),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "v2");
+      await g.touche("k", { code: "KeyK", ctrlKey: true });
+      await g.saisir(".palette__input", ">");
+      await g.attendre(100);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- Lot C+Y - Contrats et synchronisation (3.1-e, 3.1-g, 7.1-b, 7.1-c, 7.1-e) -------------
+
+/** « API Commandes » dont chaque opération a sa requête, sur « Recette fonctionnelle » (3.1-e). */
+function contratCommandesComplet(): FakeCore {
+  const core = commandes();
+  ajouterContratCommandes(core);
+  const wb = core.workbench;
+  wb.envs = [
+    {
+      name: "Recette fonctionnelle",
+      color: "orange",
+      protected: false,
+      variables: [{ name: "baseUrl", value: "https://recette.boutique.dev" }],
+      locals: [],
+    },
+  ];
+  wb.active = "Recette fonctionnelle";
+  const file = "contracts/commandes.yaml";
+  const lie = (name: string, method: "GET" | "PATCH", url: string, operation: string) =>
+    newRequest(name, { method, url, contract: { file, operation } });
+  wb.requests.set(
+    "API Commandes/produits.yml",
+    lie("Lister les produits", "GET", "{{baseUrl}}/products", "GET /products"),
+  );
+  wb.requests.set(
+    "API Commandes/produit.yml",
+    lie("Lire un produit", "GET", "{{baseUrl}}/products/{{id}}", "GET /products/{id}"),
+  );
+  wb.requests.set(
+    "API Commandes/statut.yml",
+    lie(
+      "Changer le statut",
+      "PATCH",
+      "{{baseUrl}}/orders/{{id}}/status",
+      "PATCH /orders/{id}/status",
+    ),
+  );
+  return largeur(core, 320);
+}
+
+async function ouvrirContratCommandes(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer('[aria-label="Déplier le contrat API Commandes"]');
+  await g.cliquer(".contract-row__main", "API Commandes");
+  await g.attendre(100);
+}
+
+/** Projet relié à son dépôt, avec ce qui arrive des collègues et mes modifications (7.1). */
+function equipe(incoming: number, outgoing: number): FakeCore {
+  const core = largeur(commandes(), 320);
+  const arrive = [
+    elementPartage(
+      "commandes/v2/creer.yml",
+      "Paiement en 4 fois",
+      "assertion body.installments modifiée",
+      "Marc",
+    ),
+    elementPartage("commandes/v2/lire.yml", "Lire une commande", "nouvelle assertion", "Sophie"),
+    elementPartage("commandes/v2/lister.yml", "Lister les commandes", "adresse modifiée", "Marc"),
+  ].slice(0, incoming);
+  const part = [
+    elementPartage("commandes/v2/changer.yml", "Changer le statut", "2 assertions modifiées"),
+    elementPartage("commandes/v2/annuler.yml", "Annuler une commande", "nouvelle requête"),
+    {
+      ...elementPartage("environments/recette.yml", "Recette fonctionnelle", "variable clientId"),
+      kind: "environment" as const,
+    },
+  ].slice(0, outgoing);
+  core.sync.views.set(BOUTIQUE_TESTS, projetRelie(BOUTIQUE_TESTS, arrive, part));
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "3.1-e": {
+    description: "Onglet du contrat « API Commandes », toutes les requêtes créées (3.1-e)",
+    setup: contratCommandesComplet,
+    play: ouvrirContratCommandes,
+  },
+  "3.1-g": {
+    description: "Run du contrat : un écart au contrat, la ligne choisie à droite (3.1-g)",
+    setup: () => {
+      const core = contratCommandesComplet();
+      const wb = core.workbench;
+      wb.runStatus.set("API Commandes/creer.yml", "failed");
+      wb.runCodes.set("API Commandes/creer.yml", 201);
+      wb.runChecks.set("API Commandes/creer.yml", [
+        echec(
+          "contrat",
+          "contrat",
+          "headers.Location : absent, présent dans la réponse attendue 201",
+        ),
+      ]);
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirContratCommandes(g);
+      await g.cliquer(".contract__run");
+      await g.attendre(200);
+      await g.cliquer(".run__tab", "Tous");
+      await g.cliquer(".run__name", "Créer une commande");
+      await g.attendre(200);
+    },
+  },
+  "7.1-b": {
+    description: "Panneau « Synchronisation » : 3 à récupérer, 3 modifications (7.1-b)",
+    setup: () => equipe(3, 3),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar__sync");
+      await g.attendre(100);
+    },
+  },
+  "7.1-c": {
+    description: "Conflit d'équipe : rien de précoché, « Valider et envoyer » (7.1-c)",
+    setup: () => {
+      const core = equipe(1, 2);
+      core.sync.conflicts.set(BOUTIQUE_TESTS, [
+        {
+          item: {
+            ...elementPartage("commandes/v2/creer.yml", "Paiement en 4 fois", ""),
+            place: "paiements / plusieurs-fois",
+          },
+          author: "Marc",
+          at: Date.now() - 2 * 3_600_000,
+          elements: [
+            {
+              key: "assertions:body.installments#0",
+              label: "body.installments",
+              ours: "égal à 4",
+              theirs: "entre 2 et 4",
+              both: true,
+            },
+            {
+              key: "assertions:responseTime#0",
+              label: "responseTime",
+              ours: "inférieur à 500 ms",
+              theirs: "inférieur à 800 ms",
+              both: true,
+            },
+          ],
+          merged: [{ label: "Corps de la requête", theirs: true }],
+          ours: "info: {}",
+          theirs: "info: {}",
+        },
+      ]);
+      return core;
+    },
+    play: async (g: Gestes) => {
+      // « Récupérer puis envoyer » : le conflit arrête l'envoi, qui attend la résolution.
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar__sync");
+      await g.attendre(100);
+      await g.cliquer("dialog[open] button", "Récupérer puis envoyer");
+      await g.attendre(100);
+      await g.cliquer('dialog[open] input[type="radio"]');
+      await g.attendre(50);
+    },
+  },
+  "7.1-e": {
+    description: "Secrets manquants après une récupération en un clic (7.1-e)",
+    setup: () => {
+      const core = equipe(1, 0);
+      core.workbench.envs = [
+        {
+          name: "Recette fonctionnelle",
+          color: "orange",
+          protected: false,
+          variables: [{ name: "baseUrl", value: "https://recette.boutique.dev" }],
+          locals: ["token", "cardKey"],
+        },
+        {
+          name: "Pré-production",
+          color: "violet",
+          protected: true,
+          variables: [{ name: "baseUrl", value: "https://preprod.boutique.dev" }],
+          locals: ["token"],
+        },
+      ];
+      core.workbench.active = "Recette fonctionnelle";
+      core.sync.missing = [
+        { environment: "Recette fonctionnelle", names: ["token", "cardKey"] },
+        { environment: "Pré-production", names: ["token"] },
+      ];
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer un client");
+      await g.cliquer(".statusbar__sync");
+      await g.attendre(200);
     },
   },
 } satisfies Record<string, Scenario>);

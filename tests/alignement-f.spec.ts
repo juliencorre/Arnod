@@ -58,7 +58,7 @@ describe("« Importer… » d'« Ajouter un projet » par l'import unique (AM40,
     expect(core.commands()).not.toContain("project_pick_folder");
     await clickButton(app, "dialog[open]", "Choisir un dossier…");
     expect(text(app, "dialog[open]")).toContain(
-      "Nouveau projet « Boutique API », dans « Tous les projets » et « Boutique ».",
+      "Nouveau projet « Boutique API », rangé dans « Boutique ».",
     );
     await clickButton(app, "dialog[open]", "Importer");
 
@@ -142,6 +142,30 @@ describe("environnements et secrets à l'import (AM41, 2.3-b)", () => {
     await clickButton(app, "dialog[open]", "Importer");
     expect(opened.core.calls.find((c) => c.cmd === "import_run")?.args).toMatchObject({
       options: { secretsLocal: false },
+    });
+  });
+
+  it("D9 : « Changer… ▾ » choisit un dossier ou un fichier ; le nouveau projet va au workspace", async () => {
+    const opened = await openImport([]);
+    app = opened.app;
+    const dialog = app.get("dialog[open]");
+    const choices = dialog.findAll(".import__choice-title").map((t) => t.text());
+    const change = dialog.get(".import__change-button");
+    (change.element as HTMLButtonElement).focus();
+    await change.trigger("keydown", { key: "ArrowDown" });
+    await flushPromises();
+    const items = app.findAll('[role="menuitem"]');
+    const labels = items.map((i) => i.text());
+    await items.find((i) => i.text() === "Un fichier…")?.trigger("click");
+    await flushPromises();
+    expect({
+      choices,
+      labels,
+      pick: opened.core.calls.filter((c) => c.cmd === "import_pick").map((c) => c.args),
+    }).toEqual({
+      choices: ["Dans boutique-tests", "Nouveau projet « Boutique API », rangé dans « Boutique »"],
+      labels: ["Un dossier…", "Un fichier…"],
+      pick: [{ file: true }],
     });
   });
 

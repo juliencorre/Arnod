@@ -157,6 +157,18 @@ pub enum ContractSource {
     Template { name: String },
 }
 
+/// Adresse collée à la place du texte d'un contrat (étude des parcours, S1) : une seule ligne
+/// `http://` ou `https://`, sans espace, que le cœur lit comme [`ContractSource::Url`]. `None`
+/// pour le texte d'un contrat.
+pub fn pasted_address(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let lower = text.to_ascii_lowercase();
+    let rest = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))?;
+    (!rest.is_empty() && !text.contains(char::is_whitespace)).then_some(text)
+}
+
 /// Opération pour laquelle aucune requête n'a été créée.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

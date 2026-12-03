@@ -1,33 +1,30 @@
 <script setup lang="ts">
 /**
- * Échec réseau expliqué (5.1-i) : la cause en clair, ce qui n'est pas parti, les faits utiles
- * (serveur, autorité, empreinte, proxy, délai) et l'action qui règle le poste. La vérification
- * TLS n'est jamais coupée : « Faire confiance… » ouvre les préférences sur l'autorité à confirmer
- * (lot H, docs/plan-mvp-h-reseau-auth.md, R5 à R7).
+ * Échec réseau expliqué (5.1-i), sous l'onglet « Erreur » du résultat : la cause en clair, ce qui
+ * n'est pas parti, les faits utiles (serveur, autorité, validité, empreinte, proxy, délai) et ce
+ * qu'on peut faire (lot H, docs/plan-mvp-h-reseau-auth.md, R5 à R7).
+ *
+ * Étude des parcours (E7, X5) : « Faire confiance » ajoute l'autorité d'un clic, puisque son sujet,
+ * sa validité et son empreinte sont montrés juste au-dessus ; la vérification TLS n'est jamais
+ * coupée. Une décision de sécurité ne déclenche pas d'envoi : la notification propose
+ * « Renvoyer ». « Réessayer » renvoie la requête après tout échec réseau.
  */
 import { computed } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import { useGuard } from "@/composables/useGuard";
 import { formatDuration } from "@/lib/format";
 import { useNetworkStore } from "@/stores/network";
 import { useToastStore } from "@/stores/toasts";
-import type { FailureCause, NetworkFailure } from "@/types/ipc";
+import { useWorkbenchStore } from "@/stores/workbench";
+import type { NetworkFailure } from "@/types/ipc";
 
-const props = defineProps<{ failure: NetworkFailure; environment: string | null }>();
+const props = defineProps<{ failure: NetworkFailure; editorKey: string }>();
 
 const network = useNetworkStore();
 const toasts = useToastStore();
-
-const CAUSES: Record<FailureCause, string> = {
-  certificate: "certificat",
-  proxy: "proxy",
-  proxyAuth: "proxy",
-  dns: "nom introuvable",
-  unreachable: "serveur injoignable",
-  timeout: "délai dépassé",
-  tls: "connexion sécurisée",
-  other: "réseau",
-};
+const workbench = useWorkbenchStore();
+const guard = useGuard();
 
 /** Empreinte abrégée comme la maquette : 4 premiers octets, puis les 2 derniers. */
 function short(fingerprint: string): string {
@@ -37,38 +34,66 @@ function short(fingerprint: string): string {
     : `${parts.slice(0, 4).join(":")}:…:${parts.slice(-2).join(":")}`;
 }
 
-const facts = computed<[string, string][]>(() => {
+interface Fact {
+  label: string;
+  value: string;
+  /** Valeur complète, en infobulle (empreinte abrégée). */
+  full?: string;
+}
+
+const facts = computed<Fact[]>(() => {
   const f = props.failure;
-  const rows: [string, string][] = [["Serveur", f.port ? `${f.host}:${f.port}` : f.host]];
+  const rows: Fact[] = [{ label: "Serveur", value: f.port ? `${f.host}:${f.port}` : f.host }];
   const cert = f.certificate;
   if (cert) {
-    rows.push(["Délivré par", cert.server.issuer]);
-    rows.push(["Valide", `du ${cert.server.notBefore} au ${cert.server.notAfter}`]);
+    rows.push({ label: "Délivré par", value: cert.server.issuer });
+    rows.push({
+      label: "Valide",
+      value: `du ${cert.server.notBefore} au ${cert.server.notAfter}`,
+    });
     if (cert.problem === "wrongName" && cert.server.names.length > 0) {
-      rows.push(["Noms couverts", cert.server.names.join(", ")]);
+      rows.push({ label: "Noms couverts", value: cert.server.names.join(", ") });
     }
-    rows.push(["Empreinte SHA-256", short(cert.server.fingerprint)]);
+    rows.push({
+      label: "Empreinte SHA-256",
+      value: short(cert.server.fingerprint),
+      full: cert.server.fingerprint,
+    });
   }
-  if (f.proxy) rows.push(["Proxy", f.proxy]);
-  else if (f.cause === "dns") rows.push(["Proxy", "aucun (connexion directe)"]);
+  if (f.proxy) rows.push({ label: "Proxy", value: f.proxy });
+  else if (f.cause === "dns") rows.push({ label: "Proxy", value: "aucun (connexion directe)" });
   if (f.cause === "unreachable") {
-    rows.push(["Délai de connexion", formatDuration(f.connectTimeoutMs)]);
+    rows.push({ label: "Délai de connexion", value: formatDuration(f.connectTimeoutMs) });
   }
   return rows;
 });
 
 const trustable = computed(() => props.failure.certificate?.authority ?? null);
+/**
+ * L'autorité n'est pas le certificat du serveur (chaîne présentée) : sa validité et son empreinte
+ * sont montrées dans la carte, avant « Faire confiance ».
+ */
+const distinctAuthority = computed(
+  () =>
+    trustable.value !== null &&
+    trustable.value.fingerprint !== props.failure.certificate?.server.fingerprint,
+);
 const proxyCause = computed(() => ["proxy", "proxyAuth"].includes(props.failure.cause));
 
+function retry(): Promise<void> {
+  return workbench.send(props.editorKey);
+}
+
+/** « Faire confiance » : l'autorité montrée rejoint celles du poste ; « Renvoyer » suit (X5). */
 async function trust(): Promise<void> {
   const authority = trustable.value;
   if (!authority) return;
-  try {
-    network.proposeAuthority(authority);
-    await network.openPreferences();
-  } catch (error) {
-    toasts.showError(error);
-  }
+  network.proposeAuthority(authority);
+  await network.trustPending();
+  const key = props.editorKey;
+  toasts.show(`✓ « ${authority.subject} » ajoutée aux autorités de ce poste.`, {
+    action: { label: "Renvoyer", run: () => workbench.send(key) },
+  });
 }
 
 function openPreferences(): void {
@@ -78,47 +103,46 @@ function openPreferences(): void {
 
 <template>
   <div class="net-failure" role="alert">
-    <div class="net-failure__summary">
-      <span class="net-failure__badge">Échec · {{ CAUSES[failure.cause] }}</span>
-      <span>{{ formatDuration(failure.elapsedMs) }}</span>
-      <span>0 o</span>
-      <span v-if="environment" class="net-failure__env">{{ environment }}</span>
-    </div>
     <p class="net-failure__title">{{ failure.title }}</p>
     <p v-if="failure.explanation" class="net-failure__explanation">{{ failure.explanation }}</p>
     <dl class="net-failure__facts">
-      <template v-for="[label, value] in facts" :key="label">
-        <dt>{{ label }}</dt>
-        <dd>{{ value }}</dd>
+      <template v-for="fact in facts" :key="fact.label">
+        <dt>{{ fact.label }}</dt>
+        <dd :title="fact.full">{{ fact.value }}</dd>
       </template>
     </dl>
-    <p class="net-failure__ask">Que voulez-vous faire ?</p>
-    <div v-if="trustable" class="net-failure__action net-failure__action--main">
-      <div>
+    <template v-if="trustable">
+      <p class="net-failure__ask">Que voulez-vous faire ?</p>
+      <div class="net-failure__action" role="group" :aria-label="`Autorité ${trustable.subject}`">
         <p class="net-failure__action-title">
           Faire confiance à « {{ trustable.subject }} »
           <span class="net-failure__tag">Recommandé</span>
         </p>
+        <dl v-if="distinctAuthority" class="net-failure__facts net-failure__facts--authority">
+          <dt>Valide</dt>
+          <dd>du {{ trustable.notBefore }} au {{ trustable.notAfter }}</dd>
+          <dt>Empreinte SHA-256</dt>
+          <dd>{{ trustable.fingerprint }}</dd>
+        </dl>
         <p class="net-failure__action-hint">
-          Vérifiez l'empreinte avec votre équipe, puis renvoyez la requête.
+          Comparez l'empreinte avec votre équipe : l'autorité vaudra pour tout ce poste. Rien n'est
+          renvoyé sans vous.
+        </p>
+        <p class="net-failure__action-button">
+          <BaseButton
+            :aria-label="`Faire confiance à « ${trustable.subject} »`"
+            @click="guard(trust)"
+          >
+            Faire confiance
+          </BaseButton>
         </p>
       </div>
-      <BaseButton @click="trust">Faire confiance…</BaseButton>
-    </div>
-    <div class="net-failure__action">
-      <div>
-        <p class="net-failure__action-title">
-          {{ proxyCause ? "Vérifier le proxy" : "Ouvrir Réseau et certificats" }}
-        </p>
-        <p class="net-failure__action-hint">Proxy, autorités et délais de ce poste.</p>
-      </div>
-      <BaseButton @click="openPreferences">
-        {{ proxyCause ? "Vérifier le proxy…" : "Ouvrir" }}
-      </BaseButton>
-    </div>
-    <p class="net-failure__note">
-      La vérification n'est jamais coupée d'un clic. Une autorité ajoutée vaut pour tout le poste et
-      se retire dans Préférences → Réseau et certificats.
+    </template>
+    <p class="net-failure__links">
+      <button type="button" class="net-failure__retry" @click="guard(retry)">Réessayer</button>
+      <button type="button" class="net-failure__settings" @click="openPreferences">
+        {{ proxyCause ? "Vérifier le proxy…" : "Réseau et certificats…" }}
+      </button>
     </p>
   </div>
 </template>
@@ -129,26 +153,6 @@ function openPreferences(): void {
   flex-direction: column;
   gap: 0.625rem;
   min-width: 0;
-}
-
-.net-failure__summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-  color: var(--color-muted);
-}
-
-.net-failure__badge {
-  padding: 0.125rem 0.5rem;
-  border-radius: var(--radius-md);
-  font: 600 var(--text-body) var(--font-mono);
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-}
-
-.net-failure__env {
-  margin-left: auto;
 }
 
 .net-failure__title {
@@ -182,6 +186,12 @@ function openPreferences(): void {
   overflow-wrap: anywhere;
 }
 
+/* Validité et empreinte de l'autorité, quand elle n'est pas le certificat du serveur. */
+.net-failure__facts--authority {
+  padding: 0.5rem 0.625rem;
+  background: var(--color-bg);
+}
+
 .net-failure__ask {
   margin: 0.25rem 0 0;
   font-weight: 600;
@@ -189,32 +199,28 @@ function openPreferences(): void {
 
 .net-failure__action {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  flex-direction: column;
+  gap: 0.375rem;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-text);
   border-radius: var(--radius-lg);
 }
 
-.net-failure__action > :last-child {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.net-failure__action--main {
-  border-color: var(--color-text);
+.net-failure__action p {
+  margin: 0;
 }
 
 .net-failure__action-title {
-  margin: 0;
   font-weight: 600;
 }
 
 .net-failure__action-hint {
-  margin: 0.125rem 0 0;
   font-size: var(--text-small);
   color: var(--color-muted);
+}
+
+.net-failure__action-button {
+  margin-top: 0.25rem;
 }
 
 .net-failure__tag {
@@ -227,9 +233,46 @@ function openPreferences(): void {
   background: var(--color-accent-soft);
 }
 
-.net-failure__note {
-  margin: 0;
-  font-size: var(--text-small);
+/* « Réessayer » en lien d'action, « Réseau et certificats… » en lien secondaire (5.1-i). */
+.net-failure__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  align-items: center;
+  margin: 0.25rem 0 0;
+}
+
+.net-failure__retry,
+.net-failure__settings {
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.net-failure__retry {
+  font-weight: 600;
+  color: var(--color-link);
+}
+
+.net-failure__settings {
   color: var(--color-muted);
+  text-decoration: underline;
+}
+
+.net-failure__retry:hover {
+  text-decoration: underline;
+}
+
+.net-failure__settings:hover {
+  color: var(--color-text);
+}
+
+.net-failure__retry:focus-visible,
+.net-failure__settings:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 </style>

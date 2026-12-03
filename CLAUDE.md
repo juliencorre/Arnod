@@ -53,6 +53,12 @@ En parallèle, alignement du code sur la maquette selon `docs/plan-alignement-ma
 entrelacés avec les lots I, J et T25 du plan de qualité, ordre au § 8). Le lot G retire les deux
 derniers écarts : plus aucun écran n'a d'écart `aligner: code`.
 
+Livré ensuite : étude des parcours utilisateurs `docs/etude-parcours-utilisateurs.md` (version
+0.2 : moins de clics, écrans sans aides permanentes, motifs X1 à X13), maquette redessinée selon
+elle, puis code aligné sur cette maquette (lots A1, A2, T1, T2, E, N, S, C et Y : éditeur, résultat,
+arborescence et tests, environnements, navigation, démarrage et essais, contrats,
+synchronisation). Plus aucun écran n'a d'écart `aligner: code`.
+
 ## Architecture
 
 - **Le frontend ne contient aucune logique métier.** Il affiche l'état et appelle des
@@ -128,7 +134,8 @@ src/                    Frontend Vue
                         étapes, reconnaissance, essai), interface (apparence, raccourcis),
                         history (historique des envois), search (recherche Ctrl+K), sync
                         (synchronisation Git), flows (schémas, Avant / Après, propriétés),
-                        datasets (jeux de données), templates (templates, « Plus »)
+                        datasets (jeux de données), templates (templates, « Plus »), runs
+                        (côté droit et export de l'onglet du run)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
@@ -335,13 +342,21 @@ R8), maquettes `docs/maquettes/1e-requete-assertions-reponse.png` et `1f-run.png
 
 - Le cœur calcule tout le run : numéro par projet, concurrence, fin, révision et résultat par
   dossier (`run_groups`, premier segment sous le dossier exécuté). `RunPanel.vue` ne fait que
-  filtrer (Échecs, Tous, Lents, dossier choisi) et compter.
+  filtrer (Échecs, Tous, Lents) et compter.
 - `Workbench` prévient un `Notifier` (trait, branché par `lib.rs` sur `windows::EventNotifier`,
-  remplacé par un enregistreur dans les tests) de chaque changement de run et de statuts.
+  remplacé par un enregistreur dans les tests) de chaque changement de run et de statuts, et de
+  chaque requête jouée par un run (`request_played`, E9) : elle devient le dernier résultat de sa
+  requête (`ResultBook::played`, diffusé par `arnod://resultat`), que le côté droit du run (5.2-f,
+  store `runs`) et l'éditeur relisent sans renvoyer.
+- En-tête du run (5.2-f) : « N en échec sur M », l'environnement du run écrit sans pastille,
+  « Copier la commande » (environnement du run), « Exporter ▾ » (`run_export` : JUnit, Allure ou
+  HTML de `core/src/report/`, sélecteur natif appelé depuis Rust). Lancé depuis l'onglet d'un test
+  (`runFolder(…, stay)`), le run reste dans l'onglet du test : marques, durées et un lien vers le
+  run.
 - Statut d'une requête : dernière exécution, envoi seul ou ligne de run, réussie ou en échec
-  (erreur comprise, annulation ignorée), gardé dans `projects/<id>/statuses.json` (poste, jamais le
-  projet) et diffusé par `arnod://statuts`. Il suit renommages, déplacements et suppressions.
-  Barre latérale : `StatusMark` (✓ / ✕, jamais la couleur seule) et `StatusCount`
+  (erreur comprise, annulation ignorée) et son code HTTP (`httpStatus`, absent sans réponse), gardé
+  dans `projects/<id>/statuses.json` (poste, jamais le projet) et diffusé par `arnod://statuts`. Il
+  suit renommages, déplacements et suppressions. Barre latérale : `StatusMark` (✓ / ✕, jamais la couleur seule) et `StatusCount`
   (« réussies / exécutées », sinon le nombre de requêtes).
 - Une vérification ignorée (`AssertionResult.ignored`) ne vaut que pour le résultat affiché
   (`result_ignore_check`, `run_ignore_check`) ; elle reste dans la requête. « Retirer la
@@ -390,8 +405,9 @@ plan quand elle est livrée.
 - Sélecteur (`WorkspaceSwitcher.vue`) : en tête de la colonne de la barre latérale, à la hauteur de
   `.zone__bar` ; sans barre latérale (gestion, catalogue, barre détachée), dans une rangée en haut.
   « Tous les projets » garde la barre latérale (S9) : on en sort en ouvrant un projet ou par le
-  sélecteur ; hors workspace, sa ligne d'ajout est « + Ouvrir un projet » (dossier existant). Plus
-  de rangée d'onglets de workspaces. Son menu (`role="menu"`, `menuitemradio`) porte
+  sélecteur. Pied de la barre latérale : « + Projet ▾ » (Nouveau projet…, Ouvrir un dossier…,
+  Importer…, et dans un workspace « Ajouter un projet existant… »). Plus de rangée d'onglets de
+  workspaces. Son menu (`role="menu"`, `menuitemradio`) porte
   la création, les actions d'un workspace (« ⋯ », clic droit, Maj+F10 : renommer F2, couleur,
   gérer, supprimer Suppr) et le dépôt d'un projet glissé ; Ctrl+0…9 et Ctrl+Maj+W partout (code de
   la touche, pour l'AZERTY). Tests : aides `tests/switcher.ts`.
@@ -469,6 +485,12 @@ Référence : `docs/plan-contrats-services.md` (cas C1 à C12, règles R1 à R12
   (`resources`, `unplaced`) et `TreeView.tests` (`tree::tests_view`). Sur disque, rien ne change
   (`<contrat>/<tag>/`). Côté interface, relire l'arborescence relit les contrats du projet (et
   inversement, `contracts.sync`) ; l'état déplié est en mémoire (store `contracts`).
+- Onglet d'un contrat (3.1-e, 3.1-g) : chemin du fichier en infobulle du nom ; « Créer les
+  requêtes (N) » masqué une fois tout créé ; « ▶ Exécuter » (secondaire, aussi sur la ligne du
+  contrat dans la barre latérale) précédé de la pastille d'environnement, refusé par une
+  notification sans environnement actif ; filtre des opérations au-delà de 15. Dans le run d'un
+  contrat, la conformité de la ligne choisie s'écrit une fois, à droite, avec « Voir
+  l'opération ».
 
 ## Format OpenCollection
 
@@ -514,12 +536,13 @@ Référence : `docs/plan-configuration-endpoint.md` (cas EP1 à EP10, règles R1
 Référence : `docs/plan-barre-laterale-projet.md` (cas B1 à B6), maquette « Arnod - Barre latérale
 du projet » (option a), captures `docs/maquettes/6*.png`.
 
-- Un projet = `SidebarProject.vue` : chevron, pastille, nom, puis ▶ (exécuter), + (ajouter) et ⋯
-  (autres), visibles au survol, au focus et sur le projet ouvert ; sous le nom, la pastille
-  d'environnement (`EnvironmentChip`) ; puis `ContractsSection` (« Contrats de service », avec les
-  requêtes liées) et `TreePanel` (« Référentiel de tests » : les requêtes sans contrat), dont les
-  créations passent par leurs méthodes exposées. Plus de section « Requêtes ». Un projet replié
-  montre sa pastille compacte à droite.
+- Un projet = `SidebarProject.vue` : chevron, pastille, nom, pastille d'environnement réduite
+  (`EnvironmentChip` `variant="project"` : point de couleur et nom court, le carré seul à
+  l'étroit), puis ▶ (exécuter), + (ajouter) et ⋯ (autres, aussi sur un projet replié), visibles au
+  survol, au focus et sur le projet ouvert ; puis `ContractsSection` (« Contrats de service », avec
+  les requêtes liées) et `TreePanel` (« Référentiel de tests » : les requêtes sans contrat), dont
+  les créations passent par leurs méthodes exposées. En tête de la barre latérale, le champ-bouton
+  « Rechercher… Ctrl+K » ouvre la palette.
 - Toute ligne de la barre latérale suit la grille `--tree-pad`, `--tree-indent`, `--tree-lead`,
   `--tree-gap` (définie par `AppSidebar`) : une colonne de tête de largeur fixe, le libellé
   après ; une nouvelle ligne la reprend au lieu de marges propres.
@@ -541,10 +564,13 @@ l'étude `docs/etude-catalogue-etapes.md` (catalogue synchronisé, non implémen
   natures de champ restent fermées (miroirs `StepFamily`, `StepFieldKind` testés).
 - La source du catalogue (`arnod-steps`, `synced: false`) prépare la synchronisation décrite dans
   l'étude (index signé, cache local, épinglage par projet) : ne pas l'implémenter sans un plan.
-- Accueil (`FirstRun.vue`) et « Tous les projets » : une entrée « Essayer une étape » (`TryStep`) ; le
+- Accueil (`FirstRun.vue`) et « Tous les projets » : une entrée « Essayer une étape » (`TryStep`,
+  « Auto ▾ » ou la nature choisie, « Essayer » en bouton secondaire, aide derrière « ? ») ; le
   cœur reconnaît la nature (`steps_detect`, une méthode en tête passe dans le formulaire) ; la
   nature choisie ouvre son formulaire sous l'entrée et réduit créer / importer à une ligne. Le
   formulaire est généré depuis la définition (`NatureForm.vue`), jamais écrit à la main par nature.
+  Une ligne du tableau de « Tous les projets » ouvre son projet au clic et par Entrée ; le
+  formulaire du premier lancement n'a que Nom et Dossier (le rangement est proposé ensuite).
 - « Non classés » est un vrai projet par poste (`inboxProjectId` dans `arnod.json`), créé au
   premier essai dans `<emplacement par défaut>/Non classés`, premier de la liste, jamais dans un
   workspace (refusé par le cœur), avec son icône de bac. `trial_send` envoie dans l'environnement
@@ -570,8 +596,10 @@ Référence : `docs/plan-mvp-a-reponse.md` (lot A, cas F1 à F8, règles R1 à R
   sur une valeur du corps propose « Extraire dans une variable » : `response.extractAt` relit son
   chemin canonique par `response_filter` (AM32) ; la valeur extraite est marquée « → nom ».
 - Enregistrer passe par `response_save` (sélecteur natif appelé depuis Rust) ; effacer par
-  `response_clear` (`ResultBook::clear`, diffusé par `arnod://resultat`). Un corps tronqué à 5 Mo
-  est signalé à la copie et à l'enregistrement.
+  `response_clear` (`ResultBook::clear_undoable`, diffusé par `arnod://resultat`), qui rend un jeton
+  pour « Annuler » (`response_clear_undo`, `MAX_CLEARED` réponses gardées, refusé si la requête a
+  été renvoyée depuis). « Ignorer pour ce résultat » se reprend par `result_unignore_check`. Un
+  corps tronqué à 5 Mo est signalé à la copie et à l'enregistrement.
 
 ## Lot D - Barre latérale
 
@@ -582,7 +610,8 @@ R1 à R6), écrans 1.2-e, 1.2-d, 1.2-a ter, 3.2-a3 et 1.1-a.
   fait dans l'interface (Q4 du plan d'ensemble), sur `TreeNode` (`url`, `tags` fournis par le cœur).
   Termes cumulés : `#mot` (début d'étiquette), méthode en capitales, sinon nom ou adresse sans casse
   ni accents. Pendant un filtre, les dossiers sont dépliés sans toucher à l'état replié enregistré.
-  Ctrl+F ne vaut que quand la barre latérale a le focus.
+  Le champ « Filtrer » n'est montré que pour le projet ouvert ; Ctrl+F ne vaut que quand la barre
+  latérale a le focus.
 - État d'affichage propre à la fenêtre dans le store `sidebar` : texte du filtre par projet,
   sections dépliées, réponse attendue à ouvrir (`openExample`, servie par `ResultSide` et
   `ExpectedResponses`), nombre de contrats des cartes (`contract_count`, sans lire les contrats).
@@ -592,9 +621,12 @@ R1 à R6), écrans 1.2-e, 1.2-d, 1.2-a ter, 3.2-a3 et 1.1-a.
   statut, nombre de réponses attendues (`LinkedView.examples`) et menu ⋯ ; dépliée, ses réponses
   attendues par code, puis les autres requêtes de l'opération.
 - Projet vide (ni requête ni contrat) : `ProjectWelcome` montre quatre points de départ ; l'ajout
-  d'un contrat passe par `useContractAdd`, partagé avec `ContractsSection`.
-- Menu « + » du projet : Nouvelle requête (Ctrl+N), Nouveau dossier (Ctrl+Maj+N), Ajouter un
-  contrat ▸, Nouvel environnement… ; une création déplie la section concernée.
+  d'un contrat passe par `useContractAdd`, partagé avec `ContractsSection` : une seule fenêtre
+  (`ContractDialog`) propose de coller un texte ou une adresse (reconnue par
+  `contract::file::pasted_address`), un fichier ou un contrat vide.
+- Menu « + » du projet : Nouveau test (Ctrl+N), Requête libre, Nouveau dossier (Ctrl+Maj+N),
+  Ajouter un contrat…, Importer…, Nouvel environnement… ; une création déplie la section
+  concernée.
 
 ## Saisie, texte et cURL
 
@@ -704,13 +736,18 @@ Référence : écrans `2.2-c` et `2.2-b`.
   (fusionnée si le chemin existe) et fait suivre les requêtes liées, `trial_keep_path` l'écarte
   (`x-arnod-path-kept`). Un essai suivant au même chemin rejoint l'opération généralisée
   (`deduce::add_exchange`).
-- `trial::transfer` (`trial_transfer`) : l'essai devient l'étape 1 d'un nouveau test du
-  référentiel, sans lien au contrat. Un dossier qui ne range que des requêtes liées n'est pas un
-  test (`tree::is_test`).
-- Interface : `TrialGeneralize.vue` sous l'adresse de toute requête liée à un contrat déduit,
-  `TrialTransfer.vue` (« Requête au point ? ») sous l'éditeur d'un essai de « Non classés ».
-- « Ranger dans un projet… » (2.2-d, menu ⋯ d'un contrat déduit de « Non classés »,
-  `FileTrialsDialog.vue`) : `trial::filing::file_into` (`trial_file`) déplace les essais sous une
+- Un essai ou un endpoint devient l'étape 1 d'un nouveau test (2.2-b, 3.2-c), sans lien au
+  contrat, par le transfert (`tree/transfer.rs`, destination `NewTest`, annulable) : nom tiré de
+  l'opération (`test_name_from`), dossier proposé d'après les autres tests de l'opération, ou
+  étape d'un test existant qui l'appelle. Un dossier qui ne range que des requêtes liées n'est
+  pas un test (`tree::is_test`). `trial::transfer` (`trial_transfer`) ne sert plus à l'interface.
+- Interface : `TrialGeneralize.vue` sous l'adresse de toute requête liée à un contrat déduit ; un
+  seul « Ranger ▾ » dans la ligne de titre d'un essai de « Non classés » (`TrialFiling.vue` :
+  « Comme test du référentiel… », `TestTransferDialog.vue` ; « Dans un projet… »,
+  `TrialFilingDialog.vue`, liste `ChoiceList`). Plus de carte « Requête au point ? ».
+- « Ranger dans un projet… » (2.2-d, « Ranger ▾ » d'un essai ou menu ⋯ d'un contrat déduit de
+  « Non classés », `TrialFilingDialog.vue` : projets du workspace, le dernier ouvert en tête,
+  « Créer un projet… ») : `trial::filing::file_into` (`trial_file`) déplace les essais sous une
   copie du contrat, ou sous un contrat du projet (opération qui sert le chemin, adresse en
   `{{baseUrl}}` ; un contrat du projet n'est jamais modifié ; un essai sans opération reste). Le
   contrat déduit quitte la boîte quand plus rien n'y est lié. « Annuler » (`trial_file_undo`)
@@ -767,6 +804,11 @@ règles R1 à R15), écrans 1.6-e, 5.1-i, 3.4-a, 3.4-g.
 - Authentification héritée (3.4-b, AM35) : « Type » propose « Hériter » ; la carte de
   `AuthEditor` lit le jeton par `network.tokenStatus` (sans toucher aux réglages ouverts) et
   `Sent.oauth2` (`SentToken`, jamais la valeur) donne la section « Jeton OAuth 2 » de l'onglet Envoyé.
+- Une requête nouvelle (requête, étape, test) prend « Hériter » seulement si son adresse vise le
+  projet (`environment::targets_project` : `{{baseUrl}}` en tête, ou hôte et port d'une `baseUrl`
+  du projet), « Aucune » sinon (S13). Réglages du projet : la carte du jeton choisit son
+  environnement (« Environnement : »), le secret client suit ce choix ; l'explication est derrière
+  « ? ».
 - Préférences : `PreferencesDialog` (Ctrl+, et `arnod://preferences` du menu Fichier, adressé à
   une fenêtre) ; une section de plus s'ajoute à `SECTIONS` et au type `PreferencesSection` du
   store `network`.
@@ -871,7 +913,9 @@ Référence : écrans 4.1-f, 4.1-g et 3.2-c (lot J).
   (juste après) ou une opération, Ctrl+Z ; glisser déplace, Ctrl+glisser copie
   (`lib/requestDrag.ts`). Avant un transfert, les brouillons sont enregistrés et les requêtes
   ouvertes du dossier relues (`workbench.reloadIn`).
-- « Requête au point ? » (`TrialTransfer.vue`) s'affiche sous toute requête liée à un contrat.
+- Le menu ⋯ d'un endpoint porte « Transférer au référentiel de tests… » (`TestTransferDialog.vue`,
+  notification « Ouvrir le test » et « Annuler ») et « Transférer vers les templates… »
+  (`TemplateTransferDialog.vue`).
 
 ## Mises à jour
 
@@ -931,6 +975,9 @@ Référence : lot K, écrans 1.2-a ter, 4.2-c, 5.1-b bis et 5.1-c.
   `tower-service`) dans une variable locale à la tâche de l'envoi ; `http::Timeline` (DNS,
   connexion et TLS, attente du serveur, réception) va dans `HttpResponse.timeline`, onglet
   « Chronologie » (`TimelinePanel.vue`). Une connexion reprise du pool n'a ni DNS ni connexion.
+  Pendant l'envoi, un observateur (`phases::observed`) diffuse l'avancement par `arnod://envoi`
+  (`SendProgress`) : la chronologie se remplit en direct (5.1-a). Un échec réseau garde la requête
+  préparée (`NetworkFailure.sent`), montrée par l'onglet Envoyé (5.1-i).
 
 ## Sélection multiple
 
@@ -969,7 +1016,16 @@ AC4, AC7, AC8 ; décision Q5).
   seul tableau Variable, Valeur, Portée (partagée : dans le projet ; locale : valeur au coffre,
   sauf une valeur déjà en clair sur le poste) ; ⋮⋮ réordonne la chaîne (glisser, ↑ ↓) ;
   « Copier depuis un autre projet… » (`environment_copy`, sans valeurs locales ni secrets) ;
-  « Utilisation » : dernier run de l'environnement (`environment_usage`).
+  « Utilisation » : dernier run de l'environnement (`environment_usage`). L'actif est marqué,
+  « Utiliser » sur les autres, un seul « + Nouvel environnement ».
+- Une variable ajoutée (« + Variable », « + Variable locale » à valeur masquée, curseur dans le
+  nom) reste hors du brouillon tant que son nom et sa portée ne sont pas fixés : rien n'est écrit
+  avant (défaut 1 de l'étude des parcours). La portée proposée vient du cœur
+  (`environment::proposed_scope`, commande `variable_scope` : locale pour un nom de secret). Même
+  règle pour « Ajouter » d'une variable inconnue de l'éditeur (`UnknownVariables.vue` : valeur et
+  portée saisies sur place, écrites dans l'environnement actif). « Utiliser maintenant » de
+  « Nouvel environnement » est coché par défaut, jamais suivi pour un environnement protégé
+  (`environment::selected_on_create`).
 - Ajouter une ligne : un `BaseButton` « + Nom » ; la retirer : `RowRemoveButton` (×, 24 px).
 - Arbre du référentiel (T25, AC1) : un seul arrêt de tabulation (`TREE_TAB_STOP`, fourni par
   `TreePanel` : dernière ligne focalisée, sinon celle de l'onglet actif, sinon la première) ;
@@ -1066,6 +1122,11 @@ Référence : `docs/plan-v2.md`, lot A (cas RH1 à RH6, règles R1 à R3), écra
 - Interface : `SearchPalette.vue` (montée par `AppShell`, motif combobox, Entrée, Ctrl+Entrée
   dans une autre zone, Échap rend le focus), store `search` (150 ms après la dernière frappe, une
   réponse dépassée est ignorée) ; raccourci « Rechercher » (Ctrl+K) des raccourcis modifiables.
+- Portée changée dans la palette (Tab ou clic : workspace affiché ou tous les projets,
+  `search.allProjects`) sans changer de workspace. Après « > », des commandes
+  (`lib/paletteCommands.ts`, liste déclarative et pure) : exécuter le test ou le dossier de
+  l'onglet actif, changer d'environnement, gérer les environnements, nouveau projet, importer ;
+  chacune passe par une action existante des stores.
 
 ## Étiquettes partagées
 
@@ -1138,7 +1199,12 @@ Q1, Q2, Q6, Q8, Q10, Q11), écrans 7.1-a à 7.1-e.
   fenêtre, Q6 ; `arnod://synchro`), `components/sync/` : `StatusBar` (montée par `AppShell`),
   `SyncPanel` (7.1-b), `LinkDialog` (7.1-a), `ConflictDialog` (7.1-c), `MissingSecrets` (7.1-e),
   `TeamHistory` (onglet « Équipe » de l'éditeur, 7.1-d) ; pastilles dans `TreeRow` et `FolderTab`.
-  Une récupération enregistre d'abord les brouillons (`useDrafts`).
+  Une récupération enregistre d'abord les brouillons (`useDrafts`). Barre d'état : sans rien à
+  envoyer, un clic récupère, sinon il ouvre le panneau (`lib/sync.ts`, `statusAction` et
+  `statusTitle`, purs). Conflit : rien de précoché, « N choix restants », et « Valider et envoyer »
+  reprend un envoi arrêté par le conflit. « Renseigner » d'un secret manquant ouvre la page des
+  environnements sur l'environnement nommé, curseur dans son premier secret vide
+  (`workbench.openEnvironments(…, secret)`).
 - Connexion par le navigateur (flux « device ») seulement si `ARNOD_GITHUB_CLIENT_ID` ou
   `ARNOD_GITLAB_CLIENT_ID` sont fournis à la construction (Q2) ; sinon, jeton personnel.
 
@@ -1235,7 +1301,7 @@ Référence : `docs/plan-v4.md`, lots F et G (cas TP1 à TP6, PL1, PL2 ; règles
   joue avec le contenu du template (`template::effective_values`), jamais une copie.
 - `template_create` : paramètres proposés par `template_candidates` (variables lues par les tests,
   propriétés cochées, environnement non coché), dossier remplacé par une utilisation ou gardé ;
-  `template_from_request` (3.2-d, « Transférer vers les templates » de `TrialTransfer.vue`) fait
+  `template_from_request` (3.2-d, « Transférer vers les templates… » du menu ⋯ d'un endpoint) fait
   des valeurs écrites en dur (`template_literals`) des paramètres.
 - Interface : `TemplatesSection`, `TemplateTab` (paramètres, contenu, utilisations), `InstanceTab`
   (valeurs seulement), `CreateTemplateDialog` ; `FolderTab` montre l'un ou l'autre selon le chemin.

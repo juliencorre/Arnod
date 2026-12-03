@@ -101,7 +101,7 @@ describe("onglets de l'éditeur et de la réponse (AC3)", () => {
     await click(app, '[role="treeitem"]', "Lister");
     await click(app, "button", "Envoyer");
     await flushPromises();
-    for (const label of ["Sections de la requête", "Contenu de la réponse"]) {
+    for (const label of ["Sections de la requête", "Résultat"]) {
       const tabs = app.findAll(`[role="tablist"][aria-label="${label}"] [role="tab"]`);
       expect(tabs.length).toBeGreaterThan(2);
       expect(tabs.filter((t) => t.attributes("tabindex") === "0")).toHaveLength(1);
@@ -170,10 +170,10 @@ describe("garde des actions asynchrones (IN8)", () => {
       kind: "notFound",
       message: "Ce résultat n'existe plus.",
     });
-    await click(app, ".failure__link", "Ignorer pour ce résultat");
+    // E6 : sur un échec, l'onglet Assertions du résultat s'ouvre de lui-même.
+    await click(app, ".check__link", "Ignorer pour ce résultat");
     await flushPromises();
     expect(app.get(".toast").text()).toContain("Ce résultat n'existe plus.");
-    await click(app, ".response__tab", "Assertions");
     core.failNext("request_propose_assertions", {
       kind: "invalidRequest",
       message: "Corps illisible.",

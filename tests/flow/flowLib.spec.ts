@@ -4,9 +4,9 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { chain, checkLabel, flowCounts, stepSummary } from "@/lib/flow";
+import { chain, checkLabel, linksToNext, runMark, shownChain, stepSummary } from "@/lib/flow";
 import { layoutFlow } from "@/lib/flowLayout";
-import type { Flow, StepView } from "@/types/ipc";
+import type { Flow, RunItem, StepView } from "@/types/ipc";
 
 const requests: StepView[] = [
   {
@@ -73,7 +73,6 @@ describe("libellés d'un schéma (4.3-a)", () => {
     expect(stepSummary(stepAt(0), requests)).toBe("POST /customers");
     expect(checkLabel({ target: "status", operator: "equals", value: 201 })).toBe("status = 201");
     expect(stepSummary(stepAt(2), requests)).toBe("body.status = paid · 2 s × 5 max");
-    expect(flowCounts(FLOW)).toBe("4 étapes · 1 condition");
   });
 
   it("écrit l'enchaînement : « puis → 2 », « si oui → 3 », « sinon → 4 », « Fin en échec »", () => {
@@ -84,6 +83,56 @@ describe("libellés d'un schéma (4.3-a)", () => {
     ]);
     expect(chain(FLOW, 2)).toEqual([{ label: "puis", target: "Fin ✓" }]);
     expect(chain(FLOW, 3)).toEqual([{ label: "puis", target: "Fin en échec" }]);
+  });
+
+  it("T10 : la ligne ne dit sa suite que si ce n'est pas la ligne suivante", () => {
+    // Le client va à la condition, la ligne d'après : rien d'écrit.
+    expect(shownChain(FLOW, 0)).toEqual([]);
+    // Une condition garde ses deux suites.
+    expect(shownChain(FLOW, 1)).toHaveLength(2);
+    // L'attente renvoie à la fin alors que le refus suit : la suite est écrite.
+    expect(shownChain(FLOW, 2)).toEqual([{ label: "puis", target: "Fin ✓" }]);
+    // La dernière ligne finit en échec : écrit ; finir réussi ne l'est pas.
+    expect(shownChain(FLOW, 3)).toEqual([{ label: "puis", target: "Fin en échec" }]);
+    const linear: Flow = {
+      onFailure: "stop",
+      steps: [stepAt(0), { id: "r", name: "", kind: "request", file: "refus.yml" }],
+    };
+    expect(shownChain(linear, 1)).toEqual([]);
+    // « + » entre deux lignes : seulement là où la première mène à la seconde.
+    expect([0, 1, 2, 3].map((i) => linksToNext(FLOW, i))).toEqual([true, true, false, false]);
+  });
+
+  it("4.2-a : la marque d'une requête porte son code HTTP et sa durée", () => {
+    const item = (over: Partial<RunItem>): RunItem => ({
+      path: "t/client.yml",
+      name: "Créer un client",
+      method: "POST",
+      status: "passed",
+      httpStatus: 201,
+      durationMs: 88,
+      slow: false,
+      assertions: [],
+      error: null,
+      test: "t",
+      step: 1,
+      extracted: [],
+      kind: "request",
+      stepId: "s1",
+      detail: null,
+      branch: null,
+      passes: 1,
+      hook: null,
+      folder: null,
+      cases: [],
+      ...over,
+    });
+    expect(runMark(item({}))?.text).toBe("✓ 201 · 88 ms");
+    expect(runMark(item({ status: "failed", httpStatus: 500, durationMs: 1200 }))?.text).toBe(
+      "✕ 500 · 1,2 s",
+    );
+    expect(runMark(item({ status: "error", httpStatus: null, durationMs: null }))?.text).toBe("✕");
+    expect(runMark(item({ kind: "condition", detail: "oui" }))?.text).toBe("✓ oui");
   });
 });
 

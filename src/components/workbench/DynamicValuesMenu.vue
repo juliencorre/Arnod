@@ -4,6 +4,10 @@
  * un champ qui accepte les variables (`v-variables`) de `root`, et se filtre avec ce qui suit le
  * `$`. ↑ ↓ choisir, Entrée ou Tab insérer `{{$nom}}`, Échap fermer ; un clic insère aussi.
  *
+ * Étude des parcours (X12) : à la frappe de `{{`, la liste propose d'abord les variables connues
+ * de la requête (`variables`, lues par le cœur avec leur source), puis les valeurs dynamiques ;
+ * une saisie qui ne répond à rien la ferme.
+ *
  * Motif « combobox » : le champ garde le focus et porte `aria-expanded`, `aria-controls` et
  * `aria-activedescendant` vers la liste (`listbox`).
  */
@@ -14,13 +18,24 @@ import {
   caretBox,
   dynamicQuery,
   filterDynamic,
+  filterVariables,
   insertDynamic,
+  variableQuery,
   type DynamicQuery,
 } from "@/lib/dynamicValues";
 import { useInputStore } from "@/stores/input";
-import type { DynamicValue } from "@/types/ipc";
+import type { KnownVariable } from "@/types/ipc";
 
-const props = defineProps<{ root: HTMLElement | null }>();
+const props = withDefaults(
+  defineProps<{
+    root: HTMLElement | null;
+    /** Variables connues de la requête, avec leur source (`RequestInput.variables`). */
+    variables?: readonly KnownVariable[];
+    /** L'éditeur est celui d'une étape : « connues à cette étape ». */
+    step?: boolean;
+  }>(),
+  { variables: () => [], step: false },
+);
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
@@ -29,13 +44,57 @@ const listId = useId();
 const popover = useTemplateRef<HTMLElement>("popover");
 const field = ref<Field | null>(null);
 const at = ref<DynamicQuery | null>(null);
+/** Saisie d'une valeur dynamique (`{{$`) ; sinon d'une variable (`{{`). */
+const dynamicOnly = ref(true);
 const active = ref(0);
 const position = ref<Point | null>(null);
 
-const items = computed<DynamicValue[]>(() =>
-  at.value ? filterDynamic(inputs.dynamicValues, at.value.query) : [],
+/** Ligne de la liste : une variable connue ou une valeur dynamique, avec ce qui la décrit. */
+interface Item {
+  name: string;
+  group: "variable" | "dynamic";
+  description: string;
+  example: string;
+}
+
+/** Valeur montrée d'une variable connue : jamais celle d'un secret. */
+function shown(variable: KnownVariable): string {
+  return variable.secret ? "••••••••" : (variable.value ?? "");
+}
+
+const variableItems = computed<Item[]>(() =>
+  at.value && !dynamicOnly.value
+    ? filterVariables(props.variables, at.value.query).map((v) => ({
+        name: v.name,
+        group: "variable",
+        description: v.source,
+        example: shown(v),
+      }))
+    : [],
 );
-const open = computed(() => field.value !== null && at.value !== null);
+const dynamicItems = computed<Item[]>(() => {
+  const query = at.value?.query;
+  if (query === undefined) return [];
+  const list = filterDynamic(inputs.dynamicValues, query);
+  // Après `{{` seul, toutes ; après `{{nom`, celles dont le nom contient le texte tapé.
+  const kept = dynamicOnly.value
+    ? list
+    : list.filter((v) => v.name.toLowerCase().includes(query.toLowerCase()));
+  return kept.map((v) => ({
+    name: v.name,
+    group: "dynamic",
+    description: v.description,
+    example: v.example,
+  }));
+});
+const items = computed<Item[]>(() => [...variableItems.value, ...dynamicItems.value]);
+const open = computed(
+  () =>
+    field.value !== null &&
+    at.value !== null &&
+    // Une variable tapée qui ne répond à rien n'ouvre pas une liste vide.
+    (dynamicOnly.value || at.value.query === "" || items.value.length > 0),
+);
 
 function optionId(index: number): string {
   return `${listId}-${String(index)}`;
@@ -64,11 +123,14 @@ function close(): void {
 /** Relit la saisie au curseur du champ `f` : ouvre, filtre ou ferme la liste. */
 function check(f: Field): void {
   const caret = f.selectionStart ?? f.value.length;
-  const query = f.selectionStart === f.selectionEnd ? dynamicQuery(f.value, caret) : null;
+  const collapsed = f.selectionStart === f.selectionEnd;
+  const dynamic = collapsed ? dynamicQuery(f.value, caret) : null;
+  const query = dynamic ?? (collapsed ? variableQuery(f.value, caret) : null);
   if (!query) {
     close();
     return;
   }
+  dynamicOnly.value = dynamic !== null;
   if (field.value !== f) {
     close();
     field.value = f;
@@ -79,7 +141,7 @@ function check(f: Field): void {
   }
   at.value = query;
   f.setAttribute("aria-autocomplete", "list");
-  f.setAttribute("aria-expanded", "true");
+  f.setAttribute("aria-expanded", String(open.value));
   f.setAttribute("aria-controls", listId);
   void nextTick(place);
 }
@@ -160,7 +222,16 @@ watch(active, (index) => {
   });
 });
 watch(open, (isOpen) => {
-  if (isOpen) field.value?.setAttribute("aria-activedescendant", optionId(active.value));
+  const f = field.value;
+  if (!f) return;
+  if (isOpen) {
+    f.setAttribute("aria-expanded", "true");
+    f.setAttribute("aria-activedescendant", optionId(active.value));
+  } else {
+    // Liste fermée faute de proposition : le champ ne l'annonce plus.
+    f.setAttribute("aria-expanded", "false");
+    f.removeAttribute("aria-activedescendant");
+  }
 });
 watch(items, () => {
   void nextTick(place);
@@ -194,6 +265,38 @@ onBeforeUnmount(() => {
   close();
 });
 
+/** Groupes de la liste, chaque ligne avec sa place dans `items` (option active). */
+const groups = computed(() => {
+  const variables = variableItems.value.map((item, index) => ({ item, index }));
+  const offset = variables.length;
+  const dynamics = dynamicItems.value.map((item, index) => ({ item, index: offset + index }));
+  return [
+    ...(variables.length > 0
+      ? [
+          {
+            id: "variables",
+            title: "Variables",
+            note: props.step ? "connues à cette étape" : "connues ici",
+            items: variables,
+          },
+        ]
+      : []),
+    ...(dynamics.length > 0 || dynamicOnly.value
+      ? [
+          {
+            id: "dynamiques",
+            title: "Valeurs dynamiques",
+            note: "tirée à chaque envoi",
+            items: dynamics,
+          },
+        ]
+      : []),
+  ];
+});
+const listLabel = computed(() =>
+  dynamicOnly.value ? "Valeurs dynamiques" : "Variables et valeurs dynamiques",
+);
+
 function style(): Record<string, string> {
   const p = position.value;
   return p
@@ -204,35 +307,36 @@ function style(): Record<string, string> {
 
 <template>
   <div v-if="open" ref="popover" class="dynamic-values" :style="style()">
-    <p class="dynamic-values__head">
-      <span class="dynamic-values__title">Valeurs dynamiques</span>
-      <span class="dynamic-values__note">tirée à chaque envoi</span>
-    </p>
-    <ul :id="listId" role="listbox" aria-label="Valeurs dynamiques" class="dynamic-values__list">
-      <li
-        v-for="(item, index) in items"
-        :id="optionId(index)"
-        :key="item.name"
-        role="option"
-        :aria-selected="index === active"
-        class="dynamic-values__option"
-        :class="{ 'dynamic-values__option--active': index === active }"
-        @mousedown.prevent
-        @mousemove="active = index"
-        @click="choose(index)"
-      >
-        <span class="dynamic-values__name">{{ item.name }}</span>
-        <span class="dynamic-values__desc">{{ item.description }}</span>
-        <span class="dynamic-values__example">{{ item.example }}</span>
-      </li>
-    </ul>
-    <p v-if="items.length === 0" class="dynamic-values__empty">
+    <div :id="listId" role="listbox" :aria-label="listLabel" class="dynamic-values__list">
+      <template v-for="group in groups" :key="group.id">
+        <p class="dynamic-values__head" aria-hidden="true">
+          <span class="dynamic-values__title">{{ group.title }}</span>
+          <span class="dynamic-values__note">{{ group.note }}</span>
+        </p>
+        <ul role="group" :aria-label="group.title" class="dynamic-values__group">
+          <li
+            v-for="{ item, index } in group.items"
+            :id="optionId(index)"
+            :key="`${group.id}:${item.name}`"
+            role="option"
+            :aria-selected="index === active"
+            class="dynamic-values__option"
+            :class="{ 'dynamic-values__option--active': index === active }"
+            @mousedown.prevent
+            @mousemove="active = index"
+            @click="choose(index)"
+          >
+            <span class="dynamic-values__name">{{ item.name }}</span>
+            <span class="dynamic-values__desc">{{ item.description }}</span>
+            <span class="dynamic-values__example">{{ item.example }}</span>
+          </li>
+        </ul>
+      </template>
+    </div>
+    <p v-if="dynamicOnly && items.length === 0" class="dynamic-values__empty">
       Aucune valeur dynamique « ${{ at?.query }} » : le texte partira tel quel.
     </p>
-    <p class="dynamic-values__help">
-      Mêmes noms que Bruno : une collection importée garde ses valeurs. ↑ ↓ choisir · Entrée insérer
-      · Échap fermer
-    </p>
+    <p class="dynamic-values__help">↑ ↓ choisir · Entrée insérer · Échap fermer</p>
   </div>
 </template>
 
@@ -272,11 +376,20 @@ function style(): Record<string, string> {
 }
 
 .dynamic-values__list {
-  max-height: 14rem;
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.dynamic-values__group {
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
+}
+
+/* Le second groupe est séparé du premier par un trait. */
+.dynamic-values__group + .dynamic-values__head {
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--color-border);
 }
 
 .dynamic-values__option {

@@ -19,7 +19,7 @@ function menuTexts(wrapper: AppWrapper, role = "menuitem"): string[] {
 }
 
 describe("barre latérale du projet", () => {
-  it("une ligne par projet : ▶, + et ⋯ ; l'environnement sous le nom ou à droite s'il est replié (B1, B2)", async () => {
+  it("une ligne par projet : la pastille réduite après le nom, puis ▶, + et ⋯ ; replié, la pastille et ⋯ (1.2-a, O9, O10)", async () => {
     ({ app } = await openProject());
     const row = app.findAll(".project__row")[0];
     const tools = row?.findAll(".project__tool").map((b) => b.attributes("aria-label"));
@@ -28,13 +28,45 @@ describe("barre latérale du projet", () => {
       "Ajouter au projet boutique-tests",
       "Plus d'actions sur boutique-tests",
     ]);
-    expect(app.get(".project__env").text()).toContain("Local");
-    // auth-sso, replié, garde sa pastille à droite de son nom.
+    // X8, O10 : la pastille est sur la ligne du projet, sans ▾, plus sur une ligne à part.
+    const chip = row?.get(".project__env .chip--project");
+    expect(chip?.text()).toBe("Local");
+    expect(chip?.find(".chip__caret").exists()).toBe(false);
+    expect(row?.get(".project__env").element.previousElementSibling?.className).toContain(
+      "project__main",
+    );
+    // auth-sso, replié, garde sa pastille estompée et son ⋯ (O9).
     const other = app.findAll(".project__row")[1];
-    expect(other?.find(".project__tool").exists()).toBe(false);
-    expect(other?.get(".chip--compact").attributes("aria-label")).toBe(
+    expect(other?.findAll(".project__tool").map((b) => b.attributes("aria-label"))).toEqual([
+      "Plus d'actions sur auth-sso",
+    ]);
+    expect(other?.get(".chip--project.chip--compact").attributes("aria-label")).toBe(
       "Environnement de auth-sso : Local",
     );
+  });
+
+  it("⋯ d'un projet replié s'ouvre au clavier (O9)", async () => {
+    ({ app } = await openProject());
+    const more = app.get(`[aria-label="Plus d'actions sur auth-sso"]`);
+    (more.element as HTMLElement).focus();
+    await more.trigger("keydown", { key: "ArrowDown" });
+    await flushPromises();
+    const first = app.findAll('[role="menuitem"]')[0];
+    expect(first?.text()).toBe("Ouvrir le projet");
+    expect(document.activeElement).toBe(first?.element);
+    await first?.trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(app.find('[role="menuitem"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(more.element);
+  });
+
+  it("le champ « Filtrer » n'est que sur le projet ouvert (O11)", async () => {
+    ({ app } = await openProject());
+    await click(app, '[aria-label="Déplier auth-sso"]');
+    const [open, other] = app.findAll(".project");
+    expect(open?.find(".tree-filter").exists()).toBe(true);
+    expect(other?.find(".tree").exists()).toBe(true);
+    expect(other?.find(".tree-filter").exists()).toBe(false);
   });
 
   it("le menu « + » se parcourt au clavier et crée une requête libre (B3, 1.2-a ter)", async () => {
@@ -46,7 +78,8 @@ describe("barre latérale du projet", () => {
       "Nouveau testCtrl+N",
       "Requête libre",
       "Nouveau dossierCtrl+Maj+N",
-      "Ajouter un contrat▸",
+      "Ajouter un contrat…",
+      "Importer…",
       "Nouvel environnement…",
     ]);
     const first = app.findAll('[role="menuitem"]')[0];
@@ -55,30 +88,33 @@ describe("barre latérale du projet", () => {
     await flushPromises();
     await app.findAll('[role="menuitem"]')[1]?.trigger("keydown", { key: "Enter" });
     await flushPromises();
-    await app.get("dialog[open] input").setValue("Supprimer");
-    await app.get("dialog[open] form").trigger("submit");
-    await flushPromises();
+    // X6 : la requête est créée, puis nommée sur place dans l'arbre (plus de fenêtre de nom).
     expect(core.calls.find((c) => c.cmd === "tree_create_request")?.args).toMatchObject({
       folder: "",
+      name: null,
+    });
+    const field = app.get(".row__input");
+    expect(document.activeElement).toBe(field.element);
+    await field.setValue("Supprimer");
+    await field.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_rename")?.args).toMatchObject({
       name: "Supprimer",
     });
   });
 
-  it("« Ajouter un contrat » ouvre ses quatre façons dans un sous-menu (B3)", async () => {
+  it("« Ajouter un contrat… » ouvre la fenêtre unique, « Importer… » l'import (S1, 1.2-a ter)", async () => {
     ({ app } = await openProject());
     await click(app, ADD);
-    const contract = app.findAll('[role="menuitem"]').find((i) => i.text().includes("contrat"));
-    await contract?.trigger("mouseenter");
+    await click(app, '[role="menuitem"]', "Ajouter un contrat…");
+    expect(app.get("dialog[open] h2").text()).toBe("Ajouter un contrat");
+    expect(app.find("dialog[open] textarea").exists()).toBe(true);
+    await app.get("dialog[open]").trigger("cancel");
     await flushPromises();
-    const sub = app.findAll('[role="menu"] [role="menu"] [role="menuitem"]').map((i) => i.text());
-    expect(sub.map((t) => t.split("OpenAPI")[0]?.trim())).toEqual([
-      "Importer un fichier…",
-      "Coller un contrat…",
-      "Depuis une adresse…",
-      "Nouveau contrat…",
-    ]);
-    await click(app, '[role="menu"] [role="menu"] [role="menuitem"]', "Coller un contrat…");
-    expect(app.get("dialog[open] h2").text()).toBe("Coller un contrat");
+
+    await click(app, ADD);
+    await click(app, '[role="menuitem"]', "Importer…");
+    expect(app.get("dialog[open] h2").text()).toBe("Importer");
   });
 
   it("un projet vide propose « Nouveau test » à la place d'un texte d'aide (B4, 1.2-a ter)", async () => {
@@ -184,13 +220,19 @@ describe("sections d'un projet", () => {
     await flushPromises();
     await app.findAll('[role="menuitem"]')[2]?.trigger("keydown", { key: "Enter" });
     await flushPromises();
-    expect(app.get("dialog[open] h2").text()).toBe("Nouveau dossier");
-    await app.get("dialog[open] input").setValue("Paiements");
-    await app.get("dialog[open] form").trigger("submit");
-    await flushPromises();
+    // X6 : « Nouveau dossier » créé, nommé sur place ; Entrée le renomme et ouvre sa vue.
     expect(core.calls.find((c) => c.cmd === "tree_create_folder")?.args).toMatchObject({
       parent: "",
+      name: null,
+    });
+    const field = app.get(".row__input");
+    await field.setValue("Paiements");
+    await field.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_rename")?.args).toMatchObject({
+      path: "Nouveau dossier",
       name: "Paiements",
     });
+    expect(core.workbench.folders.has("Paiements")).toBe(true);
   });
 });

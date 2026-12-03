@@ -4,9 +4,11 @@
  * lancement (1a) et la fenêtre « Nouveau projet » (2a bis).
  *
  * Le dossier affiché est calculé par le cœur (`<emplacement>/<nom>`) ;
- * « Changer » choisit l'emplacement parent. Rangement (O8) : le projet est
- * toujours dans « Tous les projets » ; un workspace est facultatif, choisi parmi
- * les existants ou créé sans quitter le formulaire. Les règles (nom, dossier,
+ * « Changer » choisit l'emplacement parent. Rangement (O8), dans la fenêtre seulement : le
+ * projet est toujours dans « Tous les projets » ; un workspace est facultatif, choisi parmi
+ * les existants ou créé sans quitter le formulaire. Au premier lancement (2.1-a bis, D1), le
+ * formulaire n'a que le nom et le dossier : la notification qui suit propose le rangement, et
+ * « Créer le projet » devient le bouton plein dès qu'un nom est saisi. Les règles (nom, dossier,
  * unicité) sont vérifiées par le cœur : ses erreurs s'affichent sous le champ
  * concerné.
  */
@@ -32,7 +34,8 @@ const props = defineProps<{
    */
   onCreated: (projectId: string, workspaceId: string | null) => void;
 }>();
-const emit = defineEmits<{ cancel: [] }>();
+/** `filled` : un nom est saisi (le bouton plein de l'accueil passe à « Créer le projet »). */
+const emit = defineEmits<{ cancel: []; filled: [boolean] }>();
 
 const catalog = useCatalogStore();
 const ids = {
@@ -117,6 +120,12 @@ watch(
 watch(name, () => {
   errors.value.name = null;
 });
+watch(
+  () => name.value.trim() !== "",
+  (filled) => {
+    emit("filled", filled);
+  },
+);
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -197,7 +206,7 @@ async function submit(): Promise<void> {
       </p>
     </div>
 
-    <div class="field">
+    <div v-if="mode === 'dialog'" class="field">
       <span :id="ids.storage" class="field__label">Rangement</span>
       <div
         class="storage"
@@ -274,7 +283,7 @@ async function submit(): Promise<void> {
       <BaseButton v-if="mode === 'dialog'" @click="emit('cancel')">Annuler</BaseButton>
       <BaseButton
         type="submit"
-        :variant="mode === 'firstRun' ? 'secondary' : 'primary'"
+        :variant="mode === 'firstRun' && name.trim() === '' ? 'secondary' : 'primary'"
         :class="{ 'actions__submit--wide': mode === 'firstRun' }"
         :disabled="!canSubmit"
       >

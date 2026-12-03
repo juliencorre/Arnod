@@ -1,10 +1,19 @@
 <script setup lang="ts">
 /**
- * Vue d'un dossier du référentiel (4.1-a bis, AM37 ; décisions Q3 et Q4 du plan d'alignement) :
- * fil d'Ariane, « dossier · N tests et M sous-dossiers · T tests au total », « + Test »,
- * « + Sous-dossier », « ▶ Exécuter le dossier », puis le contenu dans l'ordre d'exécution :
- * #, Type, Nom, Contenu, Résultat. Un test ou un sous-dossier se nomme sur place (« Entrée pour
- * créer »). Les nombres sont des comptages d'affichage sur l'arborescence fournie par le cœur.
+ * Vue d'un dossier du référentiel (4.1-a bis, AM37 ; décisions Q3 et Q4 du plan d'alignement),
+ * contenu dans l'ordre d'exécution : #, Type, Nom, Contenu, Résultat. Un test ou un sous-dossier
+ * se nomme sur place (« Entrée pour créer »). Les nombres sont des comptages d'affichage sur
+ * l'arborescence fournie par le cœur.
+ *
+ * Étude des parcours (T5, T8, T9, T12, T14, X8 ; 4.1-a bis, 4.7-c, 5.2-d) : un en-tête commun à
+ * toutes les vues d'un dossier et à l'onglet d'un test (`ViewHeader`), sur une ligne : dossier
+ * parent, titre modifiable sur place
+ * (`EditableTitle`, même commande que « Renommer »), étiquettes du dossier, « + Test »,
+ * « + Sous-dossier », pastille d'environnement juste avant « ▶ Exécuter le dossier » (bouton
+ * plein), menu ⋯ (« Créer un template de ce dossier »…) ; dessous, ce qu'il range et sa dernière
+ * exécution. Puis les onglets Contenu, Propriétés et Avant / Après, avec « Filtrer ▾ » au bout.
+ * Ctrl+clic et Maj+clic (Ctrl+Espace, Maj+Espace) sur les lignes alimentent la sélection
+ * multiple de l'arborescence et sa barre d'actions (4.1-a quater).
  *
  * AM38 (4.1-a ter) : ⋮⋮ réordonne les lignes (glisser, ou ↑ ↓ sur la poignée) ; déposer un
  * élément sur le milieu d'un sous-dossier l'y range. Le cœur écrit les rangs (`tree_reorder`).
@@ -19,44 +28,42 @@ import CreateTemplateDialog from "@/components/templates/CreateTemplateDialog.vu
 import InstanceTab from "@/components/templates/InstanceTab.vue";
 import TemplateTab from "@/components/templates/TemplateTab.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
-import TagsEditor from "@/components/workbench/TagsEditor.vue";
+import BaseMenu from "@/components/ui/BaseMenu.vue";
+import type { MenuItem } from "@/components/ui/menu";
 import FolderHooks from "@/components/zones/FolderHooks.vue";
 import FolderProperties from "@/components/zones/FolderProperties.vue";
+import ViewHeader from "@/components/zones/ViewHeader.vue";
 import { useGuard } from "@/composables/useGuard";
-import { countLabel } from "@/lib/format";
+import { countLabel, formatAgo } from "@/lib/format";
 import { countStatuses, requestPaths } from "@/lib/status";
 import { initial } from "@/lib/sync";
 import { foldTag, hasTags, tagCounts, taggedTests } from "@/lib/tags";
-import { findFolder, folderSummary, testCount, type FolderNode } from "@/lib/tree";
+import { findFolder, folderCounts, parentPath, testCount, type FolderNode } from "@/lib/tree";
 import { onTablistKeydown } from "@/lib/tablist";
 import { useFlowsStore } from "@/stores/flows";
+import { useSelectionStore } from "@/stores/selection";
 import { useSyncStore } from "@/stores/sync";
 import { isTemplatePath } from "@/stores/templates";
+import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { TreeNode } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; path: string }>();
 const sync = useSyncStore();
 const flows = useFlowsStore();
+const selection = useSelectionStore();
+const toasts = useToastStore();
 
 // --- V4 (docs/plan-v4.md) : Avant / Après, propriétés, template ----------------------------
 
-/** Onglet de la vue : contenu (et Avant / Après, 4.7-c) ou propriétés (4.8-a). */
-const view = ref<"content" | "properties">("content");
-const hooks = computed(() => flows.hooks[flows.folderKey(props.projectId, props.path)] ?? null);
-const hasHooks = computed(() => {
-  const found = hooks.value?.hooks;
-  return (
-    found !== undefined &&
-    found.beforeAll.length +
-      found.beforeEach.length +
-      found.afterEach.length +
-      found.afterAll.length >
-      0
-  );
-});
-/** Avant / Après montrés : il y en a, ou « + Avant / Après » les a ouverts. */
-const showHooks = ref(false);
+/** Onglet de la vue : contenu, propriétés (4.8-a) ou Avant / Après (4.7-c, T12). */
+type View = "content" | "properties" | "hooks";
+const view = ref<View>("content");
+const VIEWS: { id: View; label: string }[] = [
+  { id: "content", label: "Contenu" },
+  { id: "properties", label: "Propriétés" },
+  { id: "hooks", label: "Avant / Après" },
+];
 const propertyCount = computed(
   () =>
     (flows.properties[flows.folderKey(props.projectId, props.path)] ?? []).filter(
@@ -83,28 +90,55 @@ const workbench = useWorkbenchStore();
 const guard = useGuard();
 const titleId = useId();
 const handleHintId = useId();
-const tagsLabelId = useId();
-const filterLabelId = useId();
 
 const folder = computed<FolderNode | null>(() =>
   findFolder(workbench.trees[props.projectId]?.tests ?? [], props.path),
 );
-const crumbs = computed(() => ["Référentiel de tests", ...props.path.split("/").slice(0, -1)]);
 const name = computed(() => props.path.split("/").at(-1) ?? props.path);
-
-/** « dossier · 2 tests, 1 requête libre et 1 sous-dossier · 5 tests au total » (sans les zéros). */
-const summary = computed(() => {
-  const current = folder.value;
-  if (!current) return "";
-  const counts = folderSummary(current);
-  const parts = [countLabel(counts.tests, "test", "tests")];
-  if (counts.requests > 0)
-    parts.push(countLabel(counts.requests, "requête libre", "requêtes libres"));
-  if (counts.folders > 0) parts.push(countLabel(counts.folders, "sous-dossier", "sous-dossiers"));
-  const last = parts.pop() ?? "";
-  const listed = parts.length > 0 ? `${parts.join(", ")} et ${last}` : last;
-  return `dossier · ${listed} · ${countLabel(counts.total, "test", "tests")} au total`;
+/** Fil court (T5) : le dossier parent, ou le référentiel pour un dossier de premier niveau. */
+const parent = computed(() => {
+  const above = parentPath(props.path);
+  return above === "" ? "Référentiel de tests" : (above.split("/").at(-1) ?? above);
 });
+
+/** « 4 tests · 2 sous-dossiers » (sans les zéros, sauf les tests). */
+const summary = computed(() => (folder.value ? folderCounts(folder.value).join(" · ") : ""));
+
+/** Dernière exécution des requêtes du dossier : ✓ si toutes ont réussi, ✕ sinon (ST2). */
+const lastRun = computed(() => {
+  const current = folder.value;
+  const statuses = workbench.statuses[props.projectId];
+  if (!current || !statuses) return null;
+  const paths = requestPaths(current);
+  const known = paths.flatMap((p) => (statuses[p] ? [statuses[p]] : []));
+  if (known.length === 0) return null;
+  const at = Math.max(...known.map((s) => s.at));
+  return { passed: countStatuses(paths, statuses).passed === known.length, at };
+});
+
+// --- En-tête (T5, X8, T14) ---------------------------------------------------------------
+
+const title = useTemplateRef<InstanceType<typeof ViewHeader>>("title");
+
+/** Titre validé (Entrée ou sortie du champ) : la même commande que « Renommer ». */
+async function renameFolder(next: string): Promise<void> {
+  try {
+    await workbench.rename(props.projectId, props.path, next);
+  } catch (caught) {
+    title.value?.reset();
+    toasts.showError(caught);
+  }
+}
+
+const MORE: MenuItem[] = [
+  { id: "template", label: "Créer un template de ce dossier" },
+  { id: "command", label: "Copier la commande" },
+];
+
+function onMore(id: string): void {
+  if (id === "template") creatingTemplate.value = true;
+  else guard(() => workbench.copyCommand(props.projectId, props.path));
+}
 
 type Kind = "request" | "test" | "folder";
 const kindOf = (node: TreeNode): Kind =>
@@ -143,6 +177,35 @@ function open(node: TreeNode): void {
   else void workbench.openFolder(props.projectId, node.path);
 }
 
+// --- Sélection multiple (4.1-a quater, T8) ------------------------------------------------
+
+const order = computed(() => (folder.value?.children ?? []).map((child) => child.path));
+
+/** Ctrl+clic ajoute ou retire la ligne, Maj+clic prend la plage ; `true` si la touche est prise. */
+function pick(event: MouseEvent | KeyboardEvent, node: TreeNode): boolean {
+  if (event.ctrlKey || event.metaKey) {
+    selection.toggle(props.projectId, node.path);
+    return true;
+  }
+  if (event.shiftKey) {
+    selection.range(props.projectId, node.path, order.value);
+    return true;
+  }
+  return false;
+}
+
+/** Un clic sur le nom ouvre l'élément ; avec Ctrl ou Maj, il le choisit (géré par la ligne). */
+function onNameClick(event: MouseEvent, node: TreeNode): void {
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (selection.count > 0) selection.clear();
+  open(node);
+}
+
+/** Au clavier, sur le nom : Ctrl+Espace ajoute ou retire, Maj+Espace prend la plage. */
+function onNameSpace(event: KeyboardEvent, node: TreeNode): void {
+  if (pick(event, node)) event.preventDefault();
+}
+
 // --- Étiquettes (V2, lot B, 4.9-b) ------------------------------------------------------
 
 /** Étiquettes du dossier, modifiées sur place ; le cœur les écrit dans `folder.yml`. */
@@ -166,22 +229,23 @@ watch(
 
 /** Étiquettes du filtre de la vue (ET3) ; les lignes qui ne les portent pas sont estompées. */
 const filter = ref<string[]>([]);
-/** Étiquettes qu'on peut ajouter au filtre : celles du dossier et de ce qu'il contient. */
-const filterChoices = computed(() => {
+/** « Filtrer ▾ » (T9) : les étiquettes du dossier et de ce qu'il contient, à cocher. */
+const filterItems = computed<MenuItem[]>(() => {
   const chosen = new Set(filter.value.map(foldTag));
-  return tagCounts(folder.value?.children ?? [])
-    .map((t) => t.tag)
-    .filter((tag) => !chosen.has(foldTag(tag)));
+  const tags = tagCounts(folder.value?.children ?? []).map((t) => t.tag);
+  if (tags.length === 0)
+    return [{ id: "", label: "Aucune étiquette dans ce dossier", disabled: true }];
+  return tags.map((tag) => ({ id: `tag:${tag}`, label: tag, checked: chosen.has(foldTag(tag)) }));
 });
 
-function addFilter(event: Event): void {
-  const select = event.target as HTMLSelectElement;
-  if (select.value !== "") filter.value = [...filter.value, select.value];
-  select.value = "";
+function onFilter(id: string): void {
+  const tag = id.slice(4);
+  if (filter.value.some((t) => foldTag(t) === foldTag(tag))) removeFilter(tag);
+  else filter.value = [...filter.value, tag];
 }
 
 function removeFilter(tag: string): void {
-  filter.value = filter.value.filter((t) => t !== tag);
+  filter.value = filter.value.filter((t) => foldTag(t) !== foldTag(tag));
 }
 
 /** « 6 tests sur 28 · les autres sont estompés ». */
@@ -290,6 +354,7 @@ const error = ref<string | null>(null);
 const field = useTemplateRef<HTMLInputElement>("field");
 
 async function startCreate(kind: "test" | "folder"): Promise<void> {
+  view.value = "content";
   creating.value = kind;
   newName.value = "";
   error.value = null;
@@ -318,38 +383,78 @@ function cancelCreate(): void {
   creating.value = null;
   error.value = null;
 }
+
+const lastRunText = computed(() =>
+  lastRun.value ? `dernière exécution ${formatAgo(lastRun.value.at)}` : "",
+);
 </script>
 
 <template>
   <TemplateTab v-if="isTemplatePath(path)" :project-id="projectId" :path="path" />
   <InstanceTab v-else-if="folder?.template" :project-id="projectId" :path="path" />
   <section v-else-if="folder" class="folder" :aria-labelledby="titleId">
-    <header class="folder__head">
-      <nav class="folder__crumbs" aria-label="Fil d'Ariane">
-        <template v-for="(crumb, index) in crumbs" :key="index"
-          ><span>{{ crumb }}</span
-          ><span class="folder__sep" aria-hidden="true"> / </span></template
-        ><span class="folder__crumb--current">{{ name }}</span>
-      </nav>
-      <div class="folder__title-row">
-        <h2 :id="titleId" class="folder__title">{{ name }}</h2>
-        <span class="folder__spacer" />
-        <BaseButton variant="link" @click="creatingTemplate = true">
-          ◇ Créer un template de ce dossier
-        </BaseButton>
+    <ViewHeader
+      ref="title"
+      v-model:tags="folderTags"
+      block="folder"
+      :project-id="projectId"
+      :name="name"
+      title-label="Nom du dossier"
+      :title-id="titleId"
+      :parent="parent"
+      tags-label="Étiquettes du dossier"
+      run-label="▶ Exécuter le dossier"
+      :menu="MORE"
+      :menu-label="`Actions pour ${name}`"
+      @rename="renameFolder"
+      @run="guard(() => workbench.runFolder(projectId, path))"
+      @menu="onMore"
+    >
+      <template #actions>
         <BaseButton @click="startCreate('test')">+ Test</BaseButton>
         <BaseButton @click="startCreate('folder')">+ Sous-dossier</BaseButton>
-        <BaseButton @click="guard(() => workbench.runFolder(projectId, path))">
-          ▶ Exécuter le dossier
-        </BaseButton>
+      </template>
+      <template #summary>
+        <p class="folder__summary">
+          {{ summary
+          }}<template v-if="lastRun">
+            ·
+            <span
+              aria-hidden="true"
+              :class="lastRun.passed ? 'folder__last--ok' : 'folder__last--ko'"
+              >{{ lastRun.passed ? "✓" : "✕" }}</span
+            >
+            <span class="visually-hidden">{{ lastRun.passed ? " réussie," : " en échec," }}</span>
+            {{ lastRunText }}</template
+          >
+        </p>
+      </template>
+    </ViewHeader>
+
+    <div class="folder__bar">
+      <div
+        class="folder__views"
+        role="tablist"
+        aria-label="Vue du dossier"
+        @keydown="onTablistKeydown"
+      >
+        <button
+          v-for="tab in VIEWS"
+          :key="tab.id"
+          type="button"
+          role="tab"
+          class="folder__view"
+          :aria-selected="view === tab.id"
+          :tabindex="view === tab.id ? 0 : -1"
+          @click="view = tab.id"
+        >
+          {{ tab.label
+          }}<span v-if="tab.id === 'properties' && propertyCount > 0" class="folder__count">{{
+            propertyCount
+          }}</span>
+        </button>
       </div>
-      <p class="folder__summary">{{ summary }}</p>
-      <div class="folder__tags">
-        <span :id="tagsLabelId" class="folder__tags-label">Étiquettes du dossier</span>
-        <TagsEditor v-model="folderTags" :project-id="projectId" :labelledby="tagsLabelId" />
-      </div>
-      <div class="folder__filter" role="group" :aria-labelledby="filterLabelId">
-        <span :id="filterLabelId" class="folder__tags-label">Filtrer par étiquettes</span>
+      <div class="folder__filter" role="group" aria-label="Filtre par étiquettes">
         <span v-for="tag in filter" :key="tag" class="folder__chip">
           {{ tag }}
           <button
@@ -361,176 +466,157 @@ function cancelCreate(): void {
             ×
           </button>
         </span>
-        <select
-          v-if="filterChoices.length > 0"
-          class="folder__filter-add"
-          aria-label="Ajouter une étiquette au filtre"
-          @change="addFilter"
+        <BaseMenu
+          :items="filterItems"
+          label="Filtrer par étiquettes"
+          align="end"
+          @select="onFilter"
         >
-          <option value="">+ Étiquette</option>
-          <option v-for="tag in filterChoices" :key="tag" :value="tag">{{ tag }}</option>
-        </select>
-        <span v-if="filterSummary" class="folder__filter-summary" role="status">{{
-          filterSummary
-        }}</span>
+          <template #trigger="{ attrs }">
+            <button type="button" class="folder__filter-button" v-bind="attrs">
+              Filtrer <span aria-hidden="true">▾</span>
+            </button>
+          </template>
+        </BaseMenu>
       </div>
-    </header>
-
-    <div
-      class="folder__views"
-      role="tablist"
-      aria-label="Vue du dossier"
-      @keydown="onTablistKeydown"
-    >
-      <button
-        type="button"
-        role="tab"
-        class="folder__view"
-        :aria-selected="view === 'content'"
-        :tabindex="view === 'content' ? 0 : -1"
-        @click="view = 'content'"
-      >
-        Contenu
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="folder__view"
-        :aria-selected="view === 'properties'"
-        :tabindex="view === 'properties' ? 0 : -1"
-        @click="view = 'properties'"
-      >
-        Propriétés<span v-if="propertyCount > 0" class="folder__count"> {{ propertyCount }}</span>
-      </button>
     </div>
+    <p v-if="filterSummary" class="folder__filter-summary" role="status">{{ filterSummary }}</p>
+
     <FolderProperties v-if="view === 'properties'" :project-id="projectId" :path="path" />
     <FolderHooks
-      v-if="view === 'content'"
-      v-show="hasHooks || showHooks"
+      v-else-if="view === 'hooks'"
       :project-id="projectId"
       :path="path"
-      side="before"
       :tests="directTests"
+      :content="summary"
     />
-    <p :id="handleHintId" class="visually-hidden">
-      Flèches haut et bas pour déplacer la ligne ; glisser pour réordonner, ou déposer sur un
-      sous-dossier pour l'y ranger.
-    </p>
-    <table v-show="view === 'content'" ref="table" class="folder__table">
-      <thead>
-        <tr>
-          <th scope="col" class="folder__grip"><span class="visually-hidden">Ordre</span></th>
-          <th scope="col" class="folder__num">#</th>
-          <th scope="col">Type</th>
-          <th scope="col">Nom</th>
-          <th scope="col">Contenu</th>
-          <th scope="col">Résultat</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="(node, index) in folder.children"
-          :key="node.path"
-          class="folder__row"
-          :class="[
-            dropping?.path === node.path && `folder__row--${dropping.where}`,
-            !matches(node) && 'folder__row--faded',
-          ]"
-          @dragover="onDragOver($event, node)"
-          @dragleave="dropping = null"
-          @drop="onDrop($event, node, index)"
-        >
-          <td class="folder__grip">
-            <button
-              type="button"
-              class="folder__handle"
-              draggable="true"
-              :data-path="node.path"
-              :aria-label="`Déplacer ${node.name}`"
-              :aria-describedby="handleHintId"
-              @dragstart="onDragStart($event, node)"
-              @dragend="onDragEnd"
-              @keydown="onHandleKey($event, node, index)"
-            >
-              ⋮⋮
-            </button>
-          </td>
-          <td class="folder__num">{{ index + 1 }}</td>
-          <td>
-            <span
-              v-if="node.kind === 'request'"
-              class="folder__method"
-              :class="node.method && `folder__method--${node.method.toLowerCase()}`"
-              >{{ node.method }}</span
-            >
-            <span v-else class="folder__kind">{{
-              kindOf(node) === "test" ? "test" : "dossier"
-            }}</span>
-          </td>
-          <td>
-            <button type="button" class="folder__name" @click="open(node)">{{ node.name }}</button>
-            <span v-for="tag in rowTags(node)" :key="tag" class="folder__row-tag">{{ tag }}</span>
-            <span
-              v-if="node.kind === 'request' && sync.receivedBy(projectId, node.path)"
-              class="folder__author"
-              :title="`Modifiée par ${sync.receivedBy(projectId, node.path)} à la dernière récupération`"
-              ><span aria-hidden="true">{{
-                initial(sync.receivedBy(projectId, node.path) ?? "")
-              }}</span
-              ><span class="visually-hidden"
-                >modifiée par {{ sync.receivedBy(projectId, node.path) }}</span
-              ></span
-            >
-          </td>
-          <td class="folder__muted">{{ content(node) }}</td>
-          <td :class="`folder__result folder__result--${result(node).tone}`">
-            {{ result(node).text }}
-          </td>
-        </tr>
-        <tr v-if="creating" class="folder__row folder__row--new">
-          <td class="folder__grip" />
-          <td class="folder__num">{{ folder.children.length + 1 }}</td>
-          <td>
-            <span class="folder__kind">{{ creating === "test" ? "test" : "dossier" }}</span>
-          </td>
-          <td colspan="3">
-            <form class="folder__create" novalidate @submit.prevent="submitCreate">
-              <input
-                ref="field"
-                v-model="newName"
-                type="text"
-                autocomplete="off"
-                :aria-label="
-                  creating === 'test' ? 'Nom du nouveau test' : 'Nom du nouveau sous-dossier'
-                "
-                :placeholder="creating === 'test' ? 'Nom du test' : 'Nom du sous-dossier'"
-                :aria-invalid="error !== null"
-                @keydown.esc.prevent="cancelCreate"
-              />
-              <span class="folder__hint">Entrée pour créer · Échap pour annuler</span>
-            </form>
-            <p v-if="error" class="folder__error" role="alert">{{ error }}</p>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <FolderHooks
-      v-if="view === 'content' && (hasHooks || showHooks)"
-      :project-id="projectId"
-      :path="path"
-      side="after"
-      :tests="directTests"
-    />
-    <p v-if="folder.children.length === 0 && !creating" class="folder__empty">
-      Dossier vide : « + Test » y crée un test, « + Sous-dossier » un dossier.
-    </p>
-    <p class="folder__note">
-      L'ordre de la liste est l'ordre d'exécution : « Avant » en tête, « Après » à la fin. Glissez
-      ⋮⋮ pour réordonner, ou déposez un élément sur un sous-dossier pour l'y ranger.
-      <BaseButton v-if="!hasHooks && !showHooks" variant="link" @click="showHooks = true"
-        >+ Avant / Après</BaseButton
+    <template v-else>
+      <p :id="handleHintId" class="visually-hidden">
+        Flèches haut et bas pour déplacer la ligne ; glisser pour réordonner, ou déposer sur un
+        sous-dossier pour l'y ranger. Ctrl+clic ou Ctrl+Espace sur le nom choisit la ligne, Maj la
+        plage.
+      </p>
+      <table
+        v-if="folder.children.length > 0 || creating"
+        ref="table"
+        class="folder__table"
+        :aria-label="`Contenu de ${name}`"
       >
-    </p>
+        <thead>
+          <tr>
+            <th scope="col" class="folder__grip"><span class="visually-hidden">Ordre</span></th>
+            <th scope="col" class="folder__num">#</th>
+            <th scope="col">Type</th>
+            <th scope="col">Nom</th>
+            <th scope="col">Contenu</th>
+            <th scope="col">Résultat</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(node, index) in folder.children"
+            :key="node.path"
+            class="folder__row"
+            :class="[
+              dropping?.path === node.path && `folder__row--${dropping.where}`,
+              !matches(node) && 'folder__row--faded',
+              selection.has(projectId, node.path) && 'folder__row--picked',
+            ]"
+            @click="pick($event, node)"
+            @dragover="onDragOver($event, node)"
+            @dragleave="dropping = null"
+            @drop="onDrop($event, node, index)"
+          >
+            <td class="folder__grip">
+              <button
+                type="button"
+                class="folder__handle"
+                draggable="true"
+                :data-path="node.path"
+                :aria-label="`Déplacer ${node.name}`"
+                :aria-describedby="handleHintId"
+                @click.stop
+                @dragstart="onDragStart($event, node)"
+                @dragend="onDragEnd"
+                @keydown="onHandleKey($event, node, index)"
+              >
+                ⋮⋮
+              </button>
+            </td>
+            <td class="folder__num">{{ index + 1 }}</td>
+            <td>
+              <span
+                v-if="node.kind === 'request'"
+                class="folder__method"
+                :class="node.method && `folder__method--${node.method.toLowerCase()}`"
+                >{{ node.method }}</span
+              >
+              <span v-else class="folder__kind">{{
+                kindOf(node) === "test" ? "test" : "dossier"
+              }}</span>
+            </td>
+            <td>
+              <button
+                type="button"
+                class="folder__name"
+                :aria-describedby="handleHintId"
+                @click="onNameClick($event, node)"
+                @keydown.space="onNameSpace($event, node)"
+              >
+                {{ node.name }}
+              </button>
+              <span v-if="selection.has(projectId, node.path)" class="visually-hidden">
+                sélectionné</span
+              >
+              <span v-for="tag in rowTags(node)" :key="tag" class="folder__row-tag">{{ tag }}</span>
+              <span
+                v-if="node.kind === 'request' && sync.receivedBy(projectId, node.path)"
+                class="folder__author"
+                :title="`Modifiée par ${sync.receivedBy(projectId, node.path)} à la dernière récupération`"
+                ><span aria-hidden="true">{{
+                  initial(sync.receivedBy(projectId, node.path) ?? "")
+                }}</span
+                ><span class="visually-hidden"
+                  >modifiée par {{ sync.receivedBy(projectId, node.path) }}</span
+                ></span
+              >
+            </td>
+            <td class="folder__muted">{{ content(node) }}</td>
+            <td :class="`folder__result folder__result--${result(node).tone}`">
+              {{ result(node).text }}
+            </td>
+          </tr>
+          <tr v-if="creating" class="folder__row folder__row--new">
+            <td class="folder__grip" />
+            <td class="folder__num">{{ folder.children.length + 1 }}</td>
+            <td>
+              <span class="folder__kind">{{ creating === "test" ? "test" : "dossier" }}</span>
+            </td>
+            <td colspan="3">
+              <form class="folder__create" novalidate @submit.prevent="submitCreate">
+                <input
+                  ref="field"
+                  v-model="newName"
+                  type="text"
+                  autocomplete="off"
+                  :aria-label="
+                    creating === 'test' ? 'Nom du nouveau test' : 'Nom du nouveau sous-dossier'
+                  "
+                  :placeholder="creating === 'test' ? 'Nom du test' : 'Nom du sous-dossier'"
+                  :aria-invalid="error !== null"
+                  @keydown.esc.prevent="cancelCreate"
+                />
+                <span class="folder__hint">Entrée pour créer · Échap pour annuler</span>
+              </form>
+              <p v-if="error" class="folder__error" role="alert">{{ error }}</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="folder__empty">
+        Dossier vide : « + Test » y crée un test, « + Sous-dossier » un dossier.
+      </p>
+    </template>
     <CreateTemplateDialog
       :open="creatingTemplate"
       :project-id="projectId"
@@ -543,10 +629,18 @@ function cancelCreate(): void {
 </template>
 
 <style scoped>
+/* Onglets de la vue, « Filtrer ▾ » au bout (T9, T12). */
+.folder__bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
 .folder__views {
   display: flex;
   gap: 0.25rem;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .folder__view {
@@ -572,20 +666,42 @@ function cancelCreate(): void {
 }
 
 .folder__count {
+  margin-left: 0.375rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
   color: var(--color-muted);
+  background-color: var(--color-chip);
 }
 
-.folder__tags,
 .folder__filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem 0.5rem;
+  padding-bottom: 0.25rem;
 }
 
-.folder__tags-label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
+.folder__filter-button {
+  min-height: var(--control-sm);
+  padding: 0 0.625rem;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  cursor: pointer;
+}
+
+.folder__filter-button:hover,
+.folder__filter-button[aria-expanded="true"] {
+  background-color: var(--color-chip);
+}
+
+.folder__filter-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 .folder__chip,
@@ -620,11 +736,8 @@ function cancelCreate(): void {
   outline-offset: 1px;
 }
 
-.folder__filter-add {
-  min-height: var(--control-sm);
-}
-
 .folder__filter-summary {
+  margin: 0;
   font-size: var(--text-small);
   color: var(--color-muted);
 }
@@ -656,41 +769,18 @@ function cancelCreate(): void {
   font-size: var(--text-body);
 }
 
-.folder__head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+.folder__last--ok {
+  color: var(--color-success);
 }
 
-.folder__crumbs {
-  color: var(--color-muted);
-}
-
-.folder__crumb--current {
-  color: var(--color-text);
-}
-
-.folder__title-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.folder__title {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
-.folder__spacer {
-  flex: 1;
+.folder__last--ko {
+  color: var(--color-danger);
 }
 
 .folder__summary,
-.folder__note,
 .folder__empty {
   margin: 0;
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
@@ -752,6 +842,11 @@ function cancelCreate(): void {
 }
 
 .folder__row--into td {
+  background-color: var(--color-accent-soft);
+}
+
+/* 4.1-a quater : ligne de la sélection multiple, en fond accent doux (DE7). */
+.folder__row--picked td {
   background-color: var(--color-accent-soft);
 }
 

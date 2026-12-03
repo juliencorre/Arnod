@@ -2,8 +2,12 @@
 /**
  * Filtre JSONPath du corps (`docs/plan-mvp-a-reponse.md`, F1 à F4) : le cœur évalue
  * l'expression, les valeurs trouvées sont surlignées dans le corps ; Entrée et Maj+Entrée
- * passent d'une correspondance à l'autre, Échap vide le champ ; « + Vérification » ajoute à la
- * requête la vérification tirée de la correspondance courante.
+ * passent d'une correspondance à l'autre, Échap vide le champ puis ferme le filtre ;
+ * « + Assertion » ajoute à la requête l'assertion tirée de la correspondance courante.
+ *
+ * Étude des parcours (E3, X3 ; 5.1-b bis) : le filtre s'ouvre par l'entonnoir de la barre du
+ * corps ou Ctrl+F, sous la barre, sans ligne d'aide permanente : l'assertion ajoutée se lit dans
+ * l'infobulle de « + Assertion ».
  */
 import { computed, ref } from "vue";
 
@@ -12,6 +16,7 @@ import { useResponseStore } from "@/stores/response";
 import type { Assertion, AssertionOperator } from "@/types/ipc";
 
 const props = defineProps<{ editorKey: string }>();
+const emit = defineEmits<{ close: [] }>();
 
 const store = useResponseStore();
 const view = computed(() => store.views[props.editorKey] ?? null);
@@ -47,14 +52,27 @@ function describe(assertion: Assertion): string {
   return `${assertion.target} ${label}${value}`;
 }
 
+/** Infobulle de « + Assertion » : l'assertion ajoutée, ou pourquoi il n'y en a pas. */
+const addTitle = computed(() =>
+  current.value?.assertion
+    ? `Ajoute « ${describe(current.value.assertion)} » à la requête`
+    : "Ce chemin ne s'écrit pas en notation pointée : il ne peut pas devenir une assertion.",
+);
+
+function close(): void {
+  store.setFilterOpen(props.editorKey, false);
+  emit("close");
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === "Enter") {
     event.preventDefault();
     store.move(props.editorKey, event.shiftKey ? -1 : 1);
-  } else if (event.key === "Escape" && expression.value !== "") {
+  } else if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();
-    expression.value = "";
+    if (expression.value !== "") expression.value = "";
+    else close();
   }
 }
 
@@ -81,22 +99,30 @@ defineExpose({
 <template>
   <div class="filter">
     <div class="filter__row">
-      <svg class="filter__icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M2.5 3h11l-4.3 5.2v4.3l-2.4 1V8.2L2.5 3Z" />
-      </svg>
-      <input
-        ref="input"
-        v-model="expression"
-        type="search"
-        class="filter__input"
-        aria-label="Filtre JSONPath"
-        placeholder="Filtre JSONPath : $.items[*].sku"
-        autocomplete="off"
-        spellcheck="false"
-        :aria-invalid="result?.error ? 'true' : undefined"
-        :aria-describedby="result?.error ? `${editorKey}-filtre-erreur` : undefined"
-        @keydown="onKeydown"
-      />
+      <div class="filter__field">
+        <input
+          ref="input"
+          v-model="expression"
+          type="text"
+          class="filter__input"
+          aria-label="Filtre JSONPath"
+          placeholder="$.items[*].sku"
+          autocomplete="off"
+          spellcheck="false"
+          :aria-invalid="result?.error ? 'true' : undefined"
+          :aria-describedby="result?.error ? `${editorKey}-filtre-erreur` : undefined"
+          @keydown="onKeydown"
+        />
+        <button
+          type="button"
+          class="filter__close"
+          aria-label="Fermer le filtre"
+          title="Fermer le filtre (Échap)"
+          @click="close"
+        >
+          ×
+        </button>
+      </div>
       <span class="filter__count" aria-live="polite">{{ count }}</span>
       <template v-if="result && result.matches.length > 1">
         <button
@@ -125,27 +151,15 @@ defineExpose({
     <p v-if="result?.error" :id="`${editorKey}-filtre-erreur`" class="filter__error" role="alert">
       {{ result.error }}
     </p>
-    <template v-else-if="current">
-      <div class="filter__actions">
-        <BaseButton :disabled="current.assertion === null" @click="add"> + Assertion </BaseButton>
-        <BaseButton :disabled="current.assertion === null" @click="extract">
-          Extraire dans une variable
-        </BaseButton>
-        <span class="filter__target"> sur {{ current.assertion?.target ?? current.path }} </span>
-      </div>
-      <p class="filter__hint">
-        <template v-if="current.assertion">
-          « + Assertion » ajoute <code>{{ describe(current.assertion) }}</code> à la requête.
-        </template>
-        <template v-else>
-          Ce chemin ne s'écrit pas en notation pointée : il ne peut pas devenir une assertion.
-        </template>
-        Entrée passe au résultat suivant ; Ctrl+F ouvre le filtre.
-      </p>
-    </template>
-    <p v-else class="filter__hint">
-      Ctrl+F ouvre le filtre ; les valeurs trouvées sont surlignées dans le corps.
-    </p>
+    <div v-else-if="current" class="filter__actions">
+      <BaseButton :disabled="current.assertion === null" :title="addTitle" @click="add">
+        + Assertion
+      </BaseButton>
+      <BaseButton :disabled="current.assertion === null" @click="extract">
+        Extraire dans une variable
+      </BaseButton>
+      <span class="filter__target"> sur {{ current.assertion?.target ?? current.path }} </span>
+    </div>
   </div>
 </template>
 
@@ -155,7 +169,7 @@ defineExpose({
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.625rem 0.75rem;
-  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .filter__row,
@@ -166,12 +180,11 @@ defineExpose({
   min-width: 0;
 }
 
-.filter__icon {
-  flex: none;
-  fill: none;
-  stroke: var(--color-muted);
-  stroke-width: 1.4;
-  stroke-linejoin: round;
+.filter__field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
 }
 
 .filter__input {
@@ -179,7 +192,7 @@ defineExpose({
   min-width: 0;
   min-height: var(--control-md);
   box-sizing: border-box;
-  padding: 0.3125rem 0.625rem;
+  padding: 0.3125rem 2rem 0.3125rem 0.625rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   font: var(--text-body) var(--font-mono);
@@ -199,6 +212,35 @@ defineExpose({
 
 .filter__input[aria-invalid="true"] {
   border-color: var(--color-danger);
+}
+
+/* × dans le champ : vide et ferme le filtre (cible de 24 px). */
+.filter__close {
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  color: var(--color-muted);
+  background: none;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.filter__close:hover {
+  color: var(--color-text);
+  background-color: var(--color-chip);
+}
+
+.filter__close:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 
 .filter__count,
@@ -244,16 +286,5 @@ defineExpose({
   margin: 0;
   font-size: var(--text-small);
   color: var(--color-danger);
-}
-
-.filter__hint {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.filter__hint code {
-  font-family: var(--font-mono);
-  color: var(--color-text);
 }
 </style>

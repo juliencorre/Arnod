@@ -14,8 +14,11 @@ import type {
   ProjectChange,
 } from "@/types/ipc";
 
-/** Façon d'ajouter un contrat dans le dialogue (C2 à C4). */
-export type ContractDialogMode = "text" | "url" | "template";
+/**
+ * Façon d'ajouter un contrat dans la fenêtre (C2 à C4, S1) : coller un contrat ou son adresse, ou
+ * créer un contrat vide.
+ */
+export type ContractDialogMode = "text" | "template";
 
 /** Contrat ouvert dans un onglet : vue du cœur et source en cours de modification. */
 export interface OpenContract {
@@ -243,16 +246,18 @@ export const useContractsStore = defineStore("contracts", () => {
     return view;
   }
 
-  /** Importe un fichier choisi dans le sélecteur natif (C1). */
-  async function importFile(projectId: string): Promise<void> {
+  /** Importe un fichier choisi dans le sélecteur natif (C1) ; `true` si un contrat est ajouté. */
+  async function importFile(projectId: string): Promise<boolean> {
     try {
       const view = await ipc.contractImportFile(projectId, null);
-      if (view === null) return;
+      if (view === null) return false;
       await sync(projectId);
       await show(projectId, view.path);
       toasts.show(`Contrat « ${view.name} » ajouté.`);
+      return true;
     } catch (caught) {
       toasts.showError(caught);
+      return false;
     }
   }
 
@@ -405,15 +410,55 @@ export const useContractsStore = defineStore("contracts", () => {
     }
   }
 
-  /** Exécute les requêtes du contrat (C10). */
+  /** Exécute les requêtes du contrat de l'onglet `key` (C10). */
   async function run(key: string): Promise<void> {
     const entry = open[key];
-    if (!entry) return;
+    if (entry) await runContract(entry.projectId, entry.path);
+  }
+
+  /**
+   * Exécute les requêtes liées au contrat `path` (C10), depuis son onglet ou la ▶ de sa ligne
+   * (étude des parcours, S4, X7). Sans environnement actif, le run ne part pas et la notification
+   * le dit, avec la page des environnements pour en choisir un.
+   */
+  async function runContract(projectId: string, path: string): Promise<void> {
     try {
-      await workbench.runContract(entry.projectId, entry.path);
+      await workbench.peekEnvironments(projectId);
+      if (!workbench.activeEnvironment(projectId)) {
+        toasts.show("Aucun environnement actif : choisissez-en un pour exécuter le contrat.", {
+          tone: "error",
+          action: { label: "Environnements", run: () => workbench.openEnvironments(projectId) },
+        });
+        return;
+      }
+      await workbench.runContract(projectId, path);
     } catch (caught) {
       toasts.showError(caught);
     }
+  }
+
+  /** Opération à montrer dans l'onglet de son contrat (« Voir l'opération », S4). */
+  const operationFocus = ref<{ key: string; operation: string } | null>(null);
+
+  /**
+   * « Voir l'opération » d'une ligne du run d'un contrat (3.1-g, S4) : ouvre l'onglet du contrat
+   * de la requête `request` sur son opération. Une requête hors de toute opération est signalée.
+   */
+  async function showOperation(projectId: string, request: string): Promise<void> {
+    if (!lists.value[projectId]) await loadList(projectId);
+    for (const contract of lists.value[projectId] ?? []) {
+      const operation = contract.resources
+        .flatMap((resource) => resource.operations)
+        .find((o) => o.requests.some((r) => r.path === request));
+      if (!operation) continue;
+      operationFocus.value = {
+        key: contractKey(projectId, contract.path),
+        operation: operation.key,
+      };
+      await show(projectId, contract.path);
+      return;
+    }
+    toasts.show("Cette requête n'est liée à aucune opération d'un contrat.", { tone: "error" });
   }
 
   /**
@@ -484,6 +529,9 @@ export const useContractsStore = defineStore("contracts", () => {
     generate,
     createForOperation,
     run,
+    runContract,
+    operationFocus,
+    showOperation,
     onProjectChange,
     subscribe,
     // Essais rangés dans un projet (2.2-d).

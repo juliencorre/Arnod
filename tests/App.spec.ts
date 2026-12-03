@@ -58,7 +58,8 @@ describe("App", () => {
     expect(wrapper.get("main h1").text()).toBe("Bienvenue dans Arnod");
     expect(currentWorkspace(wrapper)).toBe("Tous les projets");
     expect(await switcherNames(wrapper)).toEqual(["Tous les projets"]);
-    expect(wrapper.get("aside").text()).toBe("Aucun projet pour l'instant.");
+    // 2.1-a (D1) : la barre vide garde « + Ouvrir un projet ».
+    expect(wrapper.get("aside").text()).toBe("Aucun projet pour l'instant.+Ouvrir un projet");
     expect(wrapper.get("main").text()).toContain("Importer…");
     expect(titles).toEqual([null]);
   });

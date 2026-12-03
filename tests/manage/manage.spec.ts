@@ -249,6 +249,42 @@ describe("Tous les projets (2e, O1, O12, P6, P8, P10)", () => {
     expect(wrapper.get("main").text()).toContain("Un projet sans workspace reste ici");
   });
 
+  it("1.1-e (O3, O4) : une ligne ouvre son projet au clic et par Entrée ; « Essayer » n'est pas plein", async () => {
+    const core = installFakeCore(richSnapshot());
+    wrapper = await mountApp();
+    await openAll(wrapper);
+    // Un seul bouton plein : « Nouveau projet ».
+    expect(wrapper.findAll("main .button--primary").map((b) => b.text())).toEqual([
+      "Nouveau projet",
+    ]);
+    // Une action de la ligne (« Ajouter à… ▾ ») n'ouvre pas le projet.
+    await wrapper
+      .get('tbody tr [aria-label="Ajouter boutique-tests à un workspace"]')
+      .trigger("click");
+    await flushPromises();
+    await wrapper.findAll('[role="menuitemcheckbox"]')[0]?.trigger("click");
+    await flushPromises();
+    expect(core.commands()).not.toContain("project_open");
+    // Clic sur la ligne, hors de ses actions : le projet s'ouvre.
+    await wrapper.findAll("tbody tr")[1]?.get("td").trigger("click");
+    await flushPromises();
+    expect(lastArgs(core, "project_open")).toEqual({ projectId: AUTH_SSO });
+    expect(wrapper.get("main h1").text()).toBe("auth-sso");
+    // Au clavier : le nom est un bouton (Entrée), la ligne focalisée s'ouvre aussi par Entrée.
+    await openAll(wrapper);
+    const name = wrapper.get("tbody tr .all__project");
+    expect(name.element.tagName).toBe("BUTTON");
+    await name.trigger("click");
+    await flushPromises();
+    expect(wrapper.get("main h1").text()).toBe("boutique-tests");
+    await openAll(wrapper);
+    const row = wrapper.findAll("tbody tr")[1];
+    (row?.element as HTMLElement).focus();
+    await row?.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(wrapper.get("main h1").text()).toBe("auth-sso");
+  });
+
   it("filtre par nom ou dossier", async () => {
     installFakeCore(richSnapshot());
     wrapper = await mountApp();

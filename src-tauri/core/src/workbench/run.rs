@@ -10,7 +10,7 @@ use std::sync::Arc;
 use tokio::sync::Semaphore;
 
 use super::{
-    CaseResult, FlowInfo, ItemStatus, ProjectCtx, RunHandle, RunItem, SendOutcome, TestEnd,
+    CaseResult, FlowInfo, ItemStatus, ProjectCtx, RunHandle, RunItem, SendOutcome, Sent, TestEnd,
     Workbench, sent_data,
 };
 use crate::dataset;
@@ -586,6 +586,16 @@ impl Workbench {
         let variables = variables.hiding(&prepared.hidden);
         let raw = raw.map_err(|mut e| {
             e.message = variables.mask(&e.message);
+            // Échec réseau (5.1-i, E7) : ce qui était prêt à partir, masqué, pour « Envoyé ».
+            if let Some(failure) = e.failure.as_mut() {
+                failure.sent = Some(Box::new(Sent::of(
+                    &prepared,
+                    &variables,
+                    &[],
+                    &BTreeMap::new(),
+                    Vec::new(),
+                )));
+            }
             e
         })?;
         let data = raw.data();
@@ -719,6 +729,9 @@ impl Workbench {
             merged.values.insert(name.clone(), value.clone());
         }
         let extractions = request.extractions.clone();
+        // Version jouée, telle que l'éditeur la lit (fichier et héritage) : gardée avec le
+        // résultat, comme celle d'un envoi (E9).
+        let version = request.clone();
         match self.exchange(ctx, &handle.cancel, merged, request).await {
             Ok(exchange) => {
                 self.keep_in_environment(
@@ -728,6 +741,7 @@ impl Workbench {
                     &exchange.extracted,
                 );
                 let outcome = Self::judge(ctx, &exchange);
+                self.share_played(ctx, path, &version, &Ok(outcome.clone()));
                 let mut values = BTreeMap::new();
                 extract::store(&exchange.extracted, &mut values);
                 values.extend(exchange.set.clone());
@@ -756,13 +770,29 @@ impl Workbench {
                     shown,
                 }
             }
-            Err(error) => {
+            Err(mut error) => {
+                error.message = variables.mask(&error.message);
+                self.share_played(ctx, path, &version, &Err(error.clone()));
                 let cancelled = error.kind == CommandErrorKind::Cancelled;
                 Played {
                     cancelled,
-                    ..failed(variables.mask(&error.message))
+                    ..failed(error.message)
                 }
             }
+        }
+    }
+
+    /// E9 (étude des parcours) : la requête jouée par une ligne du run devient la dernière
+    /// exécution de sa requête, comme un envoi, sans la renvoyer ni la garder ailleurs.
+    fn share_played(
+        &self,
+        ctx: &ProjectCtx,
+        path: &str,
+        version: &Request,
+        played: &Result<SendOutcome, CommandError>,
+    ) {
+        if let Some(notifier) = self.notifier() {
+            notifier.request_played(ctx.id, path, version, played);
         }
     }
 

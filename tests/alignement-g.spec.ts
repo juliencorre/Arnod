@@ -101,7 +101,7 @@ describe("page des environnements (AM43, 3.3-a)", () => {
     return opened;
   }
 
-  it("s'ouvre dans un onglet : fil d'Ariane, nombre, « Copier… », « + Nouvel environnement »", async () => {
+  it("s'ouvre dans un onglet : fil d'Ariane, nombre, « Copier… », un seul « + Nouvel environnement »", async () => {
     const opened = await openPage();
     expect(opened.core.calls.filter((c) => c.cmd === "layout_open_selection").at(-1)?.args).toEqual(
       { content: { kind: "environments", projectId: BOUTIQUE_TESTS } },
@@ -114,22 +114,25 @@ describe("page des environnements (AM43, 3.3-a)", () => {
       "environnements",
     ]);
     expect(page?.get("h1").text()).toBe("Environnements");
-    expect(page?.get(".envs__count").text()).toBe("2 · propres à ce projet");
+    // Étude des parcours (S9, X3) : le nombre en pastille, un seul « + Nouvel environnement »
+    // (sous la liste), ni introduction ni aide permanente.
+    expect(page?.get(".envs__count").text()).toBe("2 dans ce projet");
     expect(page?.findAll(".envs__head-actions button").map((b) => b.text())).toEqual([
       "Copier depuis un autre projet…",
-      "+ Nouvel environnement",
     ]);
+    expect(
+      page?.findAll("button").filter((b) => b.text() === "+ Nouvel environnement"),
+    ).toHaveLength(1);
     expect(page?.findAll(".envs__item-meta").map((m) => m.text())).toEqual(["protégé"]);
-    expect(page?.get(".envs__side-note").text()).toBe("Glissez ⋮⋮ pour réordonner.");
+    expect(page?.find(".envs__side-note").exists()).toBe(false);
+    expect(page?.find(".envs__intro").exists()).toBe(false);
   });
 
   it("un seul tableau Variable, Valeur, Portée ; « locale » range la valeur au coffre", async () => {
     const opened = await openPage();
     await click(app as AppWrapper, ".envs .envs__item", "Recette");
     const page = app?.get(".envs");
-    expect(page?.get(".envs__title").text().replace(/\s+/g, " ")).toBe(
-      "Variables · 3 utilisables partout avec {{ nom }}",
-    );
+    expect(page?.get(".envs__title").text().replace(/\s+/g, " ")).toBe("Variables 3");
     expect(page?.findAll(".envs__table th").map((h) => h.text())).toEqual([
       "Variable",
       "Valeur",

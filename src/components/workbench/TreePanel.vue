@@ -13,28 +13,54 @@
  *
  * Lot H (AC1) : l'arbre est un seul arrêt de tabulation (la dernière ligne qui a eu le focus,
  * sinon celle de l'onglet actif, sinon la première), parcouru aux flèches (`lib/treeKeyboard.ts`).
+ *
+ * Étude des parcours (X6, T1, T4, T5, T14) : une création (test, dossier, requête libre,
+ * utilisation d'un template) ajoute sa ligne en saisie, nom proposé et sélectionné ; Entrée
+ * valide par le renommage et ouvre l'élément, Échap garde le nom proposé. « Renommer » passe par
+ * la même saisie ; plus de fenêtre de nom. Ctrl+N crée dans le dossier de la ligne focalisée ou
+ * de l'onglet actif, et ajoute une étape sur un test. « Créer un template… » ouvre sa fenêtre.
  */
 import { computed, nextTick, provide, ref, useTemplateRef } from "vue";
 
+import CreateTemplateDialog from "@/components/templates/CreateTemplateDialog.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import SectionHeading from "@/components/ui/SectionHeading.vue";
-import NameDialog from "@/components/workbench/NameDialog.vue";
 import TreeFilter from "@/components/workbench/TreeFilter.vue";
 import TreeRow from "@/components/workbench/TreeRow.vue";
-import { visiblePaths } from "@/lib/tree";
+import {
+  ancestors,
+  creationPlace,
+  findFolder,
+  findNode,
+  folderCounts,
+  parentPath,
+  visiblePaths,
+} from "@/lib/tree";
 import { filterTree, parseFilter } from "@/lib/treeFilter";
 import { onTreeKeydown, TREE_TAB_STOP } from "@/lib/treeKeyboard";
+import { namingTexts, TREE_NAMING, type NamingEnd, type NamingKind } from "@/lib/treeNaming";
 import { useCatalogStore } from "@/stores/catalog";
 import { useSelectionStore } from "@/stores/selection";
 import { useSidebarStore } from "@/stores/sidebar";
+import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toasts";
 import { useTransferStore } from "@/stores/transfer";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { TreeNode } from "@/types/ipc";
 
-const props = defineProps<{ projectId: string }>();
+const props = withDefaults(
+  defineProps<{
+    projectId: string;
+    /**
+     * Champ « Filtrer » montré : seulement pour le projet ouvert (O11). Ailleurs, il paraît le
+     * temps d'un Ctrl+F et reste tant qu'un filtre est saisi.
+     */
+    filterable?: boolean;
+  }>(),
+  { filterable: true },
+);
 
 const workbench = useWorkbenchStore();
 /** Arborescence sans les requêtes liées à un contrat, calculée par le cœur (R5). */
@@ -63,6 +89,13 @@ const filterCount = computed(() =>
   filtered.value ? `${String(filtered.value.matched)} sur ${String(filtered.value.total)}` : null,
 );
 const filterFocused = ref(false);
+/** Le champ est montré : projet ouvert, filtre saisi, ou Ctrl+F sur un autre projet. */
+const summoned = ref(false);
+const filterShown = computed(
+  () =>
+    requestCount.value > 0 &&
+    (props.filterable || filterText.value !== "" || filterFocused.value || summoned.value),
+);
 
 // --- Clavier de l'arbre (AC1) -------------------------------------------------
 
@@ -113,18 +146,163 @@ function reveal(): void {
 async function focusFilter(): Promise<boolean> {
   if (requestCount.value === 0) return false;
   reveal();
+  summoned.value = true;
   await nextTick();
   filterField.value?.focus();
+  summoned.value = false;
   return true;
 }
 
-type NameAction =
-  | { kind: "new-folder"; parent: string }
-  | { kind: "new-request"; folder: string }
-  | { kind: "rename"; node: TreeNode };
+// --- Nom saisi sur place (X6) ----------------------------------------------------
 
-const nameAction = ref<NameAction | null>(null);
-const nameError = ref<string | null>(null);
+interface Naming {
+  path: string;
+  /** Nom de l'élément quand la saisie commence : proposé, ou actuel pour un renommage. */
+  name: string;
+  kind: NamingKind;
+  /** Fin du chemin de l'étape 1 sous le test (« /etape-1.yml »), ouverte par Entrée. */
+  step?: string;
+  error: string | null;
+}
+
+const naming = ref<Naming | null>(null);
+let namingBusy = false;
+const list = useTemplateRef<HTMLElement>("list");
+
+provide(TREE_NAMING, {
+  path: computed(() => naming.value?.path ?? null),
+  label: computed(() =>
+    naming.value ? namingTexts(naming.value.kind, naming.value.name).label : "",
+  ),
+  keys: computed(() => {
+    const texts = naming.value ? namingTexts(naming.value.kind, naming.value.name) : null;
+    return { enter: texts?.enter ?? "", escape: texts?.escape ?? "" };
+  }),
+  error: computed(() => naming.value?.error ?? null),
+  done: (name, end) => void finishNaming(name, end),
+});
+
+/** Met la ligne `path` en saisie, ses dossiers dépliés et la section ouverte. */
+async function startNaming(entry: Omit<Naming, "error">): Promise<void> {
+  reveal();
+  if (filterText.value !== "") filterText.value = "";
+  for (const folder of ancestors(entry.path)) {
+    if (workbench.trees[props.projectId]?.collapsed.includes(folder))
+      await workbench.toggleFolder(props.projectId, folder);
+  }
+  naming.value = { ...entry, error: null };
+}
+
+/** Rend le focus à la ligne `path` (Échap, ou un renommage validé). */
+async function focusRow(path: string): Promise<void> {
+  await nextTick();
+  current.value = path;
+  list.value?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)?.focus();
+}
+
+/** Ouvre l'élément nommé : l'étape 1 d'un test, le dossier, la requête ou l'utilisation. */
+async function openNamed(entry: Naming, path: string): Promise<void> {
+  if (entry.kind === "test")
+    await workbench.openAtUrl(props.projectId, `${path}${entry.step ?? ""}`);
+  else if (entry.kind === "request") await workbench.openAtUrl(props.projectId, path);
+  else if (entry.kind === "folder" || entry.kind === "instance")
+    await workbench.openFolder(props.projectId, path);
+  else await focusRow(path);
+}
+
+/**
+ * Fin de la saisie : un nom changé passe par le renommage (le cœur vérifie qu'il est libre) ;
+ * Entrée ouvre ensuite l'élément, Échap garde le nom proposé. Un refus reste sous le champ, sauf
+ * quand on a quitté le champ : le nom proposé reste, et la notification dit pourquoi.
+ */
+async function finishNaming(name: string, end: NamingEnd): Promise<void> {
+  const entry = naming.value;
+  if (entry === null || namingBusy) return;
+  const wanted = name.trim();
+  let path = entry.path;
+  if (end !== "escape" && wanted !== "" && wanted !== entry.name) {
+    namingBusy = true;
+    try {
+      path = await workbench.rename(props.projectId, entry.path, wanted);
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : String(caught);
+      if (end === "blur") {
+        naming.value = null;
+        toasts.show(message, { tone: "error" });
+      } else naming.value = { ...entry, error: message };
+      return;
+    } finally {
+      namingBusy = false;
+    }
+  }
+  naming.value = null;
+  try {
+    if (end === "enter") await openNamed(entry, path);
+    else if (end === "escape") await focusRow(path);
+  } catch (caught) {
+    toasts.showError(caught);
+  }
+}
+
+/** Crée dans `folder` ce que `kind` désigne, puis met sa ligne en saisie (X6). */
+async function create(kind: "test" | "folder" | "request", folder: string): Promise<void> {
+  reveal();
+  try {
+    if (kind === "test") {
+      const step = await workbench.createTest(props.projectId, folder, null, false);
+      const path = parentPath(step);
+      await startNaming({ path, name: nameAt(path), kind, step: step.slice(path.length) });
+    } else if (kind === "request") {
+      const path = await workbench.createRequest(props.projectId, folder, null, false);
+      await startNaming({ path, name: nameAt(path), kind });
+    } else {
+      const path = await workbench.createFolder(props.projectId, folder, null);
+      await startNaming({ path, name: nameAt(path), kind });
+    }
+  } catch (caught) {
+    toasts.showError(caught);
+  }
+}
+
+/** « Depuis un template ▸ » (T14) : l'utilisation prend le nom du template, à nommer sur place. */
+async function useTemplate(template: string, folder: string): Promise<void> {
+  try {
+    if (workbench.trees[props.projectId]?.collapsed.includes(folder))
+      await workbench.toggleFolder(props.projectId, folder);
+    const path = await templates.use(props.projectId, template, folder, null, false);
+    await startNaming({ path, name: nameAt(path), kind: "instance" });
+  } catch (caught) {
+    toasts.showError(caught);
+  }
+}
+
+/** Nom affiché de l'élément `path` dans l'arborescence relue. */
+function nameAt(path: string): string {
+  return findNode(nodes.value, path)?.name ?? path.split("/").at(-1) ?? path;
+}
+
+// --- Ctrl+N à la place de la ligne ou de l'onglet (T1) --------------------------------
+
+/** Ligne focalisée de cet arbre, sinon l'élément de l'onglet actif. */
+function contextPath(): string | null {
+  const focused = document.activeElement?.closest<HTMLElement>('[role="treeitem"]');
+  if (focused && list.value?.contains(focused)) return focused.dataset.path ?? null;
+  const content = windows.activeTab?.content;
+  return (content?.kind === "request" || content?.kind === "test" || content?.kind === "folder") &&
+    content.projectId === props.projectId
+    ? content.path
+    : null;
+}
+
+// --- « Créer un template… » (T14) ----------------------------------------------------
+
+const templates = useTemplatesStore();
+const templateFolder = ref<string | null>(null);
+const templateSummary = computed(() => {
+  const folder =
+    templateFolder.value === null ? null : findFolder(nodes.value, templateFolder.value);
+  return folder ? folderCounts(folder).join(" · ") : "";
+});
 
 /** Nombre de requêtes du référentiel, pour l'en-tête de la section (I1). */
 const requestCount = computed(() => {
@@ -141,9 +319,9 @@ const ADD_ITEMS: MenuItem[] = [
 ];
 
 function onAdd(id: string): void {
-  if (id === "request") newRequest();
+  if (id === "request") void newRequest();
   else if (id === "test") void newTest();
-  else newFolder();
+  else void newFolder();
 }
 
 /** Tous les dossiers, pour « Déplacer vers ». */
@@ -161,34 +339,6 @@ const folders = computed(() => {
   return found;
 });
 
-const dialog = computed(() => {
-  const action = nameAction.value;
-  if (action === null) return { title: "", label: "", initial: "", submit: "" };
-  switch (action.kind) {
-    case "new-folder":
-      return { title: "Nouveau dossier", label: "Nom du dossier", initial: "", submit: "Créer" };
-    case "new-request":
-      return {
-        title: "Nouvelle requête",
-        label: "Nom de la requête",
-        initial: "",
-        submit: "Créer",
-      };
-    case "rename":
-      return {
-        title: "Renommer",
-        label: "Nouveau nom",
-        initial: action.node.name,
-        submit: "Renommer",
-      };
-  }
-});
-
-function openName(action: NameAction): void {
-  nameError.value = null;
-  nameAction.value = action;
-}
-
 async function guard(work: () => Promise<unknown>): Promise<void> {
   try {
     await work();
@@ -200,13 +350,19 @@ async function guard(work: () => Promise<unknown>): Promise<void> {
 async function onAction(id: string, node: TreeNode, target?: string): Promise<void> {
   switch (id) {
     case "new-request":
-      openName({ kind: "new-request", folder: node.path });
+      await create("request", node.path);
       break;
     case "new-folder":
-      openName({ kind: "new-folder", parent: node.path });
+      await create("folder", node.path);
       break;
     case "rename":
-      openName({ kind: "rename", node });
+      await startNaming({ path: node.path, name: node.name, kind: "rename" });
+      break;
+    case "use-template":
+      if (target) await useTemplate(target, node.path);
+      break;
+    case "create-template":
+      templateFolder.value = node.path;
       break;
     case "duplicate":
       await guard(() => workbench.duplicate(props.projectId, node.path));
@@ -224,7 +380,7 @@ async function onAction(id: string, node: TreeNode, target?: string): Promise<vo
       await guard(() => workbench.copyCommand(props.projectId, node.path));
       break;
     case "new-test":
-      await guard(() => workbench.createTest(props.projectId, node.path));
+      await create("test", node.path);
       break;
     case "add-step":
       await guard(() => workbench.addStep(props.projectId, node.path));
@@ -245,39 +401,37 @@ async function onAction(id: string, node: TreeNode, target?: string): Promise<vo
   }
 }
 
-/** Nouvelle requête ou nouveau dossier à la racine du projet (menu « + » du projet). */
-function newRequest(): void {
-  reveal();
-  openName({ kind: "new-request", folder: "" });
+/** Requête libre à la racine du projet (menu « + » du projet), nommée sur place (X6). */
+async function newRequest(): Promise<void> {
+  await create("request", "");
 }
 
-function newFolder(): void {
-  reveal();
-  openName({ kind: "new-folder", parent: "" });
+/**
+ * Nouveau dossier (X6, T4) : à la racine depuis un menu du projet ; `here` (Ctrl+Maj+N) : dans le
+ * dossier de la ligne focalisée ou de l'onglet actif (à côté d'un test, jamais dedans).
+ */
+async function newFolder(here = false): Promise<void> {
+  const place = here ? creationPlace(nodes.value, contextPath()) : null;
+  await create("folder", place?.folder ?? "");
 }
 
-/** Lot K (1.2-a ter) : « Nouveau test » à la racine, son étape 1 ouverte (Ctrl+N). */
-async function newTest(): Promise<void> {
-  reveal();
-  await guard(() => workbench.createTest(props.projectId, ""));
+/**
+ * Lot K (1.2-a ter) et X6 : « Nouveau test », nommé sur place, à la racine depuis un menu du
+ * projet ; `here` (Ctrl+N, T1) : dans le dossier de la ligne focalisée ou de l'onglet actif, ou
+ * une étape de plus sur un test.
+ */
+async function newTest(here = false): Promise<void> {
+  const place = here ? creationPlace(nodes.value, contextPath()) : null;
+  if (place?.test) {
+    const test = place.test;
+    reveal();
+    await guard(() => workbench.addStep(props.projectId, test));
+    return;
+  }
+  await create("test", place?.folder ?? "");
 }
 
 defineExpose({ newTest, newRequest, newFolder, focusFilter });
-
-async function submitName(name: string): Promise<void> {
-  const action = nameAction.value;
-  if (action === null) return;
-  try {
-    if (action.kind === "new-folder")
-      await workbench.createFolder(props.projectId, action.parent, name);
-    else if (action.kind === "new-request")
-      await workbench.createRequest(props.projectId, action.folder, name);
-    else await workbench.rename(props.projectId, action.node.path, name);
-    nameAction.value = null;
-  } catch (caught) {
-    nameError.value = caught instanceof Error ? caught.message : String(caught);
-  }
-}
 </script>
 
 <template>
@@ -312,7 +466,7 @@ async function submitName(name: string): Promise<void> {
     </SectionHeading>
     <template v-if="open">
       <TreeFilter
-        v-if="requestCount > 0"
+        v-if="filterShown"
         ref="filterField"
         v-model="filterText"
         :label="`Filtrer le référentiel de tests de ${projectName}`"
@@ -322,6 +476,7 @@ async function submitName(name: string): Promise<void> {
       />
       <ul
         v-if="shown.length > 0"
+        ref="list"
         role="tree"
         class="tree__list"
         :aria-label="`Référentiel de tests de ${projectName}`"
@@ -340,7 +495,7 @@ async function submitName(name: string): Promise<void> {
         />
       </ul>
       <p v-else-if="filter" class="tree__none">Aucune requête ne correspond.</p>
-      <button v-else type="button" class="tree__ghost" @click="newTest">
+      <button v-else type="button" class="tree__ghost" @click="newTest()">
         <span class="tree__lead" aria-hidden="true">+</span>
         Nouveau test
       </button>
@@ -348,15 +503,13 @@ async function submitName(name: string): Promise<void> {
         Nom, adresse, #étiquette, méthode · Échap efface
       </p>
     </template>
-    <NameDialog
-      :open="nameAction !== null"
-      :title="dialog.title"
-      :label="dialog.label"
-      :initial="dialog.initial"
-      :submit-label="dialog.submit"
-      :error="nameError"
-      @close="nameAction = null"
-      @submit="submitName"
+    <CreateTemplateDialog
+      v-if="templateFolder !== null"
+      open
+      :project-id="projectId"
+      :folder="templateFolder"
+      :summary="templateSummary"
+      @close="templateFolder = null"
     />
   </div>
 </template>

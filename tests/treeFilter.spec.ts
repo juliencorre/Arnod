@@ -21,6 +21,7 @@ function request(
     contract: null,
     url: extra.url ?? "",
     tags: extra.tags ?? [],
+    step: null,
   };
 }
 
@@ -34,6 +35,7 @@ function folder(path: string, children: TreeNode[]): TreeNode {
     test: false,
     tags: [],
     template: null,
+    steps: 0,
   };
 }
 

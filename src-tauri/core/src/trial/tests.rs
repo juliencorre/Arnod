@@ -179,6 +179,7 @@ fn r11_numero_d_essai_libre() {
             contract: None,
             url: String::new(),
             tags: Vec::new(),
+            step: None,
         },
         TreeNode::Folder {
             name: "d".to_owned(),
@@ -192,11 +193,13 @@ fn r11_numero_d_essai_libre() {
                 contract: None,
                 url: String::new(),
                 tags: Vec::new(),
+                step: None,
             }],
             request_count: 1,
             test: true,
             tags: Vec::new(),
             template: None,
+            steps: 0,
         },
         TreeNode::Request {
             name: "Essai rapide".to_owned(),
@@ -207,6 +210,7 @@ fn r11_numero_d_essai_libre() {
             contract: None,
             url: String::new(),
             tags: Vec::new(),
+            step: None,
         },
     ];
     assert_eq!(next_number(&nodes), 8);
