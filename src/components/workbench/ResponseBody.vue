@@ -2,22 +2,24 @@
 /**
  * Corps de la réponse (`docs/plan-mvp-a-reponse.md`, écran 5.1-b bis) : format (détecté,
  * modifiable), mise en forme numérotée et colorée par le cœur, aperçu d'un HTML, copier,
- * enregistrer, effacer, et filtre JSONPath dont les valeurs trouvées sont surlignées.
+ * enregistrer, effacer, et filtre JSONPath dont les valeurs trouvées sont surlignées. Le filtre
+ * s'ouvre par l'entonnoir de la barre ou Ctrl+F (étude des parcours, E3, X3).
  *
- * AM32 (4.2-b bis) : un clic sur une valeur propose « Extraire dans une variable », comme le
- * filtre ; une valeur lue par une extraction de la requête est marquée « → nom ».
+ * AM32, E4 (4.2-b bis) : un clic sur une valeur propose « + Assertion » (égalité tirée par le
+ * cœur) et « Extraire dans une variable », sous un nom proposé et modifiable ; une valeur lue par
+ * une extraction de la requête est marquée « → nom ».
  */
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 
+import BaseButton from "@/components/ui/BaseButton.vue";
 import ToggleSwitch from "@/components/ui/ToggleSwitch.vue";
 import HtmlPreview from "@/components/workbench/HtmlPreview.vue";
 import ResponseFilter from "@/components/workbench/ResponseFilter.vue";
-import { useGuard } from "@/composables/useGuard";
 import { bodyPathOf } from "@/lib/sent";
 import { useInterfaceStore } from "@/stores/interface";
 import { useResponseStore } from "@/stores/response";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { BodyToken, ResponseFormat } from "@/types/ipc";
+import type { BodyToken, FilterMatch, ResponseFormat } from "@/types/ipc";
 
 const props = defineProps<{ editorKey: string }>();
 
@@ -52,6 +54,29 @@ watch(
   },
   { immediate: true },
 );
+
+/** Filtre JSONPath ouvert : par l'entonnoir, Ctrl+F, ou parce qu'une expression est saisie. */
+const filterOpen = computed(
+  () => (view.value?.filterOpen ?? false) || (view.value?.expression ?? "") !== "",
+);
+/** Le filtre ne lit qu'un corps JSON (ou une expression déjà saisie). */
+const filterable = computed(() => format.value === "json" || (view.value?.expression ?? "") !== "");
+const funnel = ref<HTMLButtonElement | null>(null);
+
+async function openFilter(): Promise<void> {
+  store.view(props.editorKey).filterOpen = true;
+  await nextTick();
+  filter.value?.focus();
+}
+
+function toggleFilter(): void {
+  if (filterOpen.value) store.setFilterOpen(props.editorKey, false);
+  else void openFilter();
+}
+
+function onFilterClosed(): void {
+  funnel.value?.focus();
+}
 
 const preview = computed({
   get: () => view.value?.preview ?? false,
@@ -99,9 +124,9 @@ watch(currentPath, async (path) => {
   code.value?.querySelector(".tok--current")?.scrollIntoView({ block: "nearest" });
 });
 
-// --- Extraire depuis une valeur (AM32) ----------------------------------------------
+// --- Assertion ou extraction depuis une valeur (AM32, E4) ------------------------------
 
-const guard = useGuard();
+const pickIds = { name: useId() };
 const VALUE_KINDS = new Set(["string", "number", "literal"]);
 
 /** Valeur qui peut être extraite : une valeur JSON (pas une clé ni une ponctuation). */
@@ -125,9 +150,38 @@ function extractedName(token: BodyToken): string | null {
     : null;
 }
 
-/** Valeur cliquée et place de la proposition, dans le repère du corps. */
-const picked = ref<{ path: string; left: number; top: number } | null>(null);
+/**
+ * Valeur cliquée et place de la proposition, dans le repère du corps ; la correspondance lue par
+ * le cœur (son assertion d'égalité) et le nom proposé pour l'extraire.
+ */
+const picked = ref<{
+  path: string;
+  left: number;
+  top: number;
+  match: FilterMatch | null;
+  name: string;
+} | null>(null);
 const pickAction = ref<HTMLButtonElement | null>(null);
+const pickBox = ref<HTMLElement | null>(null);
+
+/** Opérateurs que le cœur tire d'une valeur (R6 du lot A). */
+const PICK_LABELS: Partial<Record<string, string>> = {
+  equals: "égal à",
+  isNull: "est null",
+  length: "a pour longueur",
+  exists: "existe",
+};
+
+/** « égal à « cus_31 » » : l'assertion que « + Assertion » ajoutera. */
+const pickedAssertion = computed(() => {
+  const assertion = picked.value?.match?.assertion;
+  if (!assertion) return null;
+  const value =
+    assertion.value === null || assertion.value === undefined
+      ? ""
+      : ` « ${String(assertion.value)} »`;
+  return `${PICK_LABELS[assertion.operator] ?? assertion.operator}${value}`;
+});
 
 async function onCodeClick(event: MouseEvent): Promise<void> {
   const target =
@@ -138,19 +192,42 @@ async function onCodeClick(event: MouseEvent): Promise<void> {
     return;
   }
   const box = target.getBoundingClientRect();
+  const path = target.dataset.path ?? "";
   picked.value = {
-    path: target.dataset.path ?? "",
+    path,
     left: box.left - frame.left,
     top: box.bottom - frame.top,
+    match: null,
+    name: "",
+  };
+  const match = await store.matchAt(props.editorKey, path).catch(() => null);
+  if (picked.value.path !== path) return;
+  const source = match?.assertion?.target;
+  picked.value = {
+    ...picked.value,
+    match,
+    name: source === undefined ? "" : (workbench.extractionName(props.editorKey, source) ?? ""),
   };
   await nextTick();
+  // La proposition reste dans le corps : décalée vers la gauche si elle déborde à droite.
+  const width = pickBox.value?.offsetWidth ?? 0;
+  const room = (root.value?.clientWidth ?? 0) - width - 8;
+  if (picked.value.left > room) picked.value.left = Math.max(room, 0);
   pickAction.value?.focus();
 }
 
-function extractPicked(): void {
-  const path = picked.value?.path;
+/** « + Assertion » : l'égalité sur la valeur cliquée rejoint les assertions de la requête. */
+function assertPicked(): void {
+  const match = picked.value?.match;
   picked.value = null;
-  if (path) guard(() => store.extractAt(props.editorKey, path));
+  if (match) store.addAssertion(props.editorKey, match);
+  code.value?.focus();
+}
+
+function extractPicked(): void {
+  const current = picked.value;
+  picked.value = null;
+  if (current?.match) store.addExtraction(props.editorKey, current.match, current.name);
   code.value?.focus();
 }
 
@@ -169,9 +246,9 @@ function onPickFocusOut(event: FocusEvent): void {
 
 /** Ctrl+F par défaut (Cmd+F) dans le corps : ouvre le filtre (1.6-f bis). */
 function onKeydown(event: KeyboardEvent): void {
-  if (shortcuts.matches(event, "filterResponse")) {
+  if (shortcuts.matches(event, "filterResponse") && filterable.value) {
     event.preventDefault();
-    filter.value?.focus();
+    void openFilter();
   }
 }
 </script>
@@ -197,6 +274,24 @@ function onKeydown(event: KeyboardEvent): void {
         Aperçu
       </ToggleSwitch>
       <span class="body__spacer" />
+      <button
+        ref="funnel"
+        type="button"
+        class="body__tool"
+        :class="{ 'body__tool--on': filterOpen }"
+        aria-label="Filtrer en JSONPath"
+        :title="
+          filterable ? 'Filtrer en JSONPath (Ctrl+F)' : 'Le filtre JSONPath lit un corps JSON'
+        "
+        :aria-pressed="filterOpen"
+        aria-keyshortcuts="Control+F"
+        :disabled="!received || !filterable"
+        @click="toggleFilter"
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2.5 3h11l-4.3 5.2v4.3l-2.4 1V8.2L2.5 3Z" />
+        </svg>
+      </button>
       <button
         type="button"
         class="body__tool"
@@ -237,6 +332,12 @@ function onKeydown(event: KeyboardEvent): void {
         </svg>
       </button>
     </div>
+    <ResponseFilter
+      v-if="filterOpen && filterable"
+      ref="filter"
+      :editor-key="editorKey"
+      @close="onFilterClosed"
+    />
     <p v-if="received?.truncated" class="body__notice">
       Le corps dépasse 5 Mo : seul le début est affiché, copié ou enregistré.
     </p>
@@ -262,7 +363,11 @@ function onKeydown(event: KeyboardEvent): void {
               :class="[
                 'tok--' + token.kind,
                 markOf(token),
-                { 'tok--pickable': extractable(token) },
+                {
+                  'tok--pickable': extractable(token),
+                  'tok--picked':
+                    picked !== null && extractable(token) && token.path === picked.path,
+                },
               ]"
               :data-path="extractable(token) ? token.path : undefined"
               >{{ token.text }}</span
@@ -275,8 +380,9 @@ function onKeydown(event: KeyboardEvent): void {
     </div>
     <div
       v-if="picked"
+      ref="pickBox"
       class="body__pick"
-      role="menu"
+      role="dialog"
       aria-label="Valeur du corps"
       :style="{ left: `${picked.left}px`, top: `${picked.top}px` }"
       @keydown.esc.stop="closePick"
@@ -285,18 +391,38 @@ function onKeydown(event: KeyboardEvent): void {
       <button
         ref="pickAction"
         type="button"
-        role="menuitem"
         class="body__pick-item"
-        @click.stop="extractPicked"
+        :disabled="!picked.match?.assertion"
+        :title="
+          picked.match && !picked.match.assertion
+            ? 'Ce chemin ne s\'écrit pas en notation pointée : il ne peut pas devenir une assertion.'
+            : undefined
+        "
+        @click="assertPicked"
       >
-        Extraire dans une variable
+        + Assertion
+        <span v-if="pickedAssertion" class="body__pick-hint">· {{ pickedAssertion }}</span>
       </button>
+      <form class="body__pick-extract" @submit.prevent="extractPicked">
+        <label :for="pickIds.name" class="body__pick-label">Extraire dans une variable</label>
+        <span class="body__pick-row">
+          <input
+            :id="pickIds.name"
+            v-model="picked.name"
+            class="body__pick-name"
+            autocomplete="off"
+            spellcheck="false"
+            :disabled="!picked.match?.assertion"
+          />
+          <BaseButton
+            type="submit"
+            :disabled="!picked.match?.assertion || picked.name.trim() === ''"
+          >
+            Extraire
+          </BaseButton>
+        </span>
+      </form>
     </div>
-    <ResponseFilter
-      v-if="format === 'json' || view?.expression"
-      ref="filter"
-      :editor-key="editorKey"
-    />
   </div>
 </template>
 
@@ -352,6 +478,12 @@ function onKeydown(event: KeyboardEvent): void {
   stroke-width: 1.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Entonnoir ouvert : le filtre est affiché (5.1-b bis). */
+.body__tool--on {
+  color: var(--color-link);
+  background-color: var(--color-accent-soft);
 }
 
 .body__tool:hover:not(:disabled) {
@@ -412,17 +544,69 @@ function onKeydown(event: KeyboardEvent): void {
 
 .body__pick-item {
   display: block;
+  width: 100%;
+  min-height: var(--control-sm);
   padding: 0.375rem 0.625rem;
   border: 0;
   border-radius: var(--radius-md);
   background: none;
   font: inherit;
+  text-align: left;
   color: var(--color-text);
   cursor: pointer;
 }
 
-.body__pick-item:hover {
+.body__pick-item:hover:not(:disabled) {
   background-color: var(--color-accent-soft);
+}
+
+.body__pick-item:disabled {
+  color: var(--color-subtle);
+  cursor: not-allowed;
+}
+
+.body__pick-hint {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+/* « Extraire dans une variable » : un nom proposé, modifiable, sous un trait (4.2-b bis). */
+.body__pick-extract {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.625rem 0.375rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.body__pick-label {
+  font-size: var(--text-body);
+}
+
+.body__pick-row {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.body__pick-name {
+  min-width: 0;
+  width: 11rem;
+  min-height: var(--control-md);
+  box-sizing: border-box;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font: var(--text-body) var(--font-mono);
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.body__pick-name:focus-visible {
+  border-color: var(--color-accent);
+  outline: 2px solid var(--color-focus);
+  outline-offset: -1px;
 }
 
 .body__pick-item:focus-visible {
@@ -499,5 +683,12 @@ function onKeydown(event: KeyboardEvent): void {
 
 .tok--current {
   outline: 1px solid var(--color-accent);
+}
+
+/* Valeur dont la proposition est ouverte (4.2-b bis). */
+.tok--picked {
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--color-accent);
+  background-color: var(--color-match);
 }
 </style>

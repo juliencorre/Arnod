@@ -103,7 +103,7 @@ describe("résultat détachable", () => {
     await flushPromises();
 
     expect(app.get(".result-tab__name").text()).toBe("Santé");
-    expect(app.get(".response").text()).toContain("200 OK");
+    expect(app.get(".result__status").text()).toContain("200 OK");
 
     await core.emit(EVENTS.activeRequest, null);
     await flushPromises();
@@ -116,12 +116,12 @@ describe("résultat détachable", () => {
 
     await core.emit(EVENTS.result, shared({ sending: true, outcome: null, receivedAt: null }));
     await flushPromises();
-    expect(app.get(".response").text()).toContain("Envoi en cours…");
+    expect(app.get(".result__status").text()).toContain("Envoi en cours…");
 
     await core.emit(EVENTS.result, shared());
     await flushPromises();
-    expect(app.get(".response").text()).toContain("200 OK");
-    expect(app.get(".response").text()).toContain("Réussie");
+    expect(app.get(".result__status").text()).toContain("200 OK");
+    expect(app.get(".result__verdict").text()).toBe("✓ 1 assertion");
 
     await core.emit(EVENTS.result, shared({ outcome: null, error: "Hôte introuvable." }));
     await flushPromises();
@@ -138,14 +138,44 @@ describe("résultat détachable", () => {
     expect(app.get(".response").text()).toContain("Envoyez la requête pour voir la réponse.");
   });
 
-  it("« Réponses attendues » reste disponible et se parcourt au clavier (D4)", async () => {
-    resultWindow();
+  it("« Réponses attendues » reste disponible et se parcourt au clavier (D4, X2)", async () => {
+    const core = resultWindow();
+    core.workbench.requests.set(
+      LISTER,
+      newRequest("Lister", {
+        url: "{{baseUrl}}/clients",
+        examples: [
+          {
+            name: "Liste",
+            description: "",
+            status: 200,
+            statusText: "OK",
+            headers: [],
+            bodyKind: "none",
+            body: "",
+          },
+        ],
+      }),
+    );
     app = await mountApp();
 
+    // X2 : une seule rangée ; « Réponses attendues (n) » pour une requête qui en a.
     const tabs = app.findAll('[role="tablist"][aria-label="Résultat"] [role="tab"]');
-    expect(tabs.map((t) => t.text())).toEqual(["Réponse", "Réponses attendues"]);
-    await tabs[1]?.trigger("click");
-    expect(app.get('[role="tabpanel"]').attributes("aria-label")).toBe("Réponses attendues");
+    expect(tabs.map((t) => t.text())).toEqual([
+      "Corps",
+      "En-têtes",
+      "Assertions",
+      "Envoyé",
+      "Historique",
+      "Réponses attendues 1",
+    ]);
+    await tabs[0]?.trigger("keydown", { key: "End" });
+    await flushPromises();
+    const panel = app.get('[role="tabpanel"]');
+    expect(app.get(`#${panel.attributes("aria-labelledby") ?? ""}`).text()).toBe(
+      "Réponses attendues 1",
+    );
+    expect(panel.find(".expected").exists()).toBe(true);
   });
 
   it("un run démarré dans une autre fenêtre est suivi ici (D7, R7)", async () => {

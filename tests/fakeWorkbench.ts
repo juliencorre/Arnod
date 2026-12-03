@@ -143,6 +143,12 @@ export interface FakeWorkbench {
   statuses: RequestStatuses;
   /** Vérifications en échec des lignes d'un run, par chemin. */
   runChecks: Map<string, RunItem["assertions"]>;
+  /** Corps reçu par une ligne de run, par chemin (sinon celui d'`okOutcome`). */
+  runBodies: Map<string, string>;
+  /** Code HTTP reçu par une ligne de run, par chemin (sinon 200, ou 500 en échec). */
+  runCodes: Map<string, number>;
+  /** Rapports exportés (`run_export`) : chemin rendu, `null` pour un export annulé. */
+  exportPath: string | null;
   /** Numéro du dernier run. */
   runNumber: number;
   /** Heure des statuts écrits par un run (aperçu : l'heure réelle), sinon 1. */
@@ -189,6 +195,9 @@ export function createFakeWorkbench(): FakeWorkbench {
     projectLastRuns: [],
     statuses: {},
     runChecks: new Map(),
+    runBodies: new Map(),
+    runCodes: new Map(),
+    exportPath: "/home/julien/rapports/rapport",
     runNumber: 0,
     flows: new Map(),
     hooks: new Map(),
@@ -242,6 +251,7 @@ export function buildTree(wb: FakeWorkbench): TreeNode[] {
           !children.some((c) => c.kind === "folder"),
         tags: wb.folderTags.get(path) ?? [],
         template: wb.instances.get(path) ?? null,
+        steps: 0,
       };
     });
     // Rang (`seq`) d'abord, puis le nom sans casse, comme `tree::read` (lot E, R1) ; un fichier
@@ -264,6 +274,7 @@ export function buildTree(wb: FakeWorkbench): TreeNode[] {
           contract: request.contract?.file ?? null,
           url: request.url,
           tags: effectiveTags(wb, path, request.tags),
+          step: null,
         },
       });
     }
@@ -281,6 +292,7 @@ export function buildTree(wb: FakeWorkbench): TreeNode[] {
           contract: null,
           url: "",
           tags: [],
+          step: null,
         },
       });
     }
@@ -303,7 +315,42 @@ export function buildTree(wb: FakeWorkbench): TreeNode[] {
     });
     return all.map((entry) => entry.node);
   };
-  return build("");
+  const nodes = build("");
+  numberSteps(wb, nodes);
+  return nodes;
+}
+
+/**
+ * Une seule numérotation des étapes (4.2-a), comme `tree::read` : chaque requête d'un test prend
+ * le numéro de son étape dans le schéma écrit, sinon dans l'ordre du dossier ; le test, le nombre
+ * de ses étapes. Une requête liée à un contrat n'est jamais une étape.
+ */
+function numberSteps(wb: FakeWorkbench, nodes: TreeNode[]): void {
+  for (const node of nodes) {
+    if (node.kind !== "folder") continue;
+    if (!node.test) {
+      numberSteps(wb, node.children);
+      continue;
+    }
+    const fileOf = (path: string): string => path.split("/").at(-1) ?? path;
+    const files = node.children.flatMap((c) =>
+      c.kind === "request" && c.contract === null && !c.invalid ? [fileOf(c.path)] : [],
+    );
+    const stored = wb.flows.get(node.path)?.steps ?? [];
+    const known = new Set(
+      stored.map((s) => (s.kind === "request" || s.kind === "wait" ? s.file : null)),
+    );
+    const order = [
+      ...stored.map((s) => (s.kind === "request" ? s.file : null)),
+      ...files.filter((f) => !known.has(f)),
+    ];
+    node.steps = order.length;
+    for (const child of node.children) {
+      if (child.kind !== "request" || child.contract !== null || child.invalid) continue;
+      const index = order.indexOf(fileOf(child.path));
+      child.step = index < 0 ? null : index + 1;
+    }
+  }
 }
 
 /** Requêtes propres à une étape (Avant / Après, attente) : absentes de l'arborescence (R14). */
@@ -420,7 +467,16 @@ export function testsOf(items: RunItem[]): RunTest[] {
   return tests;
 }
 
-export function runOf(wb: FakeWorkbench, folder: string, only?: string[]): RunView {
+/** Libellés des codes HTTP des lignes d'un run (réponse gardée, E9). */
+const STATUS_TEXTS: Record<number, string> = {
+  200: "OK",
+  201: "Created",
+  204: "No Content",
+  409: "Conflict",
+  500: "Internal Server Error",
+};
+
+export function runOf(wb: FakeWorkbench, folder: string, only?: string[], project = ""): RunView {
   const prefix = folder === "" ? "" : `${folder}/`;
   const entries = orderedRequests(wb).filter(
     (r) => (folder === "" || r.path.startsWith(prefix)) && (!only || only.includes(r.path)),
@@ -439,7 +495,9 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[]): RunVi
       method: request.method,
       status,
       httpStatus:
-        status === "error" || status === "skipped" ? null : status === "failed" ? 500 : 200,
+        status === "error" || status === "skipped"
+          ? null
+          : (wb.runCodes.get(path) ?? (status === "failed" ? 500 : 200)),
       durationMs: status === "skipped" ? null : 12,
       slow: false,
       assertions: structuredClone(wb.runChecks.get(path) ?? []),
@@ -453,9 +511,40 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[]): RunVi
       cases: casesOf(wb, path, status),
     };
   });
+  const startedAt = (wb.now ?? 0) + wb.runNumber;
   for (const item of items) {
-    if (item.status !== "skipped")
-      wb.statuses[item.path] = { passed: item.status === "passed", at: wb.now ?? 1 };
+    if (item.status === "skipped") continue;
+    wb.statuses[item.path] = {
+      passed: item.status === "passed",
+      at: wb.now ?? 1,
+      ...(item.httpStatus === null ? {} : { httpStatus: item.httpStatus }),
+    };
+    // E9 : la ligne du run devient la dernière exécution de sa requête, comme un envoi.
+    const base = okOutcome();
+    const body = wb.runBodies.get(item.path) ?? base.response.body;
+    wb.results.set(item.path, {
+      projectId: project,
+      path: item.path,
+      sending: false,
+      outcome:
+        item.status === "error"
+          ? null
+          : okOutcome({
+              response: {
+                ...base.response,
+                status: item.httpStatus ?? 200,
+                statusText: STATUS_TEXTS[item.httpStatus ?? 200] ?? "",
+                body,
+                sizeBytes: new TextEncoder().encode(body).length,
+                totalMs: item.durationMs ?? 0,
+              },
+              assertions: structuredClone(item.assertions),
+              passed: item.status === "passed",
+            }),
+      error: item.error,
+      receivedAt: startedAt + 4100,
+      request: structuredClone(wb.requests.get(item.path) ?? null),
+    });
   }
   return {
     id: `run-${String(entries.length)}-${Math.random().toString(36).slice(2, 7)}`,
@@ -463,8 +552,8 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[]): RunVi
     folder,
     environment: wb.active,
     concurrency: 8,
-    startedAt: wb.runNumber,
-    finishedAt: wb.runNumber + 4100,
+    startedAt,
+    finishedAt: startedAt + 4100,
     finished: true,
     cancelled: false,
     contract: null,
@@ -618,8 +707,28 @@ function writeStep(wb: FakeWorkbench, folder: string, name: string, seq: number)
     .toLowerCase()
     .replaceAll(" ", "-");
   const path = `${folder}/${slug}.yml`;
-  wb.requests.set(path, newRequest(name, { seq, assertions: [] }));
+  wb.requests.set(path, createdRequest(name, { seq, assertions: [] }));
   return path;
+}
+
+/**
+ * Requête créée par Arnod (S13, `tree::new_request`) : son adresse `{{baseUrl}}/` vise le projet,
+ * elle hérite donc de son authentification.
+ */
+function createdRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
+  const request = newRequest(name, overrides);
+  request.auth.type = "inherit";
+  return request;
+}
+
+/** Nom qui ressemble à un secret, comme `import::looks_secret` (S9) : portée locale proposée. */
+function proposedScope(name: string): "shared" | "local" {
+  const key = name.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  if (/(url|uri|endpoint|host|path|type|name|header|policy|expiry)$/.test(key)) return "shared";
+  const secret =
+    ["pwd", "pass", "key", "pin", "jwt", "auth"].includes(key) ||
+    /token|password|passwd|secret|apikey|privatekey|accesskey|credential|bearer/.test(key);
+  return secret ? "local" : "shared";
 }
 
 /** Environnements supprimés, à remettre par « Annuler » (ER1), par jeton. */
@@ -658,9 +767,13 @@ export function handleWorkbench(
     }
     case "tree_create_folder": {
       const parent = String(args.parent);
-      const path = parent === "" ? String(args.name) : `${parent}/${String(args.name)}`;
-      if (wb.folders.has(path))
-        fail("nameTaken", `Un dossier « ${String(args.name)} » existe déjà.`);
+      const at = (n: string): string => (parent === "" ? n : `${parent}/${n}`);
+      // X6 : sans nom, « Nouveau dossier », puis le nom libre suivant (tree::create_folder_named).
+      let name = typeof args.name === "string" ? args.name : "Nouveau dossier";
+      for (let n = 2; args.name === null && wb.folders.has(at(name)); n += 1)
+        name = `Nouveau dossier ${String(n)}`;
+      const path = at(name);
+      if (wb.folders.has(path)) fail("nameTaken", `Un dossier « ${name} » existe déjà.`);
       wb.folders.add(path);
       return path;
     }
@@ -670,14 +783,29 @@ export function handleWorkbench(
       const path = `${folder === "" ? "" : `${folder}/`}${name.toLowerCase().replaceAll(" ", "-")}.yml`;
       if ([...wb.requests.values()].some((r) => r.name.toLowerCase() === name.toLowerCase()))
         fail("nameTaken", `Une requête « ${name} » existe déjà dans ce dossier.`);
-      wb.requests.set(path, newRequest(name));
+      wb.requests.set(path, createdRequest(name));
       return path;
     }
     case "tree_rename": {
       const path = String(args.path);
       const request = wb.requests.get(path);
       if (request) request.name = String(args.name);
-      return path;
+      if (!wb.folders.has(path)) return path;
+      // Un dossier change de chemin, et tout ce qu'il range avec lui (X6, T5).
+      const next = [...path.split("/").slice(0, -1), String(args.name)].join("/");
+      if (next !== path && wb.folders.has(next))
+        fail("nameTaken", `« ${String(args.name)} » existe déjà dans ce dossier.`);
+      const moved = (p: string): string =>
+        p === path || p.startsWith(`${path}/`) ? `${next}${p.slice(path.length)}` : p;
+      for (const folder of [...wb.folders].filter((f) => moved(f) !== f)) {
+        wb.folders.delete(folder);
+        wb.folders.add(moved(folder));
+      }
+      for (const [p, r] of [...wb.requests].filter(([p]) => moved(p) !== p)) {
+        wb.requests.delete(p);
+        wb.requests.set(moved(p), r);
+      }
+      return next;
     }
     case "tree_duplicate": {
       const path = String(args.path);
@@ -703,7 +831,7 @@ export function handleWorkbench(
       }
       const outcome = structuredClone(wb.nextSend);
       if (path !== null) {
-        wb.statuses[path] = { passed: outcome.passed, at: 1 };
+        wb.statuses[path] = { passed: outcome.passed, at: 1, httpStatus: outcome.response.status };
         wb.results.set(path, {
           projectId: String(args.project),
           path,
@@ -718,13 +846,14 @@ export function handleWorkbench(
     }
     case "request_statuses":
       return structuredClone(wb.statuses);
-    case "result_ignore_check": {
+    case "result_ignore_check":
+    case "result_unignore_check": {
       const path = String(args.path);
       const result = wb.results.get(path) ?? fail("notFound", "Aucun résultat.");
       const outcome = result.outcome ?? fail("notFound", "Aucun résultat.");
       const check =
         outcome.assertions.find((a) => a.id === args.check) ?? fail("notFound", "Absente.");
-      check.ignored = true;
+      check.ignored = cmd === "result_ignore_check";
       outcome.passed = outcome.assertions.every((a) => a.passed || a.ignored);
       wb.statuses[path] = { passed: outcome.passed, at: 2 };
       return structuredClone(result);
@@ -804,6 +933,8 @@ export function handleWorkbench(
       const at =
         created.after === null ? 0 : wb.envs.findIndex((e) => e.name === created.after) + 1;
       wb.envs.splice(at, 0, env);
+      // S10 (environment::selected_on_create) : jamais un environnement protégé.
+      if (created.useNow && !created.protected) wb.active = created.name;
       return envView(wb);
     }
     case "environment_copy": {
@@ -851,8 +982,10 @@ export function handleWorkbench(
       return envView(wb);
     case "local_set":
       return envView(wb);
+    case "variable_scope":
+      return proposedScope(String(args.name));
     case "run_start": {
-      const run = runOf(wb, String(args.folder));
+      const run = runOf(wb, String(args.folder), undefined, String(args.project));
       wb.lastRun = run;
       return structuredClone(run);
     }
@@ -876,6 +1009,9 @@ export function handleWorkbench(
     }
     case "run_last":
       return structuredClone(wb.lastRun);
+    case "run_export":
+      // E9 : le sélecteur natif choisit où écrire ; `null` si l'utilisateur annule.
+      return wb.exportPath === null ? null : `${wb.exportPath}.${String(args.format)}`;
     case "run_ignore_check": {
       const run = wb.lastRun ?? fail("notFound", "Ce run n'existe plus.");
       const item = run.items.find((i) => i.path === args.path) ?? fail("notFound", "Absente.");

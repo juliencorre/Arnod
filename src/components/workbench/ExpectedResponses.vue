@@ -2,7 +2,11 @@
 /**
  * Réponses attendues d'un endpoint (EP8, EP9) : exemples complets (code, texte, nom,
  * description, en-têtes, corps) enregistrés dans le fichier OpenCollection. Ajouter,
- * dupliquer, supprimer avec « Annuler », modifier, ou reprendre la dernière réponse reçue.
+ * dupliquer, supprimer avec « Annuler », modifier.
+ *
+ * Étude des parcours (S6, X3 ; 3.2-a) : la dernière réponse reçue se garde par « Garder comme
+ * réponse attendue » de la ligne d'état (ou de « Plus ▾ »), plus depuis cette liste ; l'aide
+ * n'est plus que celle de la liste vide.
  */
 import { computed, ref, useId, watch } from "vue";
 
@@ -58,17 +62,6 @@ function label(example: Example): string {
   return `${example.status === null ? "" : String(example.status)} ${example.name}`.trim();
 }
 
-const last = computed(() => {
-  const current = editor.value;
-  const response = current?.outcome?.response;
-  if (!current || !response) return null;
-  const at = current.receivedAt;
-  const time = at
-    ? ` · ${at.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`
-    : "";
-  return `${String(response.status)}${time}`;
-});
-
 function add(): void {
   examples.value.push({
     name: "Nouvelle réponse",
@@ -80,11 +73,6 @@ function add(): void {
     body: "{\n}",
   });
   selected.value = examples.value.length - 1;
-}
-
-async function addFromLast(): Promise<void> {
-  const index = await workbench.addExampleFromResponse(props.editorKey);
-  if (index !== null) selected.value = index;
 }
 
 function duplicate(index: number): void {
@@ -126,7 +114,10 @@ function setStatus(text: string): void {
 <template>
   <section class="expected" aria-label="Réponses attendues">
     <template v-if="current === null">
-      <p v-if="examples.length === 0" class="hint">Aucune réponse attendue.</p>
+      <p v-if="examples.length === 0" class="hint">
+        Aucune réponse attendue. « + Réponse » en écrit une ; après un envoi, « Garder comme réponse
+        attendue » reprend la réponse reçue (code, en-têtes et corps).
+      </p>
       <ul v-else class="expected__list">
         <li v-for="(example, index) in examples" :key="index" class="expected__row">
           <span class="code" :class="`code--${family(example.status)}`">{{
@@ -159,14 +150,7 @@ function setStatus(text: string): void {
       </ul>
       <div class="expected__actions">
         <BaseButton @click="add">+ Réponse</BaseButton>
-        <button type="button" class="action" :disabled="last === null" @click="addFromLast">
-          Depuis la dernière réponse reçue<template v-if="last"> · {{ last }}</template>
-        </button>
       </div>
-      <p class="hint">
-        Chaque réponse attendue est un exemple complet : code, en-têtes et corps. Elle s'enregistre
-        dans les exemples du fichier OpenCollection.
-      </p>
     </template>
 
     <template v-else>

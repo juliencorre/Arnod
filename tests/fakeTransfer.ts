@@ -16,6 +16,8 @@ import type { FakeWorkbench } from "./fakeWorkbench";
 
 /** Fichiers à remettre (« Annuler »), par jeton : chemin et requête d'avant (`null` : créée). */
 const undoBy = new Map<string, [string, RequestDoc | null][]>();
+/** Nouveau test créé par un transfert, à retirer (« Annuler »), par jeton. */
+const createdBy = new Map<string, string>();
 
 function parentOf(path: string): string {
   const i = path.lastIndexOf("/");
@@ -47,6 +49,42 @@ function steps(wb: FakeWorkbench, test: string): string[] {
     .map(([p]) => p);
 }
 
+/** Nom de test tiré de l'opération (`test_name_from`) : sans les caractères interdits. */
+function testNameFrom(key: string): string {
+  return key
+    .split(/[<>:"/\\|?*]/)
+    .map((part) => part.trim())
+    .filter((part) => part !== "")
+    .join(" ");
+}
+
+/** Segments du chemin d'une adresse, sans origine, `{{baseUrl}}` ni paramètres. */
+function segmentsOf(url: string): string[] {
+  const bare = url.split(/[?#]/)[0] ?? "";
+  const path = bare.includes("://")
+    ? bare.slice(bare.indexOf("/", bare.indexOf("://") + 3))
+    : bare.replace(/^\{\{[^}]*\}\}/, "");
+  return path.split("/").filter((s) => s !== "");
+}
+
+const variable = (s: string): boolean =>
+  s.startsWith(":") || (s.startsWith("{") && s.endsWith("}"));
+
+/** L'étape appelle l'opération `key` : même méthode, chemin servi (une de ses fins). */
+function calls(key: string, request: RequestDoc): boolean {
+  const [method, template = ""] = key.split(" ");
+  const t = segmentsOf(template);
+  const p = segmentsOf(request.url);
+  if (request.method !== method || p.length < t.length) return false;
+  const tail = p.slice(p.length - t.length);
+  return t.every((s, i) => s === tail[i] || variable(s));
+}
+
+function sameResource(key: string, request: RequestDoc): boolean {
+  const resource = segmentsOf(key.split(" ")[1] ?? "").find((s) => !variable(s));
+  return resource !== undefined && segmentsOf(request.url).includes(resource);
+}
+
 function isTest(wb: FakeWorkbench, folder: string): boolean {
   const all = folders(wb);
   return !all.some((f) => parentOf(f) === folder) && steps(wb, folder).length > 0;
@@ -72,26 +110,48 @@ function targets(
       })),
   );
   const here = same && !request?.contract ? parentOf(path) : null;
-  const all = folders(wb).filter((f) => !f.startsWith("contracts"));
+  // Comme `tree::tests_view` : un dossier dont toutes les requêtes sont liées à un contrat n'est
+  // pas dans le référentiel (un dossier vide y reste).
+  const inTests = (f: string): boolean => {
+    const under = [...wb.requests.entries()].filter(([p]) => p.startsWith(`${f}/`));
+    return under.length === 0 || under.some(([, r]) => !r.contract);
+  };
+  const all = folders(wb).filter((f) => !f.startsWith("contracts") && inTests(f));
+  const key = request?.contract?.operation;
+  const using = (f: string, rule: (key: string, r: RequestDoc) => boolean): boolean =>
+    key !== undefined &&
+    steps(wb, f).some((p) => {
+      const step = wb.requests.get(p);
+      return step !== undefined && rule(key, step);
+    });
+  const tests = all.filter((f) => isTest(wb, f));
+  const best = (rule: (key: string, r: RequestDoc) => boolean): string | null => {
+    const counts = new Map<string, number>();
+    for (const f of tests.filter((t) => using(t, rule)))
+      counts.set(parentOf(f), (counts.get(parentOf(f)) ?? 0) + 1);
+    const max = Math.max(0, ...counts.values());
+    return [...counts.entries()].find(([, n]) => n === max)?.[0] ?? null;
+  };
   return {
     method,
+    testName: key !== undefined ? testNameFrom(key) : (request?.name ?? ""),
+    proposed: best(calls) ?? best(sameResource),
     operations,
     folders: [
       { path: "", current: here === "" },
       ...all.filter((f) => !isTest(wb, f)).map((f) => ({ path: f, current: here === f })),
     ],
-    tests: all
-      .filter((f) => isTest(wb, f))
-      .map((f) => {
-        const list = steps(wb, f);
-        const index = list.indexOf(path);
-        return {
-          path: f,
-          name: fileOf(f),
-          steps: list.map((p) => wb.requests.get(p)?.name ?? p),
-          current: index < 0 ? null : index,
-        };
-      }),
+    tests: tests.map((f) => {
+      const list = steps(wb, f);
+      const index = list.indexOf(path);
+      return {
+        path: f,
+        name: fileOf(f),
+        steps: list.map((p) => wb.requests.get(p)?.name ?? p),
+        current: index < 0 ? null : index,
+        uses: using(f, calls),
+      };
+    }),
   };
 }
 
@@ -112,6 +172,12 @@ function preview(
         rank <= count
           ? `L'actuelle étape ${String(rank)} devient la ${String(rank + 1)}.`
           : "Dernière étape du test.",
+      warning: false,
+    });
+  } else if (destination.kind === "newTest") {
+    out.push({
+      title: `Devient l'étape 1 du nouveau test « ${destination.name.trim()} »`,
+      detail: `Le test est créé ${destination.folder === "" ? "à la racine" : `dans « ${destination.folder} »`}.`,
       warning: false,
     });
   } else if (destination.kind === "folder") {
@@ -153,12 +219,22 @@ function apply(
   const request = wb.requests.get(path);
   if (!request) throw { kind: "notFound", message: "Cette requête n'existe plus." };
   const touched: [string, RequestDoc | null][] = [];
+  let created: string | null = null;
+  if (destination.kind === "newTest") {
+    const name = destination.name.trim();
+    created = destination.folder === "" ? name : `${destination.folder}/${name}`;
+    const taken = folders(wb).some((f) => f.toLowerCase() === created?.toLowerCase());
+    if (taken) throw { kind: "nameTaken", message: `« ${name} » existe déjà dans ce dossier.` };
+    wb.folders.add(created);
+  }
   const folder =
     destination.kind === "folder"
       ? destination.folder
       : destination.kind === "step"
         ? destination.test
-        : (contracts.files.get(destination.contract)?.name ?? "Contrat");
+        : destination.kind === "newTest"
+          ? (created ?? "")
+          : (contracts.files.get(destination.contract)?.name ?? "Contrat");
   const beside = parentOf(path) === folder;
   const inPlace = mode === "move" && beside;
   let name = request.name;
@@ -175,7 +251,8 @@ function apply(
   if (destination.kind === "operation")
     moved.contract = { file: destination.contract, operation: destination.operation };
   else delete moved.contract;
-  delete moved.seq;
+  if (destination.kind === "newTest") moved.seq = 1;
+  else delete moved.seq;
   touched.push([to, inPlace ? structuredClone(request) : null]);
   wb.requests.set(to, moved);
   if (destination.kind === "step") {
@@ -194,6 +271,7 @@ function apply(
   }
   const token = `transfert-${String(undoBy.size + 1)}`;
   undoBy.set(token, touched);
+  if (created !== null) createdBy.set(token, created);
   return { projectId: "", path: to, name, undoToken: token };
 }
 
@@ -223,6 +301,8 @@ export function handleTransfer(
         if (before === null) wb.requests.delete(p);
         else wb.requests.set(p, before);
       }
+      const created = createdBy.get(String(args.undoToken));
+      if (created !== undefined) wb.folders.delete(created);
       return null;
     }
     default:

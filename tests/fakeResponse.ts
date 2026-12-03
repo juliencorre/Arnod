@@ -7,6 +7,8 @@
 import type {
   Assertion,
   BodyToken,
+  ClearedResult,
+  CommandError,
   FilterMatch,
   FilterResult,
   HtmlNode,
@@ -20,10 +22,12 @@ import type { FakeWorkbench } from "./fakeWorkbench";
 export interface FakeResponse {
   /** Fichier renvoyé par le prochain `response_save` (`null` : annulé). */
   savePath: string | null;
+  /** Réponses effacées, par jeton de `response_clear_undo` (E3). */
+  cleared: Map<string, RequestResult>;
 }
 
 export function createFakeResponse(): FakeResponse {
-  return { savePath: "/home/julien/Créer une commande.json" };
+  return { savePath: "/home/julien/Créer une commande.json", cleared: new Map() };
 }
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -319,17 +323,39 @@ export function handleResponse(
       return fake.savePath;
     case "response_clear": {
       const path = String(args.path);
-      const sending = wb.results.get(path)?.sending ?? false;
+      const previous = wb.results.get(path);
+      const sending = previous?.sending ?? false;
       wb.results.delete(path);
+      let undoToken: string | null = null;
+      if (previous && (previous.outcome !== null || previous.error !== null)) {
+        undoToken = `efface-${String(fake.cleared.size + 1)}`;
+        fake.cleared.set(undoToken, { ...structuredClone(previous), sending: false });
+      }
       return {
-        projectId: String(args.project),
-        path,
-        sending,
-        outcome: null,
-        error: null,
-        receivedAt: null,
-        request: null,
-      } satisfies RequestResult;
+        result: {
+          projectId: String(args.project),
+          path,
+          sending,
+          outcome: null,
+          error: null,
+          receivedAt: null,
+          request: null,
+        },
+        undoToken,
+      } satisfies ClearedResult;
+    }
+    case "response_clear_undo": {
+      const token = String(args.token);
+      const previous = fake.cleared.get(token);
+      fake.cleared.delete(token);
+      if (!previous || wb.results.has(previous.path)) {
+        throw {
+          kind: "undoExpired",
+          message: "Cette réponse effacée ne peut plus être rétablie.",
+        } satisfies CommandError;
+      }
+      wb.results.set(previous.path, previous);
+      return structuredClone(previous);
     }
     default:
       return undefined;

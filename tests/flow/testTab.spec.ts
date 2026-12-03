@@ -61,18 +61,28 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-describe("test en liste (4.3-a)", () => {
-  it("numérote les étapes, nomme leur nature et dit où l'on va ensuite", async () => {
+describe("test en liste (4.3-a, 4.2-a)", () => {
+  it("numérote toutes les étapes ; la suite n'est écrite que si ce n'est pas la ligne suivante", async () => {
     await openTest();
     const tab = page().get(".test");
-    expect(tab.get(".test__counts").text()).toBe("3 étapes · 1 condition");
+    // 4.2-a : ni « 3 étapes », ni résumé, ni note sous la liste (T10, X3).
+    expect(tab.find(".test__counts").exists()).toBe(false);
+    expect(tab.text()).not.toContain("chacune dit où l'on va ensuite");
+    expect(tab.text()).not.toContain("Les étapes s'exécutent dans l'ordre");
     const rows = tab.findAll(".step").map((s) => s.text().replace(/\s+/g, " "));
     expect(rows[0]).toContain("1POSTCréer");
-    expect(rows[0]).toContain("puis → 2");
+    // Une requête montre son chemin, sa méthode est déjà en tête.
+    expect(tab.findAll(".step__url").map((u) => u.text())).toEqual([
+      "/",
+      "status = 201",
+      "/clients",
+    ]);
+    expect(rows[0]).not.toContain("puis");
     expect(rows[1]).toContain("Condition");
-    expect(rows[1]).toContain("status = 201");
     expect(rows[1]).toContain("si oui → 3");
     expect(rows[1]).toContain("sinon → Fin en échec");
+    expect(rows[2]).not.toContain("puis");
+    expect(tab.findAll(".step__number").map((n) => n.text())).toEqual(["1", "2", "3"]);
   });
 
   it("⋮⋮ se déplace au clavier ; le brouillon s'enregistre seul (R3)", async () => {
@@ -83,6 +93,202 @@ describe("test en liste (4.3-a)", () => {
     await flushPromises();
     const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
     expect(saved.steps.map((s) => s.id)).toEqual(["r:creer.yml", "r:lister.yml", "c"]);
+  });
+});
+
+describe("onglet du test (4.2-a ; T5, T9, T10, X8)", () => {
+  it("en-tête commun : TEST, parent, titre modifiable, pastille juste avant « ▶ Exécuter le test », ⋯", async () => {
+    const core = await openTest();
+    const head = page().get(".test__title-row");
+    expect(head.get(".test__badge").text()).toBe("TEST");
+    expect(head.get(".test__crumbs").text()).toBe("Référentiel de tests ›");
+    const children = head.findAll(":scope > *");
+    const chip = children.findIndex((el) => el.find(".chip").exists());
+    const run = children.findIndex((el) => el.text().includes("Exécuter le test"));
+    expect(chip).toBeGreaterThan(0);
+    expect(run).toBe(chip + 1);
+    expect(children[run]?.classes()).toContain("button--primary");
+    // Un seul bouton plein, et plus de « + Étape ▾ » dans l'en-tête.
+    expect(page().findAll(".test .button--primary")).toHaveLength(1);
+    expect(head.text()).not.toContain("+ Étape");
+    await click(page(), '.test [aria-label="Plus d\'actions sur le test"]');
+    expect(
+      page()
+        .findAll('[role="menu"][aria-label="Plus d\'actions sur le test"] [role="menuitem"]')
+        .map((i) => i.text()),
+    ).toEqual(["Copier la commande"]);
+
+    // Le titre se valide par Entrée, par la même commande que « Renommer » (T5).
+    const title = page().get<HTMLInputElement>(".test__title input");
+    expect(title.attributes("aria-label")).toBe("Nom du test");
+    expect(title.element.value).toBe("Clients");
+    await title.setValue("Clients VIP");
+    await title.trigger("keydown", { key: "Enter" });
+    await title.trigger("blur");
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_rename")?.args).toMatchObject({
+      path: "Clients",
+      name: "Clients VIP",
+    });
+  });
+
+  it("les étiquettes du test s'écrivent dans son dossier (T9)", async () => {
+    const core = await openTest();
+    await click(page(), '.test__tags [aria-label="Ajouter une étiquette"]');
+    const input = page().get<HTMLInputElement>(".test__tags input");
+    await input.setValue("parcours");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_set_folder_tags")?.args).toMatchObject({
+      path: "Clients",
+      tags: ["parcours"],
+    });
+  });
+
+  it("onglets Étapes et Propriétés au clavier, « Liste · Schéma » au bout", async () => {
+    await openTest();
+    const tabs = page().findAll('.test__tabs [role="tab"]');
+    expect(tabs.map((t) => t.text())).toEqual(["Étapes", "Propriétés"]);
+    expect(tabs.map((t) => t.attributes("tabindex"))).toEqual(["0", "-1"]);
+    expect(page().get('.test__bar [aria-label="Affichage des étapes"]').text()).toContain(
+      "ListeSchéma",
+    );
+    (tabs[0]?.element as HTMLElement).focus();
+    await tabs[0]?.trigger("keydown", { key: "ArrowRight" });
+    await flushPromises();
+    expect(document.activeElement?.textContent.trim()).toBe("Propriétés");
+    await click(page(), ".test__tab", "Propriétés");
+    expect(page().find(".test .props").exists()).toBe(true);
+    expect(page().find(".test .steps").exists()).toBe(false);
+  });
+
+  it("un seul « + Étape ▾ » sous la liste, et « + » entre deux étapes qui se suivent (T10)", async () => {
+    const core = await openTest();
+    expect(page().findAll(".test__quick")).toHaveLength(0);
+    expect(
+      page()
+        .findAll(".test button")
+        .filter((b) => b.text().includes("+ Étape")),
+    ).toHaveLength(1);
+    // Créer → condition → Lister : deux liens qui vont à la ligne suivante.
+    const plus = page().findAll(".steps__insert");
+    expect(plus.map((b) => b.attributes("aria-label"))).toEqual([
+      "Insérer une étape entre l'étape 1 et l'étape 2",
+      "Insérer une étape entre l'étape 2 et l'étape 3",
+    ]);
+    await plus[0]?.trigger("click");
+    await flushPromises();
+    const input = page().get(".steps__picker .picker__input");
+    expect(document.activeElement).toBe(input.element);
+    // Échap ferme le choix et rend le focus au « + ».
+    await input.trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(page().find(".steps__picker").exists()).toBe(false);
+    expect(document.activeElement).toBe(page().findAll(".steps__insert")[0]?.element);
+    await page().findAll(".steps__insert")[0]?.trigger("click");
+    await flushPromises();
+    const again = page().get(".steps__picker .picker__input");
+    await again.setValue("vari");
+    await again.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "flow_add_step")?.args).toMatchObject({
+      path: "Clients",
+      kind: "variable",
+      placement: { kind: "link", after: "r:creer.yml", otherwise: false },
+    });
+    // L'étape insérée est choisie, « à configurer », et son insertion s'annule.
+    expect(page().get(".panel").text()).toContain("à configurer");
+    expect(page().findAll(".step")).toHaveLength(4);
+  });
+
+  it("« ▶ Exécuter le test » reste dans l'onglet : code et durée sur les étapes, lien vers le run (T10, E9)", async () => {
+    const core = await openTest((c) => {
+      c.workbench.now = Date.now();
+    });
+    const tabsBefore = page().findAll(".zone__tab-button").length;
+    await click(page(), ".test button", "Exécuter le test");
+    expect(core.calls.find((c) => c.cmd === "run_start")?.args).toMatchObject({
+      folder: "Clients",
+    });
+    // Le run ne remplace pas l'onglet du test et n'en ouvre pas d'autre.
+    expect(page().findAll(".zone__tab-button")).toHaveLength(tabsBefore);
+    expect(page().find(".test").exists()).toBe(true);
+    const marks = page()
+      .findAll(".step__mark")
+      .map((m) => m.text());
+    expect(marks[0]).toBe("✓ 200 · 12 ms, réussie");
+    const last = page().get("button.test__last");
+    expect(last.text()).toBe("✓ Réussi à l'instant");
+    expect(last.attributes("aria-label")).toBe("✓ Réussi à l'instant, voir le run");
+    // ⋯ propose aussi « Dernier run ».
+    await click(page(), '.test [aria-label="Plus d\'actions sur le test"]');
+    expect(
+      page()
+        .findAll('[role="menu"][aria-label="Plus d\'actions sur le test"] [role="menuitem"]')
+        .map((i) => i.text()),
+    ).toEqual(["Dernier run", "Copier la commande"]);
+    await page().trigger("keydown", { key: "Escape" });
+    // Le lien ouvre l'onglet du run.
+    await last.trigger("click");
+    await flushPromises();
+    expect(page().find(".run").exists()).toBe(true);
+  });
+});
+
+describe("une seule numérotation, code des étapes, « Si une étape échoue » (4.2-a)", () => {
+  it("la barre latérale et la barre des étapes numérotent comme l'onglet du test", async () => {
+    await openTest();
+    // « Lister » est l'étape 3 : la condition compte, comme dans la liste du test.
+    const row = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Lister"));
+    expect(row?.get(".row__step").text()).toBe("3");
+    expect(row?.get(".row__step").attributes("aria-label")).toBe("Étape 3");
+    await row?.trigger("click");
+    await flushPromises();
+    const count = page().get('.editor .steps [aria-current="step"]');
+    expect(count.text()).toContain("3/3");
+    expect(count.text()).toContain("Étape 3 sur 3");
+  });
+
+  it("sans run, la marque d'une étape porte le code de sa dernière exécution", async () => {
+    await openTest((c) => {
+      c.workbench.statuses["Clients/creer.yml"] = { passed: true, at: 1, httpStatus: 201 };
+      c.workbench.statuses["Clients/lister.yml"] = { passed: false, at: 1 };
+    });
+    expect(
+      page()
+        .findAll(".step__mark")
+        .map((m) => m.text()),
+    ).toEqual(["✓ 201, réussie", "✕, en échec"]);
+  });
+
+  it("« Si une étape échoue » est un choix segmenté, aux flèches comme au clic", async () => {
+    const core = await openTest();
+    const group = page().get('.test [role="radiogroup"]');
+    expect(
+      page()
+        .get(`#${group.attributes("aria-labelledby") ?? ""}`)
+        .text(),
+    ).toBe("Si une étape échoue");
+    const radios = () => page().findAll('.test [role="radio"]');
+    expect(radios().map((r) => r.text())).toEqual(["Arrêter le test", "Continuer"]);
+    expect(radios().map((r) => r.attributes("aria-checked"))).toEqual(["true", "false"]);
+    expect(radios().map((r) => r.attributes("tabindex"))).toEqual(["0", "-1"]);
+    (radios()[0]?.element as HTMLElement).focus();
+    await radios()[0]?.trigger("keydown", { key: "ArrowRight" });
+    await flushPromises();
+    expect(radios().map((r) => r.attributes("aria-checked"))).toEqual(["false", "true"]);
+    expect(document.activeElement?.textContent.trim()).toBe("Continuer");
+    await wait(AUTOSAVE_MS + 50);
+    await flushPromises();
+    const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
+    expect(saved.onFailure).toBe("continue");
+    await radios()[1]?.trigger("keydown", { key: "Home" });
+    await flushPromises();
+    expect(radios().map((r) => r.attributes("aria-checked"))).toEqual(["true", "false"]);
+    await click(page(), '.test [role="radio"]', "Continuer");
+    expect(radios()[1]?.attributes("aria-checked")).toBe("true");
   });
 });
 

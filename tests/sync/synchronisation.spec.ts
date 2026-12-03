@@ -8,12 +8,13 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { initial, statusLabel } from "@/lib/sync";
+import { initial, statusAction, statusLabel, statusTitle } from "@/lib/sync";
+import { useWorkbenchStore } from "@/stores/workbench";
 
 import type { FakeCore } from "../fakeCore";
 import { item, linked, unlinked } from "../fakeSync";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openEditorTab, openProject } from "../workbench/helpers";
 
 const PROJECT = "p-boutique-tests";
 
@@ -68,6 +69,28 @@ describe("libellés de la synchronisation (pur)", () => {
     expect(statusLabel({ ...linked("p"), error: "hors ligne" })).toBe("Vérification impossible");
     expect(initial("marc")).toBe("M");
     expect(initial("  ")).toBe("?");
+  });
+
+  it("S17 : un clic récupère quand rien n'attend d'être envoyé ; l'infobulle le dit", () => {
+    const now = Date.now();
+    const arrive = [item("a", "A", "x"), item("b", "B", "x")];
+    expect(statusAction(null)).toBe("link");
+    expect(statusTitle(unlinked("p"))).toBe("Partager le projet avec l'équipe");
+    expect(statusAction({ ...linked("p"), conflicts: 1 })).toBe("conflicts");
+    expect(statusTitle({ ...linked("p"), conflicts: 1 })).toBe("Résoudre le conflit avec l'équipe");
+    expect(statusAction(linked("p", arrive))).toBe("pull");
+    expect(statusTitle(linked("p", arrive))).toBe("Récupérer 2 modifications de l'équipe");
+    // Des modifications attendent : le panneau, pour choisir ce qui part.
+    expect(statusAction(linked("p", arrive, [item("c", "C", "x")]))).toBe("panel");
+    // Infobulle hors erreur : à jour, elle dit quand la vérification a eu lieu.
+    expect(statusTitle({ ...linked("p"), checkedAt: now - 60_000 }, now)).toBe(
+      "Ouvrir la synchronisation · vérifié il y a 1 min",
+    );
+    // Une vérification en échec : le panneau, qui la montre, et l'erreur en infobulle.
+    expect(statusAction({ ...linked("p", arrive), error: "hors ligne" })).toBe("panel");
+    expect(statusTitle({ ...linked("p", arrive), error: "hors ligne" })).toBe(
+      "Dernière vérification impossible : hors ligne",
+    );
   });
 });
 
@@ -128,6 +151,16 @@ describe("synchronisation (7.1)", () => {
     expect(panel.textContent).toContain("assertion body.page ajoutée");
     expect(panel.textContent).toContain("Marc · il y a 2 h");
     expect(panel.textContent).toContain("2 sélectionnées");
+    // S17 : un seul « Récupérer » (le bouton plein) ; compteurs en pastille.
+    expect(
+      Array.from(panel.querySelectorAll("button")).filter((b) =>
+        b.textContent.trim().startsWith("Récupérer"),
+      ),
+    ).toHaveLength(1);
+    expect(Array.from(panel.querySelectorAll(".panel__count")).map((c) => c.textContent)).toEqual([
+      "1",
+      "2",
+    ]);
     // Pas de fichier ni de commit à l'écran (R14).
     expect(panel.textContent).not.toContain(".yml");
     const boxes = panel.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
@@ -180,16 +213,27 @@ describe("synchronisation (7.1)", () => {
         },
       ]);
     }));
+    // S17 : rien n'attend d'être envoyé, la barre d'état récupère d'un clic.
     await click(app, ".statusbar__sync");
-    await press(button(dialog("Synchronisation"), "Récupérer"));
+    expect(core.calls.find((c) => c.cmd === "sync_pull_push")?.args).toMatchObject({
+      pull: true,
+      push: false,
+    });
     const conflict = dialog("1 conflit à résoudre");
     expect(conflict.textContent).toContain("Assertion body.installments");
     expect(conflict.textContent).toContain("Corps : fusionné automatiquement · seul Marc l'a");
     const validate = () => button(conflict, "Valider la résolution");
     expect(validate()?.disabled).toBe(true);
     const radios = conflict.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    // S18 : rien n'est précoché ; les choix restants sont comptés.
+    expect(Array.from(radios).some((r) => r.checked)).toBe(false);
+    expect(conflict.querySelector(".conflict__status")?.textContent.trim()).toBe(
+      "2 choix restants",
+    );
     // Assertion : garder les deux ; adresse : celle de Marc.
     radios[2]?.click();
+    await flushPromises();
+    expect(conflict.querySelector(".conflict__status")?.textContent.trim()).toBe("1 choix restant");
     radios[4]?.click();
     await flushPromises();
     expect(validate()?.disabled).toBe(false);
@@ -233,10 +277,9 @@ describe("synchronisation (7.1)", () => {
       c.sync.missing = [{ environment: "Recette fonctionnelle", names: ["token", "cardKey"] }];
     }));
     await click(app, ".statusbar__sync");
-    await press(button(dialog("Synchronisation"), "Récupérer"));
     const banner = app.get(".missing");
     expect(banner.text()).toContain(
-      "2 secrets à renseigner pour Recette fonctionnelle : token, cardKey",
+      "2 secrets à renseigner Recette fonctionnelle : token, cardKey",
     );
     await banner
       .findAll("button")
@@ -247,6 +290,148 @@ describe("synchronisation (7.1)", () => {
       { environment: "Recette fonctionnelle", names: ["token", "cardKey"] },
     ]);
     expect(app.find(".missing").exists()).toBe(false);
+  });
+
+  it("S17, X3 : le panneau se ferme après une récupération ; la note sur les secrets est derrière « ? »", async () => {
+    let core: FakeCore;
+    ({ app, core } = await openProject((c) => {
+      c.sync.views.set(
+        PROJECT,
+        linked(
+          PROJECT,
+          [item("Clients/lister.yml", "Lister", "x", "Marc")],
+          [item("sante.yml", "Santé", "adresse modifiée")],
+        ),
+      );
+    }));
+    // Des modifications attendent : le clic ouvre le panneau, sans rien récupérer.
+    await click(app, ".statusbar__sync");
+    expect(core.commands()).not.toContain("sync_pull_push");
+    const panel = dialog("Synchronisation");
+    // La note n'est plus permanente au pied du panneau.
+    expect(panel.querySelector(".dialog__footer")?.textContent).not.toContain("ne quittent jamais");
+    const help = panel.querySelector<HTMLButtonElement>(
+      'button[aria-label="Aide : ce qui part avec un envoi"]',
+    );
+    if (!help) throw new Error("aide introuvable");
+    expect(help.getAttribute("aria-expanded")).toBe("false");
+    const note = document.getElementById(help.getAttribute("aria-controls") ?? "");
+    expect(note?.style.display).toBe("none");
+    help.focus();
+    expect(document.activeElement).toBe(help);
+    await press(help);
+    expect(help.getAttribute("aria-expanded")).toBe("true");
+    expect(note?.style.display).toBe("");
+    expect(note?.textContent).toContain("ne quittent jamais votre poste");
+    // Tout décoché : le bouton plein ne fait que récupérer, puis le panneau se ferme.
+    await press(panel.querySelector('input[type="checkbox"]'));
+    await press(button(panel, "Récupérer"));
+    expect(core.calls.find((c) => c.cmd === "sync_pull_push")?.args).toMatchObject({
+      items: [],
+      pull: true,
+      push: false,
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(statusText(app)).toBe("1 à envoyer");
+  });
+
+  it("S18 : un envoi arrêté par un conflit repart par « Valider et envoyer »", async () => {
+    let core: FakeCore;
+    ({ app, core } = await openProject((c) => {
+      c.sync.views.set(
+        PROJECT,
+        linked(
+          PROJECT,
+          [item("Clients/lister.yml", "Lister", "x", "Marc")],
+          [
+            item("Clients/creer.yml", "Créer", "2 assertions modifiées"),
+            item("sante.yml", "Santé", "adresse modifiée"),
+          ],
+        ),
+      );
+      c.sync.conflicts.set(PROJECT, [
+        {
+          item: item("Clients/lister.yml", "Lister", "x"),
+          author: "Marc",
+          at: Date.now() - 7_200_000,
+          elements: [{ key: "url", label: "Adresse", ours: "/v2", theirs: "/v3", both: false }],
+          merged: [],
+          ours: "info: {}",
+          theirs: "info: {}",
+        },
+      ]);
+    }));
+    await click(app, ".statusbar__sync");
+    const panel = dialog("Synchronisation");
+    const message = panel.querySelector<HTMLInputElement>(".panel__input");
+    if (!message) throw new Error("message introuvable");
+    message.value = "Assertions";
+    message.dispatchEvent(new Event("input"));
+    await flushPromises();
+    await press(button(panel, "Récupérer puis envoyer"));
+    const conflict = dialog("1 conflit à résoudre");
+    expect(conflict.querySelector(".conflict__status")?.textContent.trim()).toBe(
+      "1 choix restant · 2 modifications attendent d'être envoyées",
+    );
+    expect(button(conflict, "Valider la résolution")).toBeUndefined();
+    const send = () => button(conflict, "Valider et envoyer");
+    expect(send()?.disabled).toBe(true);
+    await press(conflict.querySelectorAll<HTMLInputElement>('input[type="radio"]')[0]);
+    expect(conflict.querySelector(".conflict__status")?.textContent.trim()).toBe(
+      "2 modifications attendent d'être envoyées",
+    );
+    await press(send());
+    expect(core.sync.resolved).toEqual({ "Clients/lister.yml": { url: "ours" } });
+    expect(core.sync.sent).toEqual([
+      { items: ["Clients/creer.yml", "sante.yml"], message: "Assertions" },
+    ]);
+    expect(statusText(app)).toBe("À jour avec l'équipe");
+    expect(app.get(".toast").text()).toContain("Conflit résolu, modifications envoyées");
+  });
+
+  it("S19 : le bandeau nomme chaque environnement ; « Renseigner » ouvre le premier, curseur dans son secret", async () => {
+    ({ app } = await openProject((c) => {
+      c.workbench.envs.push(
+        {
+          name: "Recette fonctionnelle",
+          color: "orange",
+          protected: false,
+          variables: [],
+          locals: ["token", "cardKey"],
+        },
+        {
+          name: "Pré-production",
+          color: "violet",
+          protected: true,
+          variables: [],
+          locals: ["token"],
+        },
+      );
+      c.sync.views.set(PROJECT, linked(PROJECT, [item("sante.yml", "Santé", "x", "Marc")]));
+      c.sync.missing = [
+        { environment: "Recette fonctionnelle", names: ["cardKey", "token"] },
+        { environment: "Pré-production", names: ["token"] },
+      ];
+    }));
+    await click(app, ".statusbar__sync");
+    const banner = app.get(".missing");
+    expect(banner.text()).toContain(
+      "3 secrets à renseigner Recette fonctionnelle : cardKey, token · Pré-production : token",
+    );
+    expect(banner.text()).toContain("Ils sont rangés dans le coffre du système");
+    await click(app, ".missing button", "Renseigner");
+    // La page s'ouvre sur l'environnement nommé (l'actif est « Local »), curseur dans le secret.
+    expect(app.get('.envs__item[aria-current="true"]').text()).toContain("Recette fonctionnelle");
+    const focused = document.activeElement;
+    expect(focused instanceof HTMLInputElement ? focused.dataset.local : null).toBe("cardKey");
+    // Les autres environnements restent nommés dans le bandeau.
+    expect(app.get(".missing").text()).toContain("1 secret à renseigner Pré-production : token");
+    await click(app, ".missing button", "Renseigner");
+    expect(app.get('.envs__item[aria-current="true"]').text()).toContain("Pré-production");
+    const next = document.activeElement;
+    expect(next instanceof HTMLInputElement ? next.dataset.local : null).toBe("token");
+    expect(app.find(".missing").exists()).toBe(false);
+    expect(await useWorkbenchStore().saveAll()).toEqual([]);
   });
 
   it("7.1-d : pastille du collègue et historique en clair dans l'onglet « Équipe »", async () => {
@@ -271,7 +456,8 @@ describe("synchronisation (7.1)", () => {
     expect(row.get(".row__author").text()).toContain("modifiée par Marc");
     await row.trigger("click");
     await flushPromises();
-    await click(app, '[role="tab"]', "Équipe");
+    // X1 : « Équipe » est rangé dans « Plus ▾ ».
+    await openEditorTab(app, "Équipe");
     expect(core.calls.find((c) => c.cmd === "sync_journal")?.args).toEqual({
       project: PROJECT,
       path: "Clients/lister.yml",

@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 
 import { useDrafts } from "@/composables/useDrafts";
 import { IpcError, events, ipc } from "@/lib/ipc";
+import { statusAction } from "@/lib/sync";
 import { useCatalogStore } from "@/stores/catalog";
 import { useNavigationStore } from "@/stores/navigation";
 import { useToastStore } from "@/stores/toasts";
@@ -42,6 +43,8 @@ export const useSyncStore = defineStore("sync", () => {
   const loginOptions = ref<SyncLoginOptions>({ githubBrowser: false, gitlabBrowser: false });
   /** Opération en cours (récupérer, envoyer, relier) : les boutons attendent. */
   const busy = ref(false);
+  /** Envoi interrompu par un conflit (7.1-c, S18) : « Valider et envoyer » le reprend. */
+  const queued = ref<{ projectId: string; items: string[]; message: string } | null>(null);
 
   /** Projet de la barre d'état : celui de l'onglet actif, sinon le projet ouvert. */
   const projectId = computed<string | null>(() => {
@@ -127,6 +130,21 @@ export const useSyncStore = defineStore("sync", () => {
     void check(id);
   }
 
+  /**
+   * Clic sur la barre d'état (S17) : des changements arrivent et rien n'attend d'être envoyé,
+   * un clic récupère ; sinon le conflit, « Relier » ou le panneau. Ignoré pendant une opération.
+   */
+  async function statusClick(id: string): Promise<void> {
+    if (busy.value) return;
+    if (statusAction(views.value[id] ?? null) === "pull") await pullPush(id, [], "", true, false);
+    else openPanel(id);
+  }
+
+  /** Modifications qui attendent d'être envoyées après le conflit de ce projet (7.1-c). */
+  function waiting(id: string): number {
+    return queued.value?.projectId === id ? queued.value.items.length : 0;
+  }
+
   async function link(
     id: string,
     url: string,
@@ -145,7 +163,8 @@ export const useSyncStore = defineStore("sync", () => {
 
   /**
    * Récupérer, récupérer puis envoyer, ou envoyer seulement (SY6). Les brouillons sont
-   * enregistrés d'abord ; un brouillon non enregistré arrête tout (SY7).
+   * enregistrés d'abord ; un brouillon non enregistré arrête tout (SY7). Un succès ferme le
+   * panneau (S17) ; un envoi arrêté par un conflit est gardé pour « Valider et envoyer » (S18).
    */
   async function pullPush(
     id: string,
@@ -153,6 +172,7 @@ export const useSyncStore = defineStore("sync", () => {
     message: string,
     pull: boolean,
     push: boolean,
+    done?: string,
   ): Promise<void> {
     const refusal = await useDrafts().saveAll();
     if (refusal !== null) {
@@ -164,17 +184,16 @@ export const useSyncStore = defineStore("sync", () => {
       const view = await ipc.syncPullPush(id, items, message, pull, push);
       keep(view);
       if (view.conflicts > 0) {
-        panel.value = null;
-        await openConflicts(id);
+        await stopOnConflict(id, items, message, push);
         return;
       }
-      if (push) toasts.show("✓ Modifications envoyées");
-      else toasts.show("✓ Modifications récupérées");
+      panel.value = null;
+      if (push && queued.value?.projectId === id) queued.value = null;
+      toasts.show(done ?? (push ? "✓ Modifications envoyées" : "✓ Modifications récupérées"));
       if (pull) await loadMissing(id);
     } catch (caught) {
       if (caught instanceof IpcError && caught.kind === "conflict") {
-        panel.value = null;
-        await openConflicts(id);
+        await stopOnConflict(id, items, message, push);
         return;
       }
       throw caught;
@@ -183,22 +202,67 @@ export const useSyncStore = defineStore("sync", () => {
     }
   }
 
+  async function stopOnConflict(
+    id: string,
+    items: string[],
+    message: string,
+    push: boolean,
+  ): Promise<void> {
+    panel.value = null;
+    if (push && items.length > 0) queued.value = { projectId: id, items, message };
+    await openConflicts(id);
+  }
+
   async function openConflicts(id: string): Promise<void> {
     conflicts.value = await ipc.syncConflicts(id);
   }
 
-  async function resolve(choices: Record<string, Record<string, SyncChoice>>): Promise<void> {
+  /**
+   * « Valider la résolution », ou « Valider et envoyer » (`send`, S18) : la résolution écrite,
+   * l'envoi arrêté par le conflit repart (récupérer d'abord, comme tout envoi).
+   */
+  async function resolve(
+    choices: Record<string, Record<string, SyncChoice>>,
+    send = false,
+  ): Promise<void> {
     const id = conflicts.value?.projectId;
     if (!id) return;
     busy.value = true;
+    let view: SyncView;
     try {
-      keep(await ipc.syncResolve(id, choices));
+      view = await ipc.syncResolve(id, choices);
+      keep(view);
       conflicts.value = null;
-      toasts.show("✓ Conflit résolu : vous pouvez envoyer");
-      await loadMissing(id);
     } finally {
       busy.value = false;
     }
+    const pending = queued.value?.projectId === id ? queued.value : null;
+    if (send && pending) {
+      await pullPush(
+        id,
+        pending.items,
+        pending.message,
+        true,
+        true,
+        "✓ Conflit résolu, modifications envoyées",
+      );
+      return;
+    }
+    // X5 : la notification propose la suite quand des modifications restent à envoyer.
+    toasts.show(
+      "✓ Conflit résolu",
+      view.outgoing.length > 0
+        ? {
+            action: {
+              label: "Envoyer",
+              run: () => {
+                openPanel(id);
+              },
+            },
+          }
+        : {},
+    );
+    await loadMissing(id);
   }
 
   async function abandon(): Promise<void> {
@@ -206,6 +270,7 @@ export const useSyncStore = defineStore("sync", () => {
     if (!id) return;
     keep(await ipc.syncAbandon(id));
     conflicts.value = null;
+    if (queued.value?.projectId === id) queued.value = null;
     toasts.show("Récupération abandonnée : le projet est resté tel quel.");
   }
 
@@ -240,6 +305,7 @@ export const useSyncStore = defineStore("sync", () => {
     missing,
     loginOptions,
     busy,
+    queued,
     projectId,
     current,
     refresh,
@@ -247,6 +313,8 @@ export const useSyncStore = defineStore("sync", () => {
     start,
     stop,
     openPanel,
+    statusClick,
+    waiting,
     link,
     pullPush,
     openConflicts,

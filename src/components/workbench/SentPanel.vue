@@ -19,7 +19,8 @@ const props = defineProps<{ editorKey: string }>();
 
 const workbench = useWorkbenchStore();
 const editor = computed(() => workbench.editors[props.editorKey] ?? null);
-const sent = computed(() => editor.value?.outcome?.sent ?? null);
+/** Ce qui est parti ; sur un échec réseau, ce qui était prêt à partir (5.1-i, E7). */
+const sent = computed(() => editor.value?.outcome?.sent ?? editor.value?.sendFailure?.sent ?? null);
 
 /** Corps envoyé, réindenté s'il est en JSON. */
 const body = computed(() => {

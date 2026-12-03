@@ -209,7 +209,8 @@ describe("projet créé (1.2-d) et menu « + » (1.2-a ter)", () => {
     await emptyProject();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "N", ctrlKey: true, shiftKey: true }));
     await flushPromises();
-    expect(wrapper().get("dialog[open] h2").text()).toBe("Nouveau dossier");
+    // X6 : le dossier est créé et se nomme sur place dans l'arbre.
+    expect(wrapper().get(".row__input").attributes("aria-label")).toBe("Nom du nouveau dossier");
     expect(wrapper().findAll(".section-head__toggle")[1]?.attributes("aria-expanded")).toBe("true");
   });
 });

@@ -2,15 +2,18 @@
 /**
  * Barre d'état de la fenêtre principale (`docs/plan-v2.md`, lot E, SY4) : l'état de la
  * synchronisation du projet courant (« Pas encore partagé », « À jour avec l'équipe »,
- * « 3 à récupérer · 2 à envoyer », « 1 conflit à résoudre ») ; un clic ouvre le panneau, le
- * dialogue « Relier » ou le conflit. Les entrées « mocks » et « catalogue » viennent en V5 et V6.
+ * « 3 à récupérer · 2 à envoyer », « 1 conflit à résoudre ») ; un clic récupère quand rien
+ * n'attend d'être envoyé (S17), sinon ouvre le panneau, le dialogue « Relier » ou le conflit ;
+ * l'infobulle dit ce que fera le clic. Les entrées « mocks » et « catalogue » viennent en V5 et V6.
  */
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 
-import { statusLabel } from "@/lib/sync";
+import { useGuard } from "@/composables/useGuard";
+import { statusLabel, statusTitle } from "@/lib/sync";
 import { useSyncStore } from "@/stores/sync";
 
 const sync = useSyncStore();
+const guard = useGuard();
 
 const label = computed(() => statusLabel(sync.current));
 const tone = computed(() => {
@@ -19,9 +22,12 @@ const tone = computed(() => {
   if (view.conflicts > 0) return "conflict";
   return view.incoming.length + view.outgoing.length > 0 ? "changes" : "idle";
 });
-const title = computed(() =>
-  sync.current?.error ? `Dernière vérification impossible : ${sync.current.error}` : undefined,
-);
+const title = computed(() => statusTitle(sync.current));
+
+function onClick(): void {
+  const id = sync.projectId;
+  if (id) guard(() => sync.statusClick(id));
+}
 
 watch(
   () => sync.projectId,
@@ -45,7 +51,8 @@ onBeforeUnmount(() => {
       :class="`statusbar__sync--${tone}`"
       :title="title"
       aria-label="Synchronisation"
-      @click="sync.openPanel(sync.projectId)"
+      :aria-busy="sync.busy"
+      @click="onClick"
     >
       <span class="statusbar__icon" aria-hidden="true">⟳</span>
       <span role="status" class="statusbar__label">{{ label }}</span>

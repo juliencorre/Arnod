@@ -111,17 +111,19 @@ pub(crate) fn follow_path(window: &WebviewWindow, project: Uuid, from: &str, to:
     }
 }
 
+/// Crée un dossier ; sans nom, « Nouveau dossier » (nom libre suivant), nommé ensuite sur place
+/// dans l'arbre (étude des parcours, X6).
 #[tauri::command]
 pub fn tree_create_folder(
     window: WebviewWindow,
     state: State<'_, AppState>,
     project: Uuid,
     parent: String,
-    name: String,
+    name: Option<String>,
 ) -> Result<String, CommandError> {
     let result = state
         .project_ctx(project)
-        .and_then(|ctx| tree::create_folder(&ctx.root, &parent, &name));
+        .and_then(|ctx| tree::create_folder_named(&ctx.root, &parent, name.as_deref()));
     tree_changed(&window, project, result)
 }
 

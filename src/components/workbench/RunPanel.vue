@@ -1,36 +1,55 @@
 <script setup lang="ts">
 /**
- * Run d'un dossier ou d'un contrat (maquette 1f, `docs/plan-fin-premier-usage.md`, RU1 à RU6) :
- * résumé, barre, onglets « Échecs », « Tous », « Lents », détail des vérifications en échec
- * (ignorables pour ce run), résultat par dossier qui filtre la liste. Le cœur calcule tout
- * (statuts, groupes) ; ce composant ne fait que filtrer et compter pour l'affichage.
+ * Run d'un dossier, d'un test ou d'un contrat (maquette 1f, `docs/plan-fin-premier-usage.md`, RU1
+ * à RU6) : verdict, barre, onglets « Échecs », « Tous », « Lents », détail des assertions en
+ * échec (ignorables pour ce run). Le cœur calcule tout (statuts, verdicts) ; ce composant ne fait
+ * que filtrer et compter pour l'affichage.
  *
  * AM30 (5.2-e, 5.2-f) : fil d'Ariane du dossier exécuté, puis « Exécution en cours » ou « Dernière
- * exécution » ; date de fin ; « Relancer les échecs » en bouton plein ; « Ouvrir le test » sur
- * l'échec d'une étape.
+ * exécution » ; date de fin ; « Relancer les échecs » en bouton plein.
+ *
+ * Étude des parcours (E9, E10, X3, X8 ; écran 5.2-f) : le titre dit « 3 en échec sur 28 », la
+ * ligne dessous l'environnement du run, écrit, sans pastille (le run est passé). Une ligne porte
+ * au plus sept éléments (marque, numéro d'étape, méthode, nom, code, durée, « lente ») et la cible
+ * en échec une fois, dessous. La ligne choisie montre à droite la dernière exécution de sa
+ * requête, celle du run (`ResultBook`, alimenté par le cœur), sans la renvoyer. « Exporter ▾ »
+ * (JUnit, Allure, HTML) et « Copier la commande » dans l'en-tête.
  */
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import BaseMenu from "@/components/ui/BaseMenu.vue";
+import type { MenuItem } from "@/components/ui/menu";
 import { useGuard } from "@/composables/useGuard";
-import { formatDuration, formatFinished } from "@/lib/format";
-import { onTablistKeydown } from "@/lib/tablist";
 import { KIND_LABELS } from "@/lib/flow";
+import { formatBytes, formatDuration, formatFinished } from "@/lib/format";
+import { envSwatch } from "@/lib/environments";
+import { bodyPathOf } from "@/lib/sent";
+import { onTablistKeydown } from "@/lib/tablist";
+import { useContractsStore } from "@/stores/contracts";
+import { useRunsStore, type LineResult } from "@/stores/runs";
+import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { AssertionResult, CaseResult, HookPhase, RunItem, RunItemStatus } from "@/types/ipc";
+import type {
+  AssertionResult,
+  BodyToken,
+  CaseResult,
+  HookPhase,
+  ReportFormat,
+  RunItem,
+  RunItemStatus,
+} from "@/types/ipc";
 
 const props = defineProps<{ projectId: string }>();
 
 const workbench = useWorkbenchStore();
+const runs = useRunsStore();
+const contracts = useContractsStore();
+const toasts = useToastStore();
 const guard = useGuard();
+const sideTitleId = useId();
+const helpId = useId();
 const run = computed(() => workbench.runs[props.projectId] ?? null);
-/** Le run exécute un test seul (lot E) : son verdict en tête. */
-const soleTest = computed(() => {
-  const current = run.value;
-  return current?.tests.length === 1 && current.tests[0]?.path === current.folder
-    ? current.tests[0]
-    : null;
-});
 
 /** Fil d'Ariane (AM30) : la section, le contrat ou les dossiers, puis l'état de l'exécution. */
 const crumbs = computed<string[]>(() => {
@@ -42,6 +61,7 @@ const crumbs = computed<string[]>(() => {
   return [...place, current.finished ? "Dernière exécution" : "Exécution en cours"];
 });
 
+/** État d'une ligne, en mots : la marque ne le dit pas seule (jamais la couleur seule). */
 const LABELS: Record<RunItemStatus, string> = {
   pending: "En attente",
   running: "En cours",
@@ -82,37 +102,34 @@ const counts = computed(() => {
 const plural = (count: number, word: string): string =>
   `${String(count)} ${word}${count > 1 ? "s" : ""}`;
 
-/** Résumé du run (RU1) : avancement, puis réussis et échecs. */
-const summary = computed(() => {
+/**
+ * Verdict en titre (5.2-f, § 12.3) : « 3 en échec sur 28 » ; tout réussi, « 28 réussies sur 28 » ;
+ * en cours, l'avancement. `bad` : la part en échec, en rouge.
+ */
+const verdict = computed<{ bad: string | null; rest: string }>(() => {
   const current = run.value;
-  const { done, total, passed, bad } = counts.value;
-  if (!current) return "";
-  if (!current.finished) return `En cours · ${String(done)}/${String(total)}`;
-  if (current.cancelled) return `Annulé · ${String(done)}/${String(total)}`;
-  const test = soleTest.value;
-  if (test && test.failedStep !== null) {
-    return `Test en échec à l'étape ${String(test.failedStep)} · ${String(test.passed)}/${String(test.steps)} étapes`;
-  }
-  if (test?.status === "passed") {
-    return `Test réussi · ${String(test.passed)}/${String(test.steps)} étapes`;
-  }
-  if (test) {
-    return `${String(test.passed)}/${String(test.steps)} étapes réussies · ${plural(counts.value.skipped, "non jouée")}`;
-  }
-  if (bad === 0 && counts.value.skipped > 0) {
-    return `${plural(passed, "réussi")} · ${plural(counts.value.skipped, "non jouée")}`;
-  }
-  if (bad === 0) return `${plural(passed, "réussi")} · tout est réussi`;
-  return `${plural(passed, "réussi")}, ${String(bad)} en échec`;
+  const { done, total, passed, bad, skipped } = counts.value;
+  if (!current) return { bad: null, rest: "" };
+  if (!current.finished) return { bad: null, rest: `En cours · ${String(done)}/${String(total)}` };
+  if (current.cancelled) return { bad: null, rest: `Annulé · ${String(done)}/${String(total)}` };
+  if (bad > 0) return { bad: `${String(bad)} en échec`, rest: ` sur ${String(total)}` };
+  const skippedText = skipped > 0 ? ` · ${plural(skipped, "non jouée")}` : "";
+  return { bad: null, rest: `${plural(passed, "réussie")} sur ${String(total)}${skippedText}` };
 });
 
-/** Ligne `run #3 · Recette · 8 en même temps · 4,1 s` (RU1). */
+/** Environnement du run, écrit (X8), avec sa couleur s'il existe encore. */
+const environment = computed(() => {
+  const name = run.value?.environment ?? "";
+  const env = workbench.environments[props.projectId]?.environments.find((e) => e.name === name);
+  return { name, color: env?.color ?? null };
+});
+
+/** Ligne `run #3 · 8 en même temps · 4,1 s · aujourd'hui 10:42` (RU1), après l'environnement. */
 const meta = computed(() => {
   const current = run.value;
   if (!current) return "";
   const parts = [
     current.number > 0 ? `run #${String(current.number)}` : "run",
-    current.environment,
     `${String(current.concurrency)} en même temps`,
   ];
   if (current.finishedAt !== null) {
@@ -129,19 +146,45 @@ const bar = computed(() => {
   return { passed: (passed / total) * 100, bad: (bad / total) * 100 };
 });
 
-// --- Onglets et filtres (RU2, RU4) ------------------------------------------------
+// --- En-tête : « Copier la commande », « Exporter ▾ » (E9, E10) ------------------------------
+
+/** La commande `arnod run` d'un dossier ou d'un test ; un contrat n'en a pas. */
+const command = computed(() => run.value !== null && run.value.contract === null);
+
+const EXPORTS: { id: ReportFormat; label: string }[] = [
+  { id: "junit", label: "JUnit (XML)" },
+  { id: "allure", label: "Allure (dossier allure-results)" },
+  { id: "html", label: "HTML" },
+];
+const exportItems: MenuItem[] = EXPORTS.map((e) => ({ id: e.id, label: e.label }));
+
+function copyCommand(): void {
+  const current = run.value;
+  if (!current) return;
+  guard(() => workbench.copyCommand(props.projectId, current.folder, current.environment));
+}
+
+function exportReport(id: string): void {
+  const current = run.value;
+  const format = EXPORTS.find((e) => e.id === id);
+  if (!current || !format) return;
+  guard(async () => {
+    const written = await runs.exportReport(props.projectId, current.id, format.id);
+    if (written !== null) toasts.show(`✓ Rapport ${format.label} enregistré : ${written}`);
+  });
+}
+
+// --- Onglets et filtres (RU2) --------------------------------------------------------------
 
 type View = "failures" | "all" | "slow";
 const chosen = ref<View | null>(null);
-const group = ref<string | null>(null);
-const layout = ref<"groups" | "flat">("groups");
 
-// Un autre run remet les filtres à zéro.
+// Un autre run remet les filtres et la ligne choisie à zéro.
 watch(
   () => run.value?.id,
   () => {
     chosen.value = null;
-    group.value = null;
+    picked.value = null;
   },
 );
 
@@ -156,47 +199,29 @@ const tabs = computed<{ id: View; label: string; count: number }[]>(() => [
   { id: "slow", label: "Lents", count: counts.value.slow },
 ]);
 
-/**
- * Groupe d'une requête (R2, calculé par le cœur) : le plus long chemin de groupe qui la contient,
- * puisque le groupe du dossier exécuté contient aussi ceux de ses sous-dossiers.
- */
-function groupOf(item: RunItem): string {
-  let best: string | null = null;
-  for (const g of run.value?.groups ?? []) {
-    const holds = g.path === "" || item.path.startsWith(`${g.path}/`);
-    if (holds && (best === null || g.path.length > best.length)) best = g.path;
-  }
-  return best ?? "";
-}
-
 const shown = computed(() =>
   (run.value?.items ?? []).filter((item) => {
     if (view.value === "failures" && !isBad(item)) return false;
-    if (view.value === "slow" && !item.slow) return false;
-    return group.value === null || groupOf(item) === group.value;
+    return view.value !== "slow" || item.slow;
   }),
 );
 
-/** Lignes regroupées par dossier, dans l'ordre des groupes (RU4). */
-const sections = computed(() => {
-  if (layout.value === "flat") return [{ path: null, name: "", items: shown.value }];
-  return (run.value?.groups ?? [])
-    .map((g) => ({
-      path: g.path,
-      name: g.name,
-      items: shown.value.filter((item) => groupOf(item) === g.path),
-    }))
-    .filter((section) => section.items.length > 0);
-});
-
-function toggleGroup(path: string): void {
-  group.value = group.value === path ? null : path;
-}
-
-// --- Détail des échecs (RU3, VT2) ----------------------------------------------
+// --- Détail des échecs (RU3, VT2) ----------------------------------------------------------
 
 const label = (check: AssertionResult): string =>
   check.target === CONTRACT_CHECK ? "conformité au contrat" : check.target || check.id;
+
+const isContractCheck = (check: AssertionResult): boolean =>
+  check.id === CONTRACT_CHECK || check.target === CONTRACT_CHECK;
+
+const isContractRun = computed(() => (run.value?.contract ?? null) !== null);
+
+/**
+ * Cible écrite sur une ligne en échec : dans le run d'un contrat, la conformité ne se répète pas
+ * ligne à ligne (S4) ; elle est écrite une fois, à droite, pour la ligne choisie.
+ */
+const lineLabel = (check: AssertionResult): string | null =>
+  isContractRun.value && isContractCheck(check) ? null : label(check);
 
 const failures = (item: RunItem): AssertionResult[] =>
   item.assertions.filter((a) => !a.passed && !a.ignored);
@@ -204,7 +229,6 @@ const failures = (item: RunItem): AssertionResult[] =>
 const ignored = (item: RunItem): AssertionResult[] =>
   item.assertions.filter((a) => !a.passed && a.ignored);
 
-/** « — body.amount » : la première vérification en échec, à côté du nom. */
 /** Phases d'un Avant / Après (4.7-c). */
 const HOOK_LABELS: Record<HookPhase, string> = {
   beforeAll: "Avant le dossier",
@@ -212,14 +236,6 @@ const HOOK_LABELS: Record<HookPhase, string> = {
   afterEach: "Après chaque test",
   afterAll: "Après le dossier",
 };
-
-/** Une étape d'une autre nature qu'une requête s'ouvre dans son test ; sinon la requête. */
-function openItem(item: RunItem): void {
-  if (item.kind !== "request" && item.test !== null)
-    void workbench.openTest(props.projectId, item.test);
-  else if (item.kind === "template") void workbench.openFolder(props.projectId, item.path);
-  else if (!item.path.includes("#")) void workbench.openRequest(props.projectId, item.path);
-}
 
 /** Cas dépliés (4.7-b bis). */
 const openCases = ref<string[]>([]);
@@ -247,40 +263,123 @@ function caseReason(found: CaseResult | null): string {
   return `${check.target} ${check.message ?? ""}`.trim();
 }
 
-function firstFailure(item: RunItem): string | null {
-  const first = failures(item)[0];
-  return item.status === "failed" && first ? label(first) : null;
-}
-
 const EMPTY: Record<View, string> = {
   failures: "Aucun échec.",
   all: "Aucune requête.",
   slow: "Aucune requête lente.",
 };
+
+// --- Ligne choisie et sa dernière exécution (E9) -------------------------------------------
+
+/** Ligne choisie (par son chemin) ; sans choix, le premier échec montré, sinon la première. */
+const picked = ref<string | null>(null);
+const line = computed<RunItem | null>(() => {
+  const list = shown.value;
+  return list.find((item) => item.path === picked.value) ?? list.find(isBad) ?? list[0] ?? null;
+});
+
+/** Conformité au contrat de la ligne choisie, écrite une fois à droite dans le run d'un contrat (S4). */
+const conformity = computed<AssertionResult | null>(() =>
+  isContractRun.value ? (line.value?.assertions.find(isContractCheck) ?? null) : null,
+);
+
+/** Une ligne qui joue une requête du projet (pas une étape d'une autre nature : `#`). */
+const playsRequest = (item: RunItem): boolean =>
+  !item.path.includes("#") && (item.kind === "request" || item.kind === "wait");
+
+const lastExecution = ref<LineResult | null>(null);
+/** Lecture en cours : une réponse arrivée après une lecture plus récente est ignorée. */
+let reading = 0;
+
+watch(
+  () => [line.value?.path, line.value?.status, run.value?.revision] as const,
+  async () => {
+    const current = line.value;
+    const ticket = ++reading;
+    if (!current || !playsRequest(current) || current.status === "skipped") {
+      lastExecution.value = null;
+      return;
+    }
+    try {
+      const found = await runs.lineResult(props.projectId, current.path);
+      if (ticket === reading) lastExecution.value = found;
+    } catch {
+      if (ticket === reading) lastExecution.value = null;
+    }
+  },
+  { immediate: true },
+);
+
+const response = computed(() => lastExecution.value?.result?.outcome?.response ?? null);
+
+/** Valeurs lues par les assertions en échec de la ligne, surlignées dans le corps. */
+const readPaths = computed(
+  () =>
+    new Set(
+      (line.value ? failures(line.value) : [])
+        .map((check) => bodyPathOf(check.target))
+        .filter((path) => path !== null),
+    ),
+);
+
+const READ_TITLE = "Valeur lue par l'assertion en échec";
+
+function readByFailure(token: BodyToken): boolean {
+  return token.path !== undefined && token.kind !== "key" && readPaths.value.has(token.path);
+}
+
+const helpOpen = ref(false);
+
+function openLine(item: RunItem): void {
+  if (item.kind === "template") void workbench.openFolder(props.projectId, item.path);
+  else if (playsRequest(item)) void workbench.openRequest(props.projectId, item.path);
+  else if (item.test !== null) void workbench.openTest(props.projectId, item.test);
+}
 </script>
 
 <template>
   <section v-if="run" class="run" aria-label="Run">
+    <h2 class="run__title">
+      <template v-for="(crumb, index) in crumbs" :key="index"
+        ><span v-if="index > 0" class="run__sep" aria-hidden="true"> / </span
+        ><span :class="{ 'run__crumb--current': index === crumbs.length - 1 }">{{
+          crumb
+        }}</span></template
+      >
+    </h2>
     <header class="run__head">
       <div class="run__intro">
-        <p class="run__meta">{{ meta }}</p>
-        <h2 class="run__title">
-          <template v-for="(crumb, index) in crumbs" :key="index"
-            ><span v-if="index > 0" class="run__sep" aria-hidden="true"> / </span
-            ><span :class="{ 'run__crumb--current': index === crumbs.length - 1 }">{{
-              crumb
-            }}</span></template
-          >
-        </h2>
         <p class="run__progress" role="status">
-          <template v-if="run.finished && !run.cancelled && counts.bad > 0 && !soleTest">
-            {{ plural(counts.passed, "réussi") }},
-            <span class="run__bad">{{ counts.bad }} en échec</span>
-          </template>
-          <template v-else>{{ summary }}</template>
+          <span v-if="verdict.bad" class="run__bad">{{ verdict.bad }}</span>{{ verdict.rest }}
+        </p>
+        <p class="run__meta">
+          sur
+          <span class="run__env"
+            ><span
+              v-if="environment.color"
+              class="run__dot"
+              :style="{ background: envSwatch(environment.color) }"
+              aria-hidden="true"
+            />{{ environment.name }}</span
+          >
+          · {{ meta }}
         </p>
       </div>
       <span class="run__spacer" />
+      <BaseButton v-if="command" variant="link" @click="copyCommand">Copier la commande</BaseButton>
+      <BaseMenu
+        v-if="run.finished && counts.total > 0"
+        :items="exportItems"
+        label="Exporter le rapport du run"
+        align="end"
+        @select="exportReport"
+      >
+        <template #trigger="{ attrs }">
+          <button type="button" class="run__export" v-bind="attrs">
+            Exporter <span aria-hidden="true">▾</span>
+          </button>
+        </template>
+      </BaseMenu>
       <BaseButton v-if="!run.finished" @click="guard(() => workbench.cancelRun(projectId))"
         >Annuler</BaseButton
       >
@@ -300,103 +399,87 @@ const EMPTY: Record<View, string> = {
 
     <p v-if="counts.total === 0" class="run__empty">Aucune requête à exécuter dans ce dossier.</p>
 
-    <div v-else class="run__body">
-      <div class="run__card">
-        <div class="run__toolbar">
-          <div
-            role="tablist"
-            aria-label="Requêtes du run"
-            class="run__tabs"
-            @keydown="onTablistKeydown"
-          >
-            <button
-              v-for="tab in tabs"
-              :key="tab.id"
-              type="button"
-              role="tab"
-              class="run__tab"
-              :aria-selected="view === tab.id"
-              :tabindex="view === tab.id ? 0 : -1"
-              @click="chosen = tab.id"
-            >
-              {{ tab.label }} <span class="run__tab-count">{{ tab.count }}</span>
-            </button>
-          </div>
-          <span class="run__spacer" />
-          <label class="run__layout">
-            <span class="visually-hidden">Présentation</span>
-            <select v-model="layout">
-              <option value="groups">Grouper par dossier</option>
-              <option value="flat">À plat</option>
-            </select>
-          </label>
-        </div>
-        <div
-          role="tabpanel"
-          class="run__panel"
-          :aria-label="tabs.find((t) => t.id === view)?.label"
+    <template v-else>
+      <div
+        role="tablist"
+        aria-label="Requêtes du run"
+        class="run__tabs"
+        @keydown="onTablistKeydown"
+      >
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          type="button"
+          role="tab"
+          class="run__tab"
+          :aria-selected="view === tab.id"
+          :tabindex="view === tab.id ? 0 : -1"
+          @click="chosen = tab.id"
         >
+          {{ tab.label }} <span class="run__tab-count">{{ tab.count }}</span>
+        </button>
+      </div>
+
+      <div class="run__body">
+        <div role="tabpanel" class="run__card" :aria-label="tabs.find((t) => t.id === view)?.label">
           <p v-if="shown.length === 0" class="run__none">{{ EMPTY[view] }}</p>
-          <template v-for="section in sections" :key="section.path ?? 'flat'">
-            <h3 v-if="section.path !== null" class="run__section">{{ section.name }}</h3>
-            <ul class="run__items">
-              <li
-                v-for="item in section.items"
-                :key="item.path"
-                class="run__item"
-                :class="`run__item--${item.status}`"
+          <ul v-else class="run__items">
+            <li
+              v-for="item in shown"
+              :key="item.path"
+              class="run__item"
+              :class="[`run__item--${item.status}`, { 'run__item--chosen': line === item }]"
+            >
+              <span class="run__mark" :title="LABELS[item.status]" aria-hidden="true">{{
+                MARKS[item.status]
+              }}</span>
+              <span
+                class="run__step"
+                :title="item.step === null ? undefined : `Étape ${item.step}`"
+                :aria-label="item.step === null ? undefined : `Étape ${item.step}`"
+                >{{ item.step ?? "" }}</span
               >
-                <div class="run__line">
-                  <span class="run__mark" aria-hidden="true">{{ MARKS[item.status] }}</span>
-                  <span
-                    v-if="item.step !== null"
-                    class="run__step"
-                    :aria-label="`Étape ${item.step}`"
-                    >{{ item.step }}</span
-                  >
-                  <span
-                    v-if="item.hook !== null"
-                    class="run__hook"
-                    :title="`${HOOK_LABELS[item.hook]} de ${item.folder ?? ''}`"
-                    >{{ HOOK_LABELS[item.hook] }}</span
-                  >
-                  <span
-                    v-if="item.kind === 'request'"
-                    class="run__method"
-                    :class="`run__method--${item.method.toLowerCase()}`"
-                  >
-                    {{ item.method }}
-                  </span>
-                  <span v-else class="run__kind">{{ KIND_LABELS[item.kind] }}</span>
-                  <button type="button" class="run__name" @click="openItem(item)">
-                    {{ item.name }}
-                  </button>
-                  <span v-if="item.cases.length > 0" class="run__info">
-                    {{ item.cases.length }} cas
-                  </span>
-                  <span v-else-if="item.detail && item.kind !== 'request'" class="run__info">
-                    {{ item.detail }}
-                  </span>
-                  <button
-                    v-if="item.test !== null && isBad(item)"
-                    type="button"
-                    class="run__link run__open-test"
-                    :aria-label="`Ouvrir le test de ${item.name}`"
-                    @click="workbench.openTest(projectId, item.test)"
-                  >
-                    Ouvrir le test
-                  </button>
-                  <span v-if="firstFailure(item)" class="run__check">
-                    — {{ firstFailure(item) }}
-                  </span>
-                  <span class="run__status">{{ LABELS[item.status] }}</span>
-                  <span class="run__spacer" />
-                  <span v-if="item.slow" class="run__slow">lente</span>
-                  <span v-if="item.httpStatus" class="run__info">{{ item.httpStatus }}</span>
-                  <span v-if="item.durationMs !== null" class="run__info">
-                    {{ formatDuration(item.durationMs) }}
-                  </span>
-                </div>
+              <span
+                v-if="item.kind === 'request'"
+                class="run__method"
+                :class="`run__method--${item.method.toLowerCase()}`"
+                >{{ item.method }}</span
+              >
+              <span v-else class="run__kind">{{ KIND_LABELS[item.kind] }}</span>
+              <span class="run__label">
+                <span
+                  v-if="item.hook !== null"
+                  class="run__hook"
+                  :title="`${HOOK_LABELS[item.hook]} de ${item.folder ?? ''}`"
+                  >{{ HOOK_LABELS[item.hook] }}</span
+                >
+                <button
+                  type="button"
+                  class="run__name"
+                  :aria-current="line === item ? 'true' : undefined"
+                  @click="picked = item.path"
+                  @dblclick="openLine(item)"
+                >
+                  {{ item.name }}
+                </button>
+                <span class="run__status visually-hidden">{{ LABELS[item.status] }}</span>
+              </span>
+              <span class="run__info" :title="item.kind === 'request' ? 'Code HTTP' : undefined">{{
+                item.kind === "request" ? (item.httpStatus ?? "") : (item.detail ?? "")
+              }}</span>
+              <span class="run__info">{{
+                item.durationMs === null ? "" : formatDuration(item.durationMs)
+              }}</span>
+              <span class="run__tag"><span v-if="item.slow" class="run__slow">lente</span></span>
+
+              <div
+                v-if="
+                  item.error ||
+                  item.cases.length > 0 ||
+                  failures(item).length + ignored(item).length > 0
+                "
+                class="run__details"
+              >
                 <p v-if="item.error" class="run__error">{{ item.error }}</p>
                 <!-- V4 (4.7-b bis) : le test compte une fois ; son détail par cas s'ouvre ici. -->
                 <template v-if="item.cases.length > 0">
@@ -436,10 +519,11 @@ const EMPTY: Record<View, string> = {
                 </template>
                 <ul v-if="failures(item).length + ignored(item).length > 0" class="run__checks">
                   <li v-for="check in failures(item)" :key="check.id" class="run__failure">
-                    <span class="run__error">
-                      <span class="run__target">{{ label(check) }}</span> :
-                      {{ check.message ?? "en échec" }}
-                    </span>
+                    <span class="run__error"
+                      ><template v-if="lineLabel(check) !== null"
+                        ><span class="run__target">{{ lineLabel(check) }}</span> — </template
+                      >{{ check.message ?? "en échec" }}</span
+                    >
                     <button
                       type="button"
                       class="run__link"
@@ -453,66 +537,113 @@ const EMPTY: Record<View, string> = {
                     {{ label(check) }} : ignorée pour ce run
                   </li>
                 </ul>
-              </li>
-            </ul>
-          </template>
-        </div>
-      </div>
-
-      <aside class="run__groups" aria-labelledby="run-groups-title">
-        <template v-if="run.tests.length > 0">
-          <h3 class="run__groups-title">Résultat par test</h3>
-          <ul class="run__group-list run__tests">
-            <li v-for="t in run.tests" :key="t.path" class="run__test">
-              <span
-                class="run__test-mark"
-                :class="{
-                  'run__test-mark--ok': t.status === 'passed',
-                  'run__test-mark--ko': t.status === 'failed',
-                }"
-                aria-hidden="true"
-                >{{ MARKS[t.status] }}</span
-              >
-              <span class="run__test-name" :title="t.path">{{ t.name }}</span>
-              <span
-                class="run__test-count"
-                :class="{ 'run__test-count--bad': t.failedStep !== null }"
-              >
-                {{ t.failedStep !== null ? `étape ${t.failedStep}` : `${t.passed}/${t.steps}` }}
-              </span>
-              <span class="visually-hidden">, {{ LABELS[t.status] }}</span>
+              </div>
             </li>
           </ul>
-        </template>
-        <h3 id="run-groups-title" class="run__groups-title">Résultat par dossier</h3>
-        <ul class="run__group-list">
-          <li v-for="g in run.groups" :key="g.path">
+        </div>
+
+        <aside class="run__side" :aria-labelledby="sideTitleId">
+          <div class="run__side-head">
+            <h3 :id="sideTitleId" class="run__side-title">Dernière exécution · ce run</h3>
+            <!-- X3 : l'aide derrière un « ? », à droite du titre, ouverte au clavier. -->
             <button
               type="button"
-              class="run__group"
-              :aria-pressed="group === g.path"
-              :aria-label="`${g.name} : ${g.passed} réussies sur ${g.total}${g.failed > 0 ? `, ${g.failed} en échec` : ''}`"
-              @click="toggleGroup(g.path)"
+              class="run__help"
+              aria-label="Aide : la ligne du run devient la dernière exécution de la requête"
+              :aria-expanded="helpOpen"
+              :aria-controls="helpId"
+              @click="helpOpen = !helpOpen"
             >
-              <span class="run__group-name">{{ g.name }}</span>
-              <span class="run__group-bar" aria-hidden="true">
-                <span
-                  class="run__bar-passed"
-                  :style="{ width: `${g.total ? (g.passed / g.total) * 100 : 0}%` }"
-                />
-                <span
-                  class="run__bar-bad"
-                  :style="{ width: `${g.total ? (g.failed / g.total) * 100 : 0}%` }"
-                />
-              </span>
-              <span class="run__group-count" :class="{ 'run__group-count--bad': g.failed > 0 }">
-                {{ g.passed }}/{{ g.total }}
-              </span>
+              ?
             </button>
-          </li>
-        </ul>
-      </aside>
-    </div>
+          </div>
+          <p v-show="helpOpen" :id="helpId" class="run__side-help">
+            La ligne choisie devient la dernière exécution de sa requête : l'ouvrir montre cette
+            réponse, sans la renvoyer.
+          </p>
+          <div v-if="line" class="run__side-body">
+            <p class="run__side-name">
+              <span
+                v-if="line.kind === 'request'"
+                class="run__method"
+                :class="`run__method--${line.method.toLowerCase()}`"
+                >{{ line.method }}</span
+              >
+              <span v-else class="run__kind">{{ KIND_LABELS[line.kind] }}</span>
+              <b>{{ line.name }}</b>
+            </p>
+            <template v-if="response">
+              <p class="run__side-status">
+                <span
+                  class="run__code"
+                  :class="response.status < 400 ? 'run__code--ok' : 'run__code--ko'"
+                  >{{ response.status }} {{ response.statusText }}</span
+                >
+                <span>{{ formatDuration(response.totalMs) }}</span>
+                <span>{{ formatBytes(response.sizeBytes) }}</span>
+              </p>
+              <p class="run__side-label">Corps</p>
+              <div
+                v-if="lastExecution?.body"
+                class="run__code-body"
+                role="region"
+                tabindex="0"
+                aria-label="Corps de la réponse"
+              >
+                <div
+                  v-for="(tokens, n) in lastExecution.body.lines"
+                  :key="n"
+                  class="run__code-line"
+                >
+                  <span
+                    v-for="(token, t) in tokens"
+                    :key="t"
+                    :class="['tok--' + token.kind, { 'tok--read': readByFailure(token) }]"
+                    :title="readByFailure(token) ? READ_TITLE : undefined"
+                    >{{ token.text }}</span
+                  >
+                </div>
+              </div>
+            </template>
+            <p v-else-if="lastExecution?.result?.error" class="run__error">
+              {{ lastExecution.result.error }}
+            </p>
+            <p v-else-if="line.status === 'skipped'" class="run__side-help">
+              Non jouée : une étape précédente du test a échoué.
+            </p>
+            <div v-if="isContractRun && playsRequest(line)" class="run__conformity">
+              <p class="run__side-label">Conformité au contrat</p>
+              <p v-if="conformity" class="run__conformity-line">
+                <span
+                  class="run__mark"
+                  :class="conformity.passed ? 'run__mark--ok' : 'run__mark--ko'"
+                  aria-hidden="true"
+                  >{{ conformity.passed ? "✓" : "✕" }}</span
+                >
+                {{ conformity.passed ? "Conforme" : (conformity.message ?? "Écart au contrat") }}
+              </p>
+              <BaseButton
+                variant="link"
+                class="run__operation"
+                @click="contracts.showOperation(projectId, line.path)"
+                >Voir l'opération</BaseButton
+              >
+            </div>
+            <div class="run__side-actions">
+              <BaseButton v-if="playsRequest(line)" @click="openLine(line)"
+                >Ouvrir la requête</BaseButton
+              >
+              <BaseButton
+                v-if="line.test !== null && (!playsRequest(line) || isBad(line))"
+                class="run__open-test"
+                @click="workbench.openTest(projectId, line.test)"
+                >Ouvrir le test</BaseButton
+              >
+            </div>
+          </div>
+        </aside>
+      </div>
+    </template>
   </section>
   <p v-else class="run-none">
     Aucun run pour l'instant : ▶ sur la ligne du projet ou « Exécuter le dossier » dans la barre
@@ -535,41 +666,38 @@ const EMPTY: Record<View, string> = {
   container-type: inline-size;
 }
 
+/* Fil d'Ariane, au-dessus du verdict (AM30). */
+.run__title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.run__crumb--current {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
 .run__head {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 0.75rem;
 }
 
 .run__intro {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: 0.25rem;
   min-width: 0;
 }
 
-.run__meta {
-  margin: 0;
-  font: var(--text-body) var(--font-mono);
-  color: var(--color-muted);
-}
-
-.run__title {
-  margin: 0;
-  font-size: var(--text-body);
-  font-weight: 600;
-  color: var(--color-muted);
-}
-
-/* Dernier maillon du fil d'Ariane : l'état de l'exécution (AM30). */
-.run__crumb--current {
-  color: var(--color-text);
-}
-
+/* Verdict en titre (5.2-f) : « 3 en échec » en rouge, « sur 28 » en texte. */
 .run__progress {
   margin: 0;
   font-size: var(--text-display);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-text);
 }
 
@@ -577,20 +705,54 @@ const EMPTY: Record<View, string> = {
   color: var(--color-danger);
 }
 
+.run__meta {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+/* L'environnement du run, écrit (X8) : sa couleur et son nom, sans pastille. */
+.run__env {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.run__dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: var(--radius-sm);
+}
+
 .run__spacer {
   flex: 1;
 }
 
-.run__bar,
-.run__group-bar {
-  display: flex;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--color-border);
+.run__export {
+  min-height: var(--control-md);
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  cursor: pointer;
+}
+
+.run__export:hover,
+.run__export[aria-expanded="true"] {
+  background-color: var(--color-chip);
 }
 
 .run__bar {
+  display: flex;
   height: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
 }
 
 .run__bar-passed {
@@ -607,118 +769,91 @@ const EMPTY: Record<View, string> = {
   color: var(--color-muted);
 }
 
+.run__none {
+  padding: 0 0.75rem;
+}
+
+/* Onglets « Échecs · Tous · Lents », compteurs en pastille. */
+.run__tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.run__tab {
+  min-height: var(--control-md);
+  padding: 0 0.5rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.run__tab[aria-selected="true"] {
+  border-bottom-color: var(--color-accent);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.run__tab-count {
+  margin-left: 0.25rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+  font-weight: 400;
+  color: var(--color-muted);
+  background-color: var(--color-chip);
+}
+
 .run__body {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
   gap: 0.75rem;
   align-items: start;
 }
 
-@container (max-width: 40rem) {
+@container (max-width: 44rem) {
   .run__body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 .run__card,
-.run__groups {
+.run__side {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
-.run__toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.375rem 0.75rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.run__tabs {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.run__tab {
-  padding: 0.25rem 0.5rem;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  font: inherit;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-  cursor: pointer;
-}
-
-.run__tab[aria-selected="true"] {
-  font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-accent-soft);
-}
-
-.run__layout select {
-  min-height: var(--control-sm);
-  padding: 0 1.75rem 0 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: var(--color-surface);
-}
-
-.run__panel {
-  padding: 0.25rem 0;
-}
-
-.run__panel > .run__none {
-  padding: 0 0.75rem;
-}
-
-.run__section {
-  margin: 0.5rem 0 0;
-  padding: 0 0.75rem;
-  font-size: var(--text-small);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--color-muted);
-}
-
 .run__items,
-.run__checks,
-.run__group-list {
+.run__checks {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Une ligne, sept éléments au plus : marque, étape, méthode, nom, code, durée, « lente ». */
 .run__item {
+  display: grid;
+  grid-template-columns: 1rem 1.25rem 4rem minmax(0, 1fr) 2.5rem 4rem auto;
+  gap: 0.125rem 0.5rem;
+  align-items: center;
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--color-border);
-  font-size: var(--text-body);
 }
 
 .run__item:last-child {
   border-bottom: 0;
 }
 
-.run__item--failed,
-.run__item--error {
-  background: var(--color-danger-soft);
-}
-
-.run__line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+.run__item--chosen {
+  background-color: var(--color-accent-soft);
 }
 
 .run__mark {
-  width: 1rem;
-  font-weight: 700;
+  font-weight: 600;
   text-align: center;
   color: var(--color-muted);
 }
@@ -732,47 +867,13 @@ const EMPTY: Record<View, string> = {
   color: var(--color-danger);
 }
 
-.run__kind,
-.run__hook {
-  flex: none;
-  padding: 0 0.375rem;
-  border-radius: var(--radius-sm);
-  font: 600 var(--text-caption) var(--font-mono);
-  text-transform: uppercase;
-  color: var(--color-family-jobs-text);
-  background: var(--color-family-jobs-bg);
-}
-
-.run__hook {
-  text-transform: none;
-  color: var(--color-family-data-text);
-  background: var(--color-family-data-bg);
-}
-
-.run__cases-line {
-  margin: 0;
-  padding-left: 2rem;
-  font-size: var(--text-small);
+.run__step {
+  font: var(--text-caption) var(--font-mono);
+  text-align: right;
   color: var(--color-muted);
 }
 
-.run__cases {
-  margin: 0;
-  padding: 0 0 0 2rem;
-  list-style: none;
-  font-size: var(--text-small);
-}
-
-.run__case--ok {
-  color: var(--color-success);
-}
-
-.run__case--ko {
-  color: var(--color-danger);
-}
-
 .run__method {
-  min-width: 3rem;
   font: 700 var(--text-caption) var(--font-mono);
   color: var(--color-muted);
 }
@@ -791,182 +892,312 @@ const EMPTY: Record<View, string> = {
   color: var(--color-danger);
 }
 
+.run__kind,
+.run__hook {
+  justify-self: start;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-sm);
+  font: 600 var(--text-caption) var(--font-mono);
+  text-transform: uppercase;
+  color: var(--color-family-jobs-text);
+  background: var(--color-family-jobs-bg);
+}
+
+.run__hook {
+  margin-right: 0.375rem;
+  text-transform: none;
+  color: var(--color-family-data-text);
+  background: var(--color-family-data-bg);
+}
+
+.run__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .run__name {
+  min-height: 1.5rem;
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
   font-weight: 600;
   color: var(--color-text);
-  cursor: pointer;
   text-align: left;
+  cursor: pointer;
 }
 
-.run__check,
-.run__info,
-.run__status {
-  font-size: var(--text-body);
+.run__name:hover {
+  text-decoration: underline;
+}
+
+.run__info {
+  font: var(--text-small) var(--font-mono);
   color: var(--color-muted);
 }
 
-.run__status {
-  font-size: var(--text-small);
+.run__tag {
+  min-width: 2.5rem;
 }
 
 .run__slow {
   padding: 0 0.375rem;
   border-radius: var(--radius-pill);
   font-size: var(--text-small);
-  background: var(--color-chip);
+  color: var(--color-muted);
+  background-color: var(--color-chip);
+}
+
+.run__item--skipped .run__name {
+  color: var(--color-muted);
+}
+
+/* La cible en échec, écrite une fois sous la ligne (5.2-f). */
+.run__details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  grid-column: 3 / -1;
 }
 
 .run__checks {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  margin: 0.25rem 0 0 1.5rem;
 }
 
 .run__failure {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.5rem;
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .run__error {
-  margin: 0.25rem 0 0 1.5rem;
-  font: var(--text-body) var(--font-mono);
+  margin: 0;
+  font: var(--text-small) var(--font-mono);
   color: var(--color-danger);
 }
 
-.run__failure .run__error {
-  margin: 0;
-}
-
+/* La cible en couleur de texte, le message en rouge (5.2-f). */
 .run__target {
-  font-weight: 700;
+  color: var(--color-text);
 }
 
 .run__ignored {
-  font-size: var(--text-body);
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
 .run__link {
+  min-height: 1.5rem;
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
-  font-size: var(--text-body);
-  text-decoration: underline;
+  font-size: var(--text-small);
+  font-weight: 600;
   color: var(--color-link);
   cursor: pointer;
 }
 
-.run__groups {
-  padding: 0.5rem 0;
+.run__link:hover {
+  text-decoration: underline;
 }
 
-.run__groups-title {
-  margin: 0 0 0.25rem;
-  padding: 0 0.75rem;
-  font-size: var(--text-body);
-}
-
-.run__group {
-  display: grid;
-  grid-template-columns: minmax(5rem, 1fr) minmax(3rem, 2fr) auto;
-  gap: 0.75rem;
-  align-items: center;
-  width: 100%;
-  padding: 0.375rem 0.75rem;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: var(--text-body);
-  color: var(--color-text);
-  text-align: left;
-  cursor: pointer;
-}
-
-.run__group[aria-pressed="true"] {
-  background: var(--color-accent-soft);
-}
-
-.run__group-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.run__group-bar {
-  height: 0.375rem;
-}
-
-.run__group-count {
-  font: var(--text-body) var(--font-mono);
-}
-
-.run__group-count--bad {
-  color: var(--color-danger);
-}
-
-/* Tests et étapes (lot E) : numéro d'étape, étape non jouée, verdict par test. */
-.run__step {
-  min-width: 0.75rem;
-  font: var(--text-caption) var(--font-mono);
-  text-align: right;
+.run__cases-line {
+  margin: 0;
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
-.run__item--skipped .run__name,
-.run__item--skipped .run__status {
-  color: var(--color-muted);
+.run__cases {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
 }
 
-.run__tests {
-  margin-bottom: 0.75rem;
-}
-
-.run__test {
-  display: grid;
-  grid-template-columns: 1rem minmax(5rem, 1fr) auto;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.25rem 0.75rem;
-  font-size: var(--text-body);
-}
-
-.run__test-mark {
-  font-weight: 700;
-  text-align: center;
-  color: var(--color-muted);
-}
-
-.run__test-mark--ok {
+.run__case--ok {
   color: var(--color-success);
 }
 
-.run__test-mark--ko {
+.run__case--ko {
   color: var(--color-danger);
 }
 
-.run__test-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Côté droit : la dernière exécution de la ligne choisie, celle du run (E9). */
+.run__side {
+  display: flex;
+  flex-direction: column;
 }
 
-.run__test-count {
-  font: var(--text-body) var(--font-mono);
+.run__side-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-sidebar);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 
-.run__test-count--bad {
+.run__side-title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.run__help {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+  background-color: var(--color-surface);
+  cursor: pointer;
+}
+
+.run__help[aria-expanded="true"] {
+  border-color: var(--color-border-control);
+  color: var(--color-text);
+}
+
+.run__side-help {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0;
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.run__side-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+
+.run__side-name,
+.run__side-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.run__side-status {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.run__code {
+  padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  font: 600 var(--text-small) var(--font-mono);
+}
+
+.run__code--ok {
+  color: var(--color-success);
+  background-color: var(--color-success-soft);
+}
+
+.run__code--ko {
+  color: var(--color-danger);
+  background-color: var(--color-danger-soft);
+}
+
+.run__side-label {
+  margin: 0;
+  font: 600 var(--text-caption) var(--font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.run__code-body {
+  max-height: 22rem;
+  margin: 0;
+  overflow: auto;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  background-color: var(--color-bg);
+}
+
+.run__code-line {
+  min-height: 1lh;
+  white-space: pre;
+}
+
+.tok--string,
+.tok--attrValue {
+  color: var(--color-code-string);
+}
+
+.tok--number {
+  color: var(--color-code-number);
+}
+
+.tok--literal {
+  color: var(--color-code-keyword);
+}
+
+.tok--tag {
+  color: var(--color-code-tag);
+}
+
+.tok--attr {
+  color: var(--color-code-attr);
+}
+
+.tok--punct,
+.tok--comment {
+  color: var(--color-muted);
+}
+
+/* Valeur lue par l'assertion en échec (5.2-f). */
+.tok--read {
+  border-radius: var(--radius-sm);
+  background-color: var(--color-match);
+}
+
+/* Conformité au contrat de la ligne choisie (3.1-g). */
+.run__conformity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.run__conformity-line {
+  margin: 0;
+}
+
+.run__mark--ok {
+  color: var(--color-success);
+}
+
+.run__mark--ko {
   color: var(--color-danger);
 }
 
-:is(.run__tab, .run__name, .run__link, .run__group, .run__layout select):focus-visible {
+.run__side-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+:is(.run__tab, .run__name, .run__link, .run__export, .run__help, .run__code-body):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }

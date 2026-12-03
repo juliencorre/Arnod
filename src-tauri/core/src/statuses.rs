@@ -26,6 +26,11 @@ pub struct RequestStatus {
     pub passed: bool,
     /// Fin de l'exécution, en millisecondes depuis l'époque Unix.
     pub at: u64,
+    /// Code HTTP reçu (4.2-a : la marque d'une étape le montre, même sans run) ; absent sans
+    /// réponse (erreur) et dans un fichier écrit avant lui.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub http_status: Option<u16>,
 }
 
 /// Statuts d'un projet, par chemin de requête (relatif au projet, `/`).
@@ -48,10 +53,16 @@ fn under(path: &str, base: &str) -> bool {
 }
 
 impl StatusBook {
-    /// Fin d'une exécution (R4).
-    pub fn record(&mut self, path: &str, passed: bool, at: u64) {
-        self.requests
-            .insert(path.to_owned(), RequestStatus { passed, at });
+    /// Fin d'une exécution (R4), avec le code HTTP reçu s'il y a eu une réponse.
+    pub fn record(&mut self, path: &str, passed: bool, http_status: Option<u16>, at: u64) {
+        self.requests.insert(
+            path.to_owned(),
+            RequestStatus {
+                passed,
+                at,
+                http_status,
+            },
+        );
     }
 
     /// Une requête ou un dossier renommé ou déplacé garde ses statuts (R5).
@@ -144,7 +155,7 @@ mod tests {
     fn book(paths: &[&str]) -> StatusBook {
         let mut book = StatusBook::default();
         for (index, path) in paths.iter().enumerate() {
-            book.record(path, index % 2 == 0, index as u64);
+            book.record(path, index % 2 == 0, None, index as u64);
         }
         book
     }
@@ -152,13 +163,44 @@ mod tests {
     #[test]
     fn une_execution_remplace_la_precedente() {
         let mut book = StatusBook::default();
-        book.record("a.yml", false, 1);
-        book.record("a.yml", true, 2);
+        book.record("a.yml", false, Some(500), 1);
+        book.record("a.yml", true, Some(201), 2);
         assert_eq!(
             book.requests.get("a.yml"),
             Some(&RequestStatus {
                 passed: true,
-                at: 2
+                at: 2,
+                http_status: Some(201),
+            })
+        );
+    }
+
+    #[test]
+    fn t10_le_code_http_est_garde_et_un_ancien_fichier_reste_lisible() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4();
+        let mut book = StatusBook::default();
+        book.record("a.yml", true, Some(201), 3);
+        book.record("b.yml", false, None, 4);
+        save(dir.path(), id, &book).unwrap();
+        assert_eq!(load(dir.path(), id), book);
+        let text = fs::read_to_string(file(dir.path(), id)).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&text).unwrap()["requests"],
+            serde_json::json!({
+                "a.yml": { "passed": true, "at": 3, "httpStatus": 201 },
+                "b.yml": { "passed": false, "at": 4 }
+            })
+        );
+        // Un fichier écrit avant le code se relit, sans code.
+        let old = r#"{"version":1,"requests":{"a.yml":{"passed":true,"at":1}}}"#;
+        fs::write(file(dir.path(), id), old).unwrap();
+        assert_eq!(
+            load(dir.path(), id).requests.get("a.yml"),
+            Some(&RequestStatus {
+                passed: true,
+                at: 1,
+                http_status: None,
             })
         );
     }
@@ -230,7 +272,7 @@ mod tests {
         let mut book = load(dir.path(), id);
         assert!(book.read_only);
         assert!(book.requests.is_empty());
-        book.record("b.yml", true, 2);
+        book.record("b.yml", true, None, 2);
         save(dir.path(), id, &book).unwrap();
         assert_eq!(fs::read_to_string(file(dir.path(), id)).unwrap(), newer);
     }

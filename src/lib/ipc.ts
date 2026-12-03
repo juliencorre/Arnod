@@ -71,16 +71,20 @@ import type {
   EnvironmentsView,
   EnvironmentUsage,
   NewEnvironment,
+  VariableScope,
   HelloResponse,
   Assertion,
   Example,
   ExampleInput,
   ProposeInput,
   RequestDoc,
+  ClearedResult,
   RequestResult,
   ResultChange,
   RequestStatuses,
+  SendProgress,
   RunChange,
+  ReportFormat,
   RunView,
   StatusesChange,
   SendOutcome,
@@ -293,7 +297,8 @@ export const ipc = {
   treeSetCollapsed: (project: string, collapsed: string[]): Promise<void> =>
     call<null>("tree_set_collapsed", { project, collapsed }).then(() => undefined),
 
-  treeCreateFolder: (project: string, parent: string, name: string): Promise<string> =>
+  /** Crée un dossier ; sans `name`, « Nouveau dossier » (nom libre suivant, X6). */
+  treeCreateFolder: (project: string, parent: string, name: string | null): Promise<string> =>
     call<string>("tree_create_folder", { project, parent, name }),
 
   /** Crée une requête ; sans `name`, un nom par défaut est choisi. Renvoie son chemin. */
@@ -408,6 +413,10 @@ export const ipc = {
   ): Promise<EnvironmentsView> =>
     call<EnvironmentsView>("local_set", { project, environment, name, value, secret }),
 
+  /** Portée proposée pour une variable nouvelle d'après son nom (S9) : rien n'est écrit. */
+  variableScope: (name: string): Promise<VariableScope> =>
+    call<VariableScope>("variable_scope", { name }),
+
   // --- Runs ----------------------------------------------------------------
 
   contractList: (project: string): Promise<ContractSummary[]> =>
@@ -495,6 +504,13 @@ export const ipc = {
   runLast: (project: string): Promise<RunView | null> =>
     call<RunView | null>("run_last", { project }),
 
+  /**
+   * « Exporter ▾ » de l'en-tête d'un run (5.2-f, E9) : le rapport, écrit là où l'utilisateur le
+   * choisit dans le sélecteur natif ; le chemin écrit, `null` si l'utilisateur annule.
+   */
+  runExport: (project: string, run: string, format: ReportFormat): Promise<string | null> =>
+    call<string | null>("run_export", { project, run, format }),
+
   /** Ignore l'échec d'une vérification dans une ligne d'un run (R7 de la fin du premier usage). */
   runIgnoreCheck: (project: string, run: string, path: string, check: string): Promise<RunView> =>
     call<RunView>("run_ignore_check", { project, run, path, check }),
@@ -506,6 +522,9 @@ export const ipc = {
   /** Ignore l'échec d'une vérification dans le dernier résultat d'une requête (R7). */
   resultIgnoreCheck: (project: string, path: string, check: string): Promise<RequestResult> =>
     call<RequestResult>("result_ignore_check", { project, path, check }),
+  /** « Annuler » après « Retirer » l'assertion : le résultat ne l'ignore plus (E6, X11). */
+  resultUnignoreCheck: (project: string, path: string, check: string): Promise<RequestResult> =>
+    call<RequestResult>("result_unignore_check", { project, path, check }),
 
   /** Dernier run de chaque projet qui en a un (O12). */
   projectLastRuns: (): Promise<ProjectLastRun[]> => call<ProjectLastRun[]>("project_last_runs"),
@@ -612,8 +631,11 @@ export const ipc = {
     call<string | null>("response_save", { body, name, format, truncated }),
 
   /** Efface la réponse affichée d'une requête, dans toutes les fenêtres. */
-  responseClear: (project: string, path: string): Promise<RequestResult> =>
-    call<RequestResult>("response_clear", { project, path }),
+  responseClear: (project: string, path: string): Promise<ClearedResult> =>
+    call<ClearedResult>("response_clear", { project, path }),
+  /** « Annuler » l'effacement de la réponse (E3, X11). */
+  responseClearUndo: (token: string): Promise<RequestResult> =>
+    call<RequestResult>("response_clear_undo", { token }),
   // --- Lot D - Barre latérale (docs/plan-mvp-d-barre-laterale.md) -------------
 
   /** Nombre de contrats du projet, sans les lire (W1, R5). */
@@ -799,9 +821,13 @@ export const ipc = {
     replace: boolean,
   ): Promise<TemplateView> =>
     call<TemplateView>("template_create", { project, folder, name, category, params, replace }),
-  /** « Utiliser dans un dossier… » (4.8-d) : chemin de l'utilisation. */
-  templateUse: (project: string, template: string, folder: string, name: string): Promise<string> =>
-    call<string>("template_use", { project, template, folder, name }),
+  /** « Utiliser dans un dossier… » (4.8-d) : chemin de l'utilisation ; sans nom, celui du template. */
+  templateUse: (
+    project: string,
+    template: string,
+    folder: string,
+    name: string | null,
+  ): Promise<string> => call<string>("template_use", { project, template, folder, name }),
   templateInstance: (project: string, path: string): Promise<InstanceView> =>
     call<InstanceView>("template_instance", { project, path }),
   templateSetValues: (
@@ -1150,6 +1176,8 @@ export const EVENTS = {
   close: "arnod://fermer",
   activeRequest: "arnod://requete-active",
   result: "arnod://resultat",
+  // 5.1-a (E1) : phase franchie par un envoi en cours.
+  sendProgress: "arnod://envoi",
   run: "arnod://run",
   statuses: "arnod://statuts",
   // Lot H : « Préférences… » du menu natif.
@@ -1197,6 +1225,12 @@ export const events = {
   /** Début ou fin d'un envoi, dans n'importe quelle fenêtre (R5). */
   onResult: (handler: (change: ResultChange) => void): Promise<UnlistenFn> =>
     listen<ResultChange>(EVENTS.result, (event) => {
+      handler(event.payload);
+    }),
+
+  /** 5.1-a (E1) : phase franchie par un envoi en cours, pour la chronologie en direct. */
+  onSendProgress: (handler: (change: SendProgress) => void): Promise<UnlistenFn> =>
+    listen<SendProgress>(EVENTS.sendProgress, (event) => {
       handler(event.payload);
     }),
 

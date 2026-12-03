@@ -443,9 +443,19 @@ pub fn request_passed(results: &[AssertionResult], status: u16) -> bool {
 /// Ignore l'échec de la vérification `id` (R7) ; renvoie faux si elle n'est pas
 /// dans les résultats.
 pub fn ignore(results: &mut [AssertionResult], id: &str) -> bool {
+    set_ignored(results, id, true)
+}
+
+/// Lève l'ignorance d'un résultat (« Annuler » après « Retirer », étude des parcours E6, X11) ;
+/// renvoie faux si le résultat est absent.
+pub fn unignore(results: &mut [AssertionResult], id: &str) -> bool {
+    set_ignored(results, id, false)
+}
+
+fn set_ignored(results: &mut [AssertionResult], id: &str, ignored: bool) -> bool {
     match results.iter_mut().find(|result| result.id == id) {
         Some(result) => {
-            result.ignored = true;
+            result.ignored = ignored;
             true
         }
         None => false,

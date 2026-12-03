@@ -320,6 +320,35 @@ async fn r6_delai_depasse_la_requete_a_pu_arriver() {
     let failure = error.failure.unwrap();
     assert_eq!(failure.cause, FailureCause::Timeout);
     assert!(!failure.not_sent);
+    // E7 (5.1-i) : la connexion a abouti avant le délai ; la chronologie le montre.
+    assert!(failure.connect_ms.is_some(), "{failure:?}");
+    assert!(!failure.secure);
+}
+
+/// E7 (5.1-i) : un certificat refusé arrête l'envoi pendant la connexion. La chronologie de
+/// l'échec garde le DNS du nom visé, sans connexion aboutie, en HTTPS.
+#[tokio::test]
+async fn e7_chronologie_d_un_echec_de_certificat() {
+    let authority = ca("Boutique Interne CA");
+    let (cert, key) = leaf(&authority, "localhost", false);
+    let port = tls_server(
+        vec![cert, CertificateDer::from(authority.der.clone())],
+        &key,
+    );
+    let failure = fail(&network(), &format!("https://localhost:{port}/orders"))
+        .await
+        .failure
+        .expect("échec classé");
+    assert_eq!(failure.cause, FailureCause::Certificate);
+    assert!(failure.secure);
+    assert!(failure.dns_ms.is_some(), "{failure:?}");
+    assert_eq!(failure.connect_ms, None);
+    assert!(failure.elapsed_ms >= failure.dns_ms.unwrap_or(0));
+    // Le JSON nomme les phases comme l'interface les lit.
+    let json = serde_json::to_value(&failure).unwrap();
+    assert!(json.get("dnsMs").is_some_and(serde_json::Value::is_u64));
+    assert_eq!(json.get("connectMs"), Some(&serde_json::Value::Null));
+    assert_eq!(json.get("secure"), Some(&serde_json::Value::Bool(true)));
 }
 
 /// ES7 : un délai dépassé sur une adresse qui contient « 407 » reste un délai dépassé ; la
@@ -602,6 +631,71 @@ fn unions_typescript_concordantes() {
     assert_eq!(
         union_members("TokenPlacement"),
         names([T::Header, T::Query])
+    );
+}
+
+/// E1 (5.1-a) : l'observateur posé autour de l'envoi reçoit chaque phase franchie, dans
+/// l'ordre ; une connexion reprise du pool ne montre que le premier octet.
+#[tokio::test]
+async fn e1_chronologie_en_direct_pendant_l_envoi() {
+    let server = MockServer::start().await;
+    Mock::given(path("/ok"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("ok"))
+        .mount(&server)
+        .await;
+    let net = network();
+    let seen: Arc<std::sync::Mutex<Vec<phases::Progress>>> = Arc::default();
+    let send = |seen: Arc<std::sync::Mutex<Vec<phases::Progress>>>| {
+        let observer: phases::Observer = Arc::new(move |progress| {
+            seen.lock().unwrap().push(progress);
+        });
+        let url = format!("{}/ok", server.uri());
+        let net = &net;
+        phases::observed(observer, async move {
+            net.send(&mut prepared(url), None, &Cancel::new()).await
+        })
+    };
+
+    send(Arc::clone(&seen)).await.unwrap();
+
+    let first: Vec<phases::Progress> = std::mem::take(&mut *seen.lock().unwrap());
+    assert!(first.len() >= 3, "{first:?}");
+    assert!(
+        first[0].connecting && first[0].connect_ms.is_none(),
+        "{first:?}"
+    );
+    let connected = first.iter().position(|p| p.connect_ms.is_some()).unwrap();
+    let received = first
+        .iter()
+        .position(|p| p.first_byte_ms.is_some())
+        .unwrap();
+    assert!(connected < received, "{first:?}");
+    assert!(first.iter().all(|p| !p.secure));
+    // La connexion suivante est reprise du pool : rien n'est connecté, le premier octet arrive.
+    send(Arc::clone(&seen)).await.unwrap();
+    let again = seen.lock().unwrap().clone();
+    assert_eq!(again.len(), 1, "{again:?}");
+    assert!(!again[0].connecting && again[0].first_byte_ms.is_some());
+    // Sans observateur, l'envoi se mesure comme avant.
+    let plain = net
+        .send(
+            &mut prepared(format!("{}/ok", server.uri())),
+            None,
+            &Cancel::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(plain.status, 200);
+    let json = serde_json::to_value(first[0]).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "connecting": true,
+            "dnsMs": null,
+            "connectMs": null,
+            "firstByteMs": null,
+            "secure": false
+        })
     );
 }
 

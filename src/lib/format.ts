@@ -22,6 +22,11 @@ export function formatDuration(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 }
 
+/** Temps écoulé d'un envoi en cours, au dixième de seconde : « 0,8 s », « 12,0 s » (5.1-a). */
+export function formatElapsed(ms: number): string {
+  return `${(Math.max(ms, 0) / 1000).toFixed(1).replace(".", ",")} s`;
+}
+
 /** Taille lisible : « 512 o », « 1,5 Ko », « 2,0 Mo ». */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} o`;

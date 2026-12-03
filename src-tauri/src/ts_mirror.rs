@@ -247,6 +247,9 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::response::render::RenderedBody>();
     v.visit::<crate::results::RequestResult>();
     v.visit::<crate::results::ResultChange>();
+    v.visit::<crate::results::ClearedResult>();
+    v.visit::<crate::network::phases::Progress>();
+    v.visit::<crate::commands::requests::SendProgress>();
     v.visit::<crate::startup::ProblemNature>();
     v.visit::<crate::startup::StartupAction>();
     v.visit::<crate::startup::StartupTarget>();
@@ -310,6 +313,7 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::workbench::EnvironmentsView>();
     v.visit::<crate::commands::environments::EnvironmentDeleted>();
     v.visit::<crate::environment::NewEnvironment>();
+    v.visit::<crate::environment::Scope>();
     v.visit::<crate::workbench::EnvironmentUsage>();
     v.visit::<crate::workbench::SendOutcome>();
     v.visit::<crate::workbench::UsedVariable>();
@@ -328,6 +332,7 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::history::HistoryDiff>();
     v.visit::<crate::search::SearchResults>();
     v.visit::<crate::command::Shell>();
+    v.visit::<crate::report::ReportFormat>();
     v.visit::<crate::sync::SyncView>();
     v.visit::<crate::sync::SyncConflicts>();
     v.visit::<crate::sync::JournalEntry>();

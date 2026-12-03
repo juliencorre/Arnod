@@ -1,23 +1,27 @@
 <script setup lang="ts">
 /**
- * Barre d'une étape (maquette 4.1-b, docs/plan-mvp-e-tests-etapes.md, NT2) : au-dessus d'une
- * requête rangée dans un test, les étapes du test numérotées (l'étape ouverte en évidence),
- * « + Étape » pour ajouter la suivante, et le test lui-même à ouvrir. Rien pour une requête hors
- * d'un test. L'arborescence vient du cœur (`TreeNode.test`).
+ * Barre d'une étape (maquette 4.1-b, docs/plan-mvp-e-tests-etapes.md, NT2), fondue dans la ligne
+ * de titre de l'éditeur (étude des parcours, X1 et § 12, écrans 4.2-b bis et 5.1-h) :
+ * « TEST Créer puis lire un client › ‹ 2/3 › », suivie du titre de l'étape. Le test s'ouvre d'un
+ * clic ; ‹ et › passent à l'étape précédente ou suivante. Rien pour une requête hors d'un test.
+ * L'arborescence vient du cœur (`TreeNode.test`) ; « Ajouter une étape » est dans le menu ⋯.
+ * Une seule numérotation (4.2-a) : « 3/4 » est le numéro de l'étape dans le schéma du test et
+ * son nombre d'étapes, toutes natures comprises (`TreeNode.step`, `steps`), comme l'onglet du test ;
+ * ‹ et › vont d'une requête à l'autre.
+ * `compact` (éditeur étroit, Q13) : « TEST » seul, le nom du test reste dans l'infobulle et le
+ * nom accessible.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed } from "vue";
 
 import { testOf } from "@/lib/tree";
-import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { TreeNode } from "@/types/ipc";
 
-const props = defineProps<{ projectId: string; path: string }>();
+const props = withDefaults(defineProps<{ projectId: string; path: string; compact?: boolean }>(), {
+  compact: false,
+});
 
 const workbench = useWorkbenchStore();
-const toasts = useToastStore();
-
-const folder = computed(() => props.path.split("/").slice(0, -1).join("/"));
 
 /** Dossier de la requête, s'il est un test. */
 const test = computed(() => testOf(workbench.trees[props.projectId]?.nodes ?? [], props.path));
@@ -28,52 +32,14 @@ const steps = computed(() =>
   ),
 );
 const current = computed(() => steps.value.findIndex((s) => s.path === props.path));
-const hint = computed(() =>
-  current.value <= 0
-    ? "Un test est un dossier d'étapes ; celle-ci est la première."
-    : "Elle reçoit les valeurs extraites des étapes précédentes.",
-);
+const previous = computed(() => steps.value[current.value - 1] ?? null);
+const next = computed(() => (current.value < 0 ? null : (steps.value[current.value + 1] ?? null)));
+/** Numéro de l'étape et nombre d'étapes du schéma ; à défaut, la place parmi les requêtes. */
+const number = computed(() => steps.value[current.value]?.step ?? current.value + 1);
+const total = computed(() => Math.max(test.value?.steps ?? 0, steps.value.length));
 
-/*
- * Une rangée qui défile (DE8, Q11) : l'étape ouverte reste visible, et un fondu marque le bord coupé.
- */
-const list = useTemplateRef<HTMLOListElement>("list");
-const cut = ref({ start: false, end: false });
-
-function measure(): void {
-  const el = list.value;
-  if (!el) return;
-  cut.value = {
-    start: el.scrollLeft > 1,
-    end: el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
-  };
-}
-
-async function reveal(): Promise<void> {
-  await nextTick();
-  list.value
-    ?.querySelector<HTMLElement>('[aria-current="step"]')
-    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  measure();
-}
-
-let observer: ResizeObserver | null = null;
-onMounted(() => {
-  void reveal();
-  if (typeof ResizeObserver !== "undefined" && list.value) {
-    observer = new ResizeObserver(measure);
-    observer.observe(list.value);
-  }
-});
-onBeforeUnmount(() => observer?.disconnect());
-watch(current, () => void reveal());
-
-async function addStep(): Promise<void> {
-  try {
-    await workbench.addStep(props.projectId, folder.value);
-  } catch (caught) {
-    toasts.show(caught instanceof Error ? caught.message : String(caught), { tone: "error" });
-  }
+function open(step: { path: string } | null): void {
+  if (step) void workbench.openRequest(props.projectId, step.path);
 }
 </script>
 
@@ -82,155 +48,126 @@ async function addStep(): Promise<void> {
     <button
       type="button"
       class="steps__test"
+      :aria-label="`Ouvrir le test ${test.name}`"
       :title="`Ouvrir le test « ${test.name} »`"
       @click="workbench.openTest(projectId, test.path)"
     >
-      TEST
+      <span class="steps__badge" aria-hidden="true">TEST</span>
+      <span v-if="!compact" class="steps__name">{{ test.name }}</span>
     </button>
-    <span class="steps__label">Étapes :</span>
-    <ol
-      ref="list"
-      class="steps__list"
-      :class="{ 'steps__list--cut-start': cut.start, 'steps__list--cut-end': cut.end }"
-      @scroll="measure"
+    <span class="steps__sep" aria-hidden="true">›</span>
+    <button
+      type="button"
+      class="steps__arrow"
+      :disabled="previous === null"
+      :aria-label="previous ? `Étape précédente : ${previous.name}` : 'Étape précédente'"
+      :title="previous ? `Étape précédente : ${previous.name}` : undefined"
+      @click="open(previous)"
     >
-      <li v-for="(step, index) in steps" :key="step.path">
-        <button
-          type="button"
-          class="steps__chip"
-          :aria-current="index === current ? 'step' : undefined"
-          @click="workbench.openRequest(projectId, step.path)"
-        >
-          {{ index + 1 }} · {{ step.name }}
-        </button>
-      </li>
-    </ol>
-    <button type="button" class="steps__add" @click="addStep">+ Étape</button>
-    <span class="steps__hint" :title="hint">
-      {{ hint }}
+      ‹
+    </button>
+    <span v-if="current >= 0" class="steps__count" aria-current="step">
+      <span aria-hidden="true">{{ number }}/{{ total }}</span>
+      <span class="visually-hidden">Étape {{ number }} sur {{ total }}</span>
     </span>
+    <button
+      type="button"
+      class="steps__arrow"
+      :disabled="next === null"
+      :aria-label="next ? `Étape suivante : ${next.name}` : 'Étape suivante'"
+      :title="next ? `Étape suivante : ${next.name}` : undefined"
+      @click="open(next)"
+    >
+      ›
+    </button>
   </nav>
 </template>
 
 <style scoped>
 .steps {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.25rem;
+  min-width: 0;
   font-size: var(--text-body);
 }
 
-/* Cible de 24 × 24 px au moins (AC4, WCAG 2.5.8). */
+/* Le test, en petit avant le titre de l'étape : il se coupe le premier. Cible de 24 px (AC4). */
 .steps__test {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.5rem;
   min-width: 1.5rem;
   min-height: 1.5rem;
-  padding: 0 0.375rem;
+  padding: 0 0.25rem 0 0;
+  overflow: hidden;
   border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  color: var(--color-muted);
+  background: none;
+  cursor: pointer;
+}
+
+.steps__badge {
+  flex: none;
+  padding: 0.125rem 0.375rem;
   border-radius: var(--radius-sm);
   font: 700 var(--text-caption) var(--font-mono);
   color: var(--color-family-data-text);
   background: var(--color-family-data-bg);
-  cursor: pointer;
 }
 
-/* Le libellé, le test et « + Étape » gardent leur place ; l'aide se coupe la première. */
-.steps__test,
-.steps__label,
-.steps__add {
-  flex: none;
+.steps__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.steps__label {
+.steps__test:hover .steps__name {
+  color: var(--color-text);
+}
+
+.steps__sep,
+.steps__count {
+  flex: none;
   color: var(--color-muted);
 }
 
-/* Une seule rangée qui défile (DE8, Q11) ; le bord coupé s'estompe. */
-.steps__list {
-  display: flex;
-  flex-wrap: nowrap;
-  flex: 0 1 auto;
-  min-width: 0;
-  gap: 0.25rem;
-  margin: 0;
-  padding: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  list-style: none;
+.steps__count {
+  font-variant-numeric: tabular-nums;
 }
 
-.steps__list::-webkit-scrollbar {
-  display: none;
-}
-
-/* Le masque ne lit que l'opacité : toute couleur pleine convient. */
-.steps__list--cut-end {
-  --fade: linear-gradient(to right, var(--color-text) calc(100% - 2rem), transparent);
-}
-
-.steps__list--cut-start {
-  --fade: linear-gradient(to left, var(--color-text) calc(100% - 2rem), transparent);
-}
-
-.steps__list--cut-start.steps__list--cut-end {
-  --fade: linear-gradient(
-    to right,
-    transparent,
-    var(--color-text) 2rem,
-    var(--color-text) calc(100% - 2rem),
-    transparent
-  );
-}
-
-.steps__list--cut-start,
-.steps__list--cut-end {
-  -webkit-mask-image: var(--fade);
-  mask-image: var(--fade);
-}
-
-.steps__chip {
+.steps__arrow {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 1.5rem;
   min-height: 1.5rem;
-  white-space: nowrap;
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-small);
-  color: var(--color-text);
-  background: var(--color-surface);
-  cursor: pointer;
-}
-
-.steps__chip[aria-current="step"] {
-  border-color: var(--color-accent);
-  font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-accent-soft);
-}
-
-.steps__add {
   padding: 0;
   border: 0;
-  background: none;
+  border-radius: var(--radius-sm);
   font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
+  font-size: var(--text-body-large);
+  color: var(--color-text);
+  background: none;
   cursor: pointer;
 }
 
-.steps__hint {
-  flex: 0 10 auto;
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  font-size: var(--text-small);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--color-muted);
+.steps__arrow:hover:not(:disabled) {
+  background: var(--color-chip);
 }
 
-:is(.steps__test, .steps__chip, .steps__add):focus-visible {
+.steps__arrow:disabled {
+  color: var(--color-subtle);
+  cursor: default;
+}
+
+:is(.steps__test, .steps__arrow):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }

@@ -33,3 +33,22 @@ export async function click(app: AppWrapper, selector: string, text?: string): P
   await target.trigger("click");
   await flushPromises();
 }
+
+/**
+ * Ouvre l'onglet `label` de l'éditeur de requête : dans la rangée, sinon par « Plus ▾ » (étude
+ * des parcours, X1 : les onglets rares y sont rangés).
+ */
+export async function openEditorTab(app: AppWrapper, label: string): Promise<void> {
+  const shown = app.findAll(".editor__tab").find((t) => t.text().startsWith(label));
+  if (shown) {
+    await shown.trigger("click");
+    await flushPromises();
+    return;
+  }
+  await app.get(".editor__more").trigger("click");
+  await flushPromises();
+  const item = app.findAll('[role="menuitem"]').find((i) => i.text().startsWith(label));
+  if (!item) throw new Error(`onglet introuvable : ${label}`);
+  await item.trigger("click");
+  await flushPromises();
+}

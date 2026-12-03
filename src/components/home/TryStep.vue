@@ -6,6 +6,9 @@
  * l'entrée (`open`) ; « Envoyer » garde l'essai dans « Non classés » et l'ouvre.
  * Échap ou « Fermer » revient à l'état de départ.
  *
+ * Une seule nature à choisir : « Auto ▾ » (ou la pastille reconnue) ouvre la liste des natures ;
+ * l'aide est derrière « ? » (X3, 2.1-a), le catalogue à droite du titre.
+ *
  * Une commande cURL collée (docs/plan-mvp-b-saisie-curl.md, 2.1-a sexies) est lue par le cœur :
  * méthode, adresse, en-têtes et corps passent dans le formulaire, le jeton est retiré du texte
  * (gardé au coffre à l'envoi), les options sans équivalent sont signalées.
@@ -15,6 +18,8 @@ import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from
 import NatureForm from "@/components/home/NatureForm.vue";
 import NaturePill from "@/components/steps/NaturePill.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import BaseMenu from "@/components/ui/BaseMenu.vue";
+import type { MenuItem } from "@/components/ui/menu";
 import { useGuard } from "@/composables/useGuard";
 import { IpcError } from "@/lib/ipc";
 import { useCatalogStore } from "@/stores/catalog";
@@ -25,14 +30,13 @@ import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { CurlImport, Detection } from "@/types/ipc";
 
-/** `autofocus` : l'entrée a le focus au chargement, en tête de l'accueil (ER5). */
+/**
+ * `autofocus` : l'entrée a le focus au chargement, en tête de l'accueil (ER5). `primary` :
+ * « Essayer » est le bouton plein de la vue (un seul par vue, 1.1-e, 2.1-a bis).
+ */
 const props = withDefaults(
-  defineProps<{ note?: string; headingLevel?: 2 | 3; autofocus?: boolean }>(),
-  {
-    note: "Sans projet : l'essai est gardé dans « Non classés ».",
-    headingLevel: 2,
-    autofocus: false,
-  },
+  defineProps<{ headingLevel?: 2 | 3; autofocus?: boolean; primary?: boolean }>(),
+  { headingLevel: 2, autofocus: false, primary: true },
 );
 const emit = defineEmits<{ open: [boolean] }>();
 
@@ -43,7 +47,9 @@ const navigation = useNavigationStore();
 const workbench = useWorkbenchStore();
 const toasts = useToastStore();
 const guard = useGuard();
-const ids = { title: useId(), status: useId(), error: useId() };
+const ids = { title: useId(), status: useId(), error: useId(), help: useId() };
+/** Aide de l'entrée, derrière « ? » (X3). */
+const helpOpen = ref(false);
 const input = useTemplateRef<HTMLInputElement>("input");
 
 const text = ref("");
@@ -56,13 +62,31 @@ const error = ref<string | null>(null);
 const imported = ref<CurlImport | null>(null);
 
 const nature = computed(() => steps.nature(chosen.value ?? detected.value?.nature ?? null));
-const placeholder = computed(() => {
-  if (nature.value) return nature.value.subject.placeholder;
-  const examples = steps.natures.map((n) => n.subject.placeholder).join(", ");
-  return examples === ""
-    ? "Collez ce que vous voulez essayer"
-    : `Collez ce que vous voulez essayer, par exemple ${examples}`;
+const placeholder = computed(() =>
+  nature.value ? nature.value.subject.placeholder : "Une adresse ou une commande cURL…",
+);
+/** Nom accessible de « Auto ▾ » : la nature choisie, reconnue, ou « Auto ». */
+const natureLabel = computed(() => {
+  if (!nature.value) return "Auto";
+  return chosen.value === null ? `${nature.value.name}, reconnue` : nature.value.name;
 });
+/** « Auto ▾ » : reconnaissance par le cœur, ou une nature choisie (menuitemradio). */
+const natureItems = computed<MenuItem[]>(() => [
+  {
+    id: "",
+    label: "Auto",
+    hint: "Reconnue d'après la saisie",
+    checked: chosen.value === null,
+    radio: true,
+  },
+  ...steps.natures.map((item) => ({
+    id: item.id,
+    label: item.name,
+    hint: item.title,
+    checked: chosen.value === item.id,
+    radio: true,
+  })),
+]);
 const status = computed(() => {
   if (!nature.value) return "";
   if (imported.value) return "Reconnu : une commande cURL.";
@@ -127,7 +151,7 @@ const importNote = computed(() => {
 });
 
 function choose(id: string): void {
-  chosen.value = chosen.value === id ? null : id;
+  chosen.value = id === "" ? null : id;
   error.value = null;
   void nextTick(() => input.value?.focus());
 }
@@ -173,7 +197,7 @@ async function send(): Promise<void> {
     await contracts.sync(result.projectId);
     navigation.showProject(result.projectId, null);
     await workbench.openRequest(result.projectId, result.path);
-    toasts.show(`✓ Essai gardé dans « Non classés », sous le contrat de son serveur.`);
+    toasts.show("✓ Essai gardé dans « Non classés »");
     reset();
   } catch (cause) {
     if (!(cause instanceof IpcError && cause.kind === "cancelled")) {
@@ -192,17 +216,48 @@ async function send(): Promise<void> {
         <component :is="`h${headingLevel}`" :id="ids.title" class="try__title">
           Essayer une étape
         </component>
-        <span class="try__hint">Arnod reconnaît la nature d'étape de ce que vous collez</span>
-        <span class="try__note" :class="{ 'try__note--found': nature !== null }">
-          {{ nature ? status : note }}
-        </span>
+        <!-- X3 : l'aide derrière un « ? », à droite du titre, ouverte au clavier. -->
+        <button
+          type="button"
+          class="try__help"
+          aria-label="Aide sur « Essayer une étape »"
+          :aria-expanded="helpOpen"
+          :aria-controls="ids.help"
+          @click="helpOpen = !helpOpen"
+        >
+          ?
+        </button>
+        <span v-if="nature" class="try__note">{{ status }}</span>
+        <BaseButton variant="link" class="try__catalog" @click="navigation.showSteps()">
+          Parcourir le catalogue…
+        </BaseButton>
       </div>
+      <p v-show="helpOpen" :id="ids.help" class="try__about">
+        Collez une adresse ou une commande cURL : Arnod reconnaît la nature d'étape et ouvre son
+        formulaire. Sans projet, l'essai est gardé dans « Non classés ».
+      </p>
       <div class="try__row">
         <div class="try__box" :class="{ 'try__box--idle': nature === null && text === '' }">
-          <span class="try__nature" aria-hidden="true">
-            <NaturePill v-if="nature" :name="nature.name" :family="nature.family" />
-            <span v-else class="try__auto">Auto</span>
-          </span>
+          <BaseMenu
+            class="try__menu"
+            :items="natureItems"
+            label="Nature de l'étape"
+            heading="Nature de l'étape"
+            @select="choose"
+          >
+            <template #trigger="{ attrs }">
+              <button
+                v-bind="attrs"
+                type="button"
+                class="try__nature"
+                :aria-label="`Nature de l'étape : ${natureLabel}`"
+              >
+                <NaturePill v-if="nature" :name="nature.name" :family="nature.family" />
+                <span v-else class="try__auto">Auto</span>
+                <span class="try__caret" aria-hidden="true">▾</span>
+              </button>
+            </template>
+          </BaseMenu>
           <input
             ref="input"
             v-model="text"
@@ -228,29 +283,11 @@ async function send(): Promise<void> {
           </button>
         </div>
         <BaseButton v-if="sending" @click="guard(() => steps.cancel())">Annuler</BaseButton>
-        <BaseButton v-else type="submit" variant="primary">
+        <BaseButton v-else type="submit" :variant="primary ? 'primary' : 'secondary'">
           {{ nature?.action ?? "Essayer" }}
         </BaseButton>
       </div>
       <p :id="ids.status" class="visually-hidden" aria-live="polite">{{ status }}</p>
-      <div class="try__chips">
-        <span class="try__chips-label">Ou choisissez :</span>
-        <button
-          v-for="item in steps.natures"
-          :key="item.id"
-          type="button"
-          class="try__chip"
-          :class="{ 'try__chip--current': nature?.id === item.id }"
-          :aria-pressed="chosen === item.id"
-          :title="`${item.name} : ${item.title}`"
-          @click="choose(item.id)"
-        >
-          <NaturePill :name="item.name" :family="item.family" size="md" />
-        </button>
-        <BaseButton variant="link" @click="navigation.showSteps()">
-          Parcourir le catalogue…
-        </BaseButton>
-      </div>
       <NatureForm v-if="nature" v-model="values" :nature="nature" :imported="imported !== null" />
       <div v-if="importNote" class="try__import" role="note">
         <p>{{ importNote.taken }}</p>
@@ -289,14 +326,47 @@ async function send(): Promise<void> {
   font-weight: 600;
 }
 
-.try__hint,
 .try__note {
   font-size: var(--text-small);
-  color: var(--color-muted);
+  font-weight: 600;
+  color: var(--color-text);
 }
 
-.try__note {
+.try__catalog {
   margin-left: auto;
+}
+
+.try__help {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+  background-color: var(--color-surface);
+  cursor: pointer;
+}
+
+.try__help[aria-expanded="true"] {
+  color: var(--color-text);
+  border-color: var(--color-border-control);
+}
+
+.try__help:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.try__about {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-muted);
 }
 
 .try__row {
@@ -328,13 +398,33 @@ async function send(): Promise<void> {
   outline-offset: 1px;
 }
 
+/* Le menu « Auto ▾ » occupe la hauteur du champ (2.1-a). */
+.try__menu {
+  display: flex;
+  align-self: stretch;
+}
+
 .try__nature {
   display: flex;
+  gap: 0.375rem;
   align-items: center;
   align-self: stretch;
   padding: 0 0.625rem;
+  border: 0;
   border-right: 1px solid var(--color-border);
+  font: inherit;
   background: var(--color-sidebar);
+  cursor: pointer;
+}
+
+.try__nature:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.try__caret {
+  font-size: var(--text-caption);
+  color: var(--color-muted);
 }
 
 .try__auto {
@@ -387,42 +477,6 @@ async function send(): Promise<void> {
 
 .try__clear:focus-visible {
   outline: 2px solid var(--color-focus);
-}
-
-.try__chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.try__chips-label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.try__chip {
-  display: inline-flex;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: none;
-  cursor: pointer;
-}
-
-/* La nature reconnue ou choisie est cerclée (2.1-a sexies). */
-.try__chip--current {
-  box-shadow: 0 0 0 1.5px var(--color-text);
-}
-
-.try__chip:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-.try__note--found {
-  font-weight: 600;
-  color: var(--color-text);
 }
 
 .try__import {

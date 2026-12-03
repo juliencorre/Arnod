@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
  * « Nouvel environnement » (3.3-b, AM34) : nom, adresse de base (la variable `baseUrl`),
- * variables reprises d'un autre environnement (secrets non copiés), place dans la chaîne et
- * protection. Le cœur crée l'environnement et le range (`environment_create`).
+ * variables reprises d'un autre environnement (secrets non copiés), place dans la chaîne,
+ * protection et « Utiliser maintenant » (S10 : cochée, jamais pour un environnement protégé).
+ * Le cœur crée l'environnement, le range et le rend actif (`environment_create`). Ce que
+ * disaient les aides sous les champs est dans les choix eux-mêmes ou en infobulle (X3).
  */
 import { computed, ref, useId, watch } from "vue";
 
@@ -15,7 +17,14 @@ const props = defineProps<{ open: boolean; projectId: string }>();
 const emit = defineEmits<{ close: []; created: [name: string] }>();
 
 const workbench = useWorkbenchStore();
-const ids = { name: useId(), url: useId(), copy: useId(), after: useId(), error: useId() };
+const ids = {
+  name: useId(),
+  url: useId(),
+  copy: useId(),
+  after: useId(),
+  useNow: useId(),
+  error: useId(),
+};
 
 const list = computed(() => workbench.environments[props.projectId]?.environments ?? []);
 
@@ -25,6 +34,9 @@ const copyFrom = ref<string | null>(null);
 /** Environnement après lequel il prend place ; `null` : en tête de la chaîne. */
 const after = ref<string | null>(null);
 const protectedEnv = ref(false);
+/** « Utiliser maintenant » ; sans effet pour un environnement protégé (S10). */
+const useNow = ref(true);
+const PROTECTED_NOTE = "Un environnement protégé ne devient jamais actif à sa création.";
 const error = ref<string | null>(null);
 const busy = ref(false);
 
@@ -37,25 +49,25 @@ watch(
     copyFrom.value = null;
     after.value = list.value.at(-1)?.name ?? null;
     protectedEnv.value = false;
+    useNow.value = true;
     error.value = null;
   },
   { immediate: true },
 );
 
-/** « 4 variables, secrets non copiés » : ce que reprend l'environnement choisi. */
-const copyHint = computed(() => {
-  const source = list.value.find((env) => env.name === copyFrom.value);
-  if (!source) return "";
-  const count = source.variables.length + source.locals.length;
-  return `${countLabel(count, "variable", "variables")}, secrets non copiés`;
-});
+/** « Recette · 4 variables, secrets non copiés » : ce que reprend chaque environnement. */
+function copyLabel(name: string): string {
+  const source = list.value.find((env) => env.name === name);
+  const count = (source?.variables.length ?? 0) + (source?.locals.length ?? 0);
+  return `${name} · ${countLabel(count, "variable", "variables")}, secrets non copiés`;
+}
 
-/** « , avant Pré-production » : l'environnement qui suivra le nouveau. */
-const beforeHint = computed(() => {
-  const index = after.value === null ? -1 : list.value.findIndex((e) => e.name === after.value);
+/** « Après Recette, avant Pré-production » : la place du nouveau dans la chaîne. */
+function placeLabel(index: number): string {
+  const before = index < 0 ? "En tête" : `Après ${list.value[index]?.name ?? ""}`;
   const next = list.value[index + 1];
-  return next ? `avant ${next.name}` : "en fin de chaîne";
-});
+  return next ? `${before}, avant ${next.name}` : `${before}, en fin de chaîne`;
+}
 
 async function submit(): Promise<void> {
   if (busy.value) return;
@@ -72,6 +84,7 @@ async function submit(): Promise<void> {
       copyFrom: copyFrom.value,
       after: after.value,
       protected: protectedEnv.value,
+      useNow: useNow.value && !protectedEnv.value,
     });
     emit("created", name.value.trim());
   } catch (caught) {
@@ -96,7 +109,6 @@ async function submit(): Promise<void> {
           :aria-invalid="error !== null"
           :aria-describedby="error ? ids.error : undefined"
         />
-        <p class="new-env__hint">Le nom que tout le monde utilise chez vous.</p>
       </div>
       <div class="new-env__field">
         <label :for="ids.url">URL de base <span class="new-env__optional">facultatif</span></label>
@@ -107,8 +119,8 @@ async function submit(): Promise<void> {
           autocomplete="off"
           spellcheck="false"
           placeholder="https://"
+          title="Devient la variable baseUrl de cet environnement."
         />
-        <p class="new-env__hint">Devient la variable <code>baseUrl</code> de cet environnement.</p>
       </div>
       <div class="new-env__field">
         <label :for="ids.copy"
@@ -116,23 +128,36 @@ async function submit(): Promise<void> {
         >
         <select :id="ids.copy" v-model="copyFrom">
           <option :value="null">Aucun</option>
-          <option v-for="env in list" :key="env.name" :value="env.name">{{ env.name }}</option>
+          <option v-for="env in list" :key="env.name" :value="env.name">
+            {{ copyLabel(env.name) }}
+          </option>
         </select>
-        <p v-if="copyHint" class="new-env__hint">{{ copyHint }}</p>
       </div>
       <div class="new-env__field">
         <label :for="ids.after">Position dans la chaîne</label>
         <select :id="ids.after" v-model="after">
-          <option :value="null">En tête</option>
-          <option v-for="env in list" :key="env.name" :value="env.name">
-            Après {{ env.name }}
+          <option :value="null">{{ placeLabel(-1) }}</option>
+          <option v-for="(env, index) in list" :key="env.name" :value="env.name">
+            {{ placeLabel(index) }}
           </option>
         </select>
-        <p class="new-env__hint">{{ beforeHint }}</p>
       </div>
       <label class="new-env__check">
         <input v-model="protectedEnv" type="checkbox" />
         Protégé : confirmer avant toute écriture
+      </label>
+      <label class="new-env__check" :title="protectedEnv ? PROTECTED_NOTE : undefined">
+        <input
+          :checked="useNow && !protectedEnv"
+          type="checkbox"
+          :disabled="protectedEnv"
+          :aria-describedby="protectedEnv ? ids.useNow : undefined"
+          @change="useNow = ($event.target as HTMLInputElement).checked"
+        />
+        Utiliser maintenant
+        <span v-if="protectedEnv" :id="ids.useNow" class="visually-hidden">{{
+          PROTECTED_NOTE
+        }}</span>
       </label>
       <p v-if="error" :id="ids.error" class="new-env__error" role="alert">{{ error }}</p>
     </form>
@@ -166,12 +191,6 @@ async function submit(): Promise<void> {
 .new-env__optional {
   margin-left: 0.25rem;
   font-style: italic;
-}
-
-.new-env__hint {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .new-env__check {

@@ -1,12 +1,12 @@
 //! Variables connues et inconnues d'une requête (5.1-b ter, R1, R2).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
 use crate::environment::Environment;
 use crate::local::LocalVar;
-use crate::request::model::{AuthKind, BodyKind, Pair, Request};
+use crate::request::model::{AuthKind, BodyKind, InheritedVariable, Pair, Request};
 use crate::request::resolve::variable_names;
 
 /// Environnement où une variable inconnue de l'environnement actif est définie.
@@ -51,6 +51,96 @@ pub fn known_names(env: &Environment, locals: &[LocalVar], inherited: &[String])
     }
     known.extend(inherited.iter().cloned());
     known.into_iter().collect()
+}
+
+/// Variable connue proposée à la frappe de `{{` (5.1-h, X12 de l'étude des parcours) : d'où
+/// vient la valeur retenue à l'envoi, et cette valeur, jamais celle d'un secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct KnownVariable {
+    pub name: String,
+    /// « Recette » (environnement), « locale », « dossier « v2 » », « extraite avant »,
+    /// « extraite », « jeu de données ».
+    pub source: String,
+    /// Valeur connue ; `None` pour un secret, une valeur pas encore extraite ou propre à
+    /// chaque cas.
+    pub value: Option<String>,
+    /// Secret du coffre : sa valeur n'est jamais lue ici.
+    pub secret: bool,
+}
+
+/// Ce que `request_input` a lu pour nommer la source de chaque variable connue.
+pub struct KnownSources<'a> {
+    /// Environnement actif.
+    pub env: &'a Environment,
+    /// Variables locales de cet environnement sur ce poste.
+    pub locals: &'a [LocalVar],
+    /// Propriétés des dossiers puis variables de la collection, de la plus proche à la plus
+    /// lointaine (`Inherited.variables`).
+    pub inherited: &'a [InheritedVariable],
+    /// Variables extraites par les étapes précédentes du test.
+    pub extracted: &'a [String],
+    /// Variables d'exécution de la session (valeurs extraites).
+    pub runtime: &'a BTreeMap<String, String>,
+    /// Colonnes du jeu de données de la requête.
+    pub columns: &'a [String],
+}
+
+/// Variables connues avec leur source et leur valeur (5.1-h), triées par nom. Pour un même nom,
+/// la source qui l'emporte à l'envoi (R15 du plan V4) : cas du jeu de données, variables
+/// d'exécution, propriétés du plus proche dossier au plus lointain, environnement, collection.
+/// Mêmes noms que `known_names` complété par `request_input` (R1).
+pub fn known_variables(sources: &KnownSources) -> Vec<KnownVariable> {
+    let mut found: BTreeMap<String, KnownVariable> = BTreeMap::new();
+    let mut put = |name: &str, source: &str, value: Option<String>, secret: bool| {
+        found.insert(
+            name.to_owned(),
+            KnownVariable {
+                name: name.to_owned(),
+                source: source.to_owned(),
+                value,
+                secret,
+            },
+        );
+    };
+    // Du moins prioritaire au plus prioritaire : chaque source remplace la précédente.
+    for var in sources.inherited.iter().filter(|v| v.folder.is_empty()) {
+        put(&var.name, &var.source, Some(var.value.clone()), false);
+    }
+    for var in &sources.env.variables {
+        put(&var.name, &sources.env.name, Some(var.value.clone()), false);
+    }
+    for name in &sources.env.locals {
+        match sources.locals.iter().find(|var| var.name == *name) {
+            Some(var) if var.secret => put(name, "locale", None, true),
+            Some(var) if var.value.is_some() => put(name, "locale", var.value.clone(), false),
+            _ => {}
+        }
+    }
+    for var in sources
+        .inherited
+        .iter()
+        .filter(|v| !v.folder.is_empty())
+        .rev()
+    {
+        put(&var.name, &var.source, Some(var.value.clone()), false);
+    }
+    for (name, value) in sources.runtime {
+        put(name, "extraite", Some(value.clone()), false);
+    }
+    for name in sources.extracted {
+        put(
+            name,
+            "extraite avant",
+            sources.runtime.get(name).cloned(),
+            false,
+        );
+    }
+    for column in sources.columns {
+        put(column, "jeu de données", None, false);
+    }
+    found.into_values().collect()
 }
 
 fn active(pairs: &[Pair]) -> impl Iterator<Item = &Pair> {

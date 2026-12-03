@@ -16,7 +16,7 @@ use crate::opencollection::request::is_internal_tag;
 use crate::opencollection::schema::{self, Part};
 use crate::opencollection::{FOLDER_FILE, ROOT_FILE, yaml};
 use crate::request::file;
-use crate::request::model::{Method, Request};
+use crate::request::model::{AuthKind, Method, Request};
 
 /// Dossier réservé aux environnements, à la racine du projet.
 pub const ENVIRONMENTS_DIR: &str = "environments";
@@ -51,6 +51,8 @@ pub enum TreeNode {
         tags: Vec<String>,
         /// Utilisation d'un template : son chemin (étiquette `template:`, `docs/plan-v4.md`, R17).
         template: Option<String>,
+        /// Nombre d'étapes du schéma d'un test, toutes natures comprises (4.2-a) ; 0 sinon.
+        steps: usize,
     },
     Request {
         name: String,
@@ -67,6 +69,9 @@ pub enum TreeNode {
         /// Étiquettes effectives, sans celle du lien au contrat (R1) : les siennes, puis celles
         /// de ses dossiers parents (`docs/plan-v2.md`, R4).
         tags: Vec<String>,
+        /// Numéro de l'étape dans le schéma de son test, toutes natures comprises (4.2-a, une
+        /// seule numérotation) ; `None` hors d'un test.
+        step: Option<usize>,
     },
 }
 
@@ -94,9 +99,16 @@ fn is_request_file(path: &Path) -> bool {
 /// collection et réglages de dossier (`folder.yml`) ignorés (R7 du format).
 pub fn read(root: &Path) -> Result<Vec<TreeNode>, CommandError> {
     // Requêtes propres à une étape (Avant / Après, attente) : absentes de l'arborescence (R14).
-    let owned = crate::flow::store::Extensions::read(root).owned_files();
-    let mut nodes = read_dir(root, root, true, &mut vec![canonical(root)], &owned)?;
+    let ext = crate::flow::store::Extensions::read(root);
+    let mut nodes = read_dir(
+        root,
+        root,
+        true,
+        &mut vec![canonical(root)],
+        &ext.owned_files(),
+    )?;
     inherit_tags(&mut nodes, &[]);
+    number_steps(root, &ext, &mut nodes);
     Ok(nodes)
 }
 
@@ -107,10 +119,62 @@ pub fn read_at(root: &Path, folder: &str) -> Result<Vec<TreeNode>, CommandError>
     if !dir.is_dir() {
         return Ok(Vec::new());
     }
-    let owned = crate::flow::store::Extensions::read(root).owned_files();
-    let mut nodes = read_dir(root, &dir, false, &mut vec![canonical(&dir)], &owned)?;
+    let ext = crate::flow::store::Extensions::read(root);
+    let mut nodes = read_dir(
+        root,
+        &dir,
+        false,
+        &mut vec![canonical(&dir)],
+        &ext.owned_files(),
+    )?;
     inherit_tags(&mut nodes, &[]);
+    number_steps(root, &ext, &mut nodes);
     Ok(nodes)
+}
+
+/// Une seule numérotation des étapes (4.2-a, étude des parcours T10) : chaque requête d'un test
+/// prend le numéro de son étape dans le schéma du test (`extensions.arnod`, réconcilié comme
+/// l'onglet du test le montre), sinon dans l'ordre du dossier (`info.seq`) ; le test, le nombre
+/// de ses étapes, toutes natures comprises. Une requête d'attente ou d'Avant / Après n'est pas
+/// dans l'arborescence (R14) ; une requête liée à un contrat n'est jamais une étape.
+fn number_steps(root: &Path, ext: &crate::flow::store::Extensions, nodes: &mut [TreeNode]) {
+    for node in nodes {
+        let TreeNode::Folder {
+            path,
+            children,
+            test,
+            steps,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if !*test {
+            number_steps(root, ext, children);
+            continue;
+        }
+        let flow = crate::flow::edit::test_flow(root, ext, path, children);
+        *steps = flow.steps.len();
+        for child in children.iter_mut() {
+            if let TreeNode::Request {
+                path,
+                step,
+                contract: None,
+                invalid: false,
+                ..
+            } = child
+            {
+                let file = path.rsplit('/').next().unwrap_or(path);
+                *step = flow
+                    .steps
+                    .iter()
+                    .position(|s| {
+                        matches!(&s.action, crate::flow::Action::Request { file: f } if f == file)
+                    })
+                    .map(|index| index + 1);
+            }
+        }
+    }
 }
 
 /// Étiquettes effectives (`docs/plan-v2.md`, R4) : une requête garde les siennes, puis prend
@@ -427,6 +491,7 @@ fn read_dir(
                     test,
                     tags: folder_tags(&path),
                     template: folder_template(&path),
+                    steps: 0,
                 },
             ));
         } else if is_request_file(&path) && !owned.contains(&relative) {
@@ -446,6 +511,7 @@ fn read_dir(
                         contract: request.contract.map(|link| link.file),
                         url: request.url,
                         tags: request.tags,
+                        step: None,
                     },
                 ),
                 Err(_) => (
@@ -459,6 +525,7 @@ fn read_dir(
                         contract: None,
                         url: String::new(),
                         tags: Vec::new(),
+                        step: None,
                     },
                 ),
             });
@@ -601,6 +668,7 @@ pub fn tests_view(nodes: &[TreeNode], contracts: &HashSet<String>) -> Vec<TreeNo
                 test,
                 tags,
                 template,
+                steps,
             } => {
                 let kept = tests_view(children, contracts);
                 let count: usize = kept.iter().map(TreeNode::count).sum();
@@ -615,6 +683,7 @@ pub fn tests_view(nodes: &[TreeNode], contracts: &HashSet<String>) -> Vec<TreeNo
                     test: *test,
                     tags: tags.clone(),
                     template: template.clone(),
+                    steps: *steps,
                 })
             }
         })
@@ -775,6 +844,36 @@ pub fn create_folder(root: &Path, parent: &str, name: &str) -> Result<String, Co
     Ok(relative_path(root, &path))
 }
 
+/// Nom proposé d'un dossier créé sans nom (étude des parcours, X6).
+pub const NEW_FOLDER: &str = "Nouveau dossier";
+
+/// Premier nom libre de `parent` : `base`, puis « `base` 2 », « `base` 3 »… (sans tenir compte
+/// de la casse), pour une création nommée ensuite sur place (X6).
+pub fn free_folder_name(root: &Path, parent: &str, base: &str) -> Result<String, CommandError> {
+    let dir = resolve(root, parent)?;
+    let mut name = base.to_owned();
+    let mut n = 2;
+    while exists_ignoring_case(&dir, &name) {
+        name = format!("{base} {n}");
+        n += 1;
+    }
+    Ok(name)
+}
+
+/// Crée un dossier nommé, ou, sans nom, « Nouveau dossier » (nom libre suivant), à nommer sur
+/// place dans l'arbre (X6). Renvoie son chemin relatif.
+pub fn create_folder_named(
+    root: &Path,
+    parent: &str,
+    name: Option<&str>,
+) -> Result<String, CommandError> {
+    let name = match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => name.to_owned(),
+        None => free_folder_name(root, parent, NEW_FOLDER)?,
+    };
+    create_folder(root, parent, &name)
+}
+
 /// Crée une requête neuve dans un dossier (B1). Renvoie son chemin relatif.
 pub fn create_request(
     root: &Path,
@@ -796,8 +895,19 @@ pub fn create_request(
         return Err(name_taken(&name));
     }
     let path = dir.join(free_file_name(&dir, &slug(&name)));
-    file::write(&path, &Request::new(name))?;
+    file::write(&path, &new_request(root, name))?;
     Ok(relative_path(root, &path))
+}
+
+/// Requête neuve `name` du projet `root` (S13, étude des parcours) : « Hériter » quand son
+/// adresse vise le projet (`environment::targets_project`), « Aucune » sinon, pour ne pas envoyer
+/// l'authentification du projet à un autre service.
+pub(crate) fn new_request(root: &Path, name: impl Into<String>) -> Request {
+    let mut request = Request::new(name);
+    if crate::environment::targets_project(root, &request.url) {
+        request.auth.kind = AuthKind::Inherit;
+    }
+    request
 }
 
 fn unique_default_name(dir: &Path) -> String {

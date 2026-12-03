@@ -13,6 +13,8 @@ export interface Toast {
   message: string;
   tone: "info" | "error";
   action: ToastAction | null;
+  /** Seconde action, après la première (« Ouvrir le test » puis « Annuler », X5). */
+  secondary: ToastAction | null;
 }
 
 /**
@@ -41,16 +43,17 @@ export const useToastStore = defineStore("toasts", () => {
     timer = setTimeout(dismiss, TOAST_DURATION_MS);
   }
 
-  /** Affiche une notification, avec une action facultative. */
+  /** Affiche une notification, avec une action facultative (et une seconde, rare). */
   function show(
     message: string,
-    options: { action?: ToastAction; tone?: Toast["tone"] } = {},
+    options: { action?: ToastAction; secondary?: ToastAction; tone?: Toast["tone"] } = {},
   ): void {
     current.value = {
       id: nextId++,
       message,
       tone: options.tone ?? "info",
       action: options.action ?? null,
+      secondary: options.action ? (options.secondary ?? null) : null,
     };
     schedule();
   }
@@ -75,9 +78,12 @@ export const useToastStore = defineStore("toasts", () => {
     if (current.value !== null) schedule();
   }
 
-  /** Exécute l'action de la notification courante, puis la ferme. Un échec est notifié. */
-  async function runAction(): Promise<void> {
-    const action = current.value?.action;
+  /**
+   * Exécute l'action de la notification courante (ou la seconde), puis la ferme. Un échec est
+   * notifié.
+   */
+  async function runAction(which: "action" | "secondary" = "action"): Promise<void> {
+    const action = current.value?.[which];
     if (!action) return;
     dismiss();
     try {

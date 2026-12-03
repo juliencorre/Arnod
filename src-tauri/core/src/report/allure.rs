@@ -145,6 +145,12 @@ fn result(case: &Case<'_>, view: &RunView, meta: &Meta) -> Value {
     })
 }
 
+/// Fichier écrit par un rapport Allure précédent dans le même dossier : retiré avant d'écrire,
+/// pour que ses résultats ne s'ajoutent pas à ceux du run (ligne de commande, « Exporter ▾ »).
+pub fn is_previous(name: &str) -> bool {
+    name.ends_with("-result.json") || name == "environment.properties"
+}
+
 /// Fichiers du dossier `allure-results` : nom et contenu.
 pub fn render(view: &RunView, meta: &Meta) -> Vec<(String, String)> {
     let mut files: Vec<(String, String)> = cases(view)

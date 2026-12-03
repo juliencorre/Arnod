@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * Premier lancement (docs/plan-accueil-non-classes.md, A1 à A4) : aucun projet
- * encore. « Essayer une étape » d'abord, puis créer un projet (le dossier a déjà
- * une valeur, le workspace est facultatif : O8) ou importer un projet Arnod
- * existant (P12). Une nature choisie prend la place : créer et importer se
- * réduisent à une ligne. L'entrée reste à la même hauteur dans les deux états.
+ * encore. « Essayer une étape » d'abord, puis créer un projet (nom et dossier,
+ * qui a déjà une valeur : D1) ou importer un projet Arnod existant (P12). Une
+ * nature choisie prend la place : créer et importer se réduisent à une ligne.
+ * L'entrée reste à la même hauteur dans les deux états. Un seul bouton plein
+ * (2.1-a, 2.1-a bis) : « Essayer », puis « Créer le projet » dès qu'un nom est saisi.
  */
 import { ref, useId } from "vue";
 
@@ -22,6 +23,14 @@ const titleId = useId();
 const importTitleId = useId();
 /** Une nature est choisie : son formulaire est ouvert. */
 const focused = ref(false);
+/** Un nom de projet est saisi : « Créer le projet » devient le bouton plein. */
+const naming = ref(false);
+
+function onOpen(open: boolean): void {
+  focused.value = open;
+  // Le formulaire du projet est retiré (puis remis vide) : « Essayer » redevient le bouton plein.
+  if (open) naming.value = false;
+}
 </script>
 
 <template>
@@ -29,18 +38,22 @@ const focused = ref(false);
     <div class="first-run__intro">
       <h1 :id="titleId" class="first-run__title">Bienvenue dans Arnod</h1>
       <p class="first-run__lead">
-        Testez tout ce que votre application touche : API, services, bases de données, messages,
-        traitements et écrans, enchaînés dans un même test.
+        Envoyez une requête, vérifiez sa réponse et enchaînez les étapes dans un test.
       </p>
     </div>
     <div class="first-run__column">
-      <TryStep autofocus @open="focused = $event" />
+      <TryStep autofocus :primary="!naming" @open="onOpen" />
       <template v-if="!focused">
         <p class="first-run__or" aria-hidden="true"><span>ou</span></p>
         <div class="first-run__cards">
           <div class="first-run__card">
             <h2 class="first-run__card-title">Créer un projet</h2>
-            <ProjectForm mode="firstRun" :initial-workspace-id="null" @created="announceCreated" />
+            <ProjectForm
+              mode="firstRun"
+              :initial-workspace-id="null"
+              @created="announceCreated"
+              @filled="naming = $event"
+            />
           </div>
           <section class="first-run__import" :aria-labelledby="importTitleId">
             <span class="first-run__import-icon" aria-hidden="true">⇩</span>
@@ -56,17 +69,11 @@ const focused = ref(false);
             <p class="first-run__import-note">L'import crée le projet.</p>
           </section>
         </div>
-        <p class="first-run__note">
-          Un projet = un dossier sur votre poste, prêt à être partagé avec l'équipe.
-        </p>
       </template>
       <div v-else class="first-run__compact">
         <span>Pas encore de projet ?</span>
         <BaseButton @click="dialogs.openNewProject(null)">Créer un projet…</BaseButton>
         <BaseButton @click="imports.open(null, null)">⇩ Importer l'existant…</BaseButton>
-        <span class="first-run__compact-note">
-          Un projet = un dossier sur votre poste, partagé avec l'équipe.
-        </span>
       </div>
     </div>
   </section>
@@ -203,13 +210,6 @@ const focused = ref(false);
   color: var(--color-muted);
 }
 
-.first-run__note {
-  margin: 0;
-  font-size: var(--text-body);
-  text-align: center;
-  color: var(--color-muted);
-}
-
 .first-run__compact {
   display: flex;
   flex-wrap: wrap;
@@ -219,10 +219,5 @@ const focused = ref(false);
   border-top: 1px solid var(--color-border);
   font-size: var(--text-body);
   color: var(--color-muted);
-}
-
-.first-run__compact-note {
-  margin-left: auto;
-  font-size: var(--text-small);
 }
 </style>

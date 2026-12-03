@@ -13,8 +13,61 @@ pub mod junit;
 #[cfg(test)]
 mod tests;
 
+use serde::Deserialize;
+
 use crate::request::assertions::AssertionResult;
 use crate::workbench::{CONTRACT_CHECK, ItemStatus, RunItem, RunView};
+
+/// Rapport exporté depuis l'en-tête d'un run (« Exporter ▾ », écran 5.2-f, E9, Q9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ReportFormat {
+    Junit,
+    Allure,
+    Html,
+}
+
+impl ReportFormat {
+    /// Nom proposé, comme `arnod run --rapport` : un fichier, ou le dossier des résultats
+    /// Allure.
+    pub fn file_name(self) -> &'static str {
+        match self {
+            Self::Junit => "junit.xml",
+            Self::Allure => "allure-results",
+            Self::Html => "rapport.html",
+        }
+    }
+
+    /// Le rapport est un dossier de fichiers (Allure), sinon un seul fichier.
+    pub fn is_folder(self) -> bool {
+        self == Self::Allure
+    }
+}
+
+/// Fichiers du rapport `format` du run : nom (relatif au dossier Allure, sinon celui du
+/// fichier), contenu.
+pub fn files(view: &RunView, meta: &Meta, format: ReportFormat) -> Vec<(String, String)> {
+    match format {
+        ReportFormat::Junit => vec![(format.file_name().to_owned(), junit::render(view, meta))],
+        ReportFormat::Html => vec![(format.file_name().to_owned(), html::render(view, meta))],
+        ReportFormat::Allure => allure::render(view, meta),
+    }
+}
+
+/// Ce qu'un run de l'application a lancé, en clair, pour un rapport : « Contrat Petstore »,
+/// « Test commandes/Créer », « Dossier commandes/v2 », « Projet entier ».
+pub fn target(view: &RunView) -> String {
+    if let Some(contract) = &view.contract {
+        return format!("Contrat {contract}");
+    }
+    let folder = view.folder.trim_matches('/');
+    if folder.is_empty() {
+        return "Projet entier".to_owned();
+    }
+    let test = view.tests.len() == 1 && view.tests.iter().all(|t| t.path == view.folder);
+    format!("{} {folder}", if test { "Test" } else { "Dossier" })
+}
 
 /// Ce que le rapport décrit, en plus du run.
 #[derive(Debug, Clone, PartialEq, Eq)]

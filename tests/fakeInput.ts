@@ -8,6 +8,7 @@ import type {
   AddedHeader,
   CurlCopy,
   DynamicValue,
+  KnownVariable,
   Pair,
   PairsFormat,
   PairsText,
@@ -138,7 +139,16 @@ export function handleInput(
       const request = args.request as RequestDoc;
       const environment = String(args.environment);
       const env = wb.envs.find((e) => e.name === environment);
-      const known = [...(env?.variables.map((v) => v.name) ?? []), ...(env?.locals ?? [])];
+      // V4 : les colonnes du jeu de données de la requête sont ses variables (R12).
+      const columns =
+        request.data && typeof args.path === "string"
+          ? (wb.datasets.get(args.path)?.columns ?? [])
+          : [];
+      const known = [
+        ...(env?.variables.map((v) => v.name) ?? []),
+        ...(env?.locals ?? []),
+        ...columns,
+      ];
       const unknown = used(request)
         .filter((name) => !known.includes(name))
         .map((name) => ({
@@ -151,9 +161,31 @@ export function handleInput(
               return e.locals.includes(name) ? [{ environment: e.name, value: null }] : [];
             }),
         }));
+      // 5.1-h : partagées avec leur valeur, locales masquées (le faux cœur les tient pour secrètes).
+      const variables: KnownVariable[] = [
+        ...(env?.variables ?? []).map((v) => ({
+          name: v.name,
+          source: environment,
+          value: v.value,
+          secret: false,
+        })),
+        ...(env?.locals ?? []).map((name) => ({
+          name,
+          source: "locale",
+          value: null,
+          secret: true,
+        })),
+        ...columns.map((name) => ({
+          name,
+          source: "jeu de données",
+          value: null,
+          secret: false,
+        })),
+      ].sort((a, b) => a.name.localeCompare(b.name));
       return {
         environment,
         known,
+        variables,
         unknown,
         added: added(request),
         secrets: clearSecrets(request, known),

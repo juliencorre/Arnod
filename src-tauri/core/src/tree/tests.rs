@@ -93,6 +93,30 @@ fn nom_de_fichier_derive_avec_suffixe() {
     assert_eq!(second, "creer-2.yml");
 }
 
+/// Étude des parcours, X6 : un dossier créé sans nom prend « Nouveau dossier », puis le nom libre
+/// suivant (sans tenir compte de la casse) ; un nom donné garde ses règles.
+#[test]
+fn x6_nouveau_dossier_sans_nom_numerote() {
+    let dir = project();
+    let first = create_folder_named(dir.path(), "", None).unwrap();
+    fs::create_dir(dir.path().join("nouveau dossier 2")).unwrap();
+    let second = create_folder_named(dir.path(), "", Some("  ")).unwrap();
+    assert_eq!(first, "Nouveau dossier");
+    assert_eq!(second, "Nouveau dossier 3");
+    let named = create_folder_named(dir.path(), &first, Some("Paiements")).unwrap();
+    assert_eq!(named, "Nouveau dossier/Paiements");
+    assert_eq!(
+        free_folder_name(dir.path(), &first, NEW_FOLDER).unwrap(),
+        "Nouveau dossier"
+    );
+    assert_eq!(
+        create_folder_named(dir.path(), "", Some("nouveau dossier"))
+            .unwrap_err()
+            .kind,
+        CommandErrorKind::NameTaken
+    );
+}
+
 #[test]
 fn nouvelle_requete_par_defaut_numerotee() {
     let dir = project();
@@ -100,6 +124,31 @@ fn nouvelle_requete_par_defaut_numerotee() {
     create_request(dir.path(), "", None).unwrap();
     let tree = read(dir.path()).unwrap();
     assert_eq!(names(&tree), ["Nouvelle requête", "Nouvelle requête 2"]);
+}
+
+/// S13 (étude des parcours) : une requête, un test ou une étape créés visent le projet
+/// (`{{baseUrl}}/`) et héritent donc de son authentification ; une requête qui vise un autre
+/// service garde « Aucune ».
+#[test]
+fn s13_requete_nouvelle_herite_quand_elle_vise_le_projet() {
+    let dir = project();
+    let path = create_request(dir.path(), "", Some("Lister")).unwrap();
+    let request = file::read(&dir.path().join(&path)).unwrap();
+    assert_eq!(request.url, "{{baseUrl}}/");
+    assert_eq!(request.auth.kind, AuthKind::Inherit);
+    let created = create_test(dir.path(), "").unwrap();
+    let step = file::read(&dir.path().join(&created.step)).unwrap();
+    assert_eq!(step.auth.kind, AuthKind::Inherit);
+    let next = add_step(dir.path(), &created.folder).unwrap();
+    let next = file::read(&dir.path().join(&next)).unwrap();
+    assert_eq!(next.auth.kind, AuthKind::Inherit);
+    // L'authentification « Aucune » reste celle d'une requête qui vise un autre service
+    // (`environment::url_targets_project`, testée règle par règle).
+    assert_eq!(Request::new("Hors projet").auth.kind, AuthKind::None);
+    assert!(!crate::environment::targets_project(
+        dir.path(),
+        "https://api.paiement.example/charges"
+    ));
 }
 
 #[test]
@@ -280,6 +329,7 @@ fn request(name: &str, path: &str, contract: Option<&str>) -> TreeNode {
         contract: contract.map(str::to_owned),
         url: String::new(),
         tags: Vec::new(),
+        step: None,
     }
 }
 
@@ -293,6 +343,7 @@ fn folder(path: &str, children: Vec<TreeNode>) -> TreeNode {
         request_count,
         tags: Vec::new(),
         template: None,
+        steps: 0,
     }
 }
 
@@ -722,4 +773,83 @@ fn v2_r4_une_etiquette_de_dossier_vaut_pour_tout_ce_qu_il_contient() {
     // Seul un dossier du projet reçoit des étiquettes.
     assert!(set_folder_tags(dir.path(), "", &["x".into()]).is_err());
     assert!(set_folder_tags(dir.path(), &payer, &["x".into()]).is_err());
+}
+
+// --- Une seule numérotation des étapes (4.2-a, étude des parcours T10) ---
+
+/// Requêtes d'un dossier : (nom, numéro d'étape).
+fn steps_of(nodes: &[TreeNode], folder: &str) -> (usize, Vec<(String, Option<usize>)>) {
+    let Some(TreeNode::Folder {
+        children, steps, ..
+    }) = nodes
+        .iter()
+        .find(|n| matches!(n, TreeNode::Folder { path, .. } if path == folder))
+    else {
+        panic!("dossier {folder} absent");
+    };
+    let numbers = children
+        .iter()
+        .filter_map(|c| match c {
+            TreeNode::Request { name, step, .. } => Some((name.clone(), *step)),
+            TreeNode::Folder { .. } => None,
+        })
+        .collect();
+    (*steps, numbers)
+}
+
+#[test]
+fn t10_une_requete_d_un_test_porte_le_numero_de_son_etape_dans_le_schema() {
+    use crate::flow::{Action, Check, Flow, Step};
+    use crate::request::model::{Operator, Scalar};
+
+    let dir = project();
+    create_folder(dir.path(), "", "Parcours").unwrap();
+    let a = create_request(dir.path(), "Parcours", Some("Créer")).unwrap();
+    let b = create_request(dir.path(), "Parcours", Some("Lire")).unwrap();
+    // Sans schéma écrit : l'ordre du dossier.
+    let nodes = read(dir.path()).unwrap();
+    assert_eq!(
+        steps_of(&nodes, "Parcours"),
+        (
+            2,
+            vec![("Créer".to_owned(), Some(1)), ("Lire".to_owned(), Some(2))]
+        )
+    );
+
+    // Une condition entre les deux requêtes : « Lire » est l'étape 3, comme dans l'onglet.
+    let file = |path: &str| path.rsplit('/').next().unwrap().to_owned();
+    let mut condition = Step::request("x.yml");
+    condition.id = "c".into();
+    condition.action = Action::Condition {
+        check: Check {
+            target: "status".into(),
+            operator: Operator::Equals,
+            value: Some(Scalar::Int(201)),
+        },
+        otherwise: Some(crate::flow::FAIL.into()),
+    };
+    let flow = Flow {
+        on_failure: Default::default(),
+        steps: vec![
+            Step::request(&file(&a)),
+            condition,
+            Step::request(&file(&b)),
+        ],
+    };
+    crate::flow::edit::save(dir.path(), "Parcours", &flow).unwrap();
+    let nodes = read(dir.path()).unwrap();
+    assert_eq!(
+        steps_of(&nodes, "Parcours"),
+        (
+            3,
+            vec![("Créer".to_owned(), Some(1)), ("Lire".to_owned(), Some(3))]
+        )
+    );
+    // Un dossier qui n'est pas un test : ni numéro, ni nombre d'étapes.
+    create_request(dir.path(), "", Some("Santé")).unwrap();
+    let nodes = read(dir.path()).unwrap();
+    assert!(nodes.iter().any(|n| matches!(
+        n,
+        TreeNode::Request { name, step: None, .. } if name == "Santé"
+    )));
 }

@@ -208,6 +208,22 @@ export const useNavigationStore = defineStore("navigation", () => {
     },
   );
 
+  /** Projets ouverts dans cette fenêtre, le plus récent d'abord (« dernier ouvert », 2.2-d). */
+  const recentProjects = ref<string[]>([]);
+  watch(
+    () => (view.value.kind === "project" ? view.value.projectId : null),
+    (id) => {
+      if (id !== null) recentProjects.value = [id, ...recentProjects.value.filter((p) => p !== id)];
+    },
+    // Chaque ouverture compte, même deux de suite dans la même tâche.
+    { immediate: true, flush: "sync" },
+  );
+
+  /** Le dernier ouvert de `candidates` (D7, S11), ou `null` si aucun ne l'a été. */
+  function lastOpened(candidates: string[]): string | null {
+    return recentProjects.value.find((id) => candidates.includes(id)) ?? null;
+  }
+
   watch(
     titleSubject,
     (subject) => {
@@ -222,6 +238,8 @@ export const useNavigationStore = defineStore("navigation", () => {
   return {
     view,
     currentWorkspaceId,
+    recentProjects,
+    lastOpened,
     titleSubject,
     start,
     showWorkspace,

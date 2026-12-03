@@ -56,6 +56,7 @@ describe("étiquettes effectives (pur)", () => {
     contract: null,
     url: "",
     tags,
+    step: null,
   });
   const test = (children: TreeNode[]): TreeNode => ({
     kind: "folder",
@@ -66,6 +67,7 @@ describe("étiquettes effectives (pur)", () => {
     test: true,
     tags: [],
     template: null,
+    steps: 0,
   });
 
   it("un test compte s'il a une étape étiquetée ; une requête libre pour elle-même", () => {
@@ -77,6 +79,7 @@ describe("étiquettes effectives (pur)", () => {
       test: false,
       tags: [],
       template: null,
+      steps: 0,
       children: [
         test([request(["smoke"]), request([])]),
         test([request([])]),
@@ -99,6 +102,10 @@ describe("étiquettes d'un dossier (4.9-b)", () => {
       { name: "Créer", tags: [], faded: false },
       { name: "Lister", tags: ["smoke"], faded: false },
     ]);
+    // T9 : un « + » compact dans la ligne de titre du dossier.
+    expect(app.get(".folder__tags .tag__add").attributes("aria-label")).toBe(
+      "Ajouter une étiquette",
+    );
     await click(app, ".folder__tags .tag__add");
     const input = app.get(".folder__tags .tag__input");
     await input.setValue("régression");
@@ -115,9 +122,13 @@ describe("étiquettes d'un dossier (4.9-b)", () => {
 
   it("le filtre estompe les lignes sans l'étiquette et compte les tests", async () => {
     ({ app } = await openFolderView());
-    const add = app.get<HTMLSelectElement>(".folder__filter-add");
-    expect(add.findAll("option").map((o) => o.text())).toEqual(["+ Étiquette", "smoke"]);
-    await add.setValue("smoke");
+    // T9 : « Filtrer ▾ » au bout des onglets, les étiquettes à cocher.
+    await click(app, ".folder__filter-button");
+    const items = app.findAll('[role="menu"][aria-label="Filtrer par étiquettes"] [role]');
+    expect(items.map((i) => [i.attributes("role"), i.text()])).toEqual([
+      ["menuitemcheckbox", "smoke"],
+    ]);
+    await items[0]?.trigger("click");
     await flushPromises();
     expect(app.get(".folder__filter-summary").text()).toBe(
       "1 test sur 2 · les autres sont estompés",

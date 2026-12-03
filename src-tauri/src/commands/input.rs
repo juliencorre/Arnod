@@ -68,22 +68,32 @@ pub fn request_input(
         .as_deref()
         .map(|path| crate::tree::extracted_before(&ctx.root, path))
         .unwrap_or_default();
-    for name in extracted
-        .into_iter()
-        .chain(bench.runtime_variables(ctx.id).into_keys())
-    {
-        if !known.contains(&name) {
-            known.push(name);
+    let runtime = bench.runtime_variables(ctx.id);
+    for name in extracted.iter().chain(runtime.keys()) {
+        if !known.contains(name) {
+            known.push(name.clone());
         }
     }
     // V4 : les colonnes du jeu de données de la requête (R12) sont ses variables.
-    if let Some(link) = &request.data {
-        for column in crate::dataset::read(&ctx.root, link).table.columns {
-            if !known.contains(&column) {
-                known.push(column);
-            }
+    let columns = request
+        .data
+        .as_ref()
+        .map(|link| crate::dataset::read(&ctx.root, link).table.columns)
+        .unwrap_or_default();
+    for column in &columns {
+        if !known.contains(column) {
+            known.push(column.clone());
         }
     }
+    // 5.1-h : les mêmes, avec leur source, pour la liste ouverte à la frappe de `{{`.
+    let variables = input::known_variables(&input::KnownSources {
+        env: &active,
+        locals: &locals,
+        inherited: &request.inherited.variables,
+        extracted: &extracted,
+        runtime: &runtime,
+        columns: &columns,
+    });
     let unknown = input::unknown(&input::used_names(&request), &known, &all, &active.name);
     // Valeurs non secrètes, pour nommer l'hôte.
     let mut values: BTreeMap<String, String> = active
@@ -102,6 +112,7 @@ pub fn request_input(
         // Lot K (4.2-c) : le nom proposé ne reprend aucune variable connue.
         secrets: input::secret::clear_secrets(&request, &known),
         known,
+        variables,
         unknown,
     })
 }

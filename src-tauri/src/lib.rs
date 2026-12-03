@@ -13,9 +13,9 @@
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
     bruno, catalog, command, contract, curl, dataset, environment, error, flow, history, http,
-    import, input, layout, local, manifest, network, opencollection, request, response, results,
-    script, search, secrets, startup, state, statuses, steps, storage, sync, template, tree, trial,
-    workbench,
+    import, input, layout, local, manifest, network, opencollection, report, request, response,
+    results, script, search, secrets, startup, state, statuses, steps, storage, sync, template,
+    tree, trial, workbench,
 };
 
 pub mod commands;
@@ -200,6 +200,7 @@ pub fn run() {
             commands::requests::request_result,
             commands::requests::request_statuses,
             commands::requests::result_ignore_check,
+            commands::requests::result_unignore_check,
             commands::requests::request_propose_assertions,
             commands::requests::request_example_from_response,
             commands::environments::environments_load,
@@ -212,12 +213,14 @@ pub fn run() {
             commands::environments::environment_usage,
             commands::environments::environments_reorder,
             commands::environments::local_set,
+            commands::environments::variable_scope,
             commands::runs::run_start,
             commands::runs::run_status,
             commands::runs::run_cancel,
             commands::runs::run_retry_failures,
             commands::runs::run_ignore_check,
             commands::runs::run_last,
+            commands::runs::run_export,
             commands::runs::project_last_runs,
             commands::steps::steps_catalog,
             commands::steps::steps_detect,
@@ -227,6 +230,7 @@ pub fn run() {
             commands::response::response_filter,
             commands::response::response_save,
             commands::response::response_clear,
+            commands::response::response_clear_undo,
             // Lot D - Barre latérale
             commands::contracts::contract_count,
             // Lot B : saisie et cURL (docs/plan-mvp-b-saisie-curl.md)

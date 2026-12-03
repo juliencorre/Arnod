@@ -18,15 +18,18 @@ use tauri::{
 use uuid::Uuid;
 
 use crate::catalog::snapshot::CatalogSnapshot;
+use crate::commands::requests::now_ms;
 use crate::error::{CommandError, CommandErrorKind};
 use crate::layout::windows::{
     ActiveRequest, Bounds, MAIN, WINDOWS_VERSION, WindowKind, WindowState, Windows, WindowsFile,
 };
 use crate::quit::{self, QuitGate};
+use crate::request::model::Request;
+use crate::results::{ResultBook, ResultChange};
 use crate::startup::{Cause, Failure, StateFile};
 use crate::statuses::Statuses;
 use crate::watch::Renamed;
-use crate::workbench::{Notifier, RunView};
+use crate::workbench::{Notifier, RunView, SendOutcome};
 
 /// Étiquette de la fenêtre principale.
 pub const MAIN_LABEL: &str = MAIN;
@@ -50,6 +53,9 @@ pub mod events {
     pub const ACTIVE_REQUEST: &str = "arnod://requete-active";
     /// Début ou fin d'un envoi (`ResultChange`).
     pub const RESULT: &str = "arnod://resultat";
+    /// Phase franchie par un envoi en cours (`SendProgress`), pour la chronologie en direct
+    /// (5.1-a, étude des parcours E1).
+    pub const SEND_PROGRESS: &str = "arnod://envoi";
     /// Run démarré ou avancé (`RunChange`) : toutes les fenêtres le suivent (R7 ;
     /// `docs/plan-fin-premier-usage.md`, R3).
     pub const RUN: &str = "arnod://run";
@@ -112,6 +118,33 @@ impl<R: Runtime> Notifier for EventNotifier<R> {
     /// Valeur extraite gardée dans un environnement (AM44) : toutes les fenêtres le relisent.
     fn environments_changed(&self, project_id: Uuid) {
         project_changed(&self.app, "", project_id, ProjectScope::Environments, None);
+    }
+
+    /// E9 (étude des parcours) : la ligne d'un run devient le dernier résultat de sa requête,
+    /// gardé et diffusé comme celui d'un envoi (`arnod://resultat`).
+    fn request_played(
+        &self,
+        project_id: Uuid,
+        path: &str,
+        request: &Request,
+        played: &Result<SendOutcome, CommandError>,
+    ) {
+        let Some(book) = self.app.try_state::<Mutex<ResultBook>>() else {
+            return;
+        };
+        let Ok(result) = book
+            .lock()
+            .map(|mut book| book.played(project_id, path, request, played, now_ms()))
+        else {
+            return;
+        };
+        let _ = self.app.emit(
+            events::RESULT,
+            ResultChange {
+                result,
+                origin: String::new(),
+            },
+        );
     }
 }
 
@@ -644,6 +677,7 @@ mod tests {
                 crate::statuses::RequestStatus {
                     passed: false,
                     at: 7,
+                    http_status: Some(500),
                 },
             )]),
         };
@@ -651,7 +685,7 @@ mod tests {
             serde_json::to_value(change).unwrap(),
             serde_json::json!({
                 "projectId": Uuid::nil().to_string(),
-                "statuses": { "D/a.yml": { "passed": false, "at": 7 } }
+                "statuses": { "D/a.yml": { "passed": false, "at": 7, "httpStatus": 500 } }
             })
         );
     }

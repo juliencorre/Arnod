@@ -2,7 +2,8 @@
  * Version 1 (`docs/plan-v1.md`) : historique des envois (5.1-c bis). Chaque réponse reçue
  * rejoint l'historique de la requête, gardé sur le poste ; l'onglet « Historique » de la réponse
  * le liste, chaque envoi se déplie (corps, en-têtes, envoyé, assertions) et se compare au
- * précédent ; l'horloge de l'en-tête y mène ; « Effacer » se rattrape par « Annuler ».
+ * précédent ; « Effacer » se rattrape par « Annuler ». Étude des parcours (X2) : plus d'horloge,
+ * l'onglet Historique suffit.
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
@@ -43,6 +44,10 @@ async function sendTwice(): Promise<{ app: AppWrapper; core: FakeCore }> {
   return opened;
 }
 
+async function openHistory(wrapper: AppWrapper): Promise<void> {
+  await click(wrapper, ".result__tab", "Historique");
+}
+
 describe("historique des envois (5.1-c bis)", () => {
   it("format des heures : aujourd'hui, hier, sinon le jour", () => {
     const now = new Date(2026, 10, 27, 10, 0).getTime();
@@ -55,12 +60,7 @@ describe("historique des envois (5.1-c bis)", () => {
     let core: FakeCore;
     ({ app, core } = await sendTwice());
     expect(core.commands().filter((c) => c === "request_send")).toHaveLength(2);
-    const tab = app
-      .findAll('.response [role="tab"]')
-      .find((t) => t.text().startsWith("Historique"));
-    expect(tab?.text()).toBe("Historique 2");
-    await tab?.trigger("click");
-    await flushPromises();
+    await openHistory(app);
 
     expect(app.get(".history__count").text()).toBe("2 envois sur ce poste, hors Git");
     const rows = app.findAll(".history__row");
@@ -88,7 +88,7 @@ describe("historique des envois (5.1-c bis)", () => {
 
   it("un envoi se déplie sur place, l'autre se replie", async () => {
     ({ app } = await sendTwice());
-    await click(app, ".response__clock");
+    await openHistory(app);
     const rows = app.findAll(".history__row");
     await rows[1]?.trigger("click");
     await flushPromises();
@@ -100,23 +100,26 @@ describe("historique des envois (5.1-c bis)", () => {
     expect(app.find(".history__compare").exists()).toBe(false);
   });
 
-  it("l'horloge de l'en-tête ouvre l'historique", async () => {
+  it("X2 : plus d'horloge sur la ligne d'état ; l'onglet Historique, gardé au retour (X9)", async () => {
     ({ app } = await sendTwice());
     expect(app.find(".history").exists()).toBe(false);
-    const clock = app.get('.response__clock[aria-label="Historique des envois"]');
-    await clock.trigger("click");
-    await flushPromises();
+    expect(app.find('[aria-label="Historique des envois"]').exists()).toBe(false);
+    await openHistory(app);
     expect(app.find(".history").exists()).toBe(true);
     const selected = app
-      .findAll('.response [role="tab"]')
+      .findAll('.result [role="tab"]')
       .find((t) => t.attributes("aria-selected") === "true");
-    expect(selected?.text()).toBe("Historique 2");
+    expect(selected?.text()).toBe("Historique");
+    // Une autre requête, puis retour : le résultat rouvre sur l'Historique.
+    await click(app, '[role="treeitem"]', "Lister");
+    await click(app, '[role="treeitem"]', "Santé");
+    expect(app.find(".history").exists()).toBe(true);
   });
 
   it("« Effacer » vide l'historique, « Annuler » le remet", async () => {
     let core: FakeCore;
     ({ app, core } = await sendTwice());
-    await click(app, ".response__clock");
+    await openHistory(app);
     await click(app, ".history button", "Effacer");
     expect(app.get(".history__empty").text()).toContain("Aucun envoi gardé");
     expect(app.get(".toast__message").text()).toBe("2 envois effacés de l'historique.");
