@@ -227,9 +227,10 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
 docs/                   Plans, modèle de plan, maquettes, captures du README, schéma
                         OpenCollection 1.0.0 (docs/opencollection/), design system
                         (docs/design-system/)
-scripts/                Mesure de taille, concordance des versions, tests de fumée (CI),
-                        manifeste des mises à jour (updater-manifest.mjs), état de
-                        la maquette (check-maquette.mjs, maquette-sync.py, maquette-couleurs.py),
+scripts/                Mesure de taille, versions (concordance, version à publier, écriture),
+                        tests de fumée (CI), manifeste des mises à jour (updater-manifest.mjs),
+                        état de la maquette (check-maquette.mjs, maquette-sync.py,
+                        maquette-couleurs.py),
                         design system (design-system.mjs), aperçu Playwright (apercu.mjs)
 .claude/skills/impeccable/ Skill de design Impeccable (npx impeccable install) ; .impeccable/ :
                         exceptions de son détecteur
@@ -290,10 +291,12 @@ Linux : installer d'abord les dépendances système
   suit la même forme (vérifié par `.github/workflows/pr-title.yml`) et sa description reprend les
   sections de `.github/pull_request_template.md`.
 - Chaque tâche est relue avant commit ; `npm run check` passe avant chaque commit.
-- Une version se publie par un tag `vX.Y.Z` sur `main` (README, « Publier une version ») : la CI
-  crée la release. Jamais de release créée à la main ; `scripts/check-version.mjs` garde les dix
-  sources de version concordantes (dont le cœur et la ligne de commande, `src-tauri/core/` et
-  `src-tauri/cli/`).
+- Chaque fusion dans `main` publie une version (README, « Publier une version ») : la CI prend la
+  version des fichiers si son tag `vX.Y.Z` n'existe pas, sinon la suivante qu'elle commite sur
+  `main` (`scripts/release-version.mjs`), pose le tag et crée la release. Jamais de release créée
+  à la main. Une version mineure ou majeure se choisit avant, par `scripts/set-version.mjs` ;
+  `scripts/check-version.mjs` garde les dix sources de version concordantes (dont le cœur et la
+  ligne de commande, `src-tauri/core/` et `src-tauri/cli/`, lues par `scripts/versions.mjs`).
 - Tests : règles dans `cargo test` (vrais dossiers temporaires pour le stockage), parcours
   d'interface dans Vitest avec le faux cœur `tests/fakeCore.ts`, parcours complets sur
   l'application réelle dans `e2e/` (à étendre à chaque nouvelle fonctionnalité visible).

@@ -10,8 +10,9 @@ on:
 permissions:
   contents: read
 
+# Une exécution de main n'est jamais annulée par la suivante : chaque fusion a sa release.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
 # Actions tierces épinglées par SHA de commit (le commentaire donne la version) : un tag
@@ -27,12 +28,85 @@ env:
   NODE_VERSION: 22
 
 jobs:
+  # Une fusion dans main publie une version (README, « Publier une version ») : celle des
+  # fichiers si son tag n'existe pas encore, sinon la suivante (release-version.mjs), que la CI
+  # commite sur main (`chore: version X.Y.Z`). Le tag est posé ici, avant les builds : deux
+  # fusions rapprochées ne prennent pas le même numéro, et relancer les jobs en échec republie la
+  # même version. Un tag `v*` poussé à la main publie aussi. Ailleurs, rien n'est publié : `tag`
+  # reste vide. `sha` donne le commit à construire quand la CI a changé la version.
+  version:
+    name: Version à publier
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    # Les publications de main passent une à une ; les autres exécutions ne s'attendent pas.
+    concurrency:
+      group: ${{ github.workflow }}-publication-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.main.outputs.tag || steps.pushed.outputs.tag }}
+      sha: ${{ steps.main.outputs.sha }}
+    steps:
+      - name: Tag poussé à la main
+        id: pushed
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+      - uses: actions/setup-node@v7
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Choisir la version et poser le tag
+        id: main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          # Commit déjà publié (exécution relancée en entier) : même tag, pas de nouvelle version.
+          tagged=$(git ls-remote --tags origin 'v*' | awk -v sha="$GITHUB_SHA" \
+            '$1 == sha { sub("refs/tags/", "", $2); sub(/\^\{\}$/, "", $2); print $2; exit }')
+          if [ -n "$tagged" ]; then
+            echo "Commit déjà publié sous $tagged."
+            echo "tag=$tagged" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          current=$(node -p 'require("./package.json").version')
+          version=$(node scripts/release-version.mjs)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          refs=("refs/tags/v$version")
+          if [ "$version" != "$current" ]; then
+            echo "Version $current déjà publiée : passage à $version."
+            node scripts/set-version.mjs "$version"
+            git commit -am "chore: version $version"
+            refs=(HEAD:refs/heads/main "${refs[@]}")
+          fi
+          git tag -a "v$version" -m "Arnod $version"
+          # Commit de version et tag ensemble, ou rien.
+          if ! git push --atomic origin "${refs[@]}"; then
+            if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+              echo "::notice::main a avancé depuis ce commit : l'exécution du dernier commit de main publie."
+              exit 0
+            fi
+            echo "::error::Impossible de pousser le tag v$version (README, « Publier une version »)."
+            exit 1
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Publication de la version $version (tag v$version)." >> "$GITHUB_STEP_SUMMARY"
+
   lint:
     name: Lint et format
+    needs: version
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - uses: actions/setup-node@v7
         with:
@@ -73,6 +147,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.name }}
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -96,6 +171,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Dépendances système (Linux)
         if: runner.os == 'Linux'
@@ -156,21 +233,22 @@ jobs:
           tar -C ../dist-cli/arnod -czf ../dist-cli/arnod-linux-x86_64.tar.gz arnod
 
       # Lot L (docs/plan-mvp-l-mises-a-jour.md) : avec la clé privée, chaque paquet reçoit sa
-      # signature (.sig) pour la mise à jour par Arnod. Obligatoire pour un tag : une release non
-      # signée ne s'installerait pas depuis Arnod. La clé n'est passée qu'aux tags (MA4,
-      # plan-qualite-mvp) : ailleurs, les scripts de build des dépendances ne la voient pas, et le
-      # paquet part sans signature.
+      # signature (.sig) pour la mise à jour par Arnod. Obligatoire pour une publication : une
+      # release non signée ne s'installerait pas depuis Arnod. La clé n'est passée qu'aux
+      # publications (fusion dans main, tag ; MA4, plan-qualite-mvp) : ailleurs, les scripts de
+      # build des dépendances ne la voient pas, et le paquet part sans signature.
       - name: tauri build
         shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          PUBLICATION: ${{ needs.version.outputs.tag }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.version.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.version.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           config=()
           if [ "$RUNNER_OS" = "Windows" ]; then config+=(--config src-tauri/tauri.cli.conf.json); fi
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             npm run tauri build -- --config src-tauri/tauri.updater.conf.json "${config[@]}"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          elif [ -n "$PUBLICATION" ]; then
             echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY absent : une release doit être signée (README, « Publier une version »)."
             exit 1
           else
@@ -221,10 +299,13 @@ jobs:
     name: E2E (Linux, application réelle)
     # Parcours complets sur le binaire debug via tauri-driver et WebKitWebDriver,
     # sous Xvfb, en thème clair puis sombre. Voir e2e/README.md.
+    needs: version
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Dépendances système
         run: |
@@ -271,17 +352,21 @@ jobs:
 
   release:
     name: Release GitHub
-    needs: [lint, build, e2e]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, lint, build, e2e]
+    if: needs.version.outputs.tag != ''
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Vérifier que le tag correspond à la version
-        run: node scripts/check-version.mjs "${GITHUB_REF_NAME}"
+        run: node scripts/check-version.mjs "$TAG"
 
       - uses: actions/download-artifact@v8
         with:
@@ -292,7 +377,7 @@ jobs:
       # Lot L : manifeste lu par Arnod pour s'installer (paquets, signatures, version). Échoue sans
       # clé publique dans tauri.conf.json ou sans paquet signé pour chaque plateforme.
       - name: Manifeste de mise à jour (latest.json)
-        run: node scripts/updater-manifest.mjs dist "${GITHUB_REF_NAME}"
+        run: node scripts/updater-manifest.mjs dist "$TAG"
 
       - name: Créer la release ou y ajouter les paquets
         env:
@@ -302,13 +387,14 @@ jobs:
           # Un tag avec suffixe (v0.2.0-beta.1) publie une préversion : seul le canal
           # « Préversions » la propose.
           prerelease=()
-          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then prerelease=(--prerelease); fi
+          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
           # Release déjà créée (à la main ou par une exécution précédente) : on y ajoute les
           # paquets au lieu d'échouer.
-          if gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "${GITHUB_REF_NAME}" dist/* \
-              --title "Arnod ${GITHUB_REF_NAME}" \
+            gh release create "$TAG" dist/* \
+              --verify-tag \
+              --title "Arnod $TAG" \
               --generate-notes "${prerelease[@]}"
           fi
