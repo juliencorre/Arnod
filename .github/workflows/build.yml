@@ -104,16 +104,16 @@ jobs:
           version=$(node scripts/release-version.mjs $(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##'))
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          refs=("refs/tags/v$version")
           if [ "$version" != "$current" ]; then
             echo "Version $current déjà publiée : passage à $version."
             node scripts/set-version.mjs "$version"
             git commit -am "chore: version $version"
-            refs=(HEAD:refs/heads/main "${refs[@]}")
           fi
           git tag -a "v$version" -m "Arnod $version"
-          # Commit de version et tag ensemble, ou rien.
-          if ! git push --atomic origin "${refs[@]}"; then
+          # main (avec ou sans commit de version) et tag ensemble, ou rien : le bail refuse le push
+          # si main a quitté ce commit depuis la vérification ci-dessus.
+          if ! git push --atomic --force-with-lease="refs/heads/main:$GITHUB_SHA" origin \
+            HEAD:refs/heads/main "refs/tags/v$version"; then
             if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
               echo "::notice::main a avancé depuis ce commit : l'exécution du dernier commit de main publie."
               exit 0
@@ -379,6 +379,10 @@ jobs:
     name: Release GitHub
     needs: [version, lint, build, e2e]
     if: needs.version.outputs.tag != ''
+    # Un tag poussé à la main et l'exécution de main qui le reprend n'écrivent pas ensemble.
+    concurrency:
+      group: ${{ github.workflow }}-release-${{ needs.version.outputs.tag }}
+      cancel-in-progress: false
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     permissions:
