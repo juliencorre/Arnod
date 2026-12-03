@@ -201,6 +201,32 @@ async function clickHidden(selector: string): Promise<void> {
   }, selector);
 }
 
+/**
+ * Nomme sur place la ligne en saisie de l'arbre (X6), puis valide par Entrée. Pas de `setValue` :
+ * son « Element Clear » WebDriver retire le focus du champ, ce qui garde le nom proposé et ferme
+ * la saisie avant la frappe.
+ */
+async function nameInPlace(name: string): Promise<void> {
+  await browser.$("aside .row__input").waitForDisplayed();
+  await browser.waitUntil(
+    () => browser.execute(() => document.activeElement?.classList.contains("row__input") ?? false),
+    { timeoutMsg: "champ du nom au focus attendu" },
+  );
+  await browser.execute((text) => {
+    const input = document.querySelector<HTMLInputElement>("aside .row__input");
+    if (!input) throw new Error("champ du nom introuvable");
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, name);
+  await browser.keys("Enter");
+  await browser.$("aside .row__input").waitForExist({ reverse: true, timeout: 10_000 });
+}
+
+/** Attend au moins un élément `selector` : `$()` est strict et refuse un menu à plusieurs entrées. */
+async function waitForAny(selector: string, timeoutMsg: string): Promise<void> {
+  await browser.waitUntil(async () => (await browser.$$(selector).length) > 0, { timeoutMsg });
+}
+
 /** Clique, depuis la page, le premier élément `selector` dont le texte contient `text`. */
 async function clickText(selector: string, text: string): Promise<void> {
   await browser.execute(
@@ -310,7 +336,7 @@ describe("Arnod, de bout en bout", () => {
   it("choisir REST dans « Auto ▾ » ouvre son formulaire, créer et importer se réduisent à une ligne (A3, A4)", async () => {
     // « Auto ▾ » choisit la nature (2.1-a : plus de rangée « Ou choisissez »).
     await browser.$("main .try__nature").click();
-    await browser.$('[role="menuitemradio"]').waitForExist({ timeoutMsg: "natures attendues" });
+    await waitForAny('[role="menuitemradio"]', "natures attendues");
     await clickText('[role="menuitemradio"]', "REST");
     const form = browser.$('main [role="group"][aria-label="Formulaire de la nature REST"]');
     await form.waitForDisplayed();
@@ -684,10 +710,7 @@ describe("Fenêtres et zones", () => {
     const freeRequest = async (name: string): Promise<void> => {
       await browser.$('aside button[aria-label="Ajouter au projet boutique-tests"]').click();
       await browser.$('[role="menuitem"]*=Requête libre').click();
-      const field = browser.$("aside .row__input");
-      await field.waitForDisplayed();
-      await field.setValue(name);
-      await browser.keys("Enter");
+      await nameInPlace(name);
     };
     await freeRequest("Nouvelle requête");
     await waitForZoneTabs([["Nouvelle requête"]]);
@@ -1393,7 +1416,7 @@ describe("Accueil, catalogue des étapes et Non classés", () => {
 
     // 2.2-a : « Ranger ▾ » de la ligne de titre de l'essai, puis « Comme test du référentiel… ».
     await clickText("[data-essai] .trial-filing", "Ranger");
-    await browser.$('[role="menuitem"]').waitForExist({ timeoutMsg: "menu « Ranger » attendu" });
+    await waitForAny('[role="menuitem"]', "menu « Ranger » attendu");
     await clickText('[role="menuitem"]', "Comme test du référentiel…");
     const input = browser.$("[data-essai] .transfer input");
     await input.waitForDisplayed({ timeoutMsg: "fenêtre de transfert attendue" });
@@ -1418,13 +1441,15 @@ describe("Accueil, catalogue des étapes et Non classés", () => {
     await clickHidden(`aside button[aria-label="Actions pour le contrat ${host}"]`);
     await clickText('[role="menuitem"]', "Ranger dans un projet…");
     await browser.$(".filing").waitForDisplayed({ timeoutMsg: "fenêtre de rangement attendue" });
+    // 2.2-d : les projets en liste (ChoiceList), le dernier ouvert en tête.
     await browser.execute(() => {
-      const select = document.querySelector<HTMLSelectElement>(".filing select");
-      const option = Array.from(select?.options ?? []).find((o) => o.text === "boutique-tests");
-      if (!select || !option) throw new Error("projet boutique-tests introuvable");
-      select.value = option.value;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const option = Array.from(
+        document.querySelectorAll<HTMLElement>('.filing [role="option"]'),
+      ).find((o) => o.querySelector(".choices__name")?.textContent.trim() === "boutique-tests");
+      if (!option) throw new Error("projet boutique-tests introuvable");
+      option.click();
     });
+    await browser.$(".filing__select").waitForExist({ timeoutMsg: "choix du contrat attendu" });
     await screenshot(browser, "29-ranger-dans-un-projet");
     await browser.execute(() => {
       document.querySelector<HTMLFormElement>(".filing")?.requestSubmit();
@@ -1528,11 +1553,7 @@ describe("Premier usage : assertions, run et statuts", () => {
 
   /** Saisit `name` dans la ligne créée, nommée sur place dans l'arbre (X6), et valide. */
   async function nameIt(name: string): Promise<void> {
-    const field = browser.$("aside .row__input");
-    await field.waitForDisplayed();
-    await field.setValue(name);
-    await browser.keys("Enter");
-    await field.waitForExist({ reverse: true, timeout: 10_000 });
+    await nameInPlace(name);
   }
 
   type Step =
@@ -1881,6 +1902,9 @@ describe("Lot A - Réponse : format, aperçu, filtre JSONPath (5.1-b bis)", () =
 
   it("montre un HTML en aperçu sans script ni image distante, puis efface la réponse (R4, R9)", async () => {
     await sendTo(`${url}/page`, "502");
+    // E6 : une réponse en échec ouvre l'onglet Assertions ; le corps est à côté.
+    await clickText(".result__tab", "Corps");
+    await browser.$('select[aria-label="Format du corps"]').waitForExist({ timeout: 10_000 });
     expect(await browser.$('select[aria-label="Format du corps"]').getValue()).toBe("html");
     await browser.$(".body__bar [role='switch']").click();
     const preview = browser.$(".preview");
@@ -2665,7 +2689,9 @@ describe("Lot H - Réseau et authentification", () => {
       timeout: 15_000,
       timeoutMsg: "le cookie gardé doit repartir",
     });
-    // HttpOnly : sa valeur reste masquée dans la réponse affichée.
+    // HttpOnly : sa valeur reste masquée dans la réponse affichée. Les assertions de la requête
+    // échouent sur cette adresse : le résultat s'ouvre sur Assertions (E6), le corps est à côté.
+    await clickText(".result__tab", "Corps");
     await browser.waitUntil(
       async () => (await browser.$(".code").getText()).includes("session=••••"),
       {
@@ -3113,7 +3139,7 @@ describe("Lot J - Copier et déplacer (4.1-f, 4.1-g, 3.2-c)", () => {
         }),
       { timeoutMsg: "menu ⋯ de la requête liée attendu" },
     );
-    await browser.$('[role="menuitem"]').waitForExist({ timeoutMsg: "menu ⋯ ouvert attendu" });
+    await waitForAny('[role="menuitem"]', "menu ⋯ ouvert attendu");
     await clickText('[role="menuitem"]', "Transférer au référentiel de tests…");
     await browser.$(".transfer").waitForDisplayed({ timeoutMsg: "fenêtre de transfert attendue" });
     await screenshot(browser, "30-transferer-un-endpoint");
