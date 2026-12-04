@@ -272,23 +272,36 @@ l'installeur Windows, qui s'appuie sur le WebView2 du système.
 ## Publier une version
 
 Les versions suivent [SemVer](https://semver.org/lang/fr/). `Develop` reçoit les pull requests,
-`main` porte les versions publiées.
+`main` porte les versions publiées. **Chaque fusion dans `main` publie une version** : rien à
+faire à la main.
 
-1. **Passer à la nouvelle version** par une pull request vers `Develop` (`chore: version X.Y.Z`) :
-   `npm version X.Y.Z --no-git-tag-version` (`package.json` et `package-lock.json`), puis
-   `version` dans `src-tauri/Cargo.toml`, `src-tauri/core/Cargo.toml`, `src-tauri/cli/Cargo.toml`
-   et `src-tauri/tauri.conf.json`, puis dans `src-tauri/` (`Cargo.lock`) :
-   `cargo update -p arnod -p arnod-core -p arnod-cli --offline`.
-   `node scripts/check-version.mjs` vérifie que les dix sources concordent ; `npm run check` et
-   la CI le lancent aussi.
-2. **Fusionner `Develop` dans `main`** avec un commit de merge.
-3. **Poser le tag sur `main`** et le pousser :
-   `git tag -a vX.Y.Z -m "Arnod X.Y.Z" && git push origin vX.Y.Z`.
-4. **La CI publie la release** : build, tests, contrôle tag = version, puis release GitHub avec
+1. **Fusionner `Develop` dans `main`** avec un commit de merge.
+2. **La CI choisit la version** (job « Version à publier » de `build.yml`,
+   `scripts/release-version.mjs`) : celle des fichiers si son tag `vX.Y.Z` n'existe pas encore,
+   sinon la suivante libre (0.1.0 → 0.1.1 ; 0.2.0-beta.1 → 0.2.0-beta.2 ; 0.2.0-beta9 →
+   0.2.0-beta9.1). Dans ce second cas, elle
+   l'écrit dans les dix sources (`scripts/set-version.mjs`) et commite `chore: version X.Y.Z` sur
+   `main`. Elle pose le tag `vX.Y.Z` avant les builds.
+3. **La CI publie la release** : build, tests, contrôle tag = version, puis release GitHub avec
    l'installeur Windows, l'AppImage, leurs signatures (`.sig`), le manifeste `latest.json` et des
-   notes générées à partir des pull requests. Un tag avec suffixe (`v0.2.0-beta.1`) publie une
+   notes générées à partir des pull requests. Une version avec suffixe (`0.2.0-beta.1`) publie une
    préversion, proposée seulement sur le canal « Préversions ». Ne pas créer la release à la main ;
    si elle existe déjà, la CI y ajoute les paquets.
+4. **Fusionner `main` dans `Develop`** après une publication où la CI a changé la version, pour
+   que `Develop` reprenne son commit `chore: version`.
+
+Pour une version mineure ou majeure, ou une préversion, la choisir avant la fusion, par une pull
+request vers `Develop` (`chore: version X.Y.Z`) : `node scripts/set-version.mjs X.Y.Z` l'écrit
+dans les dix sources (`package.json`, `package-lock.json`, les trois `Cargo.toml`, `Cargo.lock`,
+`tauri.conf.json`) ; `node scripts/check-version.mjs` vérifie qu'elles concordent, et
+`npm run check` et la CI le lancent aussi.
+
+Si un job échoue, **relancer l'exécution** (les jobs en échec ou toute l'exécution) republie la
+même version : le tag est déjà posé.
+Deux fusions rapprochées passent une à une ; si `main` a avancé entre-temps, seule l'exécution du
+dernier commit publie (elle contient les deux). Un tag `vX.Y.Z` poussé à la main publie aussi
+(préversion depuis une autre branche, par exemple). Si `main` est un jour protégée, autoriser
+GitHub Actions à y pousser, sinon la CI ne peut pas commiter la version suivante.
 
 ### Clé de signature des mises à jour
 
@@ -301,7 +314,7 @@ qui n'est pas signé par la clé du projet. À préparer une fois, avant la prem
    `src-tauri/tauri.conf.json`, par une pull request. Elle n'a rien de secret ; seules les versions
    qui l'embarquent savent installer les suivantes.
 3. Ajouter les secrets du dépôt `TAURI_SIGNING_PRIVATE_KEY` (contenu de `~/.tauri/arnod.key`) et
-   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Sans eux, la CI refuse de publier un tag.
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Sans eux, la CI refuse de publier une version.
 4. Garder la clé privée et son mot de passe aussi dans un gestionnaire de mots de passe : perdue,
    plus aucun poste installé n'accepterait de mise à jour automatique (réinstallation à la main).
 
