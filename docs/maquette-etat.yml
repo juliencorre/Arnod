@@ -228,6 +228,7 @@ pages:
       - "2026-12-02 : a : ▶ sur la ligne d'un test, menu ⋯ d'un dossier avec « Nouveau ▸ », création nommée sur place (code aligné selon etude-parcours-utilisateurs, lot T1)."
       - "2026-12-02 : a : onglet du test aligné sur 4.2-a, étapes numérotées d'après le schéma du test, compteurs en pastille (code aligné selon etude-parcours-utilisateurs, lot T2)."
       - "2026-12-02 : a, a ter : pastille d'environnement réduite sur la ligne du projet, champ-bouton « Rechercher… Ctrl+K », ⋯ sur un projet replié, « Filtrer » pour le seul projet ouvert, pied « + Projet ▾ » ; « Ajouter un contrat… » ouvre une seule fenêtre (coller un texte ou une adresse, fichier, contrat vide), « Importer… » dans le menu « + » du projet (code aligné selon etude-parcours-utilisateurs, lot N)."
+      - "2026-12-05 : f : barre latérale allégée proposée, comparée à 4.1-a et 1.2-a : ni icône de dossier ni fiole dans l'arbre, statut ✓ / ✕ du test à droite, icônes des sections en gris, sections en 13 px sur 28 px, projet sans pastille-lettre (à décider)."
     ecrans:
       "0": { etat: remplacé }
       a:
@@ -276,6 +277,11 @@ pages:
         ecart:
           texte: "Passage trouvé souligné et en gras (pas de fond) ; dossiers avec leur nombre de requêtes non filtré ; le filtre ne porte pas sur les requêtes rangées sous les contrats (la maquette ne le montre que sur le référentiel)."
           aligner: maquette
+      f:
+        etat: à décider
+        ecart:
+          texte: "Proposition à retenir ou à écarter : l'application garde l'icône de dossier et la fiole (grises) dans l'arbre, la pastille-lettre du projet et des sections en demi-gras ; un test y montre le compteur de ses étapes, pas un statut ✓ / ✕."
+          aligner: à décider
   "1.3":
     nom: "Onglets"
     version: MVP
