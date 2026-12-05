@@ -250,6 +250,7 @@ pages:
       - "2026-12-05 : h : variante : déplier un arbre n'ajoute plus d'écart ; sa bande se pose sous ses lignes, qui gardent leur place, et déborde de 4 px sur les côtés."
       - "2026-12-05 : h : le référentiel parle métier : ni GET ni POST devant un test, une étape ou une requête ; le numéro de l'étape tient la colonne de tête, à la place du chevron ; les méthodes restent dans les contrats."
       - "2026-12-05 : h : variante : le titre d'un arbre ouvert est la tête de sa bande, sur le fond des pastilles (--color-chip), coins du haut arrondis ; collé en haut de la liste au défilement, avec un trait dessous (référentiel défilé, en clair et en sombre)."
+      - "2026-12-05 : h : variante : bandes et têtes à 6 px (--radius-md, listes et lignes) au lieu de 10 px : une bande range une arborescence, elle ne flotte pas."
     ecrans:
       "0": { etat: remplacé }
       a:
