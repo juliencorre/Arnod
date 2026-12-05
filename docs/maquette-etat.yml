@@ -248,6 +248,7 @@ pages:
       - "2026-12-05 : h : bandes de la variante en retrait, coins arrondis (10 px, --radius-lg), 4 px autour des lignes, qui gardent leur place ; 12 px entre les groupes, bandes comprises."
       - "2026-12-05 : h : variante : même écart entre toutes les sections (pages et arbres repliés) ; seul un arbre déplié se détache, 6 px au-dessus et au-dessous de sa bande."
       - "2026-12-05 : h : variante : déplier un arbre n'ajoute plus d'écart ; sa bande se pose sous ses lignes, qui gardent leur place, et déborde de 4 px sur les côtés."
+      - "2026-12-05 : h : le référentiel parle métier : ni GET ni POST devant un test, une étape ou une requête ; le numéro de l'étape tient la colonne de tête, à la place du chevron ; les méthodes restent dans les contrats."
     ecrans:
       "0": { etat: remplacé }
       a:
@@ -309,7 +310,7 @@ pages:
       h:
         etat: à décider
         ecart:
-          texte: "Proposition à retenir ou à écarter : dans l'application, chaque section se déplie dans la barre, sans groupes ; le nom du projet est en 13 px et sa ligne porte la pastille d'environnement réduite avec + et ⋯ ; un dossier montre « réussies / exécutées » en pastille, et les enfants n'ont pas de trait de rattachement."
+          texte: "Proposition à retenir ou à écarter : dans l'application, chaque section se déplie dans la barre, sans groupes ; le nom du projet est en 13 px et sa ligne porte la pastille d'environnement réduite avec + et ⋯ ; un dossier montre « réussies / exécutées » en pastille, les enfants n'ont pas de trait de rattachement, et une étape ou une requête du référentiel montre sa méthode (GET, POST)."
           aligner: à décider
       i:
         etat: à décider
