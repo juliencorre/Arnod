@@ -236,6 +236,7 @@ pages:
       - "2026-12-05 : g : l'icône d'une section ne disparaît plus au survol ni au focus : le chevron paraît après son nom, sans rien déplacer."
       - "2026-12-05 : h : barre latérale en pages et en arbres proposée, d'après une proposition extérieure analysée : sections-pages sans chevron (ligne marquée tant que la page est affichée), contrats et référentiel seuls dépliables, trois groupes, projet en 15 px, environnement et « Exécuter » sous le projet ouvert, traits de rattachement, colonne de statut ✓ / ✕ au bord (à décider)."
       - "2026-12-05 : h : chaque arbre isolé entre deux traits, déplié ou non : les pages du projet en haut (« Mocks » et « Templates » remontent), puis les contrats, puis le référentiel, puis les pages du suivi."
+      - "2026-12-05 : h : variante à comparer, les contrats en page dans les mêmes situations : un seul arbre (le référentiel), 7 lignes et un trait de moins, le référentiel 223 px plus haut ; un endpoint n'est plus à un clic dans la barre (RC1 à RC9 changeraient)."
     ecrans:
       "0": { etat: remplacé }
       a:
