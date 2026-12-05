@@ -31,6 +31,8 @@ transverses:
     aligner: maquette
   - texte: "Ligne du projet : les écrans dessinent ▶ (exécuter le projet) entre la pastille d'environnement et + ; l'application l'a retiré, un run du projet mêlant contrats et tests : un contrat, un dossier ou un test s'exécute depuis sa ligne (1.2-g, 1.2-h)."
     aligner: maquette
+  - texte: "Référentiel de tests : les écrans dessinent la méthode (GET, POST) devant une requête ou une étape ; l'application n'en montre plus, le référentiel parlant métier : le numéro de l'étape tient la colonne de tête, les méthodes restent sous les contrats (1.2-h ; 1.2-g les dessine encore)."
+    aligner: maquette
   - texte: "Statut d'un test ou d'une requête dans les barres latérales de la maquette (revue de l'étude des parcours) : un point de couleur seul sur la plupart des écrans ; l'application écrit ✓ ou ✕ (StatusMark). Corrigé seulement sur les écrans repris selon l'étude."
     aligner: maquette
   - texte: "Dans la barre latérale de la page 4.7, « Lister les commandes » est dessinée comme un test (fiole) alors que c'est une requête (revue de l'étude des parcours)."
@@ -252,6 +254,7 @@ pages:
       - "2026-12-05 : h : variante : le titre d'un arbre ouvert est la tête de sa bande, sur le fond des pastilles (--color-chip), coins du haut arrondis ; collé en haut de la liste au défilement, avec un trait dessous (référentiel défilé, en clair et en sombre)."
       - "2026-12-05 : h : variante : bandes et têtes à 6 px (--radius-md, listes et lignes) au lieu de 10 px : une bande range une arborescence, elle ne flotte pas."
       - "2026-12-05 : h : variante : retrait de 6 px retenu de chaque côté de la bande (4 px plus large que la recherche et l'environnement, pour que nombres et ✓ / ✕ des arbres gardent le bord droit des pages) ; pas de trait sur les côtés."
+      - "2026-12-05 : ni GET ni POST dans le référentiel de l'application (TreeRow) : le numéro de l'étape tient la colonne de tête ; h : l'écart ne cite plus les méthodes ; écart transverse pour les écrans qui les dessinent encore."
     ecrans:
       "0": { etat: remplacé }
       a:
@@ -313,7 +316,7 @@ pages:
       h:
         etat: à décider
         ecart:
-          texte: "Proposition à retenir ou à écarter : dans l'application, chaque section se déplie dans la barre, sans groupes ; le nom du projet est en 13 px et sa ligne porte la pastille d'environnement réduite avec + et ⋯ ; un dossier montre « réussies / exécutées » en pastille, les enfants n'ont pas de trait de rattachement, et une étape ou une requête du référentiel montre sa méthode (GET, POST)."
+          texte: "Proposition à retenir ou à écarter : dans l'application, chaque section se déplie dans la barre, sans groupes ; le nom du projet est en 13 px et sa ligne porte la pastille d'environnement réduite avec + et ⋯ ; un dossier montre « réussies / exécutées » en pastille, et les enfants n'ont pas de trait de rattachement."
           aligner: à décider
       i:
         etat: à décider

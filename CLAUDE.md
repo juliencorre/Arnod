@@ -547,6 +547,9 @@ du projet » (option a), captures `docs/maquettes/6*.png`.
   (« Contrats de service », avec les requêtes liées) et `TreePanel` (« Référentiel de tests » : les
   requêtes sans contrat), dont les créations passent par leurs méthodes exposées. En tête de la
   barre latérale, le champ-bouton « Rechercher… Ctrl+K » ouvre la palette.
+- Le référentiel parle métier (1.2-h) : ni GET ni POST devant une requête ou une étape
+  (`TreeRow`) ; le numéro de l'étape tient la colonne de tête, à la place du chevron. Les méthodes
+  restent sous les contrats, sur leurs opérations (`ContractsSection`).
 - Toute ligne de la barre latérale suit la grille `--tree-pad`, `--tree-indent`, `--tree-lead`,
   `--tree-gap` (définie par `AppSidebar`) : une colonne de tête de largeur fixe, le libellé
   après ; une nouvelle ligne la reprend au lieu de marges propres.
