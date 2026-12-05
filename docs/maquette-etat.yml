@@ -232,6 +232,7 @@ pages:
       - "2026-12-05 : f : la colonne de tête se réduit au chevron là où la pastille-lettre ou la fiole disparaît (projet, test « Clients ») : le nom reprend leur place."
       - "2026-12-05 : g : barre latérale repensée proposée, comparée à l'écran d'aujourd'hui à 340 et 260 px : sections en titres de groupe sans retrait, une seule colonne de tête (le chevron), méthodes neutres, couleur réservée aux statuts, demi-gras pour ce qui regroupe (à décider)."
       - "2026-12-05 : g : icônes des sections remises en tête, à la place du chevron (montré au survol et au focus), contenu des sections en retrait sous leur nom ; le cas à 260 px laisse la place à neuf sections repliées."
+      - "2026-12-05 : g : tout ce qui finit une ligne (nombre, ✓ / ✕, version, indicateur, + et ⋯, pastille d'environnement) s'arrête sur un même bord droit, 6 px avant celui des fonds ; le nombre d'une section repliée passe en bout de ligne."
     ecrans:
       "0": { etat: remplacé }
       a:
