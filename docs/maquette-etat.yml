@@ -239,6 +239,7 @@ pages:
       - "2026-12-05 : h : variante à comparer, les contrats en page dans les mêmes situations : un seul arbre (le référentiel), 7 lignes et un trait de moins, le référentiel 223 px plus haut ; un endpoint n'est plus à un clic dans la barre (RC1 à RC9 changeraient)."
       - "2026-12-05 : h : variante des contrats en page retirée : les contrats restent un arbre de la barre."
       - "2026-12-05 : i : ce que la barre retient de Material 3 : barre réduite aux icônes (rail replié, 52 px, seules les marques d'attention en badge, nombres dans l'infobulle), survol distinct de la sélection (jetons --color-hover et --color-accent-soft-hover proposés), focus en contour ; écarté : lignes de 56 dp, pilule, graisse 500, couleurs générées (à décider)."
+      - "2026-12-05 : h, i : plus de « Exécuter » à l'échelle du projet, qui mêlerait contrats et tests : sous le projet ouvert, l'environnement seul ; un contrat, un dossier ou un test s'exécute depuis sa ligne (▶ au survol) ; la barre réduite perd son ▶."
     ecrans:
       "0": { etat: remplacé }
       a:
