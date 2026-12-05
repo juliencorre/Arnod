@@ -237,6 +237,7 @@ pages:
       - "2026-12-05 : h : barre latérale en pages et en arbres proposée, d'après une proposition extérieure analysée : sections-pages sans chevron (ligne marquée tant que la page est affichée), contrats et référentiel seuls dépliables, trois groupes, projet en 15 px, environnement et « Exécuter » sous le projet ouvert, traits de rattachement, colonne de statut ✓ / ✕ au bord (à décider)."
       - "2026-12-05 : h : chaque arbre isolé entre deux traits, déplié ou non : les pages du projet en haut (« Mocks » et « Templates » remontent), puis les contrats, puis le référentiel, puis les pages du suivi."
       - "2026-12-05 : h : variante à comparer, les contrats en page dans les mêmes situations : un seul arbre (le référentiel), 7 lignes et un trait de moins, le référentiel 223 px plus haut ; un endpoint n'est plus à un clic dans la barre (RC1 à RC9 changeraient)."
+      - "2026-12-05 : h : variante des contrats en page retirée : les contrats restent un arbre de la barre."
       - "2026-12-05 : i : ce que la barre retient de Material 3 : barre réduite aux icônes (rail replié, 52 px, seules les marques d'attention en badge, nombres dans l'infobulle), survol distinct de la sélection (jetons --color-hover et --color-accent-soft-hover proposés), focus en contour ; écarté : lignes de 56 dp, pilule, graisse 500, couleurs générées (à décider)."
     ecrans:
       "0": { etat: remplacé }
