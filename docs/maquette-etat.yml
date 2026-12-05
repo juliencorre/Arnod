@@ -231,6 +231,7 @@ pages:
       - "2026-12-05 : f : barre latérale allégée proposée, comparée à 4.1-a et 1.2-a : ni icône de dossier ni fiole dans l'arbre, statut ✓ / ✕ du test à droite, icônes des sections en gris, sections en 13 px sur 28 px, projet sans pastille-lettre (à décider)."
       - "2026-12-05 : f : la colonne de tête se réduit au chevron là où la pastille-lettre ou la fiole disparaît (projet, test « Clients ») : le nom reprend leur place."
       - "2026-12-05 : g : barre latérale repensée proposée, comparée à l'écran d'aujourd'hui à 340 et 260 px : sections en titres de groupe sans retrait, une seule colonne de tête (le chevron), méthodes neutres, couleur réservée aux statuts, demi-gras pour ce qui regroupe (à décider)."
+      - "2026-12-05 : g : icônes des sections remises en tête, à la place du chevron (montré au survol et au focus), contenu des sections en retrait sous leur nom ; le cas à 260 px laisse la place à neuf sections repliées."
     ecrans:
       "0": { etat: remplacé }
       a:
@@ -287,7 +288,7 @@ pages:
       g:
         etat: à décider
         ecart:
-          texte: "Proposition à retenir ou à écarter : l'application fait de chaque section une ligne de l'arbre (icône, nom en demi-gras, contenu décalé de 20 px), colore les méthodes (GET vert, POST orange, DELETE rouge, en 700) et garde la pastille-lettre du projet, le badge « API », la version en pastille, la fiole et l'icône de dossier."
+          texte: "Proposition à retenir ou à écarter : l'application met le chevron et l'icône côte à côte en tête de chaque section, colore les méthodes (GET vert, POST orange, DELETE rouge, en 700) et garde la pastille-lettre du projet, le badge « API », la version en pastille, la fiole et l'icône de dossier."
           aligner: à décider
   "1.3":
     nom: "Onglets"
