@@ -6,13 +6,54 @@
 [![Fiabilité](https://sonarcloud.io/api/project_badges/measure?project=juliencorre_Arnod&metric=reliability_rating)](https://sonarcloud.io/summary/overall?id=juliencorre_Arnod)
 [![Maintenabilité](https://sonarcloud.io/api/project_badges/measure?project=juliencorre_Arnod&metric=sqale_rating)](https://sonarcloud.io/summary/overall?id=juliencorre_Arnod)
 
-Application de bureau de test, destinée à remplacer SoapUI et Bruno : des étapes de toutes natures
-(REST aujourd'hui ; SOAP, base de données, messages, traitements et écrans ensuite) dans un même
-test.
+[![Licence MIT](https://img.shields.io/github/license/juliencorre/Arnod)](LICENSE)
+[![Dernière version](https://img.shields.io/github/v/release/juliencorre/Arnod?include_prereleases)](https://github.com/juliencorre/Arnod/releases)
+[![PR bienvenues](https://img.shields.io/badge/PR-bienvenues-brightgreen)](CONTRIBUTING.md)
+[![Good first issues](https://img.shields.io/github/issues/juliencorre/Arnod/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/juliencorre/Arnod/labels/good%20first%20issue)
+
+**Tester vos API, sans compte, sans cloud, avec des fichiers que Git comprend.**
+
+Arnod est une application de bureau libre de test d'API, pensée pour remplacer SoapUI et Bruno :
+des étapes de toutes natures (REST aujourd'hui ; SOAP, base de données, messages, traitements et
+écrans ensuite) dans un même test. _English: see [README.en.md](README.en.md)._
+
+[**Télécharger la dernière version**](https://github.com/juliencorre/Arnod/releases/latest) ·
+[Contribuer](CONTRIBUTING.md) · [Discussions](https://github.com/juliencorre/Arnod/discussions) ·
+[Feuille de route](#feuille-de-route)
+
+## Pourquoi Arnod ?
+
+- **Vos tests sont des fichiers ouverts.** Un projet est une collection
+  [OpenCollection](https://spec.opencollection.com) 1.0.0, lue aussi par Bruno : pas de format
+  propriétaire, pas de compte, rien dans le cloud. Les secrets vont dans le coffre du système,
+  jamais dans le projet.
+- **Du contrat au test.** Un contrat OpenAPI crée les requêtes de ses opérations et vérifie la
+  conformité de chaque réponse.
+- **Des tests, pas seulement des requêtes.** Enchaînez les étapes en liste ou en schéma
+  (conditions, boucles, scripts), avec jeux de données, templates, Avant / Après.
+- **Le même moteur dans l'application et en ligne de commande** : `arnod run` rejoue vos tests en
+  CI, avec rapports JUnit, Allure et HTML.
+- **Travail d'équipe par Git**, intégré, sans conflit incompréhensible.
+- **Léger et sûr** : application Tauri (installeur < 15 Mo), installation sans droits
+  administrateur, vérification TLS jamais désactivable.
+
+## Feuille de route
+
+- **Livré** : projets et workspaces, contrats OpenAPI, requêtes REST et assertions, runs, import
+  Bruno, recherche, ligne de commande, synchronisation Git, tests en schéma, scripts, jeux de
+  données, templates, mises à jour signées.
+- **En cours** : qualité du MVP et alignement sur la maquette ([`docs/plan-qualite-mvp.md`](docs/plan-qualite-mvp.md)).
+- **À venir** : SOAP (WSDL), mocks, étapes base de données, messages et IHM, import Postman,
+  signature de code.
+
+Une idée, un manque ? Ouvrez une [discussion](https://github.com/juliencorre/Arnod/discussions).
+
+<details>
+<summary>Statut détaillé du projet</summary>
 
 > **Statut : accueil « Essayer une étape » (REST), projets et sélecteur de workspace, fenêtres et
 > zones, contrats de services, format OpenCollection.** Sur le squelette technique
-> ([`PRD-squelette.md`](PRD-squelette.md)), Arnod crée et gère des projets et des
+> ([`docs/PRD-squelette.md`](docs/PRD-squelette.md)), Arnod crée et gère des projets et des
 > workspaces selon [`docs/plan-projets-workspaces.md`](docs/plan-projets-workspaces.md), révisé
 > par [`docs/plan-workspaces-onglets.md`](docs/plan-workspaces-onglets.md) puis
 > [`docs/plan-selecteur-workspace.md`](docs/plan-selecteur-workspace.md) : un sélecteur en tête
@@ -27,6 +68,8 @@ test.
 > ([`docs/plan-configuration-endpoint.md`](docs/plan-configuration-endpoint.md)). L'accueil essaie
 > une étape sans projet : l'essai est gardé dans « Non classés », sous le contrat déduit de son
 > serveur ([`docs/plan-accueil-non-classes.md`](docs/plan-accueil-non-classes.md)).
+
+</details>
 
 | Thème clair                                      | Thème sombre                                           |
 | ------------------------------------------------ | ------------------------------------------------------ |
@@ -419,6 +462,15 @@ Restent à vérifier à la main (le runner Windows CI est administrateur) :
 - [ ] Installation et désinstallation sur un **compte Windows standard**, sans invite UAC.
 - [ ] Installation sur un Windows 10 sans WebView2.
 - [ ] Démarrage à froid < 2 s (N4) et mémoire au repos < 150 Mo (N5) sur le poste de référence.
+
+## Contribuer
+
+Arnod cherche des contributrices et des contributeurs : code Rust ou Vue, tests, documentation,
+traductions, retours d'usage. Commencez par le [guide de contribution](CONTRIBUTING.md) et les
+issues [`good first issue`](https://github.com/juliencorre/Arnod/labels/good%20first%20issue).
+Le [code de conduite](CODE_OF_CONDUCT.md) s'applique à tous les espaces du projet ; une faille de
+sécurité se signale selon [SECURITY.md](SECURITY.md). Les plans de travail sont dans
+[`docs/`](docs/README.md).
 
 ## Licence
 

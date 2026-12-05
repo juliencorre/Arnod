@@ -2,7 +2,7 @@
   "name": "arnod",
   "private": true,
   "version": "0.1.0",
-  "description": "Arnod - application de test d'API (squelette Tauri 2 + Vue 3)",
+  "description": "Arnod - application de bureau de test d'API (REST, contrats OpenAPI, tests en schéma), format OpenCollection ouvert, Tauri 2 + Vue 3 + Rust",
   "license": "MIT",
   "type": "module",
   "engines": {

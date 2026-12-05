@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Poser une question ou proposer une idée
+    url: https://github.com/juliencorre/Arnod/discussions
+    about: "Les discussions sont faites pour les questions, les idées et les retours d'usage."
+  - name: Signaler une faille de sécurité
+    url: https://github.com/juliencorre/Arnod/security/advisories/new
+    about: "Ne publiez jamais une faille dans une issue, utilisez ce signalement privé."

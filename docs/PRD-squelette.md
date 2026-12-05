@@ -80,7 +80,7 @@ Principes :
 ```
 arnod/
 ├── CLAUDE.md                 # Règles pour Claude Code
-├── PRD-squelette.md          # Ce document
+├── docs/PRD-squelette.md     # Ce document
 ├── package.json
 ├── vite.config.ts
 ├── src/                      # Frontend Vue
