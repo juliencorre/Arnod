@@ -543,7 +543,7 @@ du projet » (option a), captures `docs/maquettes/6*.png`.
   (`EnvironmentChip` `variant="project"` : point de couleur et nom court, le carré seul à
   l'étroit), puis + (ajouter) et ⋯ (autres, aussi sur un projet replié), visibles au survol, au
   focus et sur le projet ouvert ; pas de ▶ : un run du projet mêlerait contrats et tests, un
-  contrat, un dossier ou un test s'exécute depuis sa ligne (1.2-g) ; puis `ContractsSection`
+  contrat, un dossier ou un test s'exécute depuis sa ligne (1.2-h) ; puis `ContractsSection`
   (« Contrats de service », avec les requêtes liées) et `TreePanel` (« Référentiel de tests » : les
   requêtes sans contrat), dont les créations passent par leurs méthodes exposées. En tête de la
   barre latérale, le champ-bouton « Rechercher… Ctrl+K » ouvre la palette.

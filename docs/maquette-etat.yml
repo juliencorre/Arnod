@@ -27,17 +27,11 @@ transverses:
     page: "0.5"
   - texte: "Onglet d'une requête selon l'étude des parcours (X1, X2, E6), version 0.2 : nom en titre modifiable, ligne de titre portant la pastille d'environnement, onglets fixes par nature, onglet Assertions au résultat, résultat sur une seule rangée d'onglets. Redessiné en 5.1-a, b, b bis, b ter, h, i, 3.2-a, 3.3-0, 3.3-c, 4.2-b bis, 4.7-a, 2.2-a et 7.1-e ; les autres écrans qui montrent l'éditeur (5.1-b quater, 5.1-c, 5.1-c bis, 3.2-a2, 3.2-a3, 4.2-b, 4.2-c…) gardent l'ancienne forme."
     aligner: maquette
-  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : réduite sur la ligne du projet (+ et ⋯ restent visibles), dans la ligne de titre de l'éditeur, juste avant « ▶ Exécuter… » dans les en-têtes de test, de dossier et de contrat. Redessiné en 1.2-a, 3.3-0 et sur les écrans repris de la même version ; les autres barres latérales la gardent sur une ligne à part."
+  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : dans la ligne de titre de l'éditeur, juste avant « ▶ Exécuter… » dans les en-têtes de test, de dossier et de contrat. Redessiné en 3.3-0 et sur les écrans repris de la même version."
     aligner: maquette
-  - texte: "Ligne du projet : les écrans dessinent ▶ (exécuter le projet) entre la pastille d'environnement et + ; l'application l'a retiré, un run du projet mêlant contrats et tests : un contrat, un dossier ou un test s'exécute depuis sa ligne (1.2-g, 1.2-h)."
-    aligner: maquette
-  - texte: "Référentiel de tests : les écrans dessinent la méthode (GET, POST) devant une requête ou une étape ; l'application n'en montre plus, le référentiel parlant métier : le numéro de l'étape tient la colonne de tête, les méthodes restent sous les contrats (1.2-h ; 1.2-g les dessine encore)."
-    aligner: maquette
-  - texte: "Statut d'un test ou d'une requête dans les barres latérales de la maquette (revue de l'étude des parcours) : un point de couleur seul sur la plupart des écrans ; l'application écrit ✓ ou ✕ (StatusMark). Corrigé seulement sur les écrans repris selon l'étude."
-    aligner: maquette
-  - texte: "Dans la barre latérale de la page 4.7, « Lister les commandes » est dessinée comme un test (fiole) alors que c'est une requête (revue de l'étude des parcours)."
-    aligner: maquette
-    page: "4.7"
+  - texte: "Barre latérale selon 1.2-h (variante en bandes), dessinée dans toutes les maquettes : « Rechercher… Ctrl+K » en tête, nom du projet en 15 px avec + et ⋯ (sans ▶), sélecteur d'environnement dessous, pages sans chevron, Contrats de service et Référentiel de tests dépliés en bandes à tête marquée, statut ✓ / ✕ en colonne, référentiel sans méthode (le numéro de l'étape en tête). L'application garde l'ancienne barre : sections dépliées dans la barre sans bande, pastille d'environnement réduite sur la ligne du projet, « réussies / exécutées » en pastille, enfants sans trait de rattachement."
+    aligner: code
+    page: "1.2"
 pages:
   "0.1":
     nom: "Périmètre et feuille de route"
@@ -255,8 +249,8 @@ pages:
       - "2026-12-05 : h : variante : bandes et têtes à 6 px (--radius-md, listes et lignes) au lieu de 10 px : une bande range une arborescence, elle ne flotte pas."
       - "2026-12-05 : h : variante : retrait de 6 px retenu de chaque côté de la bande (4 px plus large que la recherche et l'environnement, pour que nombres et ✓ / ✕ des arbres gardent le bord droit des pages) ; pas de trait sur les côtés."
       - "2026-12-05 : ni GET ni POST dans le référentiel de l'application (TreeRow) : le numéro de l'étape tient la colonne de tête ; h : l'écart ne cite plus les méthodes ; écart transverse pour les écrans qui les dessinent encore."
+      - "2026-12-05 : h retenue : la variante en bandes devient la barre latérale de toutes les maquettes, en clair et en sombre (écart transverse : le code suit dans un autre lot) ; retirés : les propositions 0, b, c, f, g et i, la version en traits de h, et 6.7-c, doublon de 6.5-b bis."
     ecrans:
-      "0": { etat: remplacé }
       a:
         etat: livré
         pr: [33]
@@ -278,8 +272,6 @@ pages:
         ecart:
           texte: "La zone principale d'un projet vide garde ses quatre points de départ (1.2-d), dont « + Test »."
           aligner: maquette
-      b: { etat: variante }
-      c: { etat: variante }
       d:
         etat: livré
         pr: [36, 40, 48]
@@ -303,26 +295,11 @@ pages:
         ecart:
           texte: "Passage trouvé souligné et en gras (pas de fond) ; dossiers avec leur nombre de requêtes non filtré ; le filtre ne porte pas sur les requêtes rangées sous les contrats (la maquette ne le montre que sur le référentiel)."
           aligner: maquette
-      f:
-        etat: à décider
-        ecart:
-          texte: "Proposition à retenir ou à écarter : l'application garde l'icône de dossier et la fiole (grises) dans l'arbre, la pastille-lettre du projet et des sections en demi-gras ; un test y montre le compteur de ses étapes, pas un statut ✓ / ✕."
-          aligner: à décider
-      g:
-        etat: à décider
-        ecart:
-          texte: "Proposition à retenir ou à écarter : l'application met le chevron et l'icône côte à côte en tête de chaque section, colore les méthodes (GET vert, POST orange, DELETE rouge, en 700) et garde la pastille-lettre du projet, le badge « API », la version en pastille, la fiole et l'icône de dossier."
-          aligner: à décider
       h:
-        etat: à décider
+        etat: à faire
         ecart:
-          texte: "Proposition à retenir ou à écarter : dans l'application, chaque section se déplie dans la barre, sans groupes ; le nom du projet est en 13 px et sa ligne porte la pastille d'environnement réduite avec + et ⋯ ; un dossier montre « réussies / exécutées » en pastille, et les enfants n'ont pas de trait de rattachement."
-          aligner: à décider
-      i:
-        etat: à décider
-        ecart:
-          texte: "Proposition à retenir ou à écarter : dans l'application, survol et sélection ont le même fond (--color-accent-soft) et la barre latérale n'a que deux états, affichée ou masquée (Ctrl+\\)."
-          aligner: à décider
+          texte: "L'application garde l'ancienne barre : chaque section se déplie dans la barre, sans bande ni tête marquée ; le nom du projet est en 13 px et sa ligne porte la pastille d'environnement réduite avec + et ⋯ ; un dossier montre « réussies / exécutées » en pastille, et les enfants n'ont pas de trait de rattachement."
+          aligner: code
   "1.3":
     nom: "Onglets"
     version: MVP
@@ -1490,10 +1467,11 @@ pages:
     nom: "Tableau de bord"
     version: V8
     liees: ["6.3", "6.2", "6.4"]
+    journal:
+      - "2026-12-05 : c retiré, doublon de 6.5-b bis."
     ecrans:
       a: { etat: à faire }
       b: { etat: à faire }
-      c: { etat: à faire }
       d: { etat: à faire }
   "7.1":
     nom: "Synchronisation"

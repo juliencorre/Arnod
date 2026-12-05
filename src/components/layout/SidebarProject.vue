@@ -5,7 +5,7 @@
  * visibles sur le projet ouvert, au survol comme au focus ; puis ses contrats, avec leurs
  * requêtes, et son référentiel de tests (docs/plan-requetes-dans-contrats.md, RC6). Pas de ▶ :
  * un run du projet mêlerait contrats et tests ; un contrat, un dossier ou un test s'exécute
- * depuis sa ligne (1.2-g, 1.2-h).
+ * depuis sa ligne (1.2-h).
  *
  * Étude des parcours (1.2-a, 3.3-0 : O9, O10, O11, X8) : la pastille d'environnement est sur la
  * ligne du projet, déplié ou replié (plus de ligne à part) ; un projet replié garde son ⋯ ; le
