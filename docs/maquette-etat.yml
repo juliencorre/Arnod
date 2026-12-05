@@ -244,6 +244,7 @@ pages:
       - "2026-12-05 : h, i : plus de « Exécuter » à l'échelle du projet, qui mêlerait contrats et tests : sous le projet ouvert, l'environnement seul ; un contrat, un dossier ou un test s'exécute depuis sa ligne (▶ au survol) ; la barre réduite perd son ▶."
       - "2026-12-05 : g : plus de ▶ sur la ligne du projet proposée (+ et ⋯ seuls) ; sa pastille d'environnement prend la place libérée."
       - "2026-12-05 : ▶ retiré de la ligne du projet dans l'application (SidebarProject) : un contrat, un dossier ou un test s'exécute depuis sa ligne ; écart transverse pour les écrans qui le dessinent encore ; g : colonne « Aujourd'hui » sans ▶."
+      - "2026-12-05 : h : variante en bandes de fond au lieu des traits : un arbre déplié s'ouvre sur le fond de la zone principale (--color-bg), d'un bord à l'autre de la barre, les pages restent sur le fond de la barre ; espaces entre les groupes, survol en voile (texte à 8 %), mêmes situations en clair et en sombre (à décider)."
     ecrans:
       "0": { etat: remplacé }
       a:
