@@ -1,7 +1,7 @@
 # CLAUDE.md - Règles pour Claude Code
 
 Arnod est une application de bureau de test d'API (remplaçant de SoapUI et Bruno).
-Ce dépôt part du **squelette technique** décrit dans `PRD-squelette.md` : Tauri 2,
+Ce dépôt part du **squelette technique** décrit dans `docs/PRD-squelette.md` : Tauri 2,
 frontend Vue 3 + TypeScript + Vite + Pinia, cœur natif Rust. Toute nouvelle
 fonctionnalité part de cette base et respecte les règles ci-dessous.
 

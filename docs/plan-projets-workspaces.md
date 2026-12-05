@@ -4,7 +4,7 @@
 
 Plan d'implémentation de deux cas d'usage d'Arnod : **la création et la gestion des projets**,
 **la création et la gestion des workspaces**. Il part du squelette décrit dans
-[`PRD-squelette.md`](../PRD-squelette.md) et respecte les règles de [`CLAUDE.md`](../CLAUDE.md).
+[`PRD-squelette.md`](PRD-squelette.md) et respecte les règles de [`CLAUDE.md`](../CLAUDE.md).
 
 Source : maquette Claude Design « Arnod - Premier usage »
 ([lien](https://claude.ai/code/artifact/a9ee8986-2c7c-4be7-8600-fb3460033bbe)), sections
