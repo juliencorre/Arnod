@@ -234,6 +234,7 @@ pages:
       - "2026-12-05 : g : icônes des sections remises en tête, à la place du chevron (montré au survol et au focus), contenu des sections en retrait sous leur nom ; le cas à 260 px laisse la place à neuf sections repliées."
       - "2026-12-05 : g : tout ce qui finit une ligne (nombre, ✓ / ✕, version, indicateur, + et ⋯, pastille d'environnement) s'arrête sur un même bord droit, 6 px avant celui des fonds ; le nombre d'une section repliée passe en bout de ligne."
       - "2026-12-05 : g : l'icône d'une section ne disparaît plus au survol ni au focus : le chevron paraît après son nom, sans rien déplacer."
+      - "2026-12-05 : h : barre latérale en pages et en arbres proposée, d'après une proposition extérieure analysée : sections-pages sans chevron (ligne marquée tant que la page est affichée), contrats et référentiel seuls dépliables, trois groupes, projet en 15 px, environnement et « Exécuter » sous le projet ouvert, traits de rattachement, colonne de statut ✓ / ✕ au bord (à décider)."
     ecrans:
       "0": { etat: remplacé }
       a:
@@ -291,6 +292,11 @@ pages:
         etat: à décider
         ecart:
           texte: "Proposition à retenir ou à écarter : l'application met le chevron et l'icône côte à côte en tête de chaque section, colore les méthodes (GET vert, POST orange, DELETE rouge, en 700) et garde la pastille-lettre du projet, le badge « API », la version en pastille, la fiole et l'icône de dossier."
+          aligner: à décider
+      h:
+        etat: à décider
+        ecart:
+          texte: "Proposition à retenir ou à écarter : dans l'application, chaque section se déplie dans la barre, sans groupes ; le nom du projet est en 13 px et sa ligne porte la pastille d'environnement réduite avec ▶, + et ⋯ ; un dossier montre « réussies / exécutées » en pastille, et les enfants n'ont pas de trait de rattachement."
           aligner: à décider
   "1.3":
     nom: "Onglets"
