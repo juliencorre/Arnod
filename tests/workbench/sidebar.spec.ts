@@ -19,15 +19,16 @@ function menuTexts(wrapper: AppWrapper, role = "menuitem"): string[] {
 }
 
 describe("barre latérale du projet", () => {
-  it("une ligne par projet : la pastille réduite après le nom, puis ▶, + et ⋯ ; replié, la pastille et ⋯ (1.2-a, O9, O10)", async () => {
+  it("une ligne par projet : la pastille réduite après le nom, puis + et ⋯ ; replié, la pastille et ⋯ (1.2-a, 1.2-g, O9, O10)", async () => {
     ({ app } = await openProject());
     const row = app.findAll(".project__row")[0];
     const tools = row?.findAll(".project__tool").map((b) => b.attributes("aria-label"));
+    // Pas de ▶ : un run du projet mêlerait contrats et tests (1.2-g, 1.2-h).
     expect(tools).toEqual([
-      "Exécuter 3 requêtes sur Local",
       "Ajouter au projet boutique-tests",
       "Plus d'actions sur boutique-tests",
     ]);
+    expect(row?.find('[aria-label^="Exécuter"]').exists()).toBe(false);
     // X8, O10 : la pastille est sur la ligne du projet, sans ▾, plus sur une ligne à part.
     const chip = row?.get(".project__env .chip--project");
     expect(chip?.text()).toBe("Local");
@@ -128,9 +129,8 @@ describe("barre latérale du projet", () => {
     await click(app, ".tree .section-head__toggle");
     const ghost = app.get(".tree__ghost");
     expect(ghost.text()).toBe("+ Nouveau test");
-    expect(app.get('[aria-label^="Exécuter"]').attributes("aria-label")).toBe(
-      "Exécuter 0 requête sur Local",
-    );
+    // Rien à exécuter, et pas de ▶ sur la ligne du projet (1.2-g).
+    expect(app.find('[aria-label^="Exécuter"]').exists()).toBe(false);
     await ghost.trigger("click");
     await flushPromises();
     expect(core.calls.some((c) => c.cmd === "tree_create_test")).toBe(true);

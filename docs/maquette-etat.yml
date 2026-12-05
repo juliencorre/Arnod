@@ -27,7 +27,9 @@ transverses:
     page: "0.5"
   - texte: "Onglet d'une requête selon l'étude des parcours (X1, X2, E6), version 0.2 : nom en titre modifiable, ligne de titre portant la pastille d'environnement, onglets fixes par nature, onglet Assertions au résultat, résultat sur une seule rangée d'onglets. Redessiné en 5.1-a, b, b bis, b ter, h, i, 3.2-a, 3.3-0, 3.3-c, 4.2-b bis, 4.7-a, 2.2-a et 7.1-e ; les autres écrans qui montrent l'éditeur (5.1-b quater, 5.1-c, 5.1-c bis, 3.2-a2, 3.2-a3, 4.2-b, 4.2-c…) gardent l'ancienne forme."
     aligner: maquette
-  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : réduite sur la ligne du projet (▶, + et ⋯ restent visibles), dans la ligne de titre de l'éditeur, juste avant « ▶ Exécuter… » dans les en-têtes de test, de dossier et de contrat. Redessiné en 1.2-a, 3.3-0 et sur les écrans repris de la même version ; les autres barres latérales la gardent sur une ligne à part."
+  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : réduite sur la ligne du projet (+ et ⋯ restent visibles), dans la ligne de titre de l'éditeur, juste avant « ▶ Exécuter… » dans les en-têtes de test, de dossier et de contrat. Redessiné en 1.2-a, 3.3-0 et sur les écrans repris de la même version ; les autres barres latérales la gardent sur une ligne à part."
+    aligner: maquette
+  - texte: "Ligne du projet : les écrans dessinent ▶ (exécuter le projet) entre la pastille d'environnement et + ; l'application l'a retiré, un run du projet mêlant contrats et tests : un contrat, un dossier ou un test s'exécute depuis sa ligne (1.2-g, 1.2-h)."
     aligner: maquette
   - texte: "Statut d'un test ou d'une requête dans les barres latérales de la maquette (revue de l'étude des parcours) : un point de couleur seul sur la plupart des écrans ; l'application écrit ✓ ou ✕ (StatusMark). Corrigé seulement sur les écrans repris selon l'étude."
     aligner: maquette
@@ -241,6 +243,7 @@ pages:
       - "2026-12-05 : i : ce que la barre retient de Material 3 : barre réduite aux icônes (rail replié, 52 px, seules les marques d'attention en badge, nombres dans l'infobulle), survol distinct de la sélection (jetons --color-hover et --color-accent-soft-hover proposés), focus en contour ; écarté : lignes de 56 dp, pilule, graisse 500, couleurs générées (à décider)."
       - "2026-12-05 : h, i : plus de « Exécuter » à l'échelle du projet, qui mêlerait contrats et tests : sous le projet ouvert, l'environnement seul ; un contrat, un dossier ou un test s'exécute depuis sa ligne (▶ au survol) ; la barre réduite perd son ▶."
       - "2026-12-05 : g : plus de ▶ sur la ligne du projet proposée (+ et ⋯ seuls) ; sa pastille d'environnement prend la place libérée."
+      - "2026-12-05 : ▶ retiré de la ligne du projet dans l'application (SidebarProject) : un contrat, un dossier ou un test s'exécute depuis sa ligne ; écart transverse pour les écrans qui le dessinent encore ; g : colonne « Aujourd'hui » sans ▶."
     ecrans:
       "0": { etat: remplacé }
       a:
@@ -297,12 +300,12 @@ pages:
       g:
         etat: à décider
         ecart:
-          texte: "Proposition à retenir ou à écarter : l'application met le chevron et l'icône côte à côte en tête de chaque section, colore les méthodes (GET vert, POST orange, DELETE rouge, en 700) et garde la pastille-lettre du projet, ▶ sur sa ligne, le badge « API », la version en pastille, la fiole et l'icône de dossier."
+          texte: "Proposition à retenir ou à écarter : l'application met le chevron et l'icône côte à côte en tête de chaque section, colore les méthodes (GET vert, POST orange, DELETE rouge, en 700) et garde la pastille-lettre du projet, le badge « API », la version en pastille, la fiole et l'icône de dossier."
           aligner: à décider
       h:
         etat: à décider
         ecart:
-          texte: "Proposition à retenir ou à écarter : dans l'application, chaque section se déplie dans la barre, sans groupes ; le nom du projet est en 13 px et sa ligne porte la pastille d'environnement réduite avec ▶, + et ⋯ ; un dossier montre « réussies / exécutées » en pastille, et les enfants n'ont pas de trait de rattachement."
+          texte: "Proposition à retenir ou à écarter : dans l'application, chaque section se déplie dans la barre, sans groupes ; le nom du projet est en 13 px et sa ligne porte la pastille d'environnement réduite avec + et ⋯ ; un dossier montre « réussies / exécutées » en pastille, et les enfants n'ont pas de trait de rattachement."
           aligner: à décider
       i:
         etat: à décider

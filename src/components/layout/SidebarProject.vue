@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
  * Un projet dans la barre latérale (docs/plan-barre-laterale-projet.md, B1 à B6) : une ligne
- * pour le projet, sa pastille d'environnement réduite et ses actions (▶ exécuter, + ajouter,
- * ⋯ autres), visibles sur le projet ouvert, au survol comme au focus ; puis ses contrats, avec
- * leurs requêtes, et son référentiel de tests (docs/plan-requetes-dans-contrats.md, RC6).
+ * pour le projet, sa pastille d'environnement réduite et ses actions (+ ajouter, ⋯ autres),
+ * visibles sur le projet ouvert, au survol comme au focus ; puis ses contrats, avec leurs
+ * requêtes, et son référentiel de tests (docs/plan-requetes-dans-contrats.md, RC6). Pas de ▶ :
+ * un run du projet mêlerait contrats et tests ; un contrat, un dossier ou un test s'exécute
+ * depuis sa ligne (1.2-g, 1.2-h).
  *
  * Étude des parcours (1.2-a, 3.3-0 : O9, O10, O11, X8) : la pastille d'environnement est sur la
  * ligne du projet, déplié ou replié (plus de ligne à part) ; un projet replié garde son ⋯ ; le
@@ -28,7 +30,6 @@ import TreePanel from "@/components/workbench/TreePanel.vue";
 import { ALL_PROJECTS, useProjectActions } from "@/composables/useProjectActions";
 import { vTitleIfCut } from "@/lib/truncate";
 import { startProjectDrag } from "@/lib/dnd";
-import { countLabel } from "@/lib/format";
 import { useCatalogStore } from "@/stores/catalog";
 import { useImportStore } from "@/stores/imports";
 import { useNavigationStore } from "@/stores/navigation";
@@ -37,7 +38,7 @@ import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
 import { useTemplatesStore } from "@/stores/templates";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { ProjectView, TreeNode } from "@/types/ipc";
+import type { ProjectView } from "@/types/ipc";
 
 const props = withDefaults(
   defineProps<{
@@ -81,23 +82,6 @@ watch(
 const missing = computed(() => props.project.status === "missing");
 /** « Non classés » : icône de bac, jamais glissé vers un workspace (N3, R5). */
 const inbox = computed(() => catalog.isInbox(id.value));
-
-/** Nombre de requêtes du projet, une fois son arborescence lue. */
-const requestCount = computed(() => {
-  const count = (nodes: TreeNode[]): number =>
-    nodes.reduce((sum, node) => sum + (node.kind === "folder" ? count(node.children) : 1), 0);
-  const nodes = workbench.trees[id.value]?.nodes;
-  return nodes ? count(nodes) : null;
-});
-
-const runLabel = computed(() => {
-  const env = workbench.activeEnvironment(id.value);
-  const what =
-    requestCount.value === null
-      ? `le projet ${name.value}`
-      : countLabel(requestCount.value, "requête", "requêtes");
-  return env === null ? `Exécuter ${what}` : `Exécuter ${what} sur ${env}`;
-});
 
 /**
  * Menu « + » du projet (1.2-a ter, M1) : ce que le projet sait créer, avec ses raccourcis. Un
@@ -165,15 +149,6 @@ async function choose(): Promise<void> {
     return;
   }
   await actions.openProject(id.value, props.workspaceId);
-}
-
-async function run(): Promise<void> {
-  if (!(await ensureExpanded())) return;
-  try {
-    await workbench.runFolder(id.value, "");
-  } catch (error) {
-    toasts.showError(error);
-  }
 }
 
 async function onAdd(item: string): Promise<void> {
@@ -268,18 +243,6 @@ defineExpose({
         />
       </span>
       <span v-if="!missing" class="project__actions">
-        <button
-          v-if="expanded"
-          type="button"
-          class="project__tool"
-          :aria-label="runLabel"
-          :title="runLabel"
-          @click="run"
-        >
-          <svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true">
-            <path class="project__fill" d="M4 2.8v6.4L9.2 6z" />
-          </svg>
-        </button>
         <BaseMenu
           v-if="expanded"
           :items="ADD_ITEMS"

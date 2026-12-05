@@ -541,11 +541,12 @@ du projet » (option a), captures `docs/maquettes/6*.png`.
 
 - Un projet = `SidebarProject.vue` : chevron, pastille, nom, pastille d'environnement réduite
   (`EnvironmentChip` `variant="project"` : point de couleur et nom court, le carré seul à
-  l'étroit), puis ▶ (exécuter), + (ajouter) et ⋯ (autres, aussi sur un projet replié), visibles au
-  survol, au focus et sur le projet ouvert ; puis `ContractsSection` (« Contrats de service », avec
-  les requêtes liées) et `TreePanel` (« Référentiel de tests » : les requêtes sans contrat), dont
-  les créations passent par leurs méthodes exposées. En tête de la barre latérale, le champ-bouton
-  « Rechercher… Ctrl+K » ouvre la palette.
+  l'étroit), puis + (ajouter) et ⋯ (autres, aussi sur un projet replié), visibles au survol, au
+  focus et sur le projet ouvert ; pas de ▶ : un run du projet mêlerait contrats et tests, un
+  contrat, un dossier ou un test s'exécute depuis sa ligne (1.2-g) ; puis `ContractsSection`
+  (« Contrats de service », avec les requêtes liées) et `TreePanel` (« Référentiel de tests » : les
+  requêtes sans contrat), dont les créations passent par leurs méthodes exposées. En tête de la
+  barre latérale, le champ-bouton « Rechercher… Ctrl+K » ouvre la palette.
 - Toute ligne de la barre latérale suit la grille `--tree-pad`, `--tree-indent`, `--tree-lead`,
   `--tree-gap` (définie par `AppSidebar`) : une colonne de tête de largeur fixe, le libellé
   après ; une nouvelle ligne la reprend au lieu de marges propres.

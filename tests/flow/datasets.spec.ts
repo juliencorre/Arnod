@@ -10,7 +10,7 @@ import { AUTOSAVE_MS } from "@/stores/workbench";
 
 import { newRequest } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
-import { click, openEditorTab, openProject } from "../workbench/helpers";
+import { click, openEditorTab, openProject, runWholeProject } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -173,11 +173,7 @@ describe("dans un run (4.7-b bis)", () => {
       });
       c.workbench.runStatus.set("commandes.yml", "failed");
     }));
-    const run = app
-      .findAll("button")
-      .find((b) => b.attributes("aria-label")?.startsWith("Exécuter 4 requêtes"));
-    await run?.trigger("click");
-    await flushPromises();
+    await runWholeProject();
     const row = app.findAll(".run__item").find((r) => r.text().includes("Lister les commandes"));
     expect(row?.text()).toContain("2 cas");
     expect(row?.text()).toContain("✕ cas 1");
