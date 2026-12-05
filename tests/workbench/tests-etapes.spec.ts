@@ -130,7 +130,7 @@ describe("nouveau test (4.1-b)", () => {
     await flushPromises();
     const names = app.findAll('[role="treeitem"]').map((i) => i.text());
     expect(names).toContain("▾Nouveau test1");
-    expect(names).toContain("GET1Étape 1");
+    expect(names).toContain("1Étape 1");
     expect(document.activeElement).toBe(app.get(".editor__url").element);
     // X1 : la barre des étapes est la ligne de titre (« TEST Nouveau test › ‹ 1/1 › »).
     expect(app.get(".steps__count").text()).toContain("1/1");

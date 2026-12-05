@@ -1,8 +1,10 @@
 import { flushPromises } from "@vue/test-utils";
 
+import { useWorkbenchStore } from "@/stores/workbench";
+
 import { installFakeCore, type FakeCore } from "../fakeCore";
 import { newRequest } from "../fakeWorkbench";
-import { boutiqueSnapshot } from "../fixtures";
+import { BOUTIQUE_TESTS, boutiqueSnapshot } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
 
 /** Monte l'application sur « boutique-tests » avec un petit projet, et l'ouvre. */
@@ -24,6 +26,15 @@ export async function openProject(
   await open.trigger("click");
   await flushPromises();
   return { app, core };
+}
+
+/**
+ * Lance le run du projet entier (son dossier racine) par le store. La ligne du projet n'a plus de
+ * ▶ (1.2-g, 1.2-h) ; l'écran du run se teste encore sur les requêtes de tout le projet.
+ */
+export async function runWholeProject(projectId = BOUTIQUE_TESTS): Promise<void> {
+  await useWorkbenchStore().runFolder(projectId, "");
+  await flushPromises();
 }
 
 export async function click(app: AppWrapper, selector: string, text?: string): Promise<void> {

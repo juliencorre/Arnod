@@ -490,13 +490,7 @@ function toggleFromChevron(): void {
               <path d="M1.5 3.5h4l1.2 1.4h5.8v6.6h-11z" />
             </svg>
           </span>
-          <span
-            v-else
-            class="row__lead row__method"
-            :class="node.method && `row__method--${node.method.toLowerCase()}`"
-            aria-hidden="true"
-            >{{ node.method }}</span
-          >
+          <span v-else class="row__lead" aria-hidden="true"></span>
           <input
             ref="field"
             v-model="draft"
@@ -566,15 +560,12 @@ function toggleFromChevron(): void {
           <StatusCount class="row__count" :count="folderCount" :fallback="node.requestCount" />
         </template>
         <template v-else>
-          <span
-            class="row__lead row__method"
-            :class="node.method && `row__method--${node.method.toLowerCase()}`"
-          >
-            {{ node.method }}
+          <!-- 1.2-h : le référentiel parle métier, ni GET ni POST ; la méthode reste sous les contrats. -->
+          <span class="row__lead">
+            <span v-if="stepNumber" class="row__step" :aria-label="`Étape ${stepNumber}`">{{
+              stepNumber
+            }}</span>
           </span>
-          <span v-if="stepNumber" class="row__step" :aria-label="`Étape ${stepNumber}`">{{
-            stepNumber
-          }}</span>
           <span v-title-if-cut class="row__name"
             ><template v-for="(part, index) in nameParts" :key="index"
               ><mark v-if="part.hit" class="row__hit">{{ part.text }}</mark
@@ -718,7 +709,7 @@ function toggleFromChevron(): void {
   border-radius: var(--radius-md);
 }
 
-/* Colonne de tête : chevron et dossier, ou méthode. */
+/* Colonne de tête : chevron et dossier, ou numéro de l'étape à la place du chevron. */
 .row__lead {
   display: inline-flex;
   flex: none;
@@ -755,9 +746,9 @@ function toggleFromChevron(): void {
 
 .row__step {
   flex: none;
-  min-width: 0.75rem;
+  width: 0.875rem;
   font: var(--text-caption) var(--font-mono);
-  text-align: right;
+  text-align: center;
   color: var(--color-muted);
 }
 
@@ -793,25 +784,6 @@ function toggleFromChevron(): void {
 .row__count {
   margin-left: auto;
   font-size: var(--text-small);
-}
-
-.row__method {
-  font: 700 var(--text-caption) var(--font-mono);
-  color: var(--color-muted);
-}
-
-.row__method--get {
-  color: var(--color-success);
-}
-
-.row__method--post,
-.row__method--put,
-.row__method--patch {
-  color: var(--color-link);
-}
-
-.row__method--delete {
-  color: var(--color-danger);
 }
 
 .row__end {

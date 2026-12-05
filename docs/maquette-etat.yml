@@ -27,13 +27,11 @@ transverses:
     page: "0.5"
   - texte: "Onglet d'une requête selon l'étude des parcours (X1, X2, E6), version 0.2 : nom en titre modifiable, ligne de titre portant la pastille d'environnement, onglets fixes par nature, onglet Assertions au résultat, résultat sur une seule rangée d'onglets. Redessiné en 5.1-a, b, b bis, b ter, h, i, 3.2-a, 3.3-0, 3.3-c, 4.2-b bis, 4.7-a, 2.2-a et 7.1-e ; les autres écrans qui montrent l'éditeur (5.1-b quater, 5.1-c, 5.1-c bis, 3.2-a2, 3.2-a3, 4.2-b, 4.2-c…) gardent l'ancienne forme."
     aligner: maquette
-  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : réduite sur la ligne du projet (▶, + et ⋯ restent visibles), dans la ligne de titre de l'éditeur, juste avant « ▶ Exécuter… » dans les en-têtes de test, de dossier et de contrat. Redessiné en 1.2-a, 3.3-0 et sur les écrans repris de la même version ; les autres barres latérales la gardent sur une ligne à part."
+  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : dans la ligne de titre de l'éditeur, juste avant « ▶ Exécuter… » dans les en-têtes de test, de dossier et de contrat. Redessiné en 3.3-0 et sur les écrans repris de la même version."
     aligner: maquette
-  - texte: "Statut d'un test ou d'une requête dans les barres latérales de la maquette (revue de l'étude des parcours) : un point de couleur seul sur la plupart des écrans ; l'application écrit ✓ ou ✕ (StatusMark). Corrigé seulement sur les écrans repris selon l'étude."
-    aligner: maquette
-  - texte: "Dans la barre latérale de la page 4.7, « Lister les commandes » est dessinée comme un test (fiole) alors que c'est une requête (revue de l'étude des parcours)."
-    aligner: maquette
-    page: "4.7"
+  - texte: "Barre latérale selon 1.2-h (variante en bandes), dessinée dans toutes les maquettes : « Rechercher… Ctrl+K » en tête, nom du projet en 15 px avec + et ⋯ (sans ▶), sélecteur d'environnement dessous, pages sans chevron, Contrats de service et Référentiel de tests dépliés en bandes à tête marquée, statut ✓ / ✕ en colonne, référentiel sans méthode (le numéro de l'étape en tête). L'application garde l'ancienne barre : sections dépliées dans la barre sans bande, pastille d'environnement réduite sur la ligne du projet, « réussies / exécutées » en pastille, enfants sans trait de rattachement."
+    aligner: code
+    page: "1.2"
 pages:
   "0.1":
     nom: "Périmètre et feuille de route"
@@ -228,8 +226,31 @@ pages:
       - "2026-12-02 : a : ▶ sur la ligne d'un test, menu ⋯ d'un dossier avec « Nouveau ▸ », création nommée sur place (code aligné selon etude-parcours-utilisateurs, lot T1)."
       - "2026-12-02 : a : onglet du test aligné sur 4.2-a, étapes numérotées d'après le schéma du test, compteurs en pastille (code aligné selon etude-parcours-utilisateurs, lot T2)."
       - "2026-12-02 : a, a ter : pastille d'environnement réduite sur la ligne du projet, champ-bouton « Rechercher… Ctrl+K », ⋯ sur un projet replié, « Filtrer » pour le seul projet ouvert, pied « + Projet ▾ » ; « Ajouter un contrat… » ouvre une seule fenêtre (coller un texte ou une adresse, fichier, contrat vide), « Importer… » dans le menu « + » du projet (code aligné selon etude-parcours-utilisateurs, lot N)."
+      - "2026-12-05 : f : barre latérale allégée proposée, comparée à 4.1-a et 1.2-a : ni icône de dossier ni fiole dans l'arbre, statut ✓ / ✕ du test à droite, icônes des sections en gris, sections en 13 px sur 28 px, projet sans pastille-lettre (à décider)."
+      - "2026-12-05 : f : la colonne de tête se réduit au chevron là où la pastille-lettre ou la fiole disparaît (projet, test « Clients ») : le nom reprend leur place."
+      - "2026-12-05 : g : barre latérale repensée proposée, comparée à l'écran d'aujourd'hui à 340 et 260 px : sections en titres de groupe sans retrait, une seule colonne de tête (le chevron), méthodes neutres, couleur réservée aux statuts, demi-gras pour ce qui regroupe (à décider)."
+      - "2026-12-05 : g : icônes des sections remises en tête, à la place du chevron (montré au survol et au focus), contenu des sections en retrait sous leur nom ; le cas à 260 px laisse la place à neuf sections repliées."
+      - "2026-12-05 : g : tout ce qui finit une ligne (nombre, ✓ / ✕, version, indicateur, + et ⋯, pastille d'environnement) s'arrête sur un même bord droit, 6 px avant celui des fonds ; le nombre d'une section repliée passe en bout de ligne."
+      - "2026-12-05 : g : l'icône d'une section ne disparaît plus au survol ni au focus : le chevron paraît après son nom, sans rien déplacer."
+      - "2026-12-05 : h : barre latérale en pages et en arbres proposée, d'après une proposition extérieure analysée : sections-pages sans chevron (ligne marquée tant que la page est affichée), contrats et référentiel seuls dépliables, trois groupes, projet en 15 px, environnement et « Exécuter » sous le projet ouvert, traits de rattachement, colonne de statut ✓ / ✕ au bord (à décider)."
+      - "2026-12-05 : h : chaque arbre isolé entre deux traits, déplié ou non : les pages du projet en haut (« Mocks » et « Templates » remontent), puis les contrats, puis le référentiel, puis les pages du suivi."
+      - "2026-12-05 : h : variante à comparer, les contrats en page dans les mêmes situations : un seul arbre (le référentiel), 7 lignes et un trait de moins, le référentiel 223 px plus haut ; un endpoint n'est plus à un clic dans la barre (RC1 à RC9 changeraient)."
+      - "2026-12-05 : h : variante des contrats en page retirée : les contrats restent un arbre de la barre."
+      - "2026-12-05 : i : ce que la barre retient de Material 3 : barre réduite aux icônes (rail replié, 52 px, seules les marques d'attention en badge, nombres dans l'infobulle), survol distinct de la sélection (jetons --color-hover et --color-accent-soft-hover proposés), focus en contour ; écarté : lignes de 56 dp, pilule, graisse 500, couleurs générées (à décider)."
+      - "2026-12-05 : h, i : plus de « Exécuter » à l'échelle du projet, qui mêlerait contrats et tests : sous le projet ouvert, l'environnement seul ; un contrat, un dossier ou un test s'exécute depuis sa ligne (▶ au survol) ; la barre réduite perd son ▶."
+      - "2026-12-05 : g : plus de ▶ sur la ligne du projet proposée (+ et ⋯ seuls) ; sa pastille d'environnement prend la place libérée."
+      - "2026-12-05 : ▶ retiré de la ligne du projet dans l'application (SidebarProject) : un contrat, un dossier ou un test s'exécute depuis sa ligne ; écart transverse pour les écrans qui le dessinent encore ; g : colonne « Aujourd'hui » sans ▶."
+      - "2026-12-05 : h : variante en bandes de fond au lieu des traits : un arbre déplié s'ouvre sur le fond de la zone principale (--color-bg), d'un bord à l'autre de la barre, les pages restent sur le fond de la barre ; espaces entre les groupes, survol en voile (texte à 8 %), mêmes situations en clair et en sombre (à décider)."
+      - "2026-12-05 : h : bandes de la variante en retrait, coins arrondis (10 px, --radius-lg), 4 px autour des lignes, qui gardent leur place ; 12 px entre les groupes, bandes comprises."
+      - "2026-12-05 : h : variante : même écart entre toutes les sections (pages et arbres repliés) ; seul un arbre déplié se détache, 6 px au-dessus et au-dessous de sa bande."
+      - "2026-12-05 : h : variante : déplier un arbre n'ajoute plus d'écart ; sa bande se pose sous ses lignes, qui gardent leur place, et déborde de 4 px sur les côtés."
+      - "2026-12-05 : h : le référentiel parle métier : ni GET ni POST devant un test, une étape ou une requête ; le numéro de l'étape tient la colonne de tête, à la place du chevron ; les méthodes restent dans les contrats."
+      - "2026-12-05 : h : variante : le titre d'un arbre ouvert est la tête de sa bande, sur le fond des pastilles (--color-chip), coins du haut arrondis ; collé en haut de la liste au défilement, avec un trait dessous (référentiel défilé, en clair et en sombre)."
+      - "2026-12-05 : h : variante : bandes et têtes à 6 px (--radius-md, listes et lignes) au lieu de 10 px : une bande range une arborescence, elle ne flotte pas."
+      - "2026-12-05 : h : variante : retrait de 6 px retenu de chaque côté de la bande (4 px plus large que la recherche et l'environnement, pour que nombres et ✓ / ✕ des arbres gardent le bord droit des pages) ; pas de trait sur les côtés."
+      - "2026-12-05 : ni GET ni POST dans le référentiel de l'application (TreeRow) : le numéro de l'étape tient la colonne de tête ; h : l'écart ne cite plus les méthodes ; écart transverse pour les écrans qui les dessinent encore."
+      - "2026-12-05 : h retenue : la variante en bandes devient la barre latérale de toutes les maquettes, en clair et en sombre (écart transverse : le code suit dans un autre lot) ; retirés : les propositions 0, b, c, f, g et i, la version en traits de h, et 6.7-c, doublon de 6.5-b bis."
     ecrans:
-      "0": { etat: remplacé }
       a:
         etat: livré
         pr: [33]
@@ -251,8 +272,6 @@ pages:
         ecart:
           texte: "La zone principale d'un projet vide garde ses quatre points de départ (1.2-d), dont « + Test »."
           aligner: maquette
-      b: { etat: variante }
-      c: { etat: variante }
       d:
         etat: livré
         pr: [36, 40, 48]
@@ -276,6 +295,11 @@ pages:
         ecart:
           texte: "Passage trouvé souligné et en gras (pas de fond) ; dossiers avec leur nombre de requêtes non filtré ; le filtre ne porte pas sur les requêtes rangées sous les contrats (la maquette ne le montre que sur le référentiel)."
           aligner: maquette
+      h:
+        etat: à faire
+        ecart:
+          texte: "L'application garde l'ancienne barre : chaque section se déplie dans la barre, sans bande ni tête marquée ; le nom du projet est en 13 px et sa ligne porte la pastille d'environnement réduite avec + et ⋯ ; un dossier montre « réussies / exécutées » en pastille, et les enfants n'ont pas de trait de rattachement."
+          aligner: code
   "1.3":
     nom: "Onglets"
     version: MVP
@@ -1443,10 +1467,11 @@ pages:
     nom: "Tableau de bord"
     version: V8
     liees: ["6.3", "6.2", "6.4"]
+    journal:
+      - "2026-12-05 : c retiré, doublon de 6.5-b bis."
     ecrans:
       a: { etat: à faire }
       b: { etat: à faire }
-      c: { etat: à faire }
       d: { etat: à faire }
   "7.1":
     nom: "Synchronisation"

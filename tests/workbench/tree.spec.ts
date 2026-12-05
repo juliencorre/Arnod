@@ -15,11 +15,13 @@ afterEach(() => {
 });
 
 describe("arborescence du projet", () => {
-  it("affiche les dossiers puis les requêtes avec leur méthode", async () => {
+  it("affiche les dossiers puis les requêtes, sans méthode (1.2-h)", async () => {
     ({ app } = await openProject());
     const items = app.findAll('[role="treeitem"]').map((i) => i.text());
-    // « Clients » est un test : ses étapes sont numérotées (lot E).
-    expect(items).toEqual(["▾Clients2", "POST1Créer", "GET2Lister", "GETSanté"]);
+    // « Clients » est un test : ses étapes sont numérotées (lot E). Le référentiel parle métier :
+    // ni GET ni POST ; le numéro de l'étape tient la colonne de tête, à la place du chevron.
+    expect(items).toEqual(["▾Clients2", "1Créer", "2Lister", "Santé"]);
+    expect(app.find(".row__method").exists()).toBe(false);
   });
 
   it("liste un fichier de requête illisible sans méthode (MA1)", async () => {
@@ -28,7 +30,7 @@ describe("arborescence du projet", () => {
       core.workbench.unreadable.add("casse.yml");
     }));
     const row = app.findAll('[role="treeitem"]').find((i) => i.text().includes("casse"));
-    expect(row?.find(".row__method").text()).toBe("");
+    expect(row?.text().startsWith("casse")).toBe(true);
     expect(row?.find(".row__invalid").exists()).toBe(true);
   });
 
@@ -67,7 +69,7 @@ describe("arborescence du projet", () => {
     await input.setValue("Supprimer");
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
-    expect(app.findAll('[role="treeitem"]').map((i) => i.text())).toContain("GETSupprimer");
+    expect(app.findAll('[role="treeitem"]').map((i) => i.text())).toContain("Supprimer");
     expect(document.activeElement).toBe(app.get(".editor__url").element);
   });
 

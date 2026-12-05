@@ -209,10 +209,11 @@ Cas B1 à B6 de [`docs/plan-barre-laterale-projet.md`](docs/plan-barre-laterale-
 
 | ID     | Comportement                                                                                                                                  |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| B1, B5 | La ligne du projet porte ▶ (exécuter), + (ajouter) et ⋯ ; un projet replié montre son environnement à droite de son nom.                      |
+| B1, B5 | La ligne du projet porte + (ajouter) et ⋯, pas de ▶ ; un projet replié montre son environnement à droite de son nom.                          |
 | B2     | Une pastille sous le nom ouvre le menu des environnements : couleur, adresse, protégé, gestion et création.                                   |
 | B3, B4 | « + » : nouveau test, requête libre, dossier, contrat, environnement ; un projet vide propose « + Nouveau test » et « + Ajouter un contrat ». |
 | B6     | Ctrl+N crée un test, Ctrl+Maj+E ouvre les environnements du projet sélectionné.                                                               |
+| 1.2-h  | Le référentiel de tests ne montre ni GET ni POST : une étape porte son numéro ; les méthodes restent sous les contrats.                       |
 
 ### Configuration d'un endpoint
 
