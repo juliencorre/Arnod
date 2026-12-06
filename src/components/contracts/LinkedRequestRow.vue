@@ -90,13 +90,7 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
         @click="workbench.openRequest(projectId, request.path, true)"
         @dblclick="workbench.openRequest(projectId, request.path)"
       >
-        <span
-          v-if="showMethod"
-          class="linked__lead linked__method"
-          :class="`linked__method--${request.method.toLowerCase()}`"
-        >
-          {{ request.method }}
-        </span>
+        <span v-if="showMethod" class="linked__method">{{ request.method }}</span>
         <span v-else class="linked__lead linked__link" aria-hidden="true">↳</span>
         <span v-title-if-cut class="linked__name">{{ request.name }}</span>
         <span class="linked__end">
@@ -130,6 +124,8 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
   list-style: none;
 }
 
+/* 1.2-h : même grille que l'arborescence, 28 px de haut ; survol en voile, sélection en accent. */
+
 .linked__row {
   display: flex;
   align-items: center;
@@ -137,7 +133,10 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
   border-radius: var(--radius-md);
 }
 
-.linked__row:hover,
+.linked__row:hover {
+  background: var(--tree-hover);
+}
+
 .linked__row--selected {
   background: var(--color-accent-soft);
 }
@@ -167,34 +166,22 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
 }
 
 .linked__lead {
-  box-sizing: border-box;
   flex: none;
   width: var(--tree-lead);
 }
 
 .linked__link {
-  padding-right: 0.125rem;
-  text-align: right;
+  text-align: center;
   color: var(--color-muted);
 }
 
+/* Méthode d'une requête « Hors contrat » : comme celle d'une opération (1.2-h), neutre. */
 .linked__method {
-  font: 700 var(--text-caption) var(--font-mono);
+  flex: none;
+  width: 2.5rem;
+  font: 600 var(--text-caption) var(--font-mono);
+  letter-spacing: 0.02em;
   color: var(--color-muted);
-}
-
-.linked__method--get {
-  color: var(--color-success);
-}
-
-.linked__method--post,
-.linked__method--put,
-.linked__method--patch {
-  color: var(--color-link);
-}
-
-.linked__method--delete {
-  color: var(--color-danger);
 }
 
 .linked__name {
@@ -207,9 +194,8 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.375rem;
   margin-left: auto;
-  padding-right: 0.25rem;
 }
 
 .linked__dirty {

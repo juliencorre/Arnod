@@ -948,8 +948,9 @@ describe("Contrats de services", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
 
   it("ajoute un contrat collé, présenté dans son onglet (C2, C5)", async () => {
-    // S1 (1.2-a ter) : le « + » ouvre directement la fenêtre unique d'ajout.
-    await browser.$('button[aria-label="Ajouter un contrat à boutique-tests"]').click();
+    // S1 (1.2-a ter) : le « + » ouvre directement la fenêtre unique d'ajout ; section repliée, il ne
+    // paraît qu'au survol (1.2-h).
+    await clickHidden('button[aria-label="Ajouter un contrat à boutique-tests"]');
     const dialog = browser.$("dialog[open]");
     await dialog.waitForDisplayed();
     // Texte collé d'un bloc, comme un Ctrl+V.
@@ -965,7 +966,7 @@ describe("Contrats de services", () => {
     await name.waitForDisplayed({ timeout: 10_000 });
     expect(await name.getText()).toBe("Animalerie");
     expect(await browser.$(".contract__coverage").getText()).toBe("3 opérations · 0 avec requête");
-    expect(await browser.$(".contract-row__version").getText()).toBe("v2.1.0");
+    expect(await browser.$(".contract-row__version").getText()).toBe("2.1.0");
     expect(readFileSync(path.join(project(), "contracts", "animalerie.yaml"), "utf8")).toBe(
       animalerie(url),
     );

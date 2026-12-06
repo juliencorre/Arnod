@@ -64,7 +64,8 @@ describe("vue d'un workspace (2a, W3, W7)", () => {
     expect(cardNames(wrapper)).toEqual(["boutique-tests", "auth-sso"]);
     expect(wrapper.get("main").text()).toContain("+ Ajouter un projet");
     const sidebarProjects = wrapper.findAll("aside .project__main").map((b) => b.text());
-    expect(sidebarProjects).toEqual(["Bboutique-tests", "Aauth-sso"]);
+    // 1.2-h : le nom seul, sans pastille-lettre devant.
+    expect(sidebarProjects).toEqual(["boutique-tests", "auth-sso"]);
   });
 
   it("renomme le workspace sur place, avec l'erreur du cœur", async () => {

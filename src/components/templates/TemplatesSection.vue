@@ -77,15 +77,31 @@ const groups = computed(() => {
 </template>
 
 <style scoped>
+/* 1.2-h : contenu de la bande, trait sous l'icône de la section ; 2 px entre deux lignes. */
 .templates__list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.templates__list::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--tree-pad) + var(--tree-indent) + 0.5rem);
+  width: 1px;
+  background-color: var(--tree-line);
+  pointer-events: none;
+}
+
 .templates__category {
   padding: 0.125rem var(--tree-pad) 0.125rem
-    calc(var(--tree-pad) + var(--tree-indent) + var(--tree-lead) + var(--tree-gap));
+    calc(var(--tree-pad) + var(--tree-indent) * 2 + var(--tree-lead) + var(--tree-gap));
   font-size: var(--text-small);
   font-weight: 600;
   color: var(--color-muted);
@@ -97,7 +113,7 @@ const groups = computed(() => {
   gap: var(--tree-gap);
   width: 100%;
   min-height: 1.75rem;
-  padding: 0 var(--tree-pad) 0 calc(var(--tree-pad) + var(--tree-indent));
+  padding: 0 var(--tree-pad) 0 calc(var(--tree-pad) + var(--tree-indent) * 2);
   border: 0;
   border-radius: var(--radius-md);
   font: inherit;
@@ -108,7 +124,7 @@ const groups = computed(() => {
 }
 
 .templates__row--nested {
-  padding-left: calc(var(--tree-pad) + var(--tree-indent) * 2);
+  padding-left: calc(var(--tree-pad) + var(--tree-indent) * 3);
 }
 
 .templates__row:hover {
@@ -143,6 +159,6 @@ const groups = computed(() => {
 
 .templates__empty {
   padding: 0.25rem var(--tree-pad) 0.25rem
-    calc(var(--tree-pad) + var(--tree-indent) + var(--tree-lead) + var(--tree-gap));
+    calc(var(--tree-pad) + var(--tree-indent) * 2 + var(--tree-lead) + var(--tree-gap));
 }
 </style>

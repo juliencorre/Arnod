@@ -151,7 +151,8 @@ const SPACING = [
 const TREE_NOTES = {
   "tree-pad": "Barre latérale : marge des lignes, à gauche et à droite.",
   "tree-indent": "Barre latérale : retrait d'un niveau de l'arborescence.",
-  "tree-lead": "Barre latérale : colonne de tête (chevron, pastille ou icône), de largeur fixe.",
+  "tree-lead":
+    "Barre latérale : colonne de tête (chevron de 14 px, numéro d'une étape), de largeur fixe (1.2-h).",
   "tree-gap": "Barre latérale : écart entre la colonne de tête et le libellé.",
 };
 

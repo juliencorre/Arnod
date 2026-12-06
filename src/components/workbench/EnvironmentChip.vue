@@ -9,7 +9,8 @@
  * bordée, de largeur limitée (nom complet en infobulle) ; `reduced` la ramène au carré de couleur
  * quand l'éditeur est étroit (le nom reste dans l'infobulle et dans son nom accessible).
  * `variant="block"` (1.2-h) : le sélecteur sous le projet ouvert, de toute la largeur de la barre,
- * bordé comme « Rechercher… », menu ouvert sous lui.
+ * bordé comme « Rechercher… », menu ouvert sous lui. `variant="project"` (1.2-h) : la pastille
+ * d'un projet replié, à droite de son nom, carré de couleur et nom estompé, sans ▾.
  */
 import { computed, ref } from "vue";
 
@@ -27,8 +28,11 @@ const props = withDefaults(
   defineProps<{
     projectId: string;
     compact?: boolean;
-    /** `title` : dans la ligne de titre de l'éditeur (X8) ; `project` : sur la ligne d'un projet. */
-    variant?: "sidebar" | "title" | "block";
+    /**
+     * `title` : dans la ligne de titre de l'éditeur (X8) ; `block` : sous le projet ouvert ;
+     * `project` : sur la ligne d'un projet replié (1.2-h).
+     */
+    variant?: "sidebar" | "title" | "block" | "project";
     /** Avec `variant="title"` : le carré de couleur seul (Q13). */
     reduced?: boolean;
   }>(),
@@ -119,6 +123,7 @@ defineExpose({ manage });
           'chip--title': variant === 'title',
           'chip--reduced': variant === 'title' && reduced,
           'chip--block': variant === 'block',
+          'chip--project': variant === 'project',
         }"
         :aria-label="`Environnement de ${projectName} : ${active.name}${active.protected ? ' (protégé)' : ''}`"
         :title="open ? undefined : `Environnement du projet : ${active.name}`"
@@ -127,7 +132,7 @@ defineExpose({ manage });
         <span v-if="!(variant === 'title' && reduced)" class="chip__name">{{ active.name }}</span>
         <!-- AM31 : un environnement protégé porte son cadenas sur la pastille. -->
         <LockIcon v-if="active.protected" class="chip__lock" />
-        <span class="chip__caret" aria-hidden="true">▾</span>
+        <span v-if="variant !== 'project'" class="chip__caret" aria-hidden="true">▾</span>
       </button>
     </template>
   </BaseMenu>
@@ -198,7 +203,7 @@ defineExpose({ manage });
 .chip--block {
   width: 100%;
   min-height: var(--control-sm);
-  padding: 0 0.375rem 0 0.5625rem;
+  padding: 0 0.5rem;
   border: 1px solid var(--color-border);
   font-size: var(--text-body);
   font-weight: 400;
@@ -214,6 +219,23 @@ defineExpose({ manage });
 .chip--block .chip__name {
   flex: 1;
   text-align: left;
+}
+
+/* 1.2-h : projet replié, 20 px de haut, nom estompé ; la cible garde 24 px par son pseudo-élément. */
+.chip--project {
+  position: relative;
+  height: 1.25rem;
+  padding: 0 0.375rem;
+  gap: 0.3125rem;
+  font-size: var(--text-caption);
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.chip--project::after {
+  content: "";
+  position: absolute;
+  inset: -0.125rem 0;
 }
 
 /* Q13 : éditeur étroit, le carré de couleur seul (24 px de large au moins). */

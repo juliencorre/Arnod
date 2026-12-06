@@ -266,6 +266,6 @@ describe("fenêtres interconnectées (F11)", () => {
     await core.emit(EVENTS.catalog, snapshot);
     await flushPromises();
 
-    expect(app.findAll("aside .project__main").map((b) => b.text())).toContain("Bboutique-recette");
+    expect(app.findAll("aside .project__main").map((b) => b.text())).toContain("boutique-recette");
   });
 });

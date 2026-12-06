@@ -29,7 +29,6 @@ import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import StatusCount from "@/components/workbench/StatusCount.vue";
 import StatusMark from "@/components/workbench/StatusMark.vue";
-import { SECTION_ICONS } from "@/components/ui/sectionIcons";
 import { countStatuses, requestPaths } from "@/lib/status";
 import { initial } from "@/lib/sync";
 import { highlight, matchedByUrl, type TreeFilter } from "@/lib/treeFilter";
@@ -69,7 +68,9 @@ const stepNumber = computed(() =>
 );
 
 /** Fiole d'un test (lot E) : l'icône de la section « Référentiel de tests ». */
-const FLASK = SECTION_ICONS.tests;
+/** Chevron de 12 px de la maquette 1.2-h : ouvert vers le bas, fermé vers la droite. */
+const CHEVRON_OPEN = "M2.5 4.5 6 8l3.5-3.5";
+const CHEVRON_CLOSED = "M4.5 2.5 8 6l-3.5 3.5";
 const isTest = computed(() => props.node.kind === "folder" && props.node.test);
 const emit = defineEmits<{ action: [id: string, node: TreeNode, target?: string] }>();
 
@@ -468,10 +469,14 @@ function toggleFromChevron(): void {
 </script>
 
 <template>
-  <li role="presentation">
+  <li role="presentation" class="item">
     <!-- X6 : la ligne en saisie de son nom (création ou renommage), un champ à la place du nom. -->
     <template v-if="isNaming && naming">
-      <div class="row row--naming" :style="{ '--depth': depth + 1 }">
+      <div
+        class="row row--naming"
+        :class="{ 'row--folder': node.kind === 'folder' && !isTest }"
+        :style="{ '--depth': depth + 2 }"
+      >
         <div
           class="row__main"
           role="treeitem"
@@ -482,12 +487,8 @@ function toggleFromChevron(): void {
           :data-path="node.path"
         >
           <span v-if="node.kind === 'folder'" class="row__lead" aria-hidden="true">
-            <span class="row__chevron">{{ isOpen ? "▾" : "▸" }}</span>
-            <svg v-if="isTest" class="row__flask" width="14" height="14" viewBox="0 0 16 16">
-              <path v-for="(d, index) in FLASK" :key="index" :d="d" />
-            </svg>
-            <svg v-else class="row__folder" width="14" height="14" viewBox="0 0 14 14">
-              <path d="M1.5 3.5h4l1.2 1.4h5.8v6.6h-11z" />
+            <svg class="row__chevron" width="12" height="12" viewBox="0 0 12 12">
+              <path :d="isOpen ? CHEVRON_OPEN : CHEVRON_CLOSED" />
             </svg>
           </span>
           <span v-else class="row__lead" aria-hidden="true"></span>
@@ -506,7 +507,7 @@ function toggleFromChevron(): void {
           />
         </div>
       </div>
-      <p :id="namingHintId" class="row__naming" :style="{ '--depth': depth + 1 }">
+      <p :id="namingHintId" class="row__naming" :style="{ '--depth': depth + 2 }">
         <span><b>Entrée</b> : {{ naming.keys.value.enter }}</span>
         <span><b>Échap</b> : {{ naming.keys.value.escape }}</span>
       </p>
@@ -514,7 +515,7 @@ function toggleFromChevron(): void {
         v-if="naming.error.value"
         class="row__naming row__naming--error"
         role="alert"
-        :style="{ '--depth': depth + 1 }"
+        :style="{ '--depth': depth + 2 }"
       >
         {{ naming.error.value }}
       </p>
@@ -522,8 +523,13 @@ function toggleFromChevron(): void {
     <div
       v-else
       class="row"
-      :class="{ 'row--selected': isSelected, 'row--drop': dropping, 'row--picked': picked }"
-      :style="{ '--depth': depth + 1 }"
+      :class="{
+        'row--selected': isSelected,
+        'row--drop': dropping,
+        'row--picked': picked,
+        'row--folder': node.kind === 'folder' && !isTest,
+      }"
+      :style="{ '--depth': depth + 2 }"
       @dragover="onDragOver"
       @dragleave="dropping = false"
       @drop="onDrop"
@@ -546,18 +552,24 @@ function toggleFromChevron(): void {
       >
         <template v-if="node.kind === 'folder'">
           <span class="row__lead" aria-hidden="true">
-            <span class="row__chevron" @click.stop="toggleFromChevron">{{
-              isOpen ? "▾" : "▸"
-            }}</span>
-            <svg v-if="isTest" class="row__flask" width="14" height="14" viewBox="0 0 16 16">
-              <path v-for="(d, index) in FLASK" :key="index" :d="d" />
-            </svg>
-            <svg v-else class="row__folder" width="14" height="14" viewBox="0 0 14 14">
-              <path d="M1.5 3.5h4l1.2 1.4h5.8v6.6h-11z" />
+            <svg
+              class="row__chevron"
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              @click.stop="toggleFromChevron"
+            >
+              <path :d="isOpen ? CHEVRON_OPEN : CHEVRON_CLOSED" />
             </svg>
           </span>
           <span v-title-if-cut class="row__name">{{ node.name }}</span>
-          <StatusCount class="row__count" :count="folderCount" :fallback="node.requestCount" />
+          <!-- 1.2-h : un test se lit comme une requête, sa marque seule ; un dossier, son compte. -->
+          <StatusCount
+            class="row__count"
+            :count="folderCount"
+            :fallback="node.requestCount"
+            :mark-only="isTest"
+          />
         </template>
         <template v-else>
           <!-- 1.2-h : le référentiel parle métier, ni GET ni POST ; la méthode reste sous les contrats. -->
@@ -650,7 +662,7 @@ function toggleFromChevron(): void {
       v-if="node.kind === 'folder' && isOpen"
       role="group"
       class="children"
-      :style="{ '--depth': depth + 1 }"
+      :style="{ '--depth': depth + 2 }"
     >
       <TreeRow
         v-for="(child, index) in node.children"
@@ -668,11 +680,24 @@ function toggleFromChevron(): void {
 </template>
 
 <style scoped>
+/* 1.2-h : le même écart de 2 px entre une ligne et ses enfants qu'entre deux lignes. */
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+/* 1.2-h : 28 px de haut, retrait de 20 px par niveau ; un dossier en 600, un test ou une requête
+   en 400. */
 .row {
   display: flex;
   align-items: center;
   padding-left: calc(var(--tree-pad) + var(--tree-indent) * var(--depth));
   border-radius: var(--radius-md);
+}
+
+.row--folder .row__main {
+  font-weight: 600;
 }
 
 .row:hover {
@@ -717,44 +742,25 @@ function toggleFromChevron(): void {
   border-radius: var(--radius-md);
 }
 
-/* Colonne de tête : chevron et dossier, ou numéro de l'étape à la place du chevron. */
+/* Colonne de tête (1.2-h) : le chevron d'un dossier ou d'un test, le numéro d'une étape ; ni
+   dossier ni fiole. */
 .row__lead {
-  display: inline-flex;
+  display: inline-grid;
   flex: none;
-  align-items: center;
-  gap: 0.375rem;
+  place-items: center;
   width: var(--tree-lead);
+  height: var(--tree-lead);
 }
 
 .row__chevron {
-  width: 0.875rem;
-  font-size: var(--text-small);
-  text-align: center;
-  color: var(--color-muted);
-}
-
-.row__folder {
-  flex: none;
-}
-
-.row__folder path {
-  fill: var(--color-chip);
-  stroke: var(--color-subtle);
-  stroke-width: 1;
-}
-
-.row__flask {
-  flex: none;
   fill: none;
-  stroke: var(--color-subtle);
-  stroke-width: 1.4;
+  stroke: var(--color-muted);
+  stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .row__step {
-  flex: none;
-  width: 0.875rem;
   font: var(--text-caption) var(--font-mono);
   text-align: center;
   color: var(--color-muted);
@@ -788,20 +794,17 @@ function toggleFromChevron(): void {
   background: var(--color-chip);
 }
 
-/* Couleur du compteur : StatusCount (vert, rouge, sinon neutre) ; ne pas la fixer ici. */
+/* Compte et marque : StatusCount (texte estompé, puis ✓ ou ✕) ; ne pas les fixer ici. */
 .row__count {
   margin-left: auto;
-  padding-right: 0.25rem;
-  font-size: var(--text-small);
 }
 
 .row__end {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.375rem;
   margin-left: auto;
-  padding-right: 0.25rem;
 }
 
 .row__dirty {
@@ -827,8 +830,8 @@ function toggleFromChevron(): void {
 }
 
 /*
- * ⋯ au survol, au focus de la ligne et sur la ligne ouverte (DE5, 1.2-a) ; caché, il rend sa
- * largeur au nom.
+ * ⋯ au survol et au focus de la ligne (DE5 ; 1.2-h : pas sur la ligne sélectionnée seule) ;
+ * caché, il rend sa largeur au nom.
  */
 .row__tool,
 .row__more {
@@ -847,8 +850,6 @@ function toggleFromChevron(): void {
 .row:hover .row__tool,
 .row:focus-within .row__more,
 .row:focus-within .row__tool,
-.row--selected .row__more,
-.row--selected .row__tool,
 .row__more[aria-expanded="true"],
 .row__tool[aria-expanded="true"] {
   width: auto;
@@ -856,9 +857,13 @@ function toggleFromChevron(): void {
   opacity: 1;
 }
 
-/* 1.2-h : trait de rattachement des enfants, sous le chevron du dossier ouvert. */
+/* 1.2-h : trait de rattachement des enfants, sous le chevron du dossier ouvert, sur toute leur
+   hauteur. */
 .children {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -867,11 +872,11 @@ function toggleFromChevron(): void {
 .children::before {
   content: "";
   position: absolute;
-  top: 0.125rem;
-  bottom: 0.375rem;
-  left: calc(var(--tree-pad) + var(--tree-indent) * var(--depth) + 0.4375rem);
+  top: 0;
+  bottom: 0;
+  left: calc(var(--tree-pad) + var(--tree-indent) * var(--depth) + var(--tree-lead) / 2);
   width: 1px;
-  background-color: var(--color-border);
+  background-color: var(--tree-line);
   pointer-events: none;
 }
 
