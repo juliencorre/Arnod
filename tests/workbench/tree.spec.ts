@@ -19,9 +19,14 @@ describe("arborescence du projet", () => {
     ({ app } = await openProject());
     const items = app.findAll('[role="treeitem"]').map((i) => i.text());
     // « Clients » est un test : ses étapes sont numérotées (lot E). Le référentiel parle métier :
-    // ni GET ni POST ; le numéro de l'étape tient la colonne de tête, à la place du chevron.
-    expect(items).toEqual(["▾Clients2", "1Créer", "2Lister", "Santé"]);
+    // ni GET ni POST ; le numéro de l'étape tient la colonne de tête, à la place du chevron. Un
+    // test se lit comme une requête (1.2-h) : sa marque seule, vide tant qu'il n'est pas joué.
+    expect(items).toEqual(["Clients", "1Créer", "2Lister", "Santé"]);
     expect(app.find(".row__method").exists()).toBe(false);
+    // 1.2-h : un chevron dessiné en tête, ni dossier ni fiole.
+    const clients = app.findAll('[role="treeitem"]')[0];
+    expect(clients?.find(".row__lead svg.row__chevron").exists()).toBe(true);
+    expect(app.find(".row__folder, .row__flask").exists()).toBe(false);
   });
 
   it("liste un fichier de requête illisible sans méthode (MA1)", async () => {

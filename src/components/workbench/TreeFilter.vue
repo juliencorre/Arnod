@@ -54,11 +54,12 @@ defineExpose({
 </template>
 
 <style scoped>
+/* 1.2-h : aligné sur les lignes de premier niveau du référentiel, jusqu'au bord de la bande. */
 .tree-filter {
   position: relative;
   display: flex;
   align-items: center;
-  margin: 0.125rem var(--tree-pad) 0.25rem calc(var(--tree-pad) + var(--tree-indent));
+  margin: 0.125rem 0 0.25rem calc(var(--tree-pad) + var(--tree-indent) * 2);
 }
 
 .tree-filter__icon {
@@ -76,7 +77,7 @@ defineExpose({
 
 .tree-filter__input {
   min-height: var(--control-sm);
-  padding: 0.125rem 4.75rem 0.125rem 1.5rem;
+  padding: 0.125rem 4.75rem 0.125rem 1.625rem;
   font-size: var(--text-body);
 }
 

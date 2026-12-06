@@ -121,8 +121,8 @@ spacing:
   space-32: "32px"
   tree-pad: "6px"
   tree-indent: "20px"
-  tree-lead: "40px"
-  tree-gap: "8px"
+  tree-lead: "14px"
+  tree-gap: "6px"
 components:
   button-primary:
     backgroundColor: "{colors.accent}"
@@ -283,8 +283,8 @@ dès 1280 × 775), fenêtres détachées. Toute ligne de la barre latérale suit
 | `space-32` | 32px | Marges des vues entières (Tous les projets, accueil d'un workspace). |
 | `tree-pad` | 6px | Barre latérale : marge des lignes, à gauche et à droite. |
 | `tree-indent` | 20px | Barre latérale : retrait d'un niveau de l'arborescence. |
-| `tree-lead` | 40px | Barre latérale : colonne de tête (chevron, pastille ou icône), de largeur fixe. |
-| `tree-gap` | 8px | Barre latérale : écart entre la colonne de tête et le libellé. |
+| `tree-lead` | 14px | Barre latérale : colonne de tête (chevron de 14 px, numéro d'une étape), de largeur fixe (1.2-h). |
+| `tree-gap` | 6px | Barre latérale : écart entre la colonne de tête et le libellé. |
 
 ## Elevation & Depth
 

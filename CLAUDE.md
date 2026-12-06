@@ -57,7 +57,8 @@ Livré ensuite : étude des parcours utilisateurs `docs/etude-parcours-utilisate
 0.2 : moins de clics, écrans sans aides permanentes, motifs X1 à X13), maquette redessinée selon
 elle, puis code aligné sur cette maquette (lots A1, A2, T1, T2, E, N, S, C et Y : éditeur, résultat,
 arborescence et tests, environnements, navigation, démarrage et essais, contrats,
-synchronisation). Plus aucun écran n'a d'écart `aligner: code`.
+synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre latérale du
+projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
 
 ## Architecture
 
@@ -539,20 +540,38 @@ Référence : `docs/plan-configuration-endpoint.md` (cas EP1 à EP10, règles R1
 Référence : `docs/plan-barre-laterale-projet.md` (cas B1 à B6), maquette « Arnod - Barre latérale
 du projet » (option a), captures `docs/maquettes/6*.png`.
 
-- Un projet = `SidebarProject.vue` : chevron, pastille, nom, pastille d'environnement réduite
-  (`EnvironmentChip` `variant="project"` : point de couleur et nom court, le carré seul à
-  l'étroit), puis + (ajouter) et ⋯ (autres, aussi sur un projet replié), visibles au survol, au
-  focus et sur le projet ouvert ; pas de ▶ : un run du projet mêlerait contrats et tests, un
-  contrat, un dossier ou un test s'exécute depuis sa ligne (1.2-h) ; puis `ContractsSection`
-  (« Contrats de service », avec les requêtes liées) et `TreePanel` (« Référentiel de tests » : les
-  requêtes sans contrat), dont les créations passent par leurs méthodes exposées. En tête de la
-  barre latérale, le champ-bouton « Rechercher… Ctrl+K » ouvre la palette.
+- Un projet = `SidebarProject.vue` (1.2-h, variante en bandes) : chevron dessiné, nom en 15 px
+  (sans pastille-lettre ; le bac de « Non classés »), puis + (ajouter) et ⋯ (autres, aussi sur un
+  projet replié), visibles au survol, au focus et sur le projet ouvert ; pas de ▶ : un run du
+  projet mêlerait contrats et tests, un contrat, un dossier ou un test s'exécute depuis sa ligne.
+  Replié, sa pastille d'environnement à droite du nom (`EnvironmentChip` `variant="project"`, sans
+  ▾) ; déplié, le sélecteur dessous (`variant="block"`, largeur de la recherche), puis les pages
+  (« Templates ») et les arbres : `ContractsSection` (« Contrats de service », avec les requêtes
+  liées) et `TreePanel` (« Référentiel de tests » : les requêtes sans contrat), dont les créations
+  passent par leurs méthodes exposées. En tête de la barre latérale, le champ-bouton
+  « Rechercher… Ctrl+K » ouvre la palette ; « Projets · N » n'est lu que par les lecteurs d'écran.
 - Le référentiel parle métier (1.2-h) : ni GET ni POST devant une requête ou une étape
-  (`TreeRow`) ; le numéro de l'étape tient la colonne de tête, à la place du chevron. Les méthodes
-  restent sous les contrats, sur leurs opérations (`ContractsSection`).
-- Toute ligne de la barre latérale suit la grille `--tree-pad`, `--tree-indent`, `--tree-lead`,
-  `--tree-gap` (définie par `AppSidebar`) : une colonne de tête de largeur fixe, le libellé
-  après ; une nouvelle ligne la reprend au lieu de marges propres.
+  (`TreeRow`), ni icône de dossier ou de fiole ; le numéro de l'étape tient la colonne de tête, à
+  la place du chevron. Un dossier en 600, un test ou une requête en 400. Les méthodes restent sous
+  les contrats, sur leurs opérations (`ContractsSection`), neutres (mono 11 px estompé, 40 px) ;
+  un contrat n'a ni badge ni pastille, sa version est en texte estompé. Une opération garde la
+  colonne de tête pour son chevron (réponses attendues, autres requêtes), puis sa méthode.
+- Toute ligne de la barre latérale suit la grille `--tree-pad` (6 px), `--tree-indent` (20 px),
+  `--tree-lead` (14 px : chevron, numéro d'étape) et `--tree-gap` (6 px), définie par
+  `AppSidebar` : le projet au niveau 0, l'icône d'une section (16 px) sous le nom du projet, les
+  lignes de premier niveau d'un arbre au niveau 2 (`padding-left: pad + indent × niveau`), 28 px
+  de haut, 2 px entre deux lignes ; une nouvelle ligne la reprend au lieu de marges propres. Son
+  survol est le voile `--tree-hover` (texte à 8 %), la sélection reste `--color-accent-soft`.
+- Sections (`SectionHeading`, 1.2-h) : icône, nom en 600, puis pour un arbre (`expanded`) un
+  chevron après le nom ; replié, le nombre au bord droit et le « + » au survol ou au focus ;
+  déplié, le « + ». Une page (sans `expanded`) n'a ni chevron ni bande.
+- Bandes (1.2-h) : une section dépliée porte `band--open` (fond `--color-bg`, 4 px plus large que
+  ses lignes de chaque côté, style dans `AppSidebar`) et son `SectionHeading` en est la tête
+  (`--color-chip`, collée au défilement, trait dessous une fois collée). Un trait de rattachement
+  (`--tree-line`) descend sous l'icône de la section, puis sous le chevron de chaque dossier,
+  contrat, ressource ou opération ouverts. Au bord droit, en texte, jamais en pastille :
+  « réussies / exécutées » estompé (`StatusCount`), puis la colonne des marques ✓ / ✕, commune
+  aux dossiers et aux requêtes (`StatusMark`) ; un test se lit comme une requête, sa marque seule.
 - Menus par `BaseMenu` (entrées `radio`, `swatch`, `tag`, `detail` pour les environnements) ; pas
   de texte d'aide vide : une ligne d'ajout (« + Nouvelle requête », « + Ajouter un contrat »).
 - Raccourcis : Ctrl+N (nouvelle requête) et Ctrl+Maj+E (environnements) sur le projet de l'onglet

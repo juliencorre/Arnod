@@ -160,8 +160,8 @@ describe("projet créé (1.2-d) et menu « + » (1.2-a ter)", () => {
     await emptyProject();
     const toggles = wrapper().findAll(".section-head__toggle");
     expect(toggles.map((t) => [t.text(), t.attributes("aria-expanded")])).toEqual([
-      ["▸Contrats de service", "false"],
-      ["▸Référentiel de tests", "false"],
+      ["Contrats de service", "false"],
+      ["Référentiel de tests", "false"],
     ]);
     expect(wrapper().find(".tree__ghost").exists()).toBe(false);
     expect(wrapper().find(".contracts__ghost").exists()).toBe(false);

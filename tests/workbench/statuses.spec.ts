@@ -45,6 +45,8 @@ describe("comptage des statuts (R6)", () => {
 describe("statuts dans la barre latérale (ST1 à ST4)", () => {
   it("relit les statuts gardés et compte les dossiers (ST2, ST4)", async () => {
     ({ app } = await openProject((c) => {
+      // Un sous-dossier : « Clients » est un dossier, pas un test.
+      c.workbench.folders.add("Clients/Archives");
       c.workbench.statuses = {
         "Clients/lister.yml": { passed: true, at: 1 },
         "Clients/creer.yml": { passed: false, at: 2 },
@@ -53,26 +55,55 @@ describe("statuts dans la barre latérale (ST1 à ST4)", () => {
     expect(row("Lister").get(".row__status").text()).toContain("✓");
     expect(row("Créer").get(".row__status").classes()).toContain("status-mark--ko");
     expect(row("Santé").find(".row__status").exists()).toBe(false);
+    // 1.2-h : « réussies / exécutées » en texte, puis la marque du dossier, ✕ s'il y a un échec.
     const count = row("Clients").get(".row__count");
-    expect(count.get('[aria-hidden="true"]').text()).toBe("1/2");
+    expect(count.get(".status-count__ratio").text()).toBe("1/2");
+    expect(count.get(".status-count__mark").text()).toBe("✕");
     expect(count.classes()).toContain("status-count--ko");
     expect(count.attributes("title")).toBe("1 réussie sur 2 exécutées (2 requêtes)");
   });
 
-  it("4.2-a : le compteur est une pastille, verte ou rouge, et dit son compte en texte", () => {
+  it("un test se lit comme une requête : sa marque seule (1.2-h)", async () => {
+    ({ app } = await openProject((c) => {
+      c.workbench.statuses = {
+        "Clients/lister.yml": { passed: true, at: 1 },
+        "Clients/creer.yml": { passed: true, at: 2 },
+      };
+    }));
+    const count = row("Clients").get(".row__count");
+    expect(count.find(".status-count__ratio").exists()).toBe(false);
+    expect(count.get(".status-count__mark").text()).toBe("✓");
+    expect(count.classes()).toContain("status-count--ok");
+    expect(count.attributes("title")).toBe("2 réussies sur 2 exécutées (2 requêtes)");
+  });
+
+  it("1.2-h : le compte en texte estompé, la marque verte ou rouge, sans pastille", () => {
     const file = "src/components/workbench/StatusCount.vue";
-    expect(cssValue(file, ".status-count--ko", "border-radius")).toBe("var(--radius-pill)");
-    expect(cssValue(file, ".status-count--ok", "background-color")).toBe(
-      "var(--color-success-soft)",
+    expect(cssValue(file, ".status-count", "border-radius")).toBeUndefined();
+    expect(cssValue(file, ".status-count", "background-color")).toBeUndefined();
+    expect(cssValue(file, ".status-count__ratio", "color")).toBe("var(--color-muted)");
+    expect(cssValue(file, ".status-count--ok .status-count__mark", "color")).toBe(
+      "var(--color-success)",
     );
-    expect(cssValue(file, ".status-count--ko", "background-color")).toBe(
-      "var(--color-danger-soft)",
+    expect(cssValue(file, ".status-count--ko .status-count__mark", "color")).toBe(
+      "var(--color-danger)",
     );
-    expect(cssValue(file, ".status-count--ko", "color")).toBe("var(--color-danger)");
+    // La colonne des marques est la même pour un dossier et pour une requête.
+    const mark = "src/components/workbench/StatusMark.vue";
+    for (const [selector, path] of [
+      [".status-count__mark", file],
+      [".status-mark", mark],
+    ] as const) {
+      expect(cssValue(path, selector, "min-width")).toBe("0.75rem");
+      expect(cssValue(path, selector, "padding-right")).toBe("0.375rem");
+      expect(cssValue(path, selector, "text-align")).toBe("right");
+    }
   });
 
   it("un dossier jamais exécuté garde son nombre de requêtes", async () => {
-    ({ app } = await openProject());
+    ({ app } = await openProject((c) => {
+      c.workbench.folders.add("Clients/Archives");
+    }));
     expect(row("Clients").get(".row__count").text()).toBe("2");
   });
 

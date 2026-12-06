@@ -1,21 +1,21 @@
 <script setup lang="ts">
 /**
- * Un projet dans la barre latérale (docs/plan-barre-laterale-projet.md, B1 à B6) : une ligne
- * pour le projet, sa pastille d'environnement réduite et ses actions (+ ajouter, ⋯ autres),
- * visibles sur le projet ouvert, au survol comme au focus ; puis ses contrats, avec leurs
- * requêtes, et son référentiel de tests (docs/plan-requetes-dans-contrats.md, RC6). Pas de ▶ :
- * un run du projet mêlerait contrats et tests ; un contrat, un dossier ou un test s'exécute
- * depuis sa ligne (1.2-h).
+ * Un projet dans la barre latérale (docs/plan-barre-laterale-projet.md, B1 à B6 ; maquette 1.2-h,
+ * variante en bandes) : une ligne pour le projet, son nom en titre (15 px) et ses actions
+ * (+ ajouter, ⋯ autres), visibles sur le projet ouvert, au survol comme au focus ; déplié, le
+ * sélecteur d'environnement dessous, puis ses contrats, avec leurs requêtes, et son référentiel
+ * de tests (docs/plan-requetes-dans-contrats.md, RC6), chacun en bande quand il est déplié. Pas
+ * de ▶ : un run du projet mêlerait contrats et tests ; un contrat, un dossier ou un test
+ * s'exécute depuis sa ligne (1.2-h).
  *
- * Étude des parcours (1.2-a, 3.3-0 : O9, O10, O11, X8) : la pastille d'environnement est sur la
- * ligne du projet, déplié ou replié (plus de ligne à part) ; un projet replié garde son ⋯ ; le
- * champ « Filtrer » du référentiel n'est montré que pour le projet ouvert (`filterable`). Menu
- * « + » selon 1.2-a ter (S1, D9) : « Ajouter un contrat… » ouvre la fenêtre d'ajout,
+ * Un projet replié garde son ⋯ (O9) et sa pastille d'environnement, à droite de son nom (1.2-h) ;
+ * le champ « Filtrer » du référentiel n'est montré que pour le projet ouvert (`filterable`, O11).
+ * Menu « + » selon 1.2-a ter (S1, D9) : « Ajouter un contrat… » ouvre la fenêtre d'ajout,
  * « Importer… » l'import unique.
  *
- * Grille commune (`--tree-*`, défini par `AppSidebar`) : le chevron du projet, puis sa pastille
- * au retrait d'un niveau, le nom après la colonne de tête ; les lignes du projet s'alignent sur
- * sa pastille.
+ * Grille commune (`--tree-*`, défini par `AppSidebar`) : le chevron du projet dans la colonne de
+ * tête, le nom après ; les icônes des sections s'alignent sur le nom du projet. Pas de pastille
+ * devant le nom (1.2-h), sauf le bac de « Non classés ».
  */
 import { computed, nextTick, useTemplateRef, watch } from "vue";
 
@@ -213,7 +213,9 @@ defineExpose({
         :disabled="missing"
         @click="toggle"
       >
-        <span aria-hidden="true">{{ expanded ? "▾" : "▸" }}</span>
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path :d="expanded ? 'M2.5 4.5 6 8l3.5-3.5' : 'M4.5 2.5 8 6l-3.5 3.5'" />
+        </svg>
       </button>
       <button
         type="button"
@@ -223,24 +225,16 @@ defineExpose({
         @dragstart="startProjectDrag($event, id)"
         @click="choose"
       >
-        <span class="project__initial" aria-hidden="true">
-          <TrayIcon v-if="inbox" />
-          <template v-else>{{ name.charAt(0).toUpperCase() }}</template>
-        </span>
+        <TrayIcon v-if="inbox" class="project__tray" />
         <span v-title-if-cut class="project__name">{{ name }}</span>
         <span v-if="missing" class="project__missing" title="Dossier introuvable">
           <span aria-hidden="true">!</span>
           <span class="visually-hidden">(dossier introuvable)</span>
         </span>
       </button>
-      <!-- X8, O10 : la pastille réduite, sur la ligne du projet, déplié ou replié. -->
-      <span v-if="!missing" class="project__env">
-        <EnvironmentChip
-          ref="environment"
-          :project-id="id"
-          variant="project"
-          :compact="!expanded"
-        />
+      <!-- 1.2-h : un projet replié montre son environnement ; ouvert, le sélecteur est dessous. -->
+      <span v-if="!missing && !expanded" class="project__badge">
+        <EnvironmentChip ref="environment" :project-id="id" variant="project" />
       </span>
       <span v-if="!missing" class="project__actions">
         <BaseMenu
@@ -290,9 +284,16 @@ defineExpose({
       </span>
     </div>
     <div v-if="expanded" class="project__content">
-      <ContractsSection ref="contracts" :project-id="id" />
-      <!-- V4 (4.8, R21) : « Templates » dès le premier template, ou depuis « Plus ». -->
+      <!-- 1.2-h : le sélecteur d'environnement sous le projet ouvert, à la largeur de la recherche. -->
+      <div v-if="!missing" class="project__env">
+        <EnvironmentChip ref="environment" :project-id="id" variant="block" />
+      </div>
+      <!--
+        V4 (4.8, R21) : « Templates » dès le premier template, ou depuis « Plus » ; 1.2-h : les
+        pages avant les arbres.
+      -->
       <TemplatesSection v-if="templates.sectionShown(id, 'templates')" :project-id="id" />
+      <ContractsSection ref="contracts" :project-id="id" />
       <TreePanel ref="tree" :project-id="id" :filterable="filterable" />
       <MoreSections :project-id="id" :name="name" />
     </div>
@@ -300,51 +301,70 @@ defineExpose({
 </template>
 
 <style scoped>
+/* 1.2-h : 32 px de haut, chevron dans la colonne de tête, nom en titre (15 px). */
 .project__row {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: var(--tree-gap);
   min-height: 2rem;
-  padding: 0 calc(var(--tree-pad) - 0.125rem) 0 var(--tree-pad);
+  padding: 0 0 0 var(--tree-pad);
   border-radius: var(--radius-md);
 }
 
-.project__row:hover,
-.project__row--current {
-  background: var(--color-surface);
+.project__row:hover {
+  background: var(--tree-hover);
 }
 
+/* Chevron de 14 px ; la cible garde 24 px de large par son pseudo-élément. */
 .project__chevron {
+  position: relative;
+  display: grid;
   flex: none;
-  width: var(--tree-indent);
-  padding: 0.375rem 0.375rem 0.375rem 0;
+  place-items: center;
+  width: var(--tree-lead);
+  height: var(--tree-lead);
+  padding: 0;
   border: none;
   border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: var(--text-small);
-  text-align: center;
-  color: var(--color-muted);
   background: none;
   cursor: pointer;
 }
 
-.project__chevron:disabled {
-  cursor: default;
-  color: var(--color-subtle);
+.project__chevron::after {
+  content: "";
+  position: absolute;
+  inset: -0.3125rem;
 }
 
-/* Le nom passe avant la pastille (1.2-a) : la place manque, la pastille rétrécit d'abord. */
+.project__chevron path {
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.project__chevron:disabled {
+  cursor: default;
+}
+
+.project__chevron:disabled path {
+  stroke: var(--color-subtle);
+}
+
+/* Nom du projet en titre (1.2-h, 15 px), coupé avant la pastille et les actions. */
 .project__main {
   box-sizing: border-box;
   display: flex;
   flex: 1 1 auto;
   align-items: center;
   gap: var(--tree-gap);
-  min-width: 0;
-  padding: 0.375rem 0;
+  min-width: 3rem;
+  min-height: 2rem;
+  padding: 0;
   border: none;
   font: inherit;
-  font-size: var(--text-body);
+  font-size: var(--text-body-large);
   font-weight: 600;
   text-align: left;
   color: var(--color-text);
@@ -352,20 +372,13 @@ defineExpose({
   cursor: pointer;
 }
 
-.project__initial {
-  display: grid;
+.project__tray {
   flex: none;
-  place-items: center;
-  width: calc(var(--tree-lead) - var(--tree-indent));
-  height: 1.25rem;
-  border-radius: var(--radius-sm);
-  font: 600 var(--text-caption) var(--font-mono);
   color: var(--color-muted);
-  background: var(--color-chip);
 }
 
 .project__name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -377,29 +390,43 @@ defineExpose({
   color: var(--color-danger);
 }
 
-/* EnvironmentChip a deux racines (menu et dialogue) : l'espacement passe par ce conteneur. La
-   pastille réduite garde un nom court (X8) : 90 px au plus, nom complet en infobulle ; à
-   l'étroit, son carré de couleur seul (24 px). */
-.project__env {
+/* Pastille d'un projet replié (1.2-h) : 120 px au plus, elle rétrécit avant le nom. */
+.project__badge {
   display: flex;
-  flex: 0 1000 auto;
-  min-width: 1.5rem;
-  max-width: 5.625rem;
-  margin-left: 0.5rem;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 7.5rem;
+  margin-left: auto;
 }
 
-.project__env :deep(.menu) {
+.project__badge :deep(.menu) {
   min-width: 0;
   max-width: 100%;
 }
 
-/* Actions : présentes dans l'ordre de tabulation, visibles au survol ou au focus. Cachées, elles
-   ne prennent aucune largeur : le nom d'un projet n'est pas tronqué pour rien. Le repli porte
-   sur les boutons, pas sur leur conteneur, qui couperait les menus ouverts. */
+/* EnvironmentChip a deux racines (menu et dialogue) : l'espacement passe par ce conteneur. */
+.project__env {
+  display: flex;
+  margin: 0.125rem 0 0.5rem;
+}
+
+.project__env :deep(.menu) {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Actions : présentes dans l'ordre de tabulation, visibles au survol, au focus ou sur le projet
+   ouvert. Cachées, elles ne prennent aucune largeur : le nom d'un projet n'est pas tronqué pour
+   rien. Le repli porte sur les boutons, pas sur leur conteneur, qui couperait les menus ouverts. */
 .project__actions {
   display: flex;
   flex: none;
   align-items: center;
+  margin-left: auto;
+}
+
+.project__badge + .project__actions {
+  margin-left: 0;
 }
 
 .project__tool {
@@ -417,30 +444,25 @@ defineExpose({
   cursor: pointer;
 }
 
-.project__row:hover .project__actions,
-.project__row:focus-within .project__actions,
-.project__row--current .project__actions {
-  margin-left: 0.25rem;
-}
-
 .project__row:hover .project__tool,
 .project__row:focus-within .project__tool,
-.project__row--current .project__tool {
+.project__row--current .project__tool,
+.project__tool[aria-expanded="true"] {
   width: 1.5rem;
   opacity: 1;
 }
 
 .project__tool:hover,
 .project__tool[aria-expanded="true"] {
-  background: var(--color-chip);
+  background: var(--tree-hover);
 }
 
 .project__fill {
-  fill: var(--color-text);
+  fill: var(--color-muted);
 }
 
 .project__stroke {
-  stroke: var(--color-text);
+  stroke: var(--color-muted);
   stroke-width: 1.6;
   stroke-linecap: round;
 }
@@ -452,9 +474,11 @@ defineExpose({
   outline-offset: -2px;
 }
 
+/* 1.2-h : le même écart (2 px) entre toutes les sections, pages ou arbres, dépliés ou non. */
 .project__content {
   display: flex;
   flex-direction: column;
-  margin: 0.125rem 0 0.75rem;
+  gap: 0.125rem;
+  margin: 0 0 0.75rem;
 }
 </style>

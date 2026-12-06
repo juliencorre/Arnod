@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Barre latérale. Au premier lancement (1a) : « Aucun projet pour l'instant. ».
- * Ensuite (2a) : « Projets · N », les projets du workspace ouvert (ou tous), chacun
+ * Ensuite (2a) : les projets du workspace ouvert (ou tous ; « Projets · N » pour les lecteurs
+ * d'écran seulement, 1.2-h), chacun
  * avec ses actions, son environnement et son arborescence (`SidebarProject`,
  * docs/plan-barre-laterale-projet.md) ; un dossier introuvable est signalé (P10).
  * Sur « Tous les projets » (2e, 2f), un rappel dit comment en sortir. Ctrl+N crée une
@@ -190,7 +191,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <nav v-else class="sidebar__section" :aria-labelledby="projectsLabelId">
-      <h2 :id="projectsLabelId" class="sidebar__label">
+      <h2 :id="projectsLabelId" class="visually-hidden">
         Projets <span class="sidebar__count">· {{ projects.length }}</span>
       </h2>
       <ul class="sidebar__projects">
@@ -229,35 +230,60 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /*
- * Grille des lignes de la barre latérale (plan de la barre latérale du projet, B1) : chaque
- * ligne commence à --tree-pad ; une colonne de tête de --tree-lead (chevron et pastille d'un
- * projet, chevron et dossier, méthode, « + ») ; le libellé commence --tree-gap plus loin ;
- * chaque profondeur décale de --tree-indent, la largeur d'un chevron et de son espace.
+ * Grille des lignes de la barre latérale (plan de la barre latérale du projet, B1 ; maquette
+ * 1.2-h) : chaque ligne commence à --tree-pad ; une colonne de tête de --tree-lead (le chevron,
+ * le numéro d'une étape, « + ») ; le libellé commence --tree-gap plus loin ; chaque profondeur
+ * décale de --tree-indent, la largeur d'un chevron et de son espace. Le projet est au niveau 0,
+ * l'icône d'une section au niveau 1, les lignes de premier niveau d'un arbre au niveau 2.
+ * --tree-line : trait de rattachement des enfants d'une ligne ouverte.
  */
 .sidebar {
   --tree-pad: 0.375rem;
   --tree-indent: 1.25rem;
-  --tree-lead: 2.5rem;
-  --tree-gap: 0.5rem;
+  --tree-lead: 0.875rem;
+  --tree-gap: 0.375rem;
+  --tree-line: var(--color-border-strong);
+  /* 1.2-h : survol en voile (texte à 8 %), lisible sur la barre comme sur une bande. */
+  --tree-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
 
   box-sizing: border-box;
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.625rem;
   width: 100%;
   height: 100%;
   min-width: 0;
-  padding: 0.625rem 0.5rem 0.75rem;
+  padding: 0.625rem;
   background: var(--color-sidebar);
 }
 
+/*
+ * 1.2-h (variante en bandes) : une section dépliée (contrats, référentiel, templates) s'ouvre en
+ * bande sur le fond de la zone principale, 4 px plus large que la recherche de chaque côté (6 px
+ * des bords de la barre) ; ses lignes gardent leur place, sa tête est son en-tête
+ * (SectionHeading), le même écart de 2 px entre ses lignes. Le survol est un voile, valable sur la
+ * barre comme sur la bande.
+ */
+.sidebar :deep(.band--open) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0 -0.25rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg);
+}
+
+/* La liste qui défile déborde de 4 px de chaque côté : les bandes (1.2-h) n'y sont pas coupées. */
 .sidebar__section {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.125rem;
   min-height: 0;
+  margin: 0 -0.25rem;
+  padding: 0 0.25rem;
   overflow-y: auto;
 }
 
@@ -266,19 +292,6 @@ onBeforeUnmount(() => {
   padding: 0 var(--tree-pad);
   font-size: var(--text-body);
   color: var(--color-muted);
-}
-
-.sidebar__label {
-  margin: 0;
-  padding: 0 var(--tree-pad);
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--color-muted);
-}
-
-.sidebar__count {
-  font-weight: 400;
 }
 
 .sidebar__projects {
@@ -298,7 +311,7 @@ onBeforeUnmount(() => {
   gap: var(--tree-gap);
   width: 100%;
   min-height: var(--control-sm);
-  margin-top: 0.25rem;
+  margin-top: 0.375rem;
   padding: 0 var(--tree-pad);
   border: none;
   border-radius: var(--radius-md);
@@ -313,13 +326,13 @@ onBeforeUnmount(() => {
 
 .sidebar__add:hover,
 .sidebar__add[aria-expanded="true"] {
-  background-color: var(--color-surface);
+  background-color: var(--tree-hover);
 }
 
 .sidebar__add-lead {
   flex: none;
   width: var(--tree-lead);
-  text-align: right;
+  text-align: center;
 }
 
 /* Barre vide : « + » au bord, aligné sur « Aucun projet pour l'instant. ». */

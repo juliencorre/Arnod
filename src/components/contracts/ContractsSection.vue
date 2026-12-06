@@ -144,6 +144,11 @@ function unplacedNode(contract: ContractSummary): ContractNode {
   return { kind: "unplaced", path: contract.path };
 }
 
+/** Chevron de 12 px de la maquette 1.2-h : ouvert vers le bas, fermé vers la droite. */
+function chevron(open: boolean): string {
+  return open ? "M2.5 4.5 6 8l3.5-3.5" : "M4.5 2.5 8 6l-3.5 3.5";
+}
+
 function isOpen(node: ContractNode): boolean {
   return contracts.isExpanded(props.projectId, node);
 }
@@ -425,7 +430,11 @@ async function rename(name: string): Promise<void> {
 </script>
 
 <template>
-  <section class="contracts" :aria-label="`Contrats de ${projectName}`">
+  <section
+    class="contracts"
+    :class="{ 'band--open': open }"
+    :aria-label="`Contrats de ${projectName}`"
+  >
     <SectionHeading
       icon="contracts"
       title="Contrats de service"
@@ -446,306 +455,313 @@ async function rename(name: string): Promise<void> {
         </svg>
       </button>
     </SectionHeading>
-    <ul v-if="open && list.length > 0" class="contracts__list">
-      <li v-for="contract in list" :key="contract.path" class="contracts__item">
-        <div class="contract-row" :class="{ 'contract-row--selected': contractSelected(contract) }">
-          <button
-            type="button"
-            class="contract-row__chevron"
-            :aria-expanded="isOpen(contractNode(contract))"
-            :aria-label="`${isOpen(contractNode(contract)) ? 'Replier' : 'Déplier'} le contrat ${contract.name}`"
-            @click="toggle(contractNode(contract))"
+    <!-- 1.2-h : le contenu de la bande, rattaché à l'icône de la section par un trait. -->
+    <div v-if="open" class="contracts__body">
+      <ul v-if="list.length > 0" class="contracts__list">
+        <li v-for="contract in list" :key="contract.path" class="contracts__item">
+          <div
+            class="contract-row"
+            :class="{ 'contract-row--selected': contractSelected(contract) }"
+            style="--depth: 2"
           >
-            <span aria-hidden="true">{{ isOpen(contractNode(contract)) ? "▾" : "▸" }}</span>
-          </button>
-          <button
-            type="button"
-            class="contract-row__main"
-            :aria-current="contractSelected(contract) ? 'page' : undefined"
-            :title="contract.error ?? `${contract.operationCount} opération(s)`"
-            @click="contracts.show(projectId, contract.path, true)"
-            @dblclick="contracts.show(projectId, contract.path)"
-          >
-            <span class="contract-row__badge" aria-hidden="true">API</span>
-            <span v-title-if-cut class="contract-row__name">{{ contract.name }}</span>
-            <span v-if="contract.version && !contract.deduced" class="contract-row__version"
-              >v{{ contract.version }}</span
+            <button
+              type="button"
+              class="contract-row__chevron"
+              :aria-expanded="isOpen(contractNode(contract))"
+              :aria-label="`${isOpen(contractNode(contract)) ? 'Replier' : 'Déplier'} le contrat ${contract.name}`"
+              @click="toggle(contractNode(contract))"
             >
-            <span v-if="contract.error" class="contract-row__invalid" aria-label="illisible"
-              >⚠</span
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <path :d="chevron(isOpen(contractNode(contract)))" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="contract-row__main"
+              :aria-current="contractSelected(contract) ? 'page' : undefined"
+              :title="contract.error ?? `${contract.operationCount} opération(s)`"
+              @click="contracts.show(projectId, contract.path, true)"
+              @dblclick="contracts.show(projectId, contract.path)"
             >
-          </button>
-          <!-- X7, S4 : ▶ sur la ligne du contrat, au survol, au focus et sur la ligne active. -->
-          <button
-            v-if="runnable(contract)"
-            type="button"
-            class="contract-row__run"
-            :aria-label="runLabel(contract)"
-            :title="runLabel(contract)"
-            @click="contracts.runContract(projectId, contract.path)"
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M4 2.8v6.4L9.2 6z" />
-            </svg>
-          </button>
-          <BaseMenu
-            :items="itemsFor(contract)"
-            :label="`Actions pour le contrat ${contract.name}`"
-            align="end"
-            @select="(id) => onItem(id, contract)"
-          >
-            <template #trigger="{ attrs }">
-              <button
-                type="button"
-                class="contract-row__more"
-                v-bind="attrs"
-                :aria-label="`Actions pour le contrat ${contract.name}`"
+              <span v-title-if-cut class="contract-row__name">{{ contract.name }}</span>
+              <!-- 1.2-h : la version en texte estompé au bord droit, ni « API » ni pastille. -->
+              <span v-if="contract.version && !contract.deduced" class="contract-row__version">{{
+                contract.version
+              }}</span>
+              <span v-if="contract.error" class="contract-row__invalid" aria-label="illisible"
+                >⚠</span
               >
-                ⋯
-              </button>
-            </template>
-          </BaseMenu>
-        </div>
-        <ul
-          v-if="isOpen(contractNode(contract))"
-          class="contracts__group"
-          :aria-label="`Ressources du contrat ${contract.name}`"
-        >
-          <li v-for="resource in contract.resources" :key="resource.path">
-            <div
-              class="crow"
-              :class="{
-                'crow--selected':
-                  !isOpen(resourceNode(contract, resource)) && resourceHolds(resource),
-              }"
-              style="--depth: 2"
+            </button>
+            <!-- X7, S4 : ▶ sur la ligne du contrat, au survol, au focus et sur la ligne active. -->
+            <button
+              v-if="runnable(contract)"
+              type="button"
+              class="contract-row__run"
+              :aria-label="runLabel(contract)"
+              :title="runLabel(contract)"
+              @click="contracts.runContract(projectId, contract.path)"
             >
-              <button
-                type="button"
-                class="crow__main crow__resource"
-                :aria-expanded="isOpen(resourceNode(contract, resource))"
-                @click="toggle(resourceNode(contract, resource))"
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M4 2.8v6.4L9.2 6z" />
+              </svg>
+            </button>
+            <BaseMenu
+              :items="itemsFor(contract)"
+              :label="`Actions pour le contrat ${contract.name}`"
+              align="end"
+              @select="(id) => onItem(id, contract)"
+            >
+              <template #trigger="{ attrs }">
+                <button
+                  type="button"
+                  class="contract-row__more"
+                  v-bind="attrs"
+                  :aria-label="`Actions pour le contrat ${contract.name}`"
+                >
+                  ⋯
+                </button>
+              </template>
+            </BaseMenu>
+          </div>
+          <ul
+            v-if="isOpen(contractNode(contract))"
+            class="contracts__group contracts__group--traced"
+            style="--depth: 2"
+            :aria-label="`Ressources du contrat ${contract.name}`"
+          >
+            <li v-for="resource in contract.resources" :key="resource.path">
+              <div
+                class="crow"
+                :class="{
+                  'crow--selected':
+                    !isOpen(resourceNode(contract, resource)) && resourceHolds(resource),
+                }"
+                style="--depth: 3"
               >
-                <span class="crow__lead" aria-hidden="true">
-                  <span class="crow__chevron">{{
-                    isOpen(resourceNode(contract, resource)) ? "▾" : "▸"
-                  }}</span>
-                  <svg class="crow__folder" width="14" height="14" viewBox="0 0 14 14">
-                    <path d="M1.5 3.5h4l1.2 1.4h5.8v6.6h-11z" />
-                  </svg>
-                </span>
-                <span class="crow__name">{{ resource.path }}</span>
-                <StatusCount
-                  class="crow__count"
-                  :count="
-                    countStatuses(
-                      resource.operations.flatMap((o) => o.requests.map((r) => r.path)),
-                      workbench.statuses[projectId],
-                    )
-                  "
-                  :fallback="resource.operations.length"
-                />
-              </button>
-            </div>
-            <ul v-if="isOpen(resourceNode(contract, resource))" class="contracts__group">
-              <li v-for="operation in resource.operations" :key="operation.key">
-                <div
-                  class="crow crow--operation"
-                  :class="{
-                    'crow--selected': operationSelected(contract, operation),
-                    'crow--drop': dropOn === `${contract.path}#${operation.key}`,
-                  }"
-                  style="--depth: 2"
-                  @dragover="onOperationDragOver($event, contract, operation)"
-                  @dragleave="dropOn = null"
-                  @drop="onOperationDrop($event, contract, operation)"
+                <button
+                  type="button"
+                  class="crow__main crow__resource"
+                  :aria-expanded="isOpen(resourceNode(contract, resource))"
+                  @click="toggle(resourceNode(contract, resource))"
                 >
-                  <button
-                    v-if="expandable(operation)"
-                    type="button"
-                    class="crow__toggle"
-                    :aria-expanded="isOpen(operationNode(contract, operation))"
-                    :aria-label="`${isOpen(operationNode(contract, operation)) ? 'Replier' : 'Déplier'} ${operation.method} ${operation.path}`"
-                    @click="toggle(operationNode(contract, operation))"
-                  >
-                    <span aria-hidden="true">{{
-                      isOpen(operationNode(contract, operation)) ? "▾" : "▸"
-                    }}</span>
-                  </button>
-                  <span v-else class="crow__toggle" aria-hidden="true" />
-                  <button
-                    type="button"
-                    class="crow__main"
-                    :class="{ 'crow__main--empty': operation.requests.length === 0 }"
-                    :aria-label="operationLabel(contract, operation)"
-                    :title="
-                      operation.summary
-                        ? `${operation.method} ${operation.path} · ${operation.summary}`
-                        : `${operation.method} ${operation.path}`
+                  <span class="crow__lead" aria-hidden="true">
+                    <svg class="crow__chevron" width="12" height="12" viewBox="0 0 12 12">
+                      <path :d="chevron(isOpen(resourceNode(contract, resource)))" />
+                    </svg>
+                  </span>
+                  <span class="crow__name">{{ resource.path }}</span>
+                  <StatusCount
+                    class="crow__count"
+                    :count="
+                      countStatuses(
+                        resource.operations.flatMap((o) => o.requests.map((r) => r.path)),
+                        workbench.statuses[projectId],
+                      )
                     "
-                    :disabled="operation.requests.length === 0 && !creatable(contract, operation)"
-                    :draggable="operation.requests.length > 0"
-                    @dragstart="onOperationDragStart($event, operation)"
-                    @keydown="onOperationKeydown($event, contract, operation)"
-                    @click="onOperation(contract, operation)"
-                    @dblclick="
-                      operation.requests.length > 0 && onOperation(contract, operation, false)
-                    "
-                  >
-                    <span
-                      class="crow__lead crow__method"
-                      :class="`crow__method--${operation.method.toLowerCase()}`"
-                      aria-hidden="true"
-                    >
-                      {{ operation.method }}
-                    </span>
-                    <span class="crow__name" aria-hidden="true">{{ operation.path }}</span>
-                    <span
-                      v-if="operation.requests.length === 0 && creatable(contract, operation)"
-                      class="crow__hint"
-                      aria-hidden="true"
-                      >Créer</span
-                    >
-                    <template v-else-if="operation.requests.length > 0">
-                      <span
-                        v-if="examplesOf(operation).length > 0"
-                        class="crow__examples"
-                        :title="`${String(examplesOf(operation).length)} réponse(s) attendue(s)`"
-                        aria-hidden="true"
-                        >{{ examplesOf(operation).length }}</span
-                      >
-                      <StatusMark
-                        class="crow__mark"
-                        aria-hidden="true"
-                        :status="endpointStatus(operation)"
-                      />
-                    </template>
-                  </button>
-                  <BaseMenu
-                    v-if="operation.requests[0]"
-                    :items="ENDPOINT_ITEMS"
-                    :label="`Actions pour ${operation.requests[0].name}`"
-                    align="end"
-                    @select="(id) => onEndpoint(id, operation)"
-                  >
-                    <template #trigger="{ attrs }">
-                      <button
-                        type="button"
-                        class="crow__more"
-                        v-bind="attrs"
-                        :aria-label="`Actions pour ${operation.requests[0].name}`"
-                      >
-                        ⋯
-                      </button>
-                    </template>
-                  </BaseMenu>
-                </div>
-                <ul
-                  v-if="expandable(operation) && isOpen(operationNode(contract, operation))"
-                  class="contracts__group"
-                  :aria-label="`Réponses attendues et requêtes de ${operation.method} ${operation.path}`"
-                >
-                  <li v-for="example in examplesOf(operation)" :key="`e${example.index}`">
-                    <div
-                      class="crow"
-                      :class="{ 'crow--shown': exampleShown(operation, example) }"
-                      style="--depth: 3"
-                    >
-                      <button
-                        type="button"
-                        class="crow__main crow__example"
-                        :aria-label="`${exampleLabel(example)}, réponse attendue`"
-                        @click="openExample(operation, example)"
-                      >
-                        <span
-                          class="crow__lead crow__code"
-                          :class="`crow__code--${family(example.status)}`"
-                          aria-hidden="true"
-                          >{{ example.status ?? "—" }}</span
-                        >
-                        <span class="crow__name" aria-hidden="true">{{
-                          example.name || "Sans nom"
-                        }}</span>
-                      </button>
-                    </div>
-                  </li>
-                  <LinkedRequestRow
-                    v-for="request in operation.requests.slice(1)"
-                    :key="request.path"
-                    :request="request"
-                    :project-id="projectId"
-                    :depth="3"
-                    @action="onRequest"
+                    :fallback="resource.operations.length"
                   />
-                </ul>
-              </li>
-            </ul>
-          </li>
-          <li v-if="contract.unplaced.length > 0">
-            <div
-              class="crow"
-              :class="{
-                'crow--selected': !isOpen(unplacedNode(contract)) && holds(contract.unplaced),
-              }"
-              style="--depth: 2"
-            >
-              <button
-                type="button"
-                class="crow__main crow__resource"
-                :aria-expanded="isOpen(unplacedNode(contract))"
-                :title="
-                  contract.error
-                    ? 'Contrat illisible : ses requêtes ne sont pas rangées.'
-                    : 'Requêtes dont l\'opération n\'est plus dans le contrat.'
-                "
-                @click="toggle(unplacedNode(contract))"
+                </button>
+              </div>
+              <ul
+                v-if="isOpen(resourceNode(contract, resource))"
+                class="contracts__group contracts__group--traced"
+                style="--depth: 3"
               >
-                <span class="crow__lead" aria-hidden="true">
-                  <span class="crow__chevron">{{
-                    isOpen(unplacedNode(contract)) ? "▾" : "▸"
-                  }}</span>
-                  <svg class="crow__folder" width="14" height="14" viewBox="0 0 14 14">
-                    <path d="M1.5 3.5h4l1.2 1.4h5.8v6.6h-11z" />
-                  </svg>
-                </span>
-                <span class="crow__name">Hors contrat</span>
-                <StatusCount
-                  class="crow__count"
-                  :count="
-                    countStatuses(
-                      contract.unplaced.map((r) => r.path),
-                      workbench.statuses[projectId],
-                    )
+                <li v-for="operation in resource.operations" :key="operation.key">
+                  <div
+                    class="crow crow--operation"
+                    :class="{
+                      'crow--selected': operationSelected(contract, operation),
+                      'crow--drop': dropOn === `${contract.path}#${operation.key}`,
+                    }"
+                    style="--depth: 4"
+                    @dragover="onOperationDragOver($event, contract, operation)"
+                    @dragleave="dropOn = null"
+                    @drop="onOperationDrop($event, contract, operation)"
+                  >
+                    <button
+                      v-if="expandable(operation)"
+                      type="button"
+                      class="crow__toggle"
+                      :aria-expanded="isOpen(operationNode(contract, operation))"
+                      :aria-label="`${isOpen(operationNode(contract, operation)) ? 'Replier' : 'Déplier'} ${operation.method} ${operation.path}`"
+                      @click="toggle(operationNode(contract, operation))"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                        <path :d="chevron(isOpen(operationNode(contract, operation)))" />
+                      </svg>
+                    </button>
+                    <span v-else class="crow__toggle" aria-hidden="true" />
+                    <button
+                      type="button"
+                      class="crow__main"
+                      :class="{ 'crow__main--empty': operation.requests.length === 0 }"
+                      :aria-label="operationLabel(contract, operation)"
+                      :title="
+                        operation.summary
+                          ? `${operation.method} ${operation.path} · ${operation.summary}`
+                          : `${operation.method} ${operation.path}`
+                      "
+                      :disabled="operation.requests.length === 0 && !creatable(contract, operation)"
+                      :draggable="operation.requests.length > 0"
+                      @dragstart="onOperationDragStart($event, operation)"
+                      @keydown="onOperationKeydown($event, contract, operation)"
+                      @click="onOperation(contract, operation)"
+                      @dblclick="
+                        operation.requests.length > 0 && onOperation(contract, operation, false)
+                      "
+                    >
+                      <span class="crow__method" aria-hidden="true">{{ operation.method }}</span>
+                      <span class="crow__name" aria-hidden="true">{{ operation.path }}</span>
+                      <span
+                        v-if="operation.requests.length === 0 && creatable(contract, operation)"
+                        class="crow__hint"
+                        aria-hidden="true"
+                        >Créer</span
+                      >
+                      <template v-else-if="operation.requests.length > 0">
+                        <span
+                          v-if="examplesOf(operation).length > 0"
+                          class="crow__examples"
+                          :title="`${String(examplesOf(operation).length)} réponse(s) attendue(s)`"
+                          aria-hidden="true"
+                          >{{ examplesOf(operation).length }}</span
+                        >
+                        <StatusMark
+                          class="crow__mark"
+                          aria-hidden="true"
+                          :status="endpointStatus(operation)"
+                        />
+                      </template>
+                    </button>
+                    <BaseMenu
+                      v-if="operation.requests[0]"
+                      :items="ENDPOINT_ITEMS"
+                      :label="`Actions pour ${operation.requests[0].name}`"
+                      align="end"
+                      @select="(id) => onEndpoint(id, operation)"
+                    >
+                      <template #trigger="{ attrs }">
+                        <button
+                          type="button"
+                          class="crow__more"
+                          v-bind="attrs"
+                          :aria-label="`Actions pour ${operation.requests[0].name}`"
+                        >
+                          ⋯
+                        </button>
+                      </template>
+                    </BaseMenu>
+                  </div>
+                  <ul
+                    v-if="expandable(operation) && isOpen(operationNode(contract, operation))"
+                    class="contracts__group contracts__group--traced"
+                    style="--depth: 4"
+                    :aria-label="`Réponses attendues et requêtes de ${operation.method} ${operation.path}`"
+                  >
+                    <li v-for="example in examplesOf(operation)" :key="`e${example.index}`">
+                      <div
+                        class="crow"
+                        :class="{ 'crow--shown': exampleShown(operation, example) }"
+                        style="--depth: 5"
+                      >
+                        <button
+                          type="button"
+                          class="crow__main crow__example"
+                          :aria-label="`${exampleLabel(example)}, réponse attendue`"
+                          @click="openExample(operation, example)"
+                        >
+                          <span
+                            class="crow__lead crow__code"
+                            :class="`crow__code--${family(example.status)}`"
+                            aria-hidden="true"
+                            >{{ example.status ?? "—" }}</span
+                          >
+                          <span class="crow__name" aria-hidden="true">{{
+                            example.name || "Sans nom"
+                          }}</span>
+                        </button>
+                      </div>
+                    </li>
+                    <LinkedRequestRow
+                      v-for="request in operation.requests.slice(1)"
+                      :key="request.path"
+                      :request="request"
+                      :project-id="projectId"
+                      :depth="5"
+                      @action="onRequest"
+                    />
+                  </ul>
+                </li>
+              </ul>
+            </li>
+            <li v-if="contract.unplaced.length > 0">
+              <div
+                class="crow"
+                :class="{
+                  'crow--selected': !isOpen(unplacedNode(contract)) && holds(contract.unplaced),
+                }"
+                style="--depth: 3"
+              >
+                <button
+                  type="button"
+                  class="crow__main crow__resource"
+                  :aria-expanded="isOpen(unplacedNode(contract))"
+                  :title="
+                    contract.error
+                      ? 'Contrat illisible : ses requêtes ne sont pas rangées.'
+                      : 'Requêtes dont l\'opération n\'est plus dans le contrat.'
                   "
-                  :fallback="contract.unplaced.length"
+                  @click="toggle(unplacedNode(contract))"
+                >
+                  <span class="crow__lead" aria-hidden="true">
+                    <svg class="crow__chevron" width="12" height="12" viewBox="0 0 12 12">
+                      <path :d="chevron(isOpen(unplacedNode(contract)))" />
+                    </svg>
+                  </span>
+                  <span class="crow__name">Hors contrat</span>
+                  <StatusCount
+                    class="crow__count"
+                    :count="
+                      countStatuses(
+                        contract.unplaced.map((r) => r.path),
+                        workbench.statuses[projectId],
+                      )
+                    "
+                    :fallback="contract.unplaced.length"
+                  />
+                </button>
+              </div>
+              <ul
+                v-if="isOpen(unplacedNode(contract))"
+                class="contracts__group contracts__group--traced"
+                style="--depth: 3"
+              >
+                <LinkedRequestRow
+                  v-for="request in contract.unplaced"
+                  :key="request.path"
+                  :request="request"
+                  :project-id="projectId"
+                  :depth="4"
+                  show-method
+                  @action="onRequest"
                 />
-              </button>
-            </div>
-            <ul v-if="isOpen(unplacedNode(contract))" class="contracts__group">
-              <LinkedRequestRow
-                v-for="request in contract.unplaced"
-                :key="request.path"
-                :request="request"
-                :project-id="projectId"
-                :depth="3"
-                show-method
-                @action="onRequest"
-              />
-            </ul>
-          </li>
-        </ul>
-      </li>
-    </ul>
-    <button
-      v-else-if="open"
-      type="button"
-      class="contracts__ghost"
-      aria-haspopup="dialog"
-      @click="onAdd('text')"
-    >
-      <span class="contracts__lead" aria-hidden="true">+</span>
-      Ajouter un contrat
-    </button>
+              </ul>
+            </li>
+          </ul>
+        </li>
+      </ul>
+      <button
+        v-else
+        type="button"
+        class="contracts__ghost"
+        aria-haspopup="dialog"
+        @click="onAdd('text')"
+      >
+        <span class="contracts__lead" aria-hidden="true">+</span>
+        Ajouter un contrat
+      </button>
+    </div>
     <ContractDialog
       v-model:text="text"
       :mode="mode"
@@ -786,8 +802,8 @@ async function rename(name: string): Promise<void> {
 .contracts__tool {
   display: grid;
   place-items: center;
-  width: 1.625rem;
-  height: 1.625rem;
+  width: 1.5rem;
+  height: 1.5rem;
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
@@ -796,14 +812,14 @@ async function rename(name: string): Promise<void> {
 }
 
 .contracts__tool path {
-  stroke: var(--color-text);
+  stroke: var(--color-muted);
   stroke-width: 1.6;
   stroke-linecap: round;
 }
 
 .contracts__tool:hover,
 .contracts__tool[aria-expanded="true"] {
-  background: var(--color-chip);
+  background: var(--tree-hover);
 }
 
 .contracts__tool:focus-visible,
@@ -818,21 +834,62 @@ async function rename(name: string): Promise<void> {
   border-radius: var(--radius-md);
 }
 
+/* 1.2-h : contenu de la bande, trait sous l'icône de la section ; 2 px entre deux lignes. */
+.contracts__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.contracts__body::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--tree-pad) + var(--tree-indent) + 0.5rem);
+  width: 1px;
+  background-color: var(--tree-line);
+  pointer-events: none;
+}
+
 .contracts__list,
-.contracts__group {
+.contracts__group,
+.contracts__list > li,
+.contracts__group > li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* Ligne d'ajout d'un projet sans contrat, sur la grille des lignes. */
+/* 1.2-h : trait de rattachement sous le chevron du contrat, de la ressource ou de l'opération
+   ouverts, sur toute la hauteur de leurs enfants. */
+.contracts__group--traced {
+  position: relative;
+}
+
+.contracts__group--traced::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--tree-pad) + var(--tree-indent) * var(--depth) + var(--tree-lead) / 2);
+  width: 1px;
+  background-color: var(--tree-line);
+  pointer-events: none;
+}
+
+/* Ligne d'ajout d'un projet sans contrat, sur les lignes de premier niveau. */
 .contracts__ghost {
   display: flex;
   align-items: center;
   gap: var(--tree-gap);
   width: 100%;
   min-height: 1.75rem;
-  padding: 0 var(--tree-pad) 0 calc(var(--tree-pad) + var(--tree-indent));
+  padding: 0 var(--tree-pad) 0 calc(var(--tree-pad) + var(--tree-indent) * 2);
   border: none;
   border-radius: var(--radius-md);
   font: inherit;
@@ -845,24 +902,28 @@ async function rename(name: string): Promise<void> {
 }
 
 .contracts__ghost:hover {
-  background: var(--color-accent-soft);
+  background: var(--tree-hover);
 }
 
 .contracts__lead {
-  box-sizing: border-box;
   flex: none;
   width: var(--tree-lead);
-  padding-left: 0.125rem;
+  text-align: center;
 }
 
+/* Contrat (1.2-h) : chevron en tête, nom en 600, version en texte estompé au bord droit. */
 .contract-row {
   display: flex;
   align-items: center;
-  padding-left: calc(var(--tree-pad) + var(--tree-indent));
+  gap: var(--tree-gap);
+  padding-left: calc(var(--tree-pad) + var(--tree-indent) * var(--depth));
   border-radius: var(--radius-md);
 }
 
-.contract-row:hover,
+.contract-row:hover {
+  background: var(--tree-hover);
+}
+
 .contract-row--selected {
   background: var(--color-accent-soft);
 }
@@ -879,31 +940,42 @@ async function rename(name: string): Promise<void> {
   background: none;
   font: inherit;
   font-size: var(--text-body);
+  font-weight: 600;
   color: var(--color-text);
   text-align: left;
   cursor: pointer;
 }
 
-/* Colonne de tête du contrat : son chevron (la largeur d'un retrait), puis « API ». */
-.contract-row__chevron {
+/* Chevron du contrat, dans la colonne de tête ; la cible garde 24 px par son pseudo-élément. */
+.contract-row__chevron,
+.crow__toggle {
+  position: relative;
+  display: grid;
   flex: none;
-  width: var(--tree-indent);
-  min-height: 1.75rem;
-  padding: 0 0.375rem 0 0;
+  place-items: center;
+  width: var(--tree-lead);
+  height: var(--tree-lead);
+  padding: 0;
   border: none;
-  font: inherit;
-  font-size: var(--text-small);
-  text-align: center;
-  color: var(--color-muted);
   background: none;
   cursor: pointer;
 }
 
-.contract-row__badge {
-  flex: none;
-  width: calc(var(--tree-lead) - var(--tree-indent));
-  font: 700 var(--text-caption) var(--font-mono);
-  color: var(--color-link);
+.contract-row__chevron::after,
+.crow__toggle::after {
+  content: "";
+  position: absolute;
+  inset: -0.3125rem;
+}
+
+.contract-row__chevron path,
+.crow__toggle path,
+.crow__chevron {
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .contract-row__name {
@@ -913,24 +985,38 @@ async function rename(name: string): Promise<void> {
 }
 
 .contract-row__version {
+  flex: none;
   margin-left: auto;
-  padding: 0 0.375rem;
-  border-radius: var(--radius-pill);
-  font: var(--text-caption) var(--font-mono);
-  color: var(--color-text);
-  background: var(--color-chip);
+  padding-right: 0.375rem;
+  font-size: var(--text-small);
+  font-weight: 400;
+  color: var(--color-muted);
 }
 
 .contract-row__invalid {
   color: var(--color-danger);
 }
 
+/* ⋯ du contrat : au survol, au focus ou sur le contrat ouvert dans un onglet ; caché, il ne prend
+   aucune largeur (1.2-h : la version garde le bord droit). */
 .contract-row__more {
+  flex: none;
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
   border: 0;
   background: none;
-  padding: 0.125rem 0.5rem;
+  padding: 0.125rem 0;
   color: var(--color-muted);
   cursor: pointer;
+}
+
+.contract-row:hover .contract-row__more,
+.contract-row:focus-within .contract-row__more,
+.contract-row--selected .contract-row__more,
+.contract-row__more[aria-expanded="true"] {
+  width: 1.5rem;
+  opacity: 1;
 }
 
 /* ▶ du contrat (X7) : caché, il ne prend aucune largeur ; visible au survol, au focus et sur la
@@ -942,7 +1028,6 @@ async function rename(name: string): Promise<void> {
   box-sizing: border-box;
   width: 0;
   height: var(--control-sm);
-  margin-left: 0.25rem;
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -969,17 +1054,24 @@ async function rename(name: string): Promise<void> {
   outline-offset: 1px;
 }
 
-/* Ressources, opérations et groupe « Hors contrat » : même grille que l'arborescence. Une
-   opération porte son chevron dans le retrait qui précède sa méthode. */
+/* Ressources, opérations, réponses attendues et « Hors contrat » : même grille que
+   l'arborescence (1.2-h), retrait de 20 px par niveau. Une opération garde la colonne de tête
+   pour son chevron, puis sa méthode. */
 .crow {
   display: flex;
   align-items: center;
   padding-left: calc(var(--tree-pad) + var(--tree-indent) * var(--depth));
-  padding-right: 0.5rem;
   border-radius: var(--radius-md);
 }
 
-.crow:hover,
+.crow--operation {
+  gap: var(--tree-gap);
+}
+
+.crow:hover {
+  background: var(--tree-hover);
+}
+
 .crow--selected {
   background: var(--color-accent-soft);
 }
@@ -989,18 +1081,8 @@ async function rename(name: string): Promise<void> {
   box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
-.crow__toggle {
-  flex: none;
-  align-self: stretch;
-  width: var(--tree-indent);
-  padding: 0;
-  border: none;
-  font: inherit;
-  font-size: var(--text-small);
-  text-align: center;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
+span.crow__toggle {
+  cursor: default;
 }
 
 .crow__main {
@@ -1020,6 +1102,11 @@ async function rename(name: string): Promise<void> {
   cursor: pointer;
 }
 
+/* Une ressource ou « Hors contrat » en 600, comme un dossier ; une opération en 400. */
+.crow__resource {
+  font-weight: 600;
+}
+
 .crow__main:disabled {
   cursor: default;
 }
@@ -1030,28 +1117,11 @@ async function rename(name: string): Promise<void> {
 }
 
 .crow__lead {
-  display: inline-flex;
+  display: inline-grid;
   flex: none;
-  align-items: center;
-  gap: 0.375rem;
-  width: var(--tree-lead);
-}
-
-.crow__chevron {
-  width: 0.875rem;
-  font-size: var(--text-small);
-  text-align: center;
-  color: var(--color-muted);
-}
-
-.crow__folder {
-  flex: none;
-}
-
-.crow__folder path {
-  fill: var(--color-chip);
-  stroke: var(--color-subtle);
-  stroke-width: 1;
+  place-items: center;
+  min-width: var(--tree-lead);
+  height: var(--tree-lead);
 }
 
 .crow__name {
@@ -1064,15 +1134,16 @@ async function rename(name: string): Promise<void> {
   margin-left: auto;
 }
 
-/* Nombre de réponses attendues de l'endpoint (E1). */
+/* Nombre de réponses attendues de l'endpoint (E1), estompé comme un compte. */
 .crow__examples {
   margin-left: auto;
-  font: var(--text-caption) var(--font-mono);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
   color: var(--color-muted);
 }
 
 .crow__examples + .crow__mark {
-  margin-left: 0.375rem;
+  margin-left: 0;
 }
 
 /* ⋯ de l'endpoint : dans l'ordre de tabulation, visible au survol ou au focus ; caché, il ne
@@ -1098,7 +1169,7 @@ async function rename(name: string): Promise<void> {
 
 /* Réponse attendue : code coloré par famille (comme ExpectedResponses), puis son nom (E2). */
 .crow__code {
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
   color: var(--color-muted);
 }
 
@@ -1124,14 +1195,14 @@ async function rename(name: string): Promise<void> {
   font-size: var(--text-small);
 }
 
-/* Couleur du compteur : StatusCount (vert, rouge, sinon neutre) ; ne pas la fixer ici. */
+/* Compte et marque : StatusCount (texte estompé, puis ✓ ou ✕) ; ne pas les fixer ici. */
 .crow__count {
   margin-left: auto;
-  font-size: var(--text-small);
 }
 
 .crow__hint {
   margin-left: auto;
+  padding-right: 0.375rem;
   font-size: var(--text-small);
   font-weight: 400;
   color: var(--color-link);
@@ -1143,27 +1214,17 @@ async function rename(name: string): Promise<void> {
   opacity: 1;
 }
 
+/* Méthode d'une opération (1.2-h) : 40 px, mono 11 px, estompée, sans couleur par méthode. */
 .crow__method {
-  font: 700 var(--text-caption) var(--font-mono);
+  flex: none;
+  width: 2.5rem;
+  font: 600 var(--text-caption) var(--font-mono);
+  letter-spacing: 0.02em;
   color: var(--color-muted);
 }
 
 /* Estompée par la couleur, pas par l'opacité : le texte garde 4,5:1 (DI2). */
 .crow__main--empty .crow__method {
   color: var(--color-muted);
-}
-
-.crow__method--get {
-  color: var(--color-success);
-}
-
-.crow__method--post,
-.crow__method--put,
-.crow__method--patch {
-  color: var(--color-link);
-}
-
-.crow__method--delete {
-  color: var(--color-danger);
 }
 </style>

@@ -1,6 +1,7 @@
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { cssValue } from "../css";
 import type { AppWrapper } from "../mountApp";
 import { click, openProject } from "./helpers";
 
@@ -19,9 +20,13 @@ function menuTexts(wrapper: AppWrapper, role = "menuitem"): string[] {
 }
 
 describe("barre latérale du projet", () => {
-  it("une ligne par projet : la pastille réduite après le nom, puis + et ⋯ ; replié, la pastille et ⋯ (1.2-a, 1.2-g, O9, O10)", async () => {
+  it("une ligne par projet : chevron, nom en titre, puis + et ⋯ ; l'environnement dessous (1.2-h, O9)", async () => {
     ({ app } = await openProject());
     const row = app.findAll(".project__row")[0];
+    // 1.2-h : chevron dessiné, pas de pastille-lettre devant le nom.
+    expect(row?.find(".project__chevron svg").exists()).toBe(true);
+    expect(row?.find(".project__initial").exists()).toBe(false);
+    expect(row?.get(".project__main").text()).toBe("boutique-tests");
     const tools = row?.findAll(".project__tool").map((b) => b.attributes("aria-label"));
     // Pas de ▶ : un run du projet mêlerait contrats et tests (1.2-g, 1.2-h).
     expect(tools).toEqual([
@@ -29,21 +34,68 @@ describe("barre latérale du projet", () => {
       "Plus d'actions sur boutique-tests",
     ]);
     expect(row?.find('[aria-label^="Exécuter"]').exists()).toBe(false);
-    // X8, O10 : la pastille est sur la ligne du projet, sans ▾, plus sur une ligne à part.
-    const chip = row?.get(".project__env .chip--project");
-    expect(chip?.text()).toBe("Local");
-    expect(chip?.find(".chip__caret").exists()).toBe(false);
-    expect(row?.get(".project__env").element.previousElementSibling?.className).toContain(
-      "project__main",
-    );
-    // auth-sso, replié, garde sa pastille estompée et son ⋯ (O9).
+    // Ouvert : pas de pastille sur la ligne ; le sélecteur dessous, avec son ▾.
+    expect(row?.find(".chip").exists()).toBe(false);
+    const project = app.findAll(".project")[0];
+    const chip = project?.get(".project__env .chip--block");
+    expect(chip?.text()).toContain("Local");
+    expect(chip?.find(".chip__caret").exists()).toBe(true);
+    expect(project?.get(".project__env").element.previousElementSibling).toBeNull();
+    // auth-sso, replié, garde son ⋯ (O9).
     const other = app.findAll(".project__row")[1];
     expect(other?.findAll(".project__tool").map((b) => b.attributes("aria-label"))).toEqual([
       "Plus d'actions sur auth-sso",
     ]);
-    expect(other?.get(".chip--project.chip--compact").attributes("aria-label")).toBe(
-      "Environnement de auth-sso : Local",
+    expect(app.findAll(".project")[1]?.find(".project__env").exists()).toBe(false);
+  });
+
+  it("1.2-h : un projet replié montre son environnement à droite de son nom, sans ▾", async () => {
+    ({ app } = await openProject());
+    await click(app, '[aria-label="Replier boutique-tests"]');
+    const row = app.findAll(".project__row")[0];
+    const chip = row?.get(".project__badge .chip--project");
+    expect(chip?.text()).toBe("Local");
+    expect(chip?.find(".chip__caret").exists()).toBe(false);
+    expect(app.findAll(".project")[0]?.find(".project__env").exists()).toBe(false);
+    const file = "src/components/workbench/EnvironmentChip.vue";
+    expect(cssValue(file, ".chip--project", "font-size")).toBe("var(--text-caption)");
+    expect(cssValue(file, ".chip--project", "color")).toBe("var(--color-muted)");
+  });
+
+  it("1.2-h : les sections dépliées s'ouvrent en bande, tête marquée et collée", async () => {
+    ({ app } = await openProject());
+    const tree = app.get(".tree");
+    expect(tree.classes()).toContain("band--open");
+    expect(tree.get(".section-head").classes()).toContain("section-head--open");
+    expect(app.get(".contracts").classes()).not.toContain("band--open");
+    const heading = "src/components/ui/SectionHeading.vue";
+    expect(cssValue(heading, ".section-head--open", "position")).toBe("sticky");
+    expect(cssValue(heading, ".section-head--open", "background-color")).toBe("var(--color-chip)");
+    // La bande et sa tête débordent de 4 px de chaque côté des lignes.
+    expect(cssValue(heading, ".section-head--open", "margin")).toBe("0 -0.25rem");
+    const sidebar = "src/components/layout/AppSidebar.vue";
+    expect(cssValue(sidebar, ".sidebar :deep(.band--open)", "background-color")).toBe(
+      "var(--color-bg)",
     );
+    expect(cssValue(sidebar, ".sidebar :deep(.band--open)", "margin")).toBe("0 -0.25rem");
+  });
+
+  it("1.2-h : en-tête d'une section : icône, nom, puis chevron ; replié, son nombre", async () => {
+    ({ app } = await openProject());
+    const head = app.get(".tree .section-head__toggle");
+    const parts = [...head.element.children].map((child) => child.className);
+    expect(parts[0]).toContain("section-head__lead");
+    expect(parts[1]).toContain("section-head__title");
+    expect(String(parts[2])).toContain("section-head__chevron");
+    // Replié : le nombre au bord droit, le « + » seulement au survol ou au focus.
+    const contracts = app.get(".contracts .section-head");
+    expect(contracts.classes()).toContain("section-head--closed");
+    const heading = "src/components/ui/SectionHeading.vue";
+    expect(cssValue(heading, ".section-head--closed .section-head__actions", "display")).toBe(
+      "none",
+    );
+    // Pas de libellé « Projets · N » visible : il reste pour les lecteurs d'écran.
+    expect(app.get("aside h2").classes()).toContain("visually-hidden");
   });
 
   it("⋯ d'un projet replié s'ouvre au clavier (O9)", async () => {
