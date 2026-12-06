@@ -1507,7 +1507,8 @@ describe("Premier usage : assertions, run et statuts", () => {
 
   /**
    * Ligne de l'arborescence (référentiel de tests) dont le nom est `name`. `countTone` : jeton de
-   * couleur du compteur (`success`, `danger`, `muted`), comparé à la couleur calculée.
+   * couleur de la marque du compteur (`success`, `danger`, `muted`), comparé à la couleur
+   * calculée ; le rapport « réussies / exécutées » reste estompé (1.2-h).
    */
   async function treeRow(
     name: string,
@@ -1534,7 +1535,7 @@ describe("Premier usage : assertions, run et statuts", () => {
       return {
         status: item.querySelector(".row__status")?.textContent.trim() ?? "",
         count: count?.getAttribute("title") ?? "",
-        countTone: tone(count),
+        countTone: tone(count?.querySelector(".status-count__mark") ?? null),
       };
     }, name);
   }
@@ -1768,7 +1769,7 @@ describe("Premier usage : assertions, run et statuts", () => {
     );
     // La barre latérale suit le run (R4, R6) ; l'étape non jouée garde son statut (lot E, R3).
     expect((await treeRow("Commandes"))?.count).toBe("1 réussie sur 2 exécutées (2 requêtes)");
-    // Un échec colore le compteur en rouge, jamais gris (ST2, R6).
+    // Un échec colore la marque du compteur en rouge, jamais grise (ST2, R6 ; 1.2-h).
     expect((await treeRow("Commandes"))?.countTone).toBe("danger");
     expect((await treeRow("Créer une commande"))?.status).toBe("✕, en échec");
     await screenshot(browser, "20-run-dossier");
