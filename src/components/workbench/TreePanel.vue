@@ -435,7 +435,7 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
 </script>
 
 <template>
-  <div class="tree">
+  <div class="tree" :class="{ 'band--open': open }">
     <SectionHeading
       icon="tests"
       title="Référentiel de tests"
@@ -575,7 +575,7 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
 }
 
 .tree__ghost:hover {
-  background: var(--color-accent-soft);
+  background: var(--tree-hover);
 }
 
 .tree__ghost:focus-visible {

@@ -40,7 +40,11 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <section class="templates" :aria-label="`Templates de ${projectId}`">
+  <section
+    class="templates"
+    :class="{ 'band--open': expanded }"
+    :aria-label="`Templates de ${projectId}`"
+  >
     <SectionHeading
       icon="templates"
       title="Templates"
@@ -108,7 +112,7 @@ const groups = computed(() => {
 }
 
 .templates__row:hover {
-  background: var(--color-accent-soft);
+  background: var(--tree-hover);
 }
 
 .templates__row:focus-visible {

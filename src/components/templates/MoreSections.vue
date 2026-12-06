@@ -67,7 +67,7 @@ const hidden = computed(() =>
 }
 
 .more__toggle:hover {
-  background: var(--color-accent-soft);
+  background: var(--tree-hover);
 }
 
 .more__toggle:focus-visible {

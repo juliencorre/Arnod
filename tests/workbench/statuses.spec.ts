@@ -59,15 +59,11 @@ describe("statuts dans la barre latérale (ST1 à ST4)", () => {
     expect(count.attributes("title")).toBe("1 réussie sur 2 exécutées (2 requêtes)");
   });
 
-  it("4.2-a : le compteur est une pastille, verte ou rouge, et dit son compte en texte", () => {
+  it("1.2-h : le compteur est du texte, vert ou rouge, sans pastille", () => {
     const file = "src/components/workbench/StatusCount.vue";
-    expect(cssValue(file, ".status-count--ko", "border-radius")).toBe("var(--radius-pill)");
-    expect(cssValue(file, ".status-count--ok", "background-color")).toBe(
-      "var(--color-success-soft)",
-    );
-    expect(cssValue(file, ".status-count--ko", "background-color")).toBe(
-      "var(--color-danger-soft)",
-    );
+    expect(cssValue(file, ".status-count--ko", "border-radius")).toBeUndefined();
+    expect(cssValue(file, ".status-count--ko", "background-color")).toBeUndefined();
+    expect(cssValue(file, ".status-count--ok", "color")).toBe("var(--color-success)");
     expect(cssValue(file, ".status-count--ko", "color")).toBe("var(--color-danger)");
   });
 

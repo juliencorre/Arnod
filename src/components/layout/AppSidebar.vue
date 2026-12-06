@@ -239,6 +239,8 @@ onBeforeUnmount(() => {
   --tree-indent: 1.25rem;
   --tree-lead: 2.5rem;
   --tree-gap: 0.5rem;
+  /* 1.2-h : survol en voile (texte à 8 %), lisible sur la barre comme sur une bande. */
+  --tree-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
 
   box-sizing: border-box;
   display: flex;
@@ -252,12 +254,28 @@ onBeforeUnmount(() => {
   background: var(--color-sidebar);
 }
 
+/*
+ * 1.2-h (variante en bandes) : une section dépliée (contrats, référentiel, templates) s'ouvre en
+ * bande sur le fond de la zone principale, à 6 px des bords de la barre (2 px de plus que la
+ * recherche de chaque côté) ; ses lignes gardent leur place, sa tête est son en-tête
+ * (SectionHeading). Le survol est un voile, valable sur la barre comme sur la bande.
+ */
+.sidebar :deep(.band--open) {
+  margin: 0.25rem -0.125rem 0;
+  padding: 0 0.125rem 0.25rem;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg);
+}
+
+/* La liste qui défile déborde de 2 px de chaque côté : les bandes (1.2-h) n'y sont pas coupées. */
 .sidebar__section {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 0.5rem;
   min-height: 0;
+  margin: 0 -0.125rem;
+  padding: 0 0.125rem;
   overflow-y: auto;
 }
 

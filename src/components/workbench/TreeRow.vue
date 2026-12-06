@@ -646,7 +646,12 @@ function toggleFromChevron(): void {
         </template>
       </BaseMenu>
     </div>
-    <ul v-if="node.kind === 'folder' && isOpen" role="group" class="children">
+    <ul
+      v-if="node.kind === 'folder' && isOpen"
+      role="group"
+      class="children"
+      :style="{ '--depth': depth + 1 }"
+    >
       <TreeRow
         v-for="(child, index) in node.children"
         :key="child.path"
@@ -670,7 +675,10 @@ function toggleFromChevron(): void {
   border-radius: var(--radius-md);
 }
 
-.row:hover,
+.row:hover {
+  background: var(--tree-hover);
+}
+
 .row--selected {
   background: var(--color-accent-soft);
 }
@@ -783,6 +791,7 @@ function toggleFromChevron(): void {
 /* Couleur du compteur : StatusCount (vert, rouge, sinon neutre) ; ne pas la fixer ici. */
 .row__count {
   margin-left: auto;
+  padding-right: 0.25rem;
   font-size: var(--text-small);
 }
 
@@ -847,10 +856,23 @@ function toggleFromChevron(): void {
   opacity: 1;
 }
 
+/* 1.2-h : trait de rattachement des enfants, sous le chevron du dossier ouvert. */
 .children {
+  position: relative;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.children::before {
+  content: "";
+  position: absolute;
+  top: 0.125rem;
+  bottom: 0.375rem;
+  left: calc(var(--tree-pad) + var(--tree-indent) * var(--depth) + 0.4375rem);
+  width: 1px;
+  background-color: var(--color-border);
+  pointer-events: none;
 }
 
 /* X6 (4.1-b) : la ligne en saisie de son nom, champ sur fond accent doux. */

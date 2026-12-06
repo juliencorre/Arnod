@@ -1,17 +1,16 @@
 <script setup lang="ts">
 /**
- * Un projet dans la barre latérale (docs/plan-barre-laterale-projet.md, B1 à B6) : une ligne
- * pour le projet, sa pastille d'environnement réduite et ses actions (+ ajouter, ⋯ autres),
- * visibles sur le projet ouvert, au survol comme au focus ; puis ses contrats, avec leurs
- * requêtes, et son référentiel de tests (docs/plan-requetes-dans-contrats.md, RC6). Pas de ▶ :
- * un run du projet mêlerait contrats et tests ; un contrat, un dossier ou un test s'exécute
- * depuis sa ligne (1.2-h).
+ * Un projet dans la barre latérale (docs/plan-barre-laterale-projet.md, B1 à B6 ; maquette 1.2-h,
+ * variante en bandes) : une ligne pour le projet, son nom en titre (15 px) et ses actions
+ * (+ ajouter, ⋯ autres), visibles sur le projet ouvert, au survol comme au focus ; déplié, le
+ * sélecteur d'environnement dessous, puis ses contrats, avec leurs requêtes, et son référentiel
+ * de tests (docs/plan-requetes-dans-contrats.md, RC6), chacun en bande quand il est déplié. Pas
+ * de ▶ : un run du projet mêlerait contrats et tests ; un contrat, un dossier ou un test
+ * s'exécute depuis sa ligne (1.2-h).
  *
- * Étude des parcours (1.2-a, 3.3-0 : O9, O10, O11, X8) : la pastille d'environnement est sur la
- * ligne du projet, déplié ou replié (plus de ligne à part) ; un projet replié garde son ⋯ ; le
- * champ « Filtrer » du référentiel n'est montré que pour le projet ouvert (`filterable`). Menu
- * « + » selon 1.2-a ter (S1, D9) : « Ajouter un contrat… » ouvre la fenêtre d'ajout,
- * « Importer… » l'import unique.
+ * Un projet replié garde son ⋯ (O9) ; le champ « Filtrer » du référentiel n'est montré que pour
+ * le projet ouvert (`filterable`, O11). Menu « + » selon 1.2-a ter (S1, D9) : « Ajouter un
+ * contrat… » ouvre la fenêtre d'ajout, « Importer… » l'import unique.
  *
  * Grille commune (`--tree-*`, défini par `AppSidebar`) : le chevron du projet, puis sa pastille
  * au retrait d'un niveau, le nom après la colonne de tête ; les lignes du projet s'alignent sur
@@ -233,15 +232,6 @@ defineExpose({
           <span class="visually-hidden">(dossier introuvable)</span>
         </span>
       </button>
-      <!-- X8, O10 : la pastille réduite, sur la ligne du projet, déplié ou replié. -->
-      <span v-if="!missing" class="project__env">
-        <EnvironmentChip
-          ref="environment"
-          :project-id="id"
-          variant="project"
-          :compact="!expanded"
-        />
-      </span>
       <span v-if="!missing" class="project__actions">
         <BaseMenu
           v-if="expanded"
@@ -290,6 +280,10 @@ defineExpose({
       </span>
     </div>
     <div v-if="expanded" class="project__content">
+      <!-- 1.2-h : le sélecteur d'environnement sous le projet ouvert, à la largeur de la recherche. -->
+      <div v-if="!missing" class="project__env">
+        <EnvironmentChip ref="environment" :project-id="id" variant="block" />
+      </div>
       <ContractsSection ref="contracts" :project-id="id" />
       <!-- V4 (4.8, R21) : « Templates » dès le premier template, ou depuis « Plus ». -->
       <TemplatesSection v-if="templates.sectionShown(id, 'templates')" :project-id="id" />
@@ -311,7 +305,7 @@ defineExpose({
 
 .project__row:hover,
 .project__row--current {
-  background: var(--color-surface);
+  background: var(--tree-hover);
 }
 
 .project__chevron {
@@ -333,7 +327,7 @@ defineExpose({
   color: var(--color-subtle);
 }
 
-/* Le nom passe avant la pastille (1.2-a) : la place manque, la pastille rétrécit d'abord. */
+/* Nom du projet en titre (1.2-h, 15 px), coupé avant les actions. */
 .project__main {
   box-sizing: border-box;
   display: flex;
@@ -344,7 +338,7 @@ defineExpose({
   padding: 0.375rem 0;
   border: none;
   font: inherit;
-  font-size: var(--text-body);
+  font-size: var(--text-body-large);
   font-weight: 600;
   text-align: left;
   color: var(--color-text);
@@ -377,20 +371,15 @@ defineExpose({
   color: var(--color-danger);
 }
 
-/* EnvironmentChip a deux racines (menu et dialogue) : l'espacement passe par ce conteneur. La
-   pastille réduite garde un nom court (X8) : 90 px au plus, nom complet en infobulle ; à
-   l'étroit, son carré de couleur seul (24 px). */
+/* EnvironmentChip a deux racines (menu et dialogue) : l'espacement passe par ce conteneur. */
 .project__env {
   display: flex;
-  flex: 0 1000 auto;
-  min-width: 1.5rem;
-  max-width: 5.625rem;
-  margin-left: 0.5rem;
+  margin-top: 0.125rem;
 }
 
 .project__env :deep(.menu) {
+  flex: 1;
   min-width: 0;
-  max-width: 100%;
 }
 
 /* Actions : présentes dans l'ordre de tabulation, visibles au survol ou au focus. Cachées, elles
@@ -452,9 +441,11 @@ defineExpose({
   outline-offset: -2px;
 }
 
+/* 1.2-h : le même écart entre toutes les sections, dépliées en bande ou non. */
 .project__content {
   display: flex;
   flex-direction: column;
+  gap: 0.25rem;
   margin: 0.125rem 0 0.75rem;
 }
 </style>

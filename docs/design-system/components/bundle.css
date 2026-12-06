@@ -743,6 +743,22 @@ input[type="search"]::-webkit-search-decoration {
   color: var(--color-muted);
 }
 
+/* 1.2-h : tête de la bande d'une section dépliée, à toute la largeur de la bande. */
+.section-head--open {
+  position: sticky;
+  top: -1px;
+  z-index: 1;
+  margin: 0 -0.125rem;
+  padding-right: calc(var(--tree-pad, 0.375rem) + 0.125rem);
+  padding-left: calc(var(--tree-pad, 0.375rem) + var(--tree-indent, 1.25rem) + 0.125rem);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background-color: var(--color-chip);
+}
+
+.section-head--stuck {
+  box-shadow: 0 1px 0 var(--color-border);
+}
+
 .section-head__actions {
   display: flex;
   flex: none;

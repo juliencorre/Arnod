@@ -1,6 +1,7 @@
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { cssValue } from "../css";
 import type { AppWrapper } from "../mountApp";
 import { click, openProject } from "./helpers";
 
@@ -19,7 +20,7 @@ function menuTexts(wrapper: AppWrapper, role = "menuitem"): string[] {
 }
 
 describe("barre latérale du projet", () => {
-  it("une ligne par projet : la pastille réduite après le nom, puis + et ⋯ ; replié, la pastille et ⋯ (1.2-a, 1.2-g, O9, O10)", async () => {
+  it("une ligne par projet : nom en titre, puis + et ⋯ ; l'environnement dessous, replié ⋯ seul (1.2-h, O9)", async () => {
     ({ app } = await openProject());
     const row = app.findAll(".project__row")[0];
     const tools = row?.findAll(".project__tool").map((b) => b.attributes("aria-label"));
@@ -29,20 +30,33 @@ describe("barre latérale du projet", () => {
       "Plus d'actions sur boutique-tests",
     ]);
     expect(row?.find('[aria-label^="Exécuter"]').exists()).toBe(false);
-    // X8, O10 : la pastille est sur la ligne du projet, sans ▾, plus sur une ligne à part.
-    const chip = row?.get(".project__env .chip--project");
-    expect(chip?.text()).toBe("Local");
-    expect(chip?.find(".chip__caret").exists()).toBe(false);
-    expect(row?.get(".project__env").element.previousElementSibling?.className).toContain(
-      "project__main",
-    );
-    // auth-sso, replié, garde sa pastille estompée et son ⋯ (O9).
+    // 1.2-h : plus de pastille sur la ligne ; le sélecteur sous le projet ouvert, avec son ▾.
+    expect(row?.find(".chip").exists()).toBe(false);
+    const project = app.findAll(".project")[0];
+    const chip = project?.get(".project__env .chip--block");
+    expect(chip?.text()).toContain("Local");
+    expect(chip?.find(".chip__caret").exists()).toBe(true);
+    expect(project?.get(".project__env").element.previousElementSibling).toBeNull();
+    // auth-sso, replié, garde son ⋯ (O9), sans environnement.
     const other = app.findAll(".project__row")[1];
     expect(other?.findAll(".project__tool").map((b) => b.attributes("aria-label"))).toEqual([
       "Plus d'actions sur auth-sso",
     ]);
-    expect(other?.get(".chip--project.chip--compact").attributes("aria-label")).toBe(
-      "Environnement de auth-sso : Local",
+    expect(app.findAll(".project")[1]?.find(".chip").exists()).toBe(false);
+  });
+
+  it("1.2-h : les sections dépliées s'ouvrent en bande, tête marquée et collée", async () => {
+    ({ app } = await openProject());
+    const tree = app.get(".tree");
+    expect(tree.classes()).toContain("band--open");
+    expect(tree.get(".section-head").classes()).toContain("section-head--open");
+    expect(app.get(".contracts").classes()).not.toContain("band--open");
+    const heading = "src/components/ui/SectionHeading.vue";
+    expect(cssValue(heading, ".section-head--open", "position")).toBe("sticky");
+    expect(cssValue(heading, ".section-head--open", "background-color")).toBe("var(--color-chip)");
+    const sidebar = "src/components/layout/AppSidebar.vue";
+    expect(cssValue(sidebar, ".sidebar :deep(.band--open)", "background-color")).toBe(
+      "var(--color-bg)",
     );
   });
 

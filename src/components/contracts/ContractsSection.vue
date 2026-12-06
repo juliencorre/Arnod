@@ -425,7 +425,11 @@ async function rename(name: string): Promise<void> {
 </script>
 
 <template>
-  <section class="contracts" :aria-label="`Contrats de ${projectName}`">
+  <section
+    class="contracts"
+    :class="{ 'band--open': open }"
+    :aria-label="`Contrats de ${projectName}`"
+  >
     <SectionHeading
       icon="contracts"
       title="Contrats de service"
@@ -508,7 +512,8 @@ async function rename(name: string): Promise<void> {
         </div>
         <ul
           v-if="isOpen(contractNode(contract))"
-          class="contracts__group"
+          class="contracts__group contracts__group--traced"
+          style="--depth: 1"
           :aria-label="`Ressources du contrat ${contract.name}`"
         >
           <li v-for="resource in contract.resources" :key="resource.path">
@@ -642,7 +647,8 @@ async function rename(name: string): Promise<void> {
                 </div>
                 <ul
                   v-if="expandable(operation) && isOpen(operationNode(contract, operation))"
-                  class="contracts__group"
+                  class="contracts__group contracts__group--traced"
+                  style="--depth: 2"
                   :aria-label="`Réponses attendues et requêtes de ${operation.method} ${operation.path}`"
                 >
                   <li v-for="example in examplesOf(operation)" :key="`e${example.index}`">
@@ -825,6 +831,25 @@ async function rename(name: string): Promise<void> {
   list-style: none;
 }
 
+/*
+ * 1.2-h : trait de rattachement sous le chevron du contrat ou de l'opération ouverts. Pas sous une
+ * ressource : ses opérations gardent son retrait, le trait couperait leurs chevrons.
+ */
+.contracts__group--traced {
+  position: relative;
+}
+
+.contracts__group--traced::before {
+  content: "";
+  position: absolute;
+  top: 0.125rem;
+  bottom: 0.375rem;
+  left: calc(var(--tree-pad) + var(--tree-indent) * var(--depth) + 0.4375rem);
+  width: 1px;
+  background-color: var(--color-border);
+  pointer-events: none;
+}
+
 /* Ligne d'ajout d'un projet sans contrat, sur la grille des lignes. */
 .contracts__ghost {
   display: flex;
@@ -845,7 +870,7 @@ async function rename(name: string): Promise<void> {
 }
 
 .contracts__ghost:hover {
-  background: var(--color-accent-soft);
+  background: var(--tree-hover);
 }
 
 .contracts__lead {
@@ -862,7 +887,10 @@ async function rename(name: string): Promise<void> {
   border-radius: var(--radius-md);
 }
 
-.contract-row:hover,
+.contract-row:hover {
+  background: var(--tree-hover);
+}
+
 .contract-row--selected {
   background: var(--color-accent-soft);
 }
@@ -979,7 +1007,10 @@ async function rename(name: string): Promise<void> {
   border-radius: var(--radius-md);
 }
 
-.crow:hover,
+.crow:hover {
+  background: var(--tree-hover);
+}
+
 .crow--selected {
   background: var(--color-accent-soft);
 }
