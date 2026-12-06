@@ -225,11 +225,11 @@ describe("fenêtres interconnectées (F11)", () => {
 
     await core.emit(EVENTS.project, change({ origin: "main" }));
     await flushPromises();
-    expect(app.findAll('[role="treeitem"]').map((i) => i.text())).not.toContain("GETPing");
+    expect(app.findAll('[role="treeitem"]').map((i) => i.text())).not.toContain("Ping");
 
     await core.emit(EVENTS.project, change({}));
     await flushPromises();
-    expect(app.findAll('[role="treeitem"]').map((i) => i.text())).toContain("GETPing");
+    expect(app.findAll('[role="treeitem"]').map((i) => i.text())).toContain("Ping");
   });
 
   it("recharge une requête enregistrée ailleurs, ou montre le conflit si elle est modifiée ici", async () => {
@@ -266,6 +266,6 @@ describe("fenêtres interconnectées (F11)", () => {
     await core.emit(EVENTS.catalog, snapshot);
     await flushPromises();
 
-    expect(app.findAll("aside .project__main").map((b) => b.text())).toContain("Bboutique-recette");
+    expect(app.findAll("aside .project__main").map((b) => b.text())).toContain("boutique-recette");
   });
 });

@@ -3,7 +3,7 @@
 <!-- impeccable:product-schema 1 -->
 
 Contexte produit lu par la skill Impeccable (`.claude/skills/impeccable/`). Écrit d'après le dépôt
-(`README.md`, `PRD-squelette.md`, `CLAUDE.md`, plans de `docs/`) ; il ne décrit aucun choix visuel :
+(`README.md`, `docs/PRD-squelette.md`, `CLAUDE.md`, plans de `docs/`) ; il ne décrit aucun choix visuel :
 le design system est dans `DESIGN.md`, généré depuis `src/styles.css`.
 
 ## Platform

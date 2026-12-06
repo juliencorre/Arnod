@@ -2,14 +2,15 @@
 /**
  * Pastille d'environnement d'un projet (docs/plan-barre-laterale-projet.md, B2, B3) : un
  * bouton qui ouvre le menu des environnements (couleur, nom, adresse, protégé), puis
- * « Gérer les environnements… » et « + Nouvel environnement ». `compact` : la version d'un
- * projet replié, à droite de son nom.
+ * « Gérer les environnements… » et « + Nouvel environnement ». `compact` : la version réduite,
+ * en texte estompé (fenêtre de contenu).
  *
  * Étude des parcours (X8, Q13) : `variant="title"`, la pastille de la ligne de titre de l'éditeur,
  * bordée, de largeur limitée (nom complet en infobulle) ; `reduced` la ramène au carré de couleur
  * quand l'éditeur est étroit (le nom reste dans l'infobulle et dans son nom accessible).
- * `variant="project"` (1.2-a, 3.3-0, O10) : la forme réduite de la ligne d'un projet, carré de
- * couleur et nom court, sans ▾ ; avec `compact` (projet replié), en texte estompé.
+ * `variant="block"` (1.2-h) : le sélecteur sous le projet ouvert, de toute la largeur de la barre,
+ * bordé comme « Rechercher… », menu ouvert sous lui. `variant="project"` (1.2-h) : la pastille
+ * d'un projet replié, à droite de son nom, carré de couleur et nom estompé, sans ▾.
  */
 import { computed, ref } from "vue";
 
@@ -27,8 +28,11 @@ const props = withDefaults(
   defineProps<{
     projectId: string;
     compact?: boolean;
-    /** `title` : dans la ligne de titre de l'éditeur (X8) ; `project` : sur la ligne d'un projet. */
-    variant?: "sidebar" | "title" | "project";
+    /**
+     * `title` : dans la ligne de titre de l'éditeur (X8) ; `block` : sous le projet ouvert ;
+     * `project` : sur la ligne d'un projet replié (1.2-h).
+     */
+    variant?: "sidebar" | "title" | "block" | "project";
     /** Avec `variant="title"` : le carré de couleur seul (Q13). */
     reduced?: boolean;
   }>(),
@@ -105,7 +109,7 @@ defineExpose({ manage });
     :items="items"
     :label="`Environnements de ${projectName}`"
     :heading="`Environnements · ${projectName}`"
-    :align="compact || variant !== 'sidebar' ? 'end' : 'start'"
+    :align="compact || (variant !== 'sidebar' && variant !== 'block') ? 'end' : 'start'"
     @select="onSelect"
   >
     <template #trigger="{ open, attrs }">
@@ -118,6 +122,7 @@ defineExpose({ manage });
           'chip--compact': compact,
           'chip--title': variant === 'title',
           'chip--reduced': variant === 'title' && reduced,
+          'chip--block': variant === 'block',
           'chip--project': variant === 'project',
         }"
         :aria-label="`Environnement de ${projectName} : ${active.name}${active.protected ? ' (protégé)' : ''}`"
@@ -194,14 +199,37 @@ defineExpose({ manage });
   border-color: var(--color-border-control);
 }
 
-/* Ligne d'un projet (1.2-a, O10) : carré de couleur et nom court, 20 px de haut ; la cible
-   cliquable garde 24 px par son pseudo-élément. Replié (`compact`), le texte est estompé. */
+/* 1.2-h : sous le projet ouvert, à la largeur et à la hauteur de « Rechercher… », ▾ au bord. */
+.chip--block {
+  width: 100%;
+  min-height: var(--control-sm);
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-border);
+  font-size: var(--text-body);
+  font-weight: 400;
+  background-color: var(--color-surface);
+}
+
+.chip--block:hover,
+.chip--block[aria-expanded="true"] {
+  box-shadow: none;
+  border-color: var(--color-border-strong);
+}
+
+.chip--block .chip__name {
+  flex: 1;
+  text-align: left;
+}
+
+/* 1.2-h : projet replié, 20 px de haut, nom estompé ; la cible garde 24 px par son pseudo-élément. */
 .chip--project {
   position: relative;
-  min-width: 1.5rem;
   height: 1.25rem;
   padding: 0 0.375rem;
+  gap: 0.3125rem;
   font-size: var(--text-caption);
+  font-weight: 400;
+  color: var(--color-muted);
 }
 
 .chip--project::after {

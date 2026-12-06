@@ -39,9 +39,11 @@ describe("test = dossier d'étapes (4.2-a)", () => {
         ];
       c.workbench.runStatus.set("Clients/creer.yml", "failed");
     }));
-    // La fiole remplace le dossier dans la barre latérale.
+    // 1.2-h : ni fiole ni dossier ; un test se lit comme une requête, en 400 avec son chevron.
     const row = app.findAll('[role="treeitem"]').find((r) => r.text().includes("Clients"));
-    expect(row?.find(".row__flask").exists()).toBe(true);
+    expect(row?.find(".row__flask").exists()).toBe(false);
+    expect(row?.find(".row__chevron").exists()).toBe(true);
+    expect(row?.element.parentElement?.classList.contains("row--folder")).toBe(false);
     await click(app, '[role="treeitem"]', "Clients");
 
     const tab = app.get(".test");
@@ -129,8 +131,8 @@ describe("nouveau test (4.1-b)", () => {
     await field.trigger("keydown", { key: "Enter" });
     await flushPromises();
     const names = app.findAll('[role="treeitem"]').map((i) => i.text());
-    expect(names).toContain("▾Nouveau test1");
-    expect(names).toContain("GET1Étape 1");
+    expect(names).toContain("Nouveau test");
+    expect(names).toContain("1Étape 1");
     expect(document.activeElement).toBe(app.get(".editor__url").element);
     // X1 : la barre des étapes est la ligne de titre (« TEST Nouveau test › ‹ 1/1 › »).
     expect(app.get(".steps__count").text()).toContain("1/1");

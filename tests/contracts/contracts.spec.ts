@@ -87,8 +87,8 @@ describe("ajouter un contrat (C1 à C4)", () => {
 
     expect(app?.find("dialog[open]").exists()).toBe(false);
     expect(app?.get(".contract-row").text()).toContain("Petstore");
-    // AM24 (3.1-e) : la version en pastille « v1.0.0 ».
-    expect(app?.get(".contract-row__version").text()).toBe("v1.0.0");
+    // 1.2-h : la version en texte estompé au bord droit, sans pastille ni « v ».
+    expect(app?.get(".contract-row__version").text()).toBe("1.0.0");
     expect(app?.get(".contract__name").text()).toBe("Petstore");
     expect(app?.get(".zone__tab-button[aria-selected='true']").text()).toContain("Petstore");
     expect(app?.get(".toast").text()).toContain("Contrat « Petstore » ajouté.");
@@ -446,7 +446,7 @@ describe("source et suppression (C9, C11)", () => {
     expect(core.calls.filter((c) => c.cmd === "contract_save")).toHaveLength(2);
     expect(app?.find(".contract__panel [role='alert']").exists()).toBe(false);
     expect(app?.get(".contract__version").text()).toBe("Contrat v1.1.0");
-    expect(app?.get(".contract-row__version").text()).toBe("v1.1.0");
+    expect(app?.get(".contract-row__version").text()).toBe("1.1.0");
   });
 
   it("une source illisible n'est pas perdue à la fermeture de l'onglet", async () => {

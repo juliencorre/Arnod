@@ -238,7 +238,7 @@ describe("palette Ctrl+K (1.5-a)", () => {
       project: BOUTIQUE_TESTS,
       name: "Recette",
     });
-    expect(app.get(".project__env .chip--project").text()).toBe("Recette");
+    expect(app.get(".project__env .chip__name").text()).toBe("Recette");
   });
 
   it("« Rechercher… » en tête de la barre latérale ouvre la palette ; Échap rend le focus", async () => {

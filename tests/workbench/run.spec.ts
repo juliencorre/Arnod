@@ -6,7 +6,7 @@ import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "./helpers";
+import { click, openProject, runWholeProject } from "./helpers";
 
 let app: AppWrapper | undefined;
 
@@ -65,7 +65,7 @@ describe("run d'un dossier", () => {
     ({ app, core } = await openProject((c) => {
       c.workbench.runStatus.set("Clients/creer.yml", "failed");
     }));
-    await click(app, '[aria-label^="Exécuter 3 requêtes sur Local"]');
+    await runWholeProject();
     await click(app, ".run button", "Relancer les échecs");
     expect(core.commands()).toContain("run_retry_failures");
     await click(app, ".run__tab", "Tous");
@@ -79,7 +79,7 @@ describe("run d'un dossier", () => {
     ({ app } = await openProject((c) => {
       c.workbench.runStatus.set("sante.yml", "error");
     }));
-    await click(app, '[aria-label^="Exécuter 3 requêtes sur Local"]');
+    await runWholeProject();
     expect(app.get(".run").text()).toContain("Variable « x » absente de l'environnement Local.");
   });
 });
@@ -100,7 +100,7 @@ describe("écran du run (maquette 1f)", () => {
       c.workbench.runStatus.set("Clients/creer.yml", "failed");
       c.workbench.runChecks.set("Clients/creer.yml", [amountCheck]);
     }));
-    await click(app, '[aria-label^="Exécuter 3 requêtes sur Local"]');
+    await runWholeProject();
     const failed = app.get(".run__item--failed");
     // La cible en échec est écrite une fois, sous la ligne (5.2-f).
     expect(failed.findAll(".run__target").map((t) => t.text())).toEqual(["body.amount"]);
@@ -128,7 +128,7 @@ describe("écran du run (maquette 1f)", () => {
     ({ app } = await openProject((c) => {
       c.workbench.runStatus.set("Clients/creer.yml", "failed");
     }));
-    await click(app, '[aria-label^="Exécuter 3 requêtes sur Local"]');
+    await runWholeProject();
     expect(app.findAll(".run__tab").map((t) => t.text().replace(/\s+/g, " "))).toEqual([
       "Échecs 1",
       "Tous 3",
@@ -160,7 +160,7 @@ describe("écran du run (maquette 1f)", () => {
     ({ app } = await openProject((c) => {
       c.workbench.runStatus.set("Clients/creer.yml", "failed");
     }));
-    await click(app, '[aria-label^="Exécuter 3 requêtes sur Local"]');
+    await runWholeProject();
     const selected = (): string => app?.get('.run__tab[aria-selected="true"]').text() ?? "";
     expect(selected()).toContain("Échecs");
     await app.get('.run__tab[aria-selected="true"]').trigger("keydown", { key: "ArrowRight" });
@@ -174,7 +174,7 @@ describe("écran du run (maquette 1f)", () => {
   it("suit l'avancement diffusé par le cœur, sans revenir en arrière (RU5, R3)", async () => {
     let core;
     ({ app, core } = await openProject());
-    await click(app, '[aria-label^="Exécuter 3 requêtes sur Local"]');
+    await runWholeProject();
     const run = structuredClone(core.workbench.lastRun);
     if (!run) throw new Error("run absent");
     const older = { ...structuredClone(run), revision: 0, finished: false };
@@ -233,7 +233,7 @@ describe("côté droit, export et commande du run (5.2-f ; E9, E10)", () => {
       c.workbench.runBodies.set("Clients/creer.yml", '{"id":7,"name":"Alice"}');
     });
     app = opened.app;
-    await click(app, '[aria-label^="Exécuter 3 requêtes sur Local"]');
+    await runWholeProject();
     return opened;
   }
 

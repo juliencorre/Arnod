@@ -435,7 +435,7 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
 </script>
 
 <template>
-  <div class="tree">
+  <div class="tree" :class="{ 'band--open': open }">
     <SectionHeading
       icon="tests"
       title="Référentiel de tests"
@@ -464,7 +464,8 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
         </template>
       </BaseMenu>
     </SectionHeading>
-    <template v-if="open">
+    <!-- 1.2-h : le contenu de la bande, rattaché à l'icône de la section par un trait. -->
+    <div v-if="open" class="tree__body">
       <TreeFilter
         v-if="filterShown"
         ref="filterField"
@@ -502,7 +503,7 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
       <p v-if="requestCount > 0 && (filterFocused || filter)" class="tree__help">
         Nom, adresse, #étiquette, méthode · Échap efface
       </p>
-    </template>
+    </div>
     <CreateTemplateDialog
       v-if="templateFolder !== null"
       open
@@ -524,8 +525,8 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
 .tree__tool {
   display: grid;
   place-items: center;
-  width: 1.625rem;
-  height: 1.625rem;
+  width: 1.5rem;
+  height: 1.5rem;
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
@@ -534,14 +535,14 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
 }
 
 .tree__tool path {
-  stroke: var(--color-text);
+  stroke: var(--color-muted);
   stroke-width: 1.6;
   stroke-linecap: round;
 }
 
 .tree__tool:hover,
 .tree__tool[aria-expanded="true"] {
-  background: var(--color-chip);
+  background: var(--tree-hover);
 }
 
 .tree__tool:focus-visible {
@@ -549,7 +550,29 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
   outline-offset: -2px;
 }
 
+/* 1.2-h : trait sous l'icône de la section, le long de son contenu. */
+.tree__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.tree__body::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--tree-pad) + var(--tree-indent) + 0.5rem);
+  width: 1px;
+  background-color: var(--tree-line);
+  pointer-events: none;
+}
+
 .tree__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -562,7 +585,7 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
   gap: var(--tree-gap);
   width: 100%;
   min-height: 1.75rem;
-  padding: 0 var(--tree-pad) 0 calc(var(--tree-pad) + var(--tree-indent));
+  padding: 0 var(--tree-pad) 0 calc(var(--tree-pad) + var(--tree-indent) * 2);
   border: none;
   border-radius: var(--radius-md);
   font: inherit;
@@ -575,7 +598,7 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
 }
 
 .tree__ghost:hover {
-  background: var(--color-accent-soft);
+  background: var(--tree-hover);
 }
 
 .tree__ghost:focus-visible {
@@ -587,20 +610,19 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
 .tree__help {
   margin: 0;
   padding: 0.25rem var(--tree-pad) 0.25rem
-    calc(var(--tree-pad) + var(--tree-indent) + var(--tree-lead) + var(--tree-gap));
+    calc(var(--tree-pad) + var(--tree-indent) * 2 + var(--tree-lead) + var(--tree-gap));
   font-size: var(--text-small);
   color: var(--color-muted);
 }
 
 .tree__help {
-  padding-left: calc(var(--tree-pad) + var(--tree-indent));
+  padding-left: calc(var(--tree-pad) + var(--tree-indent) * 2);
   color: var(--color-muted);
 }
 
 .tree__lead {
-  box-sizing: border-box;
   flex: none;
   width: var(--tree-lead);
-  padding-left: 0.125rem;
+  text-align: center;
 }
 </style>

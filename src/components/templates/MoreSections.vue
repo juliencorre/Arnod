@@ -29,7 +29,9 @@ const hidden = computed(() =>
       :aria-label="`Plus de sections pour ${name} : ${hidden.length}`"
       @click="open = !open"
     >
-      <span class="more__chevron" aria-hidden="true">{{ open ? "▾" : "▸" }}</span>
+      <svg class="more__chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+        <path :d="open ? 'M2.5 4.5 6 8l3.5-3.5' : 'M4.5 2.5 8 6l-3.5 3.5'" />
+      </svg>
       <span class="more__title">Plus</span>
       <span class="more__count">{{ hidden.length }}</span>
     </button>
@@ -53,10 +55,10 @@ const hidden = computed(() =>
 .more__toggle {
   display: flex;
   align-items: center;
-  gap: var(--tree-gap);
+  gap: 0.25rem;
   width: 100%;
-  min-height: 1.875rem;
-  padding: 0 var(--tree-pad) 0 var(--tree-pad);
+  min-height: 1.75rem;
+  padding: 0 var(--tree-pad) 0 calc(var(--tree-pad) + var(--tree-indent));
   border: 0;
   border-radius: var(--radius-md);
   font: inherit;
@@ -67,7 +69,7 @@ const hidden = computed(() =>
 }
 
 .more__toggle:hover {
-  background: var(--color-accent-soft);
+  background: var(--tree-hover);
 }
 
 .more__toggle:focus-visible {
@@ -75,9 +77,15 @@ const hidden = computed(() =>
   outline-offset: -2px;
 }
 
+/* 1.2-h : le chevron dans la colonne des icônes des sections. */
 .more__chevron {
-  width: var(--tree-indent);
-  text-align: center;
+  flex: none;
+  width: 1rem;
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .more__title {
@@ -85,10 +93,9 @@ const hidden = computed(() =>
 }
 
 .more__count {
-  padding: 0 0.375rem;
-  border-radius: var(--radius-pill);
+  margin-left: auto;
   font-size: var(--text-small);
-  background: var(--color-chip);
+  font-variant-numeric: tabular-nums;
 }
 
 .more__list {

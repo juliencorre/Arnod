@@ -242,25 +242,41 @@ async function clickText(selector: string, text: string): Promise<void> {
   );
 }
 
+/** Délai du clic de `clickClosing`, laissé à WebDriver pour rendre sa réponse. */
+const CLOSING_CLICK_DELAY_MS = 100;
+
+/** Vrai pour l'erreur de WebDriver d'une commande adressée à une fenêtre déjà fermée. */
+function isNoSuchWindow(error: unknown): boolean {
+  return error instanceof Error && `${error.name} ${error.message}`.includes("no such window");
+}
+
 /**
- * Clique un bouton qui ferme sa propre fenêtre (« Rattacher ») : le clic part après la réponse de
- * WebDriver. Un clic WebDriver attend la suite de l'action ; si la fenêtre se ferme avant, la
- * commande échoue (« no such window ») et la session perd sa fenêtre courante.
+ * Clique un bouton qui ferme sa propre fenêtre (« Rattacher ») : le clic part peu après la
+ * réponse de WebDriver. Un clic WebDriver attend la suite de l'action ; si la fenêtre se ferme
+ * avant, la commande échoue (« no such window ») et la session perd sa fenêtre courante. Même
+ * différé, le clic peut encore devancer la réponse sur une machine chargée (CI de #92, puis de
+ * `Develop` après #115) : la fermeture est alors l'effet attendu, et l'appelant vérifie qu'elle a
+ * eu lieu (`waitForWindows`) avant de revenir à une autre fenêtre.
  */
 async function clickClosing(selector: string, text: string): Promise<void> {
-  await browser.execute(
-    (css, label) => {
-      const target = Array.from(document.querySelectorAll<HTMLElement>(css)).find(
-        (element) => element.textContent.trim() === label,
-      );
-      if (!target) throw new Error(`« ${label} » introuvable dans ${css}`);
-      setTimeout(() => {
-        target.click();
-      }, 0);
-    },
-    selector,
-    text,
-  );
+  try {
+    await browser.execute(
+      (css, label, delay) => {
+        const target = Array.from(document.querySelectorAll<HTMLElement>(css)).find(
+          (element) => element.textContent.trim() === label,
+        );
+        if (!target) throw new Error(`« ${label} » introuvable dans ${css}`);
+        setTimeout(() => {
+          target.click();
+        }, delay);
+      },
+      selector,
+      text,
+      CLOSING_CLICK_DELAY_MS,
+    );
+  } catch (error) {
+    if (!isNoSuchWindow(error)) throw error;
+  }
 }
 
 /** Attend qu'une requête écrite sur disque apparaisse dans l'arborescence, puis l'ouvre. */
@@ -948,8 +964,9 @@ describe("Contrats de services", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
 
   it("ajoute un contrat collé, présenté dans son onglet (C2, C5)", async () => {
-    // S1 (1.2-a ter) : le « + » ouvre directement la fenêtre unique d'ajout.
-    await browser.$('button[aria-label="Ajouter un contrat à boutique-tests"]').click();
+    // S1 (1.2-a ter) : le « + » ouvre directement la fenêtre unique d'ajout ; section repliée, il ne
+    // paraît qu'au survol (1.2-h).
+    await clickHidden('button[aria-label="Ajouter un contrat à boutique-tests"]');
     const dialog = browser.$("dialog[open]");
     await dialog.waitForDisplayed();
     // Texte collé d'un bloc, comme un Ctrl+V.
@@ -965,7 +982,7 @@ describe("Contrats de services", () => {
     await name.waitForDisplayed({ timeout: 10_000 });
     expect(await name.getText()).toBe("Animalerie");
     expect(await browser.$(".contract__coverage").getText()).toBe("3 opérations · 0 avec requête");
-    expect(await browser.$(".contract-row__version").getText()).toBe("v2.1.0");
+    expect(await browser.$(".contract-row__version").getText()).toBe("2.1.0");
     expect(readFileSync(path.join(project(), "contracts", "animalerie.yaml"), "utf8")).toBe(
       animalerie(url),
     );
@@ -1506,7 +1523,8 @@ describe("Premier usage : assertions, run et statuts", () => {
 
   /**
    * Ligne de l'arborescence (référentiel de tests) dont le nom est `name`. `countTone` : jeton de
-   * couleur du compteur (`success`, `danger`, `muted`), comparé à la couleur calculée.
+   * couleur de la marque du compteur (`success`, `danger`, `muted`), comparé à la couleur
+   * calculée ; le rapport « réussies / exécutées » reste estompé (1.2-h).
    */
   async function treeRow(
     name: string,
@@ -1533,7 +1551,7 @@ describe("Premier usage : assertions, run et statuts", () => {
       return {
         status: item.querySelector(".row__status")?.textContent.trim() ?? "",
         count: count?.getAttribute("title") ?? "",
-        countTone: tone(count),
+        countTone: tone(count?.querySelector(".status-count__mark") ?? null),
       };
     }, name);
   }
@@ -1767,7 +1785,7 @@ describe("Premier usage : assertions, run et statuts", () => {
     );
     // La barre latérale suit le run (R4, R6) ; l'étape non jouée garde son statut (lot E, R3).
     expect((await treeRow("Commandes"))?.count).toBe("1 réussie sur 2 exécutées (2 requêtes)");
-    // Un échec colore le compteur en rouge, jamais gris (ST2, R6).
+    // Un échec colore la marque du compteur en rouge, jamais grise (ST2, R6 ; 1.2-h).
     expect((await treeRow("Commandes"))?.countTone).toBe("danger");
     expect((await treeRow("Créer une commande"))?.status).toBe("✕, en échec");
     await screenshot(browser, "20-run-dossier");

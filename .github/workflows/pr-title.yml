@@ -2,6 +2,8 @@ name: pr-title
 
 # Le titre d'une pull request devient le message du commit sur la branche cible (Develop) et
 # alimente les notes de release : il doit suivre les Conventional Commits (feat: …, fix: …).
+# Une pull request de Develop vers main ne fait que reporter des commits déjà vérifiés : GitHub
+# la nomme « Merge pull request #… », elle n'est pas contrôlée (le job sauté compte comme réussi).
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
@@ -11,6 +13,7 @@ permissions: {}
 jobs:
   conventional-commits:
     name: Titre en Conventional Commits
+    if: ${{ !(github.head_ref == 'Develop' && github.base_ref == 'main') }}
     runs-on: ubuntu-latest
     steps:
       - name: Vérifier le titre

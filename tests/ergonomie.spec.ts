@@ -382,7 +382,7 @@ describe("focus rendu (AC2)", () => {
   it("après ▶, le focus va à l'onglet du run", async () => {
     ({ app } = await openProject());
     blur();
-    await click(app, '[aria-label^="Exécuter 3 requêtes sur Local"]');
+    await click(app, '[aria-label="Exécuter le test Clients"]');
     await flushPromises();
     expect(focused()?.getAttribute("role")).toBe("tab");
     expect(focused()?.getAttribute("aria-selected")).toBe("true");
