@@ -242,25 +242,41 @@ async function clickText(selector: string, text: string): Promise<void> {
   );
 }
 
+/** Délai du clic de `clickClosing`, laissé à WebDriver pour rendre sa réponse. */
+const CLOSING_CLICK_DELAY_MS = 100;
+
+/** Vrai pour l'erreur de WebDriver d'une commande adressée à une fenêtre déjà fermée. */
+function isNoSuchWindow(error: unknown): boolean {
+  return error instanceof Error && `${error.name} ${error.message}`.includes("no such window");
+}
+
 /**
- * Clique un bouton qui ferme sa propre fenêtre (« Rattacher ») : le clic part après la réponse de
- * WebDriver. Un clic WebDriver attend la suite de l'action ; si la fenêtre se ferme avant, la
- * commande échoue (« no such window ») et la session perd sa fenêtre courante.
+ * Clique un bouton qui ferme sa propre fenêtre (« Rattacher ») : le clic part peu après la
+ * réponse de WebDriver. Un clic WebDriver attend la suite de l'action ; si la fenêtre se ferme
+ * avant, la commande échoue (« no such window ») et la session perd sa fenêtre courante. Même
+ * différé, le clic peut encore devancer la réponse sur une machine chargée (CI de #92, puis de
+ * `Develop` après #115) : la fermeture est alors l'effet attendu, et l'appelant vérifie qu'elle a
+ * eu lieu (`waitForWindows`) avant de revenir à une autre fenêtre.
  */
 async function clickClosing(selector: string, text: string): Promise<void> {
-  await browser.execute(
-    (css, label) => {
-      const target = Array.from(document.querySelectorAll<HTMLElement>(css)).find(
-        (element) => element.textContent.trim() === label,
-      );
-      if (!target) throw new Error(`« ${label} » introuvable dans ${css}`);
-      setTimeout(() => {
-        target.click();
-      }, 0);
-    },
-    selector,
-    text,
-  );
+  try {
+    await browser.execute(
+      (css, label, delay) => {
+        const target = Array.from(document.querySelectorAll<HTMLElement>(css)).find(
+          (element) => element.textContent.trim() === label,
+        );
+        if (!target) throw new Error(`« ${label} » introuvable dans ${css}`);
+        setTimeout(() => {
+          target.click();
+        }, delay);
+      },
+      selector,
+      text,
+      CLOSING_CLICK_DELAY_MS,
+    );
+  } catch (error) {
+    if (!isNoSuchWindow(error)) throw error;
+  }
 }
 
 /** Attend qu'une requête écrite sur disque apparaisse dans l'arborescence, puis l'ouvre. */
