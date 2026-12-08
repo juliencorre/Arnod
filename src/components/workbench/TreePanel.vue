@@ -124,10 +124,13 @@ const activePath = computed(() => {
  */
 function stepShown(key: string, shownPaths: string[]): boolean {
   const test = key.slice(0, key.indexOf(STEP_KEY));
+  const id = key.slice(key.indexOf(STEP_KEY) + STEP_KEY.length);
   return (
     filter.value === null &&
     shownPaths.includes(test) &&
-    !(workbench.trees[props.projectId]?.collapsed ?? []).includes(test)
+    !(workbench.trees[props.projectId]?.collapsed ?? []).includes(test) &&
+    // Une étape supprimée depuis ne garde pas l'arrêt : il revient à une ligne montrée.
+    (findFolder(shown.value, test)?.flowSteps.some((step) => step.id === id) ?? false)
   );
 }
 const tabStop = computed<string | null>(() => {
@@ -301,7 +304,12 @@ function nameAt(path: string): string {
 /** Ligne focalisée de cet arbre, sinon l'élément de l'onglet actif. */
 function contextPath(): string | null {
   const focused = document.activeElement?.closest<HTMLElement>('[role="treeitem"]');
-  if (focused && list.value?.contains(focused)) return focused.dataset.path ?? null;
+  if (focused && list.value?.contains(focused)) {
+    // Une étape qui n'est pas une requête : son test (Ctrl+N y ajoute une étape).
+    const key = focused.dataset.treeKey;
+    if (key !== undefined) return key.slice(0, key.indexOf(STEP_KEY));
+    return focused.dataset.path ?? null;
+  }
   const content = windows.activeTab?.content;
   return (content?.kind === "request" || content?.kind === "test" || content?.kind === "folder") &&
     content.projectId === props.projectId

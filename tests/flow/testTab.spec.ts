@@ -294,6 +294,29 @@ describe("une seule numérotation, code des étapes, « Si une étape échoue »
     expect(document.activeElement).toBe(test?.element);
   });
 
+  it("Ctrl+N sur une étape du test y ajoute une étape ; supprimée, elle rend l'arrêt", async () => {
+    const core = await openTest();
+    const condition = (): HTMLElement | undefined =>
+      page()
+        .findAll('[role="treeitem"]')
+        .find((r) => r.text().includes("Client créé ?"))?.element as HTMLElement | undefined;
+    condition()?.focus();
+    await flushPromises();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true }));
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_add_step")?.args).toMatchObject({
+      test: "Clients",
+    });
+    // La condition supprimée, une ligne montrée reprend l'arrêt de tabulation.
+    condition()?.focus();
+    condition()?.click();
+    await flushPromises();
+    await click(page(), ".panel button", "Supprimer l'étape");
+    await flushPromises();
+    expect(condition()).toBeUndefined();
+    expect(page().findAll('[role="treeitem"][tabindex="0"]')).toHaveLength(1);
+  });
+
   it("une étape ajoutée dans l'onglet du test renumérote la barre latérale", async () => {
     await openTest();
     // Un template inséré entre « Créer » et la condition : « Lister » passe à l'étape 4.
