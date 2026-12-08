@@ -43,11 +43,13 @@ export type BatchResult = { items: Array<[string, string | null]>, undoToken: st
 
 export type Body = { kind: BodyKind, variants: Array<BodyVariant>, selected: number, other: string, };
 
-export type BodyKind = "none" | "json" | "text" | "xml" | "form" | "other";
+export type BodyFile = { path: string, name: string, size?: number, sizeLabel: string, outside: boolean, contentType: string, };
+
+export type BodyKind = "none" | "json" | "text" | "xml" | "form" | "multipart" | "file" | "other";
 
 export type BodyToken = { text: string, kind: TokenKind, path?: string, };
 
-export type BodyVariant = { title: string, content: string, form: Array<Pair>, };
+export type BodyVariant = { title: string, content: string, form: Array<Pair>, parts: Array<FormPart>, file: string, contentType: string, };
 
 export type CaseOutcome = { number: number, values: Array<[string, string]>, outcome: SendOutcome | null, error: string | null, };
 
@@ -196,6 +198,8 @@ export type FolderTarget = { path: string, current: boolean, };
 export type FolderTransferDone = { projectId: string, path: string, name: string, notes: Array<TransferChange>, undoToken: string, };
 
 export type FolderTransferKind = "folder" | "toTemplate" | "fromTemplate";
+
+export type FormPart = { name: string, value: string, file: boolean, contentType: string, enabled: boolean, description: string, };
 
 export type GenerateReport = { folder: string, created: Array<string>, skipped: Array<SkippedOperation>, baseUrl: BaseUrlSet | null, };
 
@@ -652,6 +656,8 @@ export type CheckTokenPlacement = Check<Same<Ipc.TokenPlacement, TokenPlacement>
 export type CheckOAuth2 = Check<Same<Ipc.OAuth2, OAuth2>>;
 export type CheckBodyKind = Check<Same<Ipc.BodyKind, BodyKind>>;
 export type CheckBodyVariant = Check<Same<Ipc.BodyVariant, BodyVariant>>;
+export type CheckFormPart = Check<Same<Ipc.FormPart, FormPart>>;
+export type CheckBodyFile = Check<Same<Ipc.BodyFile, BodyFile>>;
 export type CheckBody = Check<Same<Ipc.Body, Body>>;
 export type CheckRequestSettings = Check<Same<Ipc.RequestSettings, RequestSettings>>;
 export type CheckResolvedSettings = Check<Same<Ipc.ResolvedSettings, ResolvedSettings>>;

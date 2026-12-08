@@ -44,7 +44,16 @@ const ORDER = newRequest("Créer une commande", {
   ],
   body: {
     kind: "json",
-    variants: [{ title: "", content: '{"ref":"{{$randomUUID}}"}', form: [] }],
+    variants: [
+      {
+        title: "",
+        content: '{"ref":"{{$randomUUID}}"}',
+        form: [],
+        parts: [],
+        file: "",
+        contentType: "",
+      },
+    ],
     selected: 0,
     other: "",
   },

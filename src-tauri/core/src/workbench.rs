@@ -1416,6 +1416,7 @@ impl Workbench {
             ..Variables::default()
         };
         let mut prepared = resolve::prepare(request, &variables)?;
+        prepared.load_upload(Path::new(""))?;
         let cancel = Arc::new(Cancel::new());
         self.executions
             .lock()

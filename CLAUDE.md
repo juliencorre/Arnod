@@ -60,6 +60,9 @@ arborescence et tests, environnements, navigation, démarrage et essais, contrat
 synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre latérale du
 projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
 
+**Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
+authentification avancée ; lots en `claude/v3-<lot>`). Lot B livré : section « Envoi de fichiers ».
+
 ## Architecture
 
 - **Le frontend ne contient aucune logique métier.** Il affiche l'état et appelle des
@@ -1345,3 +1348,24 @@ Référence : `docs/plan-v4.md`, lots F et G (cas TP1 à TP6, PL1, PL2 ; règles
 - « Plus » (`MoreSections.vue`, R21) : les sections masquées du projet avec « Afficher »
   (`sections_show`, `local.json` du poste) ; une section s'affiche seule à sa première
   utilisation. Seule « Templates » existe dans cette version (Q7).
+
+## Envoi de fichiers
+
+Référence : `docs/plan-v3.md`, lot B (cas FI1 à FI5, règles R1 à R4), écran 4.5-b.
+
+- Corps `multipart-form` (`BodyKind::Multipart`, `BodyVariant.parts` : `FormPart` texte ou fichier)
+  et `file` (`BodyKind::File`, une variante par fichier : `BodyVariant.file`, `content_type`) lus
+  et écrits par `opencollection/request.rs` ; une valeur en liste donne une partie par fichier.
+- Un chemin de fichier est relatif à la racine du projet ; `fichiers/` est réservé
+  (`request::upload::FILES_DIR`, dans `tree::RESERVED_DIRS`). Un fichier choisi hors du projet est
+  copié dans `fichiers/` (`upload::import`, « (2) » si le nom est pris par un autre contenu), un
+  fichier glissé y est écrit (`upload::store`).
+- `resolve::prepare` résout les parties en `Prepared.upload` (frontière `----arnod…` tirée) ;
+  `Prepared::load_upload(root)` lit les fichiers juste avant l'envoi (dans `Workbench::exchange`) :
+  `Prepared.bytes` part, `Prepared.body` montre les parties, chaque fichier remplacé par sa taille
+  (« Envoyé »). Un fichier introuvable arrête l'envoi avant tout octet parti. cURL écrit `-F` et
+  `--form-string`, ou `--data-binary @`.
+- Commandes `body_file_pick` (sélecteur natif), `body_file_drop` (contenu glissé, 50 Mo au plus),
+  `body_files` (taille, absent, hors du projet : `BodyFile`) ; store `uploads`. Interface :
+  `BodyEditor` (types « Formulaire multipart » et « Fichier », éditeur sous une clé par type),
+  `MultipartEditor`, `BodyFileCell`.

@@ -137,6 +137,9 @@ export type CommandName =
   | "data_read"
   | "data_save"
   | "data_import"
+  | "body_file_pick"
+  | "body_file_drop"
+  | "body_files"
   | "data_remove"
   | "data_parse"
   | "data_open"
@@ -529,13 +532,44 @@ export interface OAuth2 {
 }
 
 /** Type de corps, commun aux variantes ; `other` (multipart, fichier…) est conservé mais pas envoyé. */
-export type BodyKind = "none" | "json" | "text" | "xml" | "form" | "other";
+export type BodyKind = "none" | "json" | "text" | "xml" | "form" | "multipart" | "file" | "other";
 
 /** Variante d'un corps (EP3) ; un titre vide pour un corps simple. */
 export interface BodyVariant {
   title: string;
   content: string;
   form: Pair[];
+  /** V3 lot B : parties d'un formulaire multipart (4.5-b). */
+  parts: FormPart[];
+  /** V3 lot B : chemin du fichier d'un corps `file`, relatif à la racine du projet (R1). */
+  file: string;
+  /** V3 lot B : type MIME du fichier d'un corps `file` ; vide : déduit du nom. */
+  contentType: string;
+}
+
+/** V3 lot B : partie d'un formulaire multipart (4.5-b). */
+export interface FormPart {
+  name: string;
+  /** Texte, ou chemin du fichier (relatif à la racine du projet). */
+  value: string;
+  /** Partie fichier. */
+  file: boolean;
+  /** Type MIME écrit ; vide : déduit du nom du fichier. */
+  contentType: string;
+  enabled: boolean;
+  description: string;
+}
+
+/** V3 lot B : état d'un fichier d'un corps (`body_files`) : taille, absent, hors du projet. */
+export interface BodyFile {
+  path: string;
+  name: string;
+  /** Absente si le fichier est introuvable : l'envoi serait refusé (R3). */
+  size?: number;
+  sizeLabel: string;
+  /** Le chemin sort du projet : signalé (R2). */
+  outside: boolean;
+  contentType: string;
 }
 
 /** Corps : une ou plusieurs variantes, la sélectionnée part à l'envoi (R2). */

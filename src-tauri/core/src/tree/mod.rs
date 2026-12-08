@@ -26,7 +26,13 @@ pub const TEMPLATES_DIR: &str = "templates";
 pub const DATA_DIR: &str = "données";
 
 /// Dossiers réservés à la racine du projet : absents de l'arborescence, refusés comme nom.
-pub const RESERVED_DIRS: [&str; 4] = [ENVIRONMENTS_DIR, CONTRACTS_DIR, TEMPLATES_DIR, DATA_DIR];
+pub const RESERVED_DIRS: [&str; 5] = [
+    ENVIRONMENTS_DIR,
+    CONTRACTS_DIR,
+    TEMPLATES_DIR,
+    DATA_DIR,
+    crate::request::upload::FILES_DIR,
+];
 
 /// Nœud de l'arborescence affichée dans la barre latérale (A1).
 #[derive(Debug, Clone, PartialEq, Serialize)]

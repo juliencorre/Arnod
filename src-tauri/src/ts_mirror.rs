@@ -223,6 +223,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::request::model::Auth>();
     v.visit::<crate::request::model::BodyKind>();
     v.visit::<crate::request::model::BodyVariant>();
+    v.visit::<crate::request::model::FormPart>();
+    v.visit::<crate::request::upload::BodyFile>();
     v.visit::<crate::request::model::Body>();
     v.visit::<crate::request::model::Scalar>();
     v.visit::<crate::request::model::Operator>();

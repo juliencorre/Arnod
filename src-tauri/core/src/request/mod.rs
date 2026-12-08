@@ -10,3 +10,4 @@ pub mod file;
 pub mod inherit;
 pub mod model;
 pub mod resolve;
+pub mod upload;

@@ -245,7 +245,11 @@ pub enum BodyKind {
     Text,
     Xml,
     Form,
-    /// Autre corps OpenCollection (multipart, fichier…) : conservé, non envoyé.
+    /// V3 lot B : formulaire multipart (`multipart-form`), champs texte et fichiers (4.5-b).
+    Multipart,
+    /// V3 lot B : fichier brut (`file`), une variante par fichier.
+    File,
+    /// Autre corps OpenCollection (variantes de types mêlés…) : conservé, non envoyé.
     Other,
 }
 
@@ -262,6 +266,58 @@ pub struct BodyVariant {
     /// Champs d'un formulaire.
     #[serde(default)]
     pub form: Vec<Pair>,
+    /// V3 lot B : parties d'un formulaire multipart.
+    #[serde(default)]
+    pub parts: Vec<FormPart>,
+    /// V3 lot B : chemin du fichier d'un corps `file`, relatif à la racine du projet (R1).
+    #[serde(default)]
+    pub file: String,
+    /// V3 lot B : type MIME du fichier d'un corps `file`.
+    #[serde(default)]
+    pub content_type: String,
+}
+
+/// V3 lot B : partie d'un formulaire multipart (4.5-b).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FormPart {
+    pub name: String,
+    /// Texte, ou chemin du fichier (relatif à la racine du projet, R1).
+    #[serde(default)]
+    pub value: String,
+    /// Partie fichier (`type: file`).
+    #[serde(default)]
+    pub file: bool,
+    /// Type MIME écrit ; vide : déduit du nom du fichier à l'envoi.
+    #[serde(default)]
+    pub content_type: String,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub description: String,
+}
+
+impl FormPart {
+    /// Partie texte active.
+    pub fn text(name: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            value: value.into(),
+            file: false,
+            content_type: String::new(),
+            enabled: true,
+            description: String::new(),
+        }
+    }
+
+    /// Partie fichier active.
+    pub fn file(name: impl Into<String>, path: impl Into<String>) -> Self {
+        Self {
+            file: true,
+            ..Self::text(name, path)
+        }
+    }
 }
 
 /// Corps de la requête : une ou plusieurs variantes, la sélectionnée part (R2).
@@ -323,6 +379,11 @@ impl Body {
     /// Champs de la variante sélectionnée.
     pub fn fields(&self) -> &[Pair] {
         self.current().map_or(&[], |v| v.form.as_slice())
+    }
+
+    /// V3 lot B : parties multipart de la variante sélectionnée.
+    pub fn parts(&self) -> &[FormPart] {
+        self.current().map_or(&[], |v| v.parts.as_slice())
     }
 }
 

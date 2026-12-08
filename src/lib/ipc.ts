@@ -12,6 +12,7 @@ import type {
   Appearance,
   CasePreview,
   CasesOutcome,
+  BodyFile,
   DataSet,
   DataTable,
   Flow,
@@ -761,6 +762,15 @@ export const ipc = {
   /** « Fichier CSV… » : sélecteur natif (4.7-a bis) ; `null` si l'utilisateur annule. */
   dataImport: (project: string, path: string): Promise<DataSet | null> =>
     call<DataSet | null>("data_import", { project, path }),
+  /** V3 lot B : « Choisir… » d'un fichier du corps, copié dans `fichiers/` (R2). */
+  bodyFilePick: (project: string): Promise<BodyFile | null> =>
+    call<BodyFile | null>("body_file_pick", { project }),
+  /** V3 lot B : fichier glissé depuis l'explorateur, écrit dans `fichiers/` (R2). */
+  bodyFileDrop: (project: string, name: string, content: number[]): Promise<BodyFile> =>
+    call<BodyFile>("body_file_drop", { project, name, content }),
+  /** V3 lot B : taille, présence et place des fichiers d'un corps (4.5-b). */
+  bodyFiles: (project: string, paths: string[]): Promise<BodyFile[]> =>
+    call<BodyFile[]>("body_files", { project, paths }),
   dataRemove: (project: string, path: string): Promise<void> =>
     call<undefined>("data_remove", { project, path }),
   /** Lignes d'un texte collé depuis un tableur (JD2). */

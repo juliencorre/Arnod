@@ -1402,3 +1402,123 @@ async fn e7_un_echec_reseau_garde_ce_qui_etait_pret_a_partir() {
     let base = sent.used.iter().find(|u| u.name == "baseUrl").unwrap();
     assert_eq!(base.source, UsedSource::Environment);
 }
+
+// V3 lot B : envoi de fichiers (docs/plan-v3.md, R3, R4).
+
+#[tokio::test]
+async fn v3_fi4_multipart_envoye_avec_le_fichier_du_projet() {
+    use crate::request::model::{Body, BodyKind, BodyVariant, FormPart};
+    use wiremock::matchers::{body_string_contains, header_regex};
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/documents"))
+        .and(header_regex(
+            "content-type",
+            "^multipart/form-data; boundary=----arnod",
+        ))
+        .and(body_string_contains("name=\"titre\"\r\n\r\nFacture mars"))
+        .and(body_string_contains(
+            "filename=\"facture.pdf\"\r\nContent-Type: application/pdf",
+        ))
+        .and(body_string_contains("%PDF-contenu"))
+        .respond_with(ResponseTemplate::new(201))
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    std::fs::create_dir_all(f.ctx.root.join("fichiers")).unwrap();
+    std::fs::write(f.ctx.root.join("fichiers/facture.pdf"), b"%PDF-contenu").unwrap();
+    let mut request = Request::new("Déposer");
+    request.method = Method::Post;
+    request.url = "{{baseUrl}}/documents".into();
+    request.body = Body {
+        kind: BodyKind::Multipart,
+        variants: vec![BodyVariant {
+            parts: vec![
+                FormPart::text("titre", "Facture mars"),
+                FormPart::file("piece", "fichiers/facture.pdf"),
+            ],
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    let outcome = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        outcome.response.status, 201,
+        "le serveur a reçu le multipart"
+    );
+    let shown = outcome.sent.unwrap().body.unwrap();
+    assert!(shown.contains("[12 o]"), "{shown}");
+    assert!(!shown.contains("%PDF-contenu"));
+}
+
+#[tokio::test]
+async fn v3_r3_fichier_absent_rien_n_est_envoye() {
+    use crate::request::model::{Body, BodyKind, BodyVariant};
+    let server = MockServer::start().await;
+    Mock::given(path("/x"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    let mut request = Request::new("Charger");
+    request.method = Method::Put;
+    request.url = "{{baseUrl}}/x".into();
+    request.body = Body {
+        kind: BodyKind::File,
+        variants: vec![BodyVariant {
+            file: "fichiers/absent.csv".into(),
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    let error = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("fichiers/absent.csv"));
+}
+
+#[tokio::test]
+async fn v3_fi4_corps_fichier_envoye_tel_quel() {
+    use crate::request::model::{Body, BodyKind, BodyVariant};
+    use wiremock::matchers::{body_bytes, header};
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(header("content-type", "text/csv"))
+        .and(body_bytes(b"a;b\n1;2\n".to_vec()))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    std::fs::write(f.ctx.root.join("donnees.csv"), b"a;b\n1;2\n").unwrap();
+    let mut request = Request::new("Charger");
+    request.method = Method::Put;
+    request.url = "{{baseUrl}}/x".into();
+    request.body = Body {
+        kind: BodyKind::File,
+        variants: vec![BodyVariant {
+            file: "donnees.csv".into(),
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    let outcome = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap();
+    assert_eq!(outcome.response.status, 204);
+    assert_eq!(
+        outcome.sent.unwrap().body.as_deref(),
+        Some("[donnees.csv · 8 o]")
+    );
+}

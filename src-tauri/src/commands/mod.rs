@@ -20,6 +20,7 @@ pub mod transfer;
 pub mod tree;
 pub mod trial;
 pub mod updates;
+pub mod upload;
 pub mod window;
 pub mod workspaces;
 // Lot A - Réponse (docs/plan-mvp-a-reponse.md).

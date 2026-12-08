@@ -1,5 +1,6 @@
 //! Résolution des `{{variables}}` et préparation de l'envoi (R6, R9).
 
+use super::upload::{Upload, UploadPart};
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::Engine;
@@ -101,6 +102,23 @@ pub struct Prepared {
     pub oauth2: Option<OAuth2Grant>,
     /// Lot H : valeurs ajoutées à l'envoi (jeton, cookies `HttpOnly`) à masquer partout.
     pub hidden: Vec<String>,
+    /// V3 lot B : corps multipart ou fichier, construit juste avant l'envoi
+    /// (`upload::load`) ; `body` montre alors ce qui part, fichiers remplacés par leur taille.
+    pub upload: Option<Upload>,
+    /// V3 lot B : octets du corps quand ils ne sont pas `body` (multipart, fichier).
+    pub bytes: Option<Vec<u8>>,
+}
+
+impl Prepared {
+    /// V3 lot B : lit les fichiers du corps, relatifs à `root` (R1, R3, R4).
+    pub fn load_upload(&mut self, root: &std::path::Path) -> Result<(), CommandError> {
+        if let Some(upload) = &self.upload {
+            let loaded = super::upload::load(upload, root)?;
+            self.bytes = Some(loaded.bytes);
+            self.body = Some(loaded.shown);
+        }
+        Ok(())
+    }
 }
 
 /// Lot H : demande de jeton OAuth 2, variables résolues (R8, R11).
@@ -502,8 +520,38 @@ pub fn prepare_with(
 
     // Seule la variante sélectionnée part (R2).
     let body = &request.body;
+    let mut upload = None;
+    let mut upload_type = String::new();
+    match body.kind {
+        BodyKind::Multipart => {
+            let boundary = super::upload::boundary();
+            upload_type = format!("multipart/form-data; boundary={boundary}");
+            let parts = body
+                .parts()
+                .iter()
+                .filter(|p| p.enabled && !p.name.trim().is_empty())
+                .map(|p| UploadPart {
+                    name: sub(&p.name),
+                    value: sub(&p.value),
+                    file: p.file,
+                    content_type: sub(&p.content_type),
+                })
+                .collect();
+            upload = Some(Upload::Multipart { boundary, parts });
+        }
+        BodyKind::File => {
+            upload_type = super::upload::file_content_type(body);
+            let path = sub(body.current().map_or("", |v| v.file.as_str()));
+            upload = Some(Upload::File {
+                path,
+                content_type: upload_type.clone(),
+            });
+        }
+        _ => {}
+    }
     let (body, content_type) = match body.kind {
         BodyKind::None | BodyKind::Other => (None, None),
+        BodyKind::Multipart | BodyKind::File => (None, Some(upload_type.as_str())),
         BodyKind::Xml => (Some(sub(body.content())), Some("application/xml")),
         BodyKind::Json => (Some(sub(body.content())), Some("application/json")),
         BodyKind::Text => (Some(sub(body.content())), Some("text/plain; charset=utf-8")),
@@ -584,6 +632,8 @@ pub fn prepare_with(
         used,
         oauth2,
         hidden: Vec::new(),
+        upload,
+        bytes: None,
     })
 }
 

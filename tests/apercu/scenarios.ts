@@ -216,6 +216,9 @@ function commandeSaisie(): FakeCore {
           title: "",
           content: '{"customerId":"cus_31","items":[{"sku":"TSH-BLU-M","qty":2}]}',
           form: [],
+          parts: [],
+          file: "",
+          contentType: "",
         },
       ],
       selected: 0,
@@ -321,6 +324,9 @@ function commandesLotE(): FakeCore {
             content:
               '{\n  "externalRef": "{{$randomUUID}}",\n  "customerId": "cus_31",\n  "customerEmail": "{{$randomEmail}}",\n  "deliveryDate": "{{$date:+3d}}",\n  "requestedAt": "{{$isoTimestamp}}"\n}',
             form: [],
+            parts: [],
+            file: "",
+            contentType: "",
           },
         ],
         selected: 0,
@@ -965,6 +971,9 @@ function commandeLotH(): FakeCore {
             content:
               '{\n  "customerId": "cus_31",\n  "items": [{ "sku": "TSH-BLU-M", "qty": 2 }],\n  "coupon": "BIENVENUE"\n}',
             form: [],
+            parts: [],
+            file: "",
+            contentType: "",
           },
         ],
         selected: 0,
@@ -1180,7 +1189,16 @@ function commandesLotI(): FakeCore {
       url: "{{baseUrl}}/orders",
       body: {
         kind: "json",
-        variants: [{ title: "", content: '{ "coupon": "BIENVENUE" }', form: [] }],
+        variants: [
+          {
+            title: "",
+            content: '{ "coupon": "BIENVENUE" }',
+            form: [],
+            parts: [],
+            file: "",
+            contentType: "",
+          },
+        ],
         selected: 0,
         other: "",
       },
@@ -2143,6 +2161,102 @@ Object.assign(SCENARIOS, {
       await g.cliquer('[role="treeitem"]', "Créer un client");
       await g.cliquer(".statusbar__sync");
       await g.attendre(200);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V3, lot B : envoi de fichiers (docs/plan-v3.md) ---------------------------
+
+/** « Joindre une facture » : formulaire multipart avec un PDF du projet, envoyé (4.5-b). */
+function factureMultipart(): FakeCore {
+  const core = installFakeCore(boutiqueSnapshot());
+  const wb = core.workbench;
+  const part = (name: string, value: string, file: boolean) => ({
+    name,
+    value,
+    file,
+    contentType: "",
+    enabled: true,
+    description: "",
+  });
+  wb.requests.set(
+    "facture.yml",
+    newRequest("Joindre une facture", {
+      method: "POST",
+      url: "{{baseUrl}}/orders/{{orderId}}/invoice",
+      body: {
+        kind: "multipart",
+        variants: [
+          {
+            title: "",
+            content: "",
+            form: [],
+            parts: [
+              part("orderId", "{{orderId}}", false),
+              part("facture", "fichiers/facture-test.pdf", true),
+              part("commentaire", "Facture de test, 2 lignes", false),
+            ],
+            file: "",
+            contentType: "",
+          },
+        ],
+        selected: 0,
+        other: "",
+      },
+    }),
+  );
+  wb.envs[0]?.variables.push({ name: "orderId", value: "ord_8F2kQ" });
+  const boundary = "------arnod7f3a";
+  wb.nextSend = okOutcome({
+    response: {
+      status: 201,
+      statusText: "Created",
+      headers: [["content-type", "application/json"]],
+      body: '{"invoice":"inv_42","pages":2}',
+      truncated: false,
+      sizeBytes: 148,
+      waitMs: 116,
+      receiveMs: 4,
+      totalMs: 120,
+      timeline: {
+        dnsMs: null,
+        connectMs: null,
+        secure: false,
+        serverMs: 116,
+        receiveMs: 4,
+        totalMs: 120,
+      },
+    },
+    sent: {
+      environment: "Local",
+      method: "POST",
+      url: "http://localhost:8080/orders/ord_8F2kQ/invoice",
+      headers: [["Content-Type", "multipart/form-data; boundary=----arnod7f3a"]],
+      body: `${boundary}\r\nContent-Disposition: form-data; name="orderId"\r\n\r\nord_8F2kQ\r\n${boundary}\r\nContent-Disposition: form-data; name="facture"; filename="facture-test.pdf"\r\nContent-Type: application/pdf\r\n\r\n[84 Ko]\r\n${boundary}\r\nContent-Disposition: form-data; name="commentaire"\r\n\r\nFacture de test, 2 lignes\r\n${boundary}--\r\n`,
+      drawn: [],
+      used: [
+        { name: "baseUrl", value: "http://localhost:8080", source: "environment" },
+        { name: "orderId", value: "ord_8F2kQ", source: "environment" },
+      ],
+      extracted: [],
+      oauth2: null,
+    },
+  });
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "4.5-b": {
+    description: "Formulaire multipart avec un fichier du projet, envoyé ; « Envoyé » (4.5-b)",
+    setup: factureMultipart,
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Joindre une facture");
+      await g.cliquer(".editor__tab", "Corps");
+      await g.cliquer(".editor__line button[type='submit']");
+      await g.attendre(150);
+      await g.cliquer(".result__tab", "Envoyé");
+      await g.attendre(100);
     },
   },
 } satisfies Record<string, Scenario>);

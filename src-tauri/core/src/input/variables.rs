@@ -188,6 +188,18 @@ fn sent_texts(request: &Request) -> Vec<&str> {
                 texts.push(&pair.value);
             }
         }
+        BodyKind::Multipart => {
+            for part in request.body.parts().iter().filter(|p| p.enabled) {
+                texts.push(&part.name);
+                texts.push(&part.value);
+            }
+        }
+        BodyKind::File => texts.push(
+            request
+                .body
+                .current()
+                .map_or("", |variant| variant.file.as_str()),
+        ),
         BodyKind::None | BodyKind::Other => {}
     }
     texts

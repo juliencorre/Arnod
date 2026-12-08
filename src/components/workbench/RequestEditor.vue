@@ -1016,7 +1016,11 @@ watch(
         </template>
       </div>
 
-      <BodyEditor v-else-if="tab === 'body'" v-model="request.body" />
+      <BodyEditor
+        v-else-if="tab === 'body'"
+        v-model="request.body"
+        :project-id="editor?.projectId"
+      />
 
       <div v-else-if="tab === 'headers'" class="stack">
         <PairsEditor

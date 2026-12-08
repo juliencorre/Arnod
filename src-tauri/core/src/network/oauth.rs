@@ -220,6 +220,8 @@ mod tests {
             used: Vec::new(),
             oauth2: None,
             hidden: Vec::new(),
+            upload: None,
+            bytes: None,
         }
     }
 

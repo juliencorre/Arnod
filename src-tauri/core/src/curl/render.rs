@@ -3,6 +3,7 @@
 //! Les secrets ne sont jamais écrits : à leur place, une variable du shell
 //! (`$TOKEN`), marquée dans le texte par [`placeholder`] avant l'écriture.
 
+use crate::request::upload::Upload;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::CommandError;
@@ -102,7 +103,8 @@ pub fn quote(arg: &str) -> String {
 /// d'une authentification Basic, passés par `-u` (mot de passe en variable).
 pub fn render(prepared: &Prepared, user: Option<&str>) -> String {
     let mut first = String::from("curl");
-    match (prepared.method, prepared.body.is_some()) {
+    let has_body = prepared.body.is_some() || prepared.upload.is_some();
+    match (prepared.method, has_body) {
         (Method::Get, false) => {}
         (Method::Head, false) => first.push_str(" -I"),
         (method, _) => {
@@ -114,12 +116,39 @@ pub fn render(prepared: &Prepared, user: Option<&str>) -> String {
     first.push_str(&quote(&prepared.url));
     let mut lines = vec![first];
     for (name, value) in &prepared.headers {
+        // V3 lot B : cURL tire sa propre frontière (FI5).
+        if matches!(prepared.upload, Some(Upload::Multipart { .. }))
+            && name.eq_ignore_ascii_case("content-type")
+        {
+            continue;
+        }
         lines.push(format!("-H {}", quote(&format!("{name}: {value}"))));
     }
     if let Some(user) = user {
         lines.push(format!("-u {}", quote(user)));
     }
-    if let Some(body) = &prepared.body {
+    if let Some(upload) = &prepared.upload {
+        match upload {
+            Upload::Multipart { parts, .. } => {
+                for part in parts {
+                    let value = if part.file {
+                        let mut value = format!("@{}", part.value);
+                        if !part.content_type.trim().is_empty() {
+                            value.push_str(&format!(";type={}", part.content_type.trim()));
+                        }
+                        format!("{}={value}", part.name)
+                    } else {
+                        format!("{}={}", part.name, part.value)
+                    };
+                    let option = if part.file { "-F" } else { "--form-string" };
+                    lines.push(format!("{option} {}", quote(&value)));
+                }
+            }
+            Upload::File { path, .. } => {
+                lines.push(format!("--data-binary {}", quote(&format!("@{path}"))));
+            }
+        }
+    } else if let Some(body) = &prepared.body {
         // `--data` lirait un fichier pour une valeur commençant par `@`.
         let option = if body.starts_with('@') {
             "--data-raw"

@@ -32,7 +32,7 @@ const ORDER = newRequest("Créer une commande", {
   url: "{{baseUrl}}/orders",
   body: {
     kind: "json",
-    variants: [{ title: "", content: "", form: [] }],
+    variants: [{ title: "", content: "", form: [], parts: [], file: "", contentType: "" }],
     selected: 0,
     other: "",
   },

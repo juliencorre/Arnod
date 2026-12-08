@@ -1094,9 +1094,12 @@ pages:
     nom: "Protocoles"
     version: V3
     liees: ["4.2"]
+    plans: [plan-v3]
     ecrans:
       a: { etat: à faire }
-      b: { etat: à faire }
+      b:
+        etat: livré
+        captures: [v3-multipart]
       c: { etat: à faire }
   "4.6":
     nom: "Étapes manuelles"

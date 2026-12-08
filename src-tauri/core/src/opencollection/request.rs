@@ -11,7 +11,7 @@ use crate::opencollection::schema::{self, Part};
 use crate::request::model::{
     ApiKeyLocation, Assertion, Auth, AuthKind, Body, BodyKind, BodyVariant, ContractLink,
     DEFAULT_MAX_DURATION_MS, DataLink, Example, ExampleBodyKind, Extraction, ExtractionScope,
-    Method, Operator, Origin, Pair, ParamKind, Request, ResponseHeader, Scalar, Settings,
+    FormPart, Method, Operator, Origin, Pair, ParamKind, Request, ResponseHeader, Scalar, Settings,
 };
 // Lot H : OAuth 2 par identifiants client (docs/plan-mvp-h-reseau-auth.md, R8).
 use crate::request::model::{CredentialsPlacement, OAuth2, TokenPlacement};
@@ -402,7 +402,68 @@ fn single_body(value: &Value) -> Result<(BodyKind, BodyVariant), String> {
                 ..BodyVariant::default()
             },
         )),
+        "multipart-form" => Ok((
+            BodyKind::Multipart,
+            BodyVariant {
+                parts: form_parts(data),
+                ..BodyVariant::default()
+            },
+        )),
         other => Err(other.to_owned()),
+    }
+}
+
+/// V3 lot B : parties d'un `multipart-form` ; une valeur en liste (plusieurs fichiers) donne une
+/// partie par valeur, de même nom (équivalent à l'envoi).
+fn form_parts(data: Option<&Value>) -> Vec<FormPart> {
+    let mut parts = Vec::new();
+    for item in data.and_then(Value::as_array).into_iter().flatten() {
+        let base = FormPart {
+            name: text(item.get("name")),
+            value: String::new(),
+            file: item.get("type").and_then(Value::as_str) == Some("file"),
+            content_type: text(item.get("contentType")),
+            enabled: !disabled(item),
+            description: description_text(item.get("description")),
+        };
+        match item.get("value") {
+            Some(Value::Array(values)) => parts.extend(values.iter().map(|v| FormPart {
+                value: text(Some(v)),
+                ..base.clone()
+            })),
+            value => parts.push(FormPart {
+                value: text(value),
+                ..base
+            }),
+        }
+    }
+    parts
+}
+
+/// V3 lot B : corps `file` : une variante par fichier, la sélectionnée part.
+fn file_body(data: Option<&Value>) -> Body {
+    let mut variants = Vec::new();
+    let mut selected = 0;
+    for (index, item) in data
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        variants.push(BodyVariant {
+            file: text(item.get("filePath")),
+            content_type: text(item.get("contentType")),
+            ..BodyVariant::default()
+        });
+        if item.get("selected").and_then(Value::as_bool) == Some(true) {
+            selected = index;
+        }
+    }
+    Body {
+        kind: BodyKind::File,
+        variants,
+        selected,
+        ..Body::default()
     }
 }
 
@@ -420,6 +481,9 @@ fn body_from(value: Option<&Value>) -> Body {
     let Some(value) = value else {
         return Body::default();
     };
+    if value.get("type").and_then(Value::as_str) == Some("file") {
+        return file_body(value.get("data"));
+    }
     let Some(list) = value.as_array() else {
         return match single_body(value) {
             Ok((kind, variant)) => Body {
@@ -957,6 +1021,10 @@ fn variant_body(kind: BodyKind, variant: &BodyVariant, previous: Option<&Value>)
         BodyKind::Json => raw("json"),
         BodyKind::Text => raw("text"),
         BodyKind::Xml => raw("xml"),
+        BodyKind::Multipart => json!({
+            "type": "multipart-form",
+            "data": part_values(&variant.parts, previous.and_then(|p| p.get("data"))),
+        }),
         _ => json!({
             "type": "form-urlencoded",
             "data": pair_values(&variant.form, previous.and_then(|p| p.get("data")), false)
@@ -965,11 +1033,67 @@ fn variant_body(kind: BodyKind, variant: &BodyVariant, previous: Option<&Value>)
     }
 }
 
+/// V3 lot B : parties d'un `multipart-form` écrites ; la description suit le nom.
+fn part_values(list: &[FormPart], previous: Option<&Value>) -> Value {
+    let items = list
+        .iter()
+        .map(|part| {
+            let mut item = Map::new();
+            item.insert("name".to_owned(), Value::from(part.name.clone()));
+            item.insert(
+                "type".to_owned(),
+                Value::from(if part.file { "file" } else { "text" }),
+            );
+            item.insert("value".to_owned(), Value::from(part.value.clone()));
+            if !part.content_type.trim().is_empty() {
+                item.insert(
+                    "contentType".to_owned(),
+                    Value::from(part.content_type.trim()),
+                );
+            }
+            let old = description(previous, |p| {
+                p.get("name").and_then(Value::as_str) == Some(part.name.as_str())
+            });
+            if let Some(text) = description_value(&part.description, old.as_ref()) {
+                item.insert("description".to_owned(), text);
+            }
+            if !part.enabled {
+                item.insert("disabled".to_owned(), Value::Bool(true));
+            }
+            Value::Object(item)
+        })
+        .collect();
+    Value::Array(items)
+}
+
+/// V3 lot B : corps `file` écrit, la variante sélectionnée marquée.
+fn file_value(body: &Body) -> Value {
+    let selected = body.selected.min(body.variants.len().saturating_sub(1));
+    let data: Vec<Value> = body
+        .variants
+        .iter()
+        .enumerate()
+        .map(|(index, variant)| {
+            json!({
+                "filePath": variant.file,
+                "contentType": if variant.content_type.trim().is_empty() {
+                    "application/octet-stream"
+                } else {
+                    variant.content_type.trim()
+                },
+                "selected": index == selected,
+            })
+        })
+        .collect();
+    json!({ "type": "file", "data": data })
+}
+
 /// Corps écrit (R2) : simple sans variante nommée, sinon tableau de variantes.
 fn body_value(body: &Body, previous: Option<&Value>) -> Option<Value> {
     match body.kind {
         BodyKind::None => return None,
         BodyKind::Other => return previous.cloned(),
+        BodyKind::File => return Some(file_value(body)),
         _ => {}
     }
     let empty = BodyVariant::default();

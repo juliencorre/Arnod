@@ -294,7 +294,9 @@ async fn run(client: &reqwest::Client, prepared: &Prepared) -> Result<HttpRespon
     for (name, value) in headers {
         builder = builder.header(name, value);
     }
-    if let Some(body) = &prepared.body {
+    if let Some(bytes) = &prepared.bytes {
+        builder = builder.body(bytes.clone());
+    } else if let Some(body) = &prepared.body {
         builder = builder.body(body.clone());
     }
     let started = Instant::now();
@@ -375,6 +377,8 @@ mod tests {
             used: Vec::new(),
             oauth2: None,
             hidden: Vec::new(),
+            upload: None,
+            bytes: None,
         }
     }
 

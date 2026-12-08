@@ -20,6 +20,7 @@ import { handleInput } from "./fakeInput";
 import { handleTrials } from "./fakeTrials";
 import { handleTransfer } from "./fakeTransfer";
 import { handleBatch } from "./fakeBatch";
+import { handleV3, newUploads, type FakeUploads } from "./fakeV3";
 import { handleV4 } from "./fakeV4";
 import {
   createFakeInterface,
@@ -88,6 +89,8 @@ export interface FakeCore {
   interface: FakeInterface;
   /** Version 2, lots E et F : synchronisation Git. */
   sync: FakeSync;
+  /** V3 lot B : fichiers des corps. */
+  uploads: FakeUploads;
 }
 
 const COLORS: WorkspaceColor[] = [
@@ -144,6 +147,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     updates: createFakeUpdates(),
     interface: createFakeInterface(),
     sync: createFakeSync(),
+    uploads: newUploads(),
   };
 
   const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
@@ -451,6 +455,9 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           const env = args.environment;
           return `arnod run "${path}"${typeof env === "string" ? ` --env "${env}"` : ""}`;
         }
+        // Version 3, lot B : fichiers des corps.
+        const v3 = handleV3(core.uploads, cmd, args);
+        if (v3 !== undefined) return v3;
         // Version 4 : schémas, Avant / Après, jeux de données, templates, « Plus ».
         const v4 = handleV4(core.workbench, cmd, args);
         if (v4 !== undefined) return v4;

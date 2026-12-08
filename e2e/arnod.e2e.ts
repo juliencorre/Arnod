@@ -3767,6 +3767,57 @@ describe("Plan qualité, lot A - Corps choisi dans l'éditeur (IN1)", () => {
   });
 });
 
+describe("Version 3, lot B - Envoi de fichiers (4.5-b)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  let server: Server;
+  const received: { type: string; body: string }[] = [];
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        received.push({
+          type: request.headers["content-type"] ?? "",
+          body: Buffer.concat(chunks).toString("latin1"),
+        });
+        response.writeHead(201, { "Content-Type": "application/json" });
+        response.end('{"invoice":"inv_42"}');
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = String((server.address() as AddressInfo).port);
+    mkdirSync(path.join(project(), "fichiers"), { recursive: true });
+    writeFileSync(path.join(project(), "fichiers", "facture-test.pdf"), "%PDF-1.4 facture");
+    writeFileSync(
+      path.join(project(), "facture-v3.yml"),
+      `info:\n  name: Joindre une facture\n  type: http\nhttp:\n  method: POST\n  url: http://127.0.0.1:${port}/invoice\n  body:\n    type: multipart-form\n    data:\n      - name: orderId\n        type: text\n        value: ord_8F2kQ\n      - name: facture\n        type: file\n        value: fichiers/facture-test.pdf\n`,
+    );
+  });
+
+  afterAll(() => closeServer(server));
+
+  it("le formulaire multipart part avec le fichier du projet ; « Envoyé » montre sa taille", async () => {
+    await openTreeRequest("Joindre une facture");
+    await clickText(".request-tab .editor__tab", "Corps");
+    await browser.$(".request-tab .multipart").waitForExist({ timeout: 10_000 });
+    await browser.waitUntil(
+      async () => (await browser.$(".request-tab .file__size").getText()) === "16 o",
+      { timeout: 10_000, timeoutMsg: "taille du fichier attendue" },
+    );
+    await screenshot(browser, "v3-multipart");
+    await clickText(".request-tab button", "Envoyer");
+    await browser.waitUntil(() => received.length > 0, {
+      timeout: 15_000,
+      timeoutMsg: "requête reçue par le serveur attendue",
+    });
+    expect(received[0]?.type).toMatch(/^multipart\/form-data; boundary=----arnod/);
+    expect(received[0]?.body).toContain('name="orderId"\r\n\r\nord_8F2kQ');
+    expect(received[0]?.body).toContain('filename="facture-test.pdf"');
+    expect(received[0]?.body).toContain("%PDF-1.4 facture");
+  });
+});
+
 describe("Version 4 - Tests en schéma, données, Avant / Après et templates", () => {
   let server: Server;
   let url = "";

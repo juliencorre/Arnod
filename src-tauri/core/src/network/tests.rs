@@ -37,6 +37,8 @@ fn prepared(url: impl Into<String>) -> Prepared {
         used: Vec::new(),
         oauth2: None,
         hidden: Vec::new(),
+        upload: None,
+        bytes: None,
     }
 }
 

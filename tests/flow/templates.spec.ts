@@ -142,6 +142,9 @@ describe("templates (4.8-b à 4.8-d)", () => {
                 content:
                   '{"customerId":"cus_31","items":[{"sku":"TSH","qty":2}],"coupon":"BIENVENUE"}',
                 form: [],
+                parts: [],
+                file: "",
+                contentType: "",
               },
             ],
             selected: 0,

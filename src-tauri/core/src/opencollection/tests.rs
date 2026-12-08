@@ -728,6 +728,8 @@ fn unions_typescript_concordantes() {
             BodyKind::Text,
             BodyKind::Xml,
             BodyKind::Form,
+            BodyKind::Multipart,
+            BodyKind::File,
             BodyKind::Other,
         ])
     );
@@ -1284,5 +1286,110 @@ fn am44_portee_d_une_extraction_ecrite_et_relue() {
     assert_eq!(
         file::read(&path).unwrap().extractions[1].scope,
         ExtractionScope::Environment
+    );
+}
+
+// V3 lot B : envoi de fichiers (docs/plan-v3.md, 4.5-b).
+
+#[test]
+fn v3_fi1_multipart_lu_ecrit_valide() {
+    use crate::request::model::{Body, BodyKind, BodyVariant, FormPart};
+    let dir = project();
+    let path = dir.path().join("deposer.yml");
+    let mut request = Request::new("Déposer");
+    request.method = Method::Post;
+    request.url = "{{baseUrl}}/documents".to_owned();
+    let mut piece = FormPart::file("piece", "fichiers/facture.pdf");
+    piece.content_type = "application/pdf".to_owned();
+    piece.description = "La facture".to_owned();
+    let mut off = FormPart::text("note", "brouillon");
+    off.enabled = false;
+    request.body = Body {
+        kind: BodyKind::Multipart,
+        variants: vec![BodyVariant {
+            parts: vec![FormPart::text("titre", "Facture mars"), piece, off],
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let value = read(&path);
+    assert_eq!(
+        value.pointer("/http/body/type"),
+        Some(&json!("multipart-form"))
+    );
+    assert_eq!(
+        value.pointer("/http/body/data/1"),
+        Some(&json!({
+            "name": "piece", "type": "file", "value": "fichiers/facture.pdf",
+            "contentType": "application/pdf", "description": "La facture"
+        }))
+    );
+    let back = file::read(&path).unwrap();
+    assert_eq!(back.body, request.body);
+}
+
+#[test]
+fn v3_fi1_plusieurs_fichiers_d_une_partie() {
+    let dir = project();
+    let path = dir.path().join("lot.yml");
+    let text = "info:\n  name: Lot\n  type: http\nhttp:\n  method: POST\n  url: https://h/x\n  body:\n    type: multipart-form\n    data:\n      - name: pieces\n        type: file\n        value: [fichiers/a.pdf, fichiers/b.pdf]\n";
+    fs::write(&path, text).unwrap();
+    let request = file::read(&path).unwrap();
+    let parts = request.body.parts();
+    assert_eq!(parts.len(), 2);
+    assert!(parts.iter().all(|p| p.name == "pieces" && p.file));
+    assert_eq!(parts[1].value, "fichiers/b.pdf");
+}
+
+#[test]
+fn v3_fi1_corps_fichier_lu_ecrit_valide() {
+    use crate::request::model::{Body, BodyKind, BodyVariant};
+    let dir = project();
+    let path = dir.path().join("charger.yml");
+    let mut request = Request::new("Charger");
+    request.method = Method::Put;
+    request.url = "https://h/x".to_owned();
+    request.body = Body {
+        kind: BodyKind::File,
+        variants: vec![
+            BodyVariant {
+                file: "fichiers/a.csv".to_owned(),
+                content_type: "text/csv".to_owned(),
+                ..BodyVariant::default()
+            },
+            BodyVariant {
+                file: "fichiers/b.bin".to_owned(),
+                ..BodyVariant::default()
+            },
+        ],
+        selected: 1,
+        ..Body::default()
+    };
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    assert_eq!(
+        read(&path).pointer("/http/body"),
+        Some(&json!({ "type": "file", "data": [
+            { "filePath": "fichiers/a.csv", "contentType": "text/csv", "selected": false },
+            { "filePath": "fichiers/b.bin", "contentType": "application/octet-stream", "selected": true }
+        ]}))
+    );
+    let back = file::read(&path).unwrap();
+    assert_eq!(back.body.kind, BodyKind::File);
+    assert_eq!(back.body.selected, 1);
+    assert_eq!(back.body.current().unwrap().file, "fichiers/b.bin");
+}
+
+#[test]
+fn v3_r1_fichiers_est_reserve() {
+    let dir = project();
+    fs::create_dir_all(dir.path().join("fichiers")).unwrap();
+    fs::write(dir.path().join("fichiers/a.pdf"), b"x").unwrap();
+    let nodes = tree::read(dir.path()).unwrap();
+    assert!(
+        !format!("{nodes:?}").contains("fichiers"),
+        "fichiers/ hors de l'arborescence"
     );
 }

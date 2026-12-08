@@ -575,6 +575,8 @@ impl Workbench {
             }
         }
         let mut prepared = resolve::prepare(&request, &variables)?;
+        // V3 lot B : fichiers du corps lus avant tout envoi (R3).
+        prepared.load_upload(&ctx.root)?;
         let session = Session {
             project: ctx.id,
             environment: variables.environment.clone(),
