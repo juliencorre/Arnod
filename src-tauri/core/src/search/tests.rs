@@ -28,6 +28,7 @@ fn folder(name: &str, path: &str, test: bool, children: Vec<TreeNode>) -> TreeNo
         tags: Vec::new(),
         template: None,
         steps: 0,
+        flow_steps: Vec::new(),
     }
 }
 

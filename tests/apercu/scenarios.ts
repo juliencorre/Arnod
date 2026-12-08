@@ -399,7 +399,52 @@ function commandesLotE(): FakeCore {
   return core;
 }
 
+/** « Créer puis lire un client » dont la 2e étape a échoué sur `body.id` (4.3-d, panneau). */
+function boutiqueTestEnEchec(): FakeCore {
+  const core = boutiqueTests();
+  const wb = core.workbench;
+  const lire = "Clients/Créer puis lire un client/lire.yml";
+  wb.runStatus.set(lire, "failed");
+  wb.runCodes.set(lire, 200);
+  wb.runBodies.set(lire, '{"id":7,"name":"Alice","email":"alice@boutique.dev"}');
+  wb.runChecks.set(lire, [
+    { id: "s", target: "status", passed: true, message: null, actual: "200", ignored: false },
+    {
+      id: "i",
+      target: "body.id",
+      passed: false,
+      message: "attendu 1, reçu 7",
+      actual: "7",
+      ignored: false,
+    },
+    { id: "d", target: "responseTime", passed: true, message: null, actual: "12", ignored: false },
+  ]);
+  return core;
+}
+
+/** Étape exécutée choisie dans l'onglet du test, sur l'onglet `onglet` de son panneau. */
+async function etapeExecutee(g: Gestes, onglet: string): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+  await g.cliquer(".test button", "Exécuter le test");
+  await g.cliquer(".zone__tab-button", "Créer puis lire un client");
+  await g.cliquer(".step__name", "Lire le client");
+  await g.attendre(100);
+  await g.cliquer(".panel [role='tab']", onglet);
+  await g.attendre(100);
+}
+
 const LOT_E: Record<string, Scenario> = {
+  "4.3-d-resultat": {
+    description: "Étape exécutée en échec : verdict, assertions et valeurs reçues (4.3-d)",
+    setup: boutiqueTestEnEchec,
+    play: (g) => etapeExecutee(g, "Résultat"),
+  },
+  "4.3-d-reponse": {
+    description: "Étape exécutée : la réponse reçue, valeur en échec surlignée (4.3-d)",
+    setup: boutiqueTestEnEchec,
+    play: (g) => etapeExecutee(g, "Réponse"),
+  },
   "4.2-a": {
     description: "Test ouvert : étapes numérotées et dernier résultat (4.2-a)",
     setup: boutiqueTests,

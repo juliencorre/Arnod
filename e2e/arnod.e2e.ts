@@ -3913,6 +3913,17 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
     await screenshot(browser, "v4-test-liste");
 
     await clickText(".test .step__name", "Lire la commande");
+    // Étape exécutée (4.3-d) : son exécution d'abord, avec l'onglet Définition (4.3-c).
+    await browser.waitUntil(
+      async () => (await browser.$(".panel__verdict").getText()).includes("Réussie"),
+      { timeoutMsg: "verdict de l'étape exécutée attendu" },
+    );
+    await clickText(".panel [role='tab']", "Envoyé");
+    await browser.waitUntil(async () => (await browser.$(".panel").getText()).includes("cmd.id"), {
+      timeoutMsg: "variable cmd.id envoyée par l'étape attendue",
+    });
+    await screenshot(browser, "v4-etape-executee");
+    await clickText(".panel [role='tab']", "Définition");
     await browser.waitUntil(async () => (await browser.$(".panel").getText()).includes("cmd.id"), {
       timeoutMsg: "entrée cmd.id de l'étape choisie attendue",
     });

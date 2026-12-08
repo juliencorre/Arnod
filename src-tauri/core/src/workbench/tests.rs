@@ -502,6 +502,8 @@ struct Recorder {
     runs: Mutex<Vec<RunView>>,
     statuses: Mutex<Vec<Statuses>>,
     played: Mutex<Vec<Played>>,
+    /// Ce qui est parti de chaque requête jouée (4.3-d) : chemin et adresse résolue.
+    sent: Mutex<Vec<(String, Option<String>)>>,
 }
 
 impl Notifier for Recorder {
@@ -520,6 +522,12 @@ impl Notifier for Recorder {
             Ok(outcome) => Ok(outcome.response.status),
             Err(error) => Err(error.message.clone()),
         };
+        if let Ok(outcome) = played {
+            self.sent.lock().unwrap().push((
+                path.to_owned(),
+                outcome.sent.as_ref().map(|sent| sent.url.clone()),
+            ));
+        }
         self.played
             .lock()
             .unwrap()
@@ -789,6 +797,14 @@ async fn e9_chaque_ligne_du_run_devient_la_derniere_execution_de_sa_requete() {
     );
     // La version jouée est celle du fichier, variables non résolues (comparée au brouillon).
     assert!(played.iter().any(|(_, _, url)| url == "{{baseUrl}}/ok"));
+    // 4.3-d : ce qui est parti accompagne la ligne jouée, adresse résolue.
+    let sent = recorder.sent.lock().unwrap().clone();
+    let ok_url = format!("{}/ok", server.uri());
+    assert!(
+        sent.iter()
+            .any(|(path, url)| path == &ok && url.as_deref() == Some(ok_url.as_str())),
+        "{sent:?}"
+    );
 }
 
 #[test]

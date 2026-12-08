@@ -193,6 +193,10 @@ export type FolderProperty = { name: string, value: string, origin: PropertyOrig
 
 export type FolderTarget = { path: string, current: boolean, };
 
+export type FolderTransferDone = { projectId: string, path: string, name: string, notes: Array<TransferChange>, undoToken: string, };
+
+export type FolderTransferKind = "folder" | "toTemplate" | "fromTemplate";
+
 export type GenerateReport = { folder: string, created: Array<string>, skipped: Array<SkippedOperation>, baseUrl: BaseUrlSet | null, };
 
 export type GhAsset = { name: string, browser_download_url: string, };
@@ -549,11 +553,15 @@ export type TransferTarget = { "kind": "folder", folder: string, } | { "kind": "
 
 export type TransferTargets = { method: string, testName: string, proposed: string | null, operations: Array<OperationTarget>, folders: Array<FolderTarget>, tests: Array<TestTarget>, };
 
+export type TransferredFolder = { path: string, name: string, notes: Array<TransferChange>, };
+
 export type TransferredRequest = { path: string, name: string, };
 
 export type TransferredTrial = { test: string, step: string, };
 
-export type TreeNode = { "kind": "folder", name: string, path: string, children: Array<TreeNode>, requestCount: number, test: boolean, tags: Array<string>, template: string | null, steps: number, } | { "kind": "request", name: string, path: string, method: HttpMethod | null, assertionCount: number, invalid: boolean, contract: string | null, url: string, tags: Array<string>, step: number | null, };
+export type TreeNode = { "kind": "folder", name: string, path: string, children: Array<TreeNode>, requestCount: number, test: boolean, tags: Array<string>, template: string | null, steps: number, flowSteps: Array<TreeStep>, } | { "kind": "request", name: string, path: string, method: HttpMethod | null, assertionCount: number, invalid: boolean, contract: string | null, url: string, tags: Array<string>, step: number | null, };
+
+export type TreeStep = { id: string, kind: StepKind, name: string, file: string | null, };
 
 export type TreeView = { nodes: Array<TreeNode>, tests: Array<TreeNode>, collapsed: Array<string>, templates: Array<TemplateSummary>, sections: Array<string>, };
 
@@ -632,6 +640,7 @@ export type CheckWorkspaceCreated = Check<Same<Ipc.WorkspaceCreated, WorkspaceCr
 export type CheckProjectLastRun = Check<Same<Ipc.ProjectLastRun, ProjectLastRun>>;
 export type CheckHttpMethod = Check<Same<Ipc.HttpMethod, HttpMethod>>;
 export type CheckTreeNode = Check<Same<Ipc.TreeNode, TreeNode>>;
+export type CheckTreeStep = Check<Same<Ipc.TreeStep, TreeStep>>;
 export type CheckTreeView = Check<Same<Ipc.TreeView, TreeView>>;
 export type CheckParamKind = Check<Same<Ipc.ParamKind, ParamKind>>;
 export type CheckPair = Check<Same<Ipc.Pair, Pair>>;
@@ -822,6 +831,9 @@ export type CheckTestTarget = Check<Same<Ipc.TestTarget, TestTarget>>;
 export type CheckTransferTargets = Check<Same<Ipc.TransferTargets, TransferTargets>>;
 export type CheckTransferChange = Check<Same<Ipc.TransferChange, TransferChange>>;
 export type CheckTransferDone = Check<Same<Ipc.TransferDone, TransferDone>>;
+export type CheckFolderTransferKind = Check<Same<Ipc.FolderTransferKind, FolderTransferKind>>;
+export type CheckTransferredFolder = Check<Same<Ipc.TransferredFolder, TransferredFolder>>;
+export type CheckFolderTransferDone = Check<Same<Ipc.FolderTransferDone, FolderTransferDone>>;
 export type CheckUpdateChannel = Check<Same<Ipc.UpdateChannel, UpdateChannel>>;
 export type CheckUpdatePrefs = Check<Same<Ipc.UpdatePrefs, UpdatePrefs>>;
 export type CheckRelease = Check<Same<Ipc.Release, Release>>;

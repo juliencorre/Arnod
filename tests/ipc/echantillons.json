@@ -35,7 +35,21 @@
         "test": true,
         "tags": [],
         "template": null,
-        "steps": 2
+        "steps": 2,
+        "flowSteps": [
+          {
+            "id": "r:creer.yml",
+            "kind": "request",
+            "name": "",
+            "file": "creer.yml"
+          },
+          {
+            "id": "r:lister.yml",
+            "kind": "request",
+            "name": "",
+            "file": "lister.yml"
+          }
+        ]
       },
       {
         "kind": "request",
@@ -97,7 +111,21 @@
         "test": true,
         "tags": [],
         "template": null,
-        "steps": 2
+        "steps": 2,
+        "flowSteps": [
+          {
+            "id": "r:creer.yml",
+            "kind": "request",
+            "name": "",
+            "file": "creer.yml"
+          },
+          {
+            "id": "r:lister.yml",
+            "kind": "request",
+            "name": "",
+            "file": "lister.yml"
+          }
+        ]
       },
       {
         "kind": "request",
