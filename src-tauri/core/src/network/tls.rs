@@ -167,6 +167,9 @@ pub fn root_store(with_system: bool, internal: &[Vec<u8>]) -> RootCertStore {
     store
 }
 
+// ring reste le fournisseur (installeur léger, binaire musl de la ligne de commande) ; rustls
+// 0.23.48 le marque déprécié faute d'échange de clés post-quantique, sans autre changement.
+#[allow(deprecated)]
 fn provider() -> Arc<CryptoProvider> {
     Arc::new(ring::default_provider())
 }
