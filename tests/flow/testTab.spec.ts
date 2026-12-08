@@ -272,6 +272,28 @@ describe("une seule numérotation, code des étapes, « Si une étape échoue »
     expect(page().get(".test__sr").text()).toBe("Étape choisie : Condition");
   });
 
+  it("au clavier, une étape du test porte l'arrêt de tabulation et Gauche revient au test", async () => {
+    await openTest();
+    const condition = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Client créé ?"));
+    const test = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.attributes("data-path") === "Clients");
+    // Bas depuis l'étape 1 atteint la condition.
+    const first = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Créer"));
+    (first?.element as HTMLElement).focus();
+    await first?.trigger("keydown", { key: "ArrowDown" });
+    expect(document.activeElement).toBe(condition?.element);
+    await flushPromises();
+    // Elle garde l'arrêt de tabulation (Maj+Tab puis Tab y revient).
+    expect(condition?.attributes("tabindex")).toBe("0");
+    await condition?.trigger("keydown", { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(test?.element);
+  });
+
   it("une étape ajoutée dans l'onglet du test renumérote la barre latérale", async () => {
     await openTest();
     // Un template inséré entre « Créer » et la condition : « Lister » passe à l'étape 4.
@@ -384,6 +406,26 @@ describe("ajouter une étape (4.3-e) et la configurer (4.3-c)", () => {
     const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
     const script = saved.steps.at(-1);
     expect(script?.kind === "script" && script.code).toBe("vars.set('a', 1);");
+  });
+
+  it("un enregistrement refusé garde le brouillon quand l'arborescence est relue", async () => {
+    const core = await openTest();
+    await click(page(), ".step__name", "Client créé ?");
+    core.failNext("flow_save", { kind: "invalidRequest", message: "Refusé." });
+    await page().get('.panel [aria-label="Valeur"]').setValue("999");
+    await wait(AUTOSAVE_MS + 50);
+    await flushPromises();
+    const reads = core.calls.filter((c) => c.cmd === "test_read").length;
+    // L'enregistrement est retenté avant la relecture, et refusé encore.
+    core.failNext("flow_save", { kind: "invalidRequest", message: "Refusé." });
+    const workbench = useWorkbenchStore();
+    await workbench.refreshTree(Object.keys(workbench.trees)[0] ?? "");
+    await flushPromises();
+    // Le brouillon refusé n'est pas remplacé par la version enregistrée.
+    expect(core.calls.filter((c) => c.cmd === "test_read").length).toBe(reads);
+    expect((page().get('.panel [aria-label="Valeur"]').element as HTMLInputElement).value).toBe(
+      "999",
+    );
   });
 
   it("une condition se règle : cible, valeur, si oui et sinon", async () => {

@@ -33,7 +33,7 @@ import { countStatuses, requestPaths } from "@/lib/status";
 import { initial } from "@/lib/sync";
 import { highlight, matchedByUrl, type TreeFilter } from "@/lib/treeFilter";
 import { REQUEST_DRAG, dragged, startRequestDrag } from "@/lib/requestDrag";
-import { firstChildItem, parentItem, TREE_TAB_STOP } from "@/lib/treeKeyboard";
+import { firstChildItem, parentItem, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { TREE_NAMING } from "@/lib/treeNaming";
 import { vTitleIfCut } from "@/lib/truncate";
 import { useToastStore } from "@/stores/toasts";
@@ -437,6 +437,23 @@ const selection = useSelectionStore();
 const picked = computed(() => selection.has(props.projectId, props.node.path));
 
 const flows = useFlowsStore();
+/** Clé d'une étape qui n'est pas une requête, pour l'arrêt de tabulation de l'arbre. */
+function stepKey(flowStep: TreeStep): string {
+  return `${props.node.path}${STEP_KEY}${flowStep.id}`;
+}
+
+/** Une étape porte l'arrêt de tabulation quand elle a eu le focus en dernier (AC1). */
+function stepTabIndex(flowStep: TreeStep): number {
+  return tabStop?.value === stepKey(flowStep) ? 0 : -1;
+}
+
+/** Gauche revient au test ; haut, bas, Début et Fin sont traités par l'arbre (AC1). */
+function onStepKeydown(event: KeyboardEvent): void {
+  if (event.key !== "ArrowLeft" || !(event.currentTarget instanceof HTMLElement)) return;
+  event.preventDefault();
+  parentItem(event.currentTarget)?.focus();
+}
+
 /** Une étape qui n'est pas une requête ouvre l'onglet du test, l'étape choisie. */
 function openStep(flowStep: TreeStep, preview = true): void {
   if (selection.count > 0) selection.clear();
@@ -730,7 +747,9 @@ function toggleFromChevron(): void {
               role="treeitem"
               aria-selected="false"
               :aria-level="depth + 2"
-              tabindex="-1"
+              :tabindex="stepTabIndex(entry.flowStep)"
+              :data-tree-key="stepKey(entry.flowStep)"
+              @keydown="onStepKeydown"
               @click="openStep(entry.flowStep)"
               @dblclick="openStep(entry.flowStep, false)"
             >
