@@ -1098,6 +1098,7 @@ pages:
     ecrans:
       a:
         etat: livré
+        pr: [129]
         captures: [v3-graphql]
       b:
         etat: livré
