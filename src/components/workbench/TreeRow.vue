@@ -44,7 +44,8 @@ import { useWindowsStore } from "@/stores/windows";
 import { useSyncStore } from "@/stores/sync";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { FolderNode } from "@/lib/tree";
-import type { TreeNode } from "@/types/ipc";
+import type { TreeNode, TreeStep } from "@/types/ipc";
+import { useFlowsStore } from "@/stores/flows";
 
 const props = defineProps<{
   node: TreeNode;
@@ -72,6 +73,43 @@ const stepNumber = computed(() =>
 const CHEVRON_OPEN = "M2.5 4.5 6 8l3.5-3.5";
 const CHEVRON_CLOSED = "M4.5 2.5 8 6l-3.5 3.5";
 const isTest = computed(() => props.node.kind === "folder" && props.node.test);
+
+/**
+ * Lignes sous un dossier ouvert. Un test montre toutes ses étapes dans l'ordre du schéma (4.2-a),
+ * templates, conditions ou scripts compris, pas seulement ses requêtes ; puis les requêtes qui ne
+ * sont pas des étapes (liées à un contrat, illisibles). Pendant un filtre, les requêtes seules.
+ * `step` reste la place de la requête parmi celles du dossier (coller « juste après »).
+ */
+type ChildEntry =
+  | { key: string; node: TreeNode; step: number | undefined }
+  | { key: string; flowStep: TreeStep; number: number };
+const childEntries = computed((): ChildEntry[] => {
+  if (props.node.kind !== "folder") return [];
+  const { children, test, flowSteps } = props.node;
+  const filtered = (props.filter ?? null) !== null;
+  const requests = children.map((child, index): ChildEntry => ({
+    key: child.path,
+    node: child,
+    step: test && child.kind === "request" && !filtered ? index + 1 : undefined,
+  }));
+  if (!test || filtered || flowSteps.length === 0) return requests;
+  const fileOf = (path: string): string => path.split("/").at(-1) ?? path;
+  const shown = new Set<string>();
+  const entries: ChildEntry[] = [];
+  flowSteps.forEach((flowStep, index) => {
+    if (flowStep.kind === "request") {
+      const entry = requests.find((e) => "node" in e && fileOf(e.node.path) === flowStep.file);
+      if (entry && "node" in entry && !shown.has(entry.key)) {
+        shown.add(entry.key);
+        entries.push(entry);
+      }
+      return;
+    }
+    entries.push({ key: `step:${flowStep.id}`, flowStep, number: index + 1 });
+  });
+  return [...entries, ...requests.filter((e) => !shown.has(e.key))];
+});
+
 const emit = defineEmits<{ action: [id: string, node: TreeNode, target?: string] }>();
 
 const workbench = useWorkbenchStore();
@@ -398,6 +436,14 @@ async function onDrop(event: DragEvent): Promise<void> {
 const selection = useSelectionStore();
 const picked = computed(() => selection.has(props.projectId, props.node.path));
 
+const flows = useFlowsStore();
+/** Une étape qui n'est pas une requête ouvre l'onglet du test, l'étape choisie. */
+function openStep(flowStep: TreeStep, preview = true): void {
+  if (selection.count > 0) selection.clear();
+  flows.select(props.projectId, props.node.path, flowStep.id);
+  void workbench.openTest(props.projectId, props.node.path, preview);
+}
+
 /** Élément ouvert dans l'onglet actif : départ d'une plage (Maj+clic) sans dernier choisi. */
 function currentPath(): string | null {
   const content = windows.activeTab?.content;
@@ -664,17 +710,40 @@ function toggleFromChevron(): void {
       class="children"
       :style="{ '--depth': depth + 2 }"
     >
-      <TreeRow
-        v-for="(child, index) in node.children"
-        :key="child.path"
-        :node="child"
-        :step="node.test && child.kind === 'request' && !filter ? index + 1 : undefined"
-        :depth="depth + 1"
-        :folders="folders"
-        :project-id="projectId"
-        :filter="filter"
-        @action="(id, n, target) => emit('action', id, n, target)"
-      />
+      <template v-for="entry in childEntries" :key="entry.key">
+        <TreeRow
+          v-if="'node' in entry"
+          :node="entry.node"
+          :step="entry.step"
+          :depth="depth + 1"
+          :folders="folders"
+          :project-id="projectId"
+          :filter="filter"
+          @action="(id, n, target) => emit('action', id, n, target)"
+        />
+        <!-- 4.2-a : une étape template, condition, script… a sa ligne, à son numéro. -->
+        <li v-else role="presentation" class="item">
+          <div class="row" :style="{ '--depth': depth + 3 }">
+            <button
+              type="button"
+              class="row__main"
+              role="treeitem"
+              aria-selected="false"
+              :aria-level="depth + 2"
+              tabindex="-1"
+              @click="openStep(entry.flowStep)"
+              @dblclick="openStep(entry.flowStep, false)"
+            >
+              <span class="row__lead">
+                <span class="row__step" :aria-label="`Étape ${String(entry.number)}`">{{
+                  entry.number
+                }}</span>
+              </span>
+              <span v-title-if-cut class="row__name">{{ entry.flowStep.name }}</span>
+            </button>
+          </div>
+        </li>
+      </template>
     </ul>
   </li>
 </template>

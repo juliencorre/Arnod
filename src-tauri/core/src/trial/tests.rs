@@ -200,6 +200,7 @@ fn r11_numero_d_essai_libre() {
             tags: Vec::new(),
             template: None,
             steps: 0,
+            flow_steps: Vec::new(),
         },
         TreeNode::Request {
             name: "Essai rapide".to_owned(),

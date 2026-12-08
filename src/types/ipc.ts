@@ -414,6 +414,11 @@ export type TreeNode =
       template: string | null;
       /** Nombre d'étapes du schéma d'un test, toutes natures comprises (4.2-a) ; 0 sinon. */
       steps: number;
+      /**
+       * Étapes du schéma d'un test, toutes natures comprises, dans l'ordre (4.2-a) : la barre
+       * latérale les montre toutes ; vide hors d'un test.
+       */
+      flowSteps: TreeStep[];
     }
   | {
       kind: "request";
@@ -438,6 +443,20 @@ export type TreeNode =
        */
       step: number | null;
     };
+
+/** Étape d'un test dans la barre latérale (`TreeStep`, 4.2-a) : son numéro est sa place. */
+export interface TreeStep {
+  /** Identifiant de l'étape dans le schéma (`FlowStep.id`). */
+  id: string;
+  kind: StepKind;
+  /**
+   * Nom d'une étape qui n'est pas une requête : le sien, sinon le dernier segment du test ou du
+   * template joué, sinon sa nature ; vide pour une requête (sa ligne la nomme).
+   */
+  name: string;
+  /** Fichier joué par une étape requête, dans le dossier du test ; `null` sinon. */
+  file: string | null;
+}
 
 /** Arborescence et dossiers repliés (`TreeView`). */
 export interface TreeView {

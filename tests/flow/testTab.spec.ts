@@ -251,6 +251,46 @@ describe("une seule numérotation, code des étapes, « Si une étape échoue »
     expect(count.text()).toContain("Étape 3 sur 3");
   });
 
+  it("la barre latérale montre toutes les étapes du test, pas seulement les requêtes", async () => {
+    await openTest();
+    const test = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.attributes("data-path") === "Clients");
+    const group = test?.element.closest("li")?.querySelector('[role="group"]');
+    const steps = Array.from(group?.querySelectorAll('[role="treeitem"]') ?? []).map((r) =>
+      r.textContent.replace(/\s+/g, " ").trim(),
+    );
+    // La condition a sa ligne, à son numéro, entre les deux requêtes.
+    expect(steps.map((s) => s.slice(0, 1))).toEqual(["1", "2", "3"]);
+    expect(steps[1]).toContain("Client créé ?");
+    // Un clic ouvre le test, l'étape choisie.
+    const condition = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Client créé ?"));
+    await condition?.trigger("click");
+    await flushPromises();
+    expect(page().get(".test__sr").text()).toBe("Étape choisie : Condition");
+  });
+
+  it("une étape ajoutée dans l'onglet du test renumérote la barre latérale", async () => {
+    await openTest();
+    // Un template inséré entre « Créer » et la condition : « Lister » passe à l'étape 4.
+    await page().findAll(".steps__insert")[0]?.trigger("click");
+    await flushPromises();
+    const input = page().get(".steps__picker .picker__input");
+    await input.setValue("templ");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    const lister = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Lister"));
+    expect(lister?.get(".row__step").text()).toBe("4");
+    const names = page()
+      .findAll('[role="treeitem"] .row__step')
+      .map((n) => n.text());
+    expect(names).toEqual(["1", "2", "3", "4"]);
+  });
+
   it("sans run, la marque d'une étape porte le code de sa dernière exécution", async () => {
     await openTest((c) => {
       c.workbench.statuses["Clients/creer.yml"] = { passed: true, at: 1, httpStatus: 201 };

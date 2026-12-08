@@ -91,6 +91,8 @@ export const useFlowsStore = defineStore("flows", () => {
     if (!flow) return;
     const view = await ipc.flowSave(projectId, path, clone(flow));
     adopt(projectId, path, view);
+    // La barre latérale de cette fenêtre suit (4.2-a) : l'événement du cœur n'y revient pas.
+    await workbench.refreshTree(projectId);
   }
 
   /**
@@ -108,6 +110,7 @@ export const useFlowsStore = defineStore("flows", () => {
     const added = await ipc.flowAddStep(projectId, path, kind, placement, name);
     const view = await workbench.loadTest(projectId, path);
     adopt(projectId, path, view);
+    await workbench.refreshTree(projectId);
     selected.value[key(projectId, path)] = added.step;
     inserted.value[key(projectId, path)] = added.step;
     return added.step;
@@ -118,6 +121,7 @@ export const useFlowsStore = defineStore("flows", () => {
     await save(projectId, path);
     const view = await ipc.flowRemoveStep(projectId, path, id);
     adopt(projectId, path, view);
+    await workbench.refreshTree(projectId);
     const k = key(projectId, path);
     if (selected.value[k] === id) selected.value[k] = null;
     if (inserted.value[k] === id) inserted.value[k] = null;
