@@ -58,8 +58,8 @@ Livré ensuite : étude des parcours utilisateurs `docs/etude-parcours-utilisate
 elle, puis code aligné sur cette maquette (lots A1, A2, T1, T2, E, N, S, C et Y : éditeur, résultat,
 arborescence et tests, environnements, navigation, démarrage et essais, contrats,
 synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre latérale du
-projet »), dont plus aucun écart n'est `aligner: code` : « Templates » reste une section dépliable,
-la maquette suit.
+projet »), dont plus aucun écart n'est `aligner: code` : toute section se déplie (chevron), sans
+trait entre les sections ; la maquette suit.
 
 ## Architecture
 
