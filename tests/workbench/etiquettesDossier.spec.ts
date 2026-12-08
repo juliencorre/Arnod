@@ -68,6 +68,7 @@ describe("étiquettes effectives (pur)", () => {
     tags: [],
     template: null,
     steps: 0,
+    flowSteps: [],
   });
 
   it("un test compte s'il a une étape étiquetée ; une requête libre pour elle-même", () => {
@@ -80,6 +81,7 @@ describe("étiquettes effectives (pur)", () => {
       tags: [],
       template: null,
       steps: 0,
+      flowSteps: [],
       children: [
         test([request(["smoke"]), request([])]),
         test([request([])]),

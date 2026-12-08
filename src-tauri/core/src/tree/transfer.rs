@@ -537,7 +537,7 @@ fn renumber(
     Ok(())
 }
 
-fn auth_label(kind: AuthKind) -> &'static str {
+pub(super) fn auth_label(kind: AuthKind) -> &'static str {
     match kind {
         AuthKind::None => "aucune",
         AuthKind::Basic => "Basic",
@@ -550,7 +550,7 @@ fn auth_label(kind: AuthKind) -> &'static str {
 }
 
 /// Liste lisible : « a, b et c ».
-fn list(items: &[String]) -> String {
+pub(super) fn list(items: &[String]) -> String {
     match items {
         [] => String::new(),
         [one] => one.clone(),

@@ -7,7 +7,13 @@
  */
 import type { ComputedRef, InjectionKey } from "vue";
 
-/** Chemin de la ligne qui porte l'arrêt de tabulation de l'arbre. */
+/**
+ * Séparateur de la clé d'une étape qui n'est pas une requête (`<test>#step:<id>`, 4.2-a) : sa
+ * ligne n'a pas de chemin, elle porte l'arrêt de tabulation par cette clé (`data-tree-key`).
+ */
+export const STEP_KEY = "#step:";
+
+/** Chemin (ou clé d'étape) de la ligne qui porte l'arrêt de tabulation de l'arbre. */
 export const TREE_TAB_STOP: InjectionKey<ComputedRef<string | null>> = Symbol("treeTabStop");
 
 /** Lignes affichées de l'arbre `tree`, dans l'ordre (un dossier replié ne rend pas ses enfants). */

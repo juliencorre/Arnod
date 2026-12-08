@@ -3,10 +3,18 @@ import { ref } from "vue";
 
 import { useDrafts } from "@/composables/useDrafts";
 import { ipc } from "@/lib/ipc";
+import { useCatalogStore } from "@/stores/catalog";
 import { useContractsStore } from "@/stores/contracts";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { TransferDone, TransferMode, TransferTarget, TransferTargets } from "@/types/ipc";
+import type {
+  FolderTransferDone,
+  FolderTransferKind,
+  TransferDone,
+  TransferMode,
+  TransferTarget,
+  TransferTargets,
+} from "@/types/ipc";
 
 /** Requête à copier ou déplacer (dialogue 4.1-g, presse-papiers de la barre latérale). */
 export interface TransferSource {
@@ -24,6 +32,41 @@ export interface Clipboard extends TransferSource {
 interface LastTransfer {
   token: string;
   projects: string[];
+}
+
+/** Dossier, test ou template glissé dans la barre latérale. */
+export interface FolderSource extends TransferSource {
+  /** Un template (sous `templates/`) : déposé dans le référentiel, il devient un test. */
+  template: boolean;
+}
+
+/**
+ * Notification d'un dossier glissé : ce qui a été fait, puis ce qu'il faut vérifier dans la
+ * destination (notes du cœur marquées `warning`).
+ */
+export function folderMessage(
+  source: FolderSource,
+  done: FolderTransferDone,
+  kind: FolderTransferKind,
+  mode: TransferMode,
+  target: string,
+): string {
+  const elsewhere = target !== source.projectId;
+  const project = elsewhere
+    ? ` dans « ${useCatalogStore().projects.find((p) => p.id === target)?.name ?? "l'autre projet"} »`
+    : "";
+  const head =
+    kind === "toTemplate"
+      ? `Template « ${done.name} » créé${project}.`
+      : kind === "fromTemplate"
+        ? mode === "move" && !elsewhere
+          ? `« ${done.name} » utilise le template « ${source.name} ».`
+          : `Test « ${done.name} » créé${project} depuis le template.`
+        : mode === "copy"
+          ? `« ${done.name} » copié${project}.`
+          : `« ${done.name} » déplacé${project}.`;
+  const warnings = done.notes.filter((n) => n.warning).map((n) => n.detail);
+  return warnings.length === 0 ? head : `${head} À vérifier : ${warnings.join(" ")}`;
 }
 
 function parentOf(path: string): string {
@@ -181,6 +224,59 @@ export const useTransferStore = defineStore("transfer", () => {
     await apply(source, projectId, destination, mode ?? source.mode);
   }
 
+  /**
+   * Glisser-déposer d'un dossier, d'un test ou d'un template (`source.template`), dans son projet
+   * ou vers un autre projet ouvert : vers le dossier `folder` du référentiel du projet `target`,
+   * ou vers ses « Templates » (`toTemplates`). Glisser déplace, Ctrl+glisser copie ; le cœur
+   * signale ce qui manque dans la destination (variables, template, test appelé, contrat), repris
+   * dans la notification avec « Annuler ».
+   */
+  async function moveFolder(
+    source: FolderSource,
+    target: string,
+    folder: string,
+    mode: TransferMode,
+    toTemplates = false,
+  ): Promise<FolderTransferDone> {
+    const kind: FolderTransferKind = toTemplates
+      ? "toTemplate"
+      : source.template
+        ? "fromTemplate"
+        : "folder";
+    const workbench = useWorkbenchStore();
+    // Un brouillon non enregistré de ce qui part arrête l'action (R6).
+    const refused = await useDrafts().saveTouching([
+      { projectId: source.projectId, paths: [source.path] },
+    ]);
+    if (refused !== null) throw new Error(refused);
+    const done = await ipc.transferFolder(
+      source.projectId,
+      source.path,
+      target,
+      folder,
+      kind,
+      mode,
+    );
+    if (mode === "move" && kind !== "fromTemplate")
+      workbench.followTransfer(
+        source.projectId,
+        source.path,
+        target === source.projectId && kind === "folder" ? done.path : null,
+      );
+    const projects = [source.projectId, target];
+    last.value = { token: done.undoToken, projects };
+    await refresh(projects);
+    await Promise.all(
+      [...new Set(projects)]
+        .filter((id) => id in workbench.trees)
+        .map((id) => workbench.refreshTree(id)),
+    );
+    useToastStore().show(folderMessage(source, done, kind, mode, target), {
+      action: undoAction,
+    });
+    return done;
+  }
+
   /** Annule le dernier transfert (Ctrl+Z) ; `false` s'il n'y en a pas. */
   async function undo(): Promise<boolean> {
     const done = last.value;
@@ -214,6 +310,7 @@ export const useTransferStore = defineStore("transfer", () => {
     apply,
     toTest,
     paste,
+    moveFolder,
     undo,
   };
 });
