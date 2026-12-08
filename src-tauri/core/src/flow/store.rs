@@ -421,3 +421,81 @@ pub fn copy(root: &Path, from: &str, to: &str) -> Result<(), CommandError> {
     }
     collection::update_arnod(root, |current| *current = arnod)
 }
+
+/// Ce que les schémas et les Avant / Après de `from` et de ses descendants utilisent hors de
+/// `from` (tests appelés, templates joués) et les variables qu'ils posent (étapes variable,
+/// éléments de boucle) : de quoi prévenir avant de les emporter dans un autre projet.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct References {
+    pub tests: Vec<String>,
+    pub templates: Vec<String>,
+    pub variables: Vec<String>,
+}
+
+/// Entrées (`tests`, `folders`) de `from` et de ses descendants, avec leur nouvelle clé sous
+/// `to` et les renvois internes suivis.
+fn entries_under(ext: &Extensions, from: &str, to: &str) -> Vec<(&'static str, String, Value)> {
+    let mut out = Vec::new();
+    let Some(arnod) = ext.arnod.as_ref().and_then(Value::as_object) else {
+        return out;
+    };
+    for key in [TESTS, FOLDERS] {
+        let Some(section) = arnod.get(key).and_then(Value::as_object) else {
+            continue;
+        };
+        for (path, value) in section {
+            if let Some(new_path) = moved(path, from, to) {
+                let mut value = value.clone();
+                edit_steps(&mut value, |step| follow_step(step, from, to));
+                out.push((key, new_path, value));
+            }
+        }
+    }
+    out
+}
+
+/// Références de `from` et de ses descendants (voir [`References`]).
+pub fn references(root: &Path, from: &str) -> References {
+    let ext = Extensions::read(root);
+    let mut refs = References::default();
+    let push = |list: &mut Vec<String>, item: &str| {
+        if !item.is_empty() && !list.iter().any(|i| i == item) {
+            list.push(item.to_owned());
+        }
+    };
+    for (_, _, mut value) in entries_under(&ext, from, from) {
+        edit_steps(&mut value, |step| {
+            match &step.action {
+                Action::Test { test } if moved(test, from, from).is_none() => {
+                    push(&mut refs.tests, test);
+                }
+                Action::Template { template, .. } if moved(template, from, from).is_none() => {
+                    push(&mut refs.templates, template);
+                }
+                Action::Variable { variable, .. } => push(&mut refs.variables, variable.trim()),
+                Action::Loop { item, .. } => push(&mut refs.variables, item.trim()),
+                _ => {}
+            }
+            false
+        });
+    }
+    refs
+}
+
+/// Une copie ou un déplacement vers un autre projet (`from` de `source` → `to` de `target`)
+/// emporte le schéma et les Avant / Après de `from` et de ses descendants (R4) ; les renvois
+/// vers un test ou un template hors de `from` restent tels quels.
+pub fn copy_into(source: &Path, from: &str, target: &Path, to: &str) -> Result<(), CommandError> {
+    let entries = entries_under(&Extensions::read(source), from, to);
+    if entries.is_empty() {
+        return Ok(());
+    }
+    if !collection::exists(target) {
+        return Err(not_a_project(target));
+    }
+    collection::update_arnod(target, |arnod| {
+        for (key, path, value) in entries {
+            set_entry(arnod, key, &path, Some(value));
+        }
+    })
+}

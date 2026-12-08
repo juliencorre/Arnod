@@ -53,6 +53,9 @@ pub enum TreeNode {
         template: Option<String>,
         /// Nombre d'étapes du schéma d'un test, toutes natures comprises (4.2-a) ; 0 sinon.
         steps: usize,
+        /// Étapes du schéma d'un test, toutes natures comprises, dans l'ordre (4.2-a) : la barre
+        /// latérale les montre toutes, pas seulement les requêtes ; vide hors d'un test.
+        flow_steps: Vec<TreeStep>,
     },
     Request {
         name: String,
@@ -73,6 +76,48 @@ pub enum TreeNode {
         /// seule numérotation) ; `None` hors d'un test.
         step: Option<usize>,
     },
+}
+
+/// Étape d'un test dans la barre latérale (4.2-a) : son numéro est sa place dans la liste.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TreeStep {
+    /// Identifiant de l'étape dans le schéma (`Step.id`).
+    pub id: String,
+    pub kind: crate::flow::StepKind,
+    /// Nom affiché d'une étape qui n'est pas une requête : le sien, sinon le dernier segment du
+    /// test ou du template joué, sinon sa nature ; vide pour une requête (sa ligne la nomme).
+    pub name: String,
+    /// Fichier joué par une étape requête, dans le dossier du test ; `None` sinon.
+    pub file: Option<String>,
+}
+
+impl TreeStep {
+    fn of(step: &crate::flow::Step) -> Self {
+        use crate::flow::Action;
+        let kind = step.action.step_kind();
+        let (name, file) = match &step.action {
+            Action::Request { file } => (String::new(), Some(file.clone())),
+            _ if !step.name.trim().is_empty() => (step.name.clone(), None),
+            Action::Test { test } => (last_segment(test, kind), None),
+            Action::Template { template, .. } => (last_segment(template, kind), None),
+            _ => (kind.label().to_owned(), None),
+        };
+        Self {
+            id: step.id.clone(),
+            kind,
+            name,
+            file,
+        }
+    }
+}
+
+/// Dernier segment non vide d'un chemin, sinon le libellé de la nature.
+fn last_segment(path: &str, kind: crate::flow::StepKind) -> String {
+    path.rsplit('/')
+        .find(|part| !part.is_empty())
+        .map_or_else(|| kind.label().to_owned(), str::to_owned)
 }
 
 impl TreeNode {
@@ -144,6 +189,7 @@ fn number_steps(root: &Path, ext: &crate::flow::store::Extensions, nodes: &mut [
             children,
             test,
             steps,
+            flow_steps,
             ..
         } = node
         else {
@@ -155,6 +201,7 @@ fn number_steps(root: &Path, ext: &crate::flow::store::Extensions, nodes: &mut [
         }
         let flow = crate::flow::edit::test_flow(root, ext, path, children);
         *steps = flow.steps.len();
+        *flow_steps = flow.steps.iter().map(TreeStep::of).collect();
         for child in children.iter_mut() {
             if let TreeNode::Request {
                 path,
@@ -492,6 +539,7 @@ fn read_dir(
                     tags: folder_tags(&path),
                     template: folder_template(&path),
                     steps: 0,
+                    flow_steps: Vec::new(),
                 },
             ));
         } else if is_request_file(&path) && !owned.contains(&relative) {
@@ -669,6 +717,7 @@ pub fn tests_view(nodes: &[TreeNode], contracts: &HashSet<String>) -> Vec<TreeNo
                 tags,
                 template,
                 steps,
+                flow_steps,
             } => {
                 let kept = tests_view(children, contracts);
                 let count: usize = kept.iter().map(TreeNode::count).sum();
@@ -684,6 +733,7 @@ pub fn tests_view(nodes: &[TreeNode], contracts: &HashSet<String>) -> Vec<TreeNo
                     tags: tags.clone(),
                     template: template.clone(),
                     steps: *steps,
+                    flow_steps: flow_steps.clone(),
                 })
             }
         })
@@ -1131,6 +1181,7 @@ pub fn requests_in(root: &Path, folder: &str) -> Result<Vec<String>, CommandErro
 }
 
 pub mod batch;
+pub mod folder_transfer;
 pub mod transfer;
 pub mod undo;
 

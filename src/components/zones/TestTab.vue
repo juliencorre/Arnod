@@ -33,7 +33,7 @@ import SaveState from "@/components/ui/SaveState.vue";
 import FolderProperties from "@/components/zones/FolderProperties.vue";
 import ViewHeader from "@/components/zones/ViewHeader.vue";
 import { useAutosave } from "@/composables/useAutosave";
-import { KIND_LABELS } from "@/lib/flow";
+import { KIND_LABELS, stepItem } from "@/lib/flow";
 import { formatAgo } from "@/lib/format";
 import { onTablistKeydown } from "@/lib/tablist";
 import { findFolder, parentPath } from "@/lib/tree";
@@ -66,10 +66,12 @@ const autosave = useAutosave(
 
 async function load(): Promise<void> {
   try {
-    // Ce qui attend d'être enregistré passe d'abord (la relecture remplacerait le brouillon).
-    await autosave.flush();
-    await flows.load(props.projectId, props.path);
-    autosave.reset();
+    // Ce qui attend d'être enregistré passe d'abord (la relecture remplacerait le brouillon) ; un
+    // enregistrement refusé garde le brouillon et son erreur, sans relire.
+    if (!(await autosave.flush())) return;
+    // Une frappe faite pendant la lecture reste à enregistrer (arborescence relue après un
+    // enregistrement du schéma, 4.2-a).
+    if (await flows.load(props.projectId, props.path)) autosave.reset();
     error.value = null;
   } catch (caught) {
     error.value = caught instanceof Error ? caught.message : String(caught);
@@ -479,6 +481,9 @@ onBeforeUnmount(() => {
           :view="view"
           :flow="flow"
           :step="selectedStep"
+          :item="stepItem(items, path, selectedStep.id)"
+          :finished-at="run?.finishedAt ?? null"
+          :revision="run?.revision ?? 0"
         />
       </div>
       <p v-if="view.steps.length === 0 && !view.test" class="test__add">
@@ -643,7 +648,7 @@ button.test__last:hover {
 }
 
 .test__body--panel {
-  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem);
 }
 
 .test__main {

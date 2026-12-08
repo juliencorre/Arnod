@@ -552,7 +552,9 @@ du projet » (option a), captures `docs/maquettes/6*.png`.
   « Rechercher… Ctrl+K » ouvre la palette ; « Projets · N » n'est lu que par les lecteurs d'écran.
 - Le référentiel parle métier (1.2-h) : ni GET ni POST devant une requête ou une étape
   (`TreeRow`), ni icône de dossier ou de fiole ; le numéro de l'étape tient la colonne de tête, à
-  la place du chevron. Un dossier en 600, un test ou une requête en 400. Les méthodes restent sous
+  la place du chevron. Un test montre toutes ses étapes dans l'ordre du schéma, templates,
+  conditions ou scripts compris (`TreeNode::Folder.flow_steps`, calculé par le cœur) ; une étape
+  qui n'est pas une requête ouvre l'onglet du test, l'étape choisie. Un dossier en 600, un test ou une requête en 400. Les méthodes restent sous
   les contrats, sur leurs opérations (`ContractsSection`), neutres (mono 11 px estompé, 40 px) ;
   un contrat n'a ni badge ni pastille, sa version est en texte estompé. Une opération garde la
   colonne de tête pour son chevron (réponses attendues, autres requêtes), puis sa méthode.
@@ -939,6 +941,15 @@ Référence : écrans 4.1-f, 4.1-g et 3.2-c (lot J).
   (juste après) ou une opération, Ctrl+Z ; glisser déplace, Ctrl+glisser copie
   (`lib/requestDrag.ts`). Avant un transfert, les brouillons sont enregistrés et les requêtes
   ouvertes du dossier relues (`workbench.reloadIn`).
+- Un dossier, un test ou un template se glisse aussi (`FOLDER_DRAG`, `tree/folder_transfer.rs`,
+  commande `transfer_folder`, `useFolderDrop`) : sur un dossier ou l'en-tête « Référentiel de
+  tests » d'un projet ouvert (le sien ou un autre ; glisser déplace, Ctrl+glisser copie), ou sur
+  la section « Templates » (le test en devient un template : déplacé, il est remplacé par une
+  utilisation). Un template déposé dans le référentiel devient une utilisation (même projet,
+  glisser) ou une copie indépendante, sans jamais quitter sa place. Le schéma et les Avant /
+  Après suivent (`flow::store::copy_into`) ; le cœur signale ce qui manque dans l'autre projet
+  (`notes` : variables, test appelé, template, contrat retiré), copie le jeu de données lié
+  absent, et tout se rattrape par « Annuler » (`transfer_undo`).
 - Le menu ⋯ d'un endpoint porte « Transférer au référentiel de tests… » (`TestTransferDialog.vue`,
   notification « Ouvrir le test » et « Annuler ») et « Transférer vers les templates… »
   (`TemplateTransferDialog.vue`).

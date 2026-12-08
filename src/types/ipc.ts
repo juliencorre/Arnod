@@ -195,6 +195,7 @@ export type CommandName =
   | "transfer_preview"
   | "transfer_apply"
   | "transfer_undo"
+  | "transfer_folder"
   | "updates_load"
   | "updates_save"
   | "updates_check"
@@ -414,6 +415,11 @@ export type TreeNode =
       template: string | null;
       /** Nombre d'étapes du schéma d'un test, toutes natures comprises (4.2-a) ; 0 sinon. */
       steps: number;
+      /**
+       * Étapes du schéma d'un test, toutes natures comprises, dans l'ordre (4.2-a) : la barre
+       * latérale les montre toutes ; vide hors d'un test.
+       */
+      flowSteps: TreeStep[];
     }
   | {
       kind: "request";
@@ -438,6 +444,20 @@ export type TreeNode =
        */
       step: number | null;
     };
+
+/** Étape d'un test dans la barre latérale (`TreeStep`, 4.2-a) : son numéro est sa place. */
+export interface TreeStep {
+  /** Identifiant de l'étape dans le schéma (`FlowStep.id`). */
+  id: string;
+  kind: StepKind;
+  /**
+   * Nom d'une étape qui n'est pas une requête : le sien, sinon le dernier segment du test ou du
+   * template joué, sinon sa nature ; vide pour une requête (sa ligne la nomme).
+   */
+  name: string;
+  /** Fichier joué par une étape requête, dans le dossier du test ; `null` sinon. */
+  file: string | null;
+}
 
 /** Arborescence et dossiers repliés (`TreeView`). */
 export interface TreeView {
@@ -2191,6 +2211,31 @@ export interface TransferDone {
   projectId: string;
   path: string;
   name: string;
+  /** Jeton de « Annuler » (`transfer_undo`). */
+  undoToken: string;
+}
+
+/**
+ * Ce qui est glissé où (`transfer_folder`) : un dossier ou un test vers un dossier du référentiel
+ * (`folder`) ou vers « Templates » (`toTemplate`), un template vers le référentiel
+ * (`fromTemplate`).
+ */
+export type FolderTransferKind = "folder" | "toTemplate" | "fromTemplate";
+
+/** Dossier, test ou template copié ou déplacé (`folder_transfer::Transferred`). */
+export interface TransferredFolder {
+  path: string;
+  name: string;
+  /** À vérifier dans la destination (`warning`), ou fait pour lui (jeu de données copié). */
+  notes: TransferChange[];
+}
+
+/** Dossier, test ou template copié ou déplacé (`transfer_folder`). */
+export interface FolderTransferDone {
+  projectId: string;
+  path: string;
+  name: string;
+  notes: TransferChange[];
   /** Jeton de « Annuler » (`transfer_undo`). */
   undoToken: string;
 }

@@ -277,6 +277,7 @@ mod tests {
             tags: Vec::new(),
             template: None,
             steps: 0,
+            flow_steps: Vec::new(),
         }
     }
 
