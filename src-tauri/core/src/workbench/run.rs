@@ -740,7 +740,24 @@ impl Workbench {
                     &extractions,
                     &exchange.extracted,
                 );
-                let outcome = Self::judge(ctx, &exchange);
+                let mut outcome = Self::judge(ctx, &exchange);
+                // 4.3-d : ce qui est parti, comme pour un envoi, pour le panneau de l'étape.
+                let locals = Self::find_environment(ctx, &exchange.variables.environment)
+                    .map(|environment| environment.locals)
+                    .unwrap_or_default();
+                let mut sent = Sent::of(
+                    &exchange.prepared,
+                    &exchange.variables,
+                    &locals,
+                    runtime,
+                    exchange.extracted.clone(),
+                );
+                if let Some(token) = sent.oauth2.as_mut() {
+                    token.status = self
+                        .network
+                        .token_status(ctx.id, &exchange.variables.environment);
+                }
+                outcome.sent = Some(sent);
                 self.share_played(ctx, path, &version, &Ok(outcome.clone()));
                 let mut values = BTreeMap::new();
                 extract::store(&exchange.extracted, &mut values);
