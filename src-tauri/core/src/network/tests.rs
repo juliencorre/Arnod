@@ -80,6 +80,7 @@ fn leaf(ca: &Ca, name: &'static str, expired: bool) -> (CertificateDer<'static>,
 }
 
 /// Serveur https minimal qui répond 200 « ok » avec la chaîne `chain`.
+#[allow(deprecated)] // ring, comme `tls::provider`
 fn tls_server(chain: Vec<CertificateDer<'static>>, key: &Key) -> u16 {
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.pkcs8.clone()));
     let config = Arc::new(
