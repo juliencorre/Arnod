@@ -60,6 +60,11 @@ arborescence et tests, environnements, navigation, démarrage et essais, contrat
 synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre latérale du
 projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
 
+**Plan d'ensemble** : toutes les fonctions restantes de la maquette (V3, import Postman, V5 à V9)
+selon `docs/plan-maquette-complete.md` ; chaque version reçoit son plan détaillé (`docs/plan-v<N>.md`)
+et chaque lot sa branche `claude/v<N>-<lot>`, testé par `cargo test`, Vitest et l'aperçu Playwright
+avant d'être poussé.
+
 ## Architecture
 
 - **Le frontend ne contient aucune logique métier.** Il affiche l'état et appelle des
