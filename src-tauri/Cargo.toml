@@ -6,7 +6,7 @@ authors = ["Julien Corre"]
 license = "MIT"
 repository = "https://github.com/juliencorre/Arnod"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.92"
 
 [lib]
 # Le suffixe `_lib` évite un conflit de nom entre la bibliothèque et le binaire

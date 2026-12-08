@@ -40,7 +40,7 @@ Download the Windows installer or the Linux AppImage from the
 
 ## Build from source
 
-Requirements: Node.js 22.23.4+ and Rust stable 1.90+ (on Linux, the system packages listed in the
+Requirements: Node.js 22.23.4+ and Rust stable 1.92+ (on Linux, the system packages listed in the
 [README](README.md#prérequis)).
 
 ```sh
