@@ -203,7 +203,7 @@ pages:
       - "plan-v4 (PL1, PL2, lot G)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
     liees: ["3.3", "3.1", "4.1"]
-    reste: "les pages sans chevron de h (vue Templates) ; les autres sections de « Plus » (d bis), avec leur version ; h dessine une opération dépliable."
+    reste: "les autres sections de « Plus » (d bis), avec leur version ; h dessine une opération dépliable."
     journal:
       - "2026-11-10 : Option a retenue et livrée (PR #33) ; b et c restent des variantes."
       - "2026-11-11 : Sections « Contrats de service » puis « Référentiel de tests » (PR #40)."
@@ -249,6 +249,7 @@ pages:
       - "2026-12-05 : h retenue : la variante en bandes devient la barre latérale de toutes les maquettes, en clair et en sombre (écart transverse : le code suit dans un autre lot) ; retirés : les propositions 0, b, c, f, g et i, la version en traits de h, et 6.7-c, doublon de 6.5-b bis."
       - "2026-12-06 : h : code aligné sur la variante en bandes : nom du projet en 15 px avec + et ⋯, sélecteur d'environnement sous le projet ouvert (plus de pastille sur sa ligne), contrats, référentiel et templates dépliés en bandes (--color-bg, 6 px des bords) à tête marquée (--color-chip) collée au défilement avec un trait dessous, survol en voile, traits de rattachement, « réussies / exécutées » en texte au bord droit avec ✓ / ✕ ; restent les pages sans chevron."
       - "2026-12-06 : h : code repris d'après le balisage de la maquette : chevrons dessinés (12 px dans 14 px), plus de pastille-lettre ni de « Projets · N » visible, pastille d'environnement d'un projet replié à droite de son nom, en-tête de section icône puis nom puis chevron (nombre au bord droit replié, « + » déplié), bandes et têtes débordant de 4 px, lignes de 28 px à 2 px d'écart et retrait de 20 px par niveau, traits (--color-border-strong) sous l'icône de la section puis sous chaque chevron, ni dossier ni fiole, dossier en 600 et test en 400, contrat sans « API » ni pastille de version, méthodes neutres sur 40 px, compte estompé puis colonne ✓ / ✕ commune (un test : sa marque seule), « Templates » avant les contrats."
+      - "2026-12-08 : h : « Templates » reste une section dépliable, comme dans l'application (décision de Julien) : la maquette lui donne le chevron des arbres, entre deux traits ; plus d'écart `aligner: code`, h passe en livré."
     ecrans:
       a:
         etat: livré
@@ -295,11 +296,12 @@ pages:
           texte: "Passage trouvé souligné et en gras (pas de fond) ; dossiers avec leur nombre de requêtes non filtré ; le filtre ne porte pas sur les requêtes rangées sous les contrats (la maquette ne le montre que sur le référentiel)."
           aligner: maquette
       h:
-        etat: en partie
+        etat: livré
+        pr: [115]
         captures: [03-workspace-boutique, 21-filtre-referentiel]
         ecart:
-          - texte: "Pages sans chevron : « Templates » reste une section dépliable (en bande), en tête du projet, et « Plus » se déplie en dernière ligne ; la maquette en fait des pages (ligne marquée tant que la page est affichée), qui demandent une vue Templates absente de l'application. Les autres pages (tableau de bord, produits, exigences, mocks, campagnes, anomalies) viennent avec leurs versions."
-            aligner: code
+          - texte: "« Plus » se déplie en dernière ligne du projet (d bis) ; h ne le dessine pas, puisqu'il montre toutes les sections."
+            aligner: maquette
           - texte: "Une opération qui a des réponses attendues ou d'autres requêtes se déplie (lot D, E2) : l'application lui garde la colonne de tête pour son chevron, la méthode commence donc 20 px plus loin que dans la maquette, qui ne dessine aucune opération dépliable."
             aligner: maquette
   "1.3":
