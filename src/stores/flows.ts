@@ -24,6 +24,9 @@ import type {
 
 export type FlowMode = "list" | "diagram";
 
+/** Onglet du panneau d'une étape exécutée. */
+export type StepPanelTab = "result" | "sent" | "response" | "definition";
+
 /** Copie profonde (le brouillon ne partage rien avec la vue du cœur). */
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -39,6 +42,11 @@ export const useFlowsStore = defineStore("flows", () => {
   const modes = ref<Record<string, FlowMode>>({});
   /** Dernière étape insérée, pour « Annuler l'insertion » (4.3-b quater). */
   const inserted = ref<Record<string, string | null>>({});
+  /**
+   * Onglet du panneau d'une étape exécutée (Résultat, Envoyé, Réponse, Définition), gardé d'une
+   * étape à l'autre pour comparer les étapes sur le même onglet.
+   */
+  const panelTab = ref<StepPanelTab>("result");
 
   function key(projectId: string, path: string): string {
     return contentKey({ kind: "test", projectId, path });
@@ -248,6 +256,7 @@ export const useFlowsStore = defineStore("flows", () => {
     drafts,
     selected,
     inserted,
+    panelTab,
     key,
     load,
     draft,

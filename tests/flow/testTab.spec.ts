@@ -485,3 +485,94 @@ describe("test en schéma (4.3-b, 4.3-b bis, 4.3-d)", () => {
     expect(page().findAll(".links__path--taken").length).toBeGreaterThan(0);
   });
 });
+
+describe("étape exécutée : son exécution dans le panneau (4.3-d)", () => {
+  it("montre le verdict, les assertions avec la valeur reçue, l'envoi et la réponse", async () => {
+    const core = await openTest((c) => {
+      c.workbench.runStatus.set("Clients/creer.yml", "failed");
+      c.workbench.runCodes.set("Clients/creer.yml", 400);
+      c.workbench.runBodies.set("Clients/creer.yml", '{"error":"nom manquant"}');
+      c.workbench.runChecks.set("Clients/creer.yml", [
+        {
+          id: "a1",
+          target: "status",
+          passed: false,
+          message: "attendu 201, reçu 400",
+          actual: "400",
+          ignored: false,
+        },
+      ]);
+    });
+    await click(page(), ".test button", "Exécuter le test");
+    await click(page(), ".zone__tab-button", "Clients");
+    // Ce qui est parti, tel que le cœur le garde avec le résultat (E9).
+    const result = core.workbench.results.get("Clients/creer.yml");
+    if (!result?.outcome) throw new Error("résultat attendu");
+    result.outcome.sent = {
+      environment: "Local",
+      method: "POST",
+      url: "https://api.example.test/clients",
+      headers: [["content-type", "application/json"]],
+      body: '{"name":""}',
+      drawn: [],
+      used: [{ name: "baseUrl", value: "https://api.example.test", source: "environment" }],
+      extracted: [],
+      oauth2: null,
+    };
+    await click(page(), ".step__name", "Créer");
+    await flushPromises();
+    const panel = page().get(".panel");
+    expect(panel.get(".panel__verdict").text()).toBe("✕ En échec · 400 · 12 ms");
+    const tabs = panel.findAll('[role="tab"]').map((t) => t.text());
+    expect(tabs).toEqual(["Résultat", "Envoyé", "Réponse", "Définition"]);
+    expect(panel.get('[role="tab"][aria-selected="true"]').text()).toBe("Résultat");
+    const checks = panel.get('[aria-label="Résultat des assertions"]').text();
+    expect(checks).toContain("status");
+    expect(checks).toContain("attendu 201, reçu 400");
+    expect(checks).toContain("reçu 400");
+
+    await click(page(), ".panel [role='tab']", "Envoyé");
+    await flushPromises();
+    const sent = page().get(".panel [role='tabpanel']").text();
+    expect(sent).toContain("POST https://api.example.test/clients");
+    expect(sent).toContain("content-type");
+    expect(sent).toContain('"name": ""');
+    expect(sent).toContain("baseUrl");
+
+    await click(page(), ".panel [role='tab']", "Réponse");
+    await flushPromises();
+    const received = page().get(".panel [role='tabpanel']");
+    expect(received.get(".exec__status").text()).toContain("400");
+    expect(received.get('[aria-label="Corps de la réponse"]').text()).toContain("nom manquant");
+
+    // L'onglet choisi reste d'une étape exécutée à l'autre ; la définition reste accessible.
+    await click(page(), ".panel [role='tab']", "Définition");
+    expect(page().get(".panel").text()).toContain("Supprimer l'étape");
+  });
+
+  it("une étape en erreur dit pourquoi, et qu'aucune réponse n'est arrivée", async () => {
+    await openTest((c) => {
+      c.workbench.runStatus.set("Clients/creer.yml", "error");
+    });
+    await click(page(), ".test button", "Exécuter le test");
+    await click(page(), ".zone__tab-button", "Clients");
+    await click(page(), ".step__name", "Créer");
+    await flushPromises();
+    const panel = page().get(".panel");
+    expect(panel.get(".panel__verdict").text()).toContain("En erreur");
+    expect(panel.get(".exec__error").text()).toContain(
+      "Variable « x » absente de l'environnement Local.",
+    );
+    await click(page(), ".panel [role='tab']", "Réponse");
+    await flushPromises();
+    expect(page().get(".panel").text()).toContain("Aucune réponse reçue");
+  });
+
+  it("sans exécution, le panneau ne montre que la définition", async () => {
+    await openTest();
+    await click(page(), ".step__name", "Créer");
+    const panel = page().get(".panel");
+    expect(panel.findAll('[role="tab"]')).toHaveLength(0);
+    expect(panel.text()).toContain("Assertions");
+  });
+});
