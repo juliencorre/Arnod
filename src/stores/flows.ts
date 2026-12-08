@@ -50,11 +50,18 @@ export const useFlowsStore = defineStore("flows", () => {
     drafts.value[key(projectId, path)] = clone(view.flow);
   }
 
-  /** Lit le test et son schéma. */
-  async function load(projectId: string, path: string): Promise<TestView> {
+  /**
+   * Lit le test et son schéma. Une modification faite pendant la lecture (frappe dans le panneau
+   * de l'étape pendant que l'arborescence est relue) est gardée : `false`, le brouillon n'a pas
+   * été remplacé et reste à enregistrer.
+   */
+  async function load(projectId: string, path: string): Promise<boolean> {
+    const k = key(projectId, path);
+    const before = JSON.stringify(drafts.value[k] ?? null);
     const view = await workbench.loadTest(projectId, path);
-    drafts.value[key(projectId, path)] = clone(view.flow);
-    return view;
+    if (JSON.stringify(drafts.value[k] ?? null) !== before) return false;
+    drafts.value[k] = clone(view.flow);
+    return true;
   }
 
   function draft(projectId: string, path: string): Flow | null {

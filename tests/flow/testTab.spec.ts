@@ -359,6 +359,33 @@ describe("ajouter une étape (4.3-e) et la configurer (4.3-c)", () => {
     expect(script?.kind === "script" && script.code).toBe("assert(response.status === 201);");
   });
 
+  it("une frappe pendant la relecture de l'arborescence est gardée et enregistrée (4.2-a)", async () => {
+    const core = await openTest();
+    await click(page(), ".test button", "+ Étape ▾");
+    const input = page().get(".picker__input");
+    await input.setValue("scri");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    // L'arborescence est relue (enregistrement du schéma, autre fenêtre) : l'onglet relit le test
+    // pendant que le code se tape.
+    const release = core.holdNext("test_read");
+    const workbench = useWorkbenchStore();
+    const projectId = Object.keys(workbench.trees)[0] ?? "";
+    await workbench.refreshTree(projectId);
+    await flushPromises();
+    await page().get(".panel__code").setValue("vars.set('a', 1);");
+    release();
+    await flushPromises();
+    expect((page().get(".panel__code").element as HTMLTextAreaElement).value).toBe(
+      "vars.set('a', 1);",
+    );
+    await wait(AUTOSAVE_MS + 50);
+    await flushPromises();
+    const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
+    const script = saved.steps.at(-1);
+    expect(script?.kind === "script" && script.code).toBe("vars.set('a', 1);");
+  });
+
   it("une condition se règle : cible, valeur, si oui et sinon", async () => {
     const core = await openTest();
     await click(page(), ".step__name", "Client créé ?");
