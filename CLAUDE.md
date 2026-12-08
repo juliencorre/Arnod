@@ -325,9 +325,9 @@ Linux : installer d'abord les dépendances système
   coffre du système, jamais dans le projet. Un script (V4) ne s'exécute que dans QuickJS
   (`script/`), sans disque ni réseau : jamais par `eval` dans la WebView.
 - Un test Rust qui construit une application Tauri, même simulée (`tauri::test`), vit dans
-  `src-tauri/tests/` (test d'intégration) : sous Windows, seuls ces binaires de test reçoivent le
-  manifeste Common Controls v6 (`build.rs`, `tests-manifest.xml`) ; un test unitaire qui le fait
-  ne démarre pas (STATUS_ENTRYPOINT_NOT_FOUND).
+  `src-tauri/tests/` (test d'intégration). Sous Windows, `tauri-build` (2.8 et plus) lie le
+  manifeste Common Controls v6 à toutes les cibles : n'en ajoutez pas un second dans `build.rs`
+  (ressource MANIFEST en double, LNK1123).
 - Une tâche de fond lancée depuis une commande passe par `tauri::async_runtime::spawn` : une
   commande synchrone ne s'exécute pas dans un contexte tokio (`tokio::spawn` y panique).
 - Une annulation (envoi, run) passe par `http::Cancel`, qui la mémorise : un `Notify` seul ne
