@@ -980,7 +980,7 @@ pages:
     reste: "étape SOAP (f, V5) ; étapes IHM (h, i, V6) ; ajouter une nature depuis le catalogue (catalogue synchronisé)."
     journal:
       - "2026-11-27 : Tests en schéma (plan-v4, lots A à C) : un même test en liste ou en schéma, conditions, boucles, attentes, variables, script JavaScript isolé, test existant et template ; « + » sur un lien ou dépôt depuis la palette insère une étape « à configurer », annulable ; après exécution, chemin suivi et valeurs sur les liens ; schéma écrit dans extensions.arnod.tests (PR #97)."
-      - "2026-12-08 : Étape exécutée choisie (4.3-d) : verdict et onglets Résultat, Envoyé, Réponse et Définition dans le panneau de l'étape."
+      - "2026-12-08 : Étape exécutée choisie (4.3-d) : verdict et onglets Résultat, Envoyé, Réponse et Définition dans le panneau de l'étape (PR #124)."
     ecrans:
       a:
         etat: livré
