@@ -1480,8 +1480,13 @@ export const useWorkbenchStore = defineStore("workbench", () => {
       moveEditors(projectId, from, to);
       return;
     }
+    // Un dossier ou un test parti emporte les requêtes ouvertes qu'il range.
     for (const [key, editor] of Object.entries(editors)) {
-      if (editor.projectId === projectId && editor.path === from) forget(key);
+      if (
+        editor.projectId === projectId &&
+        (editor.path === from || editor.path.startsWith(`${from}/`))
+      )
+        forget(key);
     }
   }
 

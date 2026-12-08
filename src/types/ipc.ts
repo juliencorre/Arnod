@@ -195,6 +195,7 @@ export type CommandName =
   | "transfer_preview"
   | "transfer_apply"
   | "transfer_undo"
+  | "transfer_folder"
   | "updates_load"
   | "updates_save"
   | "updates_check"
@@ -2191,6 +2192,31 @@ export interface TransferDone {
   projectId: string;
   path: string;
   name: string;
+  /** Jeton de « Annuler » (`transfer_undo`). */
+  undoToken: string;
+}
+
+/**
+ * Ce qui est glissé où (`transfer_folder`) : un dossier ou un test vers un dossier du référentiel
+ * (`folder`) ou vers « Templates » (`toTemplate`), un template vers le référentiel
+ * (`fromTemplate`).
+ */
+export type FolderTransferKind = "folder" | "toTemplate" | "fromTemplate";
+
+/** Dossier, test ou template copié ou déplacé (`folder_transfer::Transferred`). */
+export interface TransferredFolder {
+  path: string;
+  name: string;
+  /** À vérifier dans la destination (`warning`), ou fait pour lui (jeu de données copié). */
+  notes: TransferChange[];
+}
+
+/** Dossier, test ou template copié ou déplacé (`transfer_folder`). */
+export interface FolderTransferDone {
+  projectId: string;
+  path: string;
+  name: string;
+  notes: TransferChange[];
   /** Jeton de « Annuler » (`transfer_undo`). */
   undoToken: string;
 }

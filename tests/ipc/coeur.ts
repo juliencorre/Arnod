@@ -193,6 +193,10 @@ export type FolderProperty = { name: string, value: string, origin: PropertyOrig
 
 export type FolderTarget = { path: string, current: boolean, };
 
+export type FolderTransferDone = { projectId: string, path: string, name: string, notes: Array<TransferChange>, undoToken: string, };
+
+export type FolderTransferKind = "folder" | "toTemplate" | "fromTemplate";
+
 export type GenerateReport = { folder: string, created: Array<string>, skipped: Array<SkippedOperation>, baseUrl: BaseUrlSet | null, };
 
 export type GhAsset = { name: string, browser_download_url: string, };
@@ -549,6 +553,8 @@ export type TransferTarget = { "kind": "folder", folder: string, } | { "kind": "
 
 export type TransferTargets = { method: string, testName: string, proposed: string | null, operations: Array<OperationTarget>, folders: Array<FolderTarget>, tests: Array<TestTarget>, };
 
+export type TransferredFolder = { path: string, name: string, notes: Array<TransferChange>, };
+
 export type TransferredRequest = { path: string, name: string, };
 
 export type TransferredTrial = { test: string, step: string, };
@@ -822,6 +828,9 @@ export type CheckTestTarget = Check<Same<Ipc.TestTarget, TestTarget>>;
 export type CheckTransferTargets = Check<Same<Ipc.TransferTargets, TransferTargets>>;
 export type CheckTransferChange = Check<Same<Ipc.TransferChange, TransferChange>>;
 export type CheckTransferDone = Check<Same<Ipc.TransferDone, TransferDone>>;
+export type CheckFolderTransferKind = Check<Same<Ipc.FolderTransferKind, FolderTransferKind>>;
+export type CheckTransferredFolder = Check<Same<Ipc.TransferredFolder, TransferredFolder>>;
+export type CheckFolderTransferDone = Check<Same<Ipc.FolderTransferDone, FolderTransferDone>>;
 export type CheckUpdateChannel = Check<Same<Ipc.UpdateChannel, UpdateChannel>>;
 export type CheckUpdatePrefs = Check<Same<Ipc.UpdatePrefs, UpdatePrefs>>;
 export type CheckRelease = Check<Same<Ipc.Release, Release>>;

@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{Manager, State, WebviewWindow};
 use uuid::Uuid;
 
@@ -11,6 +11,7 @@ use crate::commands::tree::follow_path;
 use crate::error::{CommandError, CommandErrorKind};
 use crate::layout::windows::Windows;
 use crate::state::AppState;
+use crate::tree::folder_transfer;
 use crate::tree::transfer::{self, Change, Mode, Target, Targets};
 use crate::tree::undo::{Undo, UndoBook};
 use crate::watch::Renamed;
@@ -153,4 +154,109 @@ pub fn transfer_undo(window: WebviewWindow, undo_token: Uuid) -> Result<(), Comm
         changed(&window, project);
     }
     Ok(())
+}
+
+/// Dossier, test ou template copié ou déplacé, et le jeton de « Annuler ».
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderTransferDone {
+    /// Projet qui le reçoit.
+    pub project_id: Uuid,
+    pub path: String,
+    pub name: String,
+    /// Ce qu'il faut vérifier dans la destination, ou ce qui a été fait pour lui.
+    pub notes: Vec<Change>,
+    pub undo_token: Uuid,
+}
+
+/// Où va l'élément glissé.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "FolderTransferKind"))]
+#[serde(rename_all = "camelCase")]
+pub enum FolderTransferKind {
+    /// Un dossier ou un test vers un dossier du référentiel.
+    Folder,
+    /// Un dossier ou un test vers « Templates » : il en devient un template.
+    ToTemplate,
+    /// Un template vers un dossier du référentiel : utilisation ou copie.
+    FromTemplate,
+}
+
+/// Glisser-déposer d'un dossier, d'un test ou d'un template, dans un projet ou vers un autre
+/// projet ouvert (glisser déplace, Ctrl+glisser copie) : `kind` dit ce qui est glissé où,
+/// `folder` le dossier de destination (`""` : racine ; ignoré vers « Templates »).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn transfer_folder(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    project: Uuid,
+    path: String,
+    target: Uuid,
+    folder: String,
+    kind: FolderTransferKind,
+    mode: Mode,
+) -> Result<FolderTransferDone, CommandError> {
+    let from = state.project_ctx(project)?;
+    let to = state.project_ctx(target)?;
+    let name = state.project_name(target)?;
+    let (done, undo) = match kind {
+        FolderTransferKind::Folder => {
+            folder_transfer::transfer(&from.root, &path, &to.root, &folder, mode, &name)?
+        }
+        FolderTransferKind::ToTemplate => {
+            folder_transfer::to_template(&from.root, &path, &to.root, mode, &name)?
+        }
+        FolderTransferKind::FromTemplate => {
+            folder_transfer::from_template(&from.root, &path, &to.root, &folder, mode, &name)?
+        }
+    };
+    let (mut renamed, mut removed) = (Vec::new(), Vec::new());
+    if mode == Mode::Move && kind != FolderTransferKind::FromTemplate {
+        if project == target && kind == FolderTransferKind::Folder {
+            if done.path != path {
+                follow_path(&window, project, &path, &done.path);
+                renamed.push(Renamed {
+                    from: path.clone(),
+                    to: done.path.clone(),
+                });
+            }
+        } else {
+            // Parti du projet, ou remplacé par une utilisation du template : ses onglets se
+            // ferment, ses statuts sont oubliés.
+            window
+                .app_handle()
+                .state::<std::sync::Arc<crate::workbench::Workbench>>()
+                .remove_status(&from, &path);
+            let _ = windows::apply(window.app_handle(), |w: &mut Windows| {
+                w.close_path(project, &path);
+                Ok(())
+            });
+            removed.push(path.clone());
+        }
+    }
+    windows::paths_changed(
+        window.app_handle(),
+        window.label(),
+        project,
+        renamed,
+        removed,
+    );
+    changed(&window, project);
+    if target != project {
+        changed(&window, target);
+    }
+    let undo_token = PENDING
+        .lock()
+        .map(|mut book| book.push((vec![project, target], undo)))
+        .unwrap_or_else(|_| Uuid::new_v4());
+    Ok(FolderTransferDone {
+        project_id: target,
+        path: done.path,
+        name: done.name,
+        notes: done.notes,
+        undo_token,
+    })
 }

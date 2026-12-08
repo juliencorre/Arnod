@@ -134,6 +134,8 @@ import type {
   StartupTarget,
   TransferChange,
   TransferDone,
+  FolderTransferDone,
+  FolderTransferKind,
   TransferMode,
   TransferTarget,
   TransferTargets,
@@ -1004,6 +1006,19 @@ export const ipc = {
     mode: TransferMode,
   ): Promise<TransferDone> =>
     call<TransferDone>("transfer_apply", { project, path, target, destination, mode }),
+  /**
+   * Glisse le dossier, le test ou le template `path` de `project` vers le dossier `folder` du
+   * projet `target` (ou vers ses « Templates ») ; le jeton sert à « Annuler » (`transferUndo`).
+   */
+  transferFolder: (
+    project: string,
+    path: string,
+    target: string,
+    folder: string,
+    kind: FolderTransferKind,
+    mode: TransferMode,
+  ): Promise<FolderTransferDone> =>
+    call<FolderTransferDone>("transfer_folder", { project, path, target, folder, kind, mode }),
   /** « Annuler » une copie ou un déplacement. */
   transferUndo: (undoToken: string): Promise<void> =>
     call<null>("transfer_undo", { undoToken }).then(() => undefined),

@@ -104,6 +104,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::commands::requests::ProposeInput>();
     v.visit::<crate::commands::requests::ExampleInput>();
     v.visit::<crate::commands::transfer::TransferDone>();
+    v.visit::<crate::commands::transfer::FolderTransferDone>();
+    v.visit::<crate::commands::transfer::FolderTransferKind>();
     v.visit::<crate::commands::tree::TreeView>();
     v.visit::<crate::commands::trial::TrialResult>();
     v.visit::<crate::commands::trial::FiledTrials>();
@@ -287,6 +289,7 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::tree::transfer::Targets>();
     v.visit::<crate::tree::transfer::Change>();
     v.visit::<crate::tree::transfer::Transferred>();
+    v.visit::<crate::tree::folder_transfer::Transferred>();
     v.visit::<crate::trial::Transferred>();
     v.visit::<crate::trial::filing::Filed>();
     v.visit::<crate::trial::generalize::PathParam>();

@@ -939,6 +939,15 @@ Référence : écrans 4.1-f, 4.1-g et 3.2-c (lot J).
   (juste après) ou une opération, Ctrl+Z ; glisser déplace, Ctrl+glisser copie
   (`lib/requestDrag.ts`). Avant un transfert, les brouillons sont enregistrés et les requêtes
   ouvertes du dossier relues (`workbench.reloadIn`).
+- Un dossier, un test ou un template se glisse aussi (`FOLDER_DRAG`, `tree/folder_transfer.rs`,
+  commande `transfer_folder`, `useFolderDrop`) : sur un dossier ou l'en-tête « Référentiel de
+  tests » d'un projet ouvert (le sien ou un autre ; glisser déplace, Ctrl+glisser copie), ou sur
+  la section « Templates » (le test en devient un template : déplacé, il est remplacé par une
+  utilisation). Un template déposé dans le référentiel devient une utilisation (même projet,
+  glisser) ou une copie indépendante, sans jamais quitter sa place. Le schéma et les Avant /
+  Après suivent (`flow::store::copy_into`) ; le cœur signale ce qui manque dans l'autre projet
+  (`notes` : variables, test appelé, template, contrat retiré), copie le jeu de données lié
+  absent, et tout se rattrape par « Annuler » (`transfer_undo`).
 - Le menu ⋯ d'un endpoint porte « Transférer au référentiel de tests… » (`TestTransferDialog.vue`,
   notification « Ouvrir le test » et « Annuler ») et « Transférer vers les templates… »
   (`TemplateTransferDialog.vue`).

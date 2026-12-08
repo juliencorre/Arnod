@@ -1131,6 +1131,7 @@ pub fn requests_in(root: &Path, folder: &str) -> Result<Vec<String>, CommandErro
 }
 
 pub mod batch;
+pub mod folder_transfer;
 pub mod transfer;
 pub mod undo;
 
