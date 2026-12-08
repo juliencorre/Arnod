@@ -225,6 +225,13 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::request::model::BodyVariant>();
     v.visit::<crate::request::model::FormPart>();
     v.visit::<crate::request::upload::BodyFile>();
+    v.visit::<crate::request::model::Protocol>();
+    v.visit::<crate::request::model::GraphqlBody>();
+    v.visit::<crate::graphql::GraphqlSchema>();
+    v.visit::<crate::graphql::GraphqlType>();
+    v.visit::<crate::graphql::GraphqlField>();
+    v.visit::<crate::graphql::GraphqlSuggestion>();
+    v.visit::<crate::graphql::SuggestionKind>();
     v.visit::<crate::request::model::Body>();
     v.visit::<crate::request::model::Scalar>();
     v.visit::<crate::request::model::Operator>();

@@ -180,6 +180,11 @@ fn sent_texts(request: &Request) -> Vec<&str> {
         ]),
         AuthKind::None | AuthKind::Inherit | AuthKind::Other => {}
     }
+    if request.protocol == crate::request::model::Protocol::Graphql {
+        texts.push(&request.graphql.query);
+        texts.push(&request.graphql.variables);
+        return texts;
+    }
     match request.body.kind {
         BodyKind::Json | BodyKind::Xml | BodyKind::Text => texts.push(request.body.content()),
         BodyKind::Form => {

@@ -123,6 +123,9 @@ pub fn added_headers(request: &Request, values: &BTreeMap<String, String>) -> Ve
 
     let file_type = crate::request::upload::file_content_type(&request.body);
     let content_type = match request.body.kind {
+        _ if request.protocol == crate::request::model::Protocol::Graphql => {
+            Some("application/json")
+        }
         BodyKind::Json => Some("application/json"),
         BodyKind::Xml => Some("application/xml"),
         BodyKind::Text => Some("text/plain; charset=utf-8"),

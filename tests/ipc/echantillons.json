@@ -219,6 +219,11 @@
         "encodeUrl": true
       },
       "variables": []
+    },
+    "protocol": "http",
+    "graphql": {
+      "query": "",
+      "variables": ""
     }
   }
 }

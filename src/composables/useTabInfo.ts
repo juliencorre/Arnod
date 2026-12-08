@@ -75,7 +75,10 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
         ?.replace(/\.yml$/, "") ?? content.path;
     return {
       name: draft?.name ?? node?.name ?? fallback,
-      badge: draft?.method ?? (node?.kind === "request" ? node.method : null) ?? "GET",
+      badge:
+        draft?.protocol === "graphql"
+          ? "GQL"
+          : (draft?.method ?? (node?.kind === "request" ? node.method : null) ?? "GET"),
       dirty: workbench.isDirty(key),
     };
   };

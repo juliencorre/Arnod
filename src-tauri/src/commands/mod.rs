@@ -11,6 +11,7 @@ pub mod batch;
 pub mod catalog;
 pub mod contracts;
 pub mod environments;
+pub mod graphql;
 pub mod hello;
 pub mod projects;
 pub mod requests;

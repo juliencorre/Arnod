@@ -14,7 +14,7 @@ use crate::error::{CommandError, CommandErrorKind};
 use crate::request::dynamic::{self, Dice};
 use crate::request::model::{
     ApiKeyLocation, Auth, AuthKind, BodyKind, CredentialsPlacement, Method, Pair, ParamKind,
-    Request, TokenPlacement,
+    Protocol, Request, TokenPlacement,
 };
 
 /// Texte affiché à la place d'un secret (R9).
@@ -413,6 +413,29 @@ pub fn prepare(request: &Request, variables: &Variables) -> Result<Prepared, Com
     prepare_with(request, variables, &mut Dice::new())
 }
 
+/// V3 lot A : corps JSON d'une requête GraphQL (R5) ; des variables qui ne sont pas un objet
+/// JSON arrêtent l'envoi.
+pub fn graphql_payload(query: &str, variables: &str) -> Result<String, CommandError> {
+    let mut payload = serde_json::Map::new();
+    payload.insert("query".to_owned(), Value::from(query));
+    if !variables.trim().is_empty() {
+        let parsed: Value = serde_json::from_str(variables).map_err(|e| {
+            CommandError::new(
+                CommandErrorKind::InvalidRequest,
+                format!("Les variables GraphQL ne sont pas un JSON lisible : {e}."),
+            )
+        })?;
+        if !parsed.is_object() {
+            return Err(CommandError::new(
+                CommandErrorKind::InvalidRequest,
+                "Les variables GraphQL doivent être un objet JSON ({ \"nom\": valeur }).",
+            ));
+        }
+        payload.insert("variables".to_owned(), parsed);
+    }
+    Ok(Value::Object(payload).to_string())
+}
+
 /// [`prepare`] avec un hasard donné (tests des valeurs dynamiques).
 pub fn prepare_with(
     request: &Request,
@@ -549,7 +572,16 @@ pub fn prepare_with(
         }
         _ => {}
     }
+    // V3 lot A : une requête GraphQL part en JSON `{ query, variables }` (R5).
+    let graphql = if request.protocol == Protocol::Graphql {
+        let query = sub(&request.graphql.query);
+        let variables = sub(&request.graphql.variables);
+        Some(graphql_payload(&query, &variables)?)
+    } else {
+        None
+    };
     let (body, content_type) = match body.kind {
+        _ if graphql.is_some() => (graphql, Some("application/json")),
         BodyKind::None | BodyKind::Other => (None, None),
         BodyKind::Multipart | BodyKind::File => (None, Some(upload_type.as_str())),
         BodyKind::Xml => (Some(sub(body.content())), Some("application/xml")),

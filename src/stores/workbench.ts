@@ -8,6 +8,7 @@ import { contentKey, MAIN_WINDOW, useWindowsStore } from "@/stores/windows";
 import { useToastStore } from "@/stores/toasts";
 import type {
   ConflictSide,
+  Protocol,
   FilesChange,
   RequestConflict,
   DrawnValue,
@@ -774,8 +775,9 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     folder: string,
     name: string | null = null,
     open = true,
+    protocol: Protocol = "http",
   ): Promise<string> {
-    const path = await ipc.treeCreateRequest(projectId, folder, name);
+    const path = await ipc.treeCreateRequest(projectId, folder, name, protocol);
     const tree = trees.value[projectId];
     if (tree?.collapsed.includes(folder)) await toggleFolder(projectId, folder);
     await refreshTree(projectId);

@@ -267,16 +267,20 @@ async function finishNaming(name: string, end: NamingEnd): Promise<void> {
 }
 
 /** Crée dans `folder` ce que `kind` désigne, puis met sa ligne en saisie (X6). */
-async function create(kind: "test" | "folder" | "request", folder: string): Promise<void> {
+async function create(
+  kind: "test" | "folder" | "request" | "graphql",
+  folder: string,
+): Promise<void> {
   reveal();
   try {
     if (kind === "test") {
       const step = await workbench.createTest(props.projectId, folder, null, false);
       const path = parentPath(step);
       await startNaming({ path, name: nameAt(path), kind, step: step.slice(path.length) });
-    } else if (kind === "request") {
-      const path = await workbench.createRequest(props.projectId, folder, null, false);
-      await startNaming({ path, name: nameAt(path), kind });
+    } else if (kind === "request" || kind === "graphql") {
+      const protocol = kind === "graphql" ? "graphql" : "http";
+      const path = await workbench.createRequest(props.projectId, folder, null, false, protocol);
+      await startNaming({ path, name: nameAt(path), kind: "request" });
     } else {
       const path = await workbench.createFolder(props.projectId, folder, null);
       await startNaming({ path, name: nameAt(path), kind });
@@ -342,11 +346,14 @@ const ADD_ITEMS: MenuItem[] = [
   // Lot E (4.1-b) : le dossier du test et son étape 1 ; lot K (1.2-a ter) : en premier, Ctrl+N.
   { id: "test", label: "Nouveau test", shortcut: "Ctrl+N" },
   { id: "request", label: "Requête libre" },
+  // V3 lot A (GQ1) : une requête GraphQL, à la racine.
+  { id: "graphql", label: "Requête GraphQL" },
   { id: "folder", label: "Nouveau dossier", shortcut: "Ctrl+Maj+N" },
 ];
 
 function onAdd(id: string): void {
   if (id === "request") void newRequest();
+  else if (id === "graphql") void newGraphql();
   else if (id === "test") void newTest();
   else void newFolder();
 }
@@ -433,6 +440,11 @@ async function newRequest(): Promise<void> {
   await create("request", "");
 }
 
+/** V3 lot A (GQ1) : requête GraphQL à la racine du projet, nommée sur place. */
+async function newGraphql(): Promise<void> {
+  await create("graphql", "");
+}
+
 /**
  * Nouveau dossier (X6, T4) : à la racine depuis un menu du projet ; `here` (Ctrl+Maj+N) : dans le
  * dossier de la ligne focalisée ou de l'onglet actif (à côté d'un test, jamais dedans).
@@ -458,7 +470,7 @@ async function newTest(here = false): Promise<void> {
   await create("test", place?.folder ?? "");
 }
 
-defineExpose({ newTest, newRequest, newFolder, focusFilter });
+defineExpose({ newTest, newRequest, newGraphql, newFolder, focusFilter });
 </script>
 
 <template>

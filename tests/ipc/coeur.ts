@@ -207,6 +207,16 @@ export type GhAsset = { name: string, browser_download_url: string, };
 
 export type GhRelease = { tag_name: string, name: string | null, body: string | null, html_url: string, draft: boolean, prerelease: boolean, published_at: string | null, assets: Array<GhAsset>, };
 
+export type GraphqlBody = { query: string, variables: string, };
+
+export type GraphqlField = { name: string, typeLabel: string, typeName: string, description: string, args: Array<GraphqlField>, };
+
+export type GraphqlSchema = { url: string, queryType: string | null, mutationType: string | null, subscriptionType: string | null, types: Array<GraphqlType>, readAt: number, };
+
+export type GraphqlSuggestion = { insert: string, detail: string, kind: SuggestionKind, description: string, };
+
+export type GraphqlType = { name: string, kind: string, fields: Array<GraphqlField>, };
+
 export type HelloResponse = { message: string, timestampMs: number, };
 
 export type HistoryDiff = { previousId: string, lines: Array<DiffLine>, truncated: boolean, };
@@ -351,6 +361,8 @@ export type PropertyOrigin = { "kind": "here" } | { "kind": "folder", folder: st
 
 export type ProposeInput = { status: number, durationMs: number, headers: Array<[string, string]>, body: string, };
 
+export type Protocol = "http" | "graphql";
+
 export type ProxyMode = "system" | "none" | "manual";
 
 export type ProxyPrefs = { mode: ProxyMode, manual: ManualProxy, };
@@ -367,7 +379,7 @@ export type ReportFormat = "junit" | "allure" | "html";
 
 export type RequestConflict = { items: Array<ConflictItem>, modifiedAt: number | null, };
 
-export type RequestDoc = { name: string, description: string, tags: Array<string>, method: HttpMethod, url: string, params: Array<Pair>, headers: Array<Pair>, auth: Auth, body: Body, settings: RequestSettings, docs: string, assertions: Array<Assertion>, extractions: Array<Extraction>, seq?: number, examples: Array<Example>, contract?: ContractLink, data?: DataLink, preserved: Array<string>, inherited: Inherited, };
+export type RequestDoc = { name: string, description: string, tags: Array<string>, method: HttpMethod, url: string, params: Array<Pair>, headers: Array<Pair>, auth: Auth, body: Body, settings: RequestSettings, docs: string, assertions: Array<Assertion>, extractions: Array<Extraction>, seq?: number, examples: Array<Example>, contract?: ContractLink, data?: DataLink, preserved: Array<string>, inherited: Inherited, protocol: Protocol, graphql: GraphqlBody, };
 
 export type RequestInput = { environment: string, known: Array<string>, variables: Array<KnownVariable>, unknown: Array<UnknownVariable>, added: Array<AddedHeader>, secrets: Array<ClearSecret>, };
 
@@ -492,6 +504,8 @@ export type StepVisibleWhen = { key: string, in: Array<string>, };
 export type StoredAuthority = { pem: string, addedAt: number, };
 
 export type StoredCookie = { name: string, value: string, domain: string, hostOnly: boolean, path: string, expiresAt: number | null, secure: boolean, httpOnly: boolean, receivedFrom: string, receivedAt: number, };
+
+export type SuggestionKind = "field" | "argument";
 
 export type SyncAccount = { forge: SyncForge, host: string, login: string, name: string, email: string, };
 
@@ -671,6 +685,13 @@ export type CheckAssertionOrigin = Check<Same<Ipc.AssertionOrigin, AssertionOrig
 export type CheckScalar = Check<Same<Ipc.Scalar, Scalar>>;
 export type CheckAssertion = Check<Same<Ipc.Assertion, Assertion>>;
 export type CheckRequestDoc = Check<Same<Ipc.RequestDoc, RequestDoc>>;
+export type CheckProtocol = Check<Same<Ipc.Protocol, Protocol>>;
+export type CheckGraphqlBody = Check<Same<Ipc.GraphqlBody, GraphqlBody>>;
+export type CheckGraphqlSchema = Check<Same<Ipc.GraphqlSchema, GraphqlSchema>>;
+export type CheckGraphqlType = Check<Same<Ipc.GraphqlType, GraphqlType>>;
+export type CheckGraphqlField = Check<Same<Ipc.GraphqlField, GraphqlField>>;
+export type CheckGraphqlSuggestion = Check<Same<Ipc.GraphqlSuggestion, GraphqlSuggestion>>;
+export type CheckSuggestionKind = Check<Same<Ipc.SuggestionKind, SuggestionKind>>;
 export type CheckContractLink = Check<Same<Ipc.ContractLink, ContractLink>>;
 export type CheckAssertionResult = Check<Same<Ipc.AssertionResult, AssertionResult>>;
 export type CheckHttpResponse = Check<Same<Ipc.HttpResponse, HttpResponse>>;

@@ -140,6 +140,9 @@ export type CommandName =
   | "body_file_pick"
   | "body_file_drop"
   | "body_files"
+  | "graphql_introspect"
+  | "graphql_schema"
+  | "graphql_suggest"
   | "data_remove"
   | "data_parse"
   | "data_open"
@@ -691,12 +694,16 @@ export interface RequestDoc {
   description: string;
   /** Étiquettes, sans celle du lien au contrat. */
   tags: string[];
+  /** V3 : protocole (`info.type`) : `http` ou `graphql`. */
+  protocol: Protocol;
   method: HttpMethod;
   url: string;
   params: Pair[];
   headers: Pair[];
   auth: Auth;
   body: Body;
+  /** V3 lot A : requête et variables d'une requête GraphQL (4.5-a). */
+  graphql: GraphqlBody;
   settings: RequestSettings;
   /** Documentation en Markdown (EP6). */
   docs: string;
@@ -716,6 +723,59 @@ export interface RequestDoc {
   /** Héritage, calculé à la lecture ; ignoré à l'enregistrement. */
   inherited: Inherited;
 }
+
+/** V3 : protocole d'une requête. */
+export type Protocol = "http" | "graphql";
+
+/** V3 lot A : corps d'une requête GraphQL (4.5-a). */
+export interface GraphqlBody {
+  /** Requête ou mutation. */
+  query: string;
+  /** Variables en texte JSON (un objet), `{{…}}` permis ; vide : aucune. */
+  variables: string;
+}
+
+/** V3 lot A : schéma d'un serveur GraphQL lu par introspection, gardé sur le poste (R6). */
+export interface GraphqlSchema {
+  /** Adresse écrite de la requête qui l'a lu. */
+  url: string;
+  queryType: string | null;
+  mutationType: string | null;
+  subscriptionType: string | null;
+  types: GraphqlType[];
+  /** Lu le (millisecondes depuis 1970). */
+  readAt: number;
+}
+
+/** V3 lot A : type d'un schéma GraphQL. */
+export interface GraphqlType {
+  name: string;
+  /** `OBJECT`, `INPUT_OBJECT`, `ENUM`, `SCALAR`, `INTERFACE`, `UNION`. */
+  kind: string;
+  fields: GraphqlField[];
+}
+
+/** V3 lot A : champ d'un type, ou argument d'un champ. */
+export interface GraphqlField {
+  name: string;
+  /** Type écrit comme en GraphQL : `[Item!]!`. */
+  typeLabel: string;
+  typeName: string;
+  description: string;
+  args: GraphqlField[];
+}
+
+/** V3 lot A : proposition à la saisie d'une requête GraphQL. */
+export interface GraphqlSuggestion {
+  insert: string;
+  /** Type montré à droite (`Order`, `ID!`). */
+  detail: string;
+  kind: SuggestionKind;
+  description: string;
+}
+
+/** V3 lot A : champ du type courant, ou argument d'un champ. */
+export type SuggestionKind = "field" | "argument";
 
 /** Lien d'une requête à une opération de contrat (`ContractLink`). */
 export interface ContractLink {

@@ -16,7 +16,7 @@ use crate::opencollection::request::is_internal_tag;
 use crate::opencollection::schema::{self, Part};
 use crate::opencollection::{FOLDER_FILE, ROOT_FILE, yaml};
 use crate::request::file;
-use crate::request::model::{AuthKind, Method, Request};
+use crate::request::model::{AuthKind, Method, Protocol, Request};
 
 /// Dossier réservé aux environnements, à la racine du projet.
 pub const ENVIRONMENTS_DIR: &str = "environments";
@@ -936,6 +936,16 @@ pub fn create_request(
     folder: &str,
     name: Option<&str>,
 ) -> Result<String, CommandError> {
+    create_request_as(root, folder, name, Protocol::Http)
+}
+
+/// Requête neuve du protocole `protocol` (V3 lot A, GQ1 : « Requête GraphQL » du menu « + »).
+pub fn create_request_as(
+    root: &Path,
+    folder: &str,
+    name: Option<&str>,
+    protocol: Protocol,
+) -> Result<String, CommandError> {
     let dir = resolve(root, folder)?;
     if !dir.is_dir() {
         return Err(CommandError::new(
@@ -943,15 +953,29 @@ pub fn create_request(
             "Le dossier n'existe plus.",
         ));
     }
+    let base = match protocol {
+        Protocol::Http => "Nouvelle requête",
+        Protocol::Graphql => "Nouvelle requête GraphQL",
+    };
     let name = match name {
         Some(raw) => item_name(raw)?,
-        None => unique_default_name(&dir),
+        None => unique_name(&dir, base),
     };
     if request_name_taken(&dir, &name, None) {
         return Err(name_taken(&name));
     }
     let path = dir.join(free_file_name(&dir, &slug(&name)));
-    file::write(&path, &new_request(root, name))?;
+    let request = match protocol {
+        Protocol::Http => new_request(root, name),
+        Protocol::Graphql => {
+            let mut request = Request::graphql(name);
+            if crate::environment::targets_project(root, &request.url) {
+                request.auth.kind = AuthKind::Inherit;
+            }
+            request
+        }
+    };
+    file::write(&path, &request)?;
     Ok(relative_path(root, &path))
 }
 
@@ -966,8 +990,7 @@ pub(crate) fn new_request(root: &Path, name: impl Into<String>) -> Request {
     request
 }
 
-fn unique_default_name(dir: &Path) -> String {
-    let base = "Nouvelle requête";
+fn unique_name(dir: &Path, base: &str) -> String {
     let mut name = base.to_owned();
     let mut n = 2;
     while request_name_taken(dir, &name, None) {

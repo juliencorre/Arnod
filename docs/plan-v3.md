@@ -187,8 +187,8 @@ l'aperçu Playwright (`scripts/apercu.mjs`, thèmes clair et sombre) avant d'êt
 
 **Lot A - GraphQL** (`claude/v3-a`)
 
-- [ ] **T4** `info.type: graphql` lu, écrit, envoyé (R5) ; tests.
-- [ ] **T5** Introspection et propositions (R6) ; `GraphqlEditor` ; Vitest, aperçu 4.5-a.
+- [x] **T4** `info.type: graphql` lu, écrit, envoyé (R5) ; tests.
+- [x] **T5** Introspection et propositions (R6) ; `GraphqlEditor` ; Vitest, aperçu 4.5-a.
 
 **Lot C - WebSocket** (`claude/v3-c`)
 

@@ -936,6 +936,10 @@ const welcome = computed(
   color: var(--color-danger);
 }
 
+.zone__badge--gql {
+  color: var(--color-family-data-text);
+}
+
 .zone__badge--test {
   color: var(--color-family-data-text);
 }

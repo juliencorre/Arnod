@@ -13,6 +13,9 @@ import type {
   CasePreview,
   CasesOutcome,
   BodyFile,
+  GraphqlSchema,
+  Protocol,
+  GraphqlSuggestion,
   DataSet,
   DataTable,
   Flow,
@@ -304,9 +307,16 @@ export const ipc = {
   treeCreateFolder: (project: string, parent: string, name: string | null): Promise<string> =>
     call<string>("tree_create_folder", { project, parent, name }),
 
-  /** Crée une requête ; sans `name`, un nom par défaut est choisi. Renvoie son chemin. */
-  treeCreateRequest: (project: string, folder: string, name: string | null): Promise<string> =>
-    call<string>("tree_create_request", { project, folder, name }),
+  /**
+   * Crée une requête ; sans `name`, un nom par défaut est choisi. `protocol` : `graphql` pour une
+   * requête GraphQL (V3 lot A). Renvoie son chemin.
+   */
+  treeCreateRequest: (
+    project: string,
+    folder: string,
+    name: string | null,
+    protocol: Protocol = "http",
+  ): Promise<string> => call<string>("tree_create_request", { project, folder, name, protocol }),
 
   treeRename: (project: string, path: string, name: string): Promise<string> =>
     call<string>("tree_rename", { project, path, name }),
@@ -771,6 +781,28 @@ export const ipc = {
   /** V3 lot B : taille, présence et place des fichiers d'un corps (4.5-b). */
   bodyFiles: (project: string, paths: string[]): Promise<BodyFile[]> =>
     call<BodyFile[]>("body_files", { project, paths }),
+
+  /** V3 lot A : lit le schéma GraphQL par introspection et le garde sur le poste (R6). */
+  graphqlIntrospect: (
+    project: string,
+    environment: string,
+    path: string | null,
+    request: RequestDoc,
+  ): Promise<GraphqlSchema> =>
+    call<GraphqlSchema>("graphql_introspect", { project, environment, path, request }),
+
+  /** V3 lot A : schéma gardé pour l'adresse écrite d'une requête. */
+  graphqlSchema: (project: string, url: string): Promise<GraphqlSchema | null> =>
+    call<GraphqlSchema | null>("graphql_schema", { project, url }),
+
+  /** V3 lot A : propositions au curseur (en caractères). */
+  graphqlSuggest: (
+    project: string,
+    url: string,
+    query: string,
+    cursor: number,
+  ): Promise<GraphqlSuggestion[]> =>
+    call<GraphqlSuggestion[]>("graphql_suggest", { project, url, query, cursor }),
   dataRemove: (project: string, path: string): Promise<void> =>
     call<undefined>("data_remove", { project, path }),
   /** Lignes d'un texte collé depuis un tableur (JD2). */

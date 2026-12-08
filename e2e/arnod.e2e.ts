@@ -3818,6 +3818,84 @@ describe("Version 3, lot B - Envoi de fichiers (4.5-b)", () => {
   });
 });
 
+describe("Version 3, lot A - GraphQL (4.5-a)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  let server: Server;
+  const received: { type: string; body: string }[] = [];
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        const body = Buffer.concat(chunks).toString("utf8");
+        received.push({ type: request.headers["content-type"] ?? "", body });
+        response.writeHead(200, { "Content-Type": "application/json" });
+        if (body.includes("__schema")) {
+          const ref = (name: string) => ({ kind: "OBJECT", name, ofType: null });
+          response.end(
+            JSON.stringify({
+              data: {
+                __schema: {
+                  queryType: { name: "Query" },
+                  mutationType: null,
+                  subscriptionType: null,
+                  types: [
+                    {
+                      kind: "OBJECT",
+                      name: "Query",
+                      fields: [{ name: "order", args: [], type: ref("Order") }],
+                    },
+                    {
+                      kind: "OBJECT",
+                      name: "Order",
+                      fields: [{ name: "status", args: [], type: ref("String") }],
+                    },
+                  ],
+                },
+              },
+            }),
+          );
+        } else {
+          response.end('{"data":{"order":{"status":"pending"}}}');
+        }
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = String((server.address() as AddressInfo).port);
+    writeFileSync(
+      path.join(project(), "commande-graphql.yml"),
+      `info:\n  name: Lire une commande (GraphQL)\n  type: graphql\ngraphql:\n  method: POST\n  url: http://127.0.0.1:${port}/graphql\n  body:\n    query: "query { order { status } }"\n    variables: "{}"\n`,
+    );
+  });
+
+  afterAll(() => closeServer(server));
+
+  it("la requête GraphQL lit le schéma par introspection et part en JSON", async () => {
+    await openTreeRequest("Lire une commande (GraphQL)");
+    await browser.$(".request-tab .graphql").waitForExist({ timeout: 10_000 });
+    await clickText(".request-tab .graphql__schema button", "Lire le schéma");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$(".request-tab .graphql__schema").getText()).includes(
+          "lu par introspection · 2 types",
+        ),
+      { timeout: 15_000, timeoutMsg: "schéma lu attendu" },
+    );
+    await screenshot(browser, "v3-graphql");
+    const before = received.length;
+    await clickText(".request-tab button", "Envoyer");
+    await browser.waitUntil(() => received.length > before, {
+      timeout: 15_000,
+      timeoutMsg: "requête reçue par le serveur attendue",
+    });
+    expect(received.at(-1)?.type).toBe("application/json");
+    expect(JSON.parse(received.at(-1)?.body ?? "{}")).toMatchObject({
+      query: "query { order { status } }",
+    });
+  });
+});
+
 describe("Version 4 - Tests en schéma, données, Avant / Après et templates", () => {
   let server: Server;
   let url = "";

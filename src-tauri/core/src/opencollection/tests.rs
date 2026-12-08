@@ -1393,3 +1393,57 @@ fn v3_r1_fichiers_est_reserve() {
         "fichiers/ hors de l'arborescence"
     );
 }
+
+// V3 lot A : GraphQL (docs/plan-v3.md, 4.5-a).
+
+#[test]
+fn v3_gq1_requete_graphql_lue_ecrite_valide() {
+    use crate::request::model::{GraphqlBody, Protocol};
+    let dir = project();
+    let path = dir.path().join("commandes.yml");
+    let mut request = Request::graphql("Commandes");
+    request.url = "{{baseUrl}}/graphql".to_owned();
+    request.graphql = GraphqlBody {
+        query: "query($id: ID!) { order(id: $id) { status } }".to_owned(),
+        variables: "{\n  \"id\": \"{{orderId}}\"\n}".to_owned(),
+    };
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let value = read(&path);
+    assert_eq!(value.pointer("/info/type"), Some(&json!("graphql")));
+    assert!(value.get("http").is_none());
+    assert_eq!(
+        value.pointer("/graphql/body/query"),
+        Some(&json!(request.graphql.query))
+    );
+    let back = file::read(&path).unwrap();
+    assert_eq!(back.protocol, Protocol::Graphql);
+    assert_eq!(back.graphql, request.graphql);
+    assert_eq!(back.url, request.url);
+    assert!(
+        back.assertions.iter().any(|a| a.target == "body.errors"),
+        "assertion « pas d'erreurs » gardée"
+    );
+}
+
+#[test]
+fn v3_gq1_variante_choisie_seule_modifiee() {
+    let dir = project();
+    let path = dir.path().join("v.yml");
+    let text = "info:\n  name: V\n  type: graphql\ngraphql:\n  method: POST\n  url: https://h/graphql\n  body:\n    - title: A\n      selected: false\n      body:\n        query: \"{ a }\"\n    - title: B\n      selected: true\n      body:\n        query: \"{ b }\"\n";
+    fs::write(&path, text).unwrap();
+    let mut request = file::read(&path).unwrap();
+    assert_eq!(request.graphql.query, "{ b }");
+    request.graphql.query = "{ b2 }".to_owned();
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let value = read(&path);
+    assert_eq!(
+        value.pointer("/graphql/body/0/body/query"),
+        Some(&json!("{ a }"))
+    );
+    assert_eq!(
+        value.pointer("/graphql/body/1/body/query"),
+        Some(&json!("{ b2 }"))
+    );
+}

@@ -1096,7 +1096,9 @@ pages:
     liees: ["4.2"]
     plans: [plan-v3]
     ecrans:
-      a: { etat: à faire }
+      a:
+        etat: livré
+        captures: [v3-graphql]
       b:
         etat: livré
         pr: [128]

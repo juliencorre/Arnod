@@ -11,7 +11,8 @@ use crate::opencollection::schema::{self, Part};
 use crate::request::model::{
     ApiKeyLocation, Assertion, Auth, AuthKind, Body, BodyKind, BodyVariant, ContractLink,
     DEFAULT_MAX_DURATION_MS, DataLink, Example, ExampleBodyKind, Extraction, ExtractionScope,
-    FormPart, Method, Operator, Origin, Pair, ParamKind, Request, ResponseHeader, Scalar, Settings,
+    FormPart, GraphqlBody, Method, Operator, Origin, Pair, ParamKind, Protocol, Request,
+    ResponseHeader, Scalar, Settings,
 };
 // Lot H : OAuth 2 par identifiants client (docs/plan-mvp-h-reseau-auth.md, R8).
 use crate::request::model::{CredentialsPlacement, OAuth2, TokenPlacement};
@@ -821,15 +822,26 @@ pub fn from_value(value: &Value, fallback: &str) -> Result<Request, String> {
         .pointer("/info/type")
         .and_then(Value::as_str)
         .unwrap_or("http");
-    if kind != "http" || value.get("http").is_none() && value.get("info").is_none() {
+    // V3 lot A : une requête GraphQL a ses détails sous `graphql`.
+    let (protocol, details) = match kind {
+        "http" => (Protocol::Http, "http"),
+        "graphql" => (Protocol::Graphql, "graphql"),
+        _ => return Err(format!("requête {kind} non prise en charge par Arnod")),
+    };
+    if value.get(details).is_none() && value.get("info").is_none() {
         return Err(format!("requête {kind} non prise en charge par Arnod"));
     }
     schema::check(Part::HttpRequest, value)?;
-    let http = value.get("http");
+    let http = value.get(details);
+    let default_method = if protocol == Protocol::Graphql {
+        "POST"
+    } else {
+        "GET"
+    };
     let method_name = http
         .and_then(|h| h.get("method"))
         .and_then(Value::as_str)
-        .unwrap_or("GET");
+        .unwrap_or(default_method);
     let method = method_from(method_name)
         .ok_or_else(|| format!("méthode {method_name} non prise en charge"))?;
     let mut assertions = Vec::new();
@@ -875,7 +887,11 @@ pub fn from_value(value: &Value, fallback: &str) -> Result<Request, String> {
         params: pairs(http.and_then(|h| h.get("params"))),
         headers: pairs(http.and_then(|h| h.get("headers"))),
         auth: auth_from(http.and_then(|h| h.get("auth"))),
-        body: body_from(http.and_then(|h| h.get("body"))),
+        body: if protocol == Protocol::Http {
+            body_from(http.and_then(|h| h.get("body")))
+        } else {
+            Body::default()
+        },
         settings: settings_from(value.get("settings")),
         docs: description_text(value.get("docs")),
         assertions,
@@ -893,7 +909,59 @@ pub fn from_value(value: &Value, fallback: &str) -> Result<Request, String> {
         preserved: preserved(value),
         inherited: crate::request::model::Inherited::default(),
         scripts: scripts_from(value.pointer("/runtime/scripts"), ""),
+        graphql: if protocol == Protocol::Graphql {
+            graphql_from(http.and_then(|h| h.get("body")))
+        } else {
+            GraphqlBody::default()
+        },
+        protocol,
     })
+}
+
+/// V3 lot A : variante choisie d'un corps GraphQL (simple, ou liste de variantes).
+fn graphql_selected(body: Option<&Value>) -> Option<&Value> {
+    match body {
+        Some(Value::Array(list)) => list
+            .iter()
+            .find(|v| v.get("selected").and_then(Value::as_bool) == Some(true))
+            .or_else(|| list.first())
+            .and_then(|v| v.get("body")),
+        other => other,
+    }
+}
+
+/// V3 lot A : requête et variables GraphQL lues.
+fn graphql_from(body: Option<&Value>) -> GraphqlBody {
+    let body = graphql_selected(body);
+    GraphqlBody {
+        query: text(body.and_then(|b| b.get("query"))),
+        variables: text(body.and_then(|b| b.get("variables"))),
+    }
+}
+
+/// V3 lot A : corps GraphQL écrit ; dans une liste de variantes, seule la choisie change.
+fn graphql_value(graphql: &GraphqlBody, previous: Option<&Value>) -> Value {
+    let mut body = Map::new();
+    body.insert("query".to_owned(), Value::from(graphql.query.clone()));
+    if !graphql.variables.trim().is_empty() {
+        body.insert(
+            "variables".to_owned(),
+            Value::from(graphql.variables.clone()),
+        );
+    }
+    let body = Value::Object(body);
+    if let Some(Value::Array(list)) = previous {
+        let mut list = list.clone();
+        let index = list
+            .iter()
+            .position(|v| v.get("selected").and_then(Value::as_bool) == Some(true))
+            .unwrap_or(0);
+        if let Some(Value::Object(item)) = list.get_mut(index) {
+            item.insert("body".to_owned(), body);
+            return Value::Array(list);
+        }
+    }
+    body
 }
 
 /// Applique `edit` à l'objet `key` de `map`, créé vide s'il manque ou n'est
@@ -1278,7 +1346,11 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
             "description",
             description_value(&request.description, old.as_ref()),
         );
-        info.insert("type".to_owned(), Value::from("http"));
+        let kind = match request.protocol {
+            Protocol::Http => "http",
+            Protocol::Graphql => "graphql",
+        };
+        info.insert("type".to_owned(), Value::from(kind));
         // Rang de l'étape : écrit s'il est connu, sinon celui du fichier reste.
         if let Some(seq) = request.seq {
             let value = if seq.fract() == 0.0 && seq.abs() < 1e15 {
@@ -1308,7 +1380,17 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
         );
     });
 
-    with_object(map, "http", |http| {
+    let details = match request.protocol {
+        Protocol::Http => "http",
+        Protocol::Graphql => "graphql",
+    };
+    // Un changement de protocole ne laisse pas l'ancien bloc (le schéma le refuserait).
+    for other in ["http", "graphql"] {
+        if other != details {
+            map.remove(other);
+        }
+    }
+    with_object(map, details, |http| {
         let previous = http.clone();
         http.insert("method".to_owned(), Value::from(request.method.as_str()));
         http.insert("url".to_owned(), Value::from(request.url.clone()));
@@ -1322,11 +1404,11 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
             "headers",
             pair_values(&request.headers, previous.get("headers"), false),
         );
-        set(
-            http,
-            "body",
-            body_value(&request.body, previous.get("body")),
-        );
+        let body = match request.protocol {
+            Protocol::Http => body_value(&request.body, previous.get("body")),
+            Protocol::Graphql => Some(graphql_value(&request.graphql, previous.get("body"))),
+        };
+        set(http, "body", body);
         set(
             http,
             "auth",
@@ -1362,10 +1444,11 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
         (!request.docs.is_empty()).then(|| Value::from(request.docs.clone())),
     );
     let old = map.get("examples").cloned();
-    set(
-        map,
-        "examples",
-        example_values(&request.examples, old.as_ref()),
-    );
+    // Une requête GraphQL n'a pas de réponses attendues dans le schéma.
+    let examples = match request.protocol {
+        Protocol::Http => example_values(&request.examples, old.as_ref()),
+        Protocol::Graphql => None,
+    };
+    set(map, "examples", examples);
     root
 }

@@ -61,7 +61,8 @@ synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre l
 projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
-authentification avancée ; lots en `claude/v3-<lot>`). Lot B livré : section « Envoi de fichiers ».
+authentification avancée ; lots en `claude/v3-<lot>`). Lots B et A livrés : sections « Envoi de
+fichiers » et « GraphQL ».
 
 ## Architecture
 
@@ -1369,3 +1370,24 @@ Référence : `docs/plan-v3.md`, lot B (cas FI1 à FI5, règles R1 à R4), écra
   `body_files` (taille, absent, hors du projet : `BodyFile`) ; store `uploads`. Interface :
   `BodyEditor` (types « Formulaire multipart » et « Fichier », éditeur sous une clé par type),
   `MultipartEditor`, `BodyFileCell`.
+
+## GraphQL
+
+Référence : `docs/plan-v3.md`, lot A (cas GQ1 à GQ5, règles R5, R6), écran 4.5-a.
+
+- Une requête GraphQL est une requête du projet (`Request.protocol` `graphql`, `Request.graphql` :
+  requête et variables en texte JSON), lue et écrite en `info.type: graphql` par
+  `opencollection/request.rs` (une liste de variantes garde les autres, seule la choisie change),
+  validée contre `GraphQLRequest` du schéma (`schema.rs` choisit d'après `info.type`). Créée par
+  `tree::create_request_as` (« Requête GraphQL » du menu « + ») avec l'assertion `body.errors`
+  « n'existe pas » (`Request::graphql`).
+- Envoi (R5) : `resolve::graphql_payload` écrit `{query, variables}` en `POST`,
+  `Content-Type: application/json` ; des variables qui ne sont pas un objet JSON arrêtent l'envoi.
+- Schéma (R6) : `core/src/graphql/` (pur sauf `save` / `load`) résume la réponse d'introspection
+  (`summarize`, refus expliqué) et propose champs et arguments au curseur (`suggest`, en
+  caractères, rien dans une chaîne). Commandes `graphql_introspect` (même adresse, en-têtes et
+  authentification, sans assertion ni script), `graphql_schema`, `graphql_suggest` ; le schéma est
+  gardé sous `projects/<id>/graphql/`, par adresse écrite, jamais dans le projet.
+- Interface : onglets Requête, En-têtes, Auth, Variables, Assertions (`editorTabs(…, graphql)`),
+  marque `GQL` à la place de la méthode (éditeur et onglet), `GraphqlEditor.vue` (motif combobox,
+  Ctrl+Espace), store `graphql`.

@@ -12,10 +12,10 @@
 #[cfg(test)]
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
-    bruno, catalog, command, contract, curl, dataset, environment, error, flow, history, http,
-    import, input, layout, local, manifest, network, opencollection, report, request, response,
-    results, script, search, secrets, startup, state, statuses, steps, storage, sync, template,
-    tree, trial, workbench,
+    bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql, history,
+    http, import, input, layout, local, manifest, network, opencollection, report, request,
+    response, results, script, search, secrets, startup, state, statuses, steps, storage, sync,
+    template, tree, trial, workbench,
 };
 
 pub mod commands;
@@ -266,6 +266,9 @@ pub fn run() {
             commands::upload::body_file_pick,
             commands::upload::body_file_drop,
             commands::upload::body_files,
+            commands::graphql::graphql_introspect,
+            commands::graphql::graphql_schema,
+            commands::graphql::graphql_suggest,
             commands::datasets::data_remove,
             commands::datasets::data_parse,
             commands::datasets::data_open,

@@ -6,6 +6,7 @@
 import type { HttpMethod } from "@/types/ipc";
 
 export type EditorTab =
+  | "query"
   | "params"
   | "body"
   | "headers"
@@ -21,6 +22,7 @@ export type EditorTab =
 export type EditorNature = "step" | "request" | "endpoint";
 
 export const TAB_LABELS: Record<EditorTab, string> = {
+  query: "Requête",
   params: "Paramètres",
   body: "Corps",
   headers: "En-têtes",
@@ -38,12 +40,20 @@ const COMMON: EditorTab[] = ["params", "body", "headers", "auth", "assertions"];
 /**
  * Onglets montrés et onglets de « Plus ▾ » d'une requête de nature `nature`. « Données » n'est
  * jamais proposé sur l'étape d'un test (T11) ; « Équipe » seulement pour un projet relié (`team`).
+ * Une requête GraphQL (V3 lot A, GQ1) : Requête, En-têtes, Auth, Variables, Assertions.
  */
 export function editorTabs(
   nature: EditorNature,
   team: boolean,
+  graphql = false,
 ): { shown: EditorTab[]; more: EditorTab[] } {
   const last: EditorTab[] = team ? ["team"] : [];
+  if (graphql) {
+    return {
+      shown: ["query", "headers", "auth", "variables", "assertions"],
+      more: ["settings", "docs", ...last],
+    };
+  }
   switch (nature) {
     case "endpoint":
       return { shown: [...COMMON, "docs"], more: ["settings", "data", "variables", ...last] };
@@ -57,7 +67,11 @@ export function editorTabs(
 /** Méthodes qui portent un corps : l'éditeur s'ouvre sur « Corps ». */
 const WITH_BODY: HttpMethod[] = ["POST", "PUT", "PATCH"];
 
-/** Onglet ouvert à défaut d'un choix gardé (X9) : Corps pour une méthode qui porte un corps. */
-export function defaultTab(method: HttpMethod): EditorTab {
+/**
+ * Onglet ouvert à défaut d'un choix gardé (X9) : Corps pour une méthode qui porte un corps,
+ * Requête pour une requête GraphQL.
+ */
+export function defaultTab(method: HttpMethod, graphql = false): EditorTab {
+  if (graphql) return "query";
   return WITH_BODY.includes(method) ? "body" : "params";
 }

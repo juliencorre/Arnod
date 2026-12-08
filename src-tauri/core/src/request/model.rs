@@ -783,6 +783,35 @@ pub struct Request {
     /// Scripts de la requête (`runtime.scripts`), relus du fichier à l'envoi (R10).
     #[serde(skip)]
     pub scripts: Vec<ScriptSource>,
+    /// V3 lot A : protocole de la requête (`info.type`).
+    #[serde(default)]
+    pub protocol: Protocol,
+    /// V3 lot A : requête et variables GraphQL (`graphql.body`) ; vides pour une requête HTTP.
+    #[serde(default)]
+    pub graphql: GraphqlBody,
+}
+
+/// V3 : protocole d'une requête (`info.type` d'OpenCollection).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Protocol {
+    #[default]
+    Http,
+    Graphql,
+}
+
+/// V3 lot A : corps d'une requête GraphQL (4.5-a).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GraphqlBody {
+    /// Requête ou mutation.
+    #[serde(default)]
+    pub query: String,
+    /// Variables, en texte JSON (un objet), `{{…}}` permis.
+    #[serde(default)]
+    pub variables: String,
 }
 
 impl Request {
@@ -816,7 +845,34 @@ impl Request {
             preserved: Vec::new(),
             inherited: Inherited::default(),
             scripts: Vec::new(),
+            protocol: Protocol::Http,
+            graphql: GraphqlBody::default(),
         }
+    }
+
+    /// V3 lot A : requête GraphQL neuve (4.5-a) : `POST {{baseUrl}}/graphql`, assertion
+    /// « errors absent » en plus de la durée par défaut (GQ5).
+    pub fn graphql(name: impl Into<String>) -> Self {
+        let mut request = Self::new(name);
+        request.protocol = Protocol::Graphql;
+        request.method = Method::Post;
+        request.url = "{{baseUrl}}/graphql".to_owned();
+        request.graphql = GraphqlBody {
+            query: "query {\n  \n}".to_owned(),
+            variables: String::new(),
+        };
+        request.assertions.insert(
+            0,
+            Assertion {
+                id: "erreurs".to_owned(),
+                target: "body.errors".to_owned(),
+                operator: Operator::IsUndefined,
+                value: None,
+                origin: Origin::Manual,
+                enabled: true,
+            },
+        );
+        request
     }
 }
 

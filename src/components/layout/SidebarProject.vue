@@ -92,6 +92,7 @@ const ADD_ITEMS: MenuItem[] = [
   // Lot K (1.2-a ter) : un test d'abord (Ctrl+N), puis une requête libre, hors de tout test.
   { id: "test", label: "Nouveau test", shortcut: "Ctrl+N" },
   { id: "request", label: "Requête libre" },
+  { id: "graphql", label: "Requête GraphQL" },
   { id: "folder", label: "Nouveau dossier", shortcut: "Ctrl+Maj+N" },
   { id: "contract", label: "Ajouter un contrat…", separatorBefore: true },
   { id: "import", label: "Importer…" },
@@ -156,6 +157,7 @@ async function onAdd(item: string): Promise<void> {
   // Ctrl+N, Ctrl+Maj+N (« …-here ») : à la place de la ligne ou de l'onglet actif (T1, X6).
   if (item === "test" || item === "test-here") await tree.value?.newTest(item === "test-here");
   else if (item === "request") await tree.value?.newRequest();
+  else if (item === "graphql") await tree.value?.newGraphql();
   else if (item === "folder" || item === "folder-here")
     await tree.value?.newFolder(item === "folder-here");
   else if (item === "environment") environment.value?.manage(true);

@@ -39,6 +39,7 @@ import CookiesSection from "@/components/workbench/CookiesSection.vue";
 import AuthEditor from "@/components/workbench/AuthEditor.vue";
 import SecretNotice from "@/components/workbench/SecretNotice.vue";
 import BodyEditor from "@/components/workbench/BodyEditor.vue";
+import GraphqlEditor from "@/components/workbench/GraphqlEditor.vue";
 import DynamicValuesMenu from "@/components/workbench/DynamicValuesMenu.vue";
 import EnvironmentChip from "@/components/workbench/EnvironmentChip.vue";
 import PairsEditor from "@/components/workbench/PairsEditor.vue";
@@ -524,7 +525,9 @@ function onKeydown(event: KeyboardEvent): void {
 
 // --- Onglets (X1, X9) : un ensemble fixe par nature, puis « Plus ▾ » ----------------------
 
-const tabSet = computed(() => editorTabs(nature.value, linked.value));
+/** V3 lot A : requête GraphQL (4.5-a). */
+const isGraphql = computed(() => request.value?.protocol === "graphql");
+const tabSet = computed(() => editorTabs(nature.value, linked.value, isGraphql.value));
 /** L'onglet ouvert est gardé pour la requête (X9). */
 const viewKey = computed(() => props.editorKey);
 const tab = computed<EditorTab>({
@@ -533,7 +536,7 @@ const tab = computed<EditorTab>({
     const all = [...tabSet.value.shown, ...tabSet.value.more];
     return chosen !== null && all.includes(chosen)
       ? chosen
-      : defaultTab(request.value?.method ?? "GET");
+      : defaultTab(request.value?.method ?? "GET", isGraphql.value);
   },
   set: (value) => {
     editorView.setTab(viewKey.value, value);
@@ -590,6 +593,8 @@ function isEmpty(id: EditorTab): boolean {
   switch (id) {
     case "body":
       return r.body.kind === "none";
+    case "query":
+      return r.graphql.query.trim() === "";
     case "auth":
       return r.auth.type === "none";
     case "assertions":
@@ -824,8 +829,13 @@ watch(
 
     <form class="editor__line" @submit.prevent="workbench.send(editorKey)">
       <span class="editor__address">
-        <label :for="ids.method" class="sr-only">Méthode</label>
+        <!-- V3 lot A (4.5-a) : une requête GraphQL part toujours en POST (R5), marquée GQL. -->
+        <span v-if="isGraphql" class="editor__method editor__method--gql" title="Requête GraphQL"
+          >GQL</span
+        >
+        <label v-if="!isGraphql" :for="ids.method" class="sr-only">Méthode</label>
         <select
+          v-if="!isGraphql"
           :id="ids.method"
           v-model="request.method"
           class="editor__method"
@@ -1015,6 +1025,14 @@ watch(
           </div>
         </template>
       </div>
+
+      <GraphqlEditor
+        v-else-if="tab === 'query' && editor"
+        v-model="request.graphql"
+        :editor-key="editorKey"
+        :project-id="editor.projectId"
+        :url="request.url"
+      />
 
       <BodyEditor
         v-else-if="tab === 'body'"
@@ -1338,6 +1356,14 @@ watch(
 
 .editor__method--delete {
   color: var(--color-danger);
+}
+
+/* V3 lot A : marque GQL d'une requête GraphQL, à la place de la méthode. */
+.editor__method--gql {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.75rem;
+  color: var(--color-family-data-text);
 }
 
 .editor__url {

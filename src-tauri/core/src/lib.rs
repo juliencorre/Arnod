@@ -15,6 +15,7 @@ pub mod dataset;
 pub mod environment;
 pub mod error;
 pub mod flow;
+pub mod graphql;
 pub mod history;
 pub mod http;
 pub mod import;

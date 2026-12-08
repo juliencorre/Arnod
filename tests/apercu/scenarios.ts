@@ -6,7 +6,8 @@
  * aides de `Gestes`. Ajouter un scénario par écran livré, nommé d'après son repère si possible.
  */
 import { installFakeCore, type FakeCore } from "../fakeCore";
-import { newRequest, okOutcome } from "../fakeWorkbench";
+import { graphqlRequest, newRequest, okOutcome } from "../fakeWorkbench";
+import { boutiqueSchema } from "../fakeV3";
 import { PETSTORE_SOURCE } from "../fakeContracts";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
@@ -2257,6 +2258,95 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
       await g.cliquer(".result__tab", "Envoyé");
       await g.attendre(100);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V3, lot A : GraphQL (docs/plan-v3.md) -------------------------------------
+
+/** « Lire une commande (GraphQL) » : requête, variables, schéma lu, réponse reçue (4.5-a). */
+function commandeGraphql(): FakeCore {
+  const core = installFakeCore(boutiqueSnapshot());
+  const wb = core.workbench;
+  wb.requests.set(
+    "lire-commande.yml",
+    graphqlRequest("Lire une commande (GraphQL)", {
+      graphql: {
+        query:
+          "query Commande($id: ID!) {\n  order(id: $id) {\n    id\n    status\n    total\n    items { sku qty }\n  }\n}",
+        variables: '{\n  "id": "{{orderId}}"\n}',
+      },
+    }),
+  );
+  const request = wb.requests.get("lire-commande.yml");
+  request?.assertions.push(
+    {
+      id: "statut",
+      target: "body.data.order.status",
+      operator: "equals",
+      value: "pending",
+      origin: "manual",
+      enabled: true,
+    },
+    {
+      id: "lignes",
+      target: "body.data.order.items",
+      operator: "isNotEmpty",
+      value: null,
+      origin: "manual",
+      enabled: true,
+    },
+  );
+  wb.envs[0]?.variables.push({ name: "orderId", value: "ord_8F2kQ" });
+  core.uploads.schemas.set(`${BOUTIQUE_TESTS}\n{{baseUrl}}/graphql`, boutiqueSchema());
+  wb.nextSend = okOutcome({
+    response: {
+      status: 200,
+      statusText: "OK",
+      headers: [["content-type", "application/json"]],
+      body: '{"data":{"order":{"id":"ord_8F2kQ","status":"pending","total":59.8,"items":[{"sku":"TSHIRT-M","qty":2}]}}}',
+      truncated: false,
+      sizeBytes: 214,
+      waitMs: 28,
+      receiveMs: 3,
+      totalMs: 31,
+      timeline: {
+        dnsMs: null,
+        connectMs: null,
+        secure: false,
+        serverMs: 28,
+        receiveMs: 3,
+        totalMs: 31,
+      },
+    },
+  });
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "4.5-a": {
+    description: "Requête GraphQL : requête, variables, schéma lu par introspection (4.5-a)",
+    setup: commandeGraphql,
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Lire une commande (GraphQL)");
+      await g.attendre(150);
+      await g.cliquer(".editor__line button[type='submit']");
+      await g.attendre(150);
+    },
+  },
+  "4.5-a-propositions": {
+    description: "Requête GraphQL : la saisie propose les champs du type courant (4.5-a, R6)",
+    setup: commandeGraphql,
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Lire une commande (GraphQL)");
+      await g.attendre(150);
+      await g.saisir(
+        ".graphql__text--query",
+        "query Commande($id: ID!) {\n  order(id: $id) {\n    id\n    st",
+      );
+      await g.attendre(300);
     },
   },
 } satisfies Record<string, Scenario>);
