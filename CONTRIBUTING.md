@@ -30,7 +30,7 @@ le résultat obtenu. **Une faille de sécurité ne se signale pas dans une issue
 
 ## Installer l'environnement (5 minutes)
 
-Prérequis : Node.js 22.23.4+ (ou 24.22.1+, 26.12.1+), Rust stable 1.90+, et sous Linux les
+Prérequis : Node.js 22.23.4+ (ou 24.22.1+, 26.12.1+), Rust stable 1.92+, et sous Linux les
 dépendances système (voir la section « Prérequis » du [README](README.md#prérequis)).
 
 ```sh
