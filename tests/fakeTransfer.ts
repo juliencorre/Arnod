@@ -275,6 +275,53 @@ function apply(
   return { projectId: "", path: to, name, undoToken: token };
 }
 
+/** Dernier appel de `transfer_folder` (projets, dossier de destination, nature et mode). */
+export let lastFolderTransfer: Record<string, unknown> | null = null;
+
+/**
+ * Glisser un dossier, un test ou un template (`transfer_folder`) : le faux établi est commun aux
+ * projets, l'élément est donc rangé dans le même. Les dépendances signalées sont testées côté
+ * Rust (`tree/folder_transfer_tests.rs`).
+ */
+function moveFolder(wb: FakeWorkbench, args: Record<string, unknown>): Record<string, unknown> {
+  lastFolderTransfer = { ...args };
+  const path = String(args.path);
+  const kind = String(args.kind);
+  const mode = String(args.mode);
+  const name = fileOf(path);
+  const parent = kind === "toTemplate" ? "templates" : String(args.folder);
+  let free = name;
+  let n = 2;
+  const taken = (candidate: string): boolean =>
+    folders(wb).includes(parent === "" ? candidate : `${parent}/${candidate}`);
+  if (parentOf(path) === parent) free = `${name} (copie)`;
+  while (taken(free)) free = `${name} ${String(n++)}`;
+  const to = parent === "" ? free : `${parent}/${free}`;
+  const touched: [string, RequestDoc | null][] = [];
+  wb.folders.add(to);
+  for (const [p, request] of [...wb.requests.entries()]) {
+    if (!p.startsWith(`${path}/`)) continue;
+    const copy = `${to}${p.slice(path.length)}`;
+    wb.requests.set(copy, structuredClone(request));
+    touched.push([copy, null]);
+    if (mode === "move" && kind !== "fromTemplate") {
+      touched.push([p, structuredClone(request)]);
+      wb.requests.delete(p);
+    }
+  }
+  if (mode === "move" && kind !== "fromTemplate") wb.folders.delete(path);
+  const token = `transfert-${String(undoBy.size + 1)}`;
+  undoBy.set(token, touched);
+  createdBy.set(token, to);
+  return {
+    projectId: String(args.target),
+    path: to,
+    name: free,
+    notes: [] as TransferChange[],
+    undoToken: token,
+  };
+}
+
 /** Commandes de « Copier ou déplacer » ; `undefined` si `cmd` n'en est pas une. */
 export function handleTransfer(
   wb: FakeWorkbench,
@@ -293,6 +340,8 @@ export function handleTransfer(
         ...apply(wb, contracts, path, args.destination as TransferTarget, String(args.mode)),
         projectId: String(args.target),
       };
+    case "transfer_folder":
+      return moveFolder(wb, args);
     case "transfer_undo": {
       const entries = undoBy.get(String(args.undoToken));
       if (!entries) throw { kind: "undoExpired", message: "Ne peut plus être annulé." };

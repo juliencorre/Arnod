@@ -344,6 +344,7 @@ fn folder(path: &str, children: Vec<TreeNode>) -> TreeNode {
         tags: Vec::new(),
         template: None,
         steps: 0,
+        flow_steps: Vec::new(),
     }
 }
 
@@ -851,5 +852,65 @@ fn t10_une_requete_d_un_test_porte_le_numero_de_son_etape_dans_le_schema() {
     assert!(nodes.iter().any(|n| matches!(
         n,
         TreeNode::Request { name, step: None, .. } if name == "Santé"
+    )));
+}
+
+#[test]
+fn les_etapes_d_un_test_sont_toutes_dans_la_barre_laterale_avec_leur_nature() {
+    use crate::flow::{Action, Flow, Step, StepKind};
+    use std::collections::BTreeMap;
+
+    let dir = project();
+    create_folder(dir.path(), "", "inventaire").unwrap();
+    let request = create_request(dir.path(), "inventaire", Some("Étape 1")).unwrap();
+    let file = request.rsplit('/').next().unwrap().to_owned();
+    let template = |id: &str, name: &str| Step {
+        id: id.into(),
+        name: name.into(),
+        action: Action::Template {
+            template: "templates/Commandes/Créer".into(),
+            values: BTreeMap::new(),
+        },
+        next: None,
+        on_failure: None,
+    };
+    let flow = Flow {
+        on_failure: Default::default(),
+        steps: vec![
+            template("t1", "Template"),
+            template("t2", ""),
+            Step::request(&file),
+        ],
+    };
+    crate::flow::edit::save(dir.path(), "inventaire", &flow).unwrap();
+
+    let nodes = read(dir.path()).unwrap();
+    let Some(TreeNode::Folder {
+        flow_steps, steps, ..
+    }) = nodes
+        .iter()
+        .find(|n| matches!(n, TreeNode::Folder { name, .. } if name == "inventaire"))
+    else {
+        panic!("test absent");
+    };
+    assert_eq!(*steps, 3);
+    let shown: Vec<_> = flow_steps
+        .iter()
+        .map(|s| (s.kind, s.name.as_str(), s.file.as_deref()))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            (StepKind::Template, "Template", None),
+            // Sans nom : le dernier segment du template joué.
+            (StepKind::Template, "Créer", None),
+            (StepKind::Request, "", Some(file.as_str())),
+        ]
+    );
+    // Le référentiel de tests les garde.
+    let tests = tests_view(&nodes, &HashSet::new());
+    assert!(tests.iter().any(|n| matches!(
+        n,
+        TreeNode::Folder { flow_steps, .. } if flow_steps.len() == 3
     )));
 }
