@@ -994,7 +994,7 @@ pages:
         etat: livré
         pr: [97]
         version: V4
-        captures: [v4-test-schema]
+        captures: [v4-test-schema, v4-etape-executee]
         ecart:
           texte: "Palette en quatre groupes, natures livrées seulement : Appels (REST), Logique (Condition, Boucle, Attente), Données et code (Variable, Script), Réutiliser (Test existant, Template) ; ni SOAP (V5), IHM (V6) ou Manuelle (V7), ni champ « Rechercher… » (la recherche est dans « + Étape ▾ » et le « + » d'un lien) ; « Parcourir le catalogue… » ouvre le catalogue des étapes, en lecture seule."
           aligner: maquette
@@ -1039,7 +1039,7 @@ pages:
             aligner: maquette
           - texte: "Pas de « Relancer depuis cette étape » : rejouer la fin d'un test avec les valeurs de la session reste à décider (plan V4, hors périmètre)."
             aligner: à décider
-          - texte: "L'étape exécutée choisie montre son exécution dans le panneau, comme l'étape IHM de la même page : verdict (« ✕ En échec · 200 · 12 ms »), puis onglets Résultat (erreur, assertions et valeur reçue, valeurs extraites, branche ou détail), Envoyé (URL résolue, en-têtes, corps, variables utilisées) et Réponse (code, durée, taille, en-têtes, corps, valeur en échec surlignée), et Définition (le panneau de 4.3-c). L'échange vient du dernier résultat de la requête gardé par le cœur, en mémoire seulement."
+          - texte: "L'étape exécutée choisie montre son exécution dans le panneau, comme l'étape IHM de la même page : verdict (« ✕ En échec · 200 · 12 ms »), puis onglets Résultat (erreur, assertions et valeur reçue, valeurs extraites, branche ou détail), Envoyé (URL résolue, en-têtes, corps, variables utilisées) et Réponse (code, durée, taille, en-têtes, corps, valeur en échec surlignée), et Définition (le panneau de 4.3-c). L'échange vient du dernier résultat de la requête gardé par le cœur, en mémoire seulement ; le corps envoyé est mis en forme par le cœur, une valeur JSON reçue ou extraite est indentée."
             aligner: maquette
       e:
         etat: livré

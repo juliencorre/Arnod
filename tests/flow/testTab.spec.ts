@@ -501,6 +501,14 @@ describe("étape exécutée : son exécution dans le panneau (4.3-d)", () => {
           actual: "400",
           ignored: false,
         },
+        {
+          id: "a2",
+          target: "body.client",
+          passed: true,
+          message: null,
+          actual: '{"id":7,"tags":["vip"]}',
+          ignored: false,
+        },
       ]);
     });
     await click(page(), ".test button", "Exécuter le test");
@@ -529,6 +537,8 @@ describe("étape exécutée : son exécution dans le panneau (4.3-d)", () => {
     const checks = panel.get('[aria-label="Résultat des assertions"]').text();
     expect(checks).toContain("status");
     expect(checks).toContain("attendu 201, reçu 400");
+    // Une valeur JSON reçue est indentée, sur plusieurs lignes.
+    expect(panel.get(".exec__pretty").text()).toBe('{\n  "id": 7,\n  "tags": [\n    "vip"\n  ]\n}');
     expect(checks).toContain("reçu 400");
 
     await click(page(), ".panel [role='tab']", "Envoyé");

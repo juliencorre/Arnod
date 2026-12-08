@@ -32,6 +32,14 @@ export const useRunsStore = defineStore("runs", () => {
   }
 
   /**
+   * Corps envoyé par une étape (4.3-d), mis en forme par le cœur comme une réponse : JSON
+   * indenté, XML, ou tel quel ; le format se lit dans les en-têtes envoyés.
+   */
+  function renderSent(body: string, headers: [string, string][]): Promise<RenderedBody> {
+    return ipc.responseRender(body, headers, null);
+  }
+
+  /**
    * « Exporter ▾ » (5.2-f, Q9) : le rapport du run, écrit là où l'utilisateur le choisit dans le
    * sélecteur natif ; le chemin écrit, `null` si l'utilisateur annule.
    */
@@ -39,5 +47,5 @@ export const useRunsStore = defineStore("runs", () => {
     return ipc.runExport(projectId, run, format);
   }
 
-  return { open, lineResult, exportReport };
+  return { open, lineResult, renderSent, exportReport };
 });

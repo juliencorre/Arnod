@@ -14,7 +14,7 @@ import { formatBytes, formatDuration, formatTime } from "@/lib/format";
 import { bodyPathOf, sourceLabel } from "@/lib/sent";
 import type { StepPanelTab } from "@/stores/flows";
 import { type LineResult, useRunsStore } from "@/stores/runs";
-import type { AssertionResult, BodyToken, RunItem } from "@/types/ipc";
+import type { AssertionResult, BodyToken, RenderedBody, RunItem } from "@/types/ipc";
 
 const props = defineProps<{
   projectId: string;
@@ -74,16 +74,48 @@ const newer = computed(() => {
   return at !== null && props.finishedAt !== null && at > props.finishedAt + 1000 ? at : null;
 });
 
-/** Corps envoyé, réindenté s'il est en JSON. */
-const sentBody = computed(() => {
-  const text = sent.value?.body ?? null;
-  if (text === null || text === "") return null;
+/** Corps envoyé, mis en forme par le cœur (JSON indenté, XML) ; `null` sans corps. */
+const sentBody = ref<RenderedBody | null>(null);
+watch(
+  sent,
+  async (current) => {
+    const ticket = reading;
+    const text = current?.body ?? null;
+    if (current === null || text === null || text === "") {
+      sentBody.value = null;
+      return;
+    }
+    try {
+      const rendered = await runs.renderSent(text, current.headers);
+      if (ticket === reading) sentBody.value = rendered;
+    } catch {
+      if (ticket === reading)
+        sentBody.value = {
+          format: "text",
+          detected: "text",
+          lines: text.split("\n").map((line) => [{ kind: "text", text: line }]),
+          notice: null,
+        };
+    }
+  },
+  { immediate: true },
+);
+
+/**
+ * Valeur reçue, extraite ou utilisée : un objet ou un tableau JSON est montré indenté, sur
+ * plusieurs lignes ; `null` pour une valeur simple, écrite sur sa ligne.
+ */
+function pretty(value: string | null): string | null {
+  if (value === null) return null;
+  const text = value.trim();
+  if (!(text.startsWith("{") || text.startsWith("["))) return null;
   try {
-    return JSON.stringify(JSON.parse(text), null, 2);
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === "object" && parsed !== null ? JSON.stringify(parsed, null, 2) : null;
   } catch {
-    return text;
+    return null;
   }
-});
+}
 
 const failed = computed(() =>
   props.item.assertions.filter((check) => !check.passed && !check.ignored),
@@ -192,9 +224,11 @@ const passedCases = computed(() => props.item.cases.filter((c) => c.status === "
             <span v-if="check.message && !check.passed" class="exec__muted">{{
               check.message
             }}</span>
-            <span v-else-if="check.actual !== null" class="exec__muted"
-              >reçu <code class="exec__value">{{ check.actual }}</code></span
-            >
+            <template v-else-if="check.actual !== null">
+              <span class="exec__muted">reçu</span>
+              <pre v-if="pretty(check.actual)" class="exec__pretty">{{ pretty(check.actual) }}</pre>
+              <code v-else class="exec__value">{{ check.actual }}</code>
+            </template>
           </li>
         </ul>
       </div>
@@ -213,7 +247,9 @@ const passedCases = computed(() => props.item.cases.filter((c) => c.status === "
           <li v-for="value in item.extracted" :key="value.name" class="exec__pair">
             <code class="exec__target">{{ value.name }}</code>
             <span class="exec__muted">← {{ value.source }}</span>
+            <pre v-if="pretty(value.value)" class="exec__pretty">{{ pretty(value.value) }}</pre>
             <code
+              v-else
               class="exec__value"
               :class="{ 'exec__value--missing': value.value === null }"
               :title="value.message ?? value.value ?? ''"
@@ -253,15 +289,22 @@ const passedCases = computed(() => props.item.cases.filter((c) => c.status === "
         </details>
         <template v-if="sentBody !== null">
           <p class="exec__label">Corps envoyé</p>
-          <pre class="exec__code" tabindex="0" aria-label="Corps envoyé">{{ sentBody }}</pre>
+          <div class="exec__code" role="region" tabindex="0" aria-label="Corps envoyé">
+            <div v-for="(tokens, n) in sentBody.lines" :key="n" class="exec__code-line">
+              <span v-for="(token, t) in tokens" :key="t" :class="'tok--' + token.kind">{{
+                token.text
+              }}</span>
+            </div>
+          </div>
         </template>
         <template v-if="sent.used.length > 0">
           <p class="exec__label">Variables utilisées · {{ sent.used.length }}</p>
           <ul class="exec__list" aria-label="Variables utilisées">
             <li v-for="used in sent.used" :key="used.name" class="exec__pair">
               <code class="exec__target">{{ used.name }}</code>
-              <code class="exec__value" :title="used.value">{{ used.value }}</code>
               <span class="exec__muted">{{ sourceLabel(used.source, sent.environment) }}</span>
+              <pre v-if="pretty(used.value)" class="exec__pretty">{{ pretty(used.value) }}</pre>
+              <code v-else class="exec__value" :title="used.value">{{ used.value }}</code>
             </li>
           </ul>
         </template>
@@ -540,6 +583,21 @@ const passedCases = computed(() => props.item.cases.filter((c) => c.status === "
   font-size: var(--editor-font-size);
   white-space: pre-wrap;
   word-break: break-word;
+  background-color: var(--color-bg);
+}
+
+/* Valeur JSON (objet, tableau) reçue ou extraite : indentée, sous son nom. */
+.exec__pretty {
+  flex-basis: 100%;
+  max-height: 12rem;
+  margin: 0 0 0 calc(1ch + 0.375rem);
+  padding: 0.25rem 0.5rem;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  white-space: pre;
   background-color: var(--color-bg);
 }
 
