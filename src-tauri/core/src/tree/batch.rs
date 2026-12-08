@@ -61,7 +61,10 @@ pub fn normalize(paths: &[String]) -> Vec<String> {
 }
 
 /// Textes de tous les fichiers sous `path` (le fichier lui-même s'il n'est pas un dossier).
-fn texts_under(path: &Path, out: &mut Vec<(PathBuf, String)>) -> Result<(), CommandError> {
+pub(super) fn texts_under(
+    path: &Path,
+    out: &mut Vec<(PathBuf, String)>,
+) -> Result<(), CommandError> {
     if path.is_dir() {
         let entries =
             fs::read_dir(path).map_err(|e| CommandError::io("Lecture impossible", path, &e))?;

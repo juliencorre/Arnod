@@ -28,6 +28,7 @@ import type { MenuItem } from "@/components/ui/menu";
 import SectionHeading from "@/components/ui/SectionHeading.vue";
 import TreeFilter from "@/components/workbench/TreeFilter.vue";
 import TreeRow from "@/components/workbench/TreeRow.vue";
+import { useFolderDrop } from "@/composables/useFolderDrop";
 import {
   ancestors,
   creationPlace,
@@ -66,6 +67,9 @@ const workbench = useWorkbenchStore();
 /** Arborescence sans les requêtes liées à un contrat, calculée par le cœur (R5). */
 const nodes = computed(() => workbench.trees[props.projectId]?.tests ?? []);
 const projectName = computed(() => useCatalogStore().projectById(props.projectId)?.name ?? "");
+/** Un dossier, un test ou un template déposé sur l'en-tête va à la racine du référentiel. */
+const rootDrop = useFolderDrop(() => props.projectId, false);
+const rootDropping = rootDrop.dropping;
 const toasts = useToastStore();
 const sidebar = useSidebarStore();
 const transfer = useTransferStore();
@@ -464,7 +468,11 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
       title="Référentiel de tests"
       :count="requestCount"
       :expanded="open"
+      :class="{ 'tree__head--drop': rootDropping }"
       @toggle="toggleSection"
+      @dragover="rootDrop.onDragOver"
+      @dragleave="rootDrop.onDragLeave"
+      @drop="rootDrop.onDrop"
     >
       <BaseMenu
         :items="ADD_ITEMS"
@@ -539,6 +547,10 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
 </template>
 
 <style scoped>
+.tree__head--drop {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
 .tree {
   display: flex;
   flex-direction: column;

@@ -322,6 +322,7 @@ pub fn run() {
             commands::transfer::transfer_preview,
             commands::transfer::transfer_apply,
             commands::transfer::transfer_undo,
+            commands::transfer::transfer_folder,
             // Lot L allégé - Mises à jour.
             commands::updates::updates_load,
             commands::updates::updates_save,

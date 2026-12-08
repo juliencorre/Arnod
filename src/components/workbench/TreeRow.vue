@@ -32,7 +32,16 @@ import StatusMark from "@/components/workbench/StatusMark.vue";
 import { countStatuses, requestPaths } from "@/lib/status";
 import { initial } from "@/lib/sync";
 import { highlight, matchedByUrl, type TreeFilter } from "@/lib/treeFilter";
-import { REQUEST_DRAG, dragged, startRequestDrag } from "@/lib/requestDrag";
+import {
+  REQUEST_DRAG,
+  containsPath,
+  dragged,
+  draggedFolder,
+  dropMode,
+  isFolderDrag,
+  startFolderDrag,
+  startRequestDrag,
+} from "@/lib/requestDrag";
 import { firstChildItem, parentItem, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { TREE_NAMING } from "@/lib/treeNaming";
 import { vTitleIfCut } from "@/lib/truncate";
@@ -398,31 +407,50 @@ function onClipboardKey(event: KeyboardEvent): void {
 }
 
 function onDragStart(event: DragEvent): void {
-  if (props.node.kind !== "request") return;
-  startRequestDrag(event, {
-    projectId: props.projectId,
-    path: props.node.path,
-    name: props.node.name,
-  });
+  const node = props.node;
+  const source = { projectId: props.projectId, path: node.path, name: node.name };
+  // Un dossier ou un test se glisse aussi, vers un dossier de ce projet ou d'un autre projet
+  // ouvert, ou vers « Templates » (glisser déplace, Ctrl+glisser copie).
+  if (node.kind === "folder") startFolderDrag(event, { ...source, template: false });
+  else startRequestDrag(event, source);
 }
 
 /** Une requête glissée se dépose sur un dossier, un test, ou une étape (après elle). */
 const dropTarget = computed(() => props.node.kind === "folder" || props.step !== undefined);
+/** Un dossier, un test ou un template glissé se dépose sur un dossier (pas dans un test). */
+const folderTarget = computed(() => props.node.kind === "folder" && !props.node.test);
 const dropping = ref(false);
 
 function onDragOver(event: DragEvent): void {
-  if (!dropTarget.value || !event.dataTransfer?.types.includes(REQUEST_DRAG)) return;
+  if (!event.dataTransfer) return;
+  const accepted =
+    (dropTarget.value && event.dataTransfer.types.includes(REQUEST_DRAG)) ||
+    (folderTarget.value && isFolderDrag(event));
+  if (!accepted) return;
   event.preventDefault();
-  event.dataTransfer.dropEffect = event.ctrlKey ? "copy" : "move";
+  event.dataTransfer.dropEffect = dropMode(event);
   dropping.value = true;
 }
 
 async function onDrop(event: DragEvent): Promise<void> {
   dropping.value = false;
+  const folder = draggedFolder(event);
+  if (folder) {
+    if (!folderTarget.value) return;
+    event.preventDefault();
+    // Un dossier ne se dépose ni sur lui-même ni dans un de ses sous-dossiers.
+    if (folder.projectId === props.projectId && containsPath(folder.path, props.node.path)) return;
+    try {
+      await transfer.moveFolder(folder, props.projectId, props.node.path, dropMode(event));
+    } catch (caught) {
+      toasts.showError(caught);
+    }
+    return;
+  }
   const source = dragged(event);
   if (!dropTarget.value || !source || source.path === props.node.path) return;
   event.preventDefault();
-  const mode = event.ctrlKey ? "copy" : "move";
+  const mode = dropMode(event);
   transfer.clipboard = { ...source, mode };
   await pasteHere(mode);
 }
@@ -606,7 +634,7 @@ function toggleFromChevron(): void {
         :aria-level="depth + 1"
         :tabindex="isTabStop ? 0 : -1"
         :data-path="node.path"
-        :draggable="node.kind === 'request'"
+        :draggable="true"
         @dragstart="onDragStart"
         @keydown="onKeydown"
         @click="onClick"
