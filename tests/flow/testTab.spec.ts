@@ -251,6 +251,91 @@ describe("une seule numérotation, code des étapes, « Si une étape échoue »
     expect(count.text()).toContain("Étape 3 sur 3");
   });
 
+  it("la barre latérale montre toutes les étapes du test, pas seulement les requêtes", async () => {
+    await openTest();
+    const test = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.attributes("data-path") === "Clients");
+    const group = test?.element.closest("li")?.querySelector('[role="group"]');
+    const steps = Array.from(group?.querySelectorAll('[role="treeitem"]') ?? []).map((r) =>
+      r.textContent.replace(/\s+/g, " ").trim(),
+    );
+    // La condition a sa ligne, à son numéro, entre les deux requêtes.
+    expect(steps.map((s) => s.slice(0, 1))).toEqual(["1", "2", "3"]);
+    expect(steps[1]).toContain("Client créé ?");
+    // Un clic ouvre le test, l'étape choisie.
+    const condition = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Client créé ?"));
+    await condition?.trigger("click");
+    await flushPromises();
+    expect(page().get(".test__sr").text()).toBe("Étape choisie : Condition");
+  });
+
+  it("au clavier, une étape du test porte l'arrêt de tabulation et Gauche revient au test", async () => {
+    await openTest();
+    const condition = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Client créé ?"));
+    const test = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.attributes("data-path") === "Clients");
+    // Bas depuis l'étape 1 atteint la condition.
+    const first = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Créer"));
+    (first?.element as HTMLElement).focus();
+    await first?.trigger("keydown", { key: "ArrowDown" });
+    expect(document.activeElement).toBe(condition?.element);
+    await flushPromises();
+    // Elle garde l'arrêt de tabulation (Maj+Tab puis Tab y revient).
+    expect(condition?.attributes("tabindex")).toBe("0");
+    await condition?.trigger("keydown", { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(test?.element);
+  });
+
+  it("Ctrl+N sur une étape du test y ajoute une étape ; supprimée, elle rend l'arrêt", async () => {
+    const core = await openTest();
+    const condition = (): HTMLElement | undefined =>
+      page()
+        .findAll('[role="treeitem"]')
+        .find((r) => r.text().includes("Client créé ?"))?.element as HTMLElement | undefined;
+    condition()?.focus();
+    await flushPromises();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true }));
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_add_step")?.args).toMatchObject({
+      test: "Clients",
+    });
+    // La condition supprimée, une ligne montrée reprend l'arrêt de tabulation.
+    condition()?.focus();
+    condition()?.click();
+    await flushPromises();
+    await click(page(), ".panel button", "Supprimer l'étape");
+    await flushPromises();
+    expect(condition()).toBeUndefined();
+    expect(page().findAll('[role="treeitem"][tabindex="0"]')).toHaveLength(1);
+  });
+
+  it("une étape ajoutée dans l'onglet du test renumérote la barre latérale", async () => {
+    await openTest();
+    // Un template inséré entre « Créer » et la condition : « Lister » passe à l'étape 4.
+    await page().findAll(".steps__insert")[0]?.trigger("click");
+    await flushPromises();
+    const input = page().get(".steps__picker .picker__input");
+    await input.setValue("templ");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    const lister = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Lister"));
+    expect(lister?.get(".row__step").text()).toBe("4");
+    const names = page()
+      .findAll('[role="treeitem"] .row__step')
+      .map((n) => n.text());
+    expect(names).toEqual(["1", "2", "3", "4"]);
+  });
+
   it("sans run, la marque d'une étape porte le code de sa dernière exécution", async () => {
     await openTest((c) => {
       c.workbench.statuses["Clients/creer.yml"] = { passed: true, at: 1, httpStatus: 201 };
@@ -317,6 +402,53 @@ describe("ajouter une étape (4.3-e) et la configurer (4.3-c)", () => {
     const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
     const script = saved.steps.at(-1);
     expect(script?.kind === "script" && script.code).toBe("assert(response.status === 201);");
+  });
+
+  it("une frappe pendant la relecture de l'arborescence est gardée et enregistrée (4.2-a)", async () => {
+    const core = await openTest();
+    await click(page(), ".test button", "+ Étape ▾");
+    const input = page().get(".picker__input");
+    await input.setValue("scri");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    // L'arborescence est relue (enregistrement du schéma, autre fenêtre) : l'onglet relit le test
+    // pendant que le code se tape.
+    const release = core.holdNext("test_read");
+    const workbench = useWorkbenchStore();
+    const projectId = Object.keys(workbench.trees)[0] ?? "";
+    await workbench.refreshTree(projectId);
+    await flushPromises();
+    await page().get(".panel__code").setValue("vars.set('a', 1);");
+    release();
+    await flushPromises();
+    expect((page().get(".panel__code").element as HTMLTextAreaElement).value).toBe(
+      "vars.set('a', 1);",
+    );
+    await wait(AUTOSAVE_MS + 50);
+    await flushPromises();
+    const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
+    const script = saved.steps.at(-1);
+    expect(script?.kind === "script" && script.code).toBe("vars.set('a', 1);");
+  });
+
+  it("un enregistrement refusé garde le brouillon quand l'arborescence est relue", async () => {
+    const core = await openTest();
+    await click(page(), ".step__name", "Client créé ?");
+    core.failNext("flow_save", { kind: "invalidRequest", message: "Refusé." });
+    await page().get('.panel [aria-label="Valeur"]').setValue("999");
+    await wait(AUTOSAVE_MS + 50);
+    await flushPromises();
+    const reads = core.calls.filter((c) => c.cmd === "test_read").length;
+    // L'enregistrement est retenté avant la relecture, et refusé encore.
+    core.failNext("flow_save", { kind: "invalidRequest", message: "Refusé." });
+    const workbench = useWorkbenchStore();
+    await workbench.refreshTree(Object.keys(workbench.trees)[0] ?? "");
+    await flushPromises();
+    // Le brouillon refusé n'est pas remplacé par la version enregistrée.
+    expect(core.calls.filter((c) => c.cmd === "test_read").length).toBe(reads);
+    expect((page().get('.panel [aria-label="Valeur"]').element as HTMLInputElement).value).toBe(
+      "999",
+    );
   });
 
   it("une condition se règle : cible, valeur, si oui et sinon", async () => {
@@ -483,5 +615,106 @@ describe("test en schéma (4.3-b, 4.3-b bis, 4.3-d)", () => {
       .map((m) => m.text());
     expect(marks[0]).toMatch(/^✓/);
     expect(page().findAll(".links__path--taken").length).toBeGreaterThan(0);
+  });
+});
+
+describe("étape exécutée : son exécution dans le panneau (4.3-d)", () => {
+  it("montre le verdict, les assertions avec la valeur reçue, l'envoi et la réponse", async () => {
+    const core = await openTest((c) => {
+      c.workbench.runStatus.set("Clients/creer.yml", "failed");
+      c.workbench.runCodes.set("Clients/creer.yml", 400);
+      c.workbench.runBodies.set("Clients/creer.yml", '{"error":"nom manquant"}');
+      c.workbench.runChecks.set("Clients/creer.yml", [
+        {
+          id: "a1",
+          target: "status",
+          passed: false,
+          message: "attendu 201, reçu 400",
+          actual: "400",
+          ignored: false,
+        },
+        {
+          id: "a2",
+          target: "body.client",
+          passed: true,
+          message: null,
+          actual: '{"id":7,"tags":["vip"]}',
+          ignored: false,
+        },
+      ]);
+    });
+    await click(page(), ".test button", "Exécuter le test");
+    await click(page(), ".zone__tab-button", "Clients");
+    // Ce qui est parti, tel que le cœur le garde avec le résultat (E9).
+    const result = core.workbench.results.get("Clients/creer.yml");
+    if (!result?.outcome) throw new Error("résultat attendu");
+    result.outcome.sent = {
+      environment: "Local",
+      method: "POST",
+      url: "https://api.example.test/clients",
+      headers: [["content-type", "application/json"]],
+      body: '{"name":""}',
+      drawn: [],
+      used: [{ name: "baseUrl", value: "https://api.example.test", source: "environment" }],
+      extracted: [],
+      oauth2: null,
+    };
+    await click(page(), ".step__name", "Créer");
+    await flushPromises();
+    const panel = page().get(".panel");
+    expect(panel.get(".panel__verdict").text()).toBe("✕ En échec · 400 · 12 ms");
+    const tabs = panel.findAll('[role="tab"]').map((t) => t.text());
+    expect(tabs).toEqual(["Résultat", "Envoyé", "Réponse", "Définition"]);
+    expect(panel.get('[role="tab"][aria-selected="true"]').text()).toBe("Résultat");
+    const checks = panel.get('[aria-label="Résultat des assertions"]').text();
+    expect(checks).toContain("status");
+    expect(checks).toContain("attendu 201, reçu 400");
+    // Une valeur JSON reçue est indentée, sur plusieurs lignes.
+    expect(panel.get(".exec__pretty").text()).toBe('{\n  "id": 7,\n  "tags": [\n    "vip"\n  ]\n}');
+    expect(checks).toContain("reçu 400");
+
+    await click(page(), ".panel [role='tab']", "Envoyé");
+    await flushPromises();
+    const sent = page().get(".panel [role='tabpanel']").text();
+    expect(sent).toContain("POST https://api.example.test/clients");
+    expect(sent).toContain("content-type");
+    expect(sent).toContain('"name": ""');
+    expect(sent).toContain("baseUrl");
+
+    await click(page(), ".panel [role='tab']", "Réponse");
+    await flushPromises();
+    const received = page().get(".panel [role='tabpanel']");
+    expect(received.get(".exec__status").text()).toContain("400");
+    expect(received.get('[aria-label="Corps de la réponse"]').text()).toContain("nom manquant");
+
+    // L'onglet choisi reste d'une étape exécutée à l'autre ; la définition reste accessible.
+    await click(page(), ".panel [role='tab']", "Définition");
+    expect(page().get(".panel").text()).toContain("Supprimer l'étape");
+  });
+
+  it("une étape en erreur dit pourquoi, et qu'aucune réponse n'est arrivée", async () => {
+    await openTest((c) => {
+      c.workbench.runStatus.set("Clients/creer.yml", "error");
+    });
+    await click(page(), ".test button", "Exécuter le test");
+    await click(page(), ".zone__tab-button", "Clients");
+    await click(page(), ".step__name", "Créer");
+    await flushPromises();
+    const panel = page().get(".panel");
+    expect(panel.get(".panel__verdict").text()).toContain("En erreur");
+    expect(panel.get(".exec__error").text()).toContain(
+      "Variable « x » absente de l'environnement Local.",
+    );
+    await click(page(), ".panel [role='tab']", "Réponse");
+    await flushPromises();
+    expect(page().get(".panel").text()).toContain("Aucune réponse reçue");
+  });
+
+  it("sans exécution, le panneau ne montre que la définition", async () => {
+    await openTest();
+    await click(page(), ".step__name", "Créer");
+    const panel = page().get(".panel");
+    expect(panel.findAll('[role="tab"]')).toHaveLength(0);
+    expect(panel.text()).toContain("Assertions");
   });
 });

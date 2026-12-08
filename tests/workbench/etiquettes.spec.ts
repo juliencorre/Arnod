@@ -46,6 +46,7 @@ const NODES: TreeNode[] = [
     tags: [],
     template: null,
     steps: 0,
+    flowSteps: [],
     children: [
       request("b", ["Non-régression", "nominal"]),
       request("c", ["non-régression", "paiement"]),

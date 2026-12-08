@@ -39,7 +39,7 @@ import {
   visiblePaths,
 } from "@/lib/tree";
 import { filterTree, parseFilter } from "@/lib/treeFilter";
-import { onTreeKeydown, TREE_TAB_STOP } from "@/lib/treeKeyboard";
+import { onTreeKeydown, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { namingTexts, TREE_NAMING, type NamingEnd, type NamingKind } from "@/lib/treeNaming";
 import { useCatalogStore } from "@/stores/catalog";
 import { useSelectionStore } from "@/stores/selection";
@@ -122,8 +122,25 @@ const activePath = computed(() => {
     ? content.path
     : null;
 });
+/**
+ * Étape d'un test qui n'est pas une requête (4.2-a) : sa clé `<test>#<étape>` vaut tant que son
+ * test est déplié, hors filtre (les étapes n'y sont pas montrées).
+ */
+function stepShown(key: string, shownPaths: string[]): boolean {
+  const test = key.slice(0, key.indexOf(STEP_KEY));
+  const id = key.slice(key.indexOf(STEP_KEY) + STEP_KEY.length);
+  return (
+    filter.value === null &&
+    shownPaths.includes(test) &&
+    !(workbench.trees[props.projectId]?.collapsed ?? []).includes(test) &&
+    // Une étape supprimée depuis ne garde pas l'arrêt : il revient à une ligne montrée.
+    (findFolder(shown.value, test)?.flowSteps.some((step) => step.id === id) ?? false)
+  );
+}
 const tabStop = computed<string | null>(() => {
   const shownPaths = visible.value;
+  if (current.value?.includes(STEP_KEY) && stepShown(current.value, shownPaths))
+    return current.value;
   if (current.value !== null && shownPaths.includes(current.value)) return current.value;
   if (activePath.value !== null && shownPaths.includes(activePath.value)) return activePath.value;
   return shownPaths[0] ?? null;
@@ -133,7 +150,8 @@ provide(TREE_TAB_STOP, tabStop);
 function onTreeFocus(event: FocusEvent): void {
   const item =
     event.target instanceof Element ? event.target.closest<HTMLElement>('[role="treeitem"]') : null;
-  if (item?.dataset.path !== undefined) current.value = item.dataset.path;
+  const key = item?.dataset.treeKey ?? item?.dataset.path;
+  if (key !== undefined) current.value = key;
 }
 const filterField = useTemplateRef<InstanceType<typeof TreeFilter>>("filterField");
 
@@ -290,7 +308,12 @@ function nameAt(path: string): string {
 /** Ligne focalisée de cet arbre, sinon l'élément de l'onglet actif. */
 function contextPath(): string | null {
   const focused = document.activeElement?.closest<HTMLElement>('[role="treeitem"]');
-  if (focused && list.value?.contains(focused)) return focused.dataset.path ?? null;
+  if (focused && list.value?.contains(focused)) {
+    // Une étape qui n'est pas une requête : son test (Ctrl+N y ajoute une étape).
+    const key = focused.dataset.treeKey;
+    if (key !== undefined) return key.slice(0, key.indexOf(STEP_KEY));
+    return focused.dataset.path ?? null;
+  }
   const content = windows.activeTab?.content;
   return (content?.kind === "request" || content?.kind === "test" || content?.kind === "folder") &&
     content.projectId === props.projectId

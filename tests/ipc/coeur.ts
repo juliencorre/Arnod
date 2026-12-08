@@ -559,7 +559,9 @@ export type TransferredRequest = { path: string, name: string, };
 
 export type TransferredTrial = { test: string, step: string, };
 
-export type TreeNode = { "kind": "folder", name: string, path: string, children: Array<TreeNode>, requestCount: number, test: boolean, tags: Array<string>, template: string | null, steps: number, } | { "kind": "request", name: string, path: string, method: HttpMethod | null, assertionCount: number, invalid: boolean, contract: string | null, url: string, tags: Array<string>, step: number | null, };
+export type TreeNode = { "kind": "folder", name: string, path: string, children: Array<TreeNode>, requestCount: number, test: boolean, tags: Array<string>, template: string | null, steps: number, flowSteps: Array<TreeStep>, } | { "kind": "request", name: string, path: string, method: HttpMethod | null, assertionCount: number, invalid: boolean, contract: string | null, url: string, tags: Array<string>, step: number | null, };
+
+export type TreeStep = { id: string, kind: StepKind, name: string, file: string | null, };
 
 export type TreeView = { nodes: Array<TreeNode>, tests: Array<TreeNode>, collapsed: Array<string>, templates: Array<TemplateSummary>, sections: Array<string>, };
 
@@ -638,6 +640,7 @@ export type CheckWorkspaceCreated = Check<Same<Ipc.WorkspaceCreated, WorkspaceCr
 export type CheckProjectLastRun = Check<Same<Ipc.ProjectLastRun, ProjectLastRun>>;
 export type CheckHttpMethod = Check<Same<Ipc.HttpMethod, HttpMethod>>;
 export type CheckTreeNode = Check<Same<Ipc.TreeNode, TreeNode>>;
+export type CheckTreeStep = Check<Same<Ipc.TreeStep, TreeStep>>;
 export type CheckTreeView = Check<Same<Ipc.TreeView, TreeView>>;
 export type CheckParamKind = Check<Same<Ipc.ParamKind, ParamKind>>;
 export type CheckPair = Check<Same<Ipc.Pair, Pair>>;

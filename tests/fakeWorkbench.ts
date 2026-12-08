@@ -3,6 +3,7 @@
  * en mémoire, sans les règles métier (testées côté Rust).
  */
 import { emptyOAuth2 } from "@/lib/auth";
+import { KIND_LABELS } from "@/lib/flow";
 import type {
   Assertion,
   DataTable,
@@ -29,6 +30,7 @@ import type {
   StepView,
   TestView,
   TreeNode,
+  TreeStep,
   VariableUser,
   NewEnvironment,
 } from "@/types/ipc";
@@ -252,6 +254,7 @@ export function buildTree(wb: FakeWorkbench): TreeNode[] {
         tags: wb.folderTags.get(path) ?? [],
         template: wb.instances.get(path) ?? null,
         steps: 0,
+        flowSteps: [],
       };
     });
     // Rang (`seq`) d'abord, puis le nom sans casse, comme `tree::read` (lot E, R1) ; un fichier
@@ -345,12 +348,34 @@ function numberSteps(wb: FakeWorkbench, nodes: TreeNode[]): void {
       ...files.filter((f) => !known.has(f)),
     ];
     node.steps = order.length;
+    node.flowSteps = [
+      ...stored.map((step) => treeStepOf(step)),
+      ...files
+        .filter((f) => !known.has(f))
+        .map((f) => treeStepOf({ id: `r:${f}`, name: "", kind: "request", file: f })),
+    ];
     for (const child of node.children) {
       if (child.kind !== "request" || child.contract !== null || child.invalid) continue;
       const index = order.indexOf(fileOf(child.path));
       child.step = index < 0 ? null : index + 1;
     }
   }
+}
+
+/** Étape de la barre latérale, comme `TreeStep::of` du cœur. */
+function treeStepOf(step: FlowStep): TreeStep {
+  const last = (path: string): string | undefined => path.split("/").filter(Boolean).at(-1);
+  const name =
+    step.kind === "request"
+      ? ""
+      : step.name.trim() !== ""
+        ? step.name
+        : ((step.kind === "test"
+            ? last(step.test)
+            : step.kind === "template"
+              ? last(step.template)
+              : undefined) ?? KIND_LABELS[step.kind]);
+  return { id: step.id, kind: step.kind, name, file: step.kind === "request" ? step.file : null };
 }
 
 /** Requêtes propres à une étape (Avant / Après, attente) : absentes de l'arborescence (R14). */
