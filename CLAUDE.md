@@ -552,7 +552,9 @@ du projet » (option a), captures `docs/maquettes/6*.png`.
   « Rechercher… Ctrl+K » ouvre la palette ; « Projets · N » n'est lu que par les lecteurs d'écran.
 - Le référentiel parle métier (1.2-h) : ni GET ni POST devant une requête ou une étape
   (`TreeRow`), ni icône de dossier ou de fiole ; le numéro de l'étape tient la colonne de tête, à
-  la place du chevron. Un dossier en 600, un test ou une requête en 400. Les méthodes restent sous
+  la place du chevron. Un test montre toutes ses étapes dans l'ordre du schéma, templates,
+  conditions ou scripts compris (`TreeNode::Folder.flow_steps`, calculé par le cœur) ; une étape
+  qui n'est pas une requête ouvre l'onglet du test, l'étape choisie. Un dossier en 600, un test ou une requête en 400. Les méthodes restent sous
   les contrats, sur leurs opérations (`ContractsSection`), neutres (mono 11 px estompé, 40 px) ;
   un contrat n'a ni badge ni pastille, sa version est en texte estompé. Une opération garde la
   colonne de tête pour son chevron (réponses attendues, autres requêtes), puis sa méthode.

@@ -50,11 +50,18 @@ export const useFlowsStore = defineStore("flows", () => {
     drafts.value[key(projectId, path)] = clone(view.flow);
   }
 
-  /** Lit le test et son schéma. */
-  async function load(projectId: string, path: string): Promise<TestView> {
+  /**
+   * Lit le test et son schéma. Une modification faite pendant la lecture (frappe dans le panneau
+   * de l'étape pendant que l'arborescence est relue) est gardée : `false`, le brouillon n'a pas
+   * été remplacé et reste à enregistrer.
+   */
+  async function load(projectId: string, path: string): Promise<boolean> {
+    const k = key(projectId, path);
+    const before = JSON.stringify(drafts.value[k] ?? null);
     const view = await workbench.loadTest(projectId, path);
-    drafts.value[key(projectId, path)] = clone(view.flow);
-    return view;
+    if (JSON.stringify(drafts.value[k] ?? null) !== before) return false;
+    drafts.value[k] = clone(view.flow);
+    return true;
   }
 
   function draft(projectId: string, path: string): Flow | null {
@@ -91,6 +98,8 @@ export const useFlowsStore = defineStore("flows", () => {
     if (!flow) return;
     const view = await ipc.flowSave(projectId, path, clone(flow));
     adopt(projectId, path, view);
+    // La barre latérale de cette fenêtre suit (4.2-a) : l'événement du cœur n'y revient pas.
+    await workbench.refreshTree(projectId);
   }
 
   /**
@@ -108,6 +117,7 @@ export const useFlowsStore = defineStore("flows", () => {
     const added = await ipc.flowAddStep(projectId, path, kind, placement, name);
     const view = await workbench.loadTest(projectId, path);
     adopt(projectId, path, view);
+    await workbench.refreshTree(projectId);
     selected.value[key(projectId, path)] = added.step;
     inserted.value[key(projectId, path)] = added.step;
     return added.step;
@@ -118,6 +128,7 @@ export const useFlowsStore = defineStore("flows", () => {
     await save(projectId, path);
     const view = await ipc.flowRemoveStep(projectId, path, id);
     adopt(projectId, path, view);
+    await workbench.refreshTree(projectId);
     const k = key(projectId, path);
     if (selected.value[k] === id) selected.value[k] = null;
     if (inserted.value[k] === id) inserted.value[k] = null;

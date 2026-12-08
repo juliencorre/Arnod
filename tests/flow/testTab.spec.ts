@@ -251,6 +251,91 @@ describe("une seule numérotation, code des étapes, « Si une étape échoue »
     expect(count.text()).toContain("Étape 3 sur 3");
   });
 
+  it("la barre latérale montre toutes les étapes du test, pas seulement les requêtes", async () => {
+    await openTest();
+    const test = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.attributes("data-path") === "Clients");
+    const group = test?.element.closest("li")?.querySelector('[role="group"]');
+    const steps = Array.from(group?.querySelectorAll('[role="treeitem"]') ?? []).map((r) =>
+      r.textContent.replace(/\s+/g, " ").trim(),
+    );
+    // La condition a sa ligne, à son numéro, entre les deux requêtes.
+    expect(steps.map((s) => s.slice(0, 1))).toEqual(["1", "2", "3"]);
+    expect(steps[1]).toContain("Client créé ?");
+    // Un clic ouvre le test, l'étape choisie.
+    const condition = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Client créé ?"));
+    await condition?.trigger("click");
+    await flushPromises();
+    expect(page().get(".test__sr").text()).toBe("Étape choisie : Condition");
+  });
+
+  it("au clavier, une étape du test porte l'arrêt de tabulation et Gauche revient au test", async () => {
+    await openTest();
+    const condition = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Client créé ?"));
+    const test = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.attributes("data-path") === "Clients");
+    // Bas depuis l'étape 1 atteint la condition.
+    const first = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Créer"));
+    (first?.element as HTMLElement).focus();
+    await first?.trigger("keydown", { key: "ArrowDown" });
+    expect(document.activeElement).toBe(condition?.element);
+    await flushPromises();
+    // Elle garde l'arrêt de tabulation (Maj+Tab puis Tab y revient).
+    expect(condition?.attributes("tabindex")).toBe("0");
+    await condition?.trigger("keydown", { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(test?.element);
+  });
+
+  it("Ctrl+N sur une étape du test y ajoute une étape ; supprimée, elle rend l'arrêt", async () => {
+    const core = await openTest();
+    const condition = (): HTMLElement | undefined =>
+      page()
+        .findAll('[role="treeitem"]')
+        .find((r) => r.text().includes("Client créé ?"))?.element as HTMLElement | undefined;
+    condition()?.focus();
+    await flushPromises();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true }));
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_add_step")?.args).toMatchObject({
+      test: "Clients",
+    });
+    // La condition supprimée, une ligne montrée reprend l'arrêt de tabulation.
+    condition()?.focus();
+    condition()?.click();
+    await flushPromises();
+    await click(page(), ".panel button", "Supprimer l'étape");
+    await flushPromises();
+    expect(condition()).toBeUndefined();
+    expect(page().findAll('[role="treeitem"][tabindex="0"]')).toHaveLength(1);
+  });
+
+  it("une étape ajoutée dans l'onglet du test renumérote la barre latérale", async () => {
+    await openTest();
+    // Un template inséré entre « Créer » et la condition : « Lister » passe à l'étape 4.
+    await page().findAll(".steps__insert")[0]?.trigger("click");
+    await flushPromises();
+    const input = page().get(".steps__picker .picker__input");
+    await input.setValue("templ");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    const lister = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Lister"));
+    expect(lister?.get(".row__step").text()).toBe("4");
+    const names = page()
+      .findAll('[role="treeitem"] .row__step')
+      .map((n) => n.text());
+    expect(names).toEqual(["1", "2", "3", "4"]);
+  });
+
   it("sans run, la marque d'une étape porte le code de sa dernière exécution", async () => {
     await openTest((c) => {
       c.workbench.statuses["Clients/creer.yml"] = { passed: true, at: 1, httpStatus: 201 };
@@ -317,6 +402,53 @@ describe("ajouter une étape (4.3-e) et la configurer (4.3-c)", () => {
     const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
     const script = saved.steps.at(-1);
     expect(script?.kind === "script" && script.code).toBe("assert(response.status === 201);");
+  });
+
+  it("une frappe pendant la relecture de l'arborescence est gardée et enregistrée (4.2-a)", async () => {
+    const core = await openTest();
+    await click(page(), ".test button", "+ Étape ▾");
+    const input = page().get(".picker__input");
+    await input.setValue("scri");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    // L'arborescence est relue (enregistrement du schéma, autre fenêtre) : l'onglet relit le test
+    // pendant que le code se tape.
+    const release = core.holdNext("test_read");
+    const workbench = useWorkbenchStore();
+    const projectId = Object.keys(workbench.trees)[0] ?? "";
+    await workbench.refreshTree(projectId);
+    await flushPromises();
+    await page().get(".panel__code").setValue("vars.set('a', 1);");
+    release();
+    await flushPromises();
+    expect((page().get(".panel__code").element as HTMLTextAreaElement).value).toBe(
+      "vars.set('a', 1);",
+    );
+    await wait(AUTOSAVE_MS + 50);
+    await flushPromises();
+    const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
+    const script = saved.steps.at(-1);
+    expect(script?.kind === "script" && script.code).toBe("vars.set('a', 1);");
+  });
+
+  it("un enregistrement refusé garde le brouillon quand l'arborescence est relue", async () => {
+    const core = await openTest();
+    await click(page(), ".step__name", "Client créé ?");
+    core.failNext("flow_save", { kind: "invalidRequest", message: "Refusé." });
+    await page().get('.panel [aria-label="Valeur"]').setValue("999");
+    await wait(AUTOSAVE_MS + 50);
+    await flushPromises();
+    const reads = core.calls.filter((c) => c.cmd === "test_read").length;
+    // L'enregistrement est retenté avant la relecture, et refusé encore.
+    core.failNext("flow_save", { kind: "invalidRequest", message: "Refusé." });
+    const workbench = useWorkbenchStore();
+    await workbench.refreshTree(Object.keys(workbench.trees)[0] ?? "");
+    await flushPromises();
+    // Le brouillon refusé n'est pas remplacé par la version enregistrée.
+    expect(core.calls.filter((c) => c.cmd === "test_read").length).toBe(reads);
+    expect((page().get('.panel [aria-label="Valeur"]').element as HTMLInputElement).value).toBe(
+      "999",
+    );
   });
 
   it("une condition se règle : cible, valeur, si oui et sinon", async () => {
