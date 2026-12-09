@@ -9,6 +9,16 @@ import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  CampaignEdit,
+  CampaignReport,
+  CampaignView,
+  CampaignsChange,
+  NewCampaign,
+  PlanView,
+  TestPlanDraft,
+  ValidationProposal,
+  ValidationView,
+  ValidationsView,
   Applied,
   NewRequirement,
   RequirementCheck,
@@ -1059,6 +1069,80 @@ export const ipc = {
       folder,
       path,
     }),
+  /** Section « Campagnes » : validations et plans de test (V7 C1). */
+  recetteValidations: (project: string): Promise<ValidationsView> =>
+    call<ValidationsView>("recette_validations", { project }),
+  /** Validation d'une version métier (6.3-a). */
+  recetteValidation: (project: string, version: string): Promise<ValidationView> =>
+    call<ValidationView>("recette_validation", { project, version }),
+  /** Ce que couvrira la validation de `version` (6.3-0). */
+  recetteValidationProposal: (project: string, version: string): Promise<ValidationProposal> =>
+    call<ValidationProposal>("recette_validation_proposal", { project, version }),
+  recetteValidationCreate: (project: string, version: string): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_validation_create", { project, version }),
+  recetteValidationDelete: (project: string, version: string): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_validation_delete", { project, version }),
+  /** Campagne vue depuis `environment` (6.3-c). */
+  recetteCampaign: (
+    project: string,
+    version: string,
+    id: string,
+    environment: string,
+  ): Promise<CampaignView> =>
+    call<CampaignView>("recette_campaign", { project, version, id, environment }),
+  recetteCampaignCreate: (
+    project: string,
+    version: string,
+    campaign: NewCampaign,
+  ): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_campaign_create", { project, version, campaign }),
+  recetteCampaignEdit: (
+    project: string,
+    version: string,
+    id: string,
+    edit: CampaignEdit,
+  ): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_campaign_edit", { project, version, id, edit }),
+  recetteCampaignDelete: (project: string, version: string, id: string): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_campaign_delete", { project, version, id }),
+  /** Annule la suppression d'une validation, d'une campagne ou d'un plan. */
+  recetteCampaignUndo: (project: string, token: string): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_campaign_undo", { project, token }),
+  /** « ▶ Lancer sur … » : le run de l'établi ; l'exécution est écrite à sa fin. */
+  recetteCampaignLaunch: (
+    project: string,
+    version: string,
+    id: string,
+    environment: string,
+    confirmed = false,
+  ): Promise<RunView> =>
+    call<RunView>("recette_campaign_launch", { project, version, id, environment, confirmed }),
+  /** Compte rendu (6.3-d). */
+  recetteCampaignReport: (
+    project: string,
+    version: string,
+    id: string,
+    environment: string,
+  ): Promise<CampaignReport> =>
+    call<CampaignReport>("recette_campaign_report", { project, version, id, environment }),
+  /** « Exporter en Markdown » ; `null` si l'utilisateur annule. */
+  recetteCampaignReportExport: (
+    project: string,
+    version: string,
+    id: string,
+    environment: string,
+  ): Promise<string | null> =>
+    call<string | null>("recette_campaign_report_export", { project, version, id, environment }),
+  /** Plan de test (6.3-e). */
+  recettePlan: (project: string, id: string): Promise<PlanView> =>
+    call<PlanView>("recette_plan", { project, id }),
+  recettePlanSave: (
+    project: string,
+    id: string | null,
+    plan: TestPlanDraft,
+  ): Promise<CampaignsChange> => call<CampaignsChange>("recette_plan_save", { project, id, plan }),
+  recettePlanDelete: (project: string, id: string): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_plan_delete", { project, id }),
   /** Étape requête insérée : la requête d'une opération d'un contrat, sans lien (4.3-b quater). */
   flowStepOperation: (
     project: string,

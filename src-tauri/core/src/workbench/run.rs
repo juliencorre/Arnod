@@ -250,7 +250,9 @@ impl Builder<'_> {
                     line.flow.step_id = Some(step.id.clone());
                     lines.push(line);
                 }
-                let paths: Vec<&str> = lines.iter().map(|l| l.path.as_str()).collect();
+                // Le chemin du test lui-même le retient entier (campagnes, V7 C1).
+                let mut paths: Vec<&str> = lines.iter().map(|l| l.path.as_str()).collect();
+                paths.push(path);
                 if !self.wanted(&paths) {
                     return;
                 }

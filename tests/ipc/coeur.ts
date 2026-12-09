@@ -55,6 +55,20 @@ export type BodyToken = { text: string, kind: TokenKind, path?: string, };
 
 export type BodyVariant = { title: string, content: string, form: Array<Pair>, parts: Array<FormPart>, file: string, contentType: string, };
 
+export type CampaignEdit = { name?: string, tests?: Array<string>, tags?: Array<string>, excluded?: EnvExclusions, closed?: boolean, conclusion?: EnvConclusion, };
+
+export type CampaignReport = { version: string, campaignId: string, campaign: string, productName: string, versionNumber: string, environment: string, contracts: Array<string>, tests: number, passed: number, remaining: Array<ReportFailure>, fixed: Array<ReportFix>, executions: number, from: string | null, to: string | null, verdict: Verdict, conclusion: string, results: Array<EnvResult>, generated: string, };
+
+export type CampaignSource = { "kind": "hand" } | { "kind": "plan", id: string, name: string, } | { "kind": "tags", tags: Array<string>, };
+
+export type CampaignSummary = { id: string, name: string, tests: number, excluded: Array<EnvCount>, source: CampaignSource, closed: boolean, launched: boolean, results: Array<EnvResult>, };
+
+export type CampaignTest = { path: string, name: string, version: string | null, excluded: Array<string>, };
+
+export type CampaignView = { version: string, id: string, name: string, productName: string, versionNumber: string, closed: boolean, source: CampaignSource, tags: Array<string>, tests: Array<CampaignTest>, missing: Array<string>, contracts: Array<string>, environments: Array<string>, results: Array<EnvResult>, environment: string, executions: Array<ExecutionSummary>, rows: Array<EvolutionRow>, };
+
+export type CampaignsChange = { view: ValidationsView, id: string | null, undo: string | null, };
+
 export type CaseOutcome = { number: number, values: Array<[string, string]>, outcome: SendOutcome | null, error: string | null, };
 
 export type CasePreview = { method: string, url: string, values: Array<[string, string]>, };
@@ -167,6 +181,14 @@ export type DynamicValue = { name: string, description: string, example: string,
 
 export type EndpointSpec = { delay: number, rules: Array<MockRule>, };
 
+export type EnvConclusion = { environment: string, text: string, };
+
+export type EnvCount = { environment: string, count: number, };
+
+export type EnvExclusions = { environment: string, tests: Array<string>, };
+
+export type EnvResult = { environment: string, passed: number, total: number, last: number | null, };
+
 export type EnvVariable = { name: string, value: string, };
 
 export type EnvironmentChoice = { from: string, to: string, };
@@ -181,6 +203,10 @@ export type EnvironmentView = { localVars: Array<LocalVarView>, name: string, co
 
 export type EnvironmentsView = { environments: Array<EnvironmentView>, active: string, };
 
+export type Evolution = { "kind": "stable" } | { "kind": "alwaysFailed" } | { "kind": "fixed", since: number, } | { "kind": "regressed", since: number, } | { "kind": "failing", since: number, } | { "kind": "notRun" };
+
+export type EvolutionRow = { path: string, name: string, version: string | null, results: Array<TestOutcome | null>, evolution: Evolution, };
+
 export type Example = { name: string, description: string, status: number | null, statusText: string, headers: Array<ResponseHeader>, bodyKind: ExampleBodyKind, body: string, };
 
 export type ExampleBodyKind = "none" | "json" | "text" | "xml" | "html" | "binary";
@@ -188,6 +214,8 @@ export type ExampleBodyKind = "none" | "json" | "text" | "xml" | "html" | "binar
 export type ExampleInput = { status: number, statusText: string, headers: Array<[string, string]>, body: string, };
 
 export type ExampleRef = { index: number, status: number | null, name: string, };
+
+export type ExecutionSummary = { number: number, started: string, finished: string, passed: number, total: number, cancelled: boolean, };
 
 export type ExtractedValue = { name: string, source: string, value: string | null, message: string | null, };
 
@@ -339,6 +367,10 @@ export type LocalVarView = { name: string, secret: boolean, value: string | null
 
 export type ManualProxy = { url: string, noProxy: string, username: string, };
 
+export type MatrixCell = "passed" | "failed" | "planned" | "excluded";
+
+export type MatrixRow = { path: string, name: string, version: string | null, cells: Array<MatrixCell>, };
+
 export type MenuShortcut = "placement" | "sidebar";
 
 export type MissingSecrets = { environment: string, names: Array<string>, };
@@ -361,6 +393,8 @@ export type MockUse = { environment: string, variable: string, };
 
 export type MockView = { name: string, spec: MockSpec, contractTitle: string, contractVersion: string, error?: string, url: string, running: boolean, since?: number, endpoints: Array<MockEndpoint>, calls: number, usedBy: Array<MockUse>, };
 
+export type NamedItem = { id: string, name: string, };
+
 export type NetworkFailure = { cause: FailureCause, title: string, explanation: string, notSent: boolean, host: string, port: number, proxy: string | null, connectTimeoutMs: number, elapsedMs: number, certificate: CertificateFailure | null, dnsMs: number | null, connectMs: number | null, secure: boolean, sent: Sent | null, };
 
 export type NetworkPrefs = { format: number, proxy: ProxyPrefs, connectTimeoutMs: number, authorities: Array<StoredAuthority>, };
@@ -368,6 +402,10 @@ export type NetworkPrefs = { format: number, proxy: ProxyPrefs, connectTimeoutMs
 export type NetworkPrefsInput = { proxy: ProxyPrefs, proxyPassword: string | null, connectTimeoutMs: number, };
 
 export type NetworkView = { proxy: ProxyPrefs, hasProxyPassword: boolean, system: SystemProxy, connectTimeoutMs: number, systemAuthorities: number, authorities: Array<AuthorityView>, };
+
+export type NewCampaign = { name: string, source: NewCampaignSource, };
+
+export type NewCampaignSource = { "kind": "plan", id: string, } | { "kind": "tags", tags: Array<string>, } | { "kind": "campaign", id: string, } | { "kind": "tests", paths: Array<string>, };
 
 export type NewCoveringTest = { name: string, folder: string, criteria: Array<string>, endpoint: string | null, };
 
@@ -406,6 +444,12 @@ export type PathGeneralization = { path: string, template: Template, contract: s
 export type PathParam = { name: string, value: string, };
 
 export type Placement = "auto" | "right" | "below";
+
+export type PlanSummary = { id: string, name: string, tests: number, };
+
+export type PlanUse = { version: string, campaign: string, title: string, results: Array<EnvResult>, };
+
+export type PlanView = { id: string, plan: TestPlanDraft, tests: Array<string>, usedBy: Array<PlanUse>, };
 
 export type ProblemNature = "newerVersion" | "corruptState" | "locked" | "inaccessible";
 
@@ -454,6 +498,10 @@ export type Release = { version: string, prerelease: boolean, highlights: Array<
 export type RenamedFile = { from: string, to: string, };
 
 export type RenderedBody = { format: ResponseFormat, detected: ResponseFormat, lines: Array<Array<BodyToken>>, notice: string | null, };
+
+export type ReportFailure = { path: string, name: string, version: string | null, since: string, };
+
+export type ReportFix = { path: string, name: string, since: number, };
 
 export type ReportFormat = "junit" | "allure" | "html";
 
@@ -669,6 +717,10 @@ export type TestCoverage = { test: string, product: string | null, version: stri
 
 export type TestEnd = { test: string, passed: boolean, reason: string | null, failedStep: string | null, };
 
+export type TestOutcome = "passed" | "failed" | "notRun";
+
+export type TestPlanDraft = { name: string, description: string, folders: Array<string>, tests: Array<string>, };
+
 export type TestProposal = { requirement: string, title: string, name: string, criteria: Array<TestProposalCriterion>, checked: Array<string>, folder: string, folderTests: number, folders: Array<string>, version: string | null, versionNumber: string | null, endpoints: Array<string>, };
 
 export type TestProposalCriterion = { id: string, text: string, tests: number, };
@@ -743,6 +795,14 @@ export type UsedSource = "environment" | "local" | "extracted";
 
 export type UsedVariable = { name: string, value: string, source: UsedSource, };
 
+export type ValidationProposal = { product: string, version: string, inForce: number, ended: number, uncovered: number, criticalUncovered: number, tests: number, contracts: Array<string>, exists: boolean, };
+
+export type ValidationSummary = { version: string, productName: string, versionNumber: string, state: ProductVersionState, campaigns: Array<NamedItem>, };
+
+export type ValidationView = { version: string, product: string, productName: string, versionNumber: string, label: string, state: ProductVersionState, due: string, validated: string, contracts: Array<string>, environments: Array<string>, campaigns: Array<CampaignSummary>, matrix: Array<MatrixRow>, problems: Array<string>, };
+
+export type ValidationsView = { validations: Array<ValidationSummary>, plans: Array<PlanSummary>, problems: Array<string>, };
+
 export type ValueOrigin = { "kind": "here" } | { "kind": "property", folder: string, } | { "kind": "default" } | { "kind": "missing" };
 
 export type VariableScope = "shared" | "local";
@@ -750,6 +810,8 @@ export type VariableScope = "shared" | "local";
 export type VariableSource = { environment: string, value: string | null, };
 
 export type VariableUser = { path: string, name: string, method: HttpMethod, url: string, variables: Array<string>, };
+
+export type Verdict = "notRun" | "validated" | "withReserves";
 
 export type VersionContracts = { "kind": "version", id: string, } | { "kind": "project" } | { "kind": "none" };
 
@@ -1171,6 +1233,37 @@ export type CheckKindCoverage = Check<Same<Ipc.KindCoverage, KindCoverage>>;
 export type CheckCoverage = Check<Same<Ipc.Coverage, Coverage>>;
 export type CheckImportRow = Check<Same<Ipc.ImportRow, ImportRow>>;
 export type CheckImportPreview = Check<Same<Ipc.ImportPreview, ImportPreview>>;
+export type CheckValidationsView = Check<Same<Ipc.ValidationsView, ValidationsView>>;
+export type CheckValidationSummary = Check<Same<Ipc.ValidationSummary, ValidationSummary>>;
+export type CheckNamedItem = Check<Same<Ipc.NamedItem, NamedItem>>;
+export type CheckPlanSummary = Check<Same<Ipc.PlanSummary, PlanSummary>>;
+export type CheckValidationView = Check<Same<Ipc.ValidationView, ValidationView>>;
+export type CheckCampaignSummary = Check<Same<Ipc.CampaignSummary, CampaignSummary>>;
+export type CheckCampaignSource = Check<Same<Ipc.CampaignSource, CampaignSource>>;
+export type CheckEnvCount = Check<Same<Ipc.EnvCount, EnvCount>>;
+export type CheckEnvResult = Check<Same<Ipc.EnvResult, EnvResult>>;
+export type CheckMatrixCell = Check<Same<Ipc.MatrixCell, MatrixCell>>;
+export type CheckMatrixRow = Check<Same<Ipc.MatrixRow, MatrixRow>>;
+export type CheckValidationProposal = Check<Same<Ipc.ValidationProposal, ValidationProposal>>;
+export type CheckCampaignView = Check<Same<Ipc.CampaignView, CampaignView>>;
+export type CheckCampaignTest = Check<Same<Ipc.CampaignTest, CampaignTest>>;
+export type CheckExecutionSummary = Check<Same<Ipc.ExecutionSummary, ExecutionSummary>>;
+export type CheckEvolutionRow = Check<Same<Ipc.EvolutionRow, EvolutionRow>>;
+export type CheckEvolution = Check<Same<Ipc.Evolution, Evolution>>;
+export type CheckTestOutcome = Check<Same<Ipc.TestOutcome, TestOutcome>>;
+export type CheckVerdict = Check<Same<Ipc.Verdict, Verdict>>;
+export type CheckCampaignReport = Check<Same<Ipc.CampaignReport, CampaignReport>>;
+export type CheckReportFailure = Check<Same<Ipc.ReportFailure, ReportFailure>>;
+export type CheckReportFix = Check<Same<Ipc.ReportFix, ReportFix>>;
+export type CheckPlanView = Check<Same<Ipc.PlanView, PlanView>>;
+export type CheckPlanUse = Check<Same<Ipc.PlanUse, PlanUse>>;
+export type CheckTestPlanDraft = Check<Same<Ipc.TestPlanDraft, TestPlanDraft>>;
+export type CheckNewCampaign = Check<Same<Ipc.NewCampaign, NewCampaign>>;
+export type CheckNewCampaignSource = Check<Same<Ipc.NewCampaignSource, NewCampaignSource>>;
+export type CheckCampaignEdit = Check<Same<Ipc.CampaignEdit, CampaignEdit>>;
+export type CheckEnvExclusions = Check<Same<Ipc.EnvExclusions, EnvExclusions>>;
+export type CheckEnvConclusion = Check<Same<Ipc.EnvConclusion, EnvConclusion>>;
+export type CheckCampaignsChange = Check<Same<Ipc.CampaignsChange, CampaignsChange>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

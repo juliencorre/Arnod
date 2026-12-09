@@ -196,6 +196,22 @@ export type CommandName =
   | "recette_requirement_import_pick"
   | "recette_requirement_import_preview"
   | "recette_requirement_import"
+  | "recette_validations"
+  | "recette_validation"
+  | "recette_validation_proposal"
+  | "recette_validation_create"
+  | "recette_validation_delete"
+  | "recette_campaign"
+  | "recette_campaign_create"
+  | "recette_campaign_edit"
+  | "recette_campaign_delete"
+  | "recette_campaign_undo"
+  | "recette_campaign_launch"
+  | "recette_campaign_report"
+  | "recette_campaign_report_export"
+  | "recette_plan"
+  | "recette_plan_save"
+  | "recette_plan_delete"
   | "flow_step_operation"
   | "hooks_remove_step"
   | "hooks_read"
@@ -3868,3 +3884,251 @@ export interface ImportPreview {
   rows: ImportRow[];
   ready: number;
 }
+
+// --- Validations, campagnes et plans de test (V7 C1) ---
+
+/** Section « Campagnes » : validations et plans de test (V7 C1). */
+export interface ValidationsView {
+  validations: ValidationSummary[];
+  plans: PlanSummary[];
+  problems: string[];
+}
+
+/** Une validation dans la barre latérale. */
+export interface ValidationSummary {
+  version: string;
+  productName: string;
+  versionNumber: string;
+  state: ProductVersionState;
+  campaigns: NamedItem[];
+}
+
+/** Un élément nommé : campagne ou plan. */
+export interface NamedItem {
+  id: string;
+  name: string;
+}
+
+/** Un plan de test dans la barre latérale. */
+export interface PlanSummary {
+  id: string;
+  name: string;
+  tests: number;
+}
+
+/** Validation d'une version métier (6.3-a). */
+export interface ValidationView {
+  version: string;
+  product: string;
+  productName: string;
+  versionNumber: string;
+  label: string;
+  state: ProductVersionState;
+  due: string;
+  validated: string;
+  contracts: string[];
+  environments: string[];
+  campaigns: CampaignSummary[];
+  matrix: MatrixRow[];
+  problems: string[];
+}
+
+/** Une campagne dans sa validation (6.3-a). */
+export interface CampaignSummary {
+  id: string;
+  name: string;
+  tests: number;
+  excluded: EnvCount[];
+  source: CampaignSource;
+  closed: boolean;
+  launched: boolean;
+  results: EnvResult[];
+}
+
+/** D'où viennent les tests d'une campagne. */
+export type CampaignSource =
+  { kind: "hand" } | { kind: "plan"; id: string; name: string } | { kind: "tags"; tags: string[] };
+
+/** Tests exclus d'un environnement. */
+export interface EnvCount {
+  environment: string;
+  count: number;
+}
+
+/** Dernière exécution d'une campagne sur un environnement ; `last` nul : jamais lancée. */
+export type EnvResult = { environment: string; passed: number; total: number; last: number | null };
+
+/** Case de « Tests réalisés » (6.3-a). */
+export type MatrixCell = "passed" | "failed" | "planned" | "excluded";
+
+/** Une ligne de « Tests réalisés » : un résultat par environnement. */
+export type MatrixRow = { path: string; name: string; version: string | null; cells: MatrixCell[] };
+
+/** Ce que couvrira une nouvelle validation (6.3-0). */
+export interface ValidationProposal {
+  product: string;
+  version: string;
+  inForce: number;
+  ended: number;
+  uncovered: number;
+  criticalUncovered: number;
+  tests: number;
+  contracts: string[];
+  exists: boolean;
+}
+
+/** Une campagne (6.3-c) vue depuis `environment`. */
+export interface CampaignView {
+  version: string;
+  id: string;
+  name: string;
+  productName: string;
+  versionNumber: string;
+  closed: boolean;
+  source: CampaignSource;
+  tags: string[];
+  tests: CampaignTest[];
+  missing: string[];
+  contracts: string[];
+  environments: string[];
+  results: EnvResult[];
+  environment: string;
+  executions: ExecutionSummary[];
+  rows: EvolutionRow[];
+}
+
+/** Un test d'une campagne ; `excluded` : environnements dont il est exclu. */
+export type CampaignTest = {
+  path: string;
+  name: string;
+  version: string | null;
+  excluded: string[];
+};
+
+/** Une exécution E<n>, résumée. */
+export interface ExecutionSummary {
+  number: number;
+  started: string;
+  finished: string;
+  passed: number;
+  total: number;
+  cancelled: boolean;
+}
+
+/** Un test au fil des exécutions ; un résultat par exécution (nul : absent). */
+export type EvolutionRow = {
+  path: string;
+  name: string;
+  version: string | null;
+  results: (TestOutcome | null)[];
+  evolution: Evolution;
+};
+
+/** Évolution d'un test d'une exécution à l'autre (6.3-c). */
+export type Evolution =
+  | { kind: "stable" }
+  | { kind: "alwaysFailed" }
+  | { kind: "fixed"; since: number }
+  | { kind: "regressed"; since: number }
+  | { kind: "failing"; since: number }
+  | { kind: "notRun" };
+
+/** Résultat d'un test dans une exécution. */
+export type TestOutcome = "passed" | "failed" | "notRun";
+
+/** Verdict proposé par le compte rendu (6.3-d). */
+export type Verdict = "notRun" | "validated" | "withReserves";
+
+/** Compte rendu d'une campagne sur un environnement (6.3-d). */
+export type CampaignReport = {
+  version: string;
+  campaignId: string;
+  campaign: string;
+  productName: string;
+  versionNumber: string;
+  environment: string;
+  contracts: string[];
+  tests: number;
+  passed: number;
+  remaining: ReportFailure[];
+  fixed: ReportFix[];
+  executions: number;
+  from: string | null;
+  to: string | null;
+  verdict: Verdict;
+  conclusion: string;
+  results: EnvResult[];
+  generated: string;
+};
+
+/** Un test encore en échec au compte rendu ; `since` : « E1 (toujours) »… */
+export type ReportFailure = { path: string; name: string; version: string | null; since: string };
+
+/** Un test corrigé pendant la campagne. */
+export interface ReportFix {
+  path: string;
+  name: string;
+  since: number;
+}
+
+/** Plan de test (6.3-e) et les campagnes qui l'utilisent. */
+export interface PlanView {
+  id: string;
+  plan: TestPlanDraft;
+  tests: string[];
+  usedBy: PlanUse[];
+}
+
+/** Une campagne qui utilise un plan (« Utilisé par »). */
+export interface PlanUse {
+  version: string;
+  campaign: string;
+  title: string;
+  results: EnvResult[];
+}
+
+/** Plan de test tel qu'on l'enregistre : dossiers entiers et tests choisis. */
+export interface TestPlanDraft {
+  name: string;
+  description: string;
+  folders: string[];
+  tests: string[];
+}
+
+/** Nouvelle campagne (6.3-b, 4.9-c). */
+export interface NewCampaign {
+  name: string;
+  source: NewCampaignSource;
+}
+
+/** D'où partent les tests d'une nouvelle campagne. */
+export type NewCampaignSource =
+  | { kind: "plan"; id: string }
+  | { kind: "tags"; tags: string[] }
+  | { kind: "campaign"; id: string }
+  | { kind: "tests"; paths: string[] };
+
+/** Modification d'une campagne (6.3-c, 6.3-d). */
+export interface CampaignEdit {
+  name?: string;
+  tests?: string[];
+  tags?: string[];
+  excluded?: EnvExclusions;
+  closed?: boolean;
+  conclusion?: EnvConclusion;
+}
+
+/** Exclusions d'un environnement : remplace sa liste. */
+export interface EnvExclusions {
+  environment: string;
+  tests: string[];
+}
+
+/** Conclusion du compte rendu sur un environnement. */
+export interface EnvConclusion {
+  environment: string;
+  text: string;
+}
+
+/** Section « Campagnes » après une modification ; `id` : élément créé ; `undo` : jeton. */
+export type CampaignsChange = { view: ValidationsView; id: string | null; undo: string | null };

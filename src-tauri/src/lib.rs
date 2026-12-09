@@ -67,6 +67,7 @@ pub fn run() {
         .manage(commands::search::SearchCache::default())
         .manage(commands::recette::RecetteUndo::default())
         .manage(commands::requirements::RequirementUndo::default())
+        .manage(commands::campaigns::CampaignUndo::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .setup(|app| {
@@ -333,6 +334,22 @@ pub fn run() {
             commands::requirements::recette_requirement_import_pick,
             commands::requirements::recette_requirement_import_preview,
             commands::requirements::recette_requirement_import,
+            commands::campaigns::recette_validations,
+            commands::campaigns::recette_validation,
+            commands::campaigns::recette_validation_proposal,
+            commands::campaigns::recette_validation_create,
+            commands::campaigns::recette_validation_delete,
+            commands::campaigns::recette_campaign,
+            commands::campaigns::recette_campaign_create,
+            commands::campaigns::recette_campaign_edit,
+            commands::campaigns::recette_campaign_delete,
+            commands::campaigns::recette_campaign_undo,
+            commands::campaigns::recette_campaign_launch,
+            commands::campaigns::recette_campaign_report,
+            commands::campaigns::recette_campaign_report_export,
+            commands::campaigns::recette_plan,
+            commands::campaigns::recette_plan_save,
+            commands::campaigns::recette_plan_delete,
             commands::flows::flow_step_operation,
             commands::flows::hooks_remove_step,
             commands::flows::hooks_read,

@@ -342,6 +342,15 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::req_links::NewCoveringTest>();
     v.visit::<crate::recette::req_links::Coverage>();
     v.visit::<crate::recette::req_import::ImportPreview>();
+    v.visit::<crate::recette::camp_files::ValidationsView>();
+    v.visit::<crate::recette::camp_files::ValidationView>();
+    v.visit::<crate::recette::camp_files::ValidationProposal>();
+    v.visit::<crate::recette::camp_files::CampaignView>();
+    v.visit::<crate::recette::camp_files::CampaignReport>();
+    v.visit::<crate::recette::camp_files::PlanView>();
+    v.visit::<crate::recette::camp_files::NewCampaign>();
+    v.visit::<crate::recette::camp_files::CampaignEdit>();
+    v.visit::<crate::commands::campaigns::CampaignsChange>();
     v.visit::<crate::mock::MockView>();
     v.visit::<crate::mock::MockProposal>();
     v.visit::<crate::mock::MockCreate>();

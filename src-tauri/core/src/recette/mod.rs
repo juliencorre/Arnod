@@ -3,6 +3,8 @@
 //! réservé comme `contracts/` (Q1) : des YAML propres à Arnod, lus, validés et écrits par le cœur
 //! (R1).
 
+pub mod camp_files;
+pub mod campaigns;
 pub mod products;
 pub mod req_files;
 pub mod req_import;
@@ -12,6 +14,8 @@ pub mod requirements;
 pub mod store;
 pub mod versions;
 
+#[cfg(test)]
+mod campaigns_tests;
 #[cfg(test)]
 mod req_links_tests;
 #[cfg(test)]

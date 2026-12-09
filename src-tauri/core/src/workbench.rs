@@ -675,7 +675,12 @@ struct RunHandle {
     project: Uuid,
     view: Mutex<RunView>,
     cancel: Cancel,
+    /// Appelé une fois le run terminé (V7 lot C1 : l'exécution d'une campagne s'écrit alors).
+    on_finish: Mutex<Option<RunFinish>>,
 }
+
+/// Suite donnée à un run terminé, avec le projet et la vue finale.
+pub type RunFinish = Box<dyn FnOnce(&ProjectCtx, &RunView) + Send>;
 
 /// Exécutions en cours, statuts des requêtes et coffre des secrets.
 pub struct Workbench {
@@ -703,7 +708,7 @@ pub struct Workbench {
     mocks: Mutex<Option<Arc<crate::mock::Mocks>>>,
 }
 
-fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0))
@@ -1569,7 +1574,19 @@ impl Workbench {
         only: Option<Vec<String>>,
         confirmed: bool,
     ) -> Result<RunView, CommandError> {
-        self.launch(ctx, folder, env, only, None, confirmed)
+        self.launch(ctx, folder, env, only, None, confirmed, None)
+    }
+
+    /// Run d'une sélection de requêtes, puis `on_finish` sur sa vue finale (campagnes, V7 C1).
+    pub fn start_run_then(
+        self: &Arc<Self>,
+        ctx: &ProjectCtx,
+        env: &str,
+        only: Vec<String>,
+        confirmed: bool,
+        on_finish: RunFinish,
+    ) -> Result<RunView, CommandError> {
+        self.launch(ctx, "", env, Some(only), None, confirmed, Some(on_finish))
     }
 
     /// Run des requêtes liées au contrat `path` (C10, R12).
@@ -1584,9 +1601,10 @@ impl Workbench {
             .map(|contract| contract.title)
             .unwrap_or_else(|_| path.to_owned());
         let paths = contract_file::linked_paths(&ctx.root, path);
-        self.launch(ctx, "", env, Some(paths), Some(name), confirmed)
+        self.launch(ctx, "", env, Some(paths), Some(name), confirmed, None)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn launch(
         self: &Arc<Self>,
         ctx: &ProjectCtx,
@@ -1595,6 +1613,7 @@ impl Workbench {
         only: Option<Vec<String>>,
         contract: Option<String>,
         confirmed: bool,
+        on_finish: Option<RunFinish>,
     ) -> Result<RunView, CommandError> {
         let (variables, environment) = self.variables(ctx, env)?;
         let (items, plan) = run::build(&ctx.root, folder, only.as_deref(), contract.is_some())?;
@@ -1643,6 +1662,7 @@ impl Workbench {
                 project: ctx.id,
                 view: Mutex::new(view.clone()),
                 cancel: Cancel::new(),
+                on_finish: Mutex::new(on_finish),
             });
             Self::forget_old_runs(&mut runs);
             runs.insert(view.id, handle.clone());
@@ -1650,6 +1670,9 @@ impl Workbench {
         };
         if view.finished {
             self.save_last_run(ctx, &view);
+            if let Some(finish) = handle.on_finish.lock().ok().and_then(|mut f| f.take()) {
+                finish(ctx, &view);
+            }
             return Ok(view);
         }
         // Runtime de l'application (Tauri) ou du cœur : la commande qui lance le run n'est pas
@@ -1699,6 +1722,11 @@ impl Workbench {
             self.save_last_run(&ctx, &view);
             view.clone()
         });
+        if let Some(view) = &finished
+            && let Some(finish) = handle.on_finish.lock().ok().and_then(|mut f| f.take())
+        {
+            finish(&ctx, view);
+        }
         if let (Some(view), Some(notifier)) = (finished, self.notifier()) {
             notifier.run_changed(ctx.id, &view);
         }
@@ -1866,6 +1894,7 @@ impl Workbench {
             Some(failed),
             previous.contract,
             confirmed,
+            None,
         )
     }
 }
