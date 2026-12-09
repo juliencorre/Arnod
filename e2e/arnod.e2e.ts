@@ -2799,9 +2799,14 @@ describe("Lot H - Réseau et authentification", () => {
     });
     // HttpOnly : sa valeur reste masquée dans la réponse affichée. Les assertions de la requête
     // échouent sur cette adresse : le résultat s'ouvre sur Assertions (E6), le corps est à côté.
-    await clickText(".result__tab", "Corps");
+    // Le résultat de cet envoi peut arriver après le cookie reçu par le serveur et rouvrir
+    // Assertions : « Corps » est recliqué jusqu'à ce que le corps soit montré.
     await browser.waitUntil(
-      async () => (await browser.$(".code").getText()).includes("session=••••"),
+      async () => {
+        await clickText(".result__tab", "Corps");
+        const code = browser.$(".code");
+        return (await code.isExisting()) && (await code.getText()).includes("session=••••");
+      },
       {
         timeout: 10_000,
         timeoutMsg: "valeur du cookie masquée attendue",
