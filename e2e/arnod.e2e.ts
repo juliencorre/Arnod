@@ -6770,9 +6770,15 @@ describe("Version 7, lot E2 - Outil du fabricant (6.4-f, 6.4-c)", () => {
     const issue = jira.issues.get("BOUT-1");
     issue?.comments.push({ id: "20001", author: "Léa", body: "Corrigé dans la 1.0.1." });
     if (issue) issue.status = "Résolu";
-    await clickText("main .ano__ticket button", "Synchroniser");
+    // La synchronisation qui suit « En correction » peut tourner encore : son bouton est alors
+    // inactif, et il est recliqué jusqu'à ce que le commentaire du fabricant soit repris.
     await browser.waitUntil(
-      async () => (await browser.$("main .ano__history").getText()).includes("Léa (fabricant)"),
+      async () => {
+        if ((await browser.$("main .ano__history").getText()).includes("Léa (fabricant)"))
+          return true;
+        await clickText("main .ano__ticket button", "Synchroniser");
+        return false;
+      },
       { timeout: 15_000, timeoutMsg: "commentaire du fabricant attendu dans le suivi" },
     );
     await browser.waitUntil(
