@@ -1,0 +1,361 @@
+<script setup lang="ts">
+/**
+ * « Couvre » d'un test (V7 lot B2, 6.2-c, EX3) : les exigences qu'il vérifie, entières ou critère
+ * par critère ; « + Exigence » cherche par identifiant ou intitulé parmi les exigences en vigueur
+ * dans la version métier du test (le cœur les choisit), « + Créer une exigence « … » » ouvre la
+ * fiche, le lien suit la création. Motif combobox : ↑ ↓, Entrée, Échap.
+ */
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
+
+import { useGuard } from "@/composables/useGuard";
+import { useRequirementsStore } from "@/stores/requirements";
+
+const props = defineProps<{ projectId: string; test: string }>();
+
+const requirements = useRequirementsStore();
+const guard = useGuard();
+const uid = useId();
+
+watch(
+  () => [props.projectId, props.test] as const,
+  ([projectId, test]) => {
+    guard(() => requirements.loadCover(projectId, test));
+  },
+  { immediate: true },
+);
+
+const cover = computed(() => requirements.cover(props.projectId, props.test));
+const searching = ref(false);
+const text = ref("");
+const active = ref(0);
+const input = useTemplateRef<HTMLInputElement>("input");
+
+function plain(value: string): string {
+  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+interface Option {
+  key: string;
+  id: string;
+  criterion: string | null;
+  label: string;
+  detail: string;
+}
+
+/** Propositions filtrées sur le texte : l'exigence, puis chacun de ses critères. */
+const options = computed<Option[]>(() => {
+  const q = plain(text.value.trim());
+  const out: Option[] = [];
+  for (const c of cover.value?.candidates ?? []) {
+    const matches = (s: string) => q === "" || plain(s).includes(q);
+    const whole = matches(c.id) || matches(c.title);
+    if (whole)
+      out.push({ key: c.id, id: c.id, criterion: null, label: c.title, detail: `${c.since} →` });
+    for (const k of c.criteria) {
+      if (whole || matches(k.text)) {
+        out.push({
+          key: `${c.id}#${k.id}`,
+          id: c.id,
+          criterion: k.id,
+          label: k.text,
+          detail: k.id,
+        });
+      }
+    }
+  }
+  return out.slice(0, 12);
+});
+
+const createLabel = computed(() => {
+  const t = text.value.trim();
+  return t === "" ? "+ Créer une exigence" : `+ Créer une exigence « ${t}… »`;
+});
+
+async function start(): Promise<void> {
+  searching.value = true;
+  text.value = "";
+  active.value = 0;
+  await nextTick();
+  input.value?.focus();
+}
+
+function stop(): void {
+  searching.value = false;
+}
+
+function choose(option: Option): void {
+  searching.value = false;
+  guard(() =>
+    requirements.link(
+      props.projectId,
+      props.test,
+      option.id,
+      option.criterion === null ? [] : [option.criterion],
+    ),
+  );
+}
+
+function create(): void {
+  searching.value = false;
+  guard(() => requirements.newForTest(props.projectId, props.test));
+}
+
+function remove(id: string): void {
+  guard(() => requirements.unlink(props.projectId, props.test, id));
+}
+
+function open(id: string): void {
+  guard(() => requirements.openRequirement(props.projectId, id));
+}
+
+function onKey(event: KeyboardEvent): void {
+  const last = options.value.length; // l'option « Créer » est la dernière
+  if (event.key === "ArrowDown") {
+    active.value = active.value >= last ? 0 : active.value + 1;
+  } else if (event.key === "ArrowUp") {
+    active.value = active.value <= 0 ? last : active.value - 1;
+  } else if (event.key === "Enter") {
+    const option = options.value[active.value];
+    if (option) choose(option);
+    else create();
+  } else if (event.key === "Escape") {
+    stop();
+  } else {
+    return;
+  }
+  event.preventDefault();
+}
+
+watch(text, () => {
+  active.value = 0;
+});
+
+const note = computed(() => {
+  const c = cover.value;
+  if (!c?.product || !c.versionNumber) return "Seules les exigences en vigueur sont proposées.";
+  return `Seules les exigences de ${c.product} en vigueur en ${c.versionNumber} (version métier du test) sont proposées.`;
+});
+
+function chip(criteria: string[]): string {
+  return criteria.length === 0 ? "" : ` · ${criteria.join(", ")}`;
+}
+</script>
+
+<template>
+  <div class="covers">
+    <span :id="`${uid}-label`" class="covers__label">Couvre</span>
+    <ul class="covers__chips" :aria-labelledby="`${uid}-label`">
+      <li
+        v-for="l in cover?.links ?? []"
+        :key="l.id"
+        class="covers__chip"
+        :class="{ 'covers__chip--ended': l.ended || l.title === null }"
+        :title="
+          l.title === null
+            ? `${l.id} n'existe plus`
+            : l.ended
+              ? `${l.title} · terminée : à mettre à jour ou à retirer`
+              : l.title
+        "
+      >
+        <button type="button" class="covers__open" @click="open(l.id)">
+          {{ l.id }}{{ chip(l.criteria) }}
+        </button>
+        <button
+          type="button"
+          class="covers__remove"
+          :aria-label="`Ne plus couvrir ${l.id}`"
+          @click="remove(l.id)"
+        >
+          ×
+        </button>
+      </li>
+    </ul>
+    <button v-if="!searching" type="button" class="covers__add" @click="start">+ Exigence</button>
+    <div v-else class="covers__search">
+      <input
+        ref="input"
+        v-model="text"
+        type="text"
+        role="combobox"
+        aria-autocomplete="list"
+        :aria-expanded="true"
+        :aria-controls="`${uid}-list`"
+        :aria-activedescendant="`${uid}-opt-${active}`"
+        aria-label="Chercher une exigence par identifiant ou intitulé"
+        placeholder="Identifiant ou intitulé"
+        autocomplete="off"
+        @keydown="onKey"
+        @blur="stop"
+      />
+      <div class="covers__pop">
+        <ul :id="`${uid}-list`" role="listbox" class="covers__list" aria-label="Exigences">
+          <li
+            v-for="(o, i) in options"
+            :id="`${uid}-opt-${i}`"
+            :key="o.key"
+            role="option"
+            class="covers__option"
+            :class="{ 'covers__option--criterion': o.criterion !== null }"
+            :aria-selected="active === i"
+            @mousedown.prevent="choose(o)"
+          >
+            <span class="covers__mono">{{ o.criterion === null ? o.id : o.criterion }}</span>
+            <span class="covers__text">{{ o.label }}</span>
+            <span v-if="o.criterion === null" class="covers__mono covers__muted">{{
+              o.detail
+            }}</span>
+          </li>
+          <li
+            :id="`${uid}-opt-${options.length}`"
+            role="option"
+            class="covers__option covers__create"
+            :aria-selected="active === options.length"
+            @mousedown.prevent="create"
+          >
+            {{ createLabel }}
+          </li>
+        </ul>
+        <p class="covers__note">{{ note }}</p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.covers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.covers__label {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.covers__chips {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.covers__chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+}
+
+.covers__chip--ended .covers__open {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+
+.covers__open,
+.covers__remove,
+.covers__add {
+  min-height: 1.5rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.covers__open {
+  padding: 0 0.25rem 0 0.5rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--color-text);
+}
+
+.covers__remove {
+  min-width: 1.5rem;
+  padding: 0;
+  color: var(--color-muted);
+}
+
+.covers__add {
+  padding: 0 0.25rem;
+  font-size: var(--text-small);
+  color: var(--color-link);
+}
+
+.covers__open:focus-visible,
+.covers__remove:focus-visible,
+.covers__add:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.covers__search {
+  position: relative;
+}
+
+.covers__search input {
+  width: 16rem;
+}
+
+.covers__pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  width: 28rem;
+  padding: 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.covers__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.covers__option {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.covers__option--criterion {
+  padding-left: 1.75rem;
+}
+
+.covers__option[aria-selected="true"] {
+  background-color: var(--color-accent-soft);
+}
+
+.covers__text {
+  flex: 1;
+}
+
+.covers__mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+}
+
+.covers__muted,
+.covers__note {
+  color: var(--color-muted);
+}
+
+.covers__create {
+  color: var(--color-link);
+}
+
+.covers__note {
+  margin: 0.25rem 0.5rem;
+  font-size: var(--text-small);
+}
+</style>

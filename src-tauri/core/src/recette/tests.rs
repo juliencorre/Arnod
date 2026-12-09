@@ -21,7 +21,7 @@ fn version(number: &str, after: Option<&str>) -> NewVersion {
 }
 
 /// Boutique : v1, v2, Lot remboursement, v3, v3.1 (6.1-a).
-fn boutique() -> Products {
+pub(super) fn boutique() -> Products {
     let mut p = Products::default();
     let id = p.create_product("Boutique").unwrap();
     let mut after: Option<String> = None;
@@ -188,6 +188,7 @@ fn tag(path: &str, version: Option<&str>) -> TestTag {
         path: path.to_owned(),
         name: path.rsplit('/').next().unwrap().to_owned(),
         version: version.map(str::to_owned),
+        tags: Vec::new(),
     }
 }
 
@@ -256,7 +257,7 @@ fn pv3_un_test_sans_etiquette_vaut_la_premiere_version() {
     assert_eq!(v2.tests[0].reason, "placé avant v2");
 }
 
-fn project(dir: &Path) {
+pub(super) fn project(dir: &Path) {
     fs::write(
         dir.join("opencollection.yml"),
         "opencollection: 1.0.0\ninfo:\n  name: boutique-tests\n",

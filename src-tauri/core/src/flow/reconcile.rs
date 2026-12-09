@@ -269,6 +269,12 @@ pub fn incomplete(step: &Step) -> Option<&'static str> {
         Action::Ui { actions, .. } if actions.iter().any(|a| a.missing().is_some()) => {
             Some("complétez chaque action")
         }
+        Action::Manual { action, .. } if action.trim().is_empty() => {
+            Some("décrivez ce que la personne fait")
+        }
+        Action::Manual { expected, .. } if expected.trim().is_empty() => {
+            Some("décrivez le résultat attendu")
+        }
         _ => None,
     }
 }

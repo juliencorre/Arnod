@@ -951,6 +951,46 @@ const linkedTo = computed(() => {
         </p>
       </template>
 
+      <!-- Étape manuelle (V7 lot D1, 4.6-a) -->
+      <template v-if="step.kind === 'manual'">
+        <label class="panel__field">
+          <span class="panel__label">Ce que la personne fait</span>
+          <textarea
+            class="panel__input"
+            rows="3"
+            placeholder="Sur le téléphone de test, ouvrir le SMS reçu après le paiement."
+            :value="step.action"
+            @input="
+              update((s) => {
+                if (s.kind === 'manual') s.action = ($event.target as HTMLTextAreaElement).value;
+              })
+            "
+          />
+        </label>
+        <label class="panel__field">
+          <span class="panel__label">Résultat attendu</span>
+          <textarea
+            class="panel__input"
+            rows="3"
+            placeholder="Le SMS cite la commande {{orderId}}."
+            :value="step.expected"
+            @input="
+              update((s) => {
+                if (s.kind === 'manual') s.expected = ($event.target as HTMLTextAreaElement).value;
+              })
+            "
+          />
+        </label>
+        <div class="panel__block">
+          <p class="panel__label">Réponse demandée</p>
+          <p class="panel__line">Réussi · Échec · Bloqué</p>
+          <p class="panel__muted">
+            avec un commentaire si besoin. Le test s'arrête sur cette étape le temps de la réponse ;
+            les <code>{{ VARIABLE_MARK }}</code> des étapes précédentes sont remplacées.
+          </p>
+        </div>
+      </template>
+
       <!-- Nature du catalogue (V6 lot B2) -->
       <template v-if="step.kind === 'nature'">
         <template v-if="natureDef">

@@ -212,7 +212,9 @@ fn number_steps(root: &Path, ext: &crate::flow::store::Extensions, nodes: &mut [
                 flow.steps.iter().any(|s| {
                     matches!(
                         s.action,
-                        crate::flow::Action::Nature { .. } | crate::flow::Action::Ui { .. }
+                        crate::flow::Action::Nature { .. }
+                            | crate::flow::Action::Ui { .. }
+                            | crate::flow::Action::Manual { .. }
                     )
                 })
             })
@@ -1254,8 +1256,8 @@ pub mod undo;
 
 mod test;
 pub use test::{
-    CreatedTest, StepView, TestView, VariableUser, add_step, create_test, create_test_named,
-    extracted_before, is_test, step_view, test_view, variable_users,
+    CreatedTest, StepView, TestView, VariableUser, add_step, create_test, create_test_from,
+    create_test_named, extracted_before, is_test, step_view, test_view, variable_users,
 };
 
 #[cfg(test)]

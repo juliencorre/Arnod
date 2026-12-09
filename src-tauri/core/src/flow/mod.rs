@@ -160,6 +160,55 @@ pub enum Action {
         #[serde(default)]
         actions: Vec<crate::ui::Action>,
     },
+    /// Une intervention humaine (V7 lot D1, 4.6-a) : ce que la personne fait et le résultat
+    /// attendu, `{{…}}` résolues à l'exécution ; le test attend sa réponse.
+    Manual {
+        #[serde(default)]
+        action: String,
+        #[serde(default)]
+        expected: String,
+    },
+}
+
+/// Réponse à une étape manuelle (4.6-b) : Réussi, Échec ou Bloqué.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ManualVerdict {
+    Passed,
+    Failed,
+    Blocked,
+}
+
+/// Réponse donnée à une étape manuelle, avec un commentaire facultatif.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ManualAnswer {
+    pub verdict: ManualVerdict,
+    #[serde(default)]
+    pub comment: String,
+}
+
+/// Étape manuelle d'une ligne de run (4.6-b, 4.6-c) : consigne résolue, attente, réponse.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "ManualRun"))]
+#[serde(rename_all = "camelCase")]
+pub struct ManualStep {
+    /// Nom de l'étape et du test, pour la demande (barre d'état, terminal).
+    pub name: String,
+    pub test: String,
+    /// Numéro de l'étape dans son test, à partir de 1.
+    #[serde(default)]
+    pub step: Option<usize>,
+    pub action: String,
+    pub expected: String,
+    /// Le test attend la réponse.
+    pub waiting: bool,
+    pub verdict: Option<ManualVerdict>,
+    #[serde(default)]
+    pub comment: String,
 }
 
 fn headless_default() -> bool {
@@ -184,6 +233,8 @@ pub enum StepKind {
     Nature,
     /// Actions dans une page web (V6 lot C).
     Ui,
+    /// Intervention humaine (V7 lot D1).
+    Manual,
 }
 
 impl StepKind {
@@ -200,6 +251,7 @@ impl StepKind {
             Self::Template => "Template",
             Self::Nature => "Étape du catalogue",
             Self::Ui => "IHM",
+            Self::Manual => "Manuelle",
         }
     }
 }
@@ -218,6 +270,7 @@ impl Action {
             Self::Template { .. } => StepKind::Template,
             Self::Nature { .. } => StepKind::Nature,
             Self::Ui { .. } => StepKind::Ui,
+            Self::Manual { .. } => StepKind::Manual,
         }
     }
 
@@ -234,6 +287,7 @@ impl Action {
             Self::Template { .. } => "template",
             Self::Nature { .. } => "nature",
             Self::Ui { .. } => "ui",
+            Self::Manual { .. } => "manual",
         }
     }
 }

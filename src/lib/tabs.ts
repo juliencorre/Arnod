@@ -56,6 +56,8 @@ export interface Activity {
   sending: (projectId: string, path: string) => boolean;
   /** Run du projet, ou `null`. */
   run: (projectId: string) => RunView | null | undefined;
+  /** Run lancé par une campagne (V7 C1), ou `null`. */
+  campaignRun?: (projectId: string, version: string, id: string) => string | null;
 }
 
 /**
@@ -69,7 +71,19 @@ export function isRunning(content: ContentRef, activity: Activity): boolean {
     content.kind === "importReport" ||
     content.kind === "environments" ||
     content.kind === "mock" ||
-    content.kind === "product"
+    content.kind === "product" ||
+    content.kind === "requirements" ||
+    content.kind === "requirement" ||
+    content.kind === "validation" ||
+    content.kind === "testPlan" ||
+    content.kind === "anomalies" ||
+    content.kind === "anomaly" ||
+    content.kind === "pv" ||
+    content.kind === "dashboard" ||
+    content.kind === "review" ||
+    content.kind === "agent" ||
+    content.kind === "security" ||
+    content.kind === "load"
   )
     return false;
   const run = activity.run(content.projectId);
@@ -89,6 +103,11 @@ export function isRunning(content: ContentRef, activity: Activity): boolean {
         activity.sending(content.projectId, content.path) ||
         (live?.items.some((item) => item.path === content.path && item.status === "running") ??
           false)
+      );
+    case "campaign":
+      return (
+        live !== null &&
+        activity.campaignRun?.(content.projectId, content.version, content.id) === live.id
       );
     case "folder":
       // Vue d'un dossier (AM37) : une de ses requêtes est jouée par le run en cours.
