@@ -122,6 +122,13 @@ pub struct Dice {
     pub now_ms: u64,
 }
 
+/// Heure courante, en millisecondes depuis l'époque Unix.
+pub fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0))
+}
+
 impl Dice {
     /// Hasard et heure de l'envoi.
     pub fn new() -> Self {

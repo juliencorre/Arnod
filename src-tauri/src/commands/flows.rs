@@ -30,13 +30,18 @@ fn tree_changed(window: &WebviewWindow, project: Uuid) {
 pub fn flow_save(
     window: WebviewWindow,
     state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
     project: Uuid,
     path: String,
-    flow: Flow,
+    mut flow: Flow,
 ) -> Result<TestView, CommandError> {
     let ctx = state.project_ctx(project)?;
+    // V6 lot B2 (R6) : un champ secret d'une étape du catalogue va au coffre du poste.
+    edit::stash_secrets(&mut flow.steps, project, &path, bench.secret_store())?;
     edit::save(&ctx.root, &path, &flow)?;
     tree_changed(&window, project);
+    // V8 lot C (R7) : une modification enregistrée du test lève son repère « à revoir ».
+    super::review::lift_on_save(window.app_handle(), project, &ctx.root, &path);
     tree::test_view(&ctx.root, &path)
 }
 
@@ -53,8 +58,20 @@ pub fn flow_add_step(
     placement: Placement,
     name: Option<String>,
     protocol: Option<Protocol>,
+    nature: Option<String>,
 ) -> Result<StepAdded, CommandError> {
     let ctx = state.project_ctx(project)?;
+    // V6 lot B2 : l'étape d'une nature du catalogue (SQL, Batch…), épinglée dans le projet.
+    if kind == StepKind::Nature {
+        let added = edit::add_nature(
+            &ctx.root,
+            &path,
+            nature.as_deref().unwrap_or_default(),
+            &placement,
+        )?;
+        tree_changed(&window, project);
+        return Ok(added);
+    }
     let added = edit::add_as(
         &ctx.root,
         &path,
@@ -154,9 +171,18 @@ pub fn hooks_save(
     state: State<'_, AppState>,
     project: Uuid,
     path: String,
-    hooks: FolderHooks,
+    bench: State<'_, Arc<Workbench>>,
+    mut hooks: FolderHooks,
 ) -> Result<HooksView, CommandError> {
     let ctx = state.project_ctx(project)?;
+    for steps in [
+        &mut hooks.before_all,
+        &mut hooks.before_each,
+        &mut hooks.after_each,
+        &mut hooks.after_all,
+    ] {
+        edit::stash_secrets(steps, project, &path, bench.secret_store())?;
+    }
     let view = edit::save_hooks(&ctx.root, &path, &hooks)?;
     tree_changed(&window, project);
     Ok(view)
@@ -231,4 +257,32 @@ pub fn folder_set_properties(
     tree::set_folder_variables(&ctx.root, &path, &list)?;
     tree_changed(&window, project);
     folder_properties(state, bench, project, path, environment)
+}
+
+/// Réécrit une étape importée (Groovy de SoapUI, 2.3-e) : « Accepter la proposition » ou
+/// « Réécrire en JavaScript » ; l'élément du rapport d'import suit.
+#[tauri::command]
+pub fn flow_rewrite(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    project: Uuid,
+    path: String,
+    phase: Option<HookPhase>,
+    step: String,
+    choice: crate::import::ScriptChoice,
+) -> Result<Option<crate::import::ImportReport>, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let report = crate::import::rewrite_from_test(
+        state.data_dir(),
+        &ctx.root,
+        project,
+        &crate::bruno::StepRef {
+            path,
+            phase,
+            id: step,
+        },
+        choice,
+    )?;
+    tree_changed(&window, project);
+    Ok(report)
 }

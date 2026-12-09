@@ -133,6 +133,9 @@ pub enum AuthKind {
     OAuth2,
     /// V3 lot D (AU3) : authentification Windows NTLM (NTLMv2), réponse au défi 401.
     Ntlm,
+    /// V5 lot B : WS-Security d'une requête SOAP (`type: wsse`), ajouté à l'enveloppe à l'envoi
+    /// selon `SoapSpec.security` (R7, R8).
+    Wsse,
 }
 
 /// Où le client présente ses identifiants au serveur de jetons (OAuth 2).
@@ -880,6 +883,39 @@ pub struct SoapSpec {
     /// Pièces jointes MTOM : chemins relatifs à la racine du projet (R6).
     #[serde(default)]
     pub attachments: Vec<String>,
+    /// V5 lot B (3.4-c) : ce que WS-Security ajoute à l'enveloppe, quand l'authentification est
+    /// `wsse` (identifiant et mot de passe dans l'authentification de la requête).
+    #[serde(default)]
+    pub security: WsSecurity,
+}
+
+/// V5 lot B (3.4-c, R7, R8) : en-tête `wsse:Security` ajouté à l'enveloppe à chaque envoi.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct WsSecurity {
+    /// Jeton d'identité (`wsse:UsernameToken`).
+    pub username_token: bool,
+    /// Mot de passe condensé (`PasswordDigest`) plutôt qu'en clair (`PasswordText`).
+    pub digest: bool,
+    /// Horodatage (`wsu:Timestamp`).
+    pub timestamp: bool,
+    /// Durée de validité de l'horodatage, en secondes.
+    pub ttl: u32,
+    /// Signature XML du corps et de l'horodatage avec le certificat client de l'environnement.
+    pub sign: bool,
+}
+
+impl Default for WsSecurity {
+    fn default() -> Self {
+        Self {
+            username_token: true,
+            digest: true,
+            timestamp: true,
+            ttl: 300,
+            sign: false,
+        }
+    }
 }
 
 /// V3 lot A : corps d'une requête GraphQL (4.5-a).

@@ -3,6 +3,7 @@ import { ref } from "vue";
 
 import { ipc } from "@/lib/ipc";
 import { useCatalogStore } from "@/stores/catalog";
+import { useFlowsStore } from "@/stores/flows";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -11,6 +12,7 @@ import type {
   ImportOptions,
   ImportReport,
   ImportSource,
+  ImportStepRef,
   ImportTarget,
   ScriptChoice,
 } from "@/types/ipc";
@@ -109,8 +111,10 @@ export const useImportStore = defineStore("imports", () => {
     const resolved = await ipc.importScript(projectId, index, choice);
     reports.value[projectId] = resolved.report;
     const request = resolved.report.items[index]?.request ?? null;
+    const step = resolved.report.items[index]?.step ?? null;
     const reread = async (): Promise<void> => {
       if (request !== null) await workbench.reloadOpened(projectId, [request]);
+      if (step) await rereadStep(projectId, step);
     };
     await reread();
     toasts.show(
@@ -118,7 +122,11 @@ export const useImportStore = defineStore("imports", () => {
         ? "Script retiré du fichier : la requête s'exécute sans lui."
         : choice === "verified"
           ? "Script marqué vérifié : il s'exécute à chaque envoi."
-          : "Script retiré du fichier : complétez l'assertion qui le remplace.",
+          : choice === "proposal"
+            ? "Proposition acceptée : l'étape est remplacée par des étapes sans code."
+            : choice === "javascript"
+              ? "L'étape est une étape script : écrivez son JavaScript."
+              : "Script retiré du fichier : complétez l'assertion qui le remplace.",
       {
         action: {
           label: "Annuler",
@@ -132,10 +140,64 @@ export const useImportStore = defineStore("imports", () => {
     return resolved.report;
   }
 
+  /** Relit le test ou l'Avant / Après d'une étape réécrite (2.3-e), s'il est ouvert. */
+  async function rereadStep(projectId: string, step: ImportStepRef): Promise<void> {
+    const workbench = useWorkbenchStore();
+    const flows = useFlowsStore();
+    if (step.phase === undefined) {
+      if (flows.draft(projectId, step.path) !== null) await flows.load(projectId, step.path);
+    } else if (flows.hooks[flows.folderKey(projectId, step.path)] !== undefined) {
+      await flows.loadHooks(projectId, step.path);
+    }
+    await workbench.refreshTree(projectId);
+  }
+
+  /**
+   * Réécrit une étape depuis l'onglet de son test (2.3-e) : « Accepter la proposition » ou
+   * « Réécrire en JavaScript » ; le rapport d'import suit.
+   */
+  async function rewriteStep(
+    projectId: string,
+    step: ImportStepRef,
+    choice: "proposal" | "javascript",
+  ): Promise<void> {
+    const report = await ipc.flowRewrite(projectId, step.path, step.phase ?? null, step.id, choice);
+    if (report) reports.value[projectId] = report;
+    await rereadStep(projectId, step);
+    toasts.show(
+      choice === "proposal"
+        ? "Proposition acceptée : l'étape est remplacée par des étapes sans code."
+        : "L'étape est une étape script : écrivez son JavaScript.",
+    );
+  }
+
+  /** Ouvre l'étape à réécrire d'un élément du rapport : l'onglet du test, ou du dossier. */
+  async function openStep(projectId: string, step: ImportStepRef): Promise<void> {
+    if (step.phase === undefined) {
+      await windows.openSelection({ kind: "test", projectId, path: step.path });
+      useFlowsStore().select(projectId, step.path, step.id);
+    } else {
+      await windows.openSelection({ kind: "folder", projectId, path: step.path });
+    }
+  }
+
   /** Ouvre l'onglet du rapport d'import d'un projet. */
   async function openReport(projectId: string): Promise<void> {
     await windows.openSelection({ kind: "importReport", projectId });
   }
 
-  return { dialog, reports, open, close, pick, choose, run, load, resolveScript, openReport };
+  return {
+    dialog,
+    reports,
+    open,
+    close,
+    pick,
+    choose,
+    run,
+    load,
+    resolveScript,
+    rewriteStep,
+    openStep,
+    openReport,
+  };
 });

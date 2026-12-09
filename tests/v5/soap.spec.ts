@@ -133,7 +133,7 @@ describe("étape SOAP d'un test (4.3-f)", () => {
     panel = page().get(".panel");
     expect(panel.text()).toContain("Enveloppe");
     expect(panel.text()).toContain("Options SOAP");
-    expect(panel.text()).toContain("réglée dans Authentification");
+    expect(panel.text()).toContain("WS-Security se règle dans l'éditeur");
     const row = page()
       .findAll(".step")
       .find((s) => s.text().includes("CheckCredit"));

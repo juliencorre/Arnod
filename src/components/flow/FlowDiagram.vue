@@ -13,7 +13,6 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import type { PaletteEntry } from "@/lib/flow";
 import {
   KIND_FAMILY,
-  KIND_LABELS,
   PALETTE,
   paletteFamily,
   paletteLabel,
@@ -22,6 +21,7 @@ import {
   stepItem,
   stepName,
   stepSummary,
+  stepKindLabel,
 } from "@/lib/flow";
 import { edgePath, layoutFlow, type LayoutEdge } from "@/lib/flowLayout";
 import { useFlowsStore } from "@/stores/flows";
@@ -220,7 +220,7 @@ function opener(id: string): { label: string; run: () => void } | null {
         </button>
       </div>
       <!-- Le catalogue des étapes, en lecture seule (plan V4, hors périmètre : synchronisation). -->
-      <BaseButton variant="link" @click="navigation.showSteps()"
+      <BaseButton variant="link" @click="navigation.showSteps(projectId)"
         >Parcourir le catalogue…</BaseButton
       >
       <p class="palette__hint">
@@ -302,7 +302,7 @@ function opener(id: string): { label: string; run: () => void } | null {
             <span class="node__head">
               <span class="node__kind">{{
                 soapNature(flow.steps[node.index ?? 0]!, view.steps) ??
-                KIND_LABELS[flow.steps[node.index ?? 0]!.kind]
+                stepKindLabel(flow.steps[node.index ?? 0]!)
               }}</span>
               <span
                 v-if="runMark(nodeItem(node.id))"
@@ -358,6 +358,7 @@ function opener(id: string): { label: string; run: () => void } | null {
         >
           <StepPicker
             :label="picker.label"
+            :project="projectId"
             @pick="(kind) => picker && add(kind, picker.placement)"
             @close="picker = null"
           />
@@ -493,6 +494,13 @@ function opener(id: string): { label: string; run: () => void } | null {
   border-color: var(--color-family-messages-border);
   color: var(--color-family-messages-text);
   background: var(--color-family-messages-bg);
+}
+
+.palette__item--interface,
+.node--interface {
+  border-color: var(--color-family-interface-border);
+  color: var(--color-family-interface-text);
+  background: var(--color-family-interface-bg);
 }
 
 .palette__item--files,

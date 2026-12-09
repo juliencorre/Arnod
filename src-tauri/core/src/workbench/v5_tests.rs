@@ -239,3 +239,115 @@ async fn so5_etape_soap_d_un_test_jouee_par_le_run() {
     let seen = seen.lock().unwrap();
     assert!(seen.headers.iter().any(|(n, _)| n == "soapaction"));
 }
+
+#[tokio::test]
+async fn ws1_ws_security_ajoute_a_l_enveloppe_mot_de_passe_masque_dans_envoye() {
+    let (port, seen) = start().await;
+    let f = fixture(port);
+    let (_, mut request) = check_credit(&f);
+    request.auth = crate::request::model::Auth {
+        kind: crate::request::model::AuthKind::Wsse,
+        username: "agence".into(),
+        password: "pa55-agence".into(),
+        ..Default::default()
+    };
+    request.soap.security.digest = false;
+    let outcome = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap();
+    let sent = outcome.sent.unwrap();
+    let shown = sent.body.unwrap_or_default();
+    // R7 : « Envoyé » montre l'enveloppe complète, mot de passe masqué.
+    assert!(shown.contains("<wsse:Security"), "{shown}");
+    assert!(shown.contains("<wsu:Timestamp"), "{shown}");
+    assert!(!shown.contains("pa55-agence"), "{shown}");
+    let seen = seen.lock().unwrap();
+    assert!(
+        seen.body.contains("<wsse:Username>agence</wsse:Username>"),
+        "{}",
+        seen.body
+    );
+    assert!(
+        seen.body
+            .contains("#PasswordText\">pa55-agence</wsse:Password>")
+    );
+}
+
+#[tokio::test]
+async fn r8_signature_sans_certificat_pour_l_hote_arrete_l_envoi() {
+    let (port, seen) = start().await;
+    let f = fixture(port);
+    let (_, mut request) = check_credit(&f);
+    request.auth.kind = crate::request::model::AuthKind::Wsse;
+    request.soap.security.sign = true;
+    let error = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap_err();
+    assert!(
+        error.message.contains("certificat client"),
+        "{}",
+        error.message
+    );
+    assert!(seen.lock().unwrap().body.is_empty(), "rien n'est parti");
+}
+
+#[tokio::test]
+async fn mk3_un_run_sur_local_demarre_le_mock_qui_dit_l_etape_a_l_origine() {
+    let f = fixture(1);
+    let (path, _) = check_credit(&f);
+    let contract = crate::contract::file::list(&f.ctx.root)[0].path.clone();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    crate::mock::create(
+        &f.ctx.root,
+        &crate::mock::MockCreate {
+            name: "Scoring".into(),
+            contract,
+            port,
+            environment: Some("Local".into()),
+            variable: Some("baseUrl".into()),
+        },
+    )
+    .unwrap();
+    let mocks = crate::mock::Mocks::new();
+    f.bench.set_mocks(mocks.clone());
+    tree::create_folder(&f.ctx.root, "", "Crédit").unwrap();
+    let moved = tree::move_to(&f.ctx.root, &path, "Crédit").unwrap();
+    crate::flow::store::follow(&f.ctx.root, &path, &moved).unwrap();
+    let started = f
+        .bench
+        .start_run(&f.ctx, "Crédit", "Local", None, false)
+        .unwrap();
+    let mut view = None;
+    for _ in 0..300 {
+        let current = f.bench.run_status(started.id).unwrap();
+        if current.finished {
+            view = Some(current);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let view = view.expect("run terminé");
+    assert_eq!(
+        view.items[0].status,
+        ItemStatus::Passed,
+        "{:?}",
+        view.items[0]
+    );
+    assert_eq!(mocks.running().len(), 1, "démarré par le run");
+    let journal = mocks.journal(f.ctx.id, "Scoring");
+    assert_eq!(journal.len(), 1);
+    assert_eq!(journal[0].endpoint.as_deref(), Some("CheckCredit"));
+    assert_eq!(
+        journal[0].origin.as_deref(),
+        Some(view.items[0].name.as_str())
+    );
+    mocks.stop_all();
+}

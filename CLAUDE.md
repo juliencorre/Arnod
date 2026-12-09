@@ -59,10 +59,30 @@ Livré ensuite : étude des parcours utilisateurs `docs/etude-parcours-utilisate
 elle, puis code aligné sur cette maquette (lots A1, A2, T1, T2, E, N, S, C et Y : éditeur, résultat,
 arborescence et tests, environnements, navigation, démarrage et essais, contrats,
 synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre latérale du
-projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
+projet ») ; toutes ses sections se déplient, Templates compris : la maquette suit le code.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
-`claude/v5-<lot>`). Lot A livré (section « SOAP »).
+`claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
+« Mocks »).
+
+**Version 6** (en cours) : `docs/plan-v6.md` (catalogue signé, moteur WASM, SQL, Batch, IHM,
+enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2, C1, D1, E1, F1 et G1 livrés
+(sections « Catalogue des étapes signé », « Moteur WASM et nature SQL », « Nature Batch et étapes
+du catalogue », « Étape IHM », « Nature Kafka », « Nature gRPC » et « SSH : Batch sur un serveur
+et SFTP »).
+
+**Version 7** (en cours) : `docs/plan-v7.md` (produits et versions, exigences, campagnes, étapes
+manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1, B2, C1, D1, E1 et E2 livrés (sections « Recette :
+produits et versions », « Exigences », « Campagnes », « Étapes manuelles », « Anomalies » et « Outil
+du fabricant »).
+
+**Version 8** (en cours) : `docs/plan-v8.md` (critères de sortie et PV, tableau de bord, analyse
+d'impact ; lots en `claude/v8-<lot>`). Lots A, B et C livrés (sections « Critères de sortie et PV »,
+« Tableau de bord » et « Analyse d'impact »).
+
+**Version 9** (en cours) : `docs/plan-v9.md` (agent, note de qualité, tests de sécurité, tests de
+charge ; lots en `claude/v9-<lot>`). Lots A, B, C et D livrés (sections « Agent », « Note de qualité », « Tests de sécurité » et
+« Tests de charge »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -145,7 +165,10 @@ src/                    Frontend Vue
                         history (historique des envois), search (recherche Ctrl+K), sync
                         (synchronisation Git), flows (schémas, Avant / Après, propriétés),
                         datasets (jeux de données), templates (templates, « Plus »), runs
-                        (côté droit et export de l'onglet du run)
+                        (côté droit et export de l'onglet du run), mocks (mocks déclarés, en
+                        cours, journaux), recette (produits et versions, ce qui s'applique), requirements (exigences),
+                        campaigns (validations, campagnes, plans de test), manual (étapes manuelles
+                        en attente), anomalies (anomalies, création, rejeu)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
@@ -162,6 +185,14 @@ src/                    Frontend Vue
   components/flow/      Test en liste (FlowList) et en schéma (FlowDiagram), choix de la nature
                         (StepPicker), panneau de l'étape (StepPanel)
   components/templates/ Section Templates, « Plus », template, utilisation, création
+  components/mocks/     Section Mocks, « Nouveau mock », onglet du mock, journal, barre d'état
+  components/campaigns/ Campagnes (V7 C1) : section, validation, campagne et compte rendu, plan de
+                        test, fenêtres
+  components/manual/    Étapes manuelles (V7 D1) : carte de réponse, fenêtre, barre d'état
+  components/anomalies/ Anomalies (V7 E1) : section, tableau, fiche, fenêtres
+  components/recette/   Recette (V7) : section « Produits et versions », onglet d'un produit ou
+                        d'une version, « Nouvelle version » ; section « Exigences », référentiel,
+                        fiche et formulaire d'une exigence, ses fenêtres
   components/workspaces/ Vues des workspaces
   components/workbench/ Arborescence, éditeur, réponse, environnements, run, statuts (StatusMark,
                         StatusCount)
@@ -188,6 +219,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
   src/ts_mirror.rs      Miroir des types IPC (tests), sur les types de l'application et du cœur
   tests/                Tests d'intégration (application Tauri simulée : mises à jour)
   steps/rest.json       Définition de la nature REST, embarquée par le cœur
+  steps/index.json      Index embarqué du catalogue des étapes (V6)
+  steps/wasm/           Modules des natures (crates no_std : abi/, sql/, kafka/, grpc/) et leurs .wasm embarqués
   core/                 Cœur sans Tauri (crate arnod-core, V2 lot C) : application et ligne de
                         commande s'en servent
     src/error.rs        CommandError, erreur commune des commandes
@@ -213,7 +246,11 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
                         file.rs range les contrats dans contracts/ du projet ; deduce.rs déduit
                         un contrat des essais
     src/steps/          Catalogue des étapes (pur) : définitions (REST dans ../steps/rest.json),
-                        validation, reconnaissance, valeurs du formulaire, requête HTTP d'un essai
+                        validation, reconnaissance, valeurs du formulaire, requête HTTP d'un essai ;
+                        index.rs : index signé du catalogue (V6), cache, épinglage ; run.rs :
+                        modules embarqués, essai d'une nature du catalogue
+    src/wasm.rs         Moteur WebAssembly (wasmi) : carburant, mémoire, réseau filtré (V6)
+    src/ui/             Étape IHM (V6) : navigateur du poste piloté par DevTools, actions, captures
     src/trial.rs        Essai sans projet : contrat déduit et « Essai N » dans « Non classés »
     src/opencollection/ Format OpenCollection 1.0.0 : schéma embarqué, YAML, requêtes, racine
                         (opencollection.yml, extensions.arnod), conversion de l'ancien format
@@ -228,6 +265,13 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
     src/sync/           Synchronisation Git (feature sync) : dépôt (git.rs), transport HTTP sur le
                         réseau du poste, forges, fusion, descriptions en clair, sync.json
     src/command/        Commande `arnod run` d'un test ou d'un dossier, citée pour le terminal (pur)
+    src/recette/        Recette (V7) : produits et versions (products.rs, pur), version métier
+                        d'un test (versions.rs), recette/produits.yml (store.rs) ; exigences
+                        (requirements.rs, pur), fichiers (req_files.rs), vue et liens (req_view.rs) ;
+                        campagnes (campaigns.rs, pur ; camp_files.rs) ; anomalies
+                        (anomalies.rs, pur ; ano_files.rs)
+    src/mock/           Mocks (V5 lot D) : déclaration, simulation (respond.rs, pur), serveur HTTP
+                        local (server.rs), registre des mocks en cours et journaux
     src/network/, input/, curl/, bruno/, import.rs, response/, startup.rs : voir leurs sections
   cli/                  Ligne de commande (crate arnod-cli, binaire arnod-cli livré sous le nom
                         arnod) : arguments, cible, sortie, run en lecture seule ; tests/ de bout
@@ -241,7 +285,8 @@ scripts/                Mesure de taille, versions (concordance, version à publ
                         tests de fumée (CI), manifeste des mises à jour (updater-manifest.mjs),
                         état de la maquette (check-maquette.mjs, maquette-sync.py,
                         maquette-couleurs.py),
-                        design system (design-system.mjs), aperçu Playwright (apercu.mjs)
+                        design system (design-system.mjs), aperçu Playwright (apercu.mjs),
+                        modules des natures (steps-wasm.mjs)
 .claude/skills/impeccable/ Skill de design Impeccable (npx impeccable install) ; .impeccable/ :
                         exceptions de son détecteur
 PRODUCT.md, DESIGN.md   Contexte produit (à la main) ; design system au format DESIGN.md (généré)
@@ -329,7 +374,7 @@ Linux : installer d'abord les dépendances système
   les composants. Tout nouveau jeton est défini pour les deux thèmes, en `#rrggbb`, et reçoit sa
   note d'usage dans `scripts/design-system.mjs` ; `tests/theme.spec.ts` vérifie les contrastes.
 - Police système uniquement : la CSP interdit les polices distantes des maquettes.
-- Hors périmètre actuel : mocks (V5 lot D), étapes IHM, signature de code. Les requêtes HTTP
+- Hors périmètre actuel : signature de code. Les étapes IHM sont livrées (V6 lot C1). Les mocks sont livrés (V5 lot D). Les requêtes HTTP
   sont livrées (premier usage), les contrats OpenAPI aussi, SOAP et WSDL depuis la V5 ; les secrets vont dans le
   coffre du système, jamais dans le projet. Un script (V4) ne s'exécute que dans QuickJS
   (`script/`), sans disque ni réseau : jamais par `eval` dans la WebView.
@@ -599,8 +644,8 @@ l'étude `docs/etude-catalogue-etapes.md` (catalogue synchronisé, non implémen
   validée (`steps::definition::validate`) : format, moteur connu, champs uniques, `visibleWhen`
   vers un choix placé avant. Pour une nouvelle nature : une définition, un moteur, les familles et
   natures de champ restent fermées (miroirs `StepFamily`, `StepFieldKind` testés).
-- La source du catalogue (`arnod-steps`, `synced: false`) prépare la synchronisation décrite dans
-  l'étude (index signé, cache local, épinglage par projet) : ne pas l'implémenter sans un plan.
+- La source du catalogue est l'index signé de la V6 (section « Catalogue des étapes signé ») :
+  seule REST reste une définition intégrée hors index (`steps/rest.json`).
 - Accueil (`FirstRun.vue`) et « Tous les projets » : une entrée « Essayer une étape » (`TryStep`,
   « Auto ▾ » ou la nature choisie, « Essayer » en bouton secondaire, aide derrière « ? ») ; le
   cœur reconnaît la nature (`steps_detect`, une méthode en tête passe dans le formulaire) ; la
@@ -1194,7 +1239,7 @@ Référence : `docs/plan-v2.md`, lot D (cas LC1 à LC6, règles R5 à R8, R16 ; 
 écrans 5.3-a, 5.3-c et 4.9-d.
 
 - `src-tauri/cli/` (crate `arnod-cli`) : `arnod run [CIBLE]` et ses options (`--env`,
-  `--etiquette`, `--parallele`, `--rapport`, `--rapports`, `--projet`, `--confirmer`), arguments
+  `--etiquette`, `--campagne`, `--parallele`, `--rapport`, `--rapports`, `--projet`, `--confirmer`), arguments
   lus à la main (`args.rs`, aide et erreurs en français), cible (`select.rs` : dossier, test, requête, étiquettes effectives ; la plus proche
   proposée), sortie (`output.rs`), run (`run.rs`). Même moteur que l'application : l'établi du
   cœur, en lecture seule (`Workbench::set_read_only` : ni statuts, ni dernier run, ni valeur
@@ -1264,7 +1309,8 @@ Référence : `docs/plan-v4.md`, lots A à C (cas SC1 à SC10 ; règles R1 à R8
   `flow/store.rs` le fait suivre aux renommages, déplacements et copies faits dans Arnod (R4 :
   `follow`, `copy`, appelés par `tree` et `tree_batch`).
 - Natures fermées (`StepKind`) : requête, condition, boucle, attente, variable, script, test
-  existant, template ; une étape SOAP est une étape requête (V5, Q3) ; IHM (V6) n'existe pas encore. Une requête d'attente ou
+  existant, template ; une étape SOAP est une étape requête (V5, Q3) ; IHM (V6), les natures du catalogue et l'étape manuelle (V7) s'y ajoutent (`Ui`, `Nature`,
+  `Manual`). Une requête d'attente ou
   d'Avant / Après appartient à son étape (R14, `Extensions::owned_files`) : absente de
   l'arborescence, jamais jouée seule.
 - Le cœur joue (`flow/engine.rs`, trait `Runner`, branché par `workbench/run.rs`) : une étape à la
@@ -1312,7 +1358,10 @@ Référence : `docs/plan-v4.md`, lot D (cas JD1 à JD7 ; règles R11, R12), écr
 - Un jeu de données est un CSV du projet lié à la requête par l'étiquette `data:<fichier>`
   (tableau modifiable, rangé dans `données/`, dossier réservé comme `contracts/`) ou
   `data-file:<fichier>` (relu à chaque envoi, jamais écrit). `dataset/` lit et écrit le CSV à la
-  main (séparateur `,`, `;` ou tabulation reconnu, `MAX_CASES`).
+  main (séparateur `,`, `;` ou tabulation reconnu, `MAX_CASES`). Un classeur (`.xlsx`, `.xlsm`,
+  `.xls`, `.ods`, 4.7-a bis) est lu par `calamine`, sa première feuille seulement
+  (`dataset::workbook_rows`) : choisi par « Fichier », il est rangé tel quel dans `données/`,
+  toujours en `data-file:`, et se copie octet pour octet (`dataset::write_bytes`).
 - Envoi : `request_send_cases` joue la requête une fois par cas (valeurs du cas en tête des
   variables, R15) ; le run la compte pour une ligne (`RunItem.cases`). Les colonnes du tableau
   sont des variables connues de `request_input`. Une étape d'un test ne lit
@@ -1353,7 +1402,8 @@ Référence : `docs/plan-v4.md`, lots F et G (cas TP1 à TP6, PL1, PL2 ; règles
   (valeurs seulement), `CreateTemplateDialog` ; `FolderTab` montre l'un ou l'autre selon le chemin.
 - « Plus » (`MoreSections.vue`, R21) : les sections masquées du projet avec « Afficher »
   (`sections_show`, `local.json` du poste) ; une section s'affiche seule à sa première
-  utilisation. Seule « Templates » existe dans cette version (Q7).
+  utilisation. Elle range Templates, Mocks, Produits et versions, Exigences, Campagnes et
+  Anomalies (`MORE_SECTIONS`).
 
 ## Envoi de fichiers
 
@@ -1507,3 +1557,575 @@ Référence : `docs/plan-v5.md`, lot A (cas SO1 à SO5, règles R1 à R6 ; déci
   options) ; « Requête SOAP » des menus « + » ; « + Étape › SOAP » (`PaletteEntry` de
   `lib/flow.ts`, famille Appels), panneau de l'étape : service (contrats WSDL), opération
   (`flows.fromOperation`), enveloppe, options.
+
+## WS-Security
+
+Référence : `docs/plan-v5.md`, lot B (cas WS1, règles R7, R8), écran 3.4-c.
+
+- Authentification `wsse` (`AuthKind::Wsse`, `type: wsse` du schéma : identifiant et mot de
+  passe) proposée à une requête SOAP seulement ; ses options vont dans `SoapSpec.security`
+  (`WsSecurity` : jeton d'identité, mot de passe condensé, horodatage et sa durée, signature),
+  donc dans `extensions.arnod.soap`. Hors SOAP, elle n'envoie rien.
+- `soap/security.rs` (pur : heure, nonce et certificat fournis) ajoute `wsse:Security` à
+  l'enveloppe au dernier moment (R7) : `Prepared.wsse`, appliqué par `Prepared::apply_security`
+  dans `Workbench::exchange` après le choix du certificat client et avant `load_upload` (la racine
+  d'un envoi MTOM comprise). Un `wsse:Security` déjà écrit est remplacé ; un mot de passe en clair
+  rejoint `Prepared.hidden` (« Envoyé » montre l'enveloppe complète, masquée).
+- Signature (R8) : c14n exclusif écrit à la main (`xml/c14n.rs`), références `#Body-1` et `#TS-1`
+  (SHA-256), RSA-SHA256 ou ECDSA P-256 / P-384 par `ring`, `BinarySecurityToken` X.509 ; clé du
+  certificat client de l'environnement pour l'hôte (V3 lot D), sinon l'envoi s'arrête et le dit.
+  Vérifiée par `xmlsec1` (test `xmlsec_…` avec `ARNOD_WSSE_SORTIE`). Chiffrement : « à venir ».
+- Interface : « WS-Security » du « Type » d'`AuthEditor` (`v-model:security`), panneau de l'étape
+  SOAP en lecture (« Authentification · remplace celle du projet », « Ajouté à l'enveloppe »,
+  `StepView.wsseUser`).
+
+## Import SoapUI
+
+Référence : `docs/plan-v5.md`, lot C (cas SU1, règle R9), écran 2.3-e.
+
+- `src-tauri/core/src/soapui/` : `read` reconnaît un `.xml` de racine `soapui-project` (jamais
+  écrit), `convert` (pur) produit le `Converted` de Bruno et Postman plus `Extras` (contrats
+  WSDL tirés du cache de définition, `extensions.arnod.soap`, schémas des tests, Avant / Après),
+  écrits par `import::write_extras` (contrat au nom libre, `service` suivi). TestSuite → dossier,
+  TestCase → test, propriétés → `request.variables`, `${#…#nom}` → `{{nom}}`, assertions XPath,
+  Contains, Not SOAP Fault, codes et SLA sans code, transfert → extraction XPath de la requête
+  source ; le reste est signalé (`ItemStatus::Skipped` ou `ToCheck`). Tests sur
+  `soapui/fixtures/`.
+- Script Groovy (étape, Setup et TearDown d'un TestCase ou d'une TestSuite) : étape script vide
+  portant `Step.rewrite` (`flow::Rewrite` : langage, code, étapes d'origine par nom). Tant qu'il en
+  reste une, `flow::engine` refuse de jouer le test (R9). `flow/rewrite.rs` (pur) analyse le
+  script : `def x = context.expand(…)`, `assert`, `setPropertyValue`, `gotoStepByName`,
+  `testRunner.fail`, `log.*` ; tout couvert → proposition (`RewriteProposal`, aussi dans
+  `FlowStepInfo.rewrite`), sinon rien n'est inventé. « Accepter la proposition »
+  (`ScriptChoice::Proposal` : conditions et variables, l'identifiant suit) ou « Réécrire en
+  JavaScript » (`Javascript` : étape script, code d'origine en commentaire) par `import_script`
+  (rapport, « Annuler ») ou `flow_rewrite` (onglet du test, `StepPanel`).
+- Interface : `ImportReportTab` pour `soapui` (« À réécrire · N », correspondances
+  `SOAPUI_MAPPINGS`, proposition, « Ouvrir l'étape »), `ImportDialog` (résumé du projet).
+
+## Catalogue des étapes signé
+
+Référence : `docs/plan-v6.md`, lot A (cas CA1 à CA4, règles R1 à R4 ; décision Q1), écrans 4.4-a
+à 4.4-d.
+
+- `core/src/steps/index.rs` : index du catalogue (`src-tauri/steps/index.json` embarqué, format 1,
+  version `AAAA.MM.JJ`, natures = définitions plus `since`, `reviewed`, `projects`, `requires`,
+  `repository`). Un index téléchargé n'est cru que signé (Ed25519, `ring`) par la clé fournie à
+  la construction (`ARNOD_STEPS_PUBKEY`, source `ARNOD_STEPS_URL`) et plus récent (R1) ; il est
+  gardé dans `<données>/steps/` avec `catalogue.json` (dernière version vue, dernière
+  vérification). Sans clé ni source, « Vérifier maintenant » le dit et l'index embarqué sert.
+- Épinglage (R3, R4) : `extensions.arnod.steps` de `opencollection.yml` (`nature: version`) ;
+  REST, SOAP et Script (`index::ALWAYS`) sont toujours dans le projet. Une nouvelle version est
+  proposée (`StepNature.update`), jamais imposée. `steps::build` (pur) calcule ce que voit
+  l'interface : `origin`, `runnable` (moteur livré), `trial` (essai de l'accueil), `inProject`,
+  `pinned`, `new` (arrivée depuis la dernière visite, `FIRST_SEEN` sur un poste neuf).
+- Moteurs connus de la validation : intégrés `http`, `soap`, `script`, `ui`, `batch`, `ssh`, et
+  WASM (module `.wasm`, empreinte SHA-256, `WASM_ABI`) ; tous les moteurs intégrés sont livrés
+  (`READY_ENGINES`, `ssh` depuis le lot G). Champ `secret` : masqué, gardé au coffre.
+- Commandes `steps_catalog(project)`, `steps_check`, `steps_seen`, `steps_pin` (émet
+  `arnod://projet` en portée `steps`). Interface : store `steps` (`loadFor`, `viewOf`, `pin`,
+  `news`), « Catalogue · N nouveautés » de `StatusBar`, `StepsCatalog.vue` (vue pleine
+  `navigation.showSteps(projet)`, onglets, fiche, « Annuler »), `StepPicker` avec `project`
+  (bandeau, natures du catalogue). Faux cœur : `tests/fakeSteps.ts` lit l'index embarqué.
+
+## Moteur WASM et nature SQL
+
+Référence : `docs/plan-v6.md`, lot B (cas NA1, règles R2, R5, R6), écran 2.1-a ter.
+
+- Un module est une crate `no_std` de `src-tauri/steps/wasm/<nom>/` (cible
+  `wasm32-unknown-unknown`, ABI d'`abi/` : `arnod_alloc`, `arnod_run(ptr, len) -> u64`, entrée et
+  sortie en JSON), copiée en `<nom>.wasm` et embarquée (`steps/run.rs`, `MODULES`).
+  `node scripts/steps-wasm.mjs` la reconstruit et reporte son empreinte dans `steps/index.json` ;
+  un test Rust vérifie l'empreinte (R2) : un module qui diffère n'est jamais chargé.
+- `core/src/wasm.rs` interprète par `wasmi` 1 (la version 2 plantait sous Windows, accès
+  refusé, même en répartition portable ; `opt-level = 3` pour wasmi en développement) sur
+  un fil à grande pile, carburant `FUEL`, mémoire `MEMORY_LIMIT`. Fonctions hôtes du module
+  `arnod` seulement : réseau TCP vers les adresses permises, `now_ms`, `random`, `last_error`.
+- Adresses permises (R5) : `Definition.network` (`{ field, port }`) tire `hôte:port` de la valeur
+  du champ (`run::allowed`) ; rien d'autre ne s'ouvre. Délai saisi lu par `run::parse_timeout`.
+- Nature SQL (`steps/wasm/sql/`) : protocole PostgreSQL 3 écrit à la main (mot de passe en clair,
+  MD5, SCRAM-SHA-256 avec signature du serveur vérifiée), requête étendue, `:nom` → `$n` hors des
+  chaînes, cellules typées par OID, limite de lignes, erreur SQLSTATE. Tests contre un faux
+  serveur (`steps/run_tests.rs`) ; une vraie base si `ARNOD_PG_TEST` (`hôte:port/base`),
+  `ARNOD_PG_USER`, `ARNOD_PG_PASSWORD`.
+- Essai depuis l'accueil : une nature dont le module est embarqué est `trial` et reconnue
+  (`steps::trial_natures`) ; `steps_run` la joue hors du fil du runtime et rend `StepRunResult`
+  (résumé, message et code, tableau). Rien n'est gardé ; une variable `{{…}}` est refusée.
+  Interface : `TryStep` (bouton de la nature, « Exécution en cours… »), `StepRunOutput.vue` ; faux
+  cœur : `runStep` de `tests/fakeSteps.ts`.
+
+## Nature Kafka
+
+Référence : `docs/plan-v6.md`, lot E1 (cas NA3, règle R5), écran 2.1-a quater.
+
+- Module `steps/wasm/kafka/` (`no_std`) : protocole Kafka écrit à la main (`wire.rs`) :
+  ApiVersions v0 d'abord, puis Metadata (v1 à v8 selon le serveur), Produce v3, ListOffsets v1 et
+  Fetch v4, versions gardées par Kafka 4 (KIP-896) ; lots de messages version 2 (CRC-32C,
+  entiers variables), sans compression ni transactions ; ni SASL ni TLS (un serveur qui ferme la
+  connexion le fait dire).
+- « Publier » : partition de la clé par murmur2, comme le client Java (sans clé : au hasard),
+  `acks=all`, horodaté à l'heure du poste (`now` de l'entrée, posé par `run::execute_in`).
+  « Attendre » : positions de départ par ListOffsets (fin ou début du topic), puis Fetch par
+  leader jusqu'au délai (moins une marge, pour dire ce qui a été lu) ; « Message attendu si »
+  (`check.rs` : `value.chemin = valeur`, `!=`, `contient`, `key = …`, « et » ; sans opérateur,
+  texte contenu) et la clé exacte.
+- R5 : `run::allowed` prend chaque serveur de « Serveurs » (virgules), ou les hôtes d'un sujet
+  `kafka://hôtes/topic` ; un leader annoncé ailleurs n'est pas joint (« ajoutez-le à
+  « Serveurs » »). Tests contre un faux serveur (`steps/kafka_tests.rs`, CRC-32C et murmur2
+  vérifiés sur les valeurs de référence) ; un vrai serveur si `ARNOD_KAFKA_TEST` (`hôte:port`,
+  topic `arnod-test`) ; faux serveur des e2e : `e2e/fakeKafka.ts`.
+
+## Nature gRPC
+
+Référence : `docs/plan-v6.md`, lot F1 (cas NA4, règle R5), page 4.4 (sans écran propre).
+
+- Module `steps/wasm/grpc/` (`no_std`) : HTTP/2 en clair (h2c, connaissance préalable) écrit à
+  la main (`lib.rs` : préface, réglages, contrôle de flux, `RST_STREAM`, `GOAWAY`, réponse HTTP/1
+  expliquée), HPACK (`hpack.rs` : envoi en littéraux non indexés, lecture complète avec Huffman
+  et table dynamique), `.proto` (`proto.rs` : paquets, imports, messages et énumérations
+  imbriqués, `map`, `oneof`, types bien connus fournis), protobuf ↔ JSON (`pb.rs` : noms JSON en
+  camelCase, int64 en texte, bytes en base64, énumérations par nom, champs compressés).
+  Seul l'appel unaire : une méthode en flux est refusée, ni TLS (`grpcs://`) ni compression.
+  Message 60 Ko au plus, réponse 4 Mo ; `grpc-timeout` d'après « Délai ».
+- Fichiers lus par le cœur (`steps/files.rs`) : `Definition.files` nomme les champs qui donnent
+  un chemin relatif à la racine du projet (au dossier personnel pour un essai) ; le cœur lit le
+  fichier et ses `import` (32 fichiers, 1 Mo chacun), jamais hors de la base, et les passe au
+  module par chemin (`files` de l'entrée). Statut gRPC en échec : `message` « NOT_FOUND (5) :
+  … » et `code` ; réponse en JSON dans `StepRunResult.output` (« Réponse » de
+  `StepRunOutput`).
+- R5 : un champ de `network` qui est le sujet (`subject.key`) lit le sujet (`grpc://hôte:port`,
+  port 50051 par défaut). Tests contre un serveur `h2` (`steps/grpc_tests.rs`) ; faux serveur des
+  e2e : `e2e/fakeGrpc.ts` (`node:http2`).
+
+## Nature Batch et étapes du catalogue
+
+Référence : `docs/plan-v6.md`, lot B2 (cas NA2, règles R3, R6), écrans 2.1-a quinquies et 4.4-b.
+
+- Nature Batch (moteur intégré `batch`, `steps/batch.rs`) : commande lancée par le shell du poste
+  (`/bin/sh -c`, `cmd.exe /d /s /c` par chemin absolu), dossier de travail relatif à la racine du
+  projet (au dossier personnel pour un essai), réussie si le code de sortie est celui attendu ;
+  le délai arrête tout le groupe de processus (`kill(-pid)`, `taskkill /T`) ; sortie coupée à
+  64 Ko (`StepRunResult.output`). « Un serveur SSH » passe par `ssh::run_command` (lot G).
+- Étape d'une nature du catalogue (`Action::Nature` : `nature`, `subject`, `values` ;
+  `StepKind::Nature`) : insérée par `flow_add_step` (`nature`, `flow::edit::add_nature`) si la
+  nature est dans le projet (R3, `steps::project_nature`) ; jouée par `Runner::nature`
+  (`workbench/run.rs`, hors du fil du runtime) après le remplacement des `{{…}}`. Un dossier sans
+  sous-dossier dont le schéma porte une telle étape est un test (`tree::number_steps`).
+- Champ secret (R6) : `flow_save` et `hooks_save` le rangent au coffre
+  (`flow::edit::stash_secrets`, clé `step_secret_key` : projet, test, étape, champ) et n'écrivent
+  que `coffre:` ; une référence `{{…}}` reste écrite ; vidé, il quitte le coffre. Un secret absent
+  du coffre arrête l'étape avant tout envoi.
+- Interface : palette (`nature:<id>`, `entryNature` de `lib/flow.ts`), `StepPanel` (champ
+  principal et `NatureForm` `in-step`, secret gardé jamais montré), libellé `stepKindLabel`.
+
+## SSH : Batch sur un serveur et SFTP
+
+Référence : `docs/plan-v6.md`, lot G1 (cas NA2, NA5, règles R5, R6 ; Q2 révisée), écran
+2.1-a quinquies et page 4.4.
+
+- `core/src/steps/ssh.rs` : client `russh` (Rust, cryptographie par `ring`, sans libssh2 ni
+  OpenSSL : Windows et ligne de commande musl compris) et `russh-sftp`. Le travail tourne sur un
+  fil à lui avec son runtime (`execute_in` est appelé hors du fil du runtime). Seul le serveur
+  écrit dans l'étape est joint (R5) : `parse_server` lit `hôte`, `hôte:port`, `utilisateur@`,
+  `[v6]:port`, `ssh://`, `sftp://…/chemin`.
+- Clé du serveur : vérifiée contre `~/.ssh/known_hosts`, puis contre celui d'Arnod
+  (`ssh::set_known_hosts`, posé par `lib.rs` : `<données>/ssh/known_hosts`) ; une clé qui a
+  changé est refusée, un serveur inconnu accepté et retenu (comme `accept-new`), ce que dit
+  `StepRunResult.message` d'une réussite (affiché estompé, `run__message--note`). La ligne de
+  commande, en lecture seule, ne retient rien.
+- Champ secret (R6, au coffre dans un projet) : un texte qui commence par `-----BEGIN` ou
+  `PuTTY-User-Key-File-` est une clé privée sans phrase de passe, sinon un mot de passe.
+  L'utilisateur vient de « Utilisateur », sinon de `utilisateur@` dans l'adresse.
+- Batch distant (`run_command`) : `cd '<dossier>' && commande` (`remote_command`, `quote`),
+  délai de la nature (le canal est fermé), code de sortie attendu, sortie coupée à 64 Ko.
+  SFTP (`sftp`, moteur intégré `ssh`) : « Lire » (4 Mo au plus, contenu texte dans
+  `StepRunResult.output`, sinon « (contenu binaire, …) ») ou « Déposer » un fichier du projet
+  (relatif à la racine, jamais hors d'elle, 50 Mo au plus) ; « « chemin » n'existe pas sur le
+  serveur » et « Accès refusé » dits en clair.
+- Tests : `steps/ssh_tests.rs` contre `steps/ssh_testserver.rs` (serveur `russh` sur
+  127.0.0.1 : interprète factice, SFTP en mémoire, le même sous Windows) ; l'exemple
+  `core/examples/serveur_ssh.rs` le lance seul pour les e2e (`e2e/fakeSsh.ts`, construit par
+  `npm run build:e2e`). Interface : « sftp:// » reconnu, `TryStep` joue toute nature
+  `origin: catalog` par `steps_run`, sortie titrée « Contenu » pour SFTP.
+
+## Étape IHM
+
+Référence : `docs/plan-v6.md`, lots C1 et D1 (cas IH1 à IH3, règles R7 à R9), écrans 4.3-h et
+4.3-i.
+
+- Une étape IHM (`Action::Ui` : `headless`, `actions` ; `StepKind::Ui`) est insérée par
+  `flow_add_step` quand la nature `ui` (moteur intégré `ui`) est dans le projet. Actions
+  (`ui::Action`) : ouvrir, saisir, cliquer, vérifier, lire, attendre ; cible par texte visible,
+  champ (libellé, `aria-label`, `placeholder`) ou CSS. Ce que lit une action « lire » passe aux
+  étapes suivantes.
+- `core/src/ui/` : le navigateur du poste (`browser.rs` : Edge, Chrome ou Chromium, ou
+  `ARNOD_NAVIGATEUR` ; profil temporaire, `--no-sandbox` sous root seulement), piloté par le
+  protocole DevTools sur un WebSocket écrit à la main (`cdp.rs`, trames de `websocket::frame` ;
+  `/json` en HTTP/1.1, lu jusqu'à `Content-Length`). `play.rs` joue les actions (recherche dans la
+  page en JavaScript, clic par `Input.dispatchMouseEvent`, attente au délai de l'action) ; une
+  action en échec arrête l'étape, sa capture comprise. Console et réseau sont relevés.
+- Captures : `ui::play_kept` les range dans `projects/<id>/ihm/` du poste (20 dernières
+  exécutions, `MAX_KEPT`), jamais dans le projet ; `RunItem.ui` (`ui::Run`) les cite par chemin
+  relatif, et `ui_capture` les rend en `data:` (la CSP n'accepte que ces images).
+- Interface : `UiStepEditor.vue` (définition, 4.3-h), `UiExecution.vue` (Résultat, Actions,
+  Console, Réseau, 4.3-i), capture lue par `steps.capture`. Tests du moteur sur une page locale
+  (`ui/tests.rs`, sautés sans navigateur).
+- Enregistreur (D1, R9) : `ui/record.rs`. `Recorder::start` ouvre le navigateur avec sa fenêtre,
+  pose un script dans chaque page (`Page.addScriptToEvaluateOnNewDocument`) qui relève clics et
+  saisies (`change`) et les remet par une liaison (`Runtime.addBinding`) ; un fil à lui lit les
+  événements. `Recording::add` (pur) en fait des actions : clic par texte court, sinon libellé,
+  sinon CSS ; saisie par libellé, la suivante du même champ la remplace ; un champ mot de passe
+  n'est jamais lu, il devient `{{variable}}` tirée du libellé (`variable_name`), listée dans
+  `secrets`. Une navigation hors geste devient « Ouvrir ». Commandes `ui_record_start` (un seul
+  à la fois, rend la version du navigateur) et `ui_record_stop` ; chaque geste et la fermeture
+  du navigateur passent par `arnod://ihm-enregistrement`. Interface : store `steps`
+  (`startRecording`, `stopRecording`), `recordingStart` et `mergeRecorded` de `lib/flow.ts`.
+
+## Mocks
+
+Référence : `docs/plan-v5.md`, lot D (cas MK1 à MK3, règle R10), écrans 3.5-a à 3.5-d.
+
+- Un mock est déclaré dans `extensions.arnod.mocks.<nom>` de `opencollection.yml` (`MockSpec` :
+  contrat, port, environnement et variable qui pointent sur lui, réglages par endpoint : délai,
+  règles) ; `mock/store.rs` le lit et l'écrit. Ses endpoints viennent du contrat (OpenAPI : chaque
+  opération, sa réponse d'exemple ; WSDL : chaque opération, son enveloppe de réponse), jamais
+  d'une copie.
+- Le cœur simule (`mock/respond.rs`, pur) : rapprochement de l'appel (chemin du contrat sans son
+  préfixe, `{id}` vaut un segment ; SOAP par `SOAPAction` ou le premier élément du corps), règles
+  dans l'ordre (`flow::check::evaluate` sur l'en-tête et le corps reçus, XPath compris), sinon
+  l'exemple du contrat, dont les champs scalaires reprennent ceux de la requête ; un appel non
+  simulé reçoit une 404 qui liste ce que le mock simule.
+- Serveur (`mock/server.rs`) : HTTP/1.1 écrit à la main sur le runtime du cœur, `127.0.0.1`
+  seulement, `keep-alive`, délai, arrêt par un `watch`. `Mocks` (registre partagé, `app.manage`
+  et `Workbench::set_mocks`) démarre, arrête (`stop_all` à la sortie d'Arnod), garde le journal
+  (`MAX_CALLS`, `Authorization` masqué) et prévient un `MockListener` : `arnod://mocks` (mocks en
+  cours) et `arnod://mock-appel` (chaque appel). Un envoi d'Arnod vers un mock y est annoncé
+  (`Mocks::announce`) : l'appel porte la requête ou l'étape d'origine. Un run sur l'environnement
+  d'un mock le démarre (`Mocks::ensure_for`).
+- « Nouveau mock » (`mock_proposal`, `mock_create`) : nom sans « API », port libre à partir de
+  4010, variable de l'environnement lue dans les requêtes liées au contrat, sinon `baseUrl` ;
+  la variable partagée de l'environnement est réécrite vers le mock. « Ajouter cet endpoint au
+  contrat… » (`mock_add_endpoint`, OpenAPI seulement) ajoute l'opération au contrat avec le chemin
+  généralisé (`trial::generalize`).
+- Interface : `MocksSection` (barre latérale, section dépliable, « Plus » la propose), contenu
+  `mock` (`MockTab` : endpoints, règles enregistrées seules, port ; vue « Journal » avec le
+  dernier run du projet et `MockJournal`), `NewMockDialog` (aussi depuis l'onglet d'un contrat),
+  `MocksStatus` dans la barre d'état ; store `mocks`, affichage dans `lib/mocks.ts` (pur). Faux
+  cœur : `tests/fakeMocks.ts`.
+
+## Recette : produits et versions
+
+Référence : `docs/plan-v7.md`, lot A (cas PV1 à PV3, règles R1, R2 ; décisions Q1, Q3), écrans
+6.1-a à 6.1-c.
+
+- La recette vit dans `recette/` du projet (dossier réservé, `tree::RESERVED_DIRS`), en YAML propres
+  à Arnod (le schéma OpenCollection ne la décrit pas), lus et écrits par `core/src/recette/` ; un
+  fichier illisible ou d'un format plus récent est signalé et jamais réécrit (R1, `store::update`).
+  Le surveillant classe `recette/` à part (`FilesChange.recette`, portée `recette` de
+  `arnod://projet`) ; la synchronisation ne le prend pas pour des requêtes.
+- Produits (`recette/produits.yml`, `products.rs`, pur) : noms uniques sans casse, identifiants
+  stables tirés du nom (une version : `<produit>-<numéro>`, unique dans le projet) ; l'ordre des
+  versions est celui de la liste (R2) : « antérieure ou égale » se lit sur la liste, jamais sur le
+  texte du numéro. « Marquer livrée » pose la date du jour (`recette::today`). Une suppression rend
+  un jeton pour « Annuler » (`recette_undo`).
+- Version métier d'un test (Q3, `versions.rs`) : étiquette interne `version:<id>` du `folder.yml` du
+  test (`is_internal_tag` : jamais montrée, comme `exig:`) ; sans elle, la première version du
+  produit. Les versions d'un test sont des copies sœurs `Nom` et `Nom (v3)`
+  (`recette_test_new_version`, schéma copié) ; `versions::applied` retient pour une version la plus
+  récente antérieure ou égale et dit pourquoi.
+- Interface : section `ProductsSection` (dépliable, proposée par « Plus » jusqu'au premier
+  produit), contenu `product` (`ProductTab` : produit en 6.1-a, version en 6.1-b),
+  `NewVersionDialog` (6.1-c), store `recette` ; « Version métier » et « Nouvelle version du test »
+  du menu ⋯ d'un test (`TreeRow`). Affichage dans `lib/recette.ts` (pur). Faux cœur :
+  `tests/fakeRecette.ts`.
+
+## Exigences
+
+Référence : `docs/plan-v7.md`, lots B1 et B2 (cas EX1 à EX4, règles R3 à R5), écrans 6.2-a à 6.2-d.
+
+- Une exigence est un fichier `recette/exigences/<dossiers…>/<ID>.yml` (le nom du fichier est
+  l'identifiant, vérifié à la lecture) ; un dossier est un répertoire dont le nom est le libellé.
+  `recette/requirements.rs` (pur) tient les règles : identifiant proposé d'après le dossier
+  (`prefix_for`, `next_id`), critères `C1…` jamais renumérotés (`lastCriterion`), en vigueur
+  (R3 : `since` ≤ V ≤ `until`, ordre de la liste des versions), modifications (`changes`) et
+  « le sens change » (`replace` : l'ancienne prend fin, la remplaçante commence à la version
+  suivante avec les mêmes critères, R4). `req_files.rs` lit et écrit (fichier illisible listé dans
+  `problems`, jamais réécrit) ; un identifiant supprimé rejoint `recette/identifiants.yml` et n'est
+  jamais repris (R5).
+- Lien d'un test (Q2) : étiquette `exig:<ID>[#Cn]` du `folder.yml` du test, jamais montrée ;
+  `req_view.rs` calcule l'état (`ended`, `covered`, `partial`, `uncovered`), la couverture des
+  critères et les tests qui couvrent. Supprimer une exigence retire ses étiquettes. Les liens ne
+  vivent que sur un test : l'éditeur d'une étape montre ceux de son test.
+- Commandes `recette_requirement*` (`commands/requirements.rs`) ; une modification rend la vue et
+  un jeton pour « Annuler » (`recette_requirement_undo`, `tree::undo::Undo`, dossiers retirés
+  compris). Contenus `requirements` (référentiel ou dossier) et `requirement` (`id` nul : nouvelle).
+- Interface : `RequirementsSection` (dépliable, proposée par « Plus »), `RequirementsTab` (6.2-a et
+  a bis), `RequirementTab` et `RequirementForm` (a ter, b à b ter : vérification 250 ms après la
+  frappe), `RequirementDialogs` (déplacer, terminer, supprimer : « Terminer » recommandé pour une
+  exigence couverte) ; store `requirements`, affichage dans `lib/requirements.ts` (pur). Faux
+  cœur : `tests/fakeRequirements.ts`.
+- Liens et couverture (B2, `req_links.rs`, pur sauf l'écriture) : `test_coverage` (« Couvre » :
+  liens du test et exigences en vigueur dans sa version métier), `set_links`, `propose_test` et
+  `create_test` (« + Créer un test » : nom tiré du critère, dossier où sont la plupart des tests de
+  l'exigence, étiquettes `version:` et `exig:`, première étape sur un endpoint), `coverage` d'une
+  version (couvertes, en échec, sans test, par type, priorités) et `coverage_csv`. Le dernier
+  résultat d'un test vient des statuts du poste (`test_result`). Import CSV (`req_import.rs`) :
+  colonnes reconnues sans casse ni accents, aperçu (`plan`) puis écriture (`apply`, « Annuler »).
+  Interface : `CoversField` (`TestTab`, `RequestEditor` d'une étape), `RequirementLinkDialogs`,
+  `RequirementsCoverage` (onglet « Couverture » du référentiel).
+
+## Campagnes
+
+Référence : `docs/plan-v7.md`, lot C1 (cas CP1 à CP3), écrans 6.3-0 à 6.3-f et 4.9-c.
+
+- Une validation est celle d'une version métier : `recette/validations/<version>/validation.yml`,
+  une campagne par fichier à côté, ses exécutions numérotées par environnement (`E<n>`, écrites à
+  la fin du run) ; un plan de test est `recette/plans/<id>.yml` (dossiers entiers suivis, tests
+  choisis). `core/src/recette/campaigns.rs` (pur : tests joués, évolution, verdict, compte rendu,
+  Markdown) et `camp_files.rs` (lecture, écriture, `launch_tests`, `record_execution`). Verdict :
+  « Validée » (tout réussi), « Validée avec réserves », « Non validée » (aucun test réussi).
+- Une campagne se lance sur l'environnement actif du projet (`recette_campaign_launch`) : l'établi
+  joue ses tests (`Workbench::start_run_then`, un dossier de test dans `only` le prend entier),
+  puis le rappel écrit l'exécution et diffuse la portée `recette`. Une campagne par étiquettes
+  fige la liste jouée à chaque exécution ; une campagne clôturée ne se lance pas.
+- Commandes `recette_validation*`, `recette_campaign*` (dont `report`, `report_export` : sélecteur
+  natif appelé depuis Rust, Markdown), `recette_plan*` (`commands/campaigns.rs`, « Annuler » par
+  `recette_campaign_undo`). Contenus `validation`, `campaign`, `testPlan` ; section
+  `CampaignsSection` (proposée par « Plus », `SECTIONS` de `commands/templates.rs` concorde avec
+  `MORE_SECTIONS`, vérifié par un test). Store `campaigns`, affichage dans `lib/campaigns.ts` (pur).
+  Faux cœur : `tests/fakeCampaigns.ts`.
+- `arnod run --campagne NOM` (ou `version/NOM`) joue les tests d'une campagne sur l'environnement
+  choisi, en lecture seule : l'exécution n'est pas enregistrée.
+
+## Étapes manuelles
+
+Référence : `docs/plan-v7.md`, lot D1 (cas MA1), écrans 4.6-a à 4.6-c et 5.3-b.
+
+- Étape `Action::Manual` (`action`, `expected` ; `StepKind::Manual`, « Manuelle », famille
+  interface) : vide, elle est « à configurer » (`reconcile::incomplete`) ; un dossier dont le
+  schéma n'a que des étapes manuelles est un test. Le moteur (`flow/engine.rs`) remplace les
+  `{{…}}`, signale l'attente (`Report.manual`, `RunItem.manual` : `ManualStep`, `waiting`) puis
+  attend `Runner::manual` ; Réussi continue, Échec échoue, Bloqué est une erreur (« Bloqué :
+  commentaire »). Le test attend, les autres tests du run continuent.
+- Attente (`workbench/run.rs`) : un `oneshot` par ligne dans `RunHandle.manual`, libéré par
+  `Workbench::answer_manual` (commande `run_manual_answer`) ou par l'arrêt du run. Un
+  `ManualAsker` posé (`Workbench::set_manual_asker`) répond à la place : `arnod run` demande au
+  terminal (`TerminalAsker`, `output::manual_prompt`, `parse_manual` : r, é ou b et un
+  commentaire, trois essais ; sans terminal, « Bloqué · Pas de réponse au terminal. »).
+- Interface : `StepPanel` (définition, 4.6-a), `components/manual/` : `ManualAnswerCard` (dans
+  l'onglet du test, 4.6-b), `ManualDialog` (`SharedDialogs`), `ManualStatus` (barre d'état) ;
+  campagne en cours : « en attente d'intervention · Répondre » (4.6-c). Store `manual`, affichage
+  dans `lib/manual.ts` (pur).
+
+## Anomalies
+
+Référence : `docs/plan-v7.md`, lot E1 (cas AN1, AN2, règle R7), écrans 6.4-a à 6.4-e.
+
+- Une anomalie est un fichier `recette/anomalies/<produit>/<version>/<environnement>/ANO-NNNN.yml`
+  (environnement en slug), ses pièces jointes dans `ANO-NNNN/` à côté (requête envoyée, réponse
+  complète, chronologie, `test.yml`). `recette/anomalies.rs` (pur) tient le cycle : Créée → Prise
+  en compte → En correction → Corrigée · à vérifier → Clôturée, ou Rejetée ; chaque événement est
+  daté et signé (`recette::author` : `ARNOD_AUTEUR`, sinon l'utilisateur du système). Numéro : le
+  plus grand `ANO-` du projet plus un, fichiers illisibles compris, jamais repris.
+- R7 : « Clôturée » ne passe jamais par `set_status` ; `close` exige un rejeu réussi
+  (`record_replay`). Rouvrir en correction efface le rejeu et la résolution. Le rejeu
+  (`recette_anomaly_replay`) joue le test d'origine (sinon la requête) par l'établi sur
+  l'environnement de l'anomalie (`start_run_then`), puis écrit son issue et diffuse la portée
+  `recette`.
+- Proposition (`ano_files::propose`, AN1) : depuis le dernier résultat de la requête
+  (`ResultBook`) : assertions en échec (attendu et obtenu), environnement de l'envoi, version
+  métier du test (sinon la version en cours), exigence (`exig:`), contrat, endpoint ; `existing`
+  quand une anomalie ouverte signale déjà ce test sur cet environnement (« Ajouter à ANO-… »,
+  `recette_anomaly_occurrence`).
+- Interface : « Créer une anomalie » sur une assertion en échec (`ResultAssertions`),
+  `AnomalyDialogs` (`SharedDialogs` : création, pièce jointe, rejeu sur un environnement protégé),
+  section `AnomaliesSection` (produit → version → environnement, proposée par « Plus » jusqu'à la
+  première anomalie), contenus `anomalies` (`AnomaliesTab`, 6.4-b) et `anomaly` (`AnomalyTab`,
+  6.4-c à e) ; store `anomalies`, affichage dans `lib/anomalies.ts` (pur). Faux cœur :
+  `tests/fakeAnomalies.ts`.
+
+## Outil du fabricant
+
+Référence : `docs/plan-v7.md`, lot E2 (cas AN3, règles R7, R8), écrans 6.4-f, 6.4-a et 6.4-c.
+
+- `recette/outil.yml` (`recette/tracker.rs`, `TrackerConfig`) : GitHub, GitLab ou Jira, hôte, dépôt
+  ou clé du projet, compte (Jira), correspondance des statuts (`default_mapping`, complétée par
+  `normalized`). Le jeton va au coffre (`token_key` : `arnod-outil:<outil>:<hôte>`), jamais dans
+  le projet (R8) ; sans coffre, `commands::tracker::TrackerTokens` le garde pour la session
+  (`TokenPlace::Session`, dit par la fenêtre).
+- API par `Network::raw` : GitHub (`api.github.com` ou `<hôte>/api/v3`) et GitLab (`/api/v4`,
+  projet encodé) portent le statut par un libellé et l'état ouvert / fermé ; Jira (`/rest/api/2`,
+  Basic `compte:jeton`) par ses transitions (`to.name`). `Anomaly.ticket` (`Ticket` : clé, adresse,
+  statut vu, `seen` événements échangés, identifiants des commentaires connus, `syncedAt`).
+- Synchroniser (`tracker::sync`) : reprendre d'abord ce que dit l'outil (`apply_remote` :
+  commentaires signés « Nom (fabricant) », statut ramené par la correspondance ; « fermé » revient
+  « Corrigée · à vérifier », R7), puis envoyer les événements d'Arnod depuis `seen` (`outgoing`,
+  jamais ceux du fabricant) et le statut. Ce qui a été repris est écrit même si l'envoi échoue ;
+  `seen` n'avance que sur ce qui est parti.
+- Commandes `recette_tracker*`, `recette_anomaly_ticket`, `recette_anomaly_sync`,
+  `recette_anomaly_ticket_open` (adresse `http(s)` du ticket seulement). Interface :
+  `TrackerDialog` (dans `AnomalyDialogs`, ouvert depuis `AnomaliesTab`), « Créer aussi dans … »
+  de la création, ticket et « Synchroniser » dans `AnomalyTab` ; le store `anomalies` synchronise
+  après chaque statut, commentaire, clôture ou rejeu fait dans la fenêtre. Faux cœur :
+  `tests/fakeAnomalies.ts` ; e2e : `e2e/fakeJira.ts`.
+
+## Critères de sortie et PV
+
+Référence : `docs/plan-v8.md`, lot A (cas CS1 à CS5, règles R1 à R4 ; décisions Q2 à Q4), écrans
+6.5-a à 6.5-e.
+
+- Modèle du projet : `recette/criteres.yml` (`recette/criteria.rs`, pur : natures fermées
+  `CriterionKind`, défaut 95 % / 0 / 0 / 0 / tous) ; une validation peut ajuster ses seuils
+  (`Validation.criteria`) et choisir son environnement de décision (`decision_environment`, sinon
+  celui du modèle, puis de la dernière exécution, puis le premier de la chaîne). `criteria::evaluate`
+  compare sans arrondir ; sans exécution terminée, un critère de résultats est « non exécuté ».
+- Décision (`recette/decision.rs`) : « Validée » seulement si tout est atteint (`allowed`) ; les
+  réserves proposées reprennent les critères manqués et les anomalies ouvertes. `decide` écrit le PV
+  `recette/validations/<version>/pv/PV-<PRODUIT>-<VERSION>-NN.pdf` (jamais réécrit) et l'ajoute à
+  `Validation.decisions`. `attach` copie le PV signé en `<réf>-signe.<ext>` (refusé si une
+  décision plus récente existe) et date la version « validée » sauf pour « Non validée » (Q4).
+- PDF écrit à la main (`report/pdf.rs` : Helvetica, WinAnsi, `Flow` qui pagine ; `report/pv.rs`) :
+  pas de caractère hors WinAnsi (les seuils s'écrivent en mots). `ARNOD_PV_SORTIE` garde le PDF
+  d'un test.
+- Commandes `recette_criteria*`, `recette_exit*`, `recette_decide`, `recette_pv_*`
+  (`commands/decision.rs`, sélecteurs natifs appelés depuis Rust). Contenu `pv` (`PvTab`, le PV
+  rendu en HTML, Q3). Interface : onglet « Critères de sortie » des réglages du projet
+  (`ExitCriteriaSettings`), `ExitCriteriaPanel` dans `ValidationTab`, `DecisionDialog`
+  (`SharedDialogs`) ; store `decisions`, affichage dans `lib/decision.ts` (pur). Faux cœur :
+  `tests/fakeDecisions.ts`.
+
+## Tableau de bord
+
+Référence : `docs/plan-v8.md`, lot B (cas TB1 à TB5, règles R5, R6), écrans 6.7-a, 6.7-b, 6.7-d,
+6.5-b bis et 0.4-c.
+
+- Le cœur calcule chaque niveau (`recette/dashboard.rs`, pur sauf la lecture) : produits
+  (`products_view` : réussite et couverture de la version en cours, activité récente), un produit
+  (`product_view` : versions, état sur chaque environnement de la chaîne), une version sur un
+  environnement (`version_view` : exécution retenue, tendance, catégories, exigences par type,
+  instables, critères de sortie du lot A, contexte, anomalies ouvertes, échecs avec leur
+  historique dans la campagne).
+- Catégorie d'un échec (R5, `classify`) : assertion en échec → défaut produit ; erreur réseau
+  (`RunItem.network`, posé par le run) → environnement ; autre erreur → défaut de test. Elle est
+  écrite dans l'exécution à la fin du run (`ExecutedTest.category`, `cause`, `step`,
+  `durationMs`) ; « Changer la catégorie » la réécrit (`camp_files::set_category`,
+  `recategorized`). Instables et récurrents (R6, `flaky`) sur les exécutions de la campagne.
+- Export (TB5) : `export_doc` donne un `report::doc::Doc` (titre, chiffres, tableaux), écrit en
+  HTML autonome ou en PDF (`report/pdf.rs`) ; sélecteur natif appelé depuis Rust
+  (`recette_dashboard_export`).
+- Interface : un onglet par projet (contenu `dashboard`, `DashboardTab` : fil d'Ariane et
+  « Exporter ▾ »), niveau gardé par le store `dashboard` ; `DashboardProducts` (6.7-a),
+  `DashboardProduct` (6.7-b), `DashboardVersion` (6.5-b bis), `DashboardFailures` (6.7-d) ;
+  entrée `DashboardEntry` en tête des sections du projet dès qu'il a des produits. Affichage dans
+  `lib/dashboard.ts` (pur). Faux cœur : `tests/fakeDashboard.ts` (vues de la maquette).
+
+## Analyse d'impact
+
+Référence : `docs/plan-v8.md`, lot C (cas IM1 à IM4, règles R7, R8 ; décision Q6), écrans 6.6-a
+à 6.6-e et 6.2-d.
+
+- Les tests à revoir vivent dans `recette/a-revoir.yml` (`recette/review.rs`) : des causes
+  (`R1`…, exigence ou contrat, date, auteur, ce qui a changé, tests marqués avec leur raison). Une
+  exigence enregistrée avec « Oui, ses tests sont à revoir » (`recette_requirement_edit`,
+  `review: true`) marque ses tests (`mark_requirement`, l'ancienne version gardée dans la cause).
+- Contrat (R8, Q6) : `contract_save` relit le texte d'avant ; si la version change,
+  `contract/compare.rs` (pur) compare les deux (paramètres, corps de la requête, réponse de
+  succès ; type changé, champ devenu obligatoire hors réponse ou valeur d'énumération retirée :
+  cassant) et `tree::transfer::tests_calling` donne les tests qui appellent les opérations
+  modifiées ou retirées (`contract_saved`).
+- Une marque se lève à la prochaine modification enregistrée du test (`lift_on_save`, appelé par
+  `request_save` et `flow_save`) ou par « Toujours valable » (`recette_review_valid`, « Annuler »
+  par `recette_review_undo`) ; chaque changement diffuse la portée `recette` (origine vide).
+- Couverture (6.6-d) : `req_links::attach_anomalies` (anomalies ouvertes de chaque exigence,
+  `RequirementDetail.anomalies`) et `attach_matrix` (dernière exécution terminée de chaque
+  environnement de la chaîne ; « validée » : réussie dans la dernière exécution qui a joué ses
+  tests).
+- Interface : store `review` (affichage dans `lib/review.ts`, pur), contenu `review`
+  (`ReviewTab`, 6.6-e), ligne « ⟲ N À revoir » du référentiel (`TreePanel`), ⟲ sur la ligne d'un
+  test (`TreeRow`), `ReviewBanner` dans `TestTab` et `RequestEditor` (6.6-b), comparaison dans
+  `ContractTab` (6.6-c), bandeau, ancienne version et anomalies dans `RequirementTab` (6.6-a).
+  Faux cœur : `tests/fakeReview.ts`.
+
+## Agent
+
+Référence : `docs/plan-v9.md`, lot A (cas AG1 à AG4, règles R1 à R3), écrans 4.10-a à 4.10-e.
+
+- `core/src/agent/` : l'API Messages d'Anthropic appelée par `Network::raw` (proxy et autorités du
+  poste ; `client.rs` : `anthropic-version`, repli `fallbacks`, sortie structurée
+  `output_config.format` au schéma de `prompt.rs`, `stop_reason` `refusal` et `max_tokens` dits en
+  clair). Adresse remplacée par `ARNOD_AGENT_URL` (faux service des e2e : `e2e/fakeClaude.ts`).
+  Modèle et effort dans `agent.json` du poste (`prefs.rs`) ; la clé au coffre
+  (`arnod-agent:anthropic`), sinon gardée pour la session (`AgentState.key`), jamais dans le projet.
+- Génération (`generate.rs`, AG1, AG2) : contexte = opérations choisies (paramètres, exemple de
+  corps, réponses), noms des variables de l'environnement (jamais leurs valeurs) et, pour une
+  exigence, ses critères. Les propositions (`Generation`, gardées en mémoire) sont relues et
+  groupées par opération ou par critère ; rien n'est écrit avant « Créer » (`agent_create` :
+  `tree::create_test_from`, adresse `{{baseUrl}}`, étiquettes `version:` et `exig:<ID>#Cn`,
+  « Annuler » par `agent_create_undo`). Contenu `agent` (`AgentTab`, 4.10-b et c).
+- Analyse (`analyze.rs`, AG3, R1) : la dernière exécution d'une ligne en échec, sans en-têtes
+  d'authentification ni cookies, avec l'opération du contrat et l'historique ; catégorie,
+  confiance et actions (`fixAssertion` écrit par `agent_fix_assertion`, `anomaly` ouvre la création
+  d'une anomalie, `rerun`). `AgentAnalysis` dans le côté droit du run (`RunPanel`).
+- Interface : store `agent`, affichage dans `lib/agent.ts` (pur), `AgentGenerateDialog`
+  (`SharedDialogs`, depuis l'onglet d'un contrat), « Générer des tests » de `RequirementTab`,
+  section « Agent » des préférences (`AgentSection`). Faux cœur : `tests/fakeAgent.ts`.
+
+## Note de qualité
+
+Référence : `docs/plan-v9.md`, lot B (cas NQ1, NQ2), écrans 4.11-a et 4.11-b.
+
+- Le cœur note un test sans l'exécuter (`core/src/quality/`, pur sauf la lecture) : six critères
+  (`CriterionId` : code HTTP 20, corps 20, contrat 15, données 15, valeurs en dur 15, durée 15),
+  chacun avec ses points, son détail et l'action du point perdu (`Action` : étape, assertion à
+  ouvrir, contrat). Note A ≥ 85, B ≥ 65, C ≥ 45, D ≥ 25, sinon E. Une étape n'étant jamais liée,
+  « contrat » compte les étapes qui servent une opération d'un contrat du projet
+  (`search::path_served`) ; la durée par défaut (5 s) ne vaut que la moitié.
+- Commandes `quality_test` et `quality_folder` (dossier : moyenne, répartition A à E, tests
+  récursifs). Interface : store `quality` (relu sur `arnod://projet`, portées tree, request,
+  contracts), pastille et onglet « Qualité » de `TestTab` (`QualityPanel`), vue « Qualité » de
+  `FolderTab` (`FolderQualityView`) ; affichage dans `lib/quality.ts` (pur). Faux cœur :
+  `tests/fakeQuality.ts`.
+
+## Tests de sécurité
+
+Référence : `docs/plan-v9.md`, lot C (cas SE1, SE2, règles R5, R6 ; décision Q4), écrans 3.6-a et
+3.6-b.
+
+- Le cœur tire les contrôles d'un contrat OpenAPI (`core/src/security/`, `plan` pur) : natures
+  fermées `CheckKind` (`noAuth` et `badToken` sur les opérations protégées par `security`, `headers`
+  sur les GET, `injection` sur les champs texte du corps et de la requête des POST, PUT, PATCH,
+  `idor` sur les GET à paramètre de chemin). Un WSDL est refusé.
+- `security::run` (`run.rs`) part de la requête de l'opération (`contract::generate::request_for`,
+  authentification héritée du projet, `baseUrl` de l'environnement, sinon le premier serveur) et
+  l'envoie par l'établi ; `judge` lit la réponse (R6 : 2xx sans jeton ou sur un identifiant voisin,
+  500 ou reflet hors JSON d'une injection, en-tête absent). Un environnement protégé refuse sans
+  confirmation dès qu'un contrôle écrit (R5) ; un `id` créé est supprimé après (`cleaned`).
+- Résultat gardé sur le poste (`projects/<id>/securite/`, 20 derniers, Q4), jamais dans le projet ;
+  export HTML ou PDF par `report::doc` ; un constat devient une anomalie préremplie
+  (`ano_files::propose_finding`, `anomalies.startCreateFrom`).
+- Commandes `security_plan`, `security_run`, `security_export`, `security_anomaly_proposal`.
+  Interface : contenu `security` (`SecurityTab`, ouvert par « Sécurité… » de `ContractTab`), store
+  `security`, affichage dans `lib/security.ts`. Faux cœur : `tests/fakeSecurity.ts` ; e2e :
+  `e2e/fakeSecure.ts`.
+
+## Tests de charge
+
+Référence : `docs/plan-v9.md`, lot D (cas CH1, CH2, règles R5, R7 ; décision Q4), écrans 5.4-a et
+5.4-b.
+
+- Le cœur joue la charge (`core/src/load/`) : chaque utilisateur virtuel joue les étapes requêtes
+  du test en boucle avec ses propres variables (`Workbench::play_measured` : `exchange` puis
+  `judge`, sans statut, historique ni écriture), montée linéaire (`users_at`), pause entre deux
+  tours ; une assertion en échec compte comme une erreur. Une étape qui n'est pas une requête
+  refuse la charge (`run::steps`). Un environnement protégé refuse sans confirmation (R5).
+- Mesures (R7) : toutes, sans échantillonnage ; médiane, 95e et 99e centiles au rang le plus
+  proche (`percentile`), courbes par seconde (`series`), détail par étape, verdict des seuils
+  (`judge` : le premier dépassé dit « à partir de N utilisateurs »). Une requête coupée par la fin
+  de la durée ou « Arrêter » n'est pas comptée.
+- `load::run::Loads` (géré par l'application, `stop_all` à la sortie) tient les charges en cours ;
+  l'avancement part chaque seconde par `arnod://charge` (`LoadReport`). Résultat gardé sur le
+  poste (`projects/<id>/charge/`, 20 derniers, Q4), jamais dans le projet ; ses réglages
+  reviennent à la charge suivante. Export HTML ou PDF par `report::doc`.
+- Commandes `load_plan`, `load_start`, `load_stop`, `load_export`. Interface : « Charge… » du menu
+  ⋯ d'un test (`TreeRow`), contenu `load` (`LoadTab`, badge CHG), store `load`, affichage dans
+  `lib/load.ts` (pur : nombres, courbes). Faux cœur : `tests/fakeLoad.ts`.

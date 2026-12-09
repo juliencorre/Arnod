@@ -11,6 +11,7 @@ import AppearanceSection from "@/components/preferences/AppearanceSection.vue";
 import NetworkSection from "@/components/preferences/NetworkSection.vue";
 import ShortcutsSection from "@/components/preferences/ShortcutsSection.vue";
 import UpdatesSection from "@/components/preferences/UpdatesSection.vue";
+import AgentSection from "@/components/agent/AgentSection.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
 import { events } from "@/lib/ipc";
 import { useInterfaceStore } from "@/stores/interface";
@@ -28,6 +29,7 @@ const SECTIONS: { id: PreferencesSection; label: string }[] = [
   { id: "network", label: "Réseau et certificats" },
   { id: "shortcuts", label: "Raccourcis" },
   { id: "updates", label: "Mises à jour" },
+  { id: "agent", label: "Agent" },
 ];
 
 function open(): void {
@@ -87,6 +89,7 @@ onBeforeUnmount(() => {
         <NetworkSection v-else-if="network.section === 'network'" />
         <ShortcutsSection v-else-if="network.section === 'shortcuts'" />
         <UpdatesSection v-else-if="network.section === 'updates'" />
+        <AgentSection v-else-if="network.section === 'agent'" />
       </div>
     </div>
   </BaseDialog>

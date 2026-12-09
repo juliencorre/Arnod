@@ -387,6 +387,7 @@ mod tests {
             bytes: None,
             client_cert: None,
             ntlm: None,
+            wsse: None,
         }
     }
 

@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<con:soapui-project id="b6f1a3c2" activeEnvironment="Default" name="Paiements partenaires" resourceRoot="" soapui-version="5.7.2" xmlns:con="http://eviware.com/soapui/config">
+  <con:settings/>
+  <con:interface xsi:type="con:WsdlInterface" id="i1" wsaVersion="NONE" name="PaiementSoap" type="wsdl" bindingName="{urn:exemple:paiement}PaiementSoap" soapVersion="1_1" anonymous="optional" definition="http://localhost:8088/paiement?wsdl" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <con:settings/>
+    <con:definitionCache type="TEXT" rootPart="http://localhost:8088/paiement?wsdl">
+      <con:part>
+        <con:url>http://localhost:8088/paiement?wsdl</con:url>
+        <con:content><![CDATA[<wsdl:definitions name="Paiement" targetNamespace="urn:exemple:paiement" xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:tns="urn:exemple:paiement" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:exemple:paiement" elementFormDefault="qualified">
+      <xsd:element name="CreerPanier"><xsd:complexType><xsd:sequence><xsd:element name="client" type="xsd:string"/><xsd:element name="montant" type="xsd:decimal"/></xsd:sequence></xsd:complexType></xsd:element>
+      <xsd:element name="CreerPanierResponse"><xsd:complexType><xsd:sequence><xsd:element name="panier" type="xsd:string"/><xsd:element name="total" type="xsd:decimal"/></xsd:sequence></xsd:complexType></xsd:element>
+      <xsd:element name="Payer"><xsd:complexType><xsd:sequence><xsd:element name="panier" type="xsd:string"/><xsd:element name="echeances" type="xsd:int"/></xsd:sequence></xsd:complexType></xsd:element>
+      <xsd:element name="PayerResponse"><xsd:complexType><xsd:sequence><xsd:element name="statut" type="xsd:string"/></xsd:sequence></xsd:complexType></xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+  <wsdl:message name="CreerPanierRequest"><wsdl:part name="parameters" element="tns:CreerPanier"/></wsdl:message>
+  <wsdl:message name="CreerPanierReply"><wsdl:part name="parameters" element="tns:CreerPanierResponse"/></wsdl:message>
+  <wsdl:message name="PayerRequest"><wsdl:part name="parameters" element="tns:Payer"/></wsdl:message>
+  <wsdl:message name="PayerReply"><wsdl:part name="parameters" element="tns:PayerResponse"/></wsdl:message>
+  <wsdl:portType name="PaiementPort">
+    <wsdl:operation name="CreerPanier"><wsdl:input message="tns:CreerPanierRequest"/><wsdl:output message="tns:CreerPanierReply"/></wsdl:operation>
+    <wsdl:operation name="Payer"><wsdl:input message="tns:PayerRequest"/><wsdl:output message="tns:PayerReply"/></wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="PaiementSoap" type="tns:PaiementPort">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="CreerPanier"><soap:operation soapAction="urn:exemple:paiement#CreerPanier"/></wsdl:operation>
+    <wsdl:operation name="Payer"><soap:operation soapAction="urn:exemple:paiement#Payer"/></wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="PaiementService"><wsdl:port name="PaiementPort" binding="tns:PaiementSoap"><soap:address location="http://localhost:8088/paiement"/></wsdl:port></wsdl:service>
+</wsdl:definitions>]]></con:content>
+        <con:type>http://schemas.xmlsoap.org/wsdl/</con:type>
+      </con:part>
+    </con:definitionCache>
+    <con:endpoints>
+      <con:endpoint>http://localhost:8088/paiement</con:endpoint>
+    </con:endpoints>
+    <con:operation id="o1" isOneWay="false" action="urn:exemple:paiement#CreerPanier" name="CreerPanier" bindingOperationName="CreerPanier" type="Request-Response" inputName="" receivesAttachments="false" sendsAttachments="false" anonymous="optional">
+      <con:settings/>
+    </con:operation>
+    <con:operation id="o2" isOneWay="false" action="urn:exemple:paiement#Payer" name="Payer" bindingOperationName="Payer" type="Request-Response" inputName="" receivesAttachments="false" sendsAttachments="false" anonymous="optional">
+      <con:settings/>
+    </con:operation>
+  </con:interface>
+  <con:interface xsi:type="con:RestService" id="i2" name="Partenaires REST" type="rest" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <con:settings/>
+  </con:interface>
+  <con:testSuite id="ts1" name="Cartes">
+    <con:settings/>
+    <con:runType>SEQUENTIAL</con:runType>
+    <con:testCase id="tc1" failOnError="true" failTestCaseOnErrors="true" keepSession="false" maxResults="0" name="Paiement en 3 fois" searchProperties="true">
+      <con:settings/>
+      <con:testStep type="request" name="Créer le panier" id="st1">
+        <con:settings/>
+        <con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+          <con:interface>PaiementSoap</con:interface>
+          <con:operation>CreerPanier</con:operation>
+          <con:request name="Créer le panier" id="rq1">
+            <con:settings/>
+            <con:encoding>UTF-8</con:encoding>
+            <con:endpoint>http://localhost:8088/paiement</con:endpoint>
+            <con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:pai="urn:exemple:paiement">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <pai:CreerPanier>
+         <pai:client>${#Project#client}</pai:client>
+         <pai:montant>${#TestCase#montant}</pai:montant>
+      </pai:CreerPanier>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request>
+            <con:assertion type="SOAP Response" id="a1" name="SOAP Response"/>
+            <con:assertion type="Not SOAP Fault" id="a2" name="Not SOAP Fault"/>
+            <con:assertion type="XPath Match" id="a3" name="Panier créé">
+              <con:configuration>
+                <path>declare namespace pai='urn:exemple:paiement';
+//pai:CreerPanierResponse/pai:panier</path>
+                <content>*</content>
+                <allowWildcards>true</allowWildcards>
+                <ignoreNamspaceDifferences>false</ignoreNamspaceDifferences>
+                <ignoreComments>false</ignoreComments>
+              </con:configuration>
+            </con:assertion>
+            <con:assertion type="Valid HTTP Status Codes" id="a4" name="Valid HTTP Status Codes">
+              <con:configuration><codes>200</codes></con:configuration>
+            </con:assertion>
+            <con:assertion type="Response SLA Assertion" id="a5" name="Response SLA">
+              <con:configuration><SLA>800</SLA></con:configuration>
+            </con:assertion>
+            <con:credentials><con:authType>No Authorization</con:authType></con:credentials>
+            <con:jmsConfig JMSDeliveryMode="PERSISTENT"/>
+            <con:jmsPropertyConfig/>
+            <con:wsaConfig mustUnderstand="NONE" version="200508" action="urn:exemple:paiement#CreerPanier"/>
+            <con:wsrmConfig version="1.2"/>
+          </con:request>
+        </con:config>
+      </con:testStep>
+      <con:testStep type="transfer" name="Transférer le panier" id="st2">
+        <con:settings/>
+        <con:config xsi:type="con:PropertyTransfersStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+          <con:transfers setNullOnMissingSource="true" transferTextContent="true" failOnError="true" ignoreEmpty="false" transferToAll="false" entitize="false" transferChildNodes="false">
+            <con:name>panier</con:name>
+            <con:sourceType>Response</con:sourceType>
+            <con:sourceStep>Créer le panier</con:sourceStep>
+            <con:sourcePath>declare namespace pai='urn:exemple:paiement'; //pai:panier</con:sourcePath>
+            <con:targetType>panier</con:targetType>
+            <con:targetStep>#TestCase#</con:targetStep>
+          </con:transfers>
+          <con:transfers setNullOnMissingSource="true" transferTextContent="true" failOnError="true" ignoreEmpty="false" transferToAll="false" entitize="false" transferChildNodes="false">
+            <con:name>total</con:name>
+            <con:sourceType>Response</con:sourceType>
+            <con:sourceStep>Créer le panier</con:sourceStep>
+            <con:sourcePath>//*:total</con:sourcePath>
+            <con:targetType>total</con:targetType>
+            <con:targetStep>#TestCase#</con:targetStep>
+          </con:transfers>
+        </con:config>
+      </con:testStep>
+      <con:testStep type="groovy" name="Contrôler le total" id="st3">
+        <con:settings/>
+        <con:config><script>def total = context.expand(
+    '${#TestCase#total}') as BigDecimal
+assert total > 0
+testRunner.gotoStepByName("Payer")</script></con:config>
+      </con:testStep>
+      <con:testStep type="request" name="Payer" id="st4">
+        <con:settings/>
+        <con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+          <con:interface>PaiementSoap</con:interface>
+          <con:operation>Payer</con:operation>
+          <con:request name="Payer" id="rq2">
+            <con:settings/>
+            <con:encoding>UTF-8</con:encoding>
+            <con:endpoint>http://localhost:8088/paiement</con:endpoint>
+            <con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:pai="urn:exemple:paiement">
+   <soapenv:Body>
+      <pai:Payer>
+         <pai:panier>${#TestCase#panier}</pai:panier>
+         <pai:echeances>3</pai:echeances>
+      </pai:Payer>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request>
+            <con:assertion type="Simple Contains" id="a6" name="Contains">
+              <con:configuration><token>ACCEPTE</token><ignoreCase>false</ignoreCase><useRegEx>false</useRegEx></con:configuration>
+            </con:assertion>
+            <con:assertion type="XPath Match" id="a7" name="Statut">
+              <con:configuration><path>//*:statut</path><content>ACCEPTE</content><allowWildcards>false</allowWildcards></con:configuration>
+            </con:assertion>
+            <con:assertion type="Script Assertion" id="a8" name="Script">
+              <con:configuration><scriptText>assert messageExchange.timeTaken &lt; 1000</scriptText></con:configuration>
+            </con:assertion>
+          </con:request>
+        </con:config>
+      </con:testStep>
+      <con:properties>
+        <con:property><con:name>montant</con:name><con:value>120.00</con:value></con:property>
+        <con:property><con:name>total</con:name><con:value/></con:property>
+      </con:properties>
+    </con:testCase>
+    <con:testCase id="tc2" failOnError="true" failTestCaseOnErrors="true" keepSession="false" maxResults="0" name="Échéancier" searchProperties="true">
+      <con:settings/>
+      <con:testStep type="request" name="Créer le panier" id="st5">
+        <con:settings/>
+        <con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+          <con:interface>PaiementSoap</con:interface>
+          <con:operation>CreerPanier</con:operation>
+          <con:request name="Créer le panier" id="rq3">
+            <con:settings/>
+            <con:endpoint>http://localhost:8088/paiement</con:endpoint>
+            <con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:pai="urn:exemple:paiement"><soapenv:Body><pai:CreerPanier><pai:client>${#Project#client}</pai:client><pai:montant>300</pai:montant></pai:CreerPanier></soapenv:Body></soapenv:Envelope>]]></con:request>
+            <con:assertion type="Not SOAP Fault" id="a9" name="Not SOAP Fault"/>
+          </con:request>
+        </con:config>
+      </con:testStep>
+      <con:testStep type="groovy" name="Calculer l'échéancier" id="st6">
+        <con:settings/>
+        <con:config><script>def total = context.expand('${#TestCase#total}') as BigDecimal
+def echeances = []
+3.times { i -&gt; echeances &lt;&lt; (total / 3).setScale(2, BigDecimal.ROUND_HALF_UP) }
+testRunner.testCase.setPropertyValue("echeance", echeances[0].toString())</script></con:config>
+      </con:testStep>
+      <con:testStep type="delay" name="Attendre" id="st7">
+        <con:settings/>
+        <con:config><delay>1000</delay></con:config>
+      </con:testStep>
+    </con:testCase>
+    <con:setupScript>log.info("Préparation des cartes")
+testRunner.testCase.testSuite.setPropertyValue("carte", "4970101122334455")</con:setupScript>
+    <con:tearDownScript>context.setProperty("carte", "")</con:tearDownScript>
+    <con:properties>
+      <con:property><con:name>devise</con:name><con:value>EUR</con:value></con:property>
+    </con:properties>
+  </con:testSuite>
+  <con:properties>
+    <con:property><con:name>client</con:name><con:value>C-1024</con:value></con:property>
+  </con:properties>
+  <con:mockService id="m1" port="8089" path="/paiement" host="localhost" name="Paiement simulé"/>
+  <con:wssContainer/>
+  <con:oAuth2ProfileContainer/>
+</con:soapui-project>

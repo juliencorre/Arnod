@@ -41,6 +41,7 @@ fn prepared(url: impl Into<String>) -> Prepared {
         bytes: None,
         client_cert: None,
         ntlm: None,
+        wsse: None,
     }
 }
 

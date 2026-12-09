@@ -344,6 +344,7 @@ fn prepared(method: Method, body: Option<&str>) -> Prepared {
         bytes: None,
         client_cert: None,
         ntlm: None,
+        wsse: None,
     }
 }
 

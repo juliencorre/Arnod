@@ -26,8 +26,13 @@ fn with(mut definition: Definition, change: impl FnOnce(&mut Definition)) -> Res
 
 #[test]
 fn r1_la_definition_rest_integree_est_valide() {
-    let catalog = catalog();
-    assert_eq!(catalog.natures.len(), 1);
+    let data = tempfile::tempdir().unwrap();
+    let catalog = catalog(data.path(), None);
+    assert_eq!(
+        catalog.natures.len(),
+        9,
+        "REST puis les 8 natures de l'index"
+    );
     let nature = &catalog.natures[0];
     assert_eq!(nature.definition.id, "rest");
     assert_eq!(nature.definition.family, Family::Calls);
@@ -40,7 +45,8 @@ fn r1_la_definition_rest_integree_est_valide() {
         }
     );
     assert_eq!(nature.origin, Origin::Builtin);
-    assert!(!catalog.source.synced);
+    assert!(nature.trial && nature.runnable && nature.in_project);
+    assert_eq!(catalog.source.origin, crate::steps::IndexOrigin::Embedded);
 }
 
 #[test]
@@ -52,7 +58,11 @@ fn r1_format_plus_recent_refuse() {
 /// AM5 (2.1-a sexies) : l'en-tête du formulaire dit « REST · requête ».
 #[test]
 fn am5_nom_court_de_la_nature() {
-    assert_eq!(catalog().natures[0].definition.noun, "requête");
+    let data = tempfile::tempdir().unwrap();
+    assert_eq!(
+        catalog(data.path(), None).natures[0].definition.noun,
+        "requête"
+    );
     let error = with(rest(), |d| d.noun = " ".to_owned()).unwrap_err();
     assert!(error.contains("nom court"), "{error}");
 }
@@ -65,7 +75,7 @@ fn r1_identifiant_et_version_verifies() {
 }
 
 #[test]
-fn r1_moteur_inconnu_ou_webassembly_refuse() {
+fn r1_moteur_inconnu_ou_module_webassembly_invalide_refuse() {
     let unknown = with(rest(), |d| {
         d.engine = Engine::Builtin {
             id: "kafka".to_owned(),
@@ -80,7 +90,23 @@ fn r1_moteur_inconnu_ou_webassembly_refuse() {
             abi: 1,
         }
     });
-    assert!(wasm.unwrap_err().contains("WebAssembly"));
+    assert!(wasm.unwrap_err().contains("SHA-256"));
+    let ok = with(rest(), |d| {
+        d.engine = Engine::Wasm {
+            module: "engine.wasm".to_owned(),
+            sha256: "ab".repeat(32),
+            abi: 1,
+        }
+    });
+    assert!(ok.is_ok());
+    let abi = with(rest(), |d| {
+        d.engine = Engine::Wasm {
+            module: "engine.wasm".to_owned(),
+            sha256: "ab".repeat(32),
+            abi: 2,
+        }
+    });
+    assert!(abi.unwrap_err().contains("version 2"));
 }
 
 #[test]
@@ -141,17 +167,22 @@ fn familles_identiques_cote_typescript() {
 
 #[test]
 fn natures_de_champ_identiques_cote_typescript() {
-    let rust: std::collections::BTreeSet<String> =
-        [FieldKind::Choice, FieldKind::Text, FieldKind::Multiline]
-            .into_iter()
-            .map(crate::ts_contract::serialized_name)
-            .collect();
+    let rust: std::collections::BTreeSet<String> = [
+        FieldKind::Choice,
+        FieldKind::Text,
+        FieldKind::Multiline,
+        FieldKind::Secret,
+    ]
+    .into_iter()
+    .map(crate::ts_contract::serialized_name)
+    .collect();
     assert_eq!(rust, crate::ts_contract::union_members("StepFieldKind"));
 }
 
 #[test]
 fn forme_json_d_une_nature() {
-    let json = serde_json::to_value(catalog()).unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let json = serde_json::to_value(catalog(data.path(), None)).unwrap();
     let nature = &json["natures"][0];
     assert_eq!(nature["id"], "rest");
     assert_eq!(nature["origin"], "builtin");
@@ -161,6 +192,10 @@ fn forme_json_d_une_nature() {
     assert_eq!(nature["form"][2]["visibleWhen"]["in"][0], "POST");
     assert_eq!(nature["detect"][1]["kind"], "curl");
     assert_eq!(json["source"]["name"], "arnod-steps");
+    assert_eq!(json["source"]["origin"], "embedded");
+    assert_eq!(nature["inProject"], true);
+    assert_eq!(nature["pinned"], serde_json::Value::Null);
+    assert_eq!(json["natures"][5]["engine"]["kind"], "wasm");
 }
 
 // ------------------------------------------------------------------ R2
@@ -188,7 +223,6 @@ fn r2_autre_texte_sans_nature() {
         "   ",
         "api.boutique.dev/products",
         "ftp://serveur/fichier",
-        "SELECT * FROM orders",
         "https://",
         "https:///chemin",
         "TRACE https://api.boutique.dev",

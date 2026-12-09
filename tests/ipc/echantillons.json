@@ -241,7 +241,14 @@
       "version": "1.1",
       "action": "",
       "addressing": false,
-      "attachments": []
+      "attachments": [],
+      "security": {
+        "usernameToken": true,
+        "digest": true,
+        "timestamp": true,
+        "ttl": 300,
+        "sign": false
+      }
     }
   }
 }
