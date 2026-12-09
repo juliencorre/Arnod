@@ -145,6 +145,22 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
   if (a.kind === "review" || b.kind === "review") {
     return a.kind === "review" && b.kind === "review" && a.projectId === b.projectId;
   }
+  if (a.kind === "security" || b.kind === "security") {
+    return (
+      a.kind === "security" &&
+      b.kind === "security" &&
+      a.projectId === b.projectId &&
+      a.contract === b.contract
+    );
+  }
+  if (a.kind === "load" || b.kind === "load") {
+    return (
+      a.kind === "load" && b.kind === "load" && a.projectId === b.projectId && a.test === b.test
+    );
+  }
+  if (a.kind === "agent" || b.kind === "agent") {
+    return a.kind === "agent" && b.kind === "agent" && a.generation === b.generation;
+  }
   if (a.kind === "dashboard" || b.kind === "dashboard") {
     return a.kind === "dashboard" && b.kind === "dashboard" && a.projectId === b.projectId;
   }
@@ -210,6 +226,12 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::tableau-de-bord`;
     case "review":
       return `${content.projectId}::a-revoir`;
+    case "agent":
+      return `${content.projectId}::agent::${content.generation}`;
+    case "security":
+      return `${content.projectId}::securite::${content.contract}`;
+    case "load":
+      return `${content.projectId}::charge::${content.test}`;
     case "requirement":
       return `${content.projectId}::exigence::${content.id ?? `nouvelle::${content.folder}`}`;
   }

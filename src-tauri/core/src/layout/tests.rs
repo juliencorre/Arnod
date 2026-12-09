@@ -57,6 +57,9 @@ fn names(layout: &Layout) -> Vec<Vec<String>> {
                     Content::Pv { number, .. } => format!("pv:{number}"),
                     Content::Dashboard { .. } => "tableau-de-bord".to_owned(),
                     Content::Review { .. } => "a-revoir".to_owned(),
+                    Content::Agent { title, .. } => format!("agent {title}"),
+                    Content::Security { contract, .. } => format!("sécurité {contract}"),
+                    Content::Load { test, .. } => format!("charge {test}"),
                     Content::Test { path, .. } => format!("test:{path}"),
                     Content::Folder { path, .. } => format!("dossier:{path}"),
                 })

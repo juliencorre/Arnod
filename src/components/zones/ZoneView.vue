@@ -29,7 +29,10 @@ import AnomaliesTab from "@/components/anomalies/AnomaliesTab.vue";
 import AnomalyTab from "@/components/anomalies/AnomalyTab.vue";
 import PvTab from "@/components/campaigns/PvTab.vue";
 import DashboardTab from "@/components/dashboard/DashboardTab.vue";
+import SecurityTab from "@/components/security/SecurityTab.vue";
+import LoadTab from "@/components/load/LoadTab.vue";
 import ReviewTab from "@/components/review/ReviewTab.vue";
+import AgentTab from "@/components/agent/AgentTab.vue";
 import CampaignTab from "@/components/campaigns/CampaignTab.vue";
 import PlanTab from "@/components/campaigns/PlanTab.vue";
 import ValidationTab from "@/components/campaigns/ValidationTab.vue";
@@ -672,10 +675,28 @@ const welcome = computed(
           :key="activeTab.id"
           :project-id="activeTab.content.projectId"
         />
+        <SecurityTab
+          v-else-if="activeTab.content.kind === 'security'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :contract="activeTab.content.contract"
+        />
+        <LoadTab
+          v-else-if="activeTab.content.kind === 'load'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :test="activeTab.content.test"
+        />
         <ReviewTab
           v-else-if="activeTab.content.kind === 'review'"
           :key="activeTab.id"
           :project-id="activeTab.content.projectId"
+        />
+        <AgentTab
+          v-else-if="activeTab.content.kind === 'agent'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :generation="activeTab.content.generation"
         />
         <PvTab
           v-else-if="activeTab.content.kind === 'pv'"

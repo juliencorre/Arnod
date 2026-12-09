@@ -227,6 +227,27 @@ export type CommandName =
   | "recette_anomaly_ticket"
   | "recette_anomaly_sync"
   | "recette_anomaly_ticket_open"
+  | "agent_load"
+  | "agent_save"
+  | "agent_forget_key"
+  | "agent_check"
+  | "agent_generate_contract"
+  | "agent_generate_requirement"
+  | "agent_generation"
+  | "agent_create"
+  | "agent_create_undo"
+  | "agent_analyze"
+  | "agent_fix_assertion"
+  | "quality_test"
+  | "quality_folder"
+  | "security_plan"
+  | "security_run"
+  | "security_export"
+  | "security_anomaly_proposal"
+  | "load_plan"
+  | "load_start"
+  | "load_stop"
+  | "load_export"
   | "recette_criteria"
   | "recette_criteria_save"
   | "recette_exit"
@@ -1328,7 +1349,10 @@ export type ContentRef =
   | { kind: "anomaly"; projectId: string; id: string }
   | { kind: "pv"; projectId: string; version: string; number: number }
   | { kind: "dashboard"; projectId: string }
-  | { kind: "review"; projectId: string };
+  | { kind: "review"; projectId: string }
+  | { kind: "agent"; projectId: string; generation: string; title: string }
+  | { kind: "security"; projectId: string; contract: string }
+  | { kind: "load"; projectId: string; test: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -4767,3 +4791,304 @@ export interface ReviewChange {
   lifted: number;
   undo: string | null;
 }
+
+// --- V9 lot A : agent (4.10-a à 4.10-e) ---------------------------------------------------------
+
+/** Effort demandé au modèle. */
+export type AgentEffort = "low" | "medium" | "high" | "max";
+
+/** Où est la clé de l'API : au coffre, pour la session (coffre indisponible), ou nulle part. */
+export type AgentKeyPlace = "vault" | "session" | "missing";
+
+export type AgentModel = { id: string; label: string };
+
+/** Préférences de l'agent sur le poste (`agent.json`) ; la clé n'y est jamais. */
+export type AgentPrefs = { model: string; effort: AgentEffort };
+
+/** Préférences › Agent (4.10-e). */
+export type AgentView = {
+  prefs: AgentPrefs;
+  models: AgentModel[];
+  modelLabel: string;
+  key: AgentKeyPlace;
+  /** « sk-ant-…a1b2 », jamais la clé. */
+  keyHint: string;
+};
+
+export type ProposedAssertion = { target: string; operator: string; value: string };
+
+export type ProposedExtraction = { name: string; source: string };
+
+export type ProposedStep = {
+  name: string;
+  method: string;
+  /** Relatif à `{{baseUrl}}`. */
+  path: string;
+  body: string;
+  assertions: ProposedAssertion[];
+  extractions: ProposedExtraction[];
+};
+
+/** Un test proposé par l'agent (4.10-b). */
+export type Proposal = {
+  /** `P1`, `P2`… */
+  id: string;
+  name: string;
+  intent: string;
+  /** « nominal », « erreur », « enchaînement ». */
+  kind: string;
+  /** Critère couvert (`C1`), vide hors exigence. */
+  criterion: string;
+  steps: ProposedStep[];
+  /** « POST /orders → GET /orders/{id} ». */
+  route: string;
+  /** « status = 201 · body.id existe ». */
+  checks: string;
+  /** Pourquoi elle ne peut pas être créée (R2). */
+  problem?: string;
+};
+
+/** Propositions d'une opération (`POST /orders`) ou d'un critère (`C1`). */
+export type ProposalGroup = { key: string; label: string; proposals: string[] };
+
+export type GenerationSource =
+  | { kind: "contract"; path: string; title: string }
+  | { kind: "requirement"; id: string; title: string };
+
+/** Une génération, gardée par le cœur jusqu'à « Créer » (Q3). */
+export type Generation = {
+  id: string;
+  project: string;
+  source: GenerationSource;
+  /** Dossier du référentiel où les tests sont créés. */
+  folder: string;
+  proposals: Proposal[];
+  groups: ProposalGroup[];
+  model: string;
+};
+
+/** Tests créés et jeton de « Annuler ». */
+export type AgentCreated = { tests: string[]; folder: string; token: string };
+
+export type AnalysisCategory = "product" | "test" | "environment";
+
+export type AnalysisConfidence = "high" | "medium" | "low";
+
+export type AnalysisSuggestionKind = "anomaly" | "fixAssertion" | "rerun";
+
+export type AnalysisSuggestion = {
+  kind: AnalysisSuggestionKind;
+  label: string;
+  /** Pour `fixAssertion` : l'assertion corrigée. */
+  assertion: ProposedAssertion | null;
+};
+
+/** Analyse d'un échec par l'agent (4.10-d). */
+export type Analysis = {
+  path: string;
+  category: AnalysisCategory;
+  confidence: AnalysisConfidence;
+  title: string;
+  explanation: string;
+  expected: string;
+  obtained: string;
+  /** Compté par le cœur : « réussi aux 6 envois précédents ». */
+  history: string;
+  suggestions: AnalysisSuggestion[];
+  /** Ce qui est parti chez Claude (R1). */
+  sent: string;
+  model: string;
+};
+
+/** Critère du barème de qualité (V9 lot B, 4.11-a). */
+export type QualityCriterionId = "status" | "body" | "contract" | "data" | "literals" | "duration";
+
+/** ✓ atteint, ○ en partie, ✕ manqué. */
+export type QualityMark = "met" | "partial" | "missed";
+
+/** Action qui reprend un critère (R4) : ouvrir l'étape, sur une assertion ajoutée, ou le contrat. */
+export type QualityAction = {
+  label: string;
+  step: string;
+  assertion: boolean;
+  contract?: string;
+};
+
+export type QualityCriterion = {
+  id: QualityCriterionId;
+  label: string;
+  /** Ce qui a été lu : « 2 / 2 étapes ». */
+  detail: string;
+  points: number;
+  max: number;
+  mark: QualityMark;
+  action?: QualityAction;
+};
+
+/** Note d'un test, calculée sans l'exécuter (4.11-a). */
+export type TestQuality = {
+  path: string;
+  name: string;
+  score: number;
+  /** A à E. */
+  grade: string;
+  criteria: QualityCriterion[];
+  /** Critères à reprendre en mots courts, vide si aucun. */
+  lost: string;
+};
+
+/** Notes des tests d'un dossier (4.11-b). */
+export type FolderQuality = {
+  path: string;
+  tests: TestQuality[];
+  average?: number;
+  grade?: string;
+  /** Nombre de tests notés A, B, C, D et E. */
+  distribution: number[];
+};
+
+/** V9 lot C : nature d'un contrôle de sécurité (3.6-a). */
+export type SecurityCheckKind = "noAuth" | "badToken" | "headers" | "injection" | "idor";
+
+/** Gravité d'un constat. */
+export type SecuritySeverity = "high" | "medium";
+
+/** Réussi, constat, ou non joué (erreur d'envoi). */
+export type SecurityMark = "passed" | "failed" | "error";
+
+/** Une nature de contrôles proposée, et leur nombre (3.6-a). */
+export type SecurityKindPlan = {
+  kind: SecurityCheckKind;
+  label: string;
+  rule: string;
+  count: number;
+};
+
+/** Échange d'un contrôle, en texte (3.6-b). */
+export type SecurityExchange = { title: string; request: string; response: string };
+
+/** Une ligne de résultat : la première en constat, sinon un résumé de ce qui a été lu. */
+export type SecurityResult = {
+  kind: SecurityCheckKind;
+  label: string;
+  /** `POST /orders`, « toutes », « 4 opérations », « 6 champs ». */
+  target: string;
+  mark: SecurityMark;
+  detail: string;
+  severity?: SecuritySeverity;
+  operation?: string;
+  count: number;
+  exchange?: SecurityExchange;
+};
+
+/** Résultat des contrôles d'un contrat, gardé sur le poste (3.6-b). */
+export type SecurityReport = {
+  id: string;
+  contract: string;
+  title: string;
+  environment: string;
+  /** Fin, en ms depuis l'époque Unix. */
+  at: number;
+  durationMs: number;
+  results: SecurityResult[];
+  failed: number;
+  total: number;
+  /** Données créées puis supprimées par les contrôles (R5). */
+  cleaned: number;
+};
+
+/** Contrôles proposés pour un contrat (3.6-a), avec le dernier résultat gardé. */
+export type SecurityPlan = {
+  contract: string;
+  title: string;
+  environment: string;
+  protected: boolean;
+  kinds: SecurityKindPlan[];
+  total: number;
+  refused?: string;
+  last?: SecurityReport;
+};
+
+// V9 lot D : tests de charge (5.4-a, 5.4-b).
+
+/** Profil d'une charge (5.4-a). */
+export type LoadProfile = {
+  users: number;
+  rampSecs: number;
+  durationSecs: number;
+  pauseMs: number;
+};
+
+/** Seuils, le verdict de la charge ; `null` : non jugé. */
+export type LoadThresholds = {
+  p95Ms: number | null;
+  errorsPct: number | null;
+  throughput: number | null;
+};
+
+export type LoadSettings = { profile: LoadProfile; thresholds: LoadThresholds };
+
+export type LoadState = "running" | "finished" | "stopped";
+
+export type LoadThresholdKind = "p95" | "errors" | "throughput";
+
+export type LoadThresholdResult = {
+  kind: LoadThresholdKind;
+  limit: number;
+  actual: number;
+  passed: boolean;
+};
+
+/** Une seconde de la charge (courbes). */
+export type LoadSecond = {
+  t: number;
+  requests: number;
+  errors: number;
+  p95Ms: number;
+  users: number;
+};
+
+export type LoadStepStats = {
+  name: string;
+  count: number;
+  medianMs: number;
+  p95Ms: number;
+  errorsPct: number;
+};
+
+/** Une charge, en cours ou finie (5.4-b), diffusée par `arnod://charge`. */
+export type LoadReport = {
+  id: string;
+  project: string;
+  test: string;
+  title: string;
+  environment: string;
+  settings: LoadSettings;
+  state: LoadState;
+  startedAt: number;
+  elapsedMs: number;
+  requests: number;
+  throughput: number;
+  medianMs: number;
+  p95Ms: number;
+  p99Ms: number;
+  errorsPct: number;
+  thresholds: LoadThresholdResult[];
+  passed: boolean;
+  breach?: string;
+  series: LoadSecond[];
+  steps: LoadStepStats[];
+};
+
+/** Réglage d'une charge sur un test (5.4-a). */
+export type LoadPlan = {
+  test: string;
+  title: string;
+  environment: string;
+  protected: boolean;
+  steps: string[];
+  settings: LoadSettings;
+  refused?: string;
+  last?: LoadReport;
+  running?: LoadReport;
+};

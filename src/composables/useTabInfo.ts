@@ -10,6 +10,7 @@ import { useAnomaliesStore } from "@/stores/anomalies";
 import { useDecisionsStore } from "@/stores/decisions";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useRequirementsStore } from "@/stores/requirements";
+import { useSecurityStore } from "@/stores/security";
 import { findRequest, requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type { ContentTab } from "@/types/ipc";
 
@@ -29,6 +30,7 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
   const campaigns = useCampaignsStore();
   const anomalies = useAnomaliesStore();
   const decisions = useDecisionsStore();
+  const security = useSecurityStore();
 
   /** Libellé, méthode et état d'un onglet. */
   return function info(tab: ContentTab): { name: string; badge: string; dirty: boolean } {
@@ -64,6 +66,19 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
     }
     if (content.kind === "review") {
       return { name: "À revoir", badge: "⟲", dirty: false };
+    }
+    if (content.kind === "security") {
+      return { name: `Sécurité · ${security.titleOf(content)}`, badge: "SÉC", dirty: false };
+    }
+    if (content.kind === "load") {
+      return {
+        name: `Charge · ${content.test.split("/").at(-1) ?? content.test}`,
+        badge: "CHG",
+        dirty: false,
+      };
+    }
+    if (content.kind === "agent") {
+      return { name: `Agent · ${content.title}`, badge: "IA", dirty: false };
     }
     if (content.kind === "dashboard") {
       return { name: "Tableau de bord", badge: "◫", dirty: false };
