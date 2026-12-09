@@ -60,12 +60,22 @@ fn action(kind: ActionKind, by: By, target: &str, value: &str) -> Action {
     }
 }
 
-pub(crate) fn browser_here() -> bool {
+/// Un seul navigateur à la fois : lancés ensemble au milieu des autres tests, ils n'ouvraient
+/// pas DevTools dans le délai sur une machine de CI chargée.
+static BROWSER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Le navigateur du poste, réservé au test appelant tant que le verrou rendu vit ; `None` (test
+/// sauté) sans navigateur installé.
+pub(crate) fn browser_here() -> Option<std::sync::MutexGuard<'static, ()>> {
     match browser::find() {
-        Ok(_) => true,
+        Ok(_) => Some(
+            BROWSER
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        ),
         Err(message) => {
             eprintln!("Test sauté, pas de navigateur : {message}");
-            false
+            None
         }
     }
 }
@@ -105,9 +115,9 @@ fn forme_json_d_une_action() {
 
 #[test]
 fn r8_un_paiement_se_joue_dans_le_navigateur_du_poste() {
-    if !browser_here() {
+    let Some(_seul) = browser_here() else {
         return;
-    }
+    };
     let (address, stop) = serve();
     let captures = tempfile::tempdir().expect("dossier");
     let mut read = action(ActionKind::Read, By::Css, "#ref", "");
@@ -155,9 +165,9 @@ fn r8_un_paiement_se_joue_dans_le_navigateur_du_poste() {
 
 #[test]
 fn r8_une_cible_absente_arrete_l_etape_a_son_delai() {
-    if !browser_here() {
+    let Some(_seul) = browser_here() else {
         return;
-    }
+    };
     let (address, stop) = serve();
     let captures = tempfile::tempdir().expect("dossier");
     let mut missing = action(ActionKind::Click, By::Text, "Rembourser", "");
@@ -278,9 +288,9 @@ mod record {
 
     #[test]
     fn ih3_les_gestes_faits_dans_le_navigateur_sont_enregistres() {
-        if !browser_here() {
+        let Some(_seul) = browser_here() else {
             return;
-        }
+        };
         let (url, _stop) = serve();
         let seen: Arc<Mutex<Vec<usize>>> = Arc::default();
         let log = seen.clone();
