@@ -30,6 +30,7 @@ import { boutiqueAnomalies } from "../fakeAnomalies";
 import { boutiqueCampaigns } from "../fakeCampaigns";
 import { DEFAULT_MODEL } from "../fakeDecisions";
 import { boutiqueDashboard } from "../fakeDashboard";
+import { boutiqueReview } from "../fakeReview";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -4593,6 +4594,359 @@ Object.assign(SCENARIOS, {
       await ouvrirVersion(g);
       await g.cliquer(".ver__link", "Voir les échecs");
       await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V8 lot C : analyse d'impact (6.6-a à 6.6-e) ------------------------------------------------
+
+/** La recette de la maquette, EX-PAI-012 modifiée et l'API Commandes passée en v2.5.0. */
+function impact(): FakeCore {
+  const core = sortie();
+  ajouterContratCommandes(core);
+  const contract = core.contracts.files.get("contracts/commandes.yaml");
+  if (contract) contract.version = "2.5.0";
+  const anomalies = core.anomalies.projects[BOUTIQUE_TESTS];
+  const tie = (id: string, test: string): void => {
+    const a = anomalies?.get(id);
+    if (!a) return;
+    a.origin.test = test;
+    a.origin.name = test.split("/").at(-1) ?? test;
+  };
+  tie("ANO-0040", "paiements/plusieurs-fois/Paiement en 3 fois");
+  tie("ANO-0038", "commandes/Créer une commande");
+  boutiqueReview(core.review, core.requirements, BOUTIQUE_TESTS);
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "6.6-a": {
+    description: "Exigence modifiée : bandeau, ancienne version, tests à revoir, anomalies (6.6-a)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__review button", "Voir l'ancienne version");
+      await g.attendre(150);
+    },
+  },
+  "6.6-b": {
+    description: "Test à revoir : bandeau « Toujours valable · Comparer » et ⟲ (6.6-b)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".row__name", "Créer une commande");
+      await g.attendre(250);
+    },
+  },
+  "6.6-c": {
+    description: "Contrat comparé à sa version précédente (6.6-c)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".contract-row__main", "API Commandes");
+      await g.attendre(250);
+    },
+  },
+  "6.6-d": {
+    description: "Couverture par environnement, anomalies ouvertes sur leurs exigences (6.6-d)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--all", "Toutes les exigences");
+      await g.attendre(150);
+      await g.cliquer("[role='tab']", "Couverture");
+      await g.attendre(250);
+    },
+  },
+  "6.6-e": {
+    description: "Tests à revoir, par cause (6.6-e)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".tree__review", "⟲");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V9 lot A : agent (4.10-a à 4.10-e) ------------------------------------------------------
+
+/** L'API Commandes de la maquette (v2.5.0, 4 opérations) et une clé au coffre. */
+function agent(): FakeCore {
+  const core = sortie();
+  ajouterContratCommandes(core);
+  const contract = core.contracts.files.get("contracts/commandes.yaml");
+  if (contract) {
+    contract.version = "2.5.0";
+    const op = (method: string, path: string, summary: string) => ({
+      key: `${method} ${path}`,
+      method,
+      path,
+      summary,
+      tag: "commandes",
+    });
+    contract.operations = [
+      op("POST", "/orders", "Créer une commande"),
+      op("GET", "/orders/{id}", "Lire une commande"),
+      op("POST", "/orders/{id}/cancel", "Annuler une commande"),
+      op("GET", "/orders", "Lister les commandes"),
+    ];
+  }
+  core.agent.key = "sk-ant-api03-maquette-7f3c";
+  return core;
+}
+
+async function genererContrat(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".contract-row__main", "API Commandes");
+  await g.attendre(150);
+  await g.cliquer(".contract__head button", "Générer des tests…");
+  await g.attendre(150);
+}
+
+Object.assign(SCENARIOS, {
+  "4.10-a": {
+    description:
+      "Générer des tests depuis un contrat : opérations, ce qui part chez Claude (4.10-a)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await genererContrat(g);
+      document.querySelectorAll<HTMLInputElement>("dialog[open] .gen__op input")[3]?.click();
+      await g.attendre(100);
+    },
+  },
+  "4.10-b": {
+    description: "Propositions de l'agent : cocher, aperçu, « Créer 3 tests » (4.10-b)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await genererContrat(g);
+      document.querySelectorAll<HTMLInputElement>("dialog[open] .gen__op input")[3]?.click();
+      await g.cliquer("dialog[open] button", "Générer");
+      await g.attendre(250);
+      const rows = document.querySelectorAll<HTMLInputElement>(".agt__row input");
+      rows[3]?.click();
+      await g.attendre(150);
+    },
+  },
+  "4.10-c": {
+    description: "Depuis une exigence : propositions par critère d'acceptation (4.10-c)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__head button", "Générer des tests");
+      await g.attendre(250);
+    },
+  },
+  "4.10-d": {
+    description: "Analyse d'un échec dans le run : cause, attendu et obtenu, actions (4.10-d)",
+    setup: () => {
+      const core = runCommandesV2();
+      core.agent.key = "sk-ant-api03-maquette-7f3c";
+      core.agent.analysis = {
+        category: "product",
+        confidence: "high",
+        title: "La transition vers « expédiée » est refusée",
+        explanation:
+          "Le contrat permet de passer une commande payée à « expédiée » (200). Le service a répondu 409 : il attend encore la préparation, une étape que le contrat ne décrit pas.",
+        expected: "status = 200",
+        obtained: "409 · « transition refusée »",
+        history: "réussi aux 6 envois précédents",
+        suggestions: [
+          { kind: "anomaly", label: "Créer une anomalie", assertion: null },
+          {
+            kind: "fixAssertion",
+            label: "C'est le test : attendre 409",
+            assertion: { target: "status", operator: "equals", value: "409" },
+          },
+          { kind: "rerun", label: "Relancer", assertion: null },
+        ],
+        sent: "Envoyé à Claude : l'étape, la requête et la réponse masquées, l'historique de l'étape.",
+        model: "Claude Opus 5.5",
+      };
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "commandes");
+      await g.cliquer(".folder__name", "v2");
+      await g.cliquer(".folder button", "Exécuter le dossier");
+      await g.attendre(200);
+      await g.cliquer(".run__name", "Changer le statut");
+      await g.attendre(200);
+      await g.cliquer(".run__side button", "Analyser avec l'agent");
+      await g.attendre(250);
+    },
+  },
+  "4.10-e": {
+    description: "Préférences › Agent : clé au coffre, modèle, effort (4.10-e)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await g.touche(",", { ctrlKey: true });
+      await g.cliquer(".preferences__section", "Agent");
+      await g.attendre(150);
+      await g.cliquer(".agent button", "Vérifier la clé");
+      await g.attendre(150);
+    },
+  },
+  "4.11-a": {
+    description: "Note de qualité d'un test : points gagnés et à reprendre (4.11-a)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".row__name", "Commandes");
+      await g.attendre(200);
+      await g.cliquer(".folder__view", "Qualité");
+      await g.attendre(200);
+      await g.cliquer(".fq__open", "Commander et payer");
+      await g.attendre(200);
+      await g.cliquer(".test__grade", "");
+      await g.attendre(200);
+    },
+  },
+  "4.11-b": {
+    description: "Vue d'un dossier : notes et répartition (4.11-b)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".row__name", "Commandes");
+      await g.attendre(200);
+      await g.cliquer(".folder__view", "Qualité");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+/** V9 lot B (4.11) : « Commandes » et ses tests notés, comme la maquette. */
+function qualite(): FakeCore {
+  const core = agent();
+  const wb = core.workbench;
+  const a = (target: string, value: string | number) => ({
+    id: target,
+    target,
+    operator: "equals" as const,
+    value,
+    origin: "manual" as const,
+    enabled: true,
+  });
+  const duree = {
+    id: "d",
+    target: "responseTime",
+    operator: "lessThan" as const,
+    value: 800,
+    origin: "manual" as const,
+    enabled: true,
+  };
+  const json = (content: string) => ({
+    kind: "json" as const,
+    variants: [{ title: "", content, form: [], parts: [], file: "", contentType: "" }],
+    selected: 0,
+    other: "",
+  });
+  const test = (name: string, steps: [string, Parameters<typeof newRequest>[1]][]) => {
+    const folder = `Commandes/${name}`;
+    wb.folders.add(folder);
+    steps.forEach(([step, o], i) => {
+      wb.requests.set(`${folder}/${String(i + 1)}.yml`, newRequest(step, { seq: i + 1, ...o }));
+    });
+  };
+  wb.folders.add("Commandes");
+  test("Commander et payer", [
+    [
+      "Créer une commande",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/orders",
+        body: json('{"sku":"SKU-42","price":"59.90"}'),
+        assertions: [a("status", 201), a("body.status", "pending"), a("body.total", "59.90")],
+        extractions: [{ name: "order.id", source: "body.id", enabled: true, scope: "runtime" }],
+      },
+    ],
+    [
+      "Payer la commande",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/payments/{{order.id}}",
+        assertions: [a("status", 200), a("body.paid", "true"), a("body.order", "{{order.id}}")],
+      },
+    ],
+  ]);
+  test("Créer une commande valide", [
+    [
+      "Créer",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/orders",
+        body: json('{"sku":"{{sku}}","qty":2}'),
+        assertions: [a("status", 201), a("body.status", "pending"), duree],
+      },
+    ],
+  ]);
+  test("Annuler une commande payée", [
+    [
+      "Annuler",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/orders/{{order.id}}/cancel",
+        assertions: [a("status", 409), a("body.error", "paid"), duree],
+      },
+    ],
+  ]);
+  test("Rembourser", [
+    ["Rembourser", { method: "POST", url: "{{baseUrl}}/refunds", assertions: [a("status", 201)] }],
+  ]);
+  test("Lister les commandes", [["Lister", { url: "{{baseUrl}}/orders?status=pending" }]]);
+  return core;
+}
+
+/** V9 lot C (3.6) : l'onglet « Sécurité » du contrat « API Commandes ». */
+async function securite(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".contract-row__main", "API Commandes");
+  await g.attendre(150);
+  await g.cliquer(".contract__head button", "Sécurité…");
+  await g.attendre(200);
+}
+
+Object.assign(SCENARIOS, {
+  "3.6-a": {
+    description: "Tests de sécurité : contrôles tirés du contrat, environnement (3.6-a)",
+    setup: () => agent(),
+    play: securite,
+  },
+  "3.6-b": {
+    description: "Tests de sécurité : résultats, constats et échange (3.6-b)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await securite(g);
+      await g.cliquer(".sec__head button", "Lancer");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+async function charge(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".row__name", "Commandes");
+  await g.attendre(200);
+  await g.cliquer('.row:has([data-path="Commandes/Commander et payer"]) .row__more');
+  await g.attendre(100);
+  await g.cliquer('[role="menuitem"]', "Charge…");
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "5.4-a": {
+    description: "Tests de charge : profil et seuils d'un test (5.4-a)",
+    setup: () => qualite(),
+    play: charge,
+  },
+  "5.4-b": {
+    description: "Tests de charge : chiffres, courbes, seuil dépassé, étapes (5.4-b)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await charge(g);
+      await g.cliquer(".chg__head button", "Lancer la charge");
+      await g.attendre(300);
     },
   },
 } satisfies Record<string, Scenario>);

@@ -443,6 +443,20 @@ fn contracts_of(products: &Products, version: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Exécutions de toutes les campagnes d'une version (matrice de couverture, 6.2-d) ; aucune sans
+/// validation.
+pub fn version_executions(root: &Path, version: &str) -> Vec<Execution> {
+    let Ok(loaded) = load(root, version) else {
+        return Vec::new();
+    };
+    let mut problems = Vec::new();
+    loaded
+        .campaigns
+        .iter()
+        .flat_map(|(id, _)| executions(root, version, id, &mut problems))
+        .collect()
+}
+
 /// Environnements du projet, dans l'ordre de la chaîne.
 pub fn environments(root: &Path) -> Vec<String> {
     crate::environment::list(root)

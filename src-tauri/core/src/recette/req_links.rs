@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use super::campaigns::{Execution, TestOutcome};
 use super::products::Products;
 use super::req_files::{self, Scan};
 use super::req_view::{self, Link, RequirementStatus, parse_link};
@@ -461,6 +462,27 @@ pub struct CoverageRow {
     pub failed: bool,
     /// Premier test en échec, pour « Voir l'échec ».
     pub failed_test: Option<String>,
+    /// Anomalies ouvertes d'un test qui la couvre, ou qui la citent (6.6-d, IM4).
+    pub anomalies: Vec<String>,
+    /// Résultat sur chaque environnement de la chaîne (`Coverage.environments`, 6.2-d).
+    pub cells: Vec<CoverageCell>,
+    /// Ses tests ont tous réussi à la dernière exécution qui les a joués (6.2-d, « validées »).
+    pub validated: bool,
+}
+
+/// Une case de la matrice de couverture : la dernière exécution terminée de l'environnement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum CoverageCell {
+    /// Tous ses tests joués ont réussi.
+    Passed,
+    /// Un de ses tests a échoué.
+    Failed,
+    /// Ses tests n'y ont pas été joués.
+    NotRun,
+    /// Aucun test ne la couvre.
+    NoTest,
 }
 
 /// Couverture d'un type d'exigence (6.2-d, « Par type »).
@@ -497,6 +519,10 @@ pub struct Coverage {
     pub rows: Vec<CoverageRow>,
     /// Exigences du produit qui ne comptent pas (terminées avant, créées après).
     pub excluded: Vec<String>,
+    /// Environnements de la matrice, dans l'ordre de la chaîne (6.2-d).
+    pub environments: Vec<String>,
+    /// Exigences validées : tous leurs tests réussis à la dernière exécution qui les a joués.
+    pub validated: u32,
 }
 
 const KINDS: [RequirementKind; 4] = [
@@ -540,6 +566,9 @@ fn coverage_row(r: &Requirement, all: &[(TestTag, Vec<Link>)], statuses: &Status
         tests: u32::try_from(mine.len()).unwrap_or(u32::MAX),
         failed: failed_test.is_some(),
         failed_test,
+        anomalies: Vec::new(),
+        cells: Vec::new(),
+        validated: false,
     }
 }
 
@@ -625,7 +654,115 @@ pub fn coverage(
         priorities,
         rows,
         excluded,
+        environments: Vec::new(),
+        validated: 0,
     })
+}
+
+/// Case d'une exigence couverte par `tests` dans l'exécution `e`.
+fn cell(e: &Execution, tests: &[&str]) -> CoverageCell {
+    let played: Vec<TestOutcome> = e
+        .tests
+        .iter()
+        .filter(|t| tests.contains(&t.path.as_str()))
+        .map(|t| t.outcome)
+        .collect();
+    if played.contains(&TestOutcome::Failed) {
+        CoverageCell::Failed
+    } else if played.contains(&TestOutcome::Passed) {
+        CoverageCell::Passed
+    } else {
+        CoverageCell::NotRun
+    }
+}
+
+/// Matrice de couverture (6.2-d) : chaque exigence sur chaque environnement de la chaîne, d'après
+/// les exécutions terminées des campagnes de la version (`executions`), et les exigences validées.
+pub fn attach_matrix(
+    coverage: &mut Coverage,
+    environments: Vec<String>,
+    executions: &[Execution],
+    all: &[(TestTag, Vec<Link>)],
+) {
+    let done: Vec<&Execution> = executions
+        .iter()
+        .filter(|e| !e.finished.is_empty() && !e.cancelled)
+        .collect();
+    let latest = |env: &str| {
+        done.iter()
+            .filter(|e| e.environment == env)
+            .max_by(|a, b| a.started.cmp(&b.started))
+            .copied()
+    };
+    let fill = |row: &mut CoverageRow| {
+        let tests: Vec<&str> = all
+            .iter()
+            .filter(|(_, links)| links.iter().any(|l| l.requirement == row.id))
+            .map(|(t, _)| t.path.as_str())
+            .collect();
+        row.cells = environments
+            .iter()
+            .map(|env| match (tests.is_empty(), latest(env)) {
+                (true, _) => CoverageCell::NoTest,
+                (false, None) => CoverageCell::NotRun,
+                (false, Some(e)) => cell(e, &tests),
+            })
+            .collect();
+        let last = done
+            .iter()
+            .filter(|e| e.tests.iter().any(|t| tests.contains(&t.path.as_str())))
+            .max_by(|a, b| a.started.cmp(&b.started));
+        row.validated = last.is_some_and(|e| cell(e, &tests) == CoverageCell::Passed);
+    };
+    for row in coverage
+        .rows
+        .iter_mut()
+        .chain(coverage.priorities.iter_mut())
+    {
+        fill(row);
+    }
+    coverage.validated = count(coverage.rows.iter().filter(|r| r.validated).count());
+    coverage.environments = environments;
+}
+
+/// IM4 : anomalies ouvertes `open` sur les lignes de la couverture : celles d'un test qui couvre
+/// l'exigence, ou qui la citent.
+pub fn attach_anomalies(
+    coverage: &mut Coverage,
+    open: &[super::anomalies::Anomaly],
+    all: &[(TestTag, Vec<Link>)],
+) {
+    for row in coverage
+        .rows
+        .iter_mut()
+        .chain(coverage.priorities.iter_mut())
+    {
+        row.anomalies = open_for(&row.id, open, all);
+    }
+}
+
+/// Anomalies ouvertes liées à l'exigence `id`, par identifiant.
+pub fn open_for(
+    id: &str,
+    open: &[super::anomalies::Anomaly],
+    all: &[(TestTag, Vec<Link>)],
+) -> Vec<String> {
+    let tests: Vec<&str> = all
+        .iter()
+        .filter(|(_, links)| links.iter().any(|l| l.requirement == id))
+        .map(|(t, _)| t.path.as_str())
+        .collect();
+    let mut out: Vec<String> = open
+        .iter()
+        .filter(|a| {
+            a.origin.requirement.as_deref() == Some(id)
+                || a.origin.test.as_deref().is_some_and(|t| tests.contains(&t))
+        })
+        .map(|a| a.id.clone())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 fn csv_cell(text: &str) -> String {

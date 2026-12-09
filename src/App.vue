@@ -28,6 +28,8 @@ import { useMocksStore } from "@/stores/mocks";
 import { useRecetteStore } from "@/stores/recette";
 import { useAnomaliesStore } from "@/stores/anomalies";
 import { useDashboardStore } from "@/stores/dashboard";
+import { useQualityStore } from "@/stores/quality";
+import { useReviewStore } from "@/stores/review";
 import { useDecisionsStore } from "@/stores/decisions";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useRequirementsStore } from "@/stores/requirements";
@@ -74,6 +76,8 @@ async function boot(): Promise<void> {
       useAnomaliesStore().subscribe(),
       useDecisionsStore().subscribe(),
       useDashboardStore().subscribe(),
+      useQualityStore().subscribe(),
+      useReviewStore().subscribe(),
       // Lot L : progression d'une mise à jour, annoncée par la fenêtre principale.
       useUpdatesStore().subscribe(windows.kind === "main"),
     ]);

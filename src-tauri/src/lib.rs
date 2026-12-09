@@ -12,10 +12,11 @@
 #[cfg(test)]
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
-    bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql, history,
-    http, import, input, layout, local, manifest, mock, network, opencollection, recette, report,
-    request, response, results, script, search, secrets, soap, startup, state, statuses, steps,
-    storage, sync, template, tree, trial, ui, websocket, workbench, xml,
+    agent, bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql,
+    history, http, import, input, layout, load, local, manifest, mock, network, opencollection,
+    quality, recette, report, request, response, results, script, search, secrets, security, soap,
+    startup, state, statuses, steps, storage, sync, template, tree, trial, ui, websocket,
+    workbench, xml,
 };
 
 pub mod commands;
@@ -67,8 +68,11 @@ pub fn run() {
         .manage(commands::search::SearchCache::default())
         .manage(commands::recette::RecetteUndo::default())
         .manage(commands::requirements::RequirementUndo::default())
+        .manage(commands::review::ReviewUndo::default())
         .manage(commands::campaigns::CampaignUndo::default())
         .manage(commands::tracker::TrackerTokens::default())
+        .manage(commands::agent::AgentState::default())
+        .manage(Arc::new(crate::load::run::Loads::default()))
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .setup(|app| {
@@ -318,6 +322,9 @@ pub fn run() {
             commands::requirements::recette_requirement_create,
             commands::requirements::recette_requirement_check,
             commands::requirements::recette_requirement_edit,
+            commands::review::recette_review,
+            commands::review::recette_review_valid,
+            commands::review::recette_review_undo,
             commands::requirements::recette_requirement_terminate,
             commands::requirements::recette_requirement_duplicate,
             commands::requirements::recette_requirement_move,
@@ -363,6 +370,27 @@ pub fn run() {
             commands::tracker::recette_anomaly_ticket,
             commands::tracker::recette_anomaly_sync,
             commands::tracker::recette_anomaly_ticket_open,
+            commands::agent::agent_load,
+            commands::agent::agent_save,
+            commands::agent::agent_forget_key,
+            commands::agent::agent_check,
+            commands::agent::agent_generate_contract,
+            commands::agent::agent_generate_requirement,
+            commands::agent::agent_generation,
+            commands::agent::agent_create,
+            commands::agent::agent_create_undo,
+            commands::agent::agent_analyze,
+            commands::agent::agent_fix_assertion,
+            commands::quality::quality_test,
+            commands::quality::quality_folder,
+            commands::security::security_plan,
+            commands::security::security_run,
+            commands::security::security_export,
+            commands::security::security_anomaly_proposal,
+            commands::load::load_plan,
+            commands::load::load_start,
+            commands::load::load_stop,
+            commands::load::load_export,
             commands::decision::recette_criteria,
             commands::decision::recette_criteria_save,
             commands::decision::recette_exit,
@@ -527,6 +555,10 @@ pub fn run() {
                 // V5 lot D (R10) : les mocks s'arrêtent avec Arnod.
                 if let Some(mocks) = app.try_state::<Arc<crate::mock::Mocks>>() {
                     mocks.stop_all();
+                }
+                // V9 lot D : une charge en cours s'arrête avec Arnod.
+                if let Some(loads) = app.try_state::<Arc<crate::load::run::Loads>>() {
+                    loads.stop_all();
                 }
             }
         });

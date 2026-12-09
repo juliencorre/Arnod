@@ -16,6 +16,7 @@ pub mod req_import;
 pub mod req_links;
 pub mod req_view;
 pub mod requirements;
+pub mod review;
 pub mod store;
 pub mod tracker;
 pub mod versions;

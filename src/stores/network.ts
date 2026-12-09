@@ -13,7 +13,7 @@ import type {
 } from "@/types/ipc";
 
 /** Sections des préférences (1.6-e, 1.6-f, 1.6-f bis, 1.6-g). */
-export type PreferencesSection = "appearance" | "network" | "shortcuts" | "updates";
+export type PreferencesSection = "appearance" | "network" | "shortcuts" | "updates" | "agent";
 
 /**
  * Lot H - Réseau et authentification (docs/plan-mvp-h-reseau-auth.md) : préférences réseau du

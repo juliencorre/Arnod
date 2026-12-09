@@ -465,6 +465,80 @@ pub fn stamp_seconds(ms: u64) -> String {
     format!("{}:{:02}", super::campaigns::stamp(ms), (ms / 1000) % 60)
 }
 
+/// Versions proposées et version choisie : `tagged` (celle du test), sinon la version en cours la
+/// plus récente, sinon la dernière.
+fn version_choices(
+    products: &Products,
+    tagged: Option<String>,
+) -> (Vec<AnomalyVersionChoice>, String, String) {
+    let mut versions = Vec::new();
+    for p in &products.products {
+        for v in &p.versions {
+            versions.push(AnomalyVersionChoice {
+                product: p.id.clone(),
+                version: v.id.clone(),
+                label: format!("{} {}", p.name, v.number),
+            });
+        }
+    }
+    let chosen = tagged
+        .and_then(|id| {
+            products
+                .version(&id)
+                .map(|(p, v)| (p.id.clone(), v.id.clone()))
+        })
+        .or_else(|| {
+            products.products.iter().find_map(|p| {
+                p.versions
+                    .iter()
+                    .rev()
+                    .find(|v| v.state == super::products::VersionState::InProgress)
+                    .or_else(|| p.versions.last())
+                    .map(|v| (p.id.clone(), v.id.clone()))
+            })
+        });
+    let (product, version) = chosen.unwrap_or_default();
+    (versions, product, version)
+}
+
+/// V9 lot C (3.6-b) : brouillon d'une anomalie tirée d'un constat de sécurité ; elle n'a pas de
+/// requête d'origine, son endpoint et son contrat la situent.
+pub fn propose_finding(
+    products: &Products,
+    report: &crate::security::Report,
+    finding: &crate::security::KindResult,
+) -> AnomalyProposal {
+    let (versions, product, version) = version_choices(products, None);
+    let severity = match finding.severity {
+        Some(crate::security::Severity::High) => Severity::Blocking,
+        _ => Severity::Major,
+    };
+    AnomalyProposal {
+        draft: AnomalyDraft {
+            title: format!("{} : {}", finding.label, finding.detail),
+            severity,
+            assignee: String::new(),
+            product,
+            version,
+            environment: report.environment.clone(),
+            origin: Origin {
+                request: String::new(),
+                test: None,
+                name: format!("Sécurité · {}", report.title),
+                executed_at: stamp_seconds(report.at),
+                endpoint: finding.operation.clone(),
+                contract: Some(report.contract.clone()),
+                requirement: None,
+            },
+            expected: vec![finding.kind.rule().to_owned()],
+            obtained: vec![finding.detail.clone()],
+        },
+        versions,
+        attachments: Vec::new(),
+        existing: None,
+    }
+}
+
 /// Ce que porte un résultat en échec, et le brouillon d'une anomalie (AN1, 6.4-a).
 pub fn propose(
     root: &Path,
@@ -494,35 +568,8 @@ pub fn propose(
         .map(|s| s.environment.clone())
         .unwrap_or_default();
 
-    // Version : celle du test, sinon la version en cours la plus récente, sinon la dernière.
-    let mut versions = Vec::new();
-    for p in &products.products {
-        for v in &p.versions {
-            versions.push(AnomalyVersionChoice {
-                product: p.id.clone(),
-                version: v.id.clone(),
-                label: format!("{} {}", p.name, v.number),
-            });
-        }
-    }
     let tagged = test.as_ref().and_then(|t| t.version.clone());
-    let chosen = tagged
-        .and_then(|id| {
-            products
-                .version(&id)
-                .map(|(p, v)| (p.id.clone(), v.id.clone()))
-        })
-        .or_else(|| {
-            products.products.iter().find_map(|p| {
-                p.versions
-                    .iter()
-                    .rev()
-                    .find(|v| v.state == super::products::VersionState::InProgress)
-                    .or_else(|| p.versions.last())
-                    .map(|v| (p.id.clone(), v.id.clone()))
-            })
-        });
-    let (product, version) = chosen.unwrap_or_default();
+    let (versions, product, version) = version_choices(products, tagged);
 
     let requirement = test.as_ref().and_then(|t| {
         t.tags.iter().find_map(|tag| {
@@ -756,6 +803,18 @@ pub fn open_in(root: &Path, version: &str, environment: &str) -> Vec<Anomaly> {
         .filter(|a| a.version == version && a.environment == environment && a.status.is_open())
         .collect();
     out.sort_by(|a, b| b.id.cmp(&a.id));
+    out
+}
+
+/// Anomalies ouvertes du projet, toutes versions (analyse d'impact, IM4).
+pub fn open_all(root: &Path) -> Vec<Anomaly> {
+    let mut out: Vec<Anomaly> = read_all(root)
+        .items
+        .into_iter()
+        .map(|(_, a)| a)
+        .filter(|a| a.status.is_open())
+        .collect();
+    out.sort_by(|a, b| a.id.cmp(&b.id));
     out
 }
 

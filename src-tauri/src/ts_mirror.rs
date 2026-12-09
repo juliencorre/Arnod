@@ -339,6 +339,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::req_view::RequirementDetail>();
     v.visit::<crate::recette::requirements::NewRequirement>();
     v.visit::<crate::commands::requirements::RequirementsChange>();
+    v.visit::<crate::recette::review::ReviewView>();
+    v.visit::<crate::commands::review::ReviewChange>();
     v.visit::<crate::commands::requirements::RequirementCheck>();
     v.visit::<crate::recette::req_links::TestCoverage>();
     v.visit::<crate::recette::req_links::TestProposal>();
@@ -361,6 +363,19 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::anomalies::AnomalyDraft>();
     v.visit::<crate::recette::anomalies::Resolution>();
     v.visit::<crate::commands::tracker::TrackerView>();
+    v.visit::<crate::commands::agent::AgentView>();
+    v.visit::<crate::commands::agent::AgentCreated>();
+    v.visit::<crate::agent::prefs::AgentPrefs>();
+    v.visit::<crate::agent::generate::Generation>();
+    v.visit::<crate::agent::analyze::Analysis>();
+    v.visit::<crate::quality::TestQuality>();
+    v.visit::<crate::quality::FolderQuality>();
+    v.visit::<crate::security::Plan>();
+    v.visit::<crate::security::Report>();
+    v.visit::<crate::security::CheckKind>();
+    v.visit::<crate::load::Plan>();
+    v.visit::<crate::load::Report>();
+    v.visit::<crate::load::Settings>();
     v.visit::<crate::recette::tracker::TrackerConfig>();
     v.visit::<crate::commands::decision::CriteriaSettings>();
     v.visit::<crate::recette::decision::ExitView>();

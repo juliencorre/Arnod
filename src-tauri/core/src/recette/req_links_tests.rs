@@ -353,3 +353,224 @@ fn ex1_import_csv_propose_les_identifiants_et_dit_les_refus() {
     .unwrap_err();
     assert!(err.message.contains("Intitulé"));
 }
+
+// --- Analyse d'impact (V8 lot C : IM1, IM2, IM4) -----------------------------------------------
+
+#[test]
+fn im1_une_exigence_modifiee_marque_ses_tests_a_revoir() {
+    use super::review;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    setup(root);
+    let mut undo = Undo::default();
+    req_links::set_links(
+        root,
+        TEST,
+        "EX-CMD-001",
+        &["C2".to_owned()],
+        false,
+        &mut undo,
+    )
+    .unwrap();
+    let mut entry = req_files::find(root, "EX-CMD-001").unwrap();
+    let before = entry.requirement.clone();
+    let mut draft = RequirementDraft {
+        title: before.title.clone(),
+        description: String::new(),
+        kind: before.kind,
+        criticality: before.criticality,
+        criteria: before
+            .criteria
+            .iter()
+            .map(|c| CriterionDraft {
+                id: Some(c.id.clone()),
+                text: c.text.clone(),
+            })
+            .collect(),
+        folder: entry.folder.clone(),
+        source: String::new(),
+        endpoints: Vec::new(),
+    };
+    draft.criteria[1].text = "Second critère, seuil 50 €".to_owned();
+    let changes = entry.requirement.changes(&draft).unwrap();
+    entry.requirement.correct(&draft).unwrap();
+    req_files::write_file(&entry.file, &entry.requirement).unwrap();
+    let cause = review::mark_requirement(
+        root,
+        &before,
+        &entry.requirement,
+        changes,
+        "2026-12-09T13:10".to_owned(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(cause.summary, "C2 modifié");
+    assert_eq!(cause.tests[0].path, TEST);
+    assert_eq!(cause.tests[0].reason, "EX-CMD-001 C2 modifié");
+
+    let products = store::read(root).unwrap();
+    let detail = req_view::detail(root, &products, "EX-CMD-001", &Statuses::new()).unwrap();
+    assert!(detail.tests[0].review);
+    let shown = detail.review.unwrap();
+    assert_eq!(shown.previous.unwrap().criteria[1].text, "Second critère");
+    // Une autre exigence n'a pas de bandeau.
+    let other = req_view::detail(root, &products, "EX-SEC-001", &Statuses::new()).unwrap();
+    assert!(other.review.is_none());
+}
+
+#[test]
+fn im2_un_contrat_qui_change_de_version_marque_les_tests_qui_l_appellent() {
+    use super::review;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    setup(root);
+    let v1 = "openapi: 3.0.3\ninfo: { title: API Commandes, version: 2.4.0 }\npaths:\n  /orders:\n    post:\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                qty: { type: integer }\n      responses: { '201': { description: ok } }\n";
+    let v2 = v1.replace("2.4.0", "2.5.0").replace(
+        "              properties:",
+        "              required: [qty]\n              properties:",
+    );
+    // Même version : rien n'est comparé.
+    assert!(
+        review::contract_saved(root, "contracts/c.yaml", Some(v1), v1)
+            .unwrap()
+            .is_none()
+    );
+    let cause = review::contract_saved(root, "contracts/c.yaml", Some(v1), &v2)
+        .unwrap()
+        .unwrap();
+    assert_eq!(cause.title, "API Commandes");
+    assert_eq!(cause.tests.len(), 1);
+    assert_eq!(cause.tests[0].path, TEST);
+    assert_eq!(
+        cause.tests[0].reason,
+        "POST /orders : qty devient obligatoire"
+    );
+    assert_eq!(cause.tests[0].endpoint.as_deref(), Some("POST /orders"));
+    let view = review::view(root).unwrap();
+    assert_eq!(
+        view.contracts[0].comparison.as_ref().unwrap().previous,
+        "2.4.0"
+    );
+    // R7 : enregistrer une étape du test lève le repère ; la comparaison reste.
+    assert_eq!(
+        review::lift_on_save(root, &format!("{TEST}/creer.yml")).unwrap(),
+        1
+    );
+    let view = review::view(root).unwrap();
+    assert!(view.tests.is_empty());
+    assert_eq!(view.contracts.len(), 1);
+}
+
+#[test]
+fn im4_l_anomalie_ouverte_d_un_test_lie_est_sur_la_ligne_de_couverture() {
+    use super::anomalies::{Anomaly, AnomalyStatus, Origin, Severity};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    setup(root);
+    let mut undo = Undo::default();
+    req_links::set_links(root, TEST, "EX-CMD-001", &[], false, &mut undo).unwrap();
+    let anomaly = |id: &str, status| Anomaly {
+        format: 1,
+        id: id.to_owned(),
+        title: "Le total est faux".to_owned(),
+        status,
+        severity: Severity::default(),
+        assignee: String::new(),
+        product: "boutique".to_owned(),
+        version: "boutique-v1".to_owned(),
+        environment: "Recette".to_owned(),
+        origin: Origin {
+            request: format!("{TEST}/creer.yml"),
+            test: Some(TEST.to_owned()),
+            name: "Créer une commande".to_owned(),
+            executed_at: String::new(),
+            endpoint: None,
+            contract: None,
+            requirement: None,
+        },
+        expected: Vec::new(),
+        obtained: Vec::new(),
+        attachments: Vec::new(),
+        history: Vec::new(),
+        replay: None,
+        resolution: None,
+        ticket: None,
+    };
+    let open = vec![anomaly("ANO-0040", AnomalyStatus::default())];
+    let links = req_view::test_links(root).unwrap();
+    let scan = req_files::scan(root);
+    let products = store::read(root).unwrap();
+    let mut cov = req_links::coverage(
+        &scan,
+        &links,
+        &products,
+        "boutique",
+        "boutique-v1",
+        &Statuses::new(),
+    )
+    .unwrap();
+    req_links::attach_anomalies(&mut cov, &open, &links);
+    let row = cov.rows.iter().find(|r| r.id == "EX-CMD-001").unwrap();
+    assert_eq!(row.anomalies, ["ANO-0040"]);
+    let row = cov.rows.iter().find(|r| r.id == "EX-SEC-001").unwrap();
+    assert!(row.anomalies.is_empty());
+}
+
+#[test]
+fn matrice_de_couverture_par_environnement() {
+    use super::campaigns::Execution;
+    use super::req_links::CoverageCell;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    setup(root);
+    let mut undo = Undo::default();
+    req_links::set_links(root, TEST, "EX-CMD-001", &[], false, &mut undo).unwrap();
+    let links = req_view::test_links(root).unwrap();
+    let scan = req_files::scan(root);
+    let products = store::read(root).unwrap();
+    let mut cov = req_links::coverage(
+        &scan,
+        &links,
+        &products,
+        "boutique",
+        "boutique-v1",
+        &Statuses::new(),
+    )
+    .unwrap();
+    let execution = |env: &str, n: u32, started: &str, outcome: &str| -> Execution {
+        serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "environment": env,
+            "number": n,
+            "started": started,
+            "finished": started,
+            "tests": [{ "path": TEST, "outcome": outcome }],
+        }))
+        .unwrap()
+    };
+    let executions = vec![
+        execution("Local", 1, "2026-12-01T10:00", "failed"),
+        execution("Local", 2, "2026-12-02T10:00", "passed"),
+        execution("Recette", 1, "2026-12-03T10:00", "failed"),
+    ];
+    req_links::attach_matrix(
+        &mut cov,
+        vec!["Local".into(), "Recette".into(), "Préprod".into()],
+        &executions,
+        &links,
+    );
+    let row = cov.rows.iter().find(|r| r.id == "EX-CMD-001").unwrap();
+    assert_eq!(
+        row.cells,
+        [
+            CoverageCell::Passed,
+            CoverageCell::Failed,
+            CoverageCell::NotRun
+        ]
+    );
+    // La dernière exécution qui l'a jouée (Recette) a échoué : pas validée.
+    assert!(!row.validated);
+    let none = cov.rows.iter().find(|r| r.id == "EX-SEC-001").unwrap();
+    assert_eq!(none.cells, [CoverageCell::NoTest; 3]);
+    assert_eq!(cov.validated, 0);
+}

@@ -25,6 +25,8 @@ import {
 
 import FlowDiagram from "@/components/flow/FlowDiagram.vue";
 import CoversField from "@/components/recette/CoversField.vue";
+import ReviewBanner from "@/components/review/ReviewBanner.vue";
+import QualityPanel from "@/components/quality/QualityPanel.vue";
 import FlowList from "@/components/flow/FlowList.vue";
 import StepPanel from "@/components/flow/StepPanel.vue";
 import StepPicker from "@/components/flow/StepPicker.vue";
@@ -38,9 +40,11 @@ import { useAutosave } from "@/composables/useAutosave";
 import { stepItem, stepKindLabel } from "@/lib/flow";
 import { formatAgo } from "@/lib/format";
 import { stepPosition } from "@/lib/manual";
+import { scoreText } from "@/lib/quality";
 import { onTablistKeydown } from "@/lib/tablist";
 import { findFolder, parentPath } from "@/lib/tree";
 import { useFlowsStore, type FlowMode } from "@/stores/flows";
+import { useQualityStore } from "@/stores/quality";
 import { useRunsStore } from "@/stores/runs";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -221,12 +225,25 @@ const runTest = (): Promise<void> =>
 
 // --- Onglets (O9) ----------------------------------------------------------------------------
 
-type Tab = "steps" | "properties";
+type Tab = "steps" | "properties" | "quality";
 const tab = ref<Tab>("steps");
 const TABS: { id: Tab; label: string }[] = [
   { id: "steps", label: "Étapes" },
   { id: "properties", label: "Propriétés" },
+  { id: "quality", label: "Qualité" },
 ];
+
+// --- V9 lot B (4.11-a) : note de qualité, calculée par le cœur sans exécuter -----------------
+
+const quality = useQualityStore();
+const grade = computed(() => quality.testOf(props.projectId, props.path));
+watch(
+  () => [props.path, workbench.trees[props.projectId]] as const,
+  () => {
+    quality.loadTest(props.projectId, props.path).catch(() => undefined);
+  },
+  { immediate: true },
+);
 
 // --- Étapes ----------------------------------------------------------------------------------
 
@@ -381,6 +398,15 @@ onBeforeUnmount(() => {
               }}</span>
             </template>
             <span class="test__spacer" />
+            <button
+              v-if="view.test && grade"
+              type="button"
+              class="test__grade"
+              :aria-label="`Note de qualité ${grade.grade}, ${scoreText(grade.score)}, voir le détail`"
+              @click="tab = 'quality'"
+            >
+              <b>{{ grade.grade }}</b> {{ scoreText(grade.score) }}
+            </button>
             <SaveState
               v-if="view.test"
               :state="autosave.state.value"
@@ -388,6 +414,8 @@ onBeforeUnmount(() => {
               @retry="autosave.flush()"
             />
           </div>
+          <!-- V8 lot C (6.6-b) : un test à revoir. -->
+          <ReviewBanner v-if="view.test" :project-id="projectId" :path="path" />
           <CoversField v-if="view.test" :project-id="projectId" :test="path" />
         </template>
       </ViewHeader>
@@ -429,8 +457,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <QualityPanel v-if="view.test && tab === 'quality'" :project-id="projectId" :path="path" />
       <FolderProperties
-        v-if="view.test && tab === 'properties'"
+        v-else-if="view.test && tab === 'properties'"
         :project-id="projectId"
         :path="path"
       />
@@ -561,6 +590,29 @@ onBeforeUnmount(() => {
   font-size: var(--text-small);
   font-weight: 600;
   color: var(--color-muted);
+}
+
+.test__grade {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--control-sm);
+  padding: 0 0.625rem;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.test__grade b {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.test__grade:hover {
+  border-color: var(--color-border-strong);
 }
 
 button.test__last {
