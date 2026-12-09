@@ -4147,15 +4147,28 @@ describe("Version 5, lot A - Étape SOAP (4.3-f)", () => {
   let server: Server;
   let url = "";
   const actions: string[] = [];
+  const envelopes: string[] = [];
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
   const folder = () => path.join(project(), "Crédit V5");
+  /** Fichier de l'étape SOAP créée dans le test, s'il existe. */
+  const soapFile = (): string | undefined =>
+    readdirSync(folder()).find(
+      (f) =>
+        f.endsWith(".yml") &&
+        f !== "ping.yml" &&
+        readFileSync(path.join(folder(), f), "utf8").includes("CheckCredit"),
+    );
 
   beforeAll(async () => {
     server = createServer((request, response) => {
       if (request.method === "POST" && request.url === "/ws/scoring") {
         actions.push(String(request.headers.soapaction ?? ""));
-        request.resume();
+        let body = "";
+        request.on("data", (chunk: Buffer) => {
+          body += chunk.toString("utf8");
+        });
         request.on("end", () => {
+          envelopes.push(body);
           response.writeHead(200, { "Content-Type": "text/xml; charset=utf-8" });
           response.end(
             '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><CheckCreditResponse xmlns="urn:exemple:scoring"><creditOk>true</creditOk><score>712</score></CheckCreditResponse></soap:Body></soap:Envelope>',
@@ -4254,13 +4267,6 @@ describe("Version 5, lot A - Étape SOAP (4.3-f)", () => {
     );
 
     // Le fichier reste une requête OpenCollection http ; la partie SOAP va dans extensions.arnod.
-    const soapFile = (): string | undefined =>
-      readdirSync(folder()).find(
-        (f) =>
-          f.endsWith(".yml") &&
-          f !== "ping.yml" &&
-          readFileSync(path.join(folder(), f), "utf8").includes("CheckCredit"),
-      );
     await browser.waitUntil(() => soapFile() !== undefined, {
       timeout: 10_000,
       timeoutMsg: "requête SOAP écrite attendue",
@@ -4285,6 +4291,39 @@ describe("Version 5, lot A - Étape SOAP (4.3-f)", () => {
       { timeout: 15_000, timeoutMsg: "test SOAP réussi attendu" },
     );
     expect(actions).toContain('"urn:exemple:scoring#CheckCredit"');
+  });
+
+  it("WS-Security remplace l'authentification et s'ajoute à l'enveloppe envoyée (3.4-c)", async () => {
+    await openTreeRequest("CheckCredit");
+    await clickText(".request-tab .editor__tab", "Auth");
+    await browser.$(".request-tab .auth select").waitForExist({ timeout: 10_000 });
+    await browser.execute(() => {
+      const select = document.querySelector<HTMLSelectElement>(".request-tab .auth select");
+      if (!select) throw new Error("type d'authentification introuvable");
+      select.value = "wsse";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await browser.$(".request-tab .wsse").waitForExist({ timeout: 5_000 });
+    const fields = await browser.$$(".request-tab .auth .field input");
+    await fields[0]?.setValue("agence");
+    await fields[1]?.setValue("pa55-agence");
+    const file = path.join(folder(), soapFile() ?? "");
+    await browser.waitUntil(() => readFileSync(file, "utf8").includes("type: wsse"), {
+      timeout: 10_000,
+      timeoutMsg: "authentification wsse enregistrée attendue",
+    });
+    await screenshot(browser, "v5-ws-security");
+    const before = envelopes.length;
+    await clickText(".request-tab button", "Envoyer");
+    await browser.waitUntil(() => envelopes.length > before, {
+      timeout: 15_000,
+      timeoutMsg: "enveloppe reçue attendue",
+    });
+    const received = envelopes.at(-1) ?? "";
+    expect(received).toContain("<wsse:Username>agence</wsse:Username>");
+    expect(received).toContain("#PasswordDigest");
+    expect(received).not.toContain("pa55-agence");
+    expect(received).toContain("<wsu:Timestamp");
   });
 });
 

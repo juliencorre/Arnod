@@ -30,6 +30,7 @@ import type {
 
 import {
   buildTree,
+  defaultWsSecurity,
   newRequest,
   soapRequest,
   okOutcome,
@@ -374,6 +375,7 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
               action: `urn:exemple:scoring#${key}`,
               addressing: false,
               attachments: [],
+              security: defaultWsSecurity(),
             },
           }),
         );

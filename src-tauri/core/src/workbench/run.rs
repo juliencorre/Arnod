@@ -575,10 +575,12 @@ impl Workbench {
             }
         }
         let mut prepared = resolve::prepare(&request, &variables)?;
-        // V3 lot B : fichiers du corps lus avant tout envoi (R3).
-        prepared.load_upload(&ctx.root)?;
         // V3 lot D (R10) : certificat client de l'environnement, pour les serveurs listés.
         prepared.client_cert = self.identity_for(ctx, &variables.environment, &prepared.url);
+        // V5 lot B (R7, R8) : WS-Security ajouté à l'enveloppe au dernier moment.
+        prepared.apply_security(crate::request::dynamic::now_ms())?;
+        // V3 lot B : fichiers du corps lus avant tout envoi (R3).
+        prepared.load_upload(&ctx.root)?;
         let session = Session {
             project: ctx.id,
             environment: variables.environment.clone(),

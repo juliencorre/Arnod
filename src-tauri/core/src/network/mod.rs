@@ -1200,6 +1200,7 @@ impl Network {
             bytes: None,
             client_cert: None,
             ntlm: None,
+            wsse: None,
         };
         let response = self.exchange(&request, cancel).await?;
         oauth::parse_response(response.status, &response.body, now_ms()).map_err(|reason| {

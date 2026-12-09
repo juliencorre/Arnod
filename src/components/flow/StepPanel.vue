@@ -305,6 +305,39 @@ const soapOperations = computed(
       ?.resources.flatMap((r) => r.operations) ?? [],
 );
 
+/** V5 lot B (3.4-c) : WS-Security de l'étape SOAP, en lignes cochées ; vide sans WS-Security. */
+const wsseItems = computed(() => {
+  const user = request.value?.wsseUser;
+  const security = soap.value?.security;
+  if (user === undefined || !security) return [];
+  return [
+    {
+      label: "Jeton d'identité (UsernameToken)",
+      detail: `${user === "" ? "identifiant à saisir" : user} · mot de passe ${security.digest ? "condensé" : "en clair"}`,
+      on: security.usernameToken,
+    },
+    { label: "Horodatage", detail: `valable ${String(security.ttl)} s`, on: security.timestamp },
+    {
+      label: "Signature",
+      detail: "avec le certificat client de l'environnement",
+      on: security.sign,
+    },
+    { label: "Chiffrement", detail: "à venir", on: false },
+  ];
+});
+
+/** Ce que WS-Security ajoute à l'enveloppe (3.4-c), en abrégé. */
+const wsseOutline = computed(() => {
+  const security = soap.value?.security;
+  if (!security || wsseItems.value.length === 0) return "";
+  const lines = ["<soap:Header>", "  <wsse:Security>"];
+  if (security.timestamp || security.sign) lines.push("    <wsu:Timestamp>…");
+  if (security.usernameToken) lines.push("    <wsse:UsernameToken>…");
+  if (security.sign) lines.push("    <ds:Signature>…");
+  lines.push("  </wsse:Security>", "</soap:Header>");
+  return lines.join("\n");
+});
+
 function chooseSoapService(path: string): void {
   pickedService.value = path;
 }
@@ -446,6 +479,35 @@ const linkedTo = computed(() => {
               <option v-for="o in soapOperations" :key="o.key" :value="o.key">{{ o.key }}</option>
             </select>
           </label>
+          <!-- V5 lot B (3.4-c) : WS-Security remplace l'authentification du projet. -->
+          <div class="panel__block">
+            <p class="panel__label">Authentification</p>
+            <p v-if="wsseItems.length > 0" class="panel__muted">remplace celle du projet</p>
+            <template v-if="wsseItems.length > 0">
+              <p class="panel__line"><b>WS-Security</b></p>
+              <p
+                v-for="part in wsseItems"
+                :key="part.label"
+                class="panel__line panel__wsse"
+                :class="{ 'panel__wsse--off': !part.on }"
+              >
+                <span class="panel__wsse-mark" aria-hidden="true">{{ part.on ? "✓" : "" }}</span>
+                <span>{{ part.label }}</span>
+                <span v-if="part.on || part.label === 'Chiffrement'" class="panel__muted">{{
+                  part.detail
+                }}</span>
+                <span class="visually-hidden">{{ part.on ? "activé" : "désactivé" }}</span>
+              </p>
+            </template>
+            <p v-else class="panel__muted">
+              Celle de la requête ou du projet ; WS-Security se règle dans l'éditeur.
+            </p>
+          </div>
+          <div v-if="wsseOutline !== ''" class="panel__block">
+            <p class="panel__label">Ajouté à l'enveloppe</p>
+            <pre class="panel__code panel__code--shown">{{ wsseOutline }}</pre>
+            <p class="panel__muted">À chaque envoi ; « Envoyé » montre l'enveloppe complète.</p>
+          </div>
           <div class="panel__block">
             <p class="panel__label">Enveloppe</p>
             <pre class="panel__code panel__code--shown">{{ request.envelope }}</pre>
@@ -539,10 +601,6 @@ const linkedTo = computed(() => {
                 ? "aucune"
                 : `MTOM · ${String(soap.attachments.length)} fichier${soap.attachments.length > 1 ? "s" : ""}`
             }}</span>
-          </p>
-          <p class="panel__line panel__line--row">
-            <span>WS-Security</span>
-            <span class="panel__muted">réglée dans Authentification</span>
           </p>
         </div>
         <BaseButton variant="link" @click="openRequest">Ouvrir dans l'éditeur</BaseButton>
@@ -1034,6 +1092,24 @@ const linkedTo = computed(() => {
 .panel__line {
   margin: 0;
   font-size: var(--text-small);
+}
+
+/* V5 lot B (3.4-c) : lignes de WS-Security, ✓ dans une colonne fixe. */
+.panel__wsse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.375rem;
+  align-items: baseline;
+}
+
+.panel__wsse-mark {
+  flex: 0 0 1rem;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.panel__wsse--off {
+  color: var(--color-muted);
 }
 
 .panel__muted {

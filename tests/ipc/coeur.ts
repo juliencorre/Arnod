@@ -23,7 +23,7 @@ export type AssertionResult = { id: string, target: string, passed: boolean, mes
 
 export type Auth = { type: AuthKind, username: string, password: string, token: string, name: string, value: string, location: ApiKeyLocation, other: string, oauth2: OAuth2, domain: string, };
 
-export type AuthKind = "none" | "basic" | "bearer" | "apiKey" | "inherit" | "other" | "oauth2" | "ntlm";
+export type AuthKind = "none" | "basic" | "bearer" | "apiKey" | "inherit" | "other" | "oauth2" | "ntlm" | "wsse";
 
 export type AuthOverride = { label: string, path: string, type: AuthKind, other: string, count: number, };
 
@@ -461,7 +461,7 @@ export type Side = "right" | "bottom";
 
 export type SkippedOperation = { operation: string, reason: string, };
 
-export type SoapSpec = { service: string, operation: string, version: SoapVersion, action: string, addressing: boolean, attachments: Array<string>, };
+export type SoapSpec = { service: string, operation: string, version: SoapVersion, action: string, addressing: boolean, attachments: Array<string>, security: WsSecurity, };
 
 export type SoapVersion = "1.1" | "1.2";
 
@@ -507,7 +507,7 @@ export type StepRule = { "kind": "url", schemes: Array<string>, methodField: str
 
 export type StepSubject = { key: string, label: string, placeholder: string, };
 
-export type StepView = { path: string, file: string, name: string, method: HttpMethod | null, url: string, assertionCount: number, extractions: Array<string>, assertions: Array<Assertion>, extracts: Array<Extraction>, invalid: boolean, protocol: Protocol, soap?: SoapSpec, envelope?: string, };
+export type StepView = { path: string, file: string, name: string, method: HttpMethod | null, url: string, assertionCount: number, extractions: Array<string>, assertions: Array<Assertion>, extracts: Array<Extraction>, invalid: boolean, protocol: Protocol, soap?: SoapSpec, envelope?: string, wsseUser?: string, };
 
 export type StepVisibleWhen = { key: string, in: Array<string>, };
 
@@ -641,6 +641,8 @@ export type WorkspaceView = { id: string, name: string, color: WorkspaceColor, p
 
 export type WsMessage = { outgoing: boolean, at: number, afterMs: number, data: string, };
 
+export type WsSecurity = { usernameToken: boolean, digest: boolean, timestamp: boolean, ttl: number, sign: boolean, };
+
 export type WsTranscript = { messages: Array<WsMessage>, connectedMs: number, matched: number | null, waited: boolean, timedOut: boolean, closed: boolean, closedByServer: number | null, };
 
 export type ZoneView = { id: string, tabs: Array<ContentTab>, activeTab: string | null, placement: Placement, recent: Array<string>, };
@@ -705,6 +707,7 @@ export type CheckRequestDoc = Check<Same<Ipc.RequestDoc, RequestDoc>>;
 export type CheckProtocol = Check<Same<Ipc.Protocol, Protocol>>;
 export type CheckSoapVersion = Check<Same<Ipc.SoapVersion, SoapVersion>>;
 export type CheckSoapSpec = Check<Same<Ipc.SoapSpec, SoapSpec>>;
+export type CheckWsSecurity = Check<Same<Ipc.WsSecurity, WsSecurity>>;
 export type CheckWebsocketSpec = Check<Same<Ipc.WebsocketSpec, WebsocketSpec>>;
 export type CheckWsMessage = Check<Same<Ipc.WsMessage, WsMessage>>;
 export type CheckWsTranscript = Check<Same<Ipc.WsTranscript, WsTranscript>>;

@@ -90,6 +90,10 @@ mod tests {
             action: "urn:scoring#CheckCredit".to_owned(),
             addressing: true,
             attachments: vec!["fichiers/releve.pdf".to_owned()],
+            security: crate::request::model::WsSecurity {
+                sign: true,
+                ..Default::default()
+            },
         };
         save(dir.path(), "verifier.yml", &request).unwrap();
         let mut back = Request::new("Vérifier la solvabilité");

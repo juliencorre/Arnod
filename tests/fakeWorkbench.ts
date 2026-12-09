@@ -5,6 +5,7 @@
 import { emptyOAuth2 } from "@/lib/auth";
 import { KIND_LABELS } from "@/lib/flow";
 import type {
+  WsSecurity,
   Assertion,
   DataTable,
   Example,
@@ -34,6 +35,11 @@ import type {
   VariableUser,
   NewEnvironment,
 } from "@/types/ipc";
+
+/** V5 lot B : options WS-Security par défaut (`WsSecurity::default`). */
+export function defaultWsSecurity(): WsSecurity {
+  return { usernameToken: true, digest: true, timestamp: true, ttl: 300, sign: false };
+}
 
 export function newRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
   return {
@@ -67,6 +73,7 @@ export function newRequest(name: string, overrides: Partial<RequestDoc> = {}): R
       action: "",
       addressing: false,
       attachments: [],
+      security: defaultWsSecurity(),
     },
     settings: { timeoutMs: null, followRedirects: null, maxRedirects: null, encodeUrl: null },
     docs: "",
@@ -702,6 +709,7 @@ export function stepViewOf(path: string, request: RequestDoc): StepView {
       ? {
           soap: request.soap,
           envelope: request.body.variants[request.body.selected]?.content ?? "",
+          ...(request.auth.type === "wsse" ? { wsseUser: request.auth.username } : {}),
         }
       : {}),
   };

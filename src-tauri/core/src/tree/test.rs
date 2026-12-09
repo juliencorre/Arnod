@@ -74,6 +74,11 @@ pub struct StepView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub envelope: Option<String>,
+    /// V5 lot B (3.4-c) : identifiant WS-Security d'une étape SOAP dont l'authentification est
+    /// `wsse` ; absent sinon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub wsse_user: Option<String>,
 }
 
 /// Test ouvert dans un onglet (4.2-a, 4.3-a).
@@ -159,6 +164,9 @@ pub fn step_view(root: &Path, path: &str, fallback: &str) -> StepView {
             soap: (request.protocol == Protocol::Soap).then(|| request.soap.clone()),
             envelope: (request.protocol == Protocol::Soap)
                 .then(|| request.body.content().to_owned()),
+            wsse_user: (request.protocol == Protocol::Soap
+                && request.auth.kind == crate::request::model::AuthKind::Wsse)
+                .then(|| request.auth.username.clone()),
         },
         None => StepView {
             path: path.to_owned(),
@@ -174,6 +182,7 @@ pub fn step_view(root: &Path, path: &str, fallback: &str) -> StepView {
             protocol: Protocol::Http,
             soap: None,
             envelope: None,
+            wsse_user: None,
         },
     }
 }

@@ -7,6 +7,7 @@
  */
 import { installFakeCore, type FakeCore } from "../fakeCore";
 import {
+  defaultWsSecurity,
   graphqlRequest,
   newRequest,
   okOutcome,
@@ -474,6 +475,7 @@ function boutiqueTestSoap(): FakeCore {
       action: "urn:exemple:scoring#CheckCredit",
       addressing: true,
       attachments: ["fichiers/releve.pdf"],
+      security: defaultWsSecurity(),
     },
   });
   const variant = request.body.variants[0];
@@ -492,6 +494,23 @@ function boutiqueTestSoap(): FakeCore {
   return core;
 }
 
+/** V5 lot B (3.4-c) : l'étape SOAP authentifiée par WS-Security, signée. */
+function boutiqueTestSoapWsse(): FakeCore {
+  const core = boutiqueTestSoap();
+  const path = "Clients/Créer puis lire un client/verifier.yml";
+  const request = core.workbench.requests.get(path);
+  if (request) {
+    request.auth = {
+      ...request.auth,
+      type: "wsse",
+      username: "{{tplScoUser}}",
+      password: "{{tplScoPass}}",
+    };
+    request.soap.security = { ...defaultWsSecurity(), sign: true };
+  }
+  return core;
+}
+
 const LOT_E: Record<string, Scenario> = {
   "4.3-f": {
     description:
@@ -501,6 +520,26 @@ const LOT_E: Record<string, Scenario> = {
       await ouvrirProjet(g);
       await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
       await g.cliquer(".step__name", "Vérifier la solvabilité");
+      await g.attendre(150);
+    },
+  },
+  "3.4-c": {
+    description: "Étape SOAP : WS-Security remplace l'authentification du projet (3.4-c)",
+    setup: boutiqueTestSoapWsse,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".step__name", "Vérifier la solvabilité");
+      await g.attendre(150);
+    },
+  },
+  "3.4-c-editeur": {
+    description: "Requête SOAP, onglet Auth : WS-Security et ce qu'il ajoute à l'enveloppe (3.4-c)",
+    setup: boutiqueTestSoapWsse,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Vérifier la solvabilité");
+      await g.cliquer('[role="tab"]', "Auth");
       await g.attendre(150);
     },
   },

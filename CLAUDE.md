@@ -62,7 +62,7 @@ synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre l
 projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
-`claude/v5-<lot>`). Lot A livré (section « SOAP »).
+`claude/v5-<lot>`). Lots A et B livrés (sections « SOAP » et « WS-Security »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -1507,3 +1507,24 @@ Référence : `docs/plan-v5.md`, lot A (cas SO1 à SO5, règles R1 à R6 ; déci
   options) ; « Requête SOAP » des menus « + » ; « + Étape › SOAP » (`PaletteEntry` de
   `lib/flow.ts`, famille Appels), panneau de l'étape : service (contrats WSDL), opération
   (`flows.fromOperation`), enveloppe, options.
+
+## WS-Security
+
+Référence : `docs/plan-v5.md`, lot B (cas WS1, règles R7, R8), écran 3.4-c.
+
+- Authentification `wsse` (`AuthKind::Wsse`, `type: wsse` du schéma : identifiant et mot de
+  passe) proposée à une requête SOAP seulement ; ses options vont dans `SoapSpec.security`
+  (`WsSecurity` : jeton d'identité, mot de passe condensé, horodatage et sa durée, signature),
+  donc dans `extensions.arnod.soap`. Hors SOAP, elle n'envoie rien.
+- `soap/security.rs` (pur : heure, nonce et certificat fournis) ajoute `wsse:Security` à
+  l'enveloppe au dernier moment (R7) : `Prepared.wsse`, appliqué par `Prepared::apply_security`
+  dans `Workbench::exchange` après le choix du certificat client et avant `load_upload` (la racine
+  d'un envoi MTOM comprise). Un `wsse:Security` déjà écrit est remplacé ; un mot de passe en clair
+  rejoint `Prepared.hidden` (« Envoyé » montre l'enveloppe complète, masquée).
+- Signature (R8) : c14n exclusif écrit à la main (`xml/c14n.rs`), références `#Body-1` et `#TS-1`
+  (SHA-256), RSA-SHA256 ou ECDSA P-256 / P-384 par `ring`, `BinarySecurityToken` X.509 ; clé du
+  certificat client de l'environnement pour l'hôte (V3 lot D), sinon l'envoi s'arrête et le dit.
+  Vérifiée par `xmlsec1` (test `xmlsec_…` avec `ARNOD_WSSE_SORTIE`). Chiffrement : « à venir ».
+- Interface : « WS-Security » du « Type » d'`AuthEditor` (`v-model:security`), panneau de l'étape
+  SOAP en lecture (« Authentification · remplace celle du projet », « Ajouté à l'enveloppe »,
+  `StepView.wsseUser`).

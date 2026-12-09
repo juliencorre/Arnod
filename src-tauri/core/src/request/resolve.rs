@@ -112,6 +112,9 @@ pub struct Prepared {
     pub client_cert: Option<std::sync::Arc<crate::network::client_cert::ClientIdentity>>,
     /// V3 lot D (AU3) : identifiants NTLM, présentés en réponse au défi 401 par `network`.
     pub ntlm: Option<crate::network::ntlm::NtlmGrant>,
+    /// V5 lot B (R7) : WS-Security à ajouter à l'enveloppe juste avant l'envoi
+    /// (`Prepared::apply_security`), une fois le certificat client connu.
+    pub wsse: Option<crate::soap::security::WsseGrant>,
 }
 
 impl Prepared {
@@ -121,6 +124,40 @@ impl Prepared {
             let loaded = super::upload::load(upload, root)?;
             self.bytes = Some(loaded.bytes);
             self.body = Some(loaded.shown);
+        }
+        Ok(())
+    }
+
+    /// V5 lot B (R7, R8) : ajoute l'en-tête `wsse:Security` à l'enveloppe (corps, ou racine
+    /// d'un envoi MTOM), avec le certificat client déjà choisi pour la signature. Le mot de passe
+    /// en clair est masqué partout. À appeler avant [`Self::load_upload`].
+    pub fn apply_security(&mut self, now_ms: i64) -> Result<(), CommandError> {
+        let Some(grant) = self.wsse.take() else {
+            return Ok(());
+        };
+        let mut nonce = [0u8; 16];
+        nonce.copy_from_slice(&uuid::Uuid::new_v4().as_bytes()[..]);
+        let context = crate::soap::security::Context {
+            now_ms,
+            nonce,
+            identity: self.client_cert.as_deref(),
+        };
+        let secure = |envelope: &str| {
+            crate::soap::security::apply(envelope, &grant, &context)
+                .map_err(|message| CommandError::new(CommandErrorKind::InvalidRequest, message))
+        };
+        if let Some(Upload::Related { envelope, .. }) = self.upload.as_mut() {
+            *envelope = secure(envelope)?;
+        }
+        if let Some(body) = self.body.as_mut() {
+            *body = secure(body)?;
+        }
+        if grant.options.username_token
+            && !grant.options.digest
+            && !grant.password.is_empty()
+            && !self.hidden.contains(&grant.password)
+        {
+            self.hidden.push(grant.password.clone());
         }
         Ok(())
     }
@@ -517,9 +554,20 @@ pub fn prepare_with(
     };
     let mut oauth2 = None;
     let mut ntlm = None;
+    let mut wsse = None;
     match auth.kind {
         // Aucune, héritée sans source, ou autre (non gérée) : rien n'est envoyé.
         AuthKind::None | AuthKind::Inherit | AuthKind::Other => {}
+        // V5 lot B (R7) : ajouté à l'enveloppe au dernier moment ; sans effet hors SOAP.
+        AuthKind::Wsse => {
+            if request.protocol == Protocol::Soap {
+                wsse = Some(crate::soap::security::WsseGrant {
+                    options: request.soap.security.clone(),
+                    username: sub(&auth.username),
+                    password: sub(&auth.password),
+                });
+            }
+        }
         AuthKind::Basic => {
             let credentials = format!("{}:{}", sub(&auth.username), sub(&auth.password));
             headers.push((
@@ -744,6 +792,7 @@ pub fn prepare_with(
         bytes: None,
         client_cert: None,
         ntlm,
+        wsse,
     })
 }
 

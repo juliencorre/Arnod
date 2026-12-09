@@ -831,7 +831,14 @@ pages:
       b:
         etat: livré
         pr: [27, 32]
-      c: { etat: à faire, version: V5 }
+      c:
+        etat: livré
+        pr: [134]
+        version: V5
+        captures: [v5-ws-security]
+        ecart:
+          texte: "Chiffrement XML dessiné décoché : signalé « à venir » (plan V5, hors périmètre). L'étape montre WS-Security en lecture ; il se règle dans l'onglet Auth de l'éditeur."
+          aligner: maquette
       d:
         etat: livré
         version: V3

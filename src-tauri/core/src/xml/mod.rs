@@ -4,6 +4,7 @@
 //! (`soap:Body`) et se compare par son nom local (`Body`), comme les expressions des projets
 //! SoapUI courants.
 
+pub mod c14n;
 pub mod xpath;
 
 #[cfg(test)]

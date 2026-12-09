@@ -2,6 +2,7 @@
 //! (R5), pièces jointes MTOM (R6), et ce qui est gardé dans `extensions.arnod.soap` (Q1).
 
 pub mod envelope;
+pub mod security;
 pub mod store;
 
 use crate::request::model::{Assertion, Operator, Origin};

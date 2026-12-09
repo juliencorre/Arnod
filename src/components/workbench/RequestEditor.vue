@@ -1121,6 +1121,14 @@ watch(
 
       <div v-else-if="tab === 'auth'" class="stack">
         <AuthEditor
+          v-if="isSoap"
+          v-model="request.auth"
+          v-model:security="request.soap.security"
+          :inherited="request.inherited"
+          :project-id="editor?.projectId"
+        />
+        <AuthEditor
+          v-else
           v-model="request.auth"
           :inherited="request.inherited"
           :project-id="editor?.projectId"

@@ -505,7 +505,16 @@ export interface Pair {
  * sont conservés dans le fichier mais rien n'est envoyé.
  */
 export type AuthKind =
-  "none" | "basic" | "bearer" | "apiKey" | "inherit" | "other" | "oauth2" | "ntlm";
+  | "none"
+  | "basic"
+  | "bearer"
+  | "apiKey"
+  | "inherit"
+  | "other"
+  | "oauth2"
+  | "ntlm"
+  /** V5 lot B : WS-Security d'une requête SOAP (`type: wsse`). */
+  | "wsse";
 export type ApiKeyLocation = "header" | "query";
 
 /** Authentification (`Auth` en Rust, structure plate). */
@@ -767,6 +776,22 @@ export interface SoapSpec {
   addressing: boolean;
   /** Pièces jointes MTOM, chemins relatifs au projet (R6). */
   attachments: string[];
+  /** V5 lot B (3.4-c) : ce que WS-Security ajoute à l'enveloppe (authentification `wsse`). */
+  security: WsSecurity;
+}
+
+/** V5 lot B (3.4-c, R7, R8) : en-tête `wsse:Security` ajouté à l'enveloppe à chaque envoi. */
+export interface WsSecurity {
+  /** Jeton d'identité (UsernameToken). */
+  usernameToken: boolean;
+  /** Mot de passe condensé plutôt qu'en clair. */
+  digest: boolean;
+  /** Horodatage (`wsu:Timestamp`). */
+  timestamp: boolean;
+  /** Validité de l'horodatage, en secondes. */
+  ttl: number;
+  /** Signature du corps et de l'horodatage avec le certificat client de l'environnement. */
+  sign: boolean;
 }
 
 /** V3 lot C : connexion WebSocket (4.5-c, R7) : le message est écrit dans le fichier, le reste
@@ -1966,6 +1991,8 @@ export interface StepView {
   soap?: SoapSpec;
   /** V5 : enveloppe d'une étape SOAP (4.3-f). */
   envelope?: string;
+  /** V5 lot B (3.4-c) : identifiant WS-Security, si l'authentification de l'étape est `wsse`. */
+  wsseUser?: string;
 }
 
 /** Test ouvert dans un onglet (`TestView`, TE2). */

@@ -547,6 +547,7 @@ pub(super) fn auth_label(kind: AuthKind) -> &'static str {
         AuthKind::Other => "autre",
         AuthKind::OAuth2 => "OAuth 2",
         AuthKind::Ntlm => "NTLM",
+        AuthKind::Wsse => "WS-Security",
     }
 }
 

@@ -194,6 +194,9 @@ pub fn command(request: &Request, variables: &Variables) -> Result<String, Comma
             copy.auth.token = placeholder("TOKEN");
         }
         AuthKind::ApiKey => copy.auth.value = placeholder("API_KEY"),
+        // V5 lot B : WS-Security est ajouté à l'enveloppe à l'envoi ; cURL envoie l'enveloppe
+        // écrite, sans en-tête d'authentification.
+        AuthKind::Wsse => copy.auth.kind = AuthKind::None,
         // V3 lot D (AU3) : cURL négocie lui-même NTLM (`--ntlm`).
         AuthKind::Ntlm => {
             let name = fill(&copy.auth.username, &values);

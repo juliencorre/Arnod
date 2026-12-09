@@ -267,6 +267,12 @@ pub(crate) fn auth_from(value: Option<&Value>) -> Auth {
             domain: text(value.get("domain")),
             ..Auth::default()
         },
+        "wsse" => Auth {
+            kind: AuthKind::Wsse,
+            username: text(value.get("username")),
+            password: text(value.get("password")),
+            ..Auth::default()
+        },
         "bearer" => Auth {
             kind: AuthKind::Bearer,
             token: text(value.get("token")),
@@ -1204,6 +1210,11 @@ pub(crate) fn auth_value(auth: &Auth, previous: Option<&Value>) -> Option<Value>
             "password": auth.password,
         })),
         AuthKind::Bearer => Some(json!({ "type": "bearer", "token": auth.token })),
+        AuthKind::Wsse => Some(json!({
+            "type": "wsse",
+            "username": auth.username,
+            "password": auth.password,
+        })),
         AuthKind::Ntlm => {
             let mut value = json!({
                 "type": "ntlm",
