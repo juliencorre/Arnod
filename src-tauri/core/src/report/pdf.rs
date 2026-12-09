@@ -507,6 +507,7 @@ mod tests {
         let file = dir.path().join("pv.pdf");
         std::fs::write(&file, flow.finish("PV", "pied")).expect("écrit");
         let Ok(out) = std::process::Command::new("pdftotext")
+            .args(["-enc", "UTF-8"])
             .arg(&file)
             .arg("-")
             .output()
