@@ -142,6 +142,77 @@ pub enum Action {
         #[serde(default)]
         values: BTreeMap<String, String>,
     },
+    /// Une nature du catalogue des étapes (V6 lot B2 : SQL, Batch…), jouée par son moteur avec
+    /// `subject` (champ principal) et les valeurs de son formulaire, `{{…}}` résolues. Un champ
+    /// secret vaut `coffre:` : sa valeur est au coffre du poste, jamais dans le projet (R6).
+    Nature {
+        nature: String,
+        #[serde(default)]
+        subject: String,
+        #[serde(default)]
+        values: BTreeMap<String, String>,
+    },
+    /// Des actions dans une page web (V6 lot C, 4.3-h), jouées dans le navigateur du poste ;
+    /// une valeur lue devient une variable du test. `{{…}}` résolues dans chaque action.
+    Ui {
+        #[serde(default = "headless_default")]
+        headless: bool,
+        #[serde(default)]
+        actions: Vec<crate::ui::Action>,
+    },
+    /// Une intervention humaine (V7 lot D1, 4.6-a) : ce que la personne fait et le résultat
+    /// attendu, `{{…}}` résolues à l'exécution ; le test attend sa réponse.
+    Manual {
+        #[serde(default)]
+        action: String,
+        #[serde(default)]
+        expected: String,
+    },
+}
+
+/// Réponse à une étape manuelle (4.6-b) : Réussi, Échec ou Bloqué.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ManualVerdict {
+    Passed,
+    Failed,
+    Blocked,
+}
+
+/// Réponse donnée à une étape manuelle, avec un commentaire facultatif.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ManualAnswer {
+    pub verdict: ManualVerdict,
+    #[serde(default)]
+    pub comment: String,
+}
+
+/// Étape manuelle d'une ligne de run (4.6-b, 4.6-c) : consigne résolue, attente, réponse.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "ManualRun"))]
+#[serde(rename_all = "camelCase")]
+pub struct ManualStep {
+    /// Nom de l'étape et du test, pour la demande (barre d'état, terminal).
+    pub name: String,
+    pub test: String,
+    /// Numéro de l'étape dans son test, à partir de 1.
+    #[serde(default)]
+    pub step: Option<usize>,
+    pub action: String,
+    pub expected: String,
+    /// Le test attend la réponse.
+    pub waiting: bool,
+    pub verdict: Option<ManualVerdict>,
+    #[serde(default)]
+    pub comment: String,
+}
+
+fn headless_default() -> bool {
+    true
 }
 
 /// Nature d'une étape, sans ce qu'elle porte (lignes d'un run, palette).
@@ -158,6 +229,12 @@ pub enum StepKind {
     Script,
     Test,
     Template,
+    /// Nature du catalogue des étapes (V6 lot B2).
+    Nature,
+    /// Actions dans une page web (V6 lot C).
+    Ui,
+    /// Intervention humaine (V7 lot D1).
+    Manual,
 }
 
 impl StepKind {
@@ -172,6 +249,9 @@ impl StepKind {
             Self::Script => "Script",
             Self::Test => "Test existant",
             Self::Template => "Template",
+            Self::Nature => "Étape du catalogue",
+            Self::Ui => "IHM",
+            Self::Manual => "Manuelle",
         }
     }
 }
@@ -188,6 +268,9 @@ impl Action {
             Self::Script { .. } => StepKind::Script,
             Self::Test { .. } => StepKind::Test,
             Self::Template { .. } => StepKind::Template,
+            Self::Nature { .. } => StepKind::Nature,
+            Self::Ui { .. } => StepKind::Ui,
+            Self::Manual { .. } => StepKind::Manual,
         }
     }
 
@@ -202,6 +285,9 @@ impl Action {
             Self::Script { .. } => "script",
             Self::Test { .. } => "test",
             Self::Template { .. } => "template",
+            Self::Nature { .. } => "nature",
+            Self::Ui { .. } => "ui",
+            Self::Manual { .. } => "manual",
         }
     }
 }

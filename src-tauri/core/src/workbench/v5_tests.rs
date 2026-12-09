@@ -294,3 +294,60 @@ async fn r8_signature_sans_certificat_pour_l_hote_arrete_l_envoi() {
     );
     assert!(seen.lock().unwrap().body.is_empty(), "rien n'est parti");
 }
+
+#[tokio::test]
+async fn mk3_un_run_sur_local_demarre_le_mock_qui_dit_l_etape_a_l_origine() {
+    let f = fixture(1);
+    let (path, _) = check_credit(&f);
+    let contract = crate::contract::file::list(&f.ctx.root)[0].path.clone();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    crate::mock::create(
+        &f.ctx.root,
+        &crate::mock::MockCreate {
+            name: "Scoring".into(),
+            contract,
+            port,
+            environment: Some("Local".into()),
+            variable: Some("baseUrl".into()),
+        },
+    )
+    .unwrap();
+    let mocks = crate::mock::Mocks::new();
+    f.bench.set_mocks(mocks.clone());
+    tree::create_folder(&f.ctx.root, "", "Crédit").unwrap();
+    let moved = tree::move_to(&f.ctx.root, &path, "Crédit").unwrap();
+    crate::flow::store::follow(&f.ctx.root, &path, &moved).unwrap();
+    let started = f
+        .bench
+        .start_run(&f.ctx, "Crédit", "Local", None, false)
+        .unwrap();
+    let mut view = None;
+    for _ in 0..300 {
+        let current = f.bench.run_status(started.id).unwrap();
+        if current.finished {
+            view = Some(current);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let view = view.expect("run terminé");
+    assert_eq!(
+        view.items[0].status,
+        ItemStatus::Passed,
+        "{:?}",
+        view.items[0]
+    );
+    assert_eq!(mocks.running().len(), 1, "démarré par le run");
+    let journal = mocks.journal(f.ctx.id, "Scoring");
+    assert_eq!(journal.len(), 1);
+    assert_eq!(journal[0].endpoint.as_deref(), Some("CheckCredit"));
+    assert_eq!(
+        journal[0].origin.as_deref(),
+        Some(view.items[0].name.as_str())
+    );
+    mocks.stop_all();
+}

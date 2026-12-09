@@ -169,8 +169,10 @@ describe("assertions en échec (VT1 à VT4 ; étude des parcours, E6)", () => {
       "total positif",
     ]);
     for (const row of rows) {
+      // Ni « Retirer » : elles ne sont pas écrites dans la requête (R8).
       expect(row.findAll(".check__link").map((b) => b.text())).toEqual([
         "Ignorer pour ce résultat",
+        "Créer une anomalie",
       ]);
     }
   });

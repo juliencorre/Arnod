@@ -163,6 +163,7 @@ export function filesChangeLotI(
     tree: true,
     environments: false,
     contracts: false,
+    recette: false,
     ...change,
   };
 }

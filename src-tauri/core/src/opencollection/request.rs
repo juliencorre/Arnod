@@ -27,9 +27,17 @@ pub const DATA_FILE_TAG: &str = "data-file:";
 /// Étiquette propre à Arnod (lien au contrat, jeu de données, template) : jamais montrée ni
 /// héritée (`docs/plan-v4.md`, R20).
 pub fn is_internal_tag(tag: &str) -> bool {
-    [CONTRACT_TAG, DATA_TAG, DATA_FILE_TAG, "template:", "arnod:"]
-        .iter()
-        .any(|prefix| tag.starts_with(prefix))
+    [
+        CONTRACT_TAG,
+        DATA_TAG,
+        DATA_FILE_TAG,
+        "template:",
+        "arnod:",
+        crate::recette::VERSION_TAG,
+        crate::recette::REQUIREMENT_TAG,
+    ]
+    .iter()
+    .any(|prefix| tag.starts_with(prefix))
 }
 
 /// Opérateurs et leur nom OpenCollection (et Bruno).
