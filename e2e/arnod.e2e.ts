@@ -6779,3 +6779,99 @@ describe("Version 7, lot E2 - Outil du fabricant (6.4-f, 6.4-c)", () => {
     expect(yaml).toContain("key: BOUT-1");
   });
 });
+
+describe("Version 8, lot A - Critères de sortie et PV (6.5-a à 6.5-d)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const validation = () => path.join(project(), "recette", "validations", "caisse-v1");
+
+  beforeAll(() => {
+    // Un produit à part, « Caisse », pour ne pas dépendre des parcours de la version 7.
+    const produits = path.join(project(), "recette", "produits.yml");
+    mkdirSync(path.dirname(produits), { recursive: true });
+    const caisse =
+      "  - id: caisse\n    name: Caisse\n    versions:\n      - id: caisse-v1\n        number: v1\n        state: inProgress\n";
+    if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${caisse}`);
+    else if (!readFileSync(produits, "utf8").includes("id: caisse\n")) {
+      const text = readFileSync(produits, "utf8");
+      writeFileSync(produits, `${text.endsWith("\n") ? text : `${text}\n`}${caisse}`);
+    }
+    mkdirSync(validation(), { recursive: true });
+    writeFileSync(
+      path.join(validation(), "validation.yml"),
+      "format: 1\nproduct: caisse\nversion: caisse-v1\ncreated: 2026-12-01\n",
+    );
+  });
+
+  it("règle les critères de sortie du projet (6.5-a)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await clickHidden(`aside button[aria-label="Plus d'actions sur boutique-tests"]`);
+    await clickText('[role="menuitem"]', "Réglages du projet…");
+    await clickText("dialog[open] .settings__tab", "Critères de sortie");
+    await browser.$("dialog[open] .exs__table").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        'dialog[open] input[aria-label="Seuil : Réussite des tests"]',
+      );
+      if (!input) throw new Error("seuil de réussite introuvable");
+      input.value = "90";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const file = path.join(project(), "recette", "criteres.yml");
+    await browser.waitUntil(
+      () => existsSync(file) && readFileSync(file, "utf8").includes("threshold: 90"),
+      { timeout: 10_000, timeoutMsg: "recette/criteres.yml attendu avec le seuil 90" },
+    );
+    await screenshot(browser, "v8-criteres");
+    await browser.keys("Escape");
+    await browser.$("dialog[open]").waitForExist({ reverse: true, timeout: 10_000 });
+  });
+
+  it("la validation montre les critères, puis la décision produit le PV (6.5-b à 6.5-d)", async () => {
+    if (!(await browser.$("aside section.camps").isExisting())) {
+      await clickHidden('aside button[aria-label^="Plus de sections pour boutique-tests"]');
+      await browser.execute(() => {
+        const item = Array.from(document.querySelectorAll("aside .more__item")).find((li) =>
+          li.textContent.includes("Campagnes"),
+        );
+        item?.querySelector<HTMLElement>("button")?.click();
+      });
+      await browser.$("aside section.camps").waitForDisplayed({ timeout: 10_000 });
+    }
+    const toggle = browser.$("aside section.camps .section-head__toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await clickText("aside .camps__row--validation", "Caisse");
+    await browser.$("main .exit").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .exit").getText()).toContain("Réussite des tests");
+    await screenshot(browser, "v8-sortie");
+
+    await clickText("main .exit button", "Prononcer la décision…");
+    await browser.$("dialog[open] #decision-dialog").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const radio = document.querySelector<HTMLInputElement>(
+        "#decision-dialog input[type='radio'][value='withReserves']",
+      );
+      if (!radio) throw new Error("« Validée avec réserves » introuvable");
+      radio.click();
+    });
+    await browser.$("dialog[open] .dec__add input").waitForDisplayed({ timeout: 10_000 });
+    await browser.$("dialog[open] .dec__add input").setValue("Campagne de non-régression à jouer");
+    await clickText("dialog[open] .dec__add button", "+ Ajouter une réserve");
+    await screenshot(browser, "v8-decision");
+    await browser.$('dialog[open] button[type="submit"][form="decision-dialog"]').click();
+    await browser.$("main .pv__page").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .pv__page").getText()).toContain(
+      "Campagne de non-régression à jouer",
+    );
+    const pvDir = path.join(validation(), "pv");
+    const pdfs = existsSync(pvDir) ? readdirSync(pvDir).filter((f) => f.endsWith(".pdf")) : [];
+    expect(pdfs.length).toBe(1);
+    const bytes = readFileSync(path.join(pvDir, pdfs[0] ?? ""));
+    expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(readFileSync(path.join(validation(), "validation.yml"), "utf8")).toContain(
+      "withReserves",
+    );
+    await screenshot(browser, "v8-pv");
+  });
+});

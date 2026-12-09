@@ -745,3 +745,25 @@ pub struct AnomalyStatusChange {
     #[serde(default)]
     pub comment: String,
 }
+
+/// Anomalies ouvertes d'une version sur un environnement (critères de sortie, V8 lot A, R1),
+/// les plus récentes d'abord.
+pub fn open_in(root: &Path, version: &str, environment: &str) -> Vec<Anomaly> {
+    let mut out: Vec<Anomaly> = read_all(root)
+        .items
+        .into_iter()
+        .map(|(_, a)| a)
+        .filter(|a| a.version == version && a.environment == environment && a.status.is_open())
+        .collect();
+    out.sort_by(|a, b| b.id.cmp(&a.id));
+    out
+}
+
+/// Statut de chaque anomalie du projet (réserves d'une décision, 6.5-e).
+pub fn statuses(root: &Path) -> BTreeMap<String, AnomalyStatus> {
+    read_all(root)
+        .items
+        .into_iter()
+        .map(|(_, a)| (a.id, a.status))
+        .collect()
+}

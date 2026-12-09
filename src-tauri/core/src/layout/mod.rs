@@ -102,6 +102,13 @@ pub enum Content {
     /// V7 lot E1 : une anomalie (6.4-c à 6.4-e).
     #[serde(rename_all = "camelCase")]
     Anomaly { project_id: Uuid, id: String },
+    /// V8 lot A : le PV d'une décision de recette (6.5-d).
+    #[serde(rename_all = "camelCase")]
+    Pv {
+        project_id: Uuid,
+        version: String,
+        number: u32,
+    },
 }
 
 impl Content {
@@ -123,7 +130,8 @@ impl Content {
             | Self::Campaign { project_id, .. }
             | Self::TestPlan { project_id, .. }
             | Self::Anomalies { project_id, .. }
-            | Self::Anomaly { project_id, .. } => Some(*project_id),
+            | Self::Anomaly { project_id, .. }
+            | Self::Pv { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -836,7 +844,8 @@ impl Layout {
                 | Content::Campaign { .. }
                 | Content::TestPlan { .. }
                 | Content::Anomalies { .. }
-                | Content::Anomaly { .. } => false,
+                | Content::Anomaly { .. }
+                | Content::Pv { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

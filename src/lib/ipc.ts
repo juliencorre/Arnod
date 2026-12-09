@@ -18,6 +18,12 @@ import type {
   AnomalyView,
   TrackerConfig,
   TrackerView,
+  CriteriaSettings,
+  DecisionDraft,
+  DecisionRecord,
+  ExitCriteriaModel,
+  ExitCriterion,
+  ExitView,
   AnomalyProposal,
   AnomalyDraft,
   AnomalyStatusChange,
@@ -1183,6 +1189,46 @@ export const ipc = {
   /** Ouvre le ticket de l'anomalie dans le navigateur du système. */
   recetteAnomalyTicketOpen: (project: string, id: string): Promise<null> =>
     call<null>("recette_anomaly_ticket_open", { project, id }),
+  /** V8 lot A : critères de sortie du projet (6.5-a). */
+  recetteCriteria: (project: string): Promise<CriteriaSettings> =>
+    call<CriteriaSettings>("recette_criteria", { project }),
+  recetteCriteriaSave: (project: string, model: ExitCriteriaModel): Promise<CriteriaSettings> =>
+    call<CriteriaSettings>("recette_criteria_save", { project, model }),
+  /** Critères et décisions d'une validation (6.5-b, e). */
+  recetteExit: (project: string, version: string): Promise<ExitView> =>
+    call<ExitView>("recette_exit", { project, version }),
+  recetteExitSet: (
+    project: string,
+    version: string,
+    environment: string | null,
+    criteria: ExitCriterion[] | null,
+  ): Promise<ExitView> =>
+    call<ExitView>("recette_exit_set", { project, version, environment, criteria }),
+  /** Prononce la décision et produit le PV (6.5-c, d). */
+  recetteDecide: (
+    project: string,
+    version: string,
+    draft: DecisionDraft,
+  ): Promise<DecisionRecord> => call<DecisionRecord>("recette_decide", { project, version, draft }),
+  recettePvSave: (
+    project: string,
+    version: string,
+    number: number,
+    signed: boolean,
+  ): Promise<string | null> =>
+    call<string | null>("recette_pv_save", { project, version, number, signed }),
+  recettePvOpen: (
+    project: string,
+    version: string,
+    number: number,
+    signed: boolean,
+  ): Promise<null> => call<null>("recette_pv_open", { project, version, number, signed }),
+  recettePvAttach: (
+    project: string,
+    version: string,
+    number: number,
+  ): Promise<DecisionRecord | null> =>
+    call<DecisionRecord | null>("recette_pv_attach", { project, version, number }),
   /** Compte rendu (6.3-d). */
   recetteCampaignReport: (
     project: string,

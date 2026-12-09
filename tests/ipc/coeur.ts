@@ -151,7 +151,7 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
 
@@ -185,6 +185,8 @@ export type CreatedTest = { folder: string, step: string, };
 
 export type CredentialsPlacement = "basicAuthHeader" | "body";
 
+export type CriteriaSettings = { model: ExitCriteriaModel, environments: Array<string>, };
+
 export type Criterion = { id: string, text: string, };
 
 export type CriterionCoverage = { id: string, text: string, tests: number, };
@@ -206,6 +208,12 @@ export type DataLink = { file: string, editable: boolean, };
 export type DataSet = { link: DataLink, error: string | null, columns: Array<string>, rows: Array<Array<string>>, };
 
 export type DataTable = { columns: Array<string>, rows: Array<Array<string>>, };
+
+export type DecisionDraft = { decision: DecisionKind, reserves: Array<Reserve>, comment: string, };
+
+export type DecisionKind = "validated" | "withReserves" | "refused";
+
+export type DecisionRecord = { number: number, decision: DecisionKind, reserves: Array<Reserve>, comment: string, environment: string, execution: ExitExecution | null, criteria: Array<ExitCriterionResult>, author: string, date: string, reference: string, file: string, project: string, productName: string, versionNumber: string, label: string, contracts: Array<string>, signed: SignedPv | null, };
 
 export type Definition = { format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, files?: Array<string>, };
 
@@ -258,6 +266,18 @@ export type ExampleInput = { status: number, statusText: string, headers: Array<
 export type ExampleRef = { index: number, status: number | null, name: string, };
 
 export type ExecutionSummary = { number: number, started: string, finished: string, passed: number, total: number, cancelled: boolean, };
+
+export type ExitCriteriaModel = { criteria: Array<ExitCriterion>, environment: string | null, };
+
+export type ExitCriterion = { kind: ExitCriterionKind, threshold: number, };
+
+export type ExitCriterionKind = "passRate" | "blocking" | "major" | "minor" | "criticalUncovered" | "executed";
+
+export type ExitCriterionResult = { kind: ExitCriterionKind, threshold: number, adjusted: boolean, met: boolean, value: number | null, detail: string, anomalies: Array<string>, };
+
+export type ExitExecution = { campaign: string, number: number, started: string, passed: number, played: number, planned: number, };
+
+export type ExitView = { version: string, environment: string | null, environments: Array<string>, execution: ExitExecution | null, results: Array<ExitCriterionResult>, adjusted: boolean, model: Array<ExitCriterion>, allowed: Array<DecisionKind>, proposed: Array<Reserve>, decisions: Array<DecisionRecord>, reserves: Array<ReserveView>, problems: Array<string>, };
 
 export type ExtractedValue = { name: string, source: string, value: string | null, message: string | null, };
 
@@ -587,6 +607,10 @@ export type RequirementsChange = { view: RequirementsView, id: string | null, un
 
 export type RequirementsView = { folders: Array<string>, requirements: Array<RequirementRow>, problems: Array<FileProblem>, };
 
+export type Reserve = { text: string, anomaly: string | null, };
+
+export type ReserveView = { text: string, anomaly: string | null, status: AnomalyStatus | null, };
+
 export type ResolvedSettings = { timeoutMs: number, followRedirects: boolean, maxRedirects: number, encodeUrl: boolean, };
 
 export type ResourceView = { path: string, operations: Array<OperationNode>, };
@@ -654,6 +678,8 @@ export type ShortcutScope = "global" | "editor" | "response" | "sidebar" | "cont
 export type ShortcutView = { id: string, label: string, group: ShortcutGroup, scope: ShortcutScope, keys: Array<string>, defaults: Array<string>, editable: boolean, };
 
 export type Side = "right" | "bottom";
+
+export type SignedPv = { file: string, original: string, date: string, author: string, };
 
 export type SkippedOperation = { operation: string, reason: string, };
 
@@ -1357,6 +1383,19 @@ export type CheckAnomalyProduct = Check<Same<Ipc.AnomalyProduct, AnomalyProduct>
 export type CheckAnomaliesView = Check<Same<Ipc.AnomaliesView, AnomaliesView>>;
 export type CheckAnomalyView = Check<Same<Ipc.AnomalyView, AnomalyView>>;
 export type CheckAnomalyStatusChange = Check<Same<Ipc.AnomalyStatusChange, AnomalyStatusChange>>;
+export type CheckExitCriterionKind = Check<Same<Ipc.ExitCriterionKind, ExitCriterionKind>>;
+export type CheckExitCriterion = Check<Same<Ipc.ExitCriterion, ExitCriterion>>;
+export type CheckExitCriteriaModel = Check<Same<Ipc.ExitCriteriaModel, ExitCriteriaModel>>;
+export type CheckCriteriaSettings = Check<Same<Ipc.CriteriaSettings, CriteriaSettings>>;
+export type CheckExitCriterionResult = Check<Same<Ipc.ExitCriterionResult, ExitCriterionResult>>;
+export type CheckExitExecution = Check<Same<Ipc.ExitExecution, ExitExecution>>;
+export type CheckDecisionKind = Check<Same<Ipc.DecisionKind, DecisionKind>>;
+export type CheckReserve = Check<Same<Ipc.Reserve, Reserve>>;
+export type CheckReserveView = Check<Same<Ipc.ReserveView, ReserveView>>;
+export type CheckSignedPv = Check<Same<Ipc.SignedPv, SignedPv>>;
+export type CheckDecisionRecord = Check<Same<Ipc.DecisionRecord, DecisionRecord>>;
+export type CheckDecisionDraft = Check<Same<Ipc.DecisionDraft, DecisionDraft>>;
+export type CheckExitView = Check<Same<Ipc.ExitView, ExitView>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

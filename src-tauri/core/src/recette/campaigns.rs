@@ -26,6 +26,16 @@ pub struct Validation {
     /// Date de création, `AAAA-MM-JJ`.
     #[serde(default)]
     pub created: String,
+    /// Environnement de décision choisi pour cette validation (V8, 6.5-b) ; sinon celui du
+    /// modèle du projet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_environment: Option<String>,
+    /// Critères ajustés pour cette validation (6.5-b) ; sinon ceux du modèle du projet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub criteria: Option<Vec<super::criteria::Criterion>>,
+    /// Décisions prononcées, la plus récente en dernier (6.5-c à e).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<super::decision::DecisionRecord>,
 }
 
 /// Une campagne (6.3-b, 4.9-c) : `recette/validations/<version>/<campagne>.yml`.

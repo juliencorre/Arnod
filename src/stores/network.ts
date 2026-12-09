@@ -20,6 +20,9 @@ export type PreferencesSection = "appearance" | "network" | "shortcuts" | "updat
  * poste (1.6-e), autorité à confirmer (5.1-i), réglages du projet (3.4-a), cookies (3.4-g).
  * Le cœur décide de tout ; le store garde ce qu'il a renvoyé.
  */
+/** Onglet des réglages du projet : authentification (3.4-a) ou critères de sortie (6.5-a). */
+export type ProjectSettingsTab = "auth" | "criteria";
+
 export const useNetworkStore = defineStore("network", () => {
   /** Préférences ouvertes (Ctrl+,), et leur section. */
   const preferencesOpen = ref(false);
@@ -28,7 +31,7 @@ export const useNetworkStore = defineStore("network", () => {
   /** Autorité lue, en attente de « Faire confiance » (R4). */
   const pendingAuthority = ref<CertificateInfo | null>(null);
   /** Réglages du projet ouverts : projet et onglet. */
-  const projectSettings = ref<{ projectId: string } | null>(null);
+  const projectSettings = ref<{ projectId: string; tab: ProjectSettingsTab } | null>(null);
   const projectAuth = ref<ProjectAuthView | null>(null);
   /** Cookies gardés, par clé « projet · environnement · adresse ». */
   const cookies = ref<Record<string, CookieJarView>>({});
@@ -81,8 +84,12 @@ export const useNetworkStore = defineStore("network", () => {
 
   // --- Réglages du projet (3.4-a) -------------------------------------------
 
-  async function openProjectSettings(projectId: string, environment: string): Promise<void> {
-    projectSettings.value = { projectId };
+  async function openProjectSettings(
+    projectId: string,
+    environment: string,
+    tab: ProjectSettingsTab = "auth",
+  ): Promise<void> {
+    projectSettings.value = { projectId, tab };
     projectAuth.value = null;
     projectAuth.value = await ipc.projectAuthLoad(projectId, environment);
   }

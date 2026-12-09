@@ -27,6 +27,7 @@ import { useToastStore } from "@/stores/toasts";
 import { useMocksStore } from "@/stores/mocks";
 import { useRecetteStore } from "@/stores/recette";
 import { useAnomaliesStore } from "@/stores/anomalies";
+import { useDecisionsStore } from "@/stores/decisions";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useRequirementsStore } from "@/stores/requirements";
 import { useUpdatesStore } from "@/stores/updates";
@@ -70,6 +71,7 @@ async function boot(): Promise<void> {
       useRequirementsStore().subscribe(),
       useCampaignsStore().subscribe(),
       useAnomaliesStore().subscribe(),
+      useDecisionsStore().subscribe(),
       // Lot L : progression d'une mise à jour, annoncée par la fenêtre principale.
       useUpdatesStore().subscribe(windows.kind === "main"),
     ]);

@@ -20,6 +20,7 @@ import RequirementDialogs from "@/components/recette/RequirementDialogs.vue";
 // V7 lot C1 : nouvelle validation, nouvelle campagne, suppressions (6.3-0, 6.3-b).
 import AnomalyDialogs from "@/components/anomalies/AnomalyDialogs.vue";
 import CampaignDialogs from "@/components/campaigns/CampaignDialogs.vue";
+import DecisionDialog from "@/components/campaigns/DecisionDialog.vue";
 import ManualDialog from "@/components/manual/ManualDialog.vue";
 import RequirementLinkDialogs from "@/components/recette/RequirementLinkDialogs.vue";
 // Sélection multiple (4.1-a quater).
@@ -39,6 +40,7 @@ import SelectionBar from "@/components/workbench/SelectionBar.vue";
   <NewVersionDialog />
   <RequirementDialogs />
   <CampaignDialogs />
+  <DecisionDialog />
   <AnomalyDialogs />
   <ManualDialog />
   <RequirementLinkDialogs />

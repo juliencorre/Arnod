@@ -76,6 +76,9 @@ manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1, B2, C1, D1, E1 et
 produits et versions », « Exigences », « Campagnes », « Étapes manuelles », « Anomalies » et « Outil
 du fabricant »).
 
+**Version 8** (en cours) : `docs/plan-v8.md` (critères de sortie et PV, tableau de bord, analyse
+d'impact ; lots en `claude/v8-<lot>`). Lot A livré (section « Critères de sortie et PV »).
+
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
 fichiers », « GraphQL » et « WebSocket » ; lot D livré (sections « Certificat client » et
@@ -1956,3 +1959,28 @@ Référence : `docs/plan-v7.md`, lot E2 (cas AN3, règles R7, R8), écrans 6.4-f
   de la création, ticket et « Synchroniser » dans `AnomalyTab` ; le store `anomalies` synchronise
   après chaque statut, commentaire, clôture ou rejeu fait dans la fenêtre. Faux cœur :
   `tests/fakeAnomalies.ts` ; e2e : `e2e/fakeJira.ts`.
+
+## Critères de sortie et PV
+
+Référence : `docs/plan-v8.md`, lot A (cas CS1 à CS5, règles R1 à R4 ; décisions Q2 à Q4), écrans
+6.5-a à 6.5-e.
+
+- Modèle du projet : `recette/criteres.yml` (`recette/criteria.rs`, pur : natures fermées
+  `CriterionKind`, défaut 95 % / 0 / 0 / 0 / tous) ; une validation peut ajuster ses seuils
+  (`Validation.criteria`) et choisir son environnement de décision (`decision_environment`, sinon
+  celui du modèle, puis de la dernière exécution, puis le premier de la chaîne). `criteria::evaluate`
+  compare sans arrondir ; sans exécution terminée, un critère de résultats est « non exécuté ».
+- Décision (`recette/decision.rs`) : « Validée » seulement si tout est atteint (`allowed`) ; les
+  réserves proposées reprennent les critères manqués et les anomalies ouvertes. `decide` écrit le PV
+  `recette/validations/<version>/pv/PV-<PRODUIT>-<VERSION>-NN.pdf` (jamais réécrit) et l'ajoute à
+  `Validation.decisions`. `attach` copie le PV signé en `<réf>-signe.<ext>` (refusé si une
+  décision plus récente existe) et date la version « validée » sauf pour « Non validée » (Q4).
+- PDF écrit à la main (`report/pdf.rs` : Helvetica, WinAnsi, `Flow` qui pagine ; `report/pv.rs`) :
+  pas de caractère hors WinAnsi (les seuils s'écrivent en mots). `ARNOD_PV_SORTIE` garde le PDF
+  d'un test.
+- Commandes `recette_criteria*`, `recette_exit*`, `recette_decide`, `recette_pv_*`
+  (`commands/decision.rs`, sélecteurs natifs appelés depuis Rust). Contenu `pv` (`PvTab`, le PV
+  rendu en HTML, Q3). Interface : onglet « Critères de sortie » des réglages du projet
+  (`ExitCriteriaSettings`), `ExitCriteriaPanel` dans `ValidationTab`, `DecisionDialog`
+  (`SharedDialogs`) ; store `decisions`, affichage dans `lib/decision.ts` (pur). Faux cœur :
+  `tests/fakeDecisions.ts`.

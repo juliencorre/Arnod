@@ -142,6 +142,15 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
       a.kind === "anomaly" && b.kind === "anomaly" && a.projectId === b.projectId && a.id === b.id
     );
   }
+  if (a.kind === "pv" || b.kind === "pv") {
+    return (
+      a.kind === "pv" &&
+      b.kind === "pv" &&
+      a.projectId === b.projectId &&
+      a.version === b.version &&
+      a.number === b.number
+    );
+  }
   if (a.kind === "requirement" || b.kind === "requirement") {
     return (
       a.kind === "requirement" &&
@@ -189,6 +198,8 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::anomalies::${content.version ?? ""}::${content.environment ?? ""}`;
     case "anomaly":
       return `${content.projectId}::anomalie::${content.id}`;
+    case "pv":
+      return `${content.projectId}::pv::${content.version}::${String(content.number)}`;
     case "requirement":
       return `${content.projectId}::exigence::${content.id ?? `nouvelle::${content.folder}`}`;
   }

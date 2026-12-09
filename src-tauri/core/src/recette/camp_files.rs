@@ -25,7 +25,7 @@ use crate::tree::{self, TreeNode};
 pub const VALIDATIONS_DIR: &str = "validations";
 /// Dossier des plans de test, dans `recette/`.
 pub const PLANS_DIR: &str = "plans";
-const VALIDATION_FILE: &str = "validation.yml";
+pub(super) const VALIDATION_FILE: &str = "validation.yml";
 const EXECUTIONS_DIR: &str = "executions";
 
 fn invalid(message: impl Into<String>) -> CommandError {
@@ -55,7 +55,7 @@ pub fn validations_dir(root: &Path) -> PathBuf {
     root.join(RECETTE_DIR).join(VALIDATIONS_DIR)
 }
 
-fn validation_dir(root: &Path, version: &str) -> Result<PathBuf, CommandError> {
+pub(super) fn validation_dir(root: &Path, version: &str) -> Result<PathBuf, CommandError> {
     Ok(validations_dir(root).join(check_id(version)?))
 }
 
@@ -77,7 +77,7 @@ fn plan_file(root: &Path, id: &str) -> Result<PathBuf, CommandError> {
     Ok(plans_dir(root).join(format!("{}.yml", check_id(id)?)))
 }
 
-fn relative(root: &Path, path: &Path) -> String {
+pub(super) fn relative(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
         .to_string_lossy()
@@ -85,7 +85,7 @@ fn relative(root: &Path, path: &Path) -> String {
 }
 
 /// Lit un fichier de la recette ; illisible ou d'un format plus récent : une erreur (R1).
-fn read_yaml<T: DeserializeOwned>(root: &Path, path: &Path) -> Result<T, CommandError> {
+pub(super) fn read_yaml<T: DeserializeOwned>(root: &Path, path: &Path) -> Result<T, CommandError> {
     let value = yaml::read(path)?;
     let newer = value
         .get("format")
@@ -108,7 +108,7 @@ fn read_yaml<T: DeserializeOwned>(root: &Path, path: &Path) -> Result<T, Command
     })
 }
 
-fn write_yaml<T: Serialize>(path: &Path, value: &T) -> Result<(), CommandError> {
+pub(super) fn write_yaml<T: Serialize>(path: &Path, value: &T) -> Result<(), CommandError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| CommandError::io("Écriture impossible", parent, &e))?;
@@ -204,13 +204,13 @@ fn test_version(known: &[KnownTest], path: &str) -> Option<String> {
 
 /// Ce qui est lu d'une validation : la validation, ses campagnes (identifiant, campagne) et les
 /// fichiers illisibles.
-struct Loaded {
-    validation: Validation,
-    campaigns: Vec<(String, Campaign)>,
-    problems: Vec<String>,
+pub(super) struct Loaded {
+    pub validation: Validation,
+    pub campaigns: Vec<(String, Campaign)>,
+    pub problems: Vec<String>,
 }
 
-fn load(root: &Path, version: &str) -> Result<Loaded, CommandError> {
+pub(super) fn load(root: &Path, version: &str) -> Result<Loaded, CommandError> {
     let dir = validation_dir(root, version)?;
     let file = dir.join(VALIDATION_FILE);
     if !file.exists() {
@@ -236,7 +236,7 @@ fn load(root: &Path, version: &str) -> Result<Loaded, CommandError> {
 }
 
 /// Exécutions d'une campagne, par environnement puis numéro.
-fn executions(
+pub(super) fn executions(
     root: &Path,
     version: &str,
     campaign: &str,
@@ -271,7 +271,7 @@ pub fn read_plan(root: &Path, id: &str) -> Result<Plan, CommandError> {
     read_yaml(root, &file)
 }
 
-fn plans(root: &Path, problems: &mut Vec<String>) -> Vec<(String, Plan)> {
+pub(super) fn plans(root: &Path, problems: &mut Vec<String>) -> Vec<(String, Plan)> {
     yml_files(&plans_dir(root))
         .into_iter()
         .filter_map(|p| match read_yaml::<Plan>(root, &p) {
@@ -1092,6 +1092,9 @@ pub fn create_validation(
             product: product.id.clone(),
             version: version.to_owned(),
             created: today.to_owned(),
+            decision_environment: None,
+            criteria: None,
+            decisions: Vec::new(),
         },
     )
 }

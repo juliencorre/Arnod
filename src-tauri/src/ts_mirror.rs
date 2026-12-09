@@ -362,6 +362,10 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::anomalies::Resolution>();
     v.visit::<crate::commands::tracker::TrackerView>();
     v.visit::<crate::recette::tracker::TrackerConfig>();
+    v.visit::<crate::commands::decision::CriteriaSettings>();
+    v.visit::<crate::recette::decision::ExitView>();
+    v.visit::<crate::recette::decision::DecisionRecord>();
+    v.visit::<crate::recette::decision::DecisionDraft>();
     v.visit::<crate::mock::MockView>();
     v.visit::<crate::mock::MockProposal>();
     v.visit::<crate::mock::MockCreate>();

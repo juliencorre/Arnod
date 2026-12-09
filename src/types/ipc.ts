@@ -224,6 +224,14 @@ export type CommandName =
   | "recette_anomaly_ticket"
   | "recette_anomaly_sync"
   | "recette_anomaly_ticket_open"
+  | "recette_criteria"
+  | "recette_criteria_save"
+  | "recette_exit"
+  | "recette_exit_set"
+  | "recette_decide"
+  | "recette_pv_save"
+  | "recette_pv_open"
+  | "recette_pv_attach"
   | "recette_campaign_report"
   | "recette_campaign_report_export"
   | "recette_plan"
@@ -1307,7 +1315,8 @@ export type ContentRef =
       environment: string | null;
     }
   /** V7 lot E1 : une anomalie (6.4-c à 6.4-e). */
-  | { kind: "anomaly"; projectId: string; id: string };
+  | { kind: "anomaly"; projectId: string; id: string }
+  | { kind: "pv"; projectId: string; version: string; number: number };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -4367,3 +4376,85 @@ export type AnomalyView = {
 };
 
 export type AnomalyStatusChange = { status: AnomalyStatus; comment: string };
+
+// --- V8 lot A : critères de sortie, décision et PV de recette (6.5-a à e) ---------------------
+
+/** Nature d'un critère de sortie (6.5-a). */
+export type ExitCriterionKind =
+  "passRate" | "blocking" | "major" | "minor" | "criticalUncovered" | "executed";
+
+export type ExitCriterion = { kind: ExitCriterionKind; threshold: number };
+
+/** Modèle du projet (`recette/criteres.yml`). */
+export type ExitCriteriaModel = { criteria: ExitCriterion[]; environment: string | null };
+
+/** Onglet « Critères de sortie » des réglages du projet. */
+export type CriteriaSettings = { model: ExitCriteriaModel; environments: string[] };
+
+/** Un critère calculé (6.5-b) ; `value` absent : rien d'exécuté. */
+export type ExitCriterionResult = {
+  kind: ExitCriterionKind;
+  threshold: number;
+  adjusted: boolean;
+  met: boolean;
+  value: number | null;
+  detail: string;
+  anomalies: string[];
+};
+
+/** L'exécution sur laquelle se calculent les critères. */
+export type ExitExecution = {
+  campaign: string;
+  number: number;
+  started: string;
+  passed: number;
+  played: number;
+  planned: number;
+};
+
+export type DecisionKind = "validated" | "withReserves" | "refused";
+
+export type Reserve = { text: string; anomaly: string | null };
+
+export type ReserveView = { text: string; anomaly: string | null; status: AnomalyStatus | null };
+
+export type SignedPv = { file: string; original: string; date: string; author: string };
+
+/** Une décision prononcée et ce que son PV écrit (6.5-c, d). */
+export type DecisionRecord = {
+  number: number;
+  decision: DecisionKind;
+  reserves: Reserve[];
+  comment: string;
+  environment: string;
+  execution: ExitExecution | null;
+  criteria: ExitCriterionResult[];
+  author: string;
+  date: string;
+  reference: string;
+  file: string;
+  project: string;
+  productName: string;
+  versionNumber: string;
+  label: string;
+  contracts: string[];
+  signed: SignedPv | null;
+};
+
+export type DecisionDraft = { decision: DecisionKind; reserves: Reserve[]; comment: string };
+
+/** Critères de sortie et décisions d'une validation (6.5-b, c, e). */
+export type ExitView = {
+  version: string;
+  environment: string | null;
+  environments: string[];
+  execution: ExitExecution | null;
+  results: ExitCriterionResult[];
+  adjusted: boolean;
+  model: ExitCriterion[];
+  allowed: DecisionKind[];
+  proposed: Reserve[];
+  decisions: DecisionRecord[];
+  reserves: ReserveView[];
+  problems: string[];
+};

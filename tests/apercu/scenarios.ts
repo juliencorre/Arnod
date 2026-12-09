@@ -28,6 +28,7 @@ import { boutique as boutiqueProduit } from "../fakeRecette";
 import { boutiqueRequirements, boutiqueRequirementTests } from "../fakeRequirements";
 import { boutiqueAnomalies } from "../fakeAnomalies";
 import { boutiqueCampaigns } from "../fakeCampaigns";
+import { DEFAULT_MODEL } from "../fakeDecisions";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -4456,3 +4457,89 @@ Object.assign(SCENARIOS, {
     },
   },
 });
+
+// --- V8 lot A : critères de sortie, décision et PV de recette (docs/plan-v8.md, 6.5) ---------
+
+/** Boutique v3 en validation, avec ses anomalies ouvertes sur Recette fonctionnelle. */
+function sortie(): FakeCore {
+  const core = campagnes();
+  boutiqueAnomalies(core.anomalies, BOUTIQUE_TESTS, "boutique-v3");
+  const model = structuredClone(DEFAULT_MODEL);
+  model.criteria.push({ kind: "minor", threshold: 5 });
+  model.environment = "Recette fonctionnelle";
+  core.decisions.models[BOUTIQUE_TESTS] = model;
+  core.decisions.validations[`${BOUTIQUE_TESTS}::boutique-v3`] = {
+    environment: null,
+    criteria: model.criteria.map((c) =>
+      c.kind === "criticalUncovered" ? { ...c, threshold: 3 } : { ...c },
+    ),
+    decisions: [],
+  };
+  return core;
+}
+
+async function ouvrirValidation(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".camps__row--validation", "Boutique v3");
+  await g.attendre(250);
+}
+
+async function prononcer(g: Gestes): Promise<void> {
+  await ouvrirValidation(g);
+  await g.cliquer(".exit button", "Prononcer la décision");
+  await g.attendre(200);
+  await g.saisir(
+    "#decision-dialog textarea",
+    "Mise en production possible après correction d'ANO-0042 et d'ANO-0040, vérifiée sur une nouvelle exécution.",
+  );
+  await g.attendre(100);
+}
+
+Object.assign(SCENARIOS, {
+  "6.5-a": {
+    description: "Réglages du projet → Critères de sortie, environnement de décision (6.5-a)",
+    setup: () => sortie(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[aria-label="Plus d\'actions sur boutique-tests"]');
+      await g.cliquer('[role="menuitem"]', "Réglages du projet…");
+      await g.attendre(150);
+      await g.cliquer('[role="tab"]', "Critères de sortie");
+      await g.attendre(200);
+    },
+  },
+  "6.5-b": {
+    description: "Validation de Boutique v3 : critères calculés sur E3, un seuil ajusté (6.5-b)",
+    setup: () => sortie(),
+    play: async (g: Gestes) => {
+      await ouvrirValidation(g);
+    },
+  },
+  "6.5-c": {
+    description: "Prononcer la décision : « Validée » indisponible, réserves reprises (6.5-c)",
+    setup: () => sortie(),
+    play: prononcer,
+  },
+  "6.5-d": {
+    description: "Le PV produit : aperçu, enregistrer, ouvrir, rattacher le PV signé (6.5-d)",
+    setup: () => sortie(),
+    play: async (g: Gestes) => {
+      await prononcer(g);
+      await g.cliquer("dialog[open] button", "Produire le PV de recette");
+      await g.attendre(300);
+    },
+  },
+  "6.5-e": {
+    description: "Après le rattachement : décision, PV signé, réserves suivies (6.5-e)",
+    setup: () => sortie(),
+    play: async (g: Gestes) => {
+      await prononcer(g);
+      await g.cliquer("dialog[open] button", "Produire le PV de recette");
+      await g.attendre(250);
+      await g.cliquer(".pv button", "Rattacher le PV signé");
+      await g.attendre(200);
+      await g.cliquer(".camps__row--validation", "Boutique v3");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);

@@ -27,6 +27,7 @@ import ProductTab from "@/components/recette/ProductTab.vue";
 import RequirementTab from "@/components/recette/RequirementTab.vue";
 import AnomaliesTab from "@/components/anomalies/AnomaliesTab.vue";
 import AnomalyTab from "@/components/anomalies/AnomalyTab.vue";
+import PvTab from "@/components/campaigns/PvTab.vue";
 import CampaignTab from "@/components/campaigns/CampaignTab.vue";
 import PlanTab from "@/components/campaigns/PlanTab.vue";
 import ValidationTab from "@/components/campaigns/ValidationTab.vue";
@@ -663,6 +664,13 @@ const welcome = computed(
           :key="activeTab.id"
           :project-id="activeTab.content.projectId"
           :anomaly-id="activeTab.content.id"
+        />
+        <PvTab
+          v-else-if="activeTab.content.kind === 'pv'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :version="activeTab.content.version"
+          :number="activeTab.content.number"
         />
         <RequirementTab
           v-else-if="activeTab.content.kind === 'requirement'"

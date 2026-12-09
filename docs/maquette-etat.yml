@@ -1840,13 +1840,47 @@ pages:
     liees: ["6.3", "6.4"]
     journal:
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
+      - "2026-12-09 : a à e livrés (V8 lot A) ; b bis suit avec le tableau de bord (lot B)."
     ecrans:
-      a: { etat: à faire }
-      b: { etat: à faire }
-      "b bis": { etat: à faire }
-      c: { etat: à faire }
-      d: { etat: à faire }
-      e: { etat: à faire }
+      a:
+        etat: livré
+        version: V8
+        pr: [152]
+        captures: [v8-criteres]
+        ecart:
+          texte: "Les critères se règlent dans un onglet « Critères de sortie » des réglages du projet, à côté de « Authentification » ; ils s'enregistrent seuls, comme le reste des réglages."
+          aligner: maquette
+      b:
+        etat: livré
+        version: V8
+        pr: [152]
+        captures: [v8-sortie]
+        ecart:
+          texte: "« Décision sur » choisit l'environnement dans les faits de la validation ; sans exécution terminée, un critère qui se mesure sur les résultats est « non exécuté » et compte comme non atteint."
+          aligner: maquette
+      "b bis":
+        etat: à faire
+        plan: docs/plan-v8.md
+      c:
+        etat: livré
+        version: V8
+        pr: [152]
+        captures: [v8-decision]
+      d:
+        etat: livré
+        version: V8
+        pr: [152]
+        captures: [v8-pv]
+        ecart:
+          texte: "Le PV s'affiche en HTML dans Arnod (la CSP ne laisse pas afficher un PDF) ; le fichier PDF, écrit par le cœur, s'ouvre dans le lecteur du poste. Les seuils s'écrivent en mots (« au moins 95 % », « aucune ») : la police standard du PDF n'a pas ≥ ni ≤."
+          aligner: maquette
+      e:
+        etat: livré
+        version: V8
+        pr: [152]
+        ecart:
+          texte: "Sans capture e2e : le rattachement passe par le sélecteur natif, que l'e2e ne pilote pas ; vérifié par les tests du cœur, Vitest et l'aperçu Playwright (scénario 6.5-e). Une décision « Validée » ou « avec réserves » signée date la version « validée »."
+          aligner: maquette
   "6.6":
     nom: "Impact des changements"
     version: V8

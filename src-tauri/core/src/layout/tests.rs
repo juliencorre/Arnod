@@ -54,6 +54,7 @@ fn names(layout: &Layout) -> Vec<Vec<String>> {
                         format!("anomalies:{}", version.as_deref().unwrap_or_default())
                     }
                     Content::Anomaly { id, .. } => format!("anomalie:{id}"),
+                    Content::Pv { number, .. } => format!("pv:{number}"),
                     Content::Test { path, .. } => format!("test:{path}"),
                     Content::Folder { path, .. } => format!("dossier:{path}"),
                 })
