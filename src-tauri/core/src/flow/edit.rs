@@ -152,6 +152,10 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
             headless: true,
             actions: vec![crate::ui::Action::default()],
         },
+        StepKind::Manual => Action::Manual {
+            action: String::new(),
+            expected: String::new(),
+        },
     };
     let name = match kind {
         StepKind::Request => String::new(),
@@ -164,6 +168,7 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
         StepKind::Template => "Template".to_owned(),
         StepKind::Nature => "Étape du catalogue".to_owned(),
         StepKind::Ui => "Parcours dans le navigateur".to_owned(),
+        StepKind::Manual => "Étape manuelle".to_owned(),
     };
     Step {
         id,

@@ -78,10 +78,7 @@ fn la_nature_sql_s_essaie_et_se_reconnait() {
         .iter()
         .find(|n| n.definition.id == "kafka")
         .expect("Kafka au catalogue");
-    assert!(
-        !kafka.trial && !kafka.runnable,
-        "module Kafka pas encore livré"
-    );
+    assert!(kafka.trial && kafka.runnable, "module Kafka livré (lot E1)");
     let detection = super::detect("select * from orders").expect("reconnue");
     assert_eq!(detection.nature, "sql");
 }
@@ -105,6 +102,7 @@ fn adresses_permises_tirees_de_la_connexion() {
     let allowed = |connection: &str| {
         run::allowed(
             &definition,
+            "SELECT 1",
             &values(&[("connection", connection), ("user", "u")]),
         )
     };
@@ -499,15 +497,16 @@ fn na2_le_delai_arrete_le_traitement() {
 }
 
 #[test]
-fn na2_ssh_et_variables_sont_refuses_dans_un_essai() {
+fn na2_ssh_sans_serveur_et_variables_sont_refuses_dans_un_essai() {
     let dir = tempfile::tempdir().unwrap();
+    // « Un serveur SSH » passe par le client SSH (lot G) : sans serveur écrit, rien ne part.
     let ssh = super::run::execute_in(
         &batch(),
         "echo x",
         &batch_values(&[("where", "Un serveur SSH")]),
         dir.path(),
     );
-    assert!(ssh.message.unwrap().contains("Ce poste"));
+    assert!(ssh.message.unwrap().contains("Serveur vide"));
     let variable = super::run::execute(&batch(), "./facturation.sh {{date}}", &batch_values(&[]));
     assert!(variable.message.unwrap().contains("{{date}}"));
 }

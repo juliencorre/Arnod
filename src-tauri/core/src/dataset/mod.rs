@@ -3,7 +3,9 @@
 //! `data-file:`).
 //!
 //! Le CSV est lu et écrit à la main (RFC 4180, séparateur `,`, `;` ou tabulation reconnu à la
-//! lecture) : aucune bibliothèque ajoutée. Le tableau d'Arnod est rangé dans `données/`.
+//! lecture). Un classeur (`.xlsx`, `.xlsm`, `.xls`, `.ods`) est lu par `calamine`, sa première
+//! feuille seulement, et jamais écrit : il reste un fichier lié en lecture seule (4.7-a bis). Le
+//! tableau d'Arnod est rangé dans `données/`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -109,7 +111,11 @@ pub fn parse_rows(text: &str) -> Vec<Vec<String>> {
 
 /// Tableau d'un texte CSV : la première ligne donne les colonnes (R11).
 pub fn parse(text: &str) -> DataTable {
-    let mut rows = parse_rows(text);
+    from_rows(parse_rows(text))
+}
+
+/// Tableau de lignes lues : la première donne les colonnes.
+fn from_rows(mut rows: Vec<Vec<String>>) -> DataTable {
     if rows.is_empty() {
         return DataTable::default();
     }
@@ -166,17 +172,65 @@ pub fn cases(table: &DataTable) -> Vec<BTreeMap<String, String>> {
         .collect()
 }
 
+/// Extensions d'un classeur lu par `calamine`.
+const WORKBOOKS: [&str; 4] = ["xlsx", "xlsm", "xls", "ods"];
+
+/// Le fichier est-il un classeur (d'après son extension) ?
+pub fn is_workbook(file: &Path) -> bool {
+    file.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| WORKBOOKS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Texte d'une cellule : un nombre entier s'écrit sans « ,0 », une cellule vide est vide.
+fn cell_text(cell: &calamine::Data) -> String {
+    match cell {
+        calamine::Data::Empty => String::new(),
+        calamine::Data::Float(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{}", *f as i64),
+        other => other.to_string(),
+    }
+}
+
+/// Lignes de la première feuille du classeur `path` ; une ligne vide est ignorée.
+pub fn workbook_rows(path: &Path) -> Result<Vec<Vec<String>>, CommandError> {
+    use calamine::Reader;
+    let unreadable = || {
+        invalid(format!(
+            "« {} » n'est pas un classeur lisible (xlsx, xls ou ods).",
+            path.file_name()
+                .map(|n| n.to_string_lossy())
+                .unwrap_or_default()
+        ))
+    };
+    let mut book = calamine::open_workbook_auto(path).map_err(|_| unreadable())?;
+    let range = book
+        .worksheet_range_at(0)
+        .ok_or_else(|| invalid("Ce classeur n'a aucune feuille."))?
+        .map_err(|_| unreadable())?;
+    Ok(range
+        .rows()
+        .map(|row| row.iter().map(cell_text).collect::<Vec<_>>())
+        .filter(|row| row.iter().any(|c| !c.trim().is_empty()))
+        .collect())
+}
+
+/// Tableau du fichier `path` : un classeur par sa première feuille, sinon un texte CSV.
+fn read_table(path: &Path) -> Result<DataTable, CommandError> {
+    if is_workbook(path) {
+        return workbook_rows(path).map(from_rows);
+    }
+    fs::read_to_string(path)
+        .map(|text| parse(&text))
+        .map_err(|error| CommandError::io("Lecture du jeu de données impossible", path, &error))
+}
+
 /// Lit le jeu de données lié : `None` sans lien ; un fichier illisible donne sa raison.
 pub fn read(root: &Path, link: &DataLink) -> DataSet {
-    let result = tree::resolve(root, &link.file).and_then(|path| {
-        fs::read_to_string(&path).map_err(|error| {
-            CommandError::io("Lecture du jeu de données impossible", &path, &error)
-        })
-    });
+    let result = tree::resolve(root, &link.file).and_then(|path| read_table(&path));
     match result {
-        Ok(text) => DataSet {
+        Ok(table) => DataSet {
             link: link.clone(),
-            table: parse(&text),
+            table,
             error: None,
         },
         Err(error) => DataSet {
@@ -193,8 +247,8 @@ pub fn of_request(root: &Path, path: &str) -> Result<Option<DataSet>, CommandErr
     Ok(request.data.as_ref().map(|link| read(root, link)))
 }
 
-/// Nom de fichier libre dans `données/` d'après `stem`.
-fn free_file(root: &Path, stem: &str) -> Result<String, CommandError> {
+/// Nom de fichier libre dans `données/` d'après `stem`, d'extension `ext`.
+fn free_file(root: &Path, stem: &str, ext: &str) -> Result<String, CommandError> {
     let dir = root.join(DATA_DIR);
     fs::create_dir_all(&dir)
         .map_err(|error| CommandError::io("Création du dossier impossible", &dir, &error))?;
@@ -204,10 +258,10 @@ fn free_file(root: &Path, stem: &str) -> Result<String, CommandError> {
     } else {
         base
     };
-    let mut candidate = format!("{base}.csv");
+    let mut candidate = format!("{base}.{ext}");
     let mut n = 2;
     while dir.join(&candidate).exists() {
-        candidate = format!("{base}-{n}.csv");
+        candidate = format!("{base}-{n}.{ext}");
         n += 1;
     }
     Ok(format!("{DATA_DIR}/{candidate}"))
@@ -234,7 +288,7 @@ pub fn save(root: &Path, path: &str, table: &DataTable) -> Result<DataSet, Comma
             ));
         }
         None => DataLink {
-            file: free_file(root, &request.name)?,
+            file: free_file(root, &request.name, "csv")?,
             editable: true,
         },
     };
@@ -254,12 +308,12 @@ pub fn save(root: &Path, path: &str, table: &DataTable) -> Result<DataSet, Comma
     Ok(read(root, &link))
 }
 
-/// Range le fichier CSV `source` du poste dans `données/` et le lie en lecture seule à la
-/// requête `path` (4.7-a bis) ; un fichier illisible n'est jamais rangé.
+/// Range le fichier CSV ou le classeur `source` du poste dans `données/`, tel quel, et le lie en
+/// lecture seule à la requête `path` (4.7-a bis) ; un fichier illisible n'est jamais rangé.
 pub fn import(root: &Path, path: &str, source: &Path) -> Result<DataSet, CommandError> {
-    let text = fs::read_to_string(source)
+    let bytes = fs::read(source)
         .map_err(|error| CommandError::io("Lecture du fichier impossible", source, &error))?;
-    let table = parse(&text);
+    let table = read_table(source)?;
     if table.columns.is_empty() {
         return Err(invalid(
             "Ce fichier ne contient pas de tableau : sa première ligne donne le nom des variables.",
@@ -271,14 +325,37 @@ pub fn import(root: &Path, path: &str, source: &Path) -> Result<DataSet, Command
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| request.name.clone());
+    let ext = if is_workbook(source) {
+        source
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default()
+    } else {
+        "csv".to_owned()
+    };
     let link = DataLink {
-        file: free_file(root, &stem)?,
+        file: free_file(root, &stem, &ext)?,
         editable: false,
     };
-    write_text(&tree::resolve(root, &link.file)?, &text)?;
+    let target = tree::resolve(root, &link.file)?;
+    write_bytes(&target, &bytes)?;
     request.data = Some(link.clone());
     file::write(&request_path, &request)?;
     Ok(read(root, &link))
+}
+
+/// Écrit `bytes` tels quels (fichier temporaire puis renommage), comme toute écriture d'Arnod.
+pub(crate) fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), CommandError> {
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, bytes)
+        .map_err(|error| CommandError::io("Écriture impossible", &tmp, &error))?;
+    fs::rename(&tmp, path).map_err(|error| {
+        let _ = fs::remove_file(&tmp);
+        CommandError::io("Écriture impossible", path, &error)
+    })?;
+    // Écriture d'Arnod : son écho n'est pas un changement fait hors d'Arnod (lot I, R2).
+    crate::watch::record_write(path, bytes);
+    Ok(())
 }
 
 /// Délie le jeu de données de la requête `path` ; le tableau d'Arnod va à la corbeille.

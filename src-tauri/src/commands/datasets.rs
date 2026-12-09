@@ -54,7 +54,7 @@ pub fn data_save(
     Ok(set)
 }
 
-/// « Fichier CSV… » (4.7-a bis) : choisi dans le sélecteur natif, rangé dans `données/` en
+/// « Fichier » (4.7-a bis) : un CSV ou un classeur, choisi dans le sélecteur natif, rangé dans `données/` en
 /// lecture seule. `None` si l'utilisateur annule. Le plugin dialog n'est appelé que depuis Rust.
 #[tauri::command]
 pub async fn data_import(
@@ -67,8 +67,11 @@ pub async fn data_import(
     let picked = window
         .dialog()
         .file()
-        .set_title("Jeu de données : un fichier CSV")
-        .add_filter("Fichier CSV", &["csv", "tsv", "txt"])
+        .set_title("Jeu de données : un fichier CSV ou un classeur")
+        .add_filter(
+            "Fichier CSV ou classeur",
+            &["csv", "tsv", "txt", "xlsx", "xlsm", "xls", "ods"],
+        )
         .set_parent(&window)
         .blocking_pick_file();
     let Some(picked) = picked else {

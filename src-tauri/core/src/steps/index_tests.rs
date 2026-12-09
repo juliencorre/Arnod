@@ -161,7 +161,7 @@ fn r3_r4_epingler_une_nature_l_ajoute_au_projet_et_signale_une_mise_a_jour() {
         .iter()
         .find(|n| n.definition.id == "kafka")
         .unwrap();
-    assert!(kafka.in_project && !kafka.update && !kafka.runnable);
+    assert!(kafka.in_project && !kafka.update && kafka.runnable);
     let batch = catalog
         .natures
         .iter()
