@@ -75,10 +75,10 @@ ts-rs = { version = "12", features = ["serde-json-impl", "uuid-impl"], optional 
 p12-keystore = "0.4.2"
 # V5 (`docs/plan-v5.md`, Q2) : XML (SOAP, WSDL, XPath), sans dépendance du système.
 quick-xml = "0.42"
-# V6 lot B : répartition « portable » (une boucle) sur toutes les cibles. La répartition par
-# appels terminaux dépend de l'optimisation de LLVM : sans elle, elle déborde la pile native
-# (accès refusé sous Windows en CI).
-wasmi = { version = "2", default-features = false, features = ["std", "validate", "portable-dispatch"] }
+# V6 lot B : wasmi 1, interpréteur à boucle et `match`. La version 2 range l'adresse de ses
+# gestionnaires dans le code compilé et plantait les tests sous Windows (accès refusé en CI),
+# même en répartition « portable ».
+wasmi = { version = "1", default-features = false, features = ["std"] }
 
 # Lot H : proxy du système lu dans le registre (`Internet Settings`).
 [target.'cfg(windows)'.dependencies]
