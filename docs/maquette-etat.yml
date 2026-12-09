@@ -986,11 +986,15 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : menu ⋯ en sept entrées avec « Nouveau ▸ », « Copier la commande » dessiné ; a, a bis, b : en-tête commun d'une vue de dossier, sans colonne de cases (sélection par Ctrl+clic) ; b : un seul état, la ligne du nouveau test en saisie, l'étape s'ouvre après Entrée."
       - "2026-12-02 : a, a bis, a quater, b : ▶ sur un test, menu ⋯ d'un dossier avec « Nouveau ▸ », en-tête commun des vues de dossier (titre sur place, pastille, « ▶ Exécuter le dossier », ⋯, onglets et « Filtrer ▾ »), sélection dans la vue du dossier, création nommée sur place et Ctrl+N dans le dossier courant (code aligné selon etude-parcours-utilisateurs, lot T1)."
       - "2026-12-08 : f : un dossier ou un test se glisse aussi, vers un dossier ou l'en-tête « Référentiel de tests » d'un autre projet ouvert (glisser déplace, Ctrl+glisser copie, « Annuler ») ; la notification dit ce qui manque dans la destination (variables, test appelé, template, contrat) et le jeu de données lié est copié ; un test déposé sur « Templates » en devient un, un template déposé dans le référentiel en devient une utilisation (même projet) ou une copie."
+      - "2026-12-09 : a, f : « Copier ou déplacer vers… » du menu ⋯ d'un dossier ou d'un test, « Copier vers… » d'un template (équivalent au clavier du glisser) ; « Annuler » remet aussi les fichiers non texte, les dossiers vides et le nom du dossier, sans réécrire le reste du manifeste ; une utilisation de template n'est jamais une destination."
     ecrans:
       a:
         etat: livré
         pr: [27, 40, 42]
         captures: [19-verification-en-echec]
+        ecart:
+          - texte: "Menu ⋯ d'un dossier et d'un test : « Copier ou déplacer vers… » en plus (projet, puis racine, dossier ou « Templates »), équivalent au clavier du glisser-déposer entre projets ; l'en-tête d'un template porte « Copier vers… »."
+            aligner: maquette
       "a bis":
         etat: livré
         pr: [27]

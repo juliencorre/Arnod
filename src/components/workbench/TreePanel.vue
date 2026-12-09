@@ -450,6 +450,14 @@ async function onAction(id: string, node: TreeNode, target?: string): Promise<vo
     case "duplicate-test":
       if (target) await guard(() => workbench.duplicateFolder(props.projectId, target));
       break;
+    case "copy-move-folder":
+      transfer.openFolderDialog({
+        projectId: props.projectId,
+        path: node.path,
+        name: node.name,
+        template: false,
+      });
+      break;
     case "move-to":
       selection.clear();
       selection.toggle(props.projectId, node.path);

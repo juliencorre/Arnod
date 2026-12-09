@@ -1003,7 +1003,13 @@ Référence : écrans 4.1-f, 4.1-g et 3.2-c (lot J).
   glisser) ou une copie indépendante, sans jamais quitter sa place. Le schéma et les Avant /
   Après suivent (`flow::store::copy_into`) ; le cœur signale ce qui manque dans l'autre projet
   (`notes` : variables, test appelé, template, contrat retiré), copie le jeu de données lié
-  absent, et tout se rattrape par « Annuler » (`transfer_undo`).
+  absent, et tout se rattrape par « Annuler » (`transfer_undo` : fichiers en octets, dossiers
+  vides, entrées du manifeste sous les chemins touchés seulement, onglets et statuts à l'envers).
+  Une utilisation de template n'est jamais une destination ; un jeu de données ou un contrat
+  nommé hors du projet (`../`) n'est ni lu ni écrit ; les liens symboliques en boucle sont
+  ignorés (`batch::walk`). Au clavier : « Copier ou déplacer vers… » du menu ⋯ d'un dossier ou
+  d'un test, « Copier vers… » d'un template (`FolderTransferDialog.vue`). Avant le transfert,
+  le schéma modifié d'un test touché est enregistré (`flows.saveTouching`).
 - Le menu ⋯ d'un endpoint porte « Transférer au référentiel de tests… » (`TestTransferDialog.vue`,
   notification « Ouvrir le test » et « Annuler ») et « Transférer vers les templates… »
   (`TemplateTransferDialog.vue`).

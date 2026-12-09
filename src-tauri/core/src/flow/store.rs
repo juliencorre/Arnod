@@ -431,6 +431,10 @@ pub fn copy(root: &Path, from: &str, to: &str) -> Result<(), CommandError> {
         changed |= rewrite(&mut arnod, key, |path, value| {
             let mut out = vec![(path.to_owned(), value.clone())];
             if let Some(new_path) = moved(path, from, to) {
+                // Les renvois internes (un test de `from` qui en appelle un autre) suivent la
+                // copie ; les renvois hors de `from` restent tels quels.
+                let mut value = value;
+                edit_steps(&mut value, |step| follow_step(step, from, to));
                 out.push((new_path, value));
             }
             out
@@ -498,13 +502,67 @@ pub fn references(root: &Path, from: &str) -> References {
                     push(&mut refs.templates, template);
                 }
                 Action::Variable { variable, .. } => push(&mut refs.variables, variable.trim()),
-                Action::Loop { item, .. } => push(&mut refs.variables, item.trim()),
+                // Sans nom, l'élément d'une boucle s'appelle `item` (comme dans le moteur).
+                Action::Loop { item, .. } => push(
+                    &mut refs.variables,
+                    if item.trim().is_empty() {
+                        "item"
+                    } else {
+                        item.trim()
+                    },
+                ),
                 _ => {}
             }
             false
         });
     }
     refs
+}
+
+/// Entrées (`tests`, `folders`) de `root` sous l'un des `prefixes`, telles quelles : de quoi les
+/// remettre par [`restore_entries`] (« Annuler »).
+pub fn entries_at(root: &Path, prefixes: &[String]) -> Vec<(String, String, Value)> {
+    let ext = Extensions::read(root);
+    let mut out = Vec::new();
+    let Some(arnod) = ext.arnod.as_ref().and_then(Value::as_object) else {
+        return out;
+    };
+    for key in [TESTS, FOLDERS] {
+        let Some(section) = arnod.get(key).and_then(Value::as_object) else {
+            continue;
+        };
+        for (path, value) in section {
+            if prefixes.iter().any(|p| moved(path, p, p).is_some()) {
+                out.push((key.to_owned(), path.clone(), value.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Remet sous `prefixes` exactement les `entries` gardées par [`entries_at`] : les autres
+/// entrées du manifeste, modifiées depuis, ne bougent pas.
+pub fn restore_entries(
+    root: &Path,
+    prefixes: &[String],
+    entries: &[(String, String, Value)],
+) -> Result<(), CommandError> {
+    if !collection::exists(root) {
+        return Ok(());
+    }
+    let current = entries_at(root, prefixes);
+    let same = current.len() == entries.len() && current.iter().all(|e| entries.contains(e));
+    if same {
+        return Ok(());
+    }
+    collection::update_arnod(root, |arnod| {
+        for (key, path, _) in &current {
+            set_entry(arnod, key, path, None);
+        }
+        for (key, path, value) in entries {
+            set_entry(arnod, key, path, Some(value.clone()));
+        }
+    })
 }
 
 /// Une copie ou un déplacement vers un autre projet (`from` de `source` → `to` de `target`)

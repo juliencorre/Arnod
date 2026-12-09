@@ -231,6 +231,8 @@ const items = computed<MenuItem[]>(() => {
       ...businessVersionItems.value,
       { id: "rename", label: "Renommer", separatorBefore: true },
       move,
+      // Équivalent au clavier du glisser : un autre projet ouvert, ou « Templates ».
+      { id: "copy-move-folder", label: "Copier ou déplacer vers…" },
       remove,
     ];
   }
@@ -254,6 +256,7 @@ const items = computed<MenuItem[]>(() => {
       },
       { id: "rename", label: "Renommer", shortcut: "F2", separatorBefore: true },
       { id: "move-to", label: "Déplacer vers…" },
+      { id: "copy-move-folder", label: "Copier ou déplacer vers…" },
       { id: "create-template", label: "Créer un template…" },
       { id: "copy-command", label: "Copier la commande" },
       { id: "delete", label: "Supprimer le dossier", tone: "danger", separatorBefore: true },
@@ -479,8 +482,13 @@ function onDragStart(event: DragEvent): void {
 
 /** Une requête glissée se dépose sur un dossier, un test, ou une étape (après elle). */
 const dropTarget = computed(() => props.node.kind === "folder" || props.step !== undefined);
-/** Un dossier, un test ou un template glissé se dépose sur un dossier (pas dans un test). */
-const folderTarget = computed(() => props.node.kind === "folder" && !props.node.test);
+/**
+ * Un dossier, un test ou un template glissé se dépose sur un dossier : ni dans un test, ni dans
+ * une utilisation de template (elle ne joue que son template, le cœur le refuse).
+ */
+const folderTarget = computed(
+  () => props.node.kind === "folder" && !props.node.test && props.node.template === null,
+);
 const dropping = ref(false);
 
 function onDragOver(event: DragEvent): void {

@@ -24,6 +24,7 @@ import CampaignDialogs from "@/components/campaigns/CampaignDialogs.vue";
 import DecisionDialog from "@/components/campaigns/DecisionDialog.vue";
 import ManualDialog from "@/components/manual/ManualDialog.vue";
 import RequirementLinkDialogs from "@/components/recette/RequirementLinkDialogs.vue";
+import FolderTransferDialog from "@/components/workbench/FolderTransferDialog.vue";
 // Sélection multiple (4.1-a quater).
 import SelectionBar from "@/components/workbench/SelectionBar.vue";
 </script>
@@ -46,5 +47,6 @@ import SelectionBar from "@/components/workbench/SelectionBar.vue";
   <AnomalyDialogs />
   <ManualDialog />
   <RequirementLinkDialogs />
+  <FolderTransferDialog />
   <SelectionBar />
 </template>

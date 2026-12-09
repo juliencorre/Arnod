@@ -126,6 +126,38 @@ describe("templates (4.8-b à 4.8-d)", () => {
     });
   });
 
+  it("« Copier vers… » d'un template : une utilisation ici ou une copie, jamais Templates", async () => {
+    const core = await openFolder();
+    await click(page(), '.folder [aria-label="Actions pour v2"]');
+    await click(page(), '[role="menuitem"]', "Créer un template de ce dossier");
+    await flushPromises();
+    await click(page(), ".tpl button", "Créer le template");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await flushPromises();
+    await click(page(), ".template__head button", "Copier vers…");
+    await flushPromises();
+    const dialog = page().get(".folder-transfer");
+    const places =
+      dialog
+        .findAll("select")[1]
+        ?.findAll("option")
+        .map((o) => o.text()) ?? [];
+    // L'utilisation « v2 » n'est pas une place ; « Templates » non plus.
+    expect(places).toEqual(["Référentiel de tests (racine)"]);
+    expect(dialog.findAll("button").map((b) => b.text())).toEqual([
+      "Annuler",
+      "Copier",
+      "Utiliser ici",
+    ]);
+    await click(page(), ".folder-transfer button", "Copier");
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "transfer_folder")?.args).toMatchObject({
+      kind: "fromTemplate",
+      folder: "",
+      mode: "copy",
+    });
+  });
+
   it("transfère un endpoint vers les templates : les valeurs cochées deviennent des paramètres (3.2-d)", async () => {
     let core;
     ({ app, core } = await openProject((c) => {
