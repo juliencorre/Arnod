@@ -27,6 +27,7 @@ export const KIND_LABELS: Record<StepKind, string> = {
   template: "Template",
   nature: "Étape du catalogue",
   ui: "IHM",
+  manual: "Manuelle",
 };
 
 /** Libellé de la nature d'une étape : celui de sa nature du catalogue (« SQL »), sinon le sien. */
@@ -48,6 +49,7 @@ export const KIND_HINTS: Record<StepKind, string> = {
   template: "Avec ses paramètres",
   nature: "Une nature du catalogue des étapes, ajoutée au projet",
   ui: "Des actions dans une page web, dans le navigateur du poste",
+  manual: "Une personne agit, compare au résultat attendu et répond",
 };
 
 /** Famille de couleur d'une nature (jetons `--color-family-*`). */
@@ -62,6 +64,7 @@ export const KIND_FAMILY: Record<StepKind, string> = {
   template: "files",
   nature: "jobs",
   ui: "interface",
+  manual: "interface",
 };
 
 /**
@@ -103,6 +106,7 @@ export const PALETTE: { title: string; kinds: PaletteEntry[] }[] = [
   { title: "Logique", kinds: ["condition", "loop", "wait"] },
   { title: "Données et code", kinds: ["variable", "script"] },
   { title: "Réutiliser", kinds: ["test", "template"] },
+  { title: "Intervention", kinds: ["manual"] },
 ];
 
 /** Libellé d'une nature dans la palette : « REST » pour une requête (4.3-e), « SOAP » (4.3-f). */
@@ -233,7 +237,19 @@ export function stepSummary(step: FlowStep, requests: StepView[]): string {
     }
     case "ui":
       return `Navigateur · ${uiCount(step.actions.length)}`;
+    case "manual":
+      return step.action.trim() === "" ? "à décrire" : firstLine(step.action);
   }
+}
+
+/** Première ligne non vide d'un texte. */
+function firstLine(text: string): string {
+  return (
+    text
+      .split("\n")
+      .find((l) => l.trim() !== "")
+      ?.trim() ?? ""
+  );
 }
 
 /** « 4 actions », « 1 action ». */

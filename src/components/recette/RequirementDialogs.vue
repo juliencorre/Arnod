@@ -14,13 +14,23 @@ import ChoiceList, { type ChoiceItem } from "@/components/ui/ChoiceList.vue";
 import { IpcError } from "@/lib/ipc";
 import { folderLabel, folderName, parentFolder, versionNumber, within } from "@/lib/requirements";
 import { useRecetteStore } from "@/stores/recette";
-import { useRequirementsStore } from "@/stores/requirements";
+import { useRequirementsStore, type RequirementDialog } from "@/stores/requirements";
 
 const requirements = useRequirementsStore();
 const recette = useRecetteStore();
 const untilId = useId();
 
-const dialog = computed(() => requirements.dialog);
+/** Fenêtres de ce composant ; les autres (lot B2) sont dans `RequirementLinkDialogs`. */
+type Own = Extract<
+  RequirementDialog,
+  { kind: "moveRequirement" | "moveFolder" | "deleteFolder" | "terminate" | "delete" }
+>;
+const dialog = computed<Own | null>(() => {
+  const d = requirements.dialog;
+  return d === null || d.kind === "newTest" || d.kind === "linkTest" || d.kind === "import"
+    ? null
+    : d;
+});
 const target = ref<string | null>(null);
 const until = ref("");
 const choice = ref<"terminate" | "delete">("terminate");

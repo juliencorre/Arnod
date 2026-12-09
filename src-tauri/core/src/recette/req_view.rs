@@ -10,10 +10,12 @@ use serde::Serialize;
 use super::REQUIREMENT_TAG;
 use super::products::Products;
 use super::req_files::{self, Entry, FileProblem, Scan};
+use super::req_links;
 use super::requirements::{self, Criticality, Requirement, RequirementKind};
 use super::versions::{self, TestTag};
 use crate::error::CommandError;
 use crate::opencollection::FOLDER_FILE;
+use crate::statuses::Statuses;
 use crate::tree::{self, undo::Undo};
 
 /// Un lien `exig:<ID>[#Cn]`.
@@ -103,6 +105,25 @@ pub struct LinkedTest {
     pub criteria: Vec<String>,
     /// Version métier du test (`version:`) ; `None` : la première du produit.
     pub version: Option<String>,
+    /// Dernier résultat (ses requêtes jouées) ; `None` : jamais joué.
+    pub result: Option<bool>,
+    /// Exigences terminées qu'il couvre encore (6.2-b : « lié aussi à … , terminée »).
+    pub ended_links: Vec<String>,
+    /// Marqué à revoir (6.6-a, IM1).
+    pub review: bool,
+}
+
+/// Une anomalie ouverte d'un test lié (6.6-a, « Anomalies ouvertes », IM4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedAnomaly {
+    pub id: String,
+    pub title: String,
+    pub severity: super::anomalies::Severity,
+    pub status: super::anomalies::AnomalyStatus,
+    /// Test d'origine (son nom), s'il y en a un.
+    pub test: Option<String>,
 }
 
 /// Une exigence ouverte (6.2-b).
@@ -122,6 +143,13 @@ pub struct RequirementDetail {
     pub replaced_by: Option<RequirementRow>,
     /// Version proposée pour la terminer (6.2-b quater).
     pub suggested_end: Option<String>,
+    /// Tests réussis à leur dernière exécution ; `failed` : au moins un en échec.
+    pub passed: u32,
+    pub failed: bool,
+    /// Dernière modification qui a marqué ses tests à revoir, tant qu'il en reste (6.6-a).
+    pub review: Option<super::review::Cause>,
+    /// Anomalies ouvertes de ses tests, ou qui la citent (IM4).
+    pub anomalies: Vec<LinkedAnomaly>,
 }
 
 /// Liens des tests du projet, par test.
@@ -203,6 +231,7 @@ pub fn detail(
     root: &Path,
     products: &Products,
     id: &str,
+    statuses: &Statuses,
 ) -> Result<RequirementDetail, CommandError> {
     let scan = req_files::scan(root);
     let entry = match scan.find(id) {
@@ -227,15 +256,41 @@ pub fn detail(
             .unwrap_or(u32::MAX),
         })
         .collect();
-    let tests = mine
+    let ended_ids: Vec<&str> = scan
+        .entries
         .iter()
-        .map(|(test, links)| LinkedTest {
-            path: test.path.clone(),
-            name: test.name.clone(),
-            criteria: links.iter().filter_map(|l| l.criterion.clone()).collect(),
-            version: test.version.clone(),
+        .filter(|e| e.requirement.ended() && e.requirement.id != id)
+        .map(|e| e.requirement.id.as_str())
+        .collect();
+    let marked = super::review::view_or_empty(root);
+    let tests: Vec<LinkedTest> = mine
+        .iter()
+        .map(|(test, links)| {
+            let mut ended_links: Vec<String> = all
+                .iter()
+                .find(|(t, _)| t.path == test.path)
+                .map(|(_, l)| {
+                    l.iter()
+                        .filter(|l| ended_ids.contains(&l.requirement.as_str()))
+                        .map(|l| l.requirement.clone())
+                        .collect()
+                })
+                .unwrap_or_default();
+            ended_links.dedup();
+            LinkedTest {
+                path: test.path.clone(),
+                name: test.name.clone(),
+                criteria: links.iter().filter_map(|l| l.criterion.clone()).collect(),
+                version: test.version.clone(),
+                result: req_links::test_result(&test.path, statuses),
+                ended_links,
+                review: marked.tests.contains(&test.path),
+            }
         })
         .collect();
+    let passed =
+        u32::try_from(tests.iter().filter(|t| t.result == Some(true)).count()).unwrap_or(u32::MAX);
+    let failed = tests.iter().any(|t| t.result == Some(false));
     let related = |other: &Option<String>| {
         other
             .as_deref()
@@ -256,7 +311,30 @@ pub fn detail(
         replaces: related(&r.replaces),
         replaced_by: related(&r.replaced_by),
         suggested_end,
+        passed,
+        failed,
+        review: marked
+            .causes
+            .iter()
+            .find(|c| c.kind == super::review::CauseKind::Requirement && c.subject == id)
+            .cloned(),
+        anomalies: anomalies_of(root, id, &all),
     })
+}
+
+fn anomalies_of(root: &Path, id: &str, all: &[(TestTag, Vec<Link>)]) -> Vec<LinkedAnomaly> {
+    let open = super::ano_files::open_all(root);
+    let ids = req_links::open_for(id, &open, all);
+    open.into_iter()
+        .filter(|a| ids.contains(&a.id))
+        .map(|a| LinkedAnomaly {
+            test: a.origin.test.as_ref().map(|_| a.origin.name.clone()),
+            id: a.id,
+            title: a.title,
+            severity: a.severity,
+            status: a.status,
+        })
+        .collect()
 }
 
 /// Retire les liens des tests vers `id` (« Supprimer définitivement », 6.2-b quater) ; `undo`

@@ -428,7 +428,13 @@ fn ex2_liens_des_tests_comptes_et_retires() {
     let view = req_view::view(root);
     assert_eq!(view.requirements[0].tests, 1);
     assert_eq!(view.requirements[0].status, RequirementStatus::Partial);
-    let detail = req_view::detail(root, &store::read(root).unwrap(), "EX-PAI-012").unwrap();
+    let detail = req_view::detail(
+        root,
+        &store::read(root).unwrap(),
+        "EX-PAI-012",
+        &Default::default(),
+    )
+    .unwrap();
     assert_eq!(detail.criteria[0].tests, 1);
     assert_eq!(detail.criteria[1].tests, 0);
     assert_eq!(detail.tests[0].name, "Créer une commande");

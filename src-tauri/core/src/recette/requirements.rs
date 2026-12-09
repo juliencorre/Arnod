@@ -162,7 +162,7 @@ pub struct NewRequirement {
 }
 
 /// Une différence qui change le sens de l'exigence (6.2-b ter, « Ce qui change »).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(rename = "RequirementChangeLine"))]
 #[serde(rename_all = "camelCase")]
