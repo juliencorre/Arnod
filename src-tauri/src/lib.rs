@@ -14,8 +14,8 @@ pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
     bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql, history,
     http, import, input, layout, local, manifest, network, opencollection, report, request,
-    response, results, script, search, secrets, startup, state, statuses, steps, storage, sync,
-    template, tree, trial, websocket, workbench,
+    response, results, script, search, secrets, soap, startup, state, statuses, steps, storage,
+    sync, template, tree, trial, websocket, workbench, xml,
 };
 
 pub mod commands;

@@ -1896,3 +1896,5 @@ mod tests;
 mod v3_tests;
 #[cfg(test)]
 mod v4_tests;
+#[cfg(test)]
+mod v5_tests;

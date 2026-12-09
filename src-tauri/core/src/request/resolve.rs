@@ -616,6 +616,14 @@ pub fn prepare_with(
     // V3 lot C : le message d'une connexion WebSocket, envoyé après la poignée de main (R7).
     let websocket =
         (request.protocol == Protocol::Websocket).then(|| sub(&request.websocket.message));
+    // V5 lot A : action et pièces jointes d'une requête SOAP ; en-têtes SOAP avant le type de
+    // contenu par défaut d'un corps XML (R3).
+    let soap = (request.protocol == Protocol::Soap).then(|| {
+        let action = sub(&request.soap.action);
+        let attachments: Vec<String> = request.soap.attachments.iter().map(|a| sub(a)).collect();
+        crate::soap::envelope::add_headers(request.soap.version, &action, &mut headers);
+        (action, attachments)
+    });
     let (body, content_type) = match body.kind {
         _ if graphql.is_some() => (graphql, Some("application/json")),
         _ if websocket.is_some() => (websocket.filter(|m| !m.is_empty()), None),
@@ -695,6 +703,26 @@ pub fn prepare_with(
                 variables.mask(&url)
             ),
         ));
+    }
+
+    let (mut body, mut upload) = (body, upload);
+    if let Some((action, attachments)) = soap {
+        let message_id = format!("urn:uuid:{}", uuid::Uuid::new_v4());
+        let out = crate::soap::envelope::prepare(
+            &request.soap,
+            body.as_deref().unwrap_or_default(),
+            &action,
+            &attachments,
+            &url,
+            &message_id,
+        )
+        .map_err(|message| CommandError::new(CommandErrorKind::InvalidRequest, message))?;
+        if let Some(content_type) = out.content_type {
+            headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Content-Type"));
+            headers.push(("Content-Type".to_owned(), content_type));
+        }
+        body = Some(out.body);
+        upload = out.upload;
     }
 
     Ok(Prepared {

@@ -957,6 +957,7 @@ pub fn create_request_as(
         Protocol::Http => "Nouvelle requête",
         Protocol::Graphql => "Nouvelle requête GraphQL",
         Protocol::Websocket => "Nouvelle connexion WebSocket",
+        Protocol::Soap => "Nouvelle requête SOAP",
     };
     let name = match name {
         Some(raw) => item_name(raw)?,
@@ -976,9 +977,18 @@ pub fn create_request_as(
             request
         }
         Protocol::Websocket => Request::websocket(name),
+        Protocol::Soap => {
+            let mut request = Request::soap(name);
+            if crate::environment::targets_project(root, &request.url) {
+                request.auth.kind = AuthKind::Inherit;
+            }
+            request
+        }
     };
     file::write(&path, &request)?;
-    Ok(relative_path(root, &path))
+    let relative = relative_path(root, &path);
+    crate::soap::store::save(root, &relative, &request)?;
+    Ok(relative)
 }
 
 /// Requête neuve `name` du projet `root` (S13, étude des parcours) : « Hériter » quand son

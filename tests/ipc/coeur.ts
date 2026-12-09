@@ -367,7 +367,7 @@ export type PropertyOrigin = { "kind": "here" } | { "kind": "folder", folder: st
 
 export type ProposeInput = { status: number, durationMs: number, headers: Array<[string, string]>, body: string, };
 
-export type Protocol = "http" | "graphql" | "websocket";
+export type Protocol = "http" | "graphql" | "websocket" | "soap";
 
 export type ProxyMode = "system" | "none" | "manual";
 
@@ -385,7 +385,7 @@ export type ReportFormat = "junit" | "allure" | "html";
 
 export type RequestConflict = { items: Array<ConflictItem>, modifiedAt: number | null, };
 
-export type RequestDoc = { name: string, description: string, tags: Array<string>, method: HttpMethod, url: string, params: Array<Pair>, headers: Array<Pair>, auth: Auth, body: Body, settings: RequestSettings, docs: string, assertions: Array<Assertion>, extractions: Array<Extraction>, seq?: number, examples: Array<Example>, contract?: ContractLink, data?: DataLink, preserved: Array<string>, inherited: Inherited, protocol: Protocol, graphql: GraphqlBody, websocket: WebsocketSpec, };
+export type RequestDoc = { name: string, description: string, tags: Array<string>, method: HttpMethod, url: string, params: Array<Pair>, headers: Array<Pair>, auth: Auth, body: Body, settings: RequestSettings, docs: string, assertions: Array<Assertion>, extractions: Array<Extraction>, seq?: number, examples: Array<Example>, contract?: ContractLink, data?: DataLink, preserved: Array<string>, inherited: Inherited, protocol: Protocol, graphql: GraphqlBody, websocket: WebsocketSpec, soap: SoapSpec, };
 
 export type RequestInput = { environment: string, known: Array<string>, variables: Array<KnownVariable>, unknown: Array<UnknownVariable>, added: Array<AddedHeader>, secrets: Array<ClearSecret>, };
 
@@ -461,9 +461,13 @@ export type Side = "right" | "bottom";
 
 export type SkippedOperation = { operation: string, reason: string, };
 
+export type SoapSpec = { operation: string, version: SoapVersion, action: string, addressing: boolean, attachments: Array<string>, };
+
+export type SoapVersion = "1.1" | "1.2";
+
 export type SourceEnvironment = { name: string, variables: Array<string>, };
 
-export type SpecKind = "openApi3" | "swagger2";
+export type SpecKind = "openApi3" | "swagger2" | "wsdl";
 
 export type StartupAction = "openReleases" | "startEmpty" | "retry" | "openFolder";
 

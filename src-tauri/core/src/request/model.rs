@@ -825,6 +825,10 @@ pub struct Request {
     /// V3 lot C : message, attente et fermeture d'une connexion WebSocket (4.5-c).
     #[serde(default)]
     pub websocket: WebsocketSpec,
+    /// V5 lot A : opération, version, action, WS-Addressing et pièces jointes d'une requête
+    /// SOAP (`Protocol::Soap`).
+    #[serde(default)]
+    pub soap: SoapSpec,
 }
 
 /// V3 : protocole d'une requête (`info.type` d'OpenCollection).
@@ -837,6 +841,41 @@ pub enum Protocol {
     Graphql,
     /// V3 lot C : connexion WebSocket (4.5-c).
     Websocket,
+    /// V5 lot A : requête SOAP (4.3-f), écrite en `info.type: http` (`POST`, corps `xml`) ; le
+    /// reste dans `extensions.arnod.soap` (`soap::store`, `docs/plan-v5.md`, Q1).
+    Soap,
+}
+
+/// V5 : version de SOAP d'une requête (R3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum SoapVersion {
+    #[default]
+    #[serde(rename = "1.1")]
+    V11,
+    #[serde(rename = "1.2")]
+    V12,
+}
+
+/// V5 lot A : ce qui est propre à une requête SOAP (4.3-f). L'enveloppe est le corps `xml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SoapSpec {
+    /// Opération du contrat WSDL (`CheckCredit`) ; vide : écrite à la main.
+    #[serde(default)]
+    pub operation: String,
+    #[serde(default)]
+    pub version: SoapVersion,
+    /// `SOAPAction` (1.1) ou paramètre `action` du type de contenu (1.2) ; variables permises.
+    #[serde(default)]
+    pub action: String,
+    /// WS-Addressing : `wsa:Action`, `wsa:MessageID` et `wsa:To` ajoutés à l'envoi (R5).
+    #[serde(default)]
+    pub addressing: bool,
+    /// Pièces jointes MTOM : chemins relatifs à la racine du projet (R6).
+    #[serde(default)]
+    pub attachments: Vec<String>,
 }
 
 /// V3 lot A : corps d'une requête GraphQL (4.5-a).
@@ -926,6 +965,7 @@ impl Request {
             protocol: Protocol::Http,
             graphql: GraphqlBody::default(),
             websocket: WebsocketSpec::default(),
+            soap: SoapSpec::default(),
         }
     }
 
@@ -958,6 +998,18 @@ impl Request {
 impl Request {
     /// V3 lot C (WS1) : connexion WebSocket neuve, sans assertion par défaut (pas de durée de
     /// réponse HTTP), attente d'un message à configurer.
+    /// V5 lot A : requête SOAP neuve, sans contrat : enveloppe 1.1 vide et « SOAP Fault absent »
+    /// (R2).
+    pub fn soap(name: impl Into<String>) -> Self {
+        let mut request = Self::new(name);
+        request.protocol = Protocol::Soap;
+        request.method = Method::Post;
+        request.url = "{{baseUrl}}".to_owned();
+        request.body = Body::raw(BodyKind::Xml, crate::soap::envelope::empty(SoapVersion::V11));
+        request.assertions.insert(0, crate::soap::fault_absent());
+        request
+    }
+
     pub fn websocket(name: impl Into<String>) -> Self {
         let mut request = Self::new(name);
         request.protocol = Protocol::Websocket;

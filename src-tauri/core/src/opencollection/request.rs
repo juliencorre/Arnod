@@ -973,6 +973,8 @@ pub fn from_value(value: &Value, fallback: &str) -> Result<Request, String> {
         } else {
             WebsocketSpec::default()
         },
+        // V5 : remis par `soap::store::merge` d'après `extensions.arnod.soap`.
+        soap: Default::default(),
         protocol,
     })
 }
@@ -1487,7 +1489,8 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
             description_value(&request.description, old.as_ref()),
         );
         let kind = match request.protocol {
-            Protocol::Http => "http",
+            // V5 (Q1) : une requête SOAP est une requête HTTP pour le fichier.
+            Protocol::Http | Protocol::Soap => "http",
             Protocol::Graphql => "graphql",
             Protocol::Websocket => "websocket",
         };
@@ -1522,7 +1525,7 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
     });
 
     let details = match request.protocol {
-        Protocol::Http => "http",
+        Protocol::Http | Protocol::Soap => "http",
         Protocol::Graphql => "graphql",
         Protocol::Websocket => "websocket",
     };
@@ -1551,7 +1554,7 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
             pair_values(&request.headers, previous.get("headers"), false),
         );
         let body = match request.protocol {
-            Protocol::Http => body_value(&request.body, previous.get("body")),
+            Protocol::Http | Protocol::Soap => body_value(&request.body, previous.get("body")),
             Protocol::Graphql => Some(graphql_value(&request.graphql, previous.get("body"))),
             Protocol::Websocket => None,
         };
@@ -1593,7 +1596,7 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
     let old = map.get("examples").cloned();
     // Une requête GraphQL n'a pas de réponses attendues dans le schéma.
     let examples = match request.protocol {
-        Protocol::Http => example_values(&request.examples, old.as_ref()),
+        Protocol::Http | Protocol::Soap => example_values(&request.examples, old.as_ref()),
         Protocol::Graphql | Protocol::Websocket => None,
     };
     set(map, "examples", examples);

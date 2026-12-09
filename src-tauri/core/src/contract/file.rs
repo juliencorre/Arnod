@@ -211,12 +211,12 @@ pub(crate) fn dir(root: &Path) -> PathBuf {
     root.join(CONTRACTS_DIR)
 }
 
-/// Fichier de contrat : JSON ou YAML.
+/// Fichier de contrat : JSON, YAML ou WSDL (V5).
 pub fn is_contract_file(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| {
-            ["json", "yaml", "yml"]
+            ["json", "yaml", "yml", "wsdl", "xml"]
                 .iter()
                 .any(|e| ext.eq_ignore_ascii_case(e))
         })
@@ -609,7 +609,13 @@ pub fn add(root: &Path, text: &str) -> Result<String, CommandError> {
     let folder = dir(root);
     fs::create_dir_all(&folder)
         .map_err(|error| CommandError::io("Création du dossier impossible", &folder, &error))?;
-    let ext = if is_json_text(text) { "json" } else { "yaml" };
+    let ext = if super::wsdl::looks_xml(text) {
+        "wsdl"
+    } else if is_json_text(text) {
+        "json"
+    } else {
+        "yaml"
+    };
     let file = folder.join(free_name(&folder, &tree::slug(&contract.title), ext));
     write_text(&file, text)?;
     Ok(relative(&file))
@@ -745,12 +751,15 @@ pub fn generate(
         request.name = free_request_name(&target, &request.name);
         let file = target.join(tree::free_file_name(&target, &tree::slug(&request.name)));
         request_file::write(&file, &request)?;
-        created.push(format!(
+        let relative = format!(
             "{relative_dir}/{}",
             file.file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default()
-        ));
+        );
+        // V5 : opération, version et action d'une requête SOAP (R2).
+        crate::soap::store::save(root, &relative, &request)?;
+        created.push(relative);
     }
     let base_url = if created.is_empty() {
         None

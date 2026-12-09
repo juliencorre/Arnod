@@ -725,6 +725,8 @@ export interface RequestDoc {
   graphql: GraphqlBody;
   /** V3 lot C : message, attente et fermeture d'une connexion WebSocket (4.5-c). */
   websocket: WebsocketSpec;
+  /** V5 lot A : opération, version, action et options d'une requête SOAP (4.3-f). */
+  soap: SoapSpec;
   settings: RequestSettings;
   /** Documentation en Markdown (EP6). */
   docs: string;
@@ -745,8 +747,25 @@ export interface RequestDoc {
   inherited: Inherited;
 }
 
-/** V3 : protocole d'une requête. */
-export type Protocol = "http" | "graphql" | "websocket";
+/** V3 : protocole d'une requête ; `soap` en V5 (écrite en HTTP, le reste dans
+ * `extensions.arnod.soap`). */
+export type Protocol = "http" | "graphql" | "websocket" | "soap";
+
+/** V5 : version de SOAP (R3). */
+export type SoapVersion = "1.1" | "1.2";
+
+/** V5 lot A : requête SOAP (4.3-f). L'enveloppe est le corps `xml`. */
+export interface SoapSpec {
+  /** Opération du contrat WSDL ; vide : écrite à la main. */
+  operation: string;
+  version: SoapVersion;
+  /** `SOAPAction` (1.1) ou `action` du type de contenu (1.2). */
+  action: string;
+  /** WS-Addressing : Action, MessageID et To ajoutés à l'envoi (R5). */
+  addressing: boolean;
+  /** Pièces jointes MTOM, chemins relatifs au projet (R6). */
+  attachments: string[];
+}
 
 /** V3 lot C : connexion WebSocket (4.5-c, R7) : le message est écrit dans le fichier, le reste
  * dans `extensions.arnod.websockets` du projet. */
@@ -1295,7 +1314,7 @@ export interface ProjectChange {
 // --- Contrats de services (docs/plan-contrats-services.md) ---
 
 /** Famille de spécification d'un contrat (`SpecKind`). */
-export type SpecKind = "openApi3" | "swagger2";
+export type SpecKind = "openApi3" | "swagger2" | "wsdl";
 
 /** Contrat de la barre latérale (`ContractSummary`). */
 export interface ContractSummary {

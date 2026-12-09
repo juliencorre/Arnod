@@ -744,6 +744,7 @@ impl Workbench {
                 // Héritage des dossiers et de la collection (R3, R4, R15).
                 request.inherited = inherit::resolve(&ctx.root, path);
                 crate::websocket::store::merge(&ctx.root, path, &mut request);
+                crate::soap::store::merge(&ctx.root, path, &mut request);
                 request
             }
             Err(error) => return failed(variables.mask(&error.message)),

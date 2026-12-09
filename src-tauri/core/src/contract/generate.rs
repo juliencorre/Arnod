@@ -90,6 +90,9 @@ pub fn request_for(
     operation: &Operation,
     file: &str,
 ) -> Result<Request, String> {
+    if contract.kind == SpecKind::Wsdl {
+        return Ok(super::wsdl::request_for(contract, operation, file));
+    }
     let method = method_of(operation)
         .ok_or_else(|| format!("la méthode {} n'est pas prise en charge", operation.method))?;
     let mut request = Request::new(request_name(operation));
@@ -274,6 +277,7 @@ fn examples_for(contract: &Contract, operation: &Operation) -> Vec<Example> {
                     }
                     None => (None, None),
                 },
+                SpecKind::Wsdl => (None, None),
             };
             let (body_kind, body) = match (&media, example) {
                 (Some(media), Some(example)) => {
@@ -423,6 +427,7 @@ fn body_for(
             };
             (body_from(media, example), Some(content_type))
         }
+        SpecKind::Wsdl => (Body::default(), None),
         SpecKind::Swagger2 => {
             let consumes = consumes_v2(contract, operation);
             if let Some(parameter) = parameters.iter().find(|p| p.location == "body") {
@@ -492,6 +497,7 @@ fn accept_for(contract: &Contract, operation: &Operation) -> Option<String> {
             .get("content")
             .and_then(Value::as_object)
             .and_then(|content| content.keys().find(|t| is_json(t)).cloned()),
+        SpecKind::Wsdl => None,
         SpecKind::Swagger2 => {
             response.get("schema")?;
             produces_v2(contract, operation)
@@ -520,6 +526,7 @@ fn auth_for(contract: &Contract, operation: &Operation) -> Auth {
     let schemes = match contract.kind {
         SpecKind::OpenApi3 => doc.pointer("/components/securitySchemes"),
         SpecKind::Swagger2 => doc.get("securityDefinitions"),
+        SpecKind::Wsdl => None,
     };
     let Some(scheme) = schemes.and_then(|s| s.get(&name)).map(|s| resolve(doc, s)) else {
         return Auth::default();

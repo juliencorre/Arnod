@@ -31,6 +31,7 @@ pub mod request;
 pub mod response;
 pub mod results;
 pub mod script;
+pub mod soap;
 pub mod search;
 pub mod secrets;
 pub mod startup;

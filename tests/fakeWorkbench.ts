@@ -60,6 +60,7 @@ export function newRequest(name: string, overrides: Partial<RequestDoc> = {}): R
     body: { kind: "none", variants: [], selected: 0, other: "" },
     graphql: { query: "", variables: "" },
     websocket: { message: "", timeoutMs: 5000, close: true },
+    soap: { operation: "", version: "1.1", action: "", addressing: false, attachments: [] },
     settings: { timeoutMs: null, followRedirects: null, maxRedirects: null, encodeUrl: null },
     docs: "",
     assertions: [

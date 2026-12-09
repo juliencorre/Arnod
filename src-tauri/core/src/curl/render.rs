@@ -147,6 +147,10 @@ pub fn render(prepared: &Prepared, user: Option<&str>) -> String {
             Upload::File { path, .. } => {
                 lines.push(format!("--data-binary {}", quote(&format!("@{path}"))));
             }
+            // V5 (R6) : cURL n'écrit pas de `multipart/related` ; l'enveloppe part seule.
+            Upload::Related { envelope, .. } => {
+                lines.push(format!("--data {}", quote(envelope)));
+            }
         }
     } else if let Some(body) = &prepared.body {
         // `--data` lirait un fichier pour une valeur commençant par `@`.

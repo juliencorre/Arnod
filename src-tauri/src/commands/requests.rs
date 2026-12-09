@@ -37,6 +37,8 @@ pub fn request_read(
     request.inherited = inherit::resolve(&root, &path);
     // V3 lot C : attente, délai, assertions et extractions d'une connexion WebSocket.
     crate::websocket::store::merge(&root, &path, &mut request);
+    // V5 : opération, version, action et options d'une requête SOAP.
+    crate::soap::store::merge(&root, &path, &mut request);
     Ok(request)
 }
 
@@ -54,7 +56,8 @@ pub fn request_save(
         watch::check_unchanged(&absolute)?;
         file::write(&absolute, &request)?;
         // V3 lot C : ce que le schéma WebSocket n'a pas, dans `extensions.arnod` (R7).
-        crate::websocket::store::save(&root, &path, &request)
+        crate::websocket::store::save(&root, &path, &request)?;
+        crate::soap::store::save(&root, &path, &request)
     };
     let result = run();
     if result.is_ok() {
