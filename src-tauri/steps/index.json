@@ -274,7 +274,7 @@
       "engine": {
         "kind": "wasm",
         "module": "grpc.wasm",
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sha256": "a0eb2fe736ce291218d7850f22044afc4f1bbaec1137b97eb38e49642a83d3a0",
         "abi": 1
       },
       "action": "Appeler",
@@ -286,13 +286,28 @@
       "detect": [{ "kind": "prefix", "text": "grpc://" }],
       "form": [
         {
+          "key": "proto",
+          "label": "Fichier .proto",
+          "kind": "text",
+          "placeholder": "protos/boutique.proto"
+        },
+        {
           "key": "method",
           "label": "Méthode",
           "kind": "text",
           "placeholder": "boutique.Stock/Reserve"
         },
-        { "key": "message", "label": "Message", "kind": "multiline", "placeholder": "{ … }" }
+        { "key": "message", "label": "Message", "kind": "multiline", "placeholder": "{ … }" },
+        {
+          "key": "metadata",
+          "label": "Métadonnées",
+          "kind": "multiline",
+          "placeholder": "authorization: Bearer {{token}}"
+        },
+        { "key": "timeout", "label": "Délai", "kind": "text", "default": "30 s" }
       ],
+      "network": [{ "field": "target", "port": 50051 }],
+      "files": ["proto"],
       "since": "2026.11.07",
       "reviewed": false,
       "projects": 640,

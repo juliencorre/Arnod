@@ -66,9 +66,9 @@ projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue
 « Mocks »).
 
 **Version 6** (en cours) : `docs/plan-v6.md` (catalogue signé, moteur WASM, SQL, Batch, IHM,
-enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2, C1, D1 et E1 livrés
+enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2, C1, D1, E1 et F1 livrés
 (sections « Catalogue des étapes signé », « Moteur WASM et nature SQL », « Nature Batch et étapes
-du catalogue », « Étape IHM » et « Nature Kafka »).
+du catalogue », « Étape IHM », « Nature Kafka » et « Nature gRPC »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -197,7 +197,7 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
   tests/                Tests d'intégration (application Tauri simulée : mises à jour)
   steps/rest.json       Définition de la nature REST, embarquée par le cœur
   steps/index.json      Index embarqué du catalogue des étapes (V6)
-  steps/wasm/           Modules des natures (crates no_std : abi/, sql/, kafka/) et leurs .wasm embarqués
+  steps/wasm/           Modules des natures (crates no_std : abi/, sql/, kafka/, grpc/) et leurs .wasm embarqués
   core/                 Cœur sans Tauri (crate arnod-core, V2 lot C) : application et ligne de
                         commande s'en servent
     src/error.rs        CommandError, erreur commune des commandes
@@ -1642,6 +1642,28 @@ Référence : `docs/plan-v6.md`, lot E1 (cas NA3, règle R5), écran 2.1-a quate
   « Serveurs » »). Tests contre un faux serveur (`steps/kafka_tests.rs`, CRC-32C et murmur2
   vérifiés sur les valeurs de référence) ; un vrai serveur si `ARNOD_KAFKA_TEST` (`hôte:port`,
   topic `arnod-test`) ; faux serveur des e2e : `e2e/fakeKafka.ts`.
+
+## Nature gRPC
+
+Référence : `docs/plan-v6.md`, lot F1 (cas NA4, règle R5), page 4.4 (sans écran propre).
+
+- Module `steps/wasm/grpc/` (`no_std`) : HTTP/2 en clair (h2c, connaissance préalable) écrit à
+  la main (`lib.rs` : préface, réglages, contrôle de flux, `RST_STREAM`, `GOAWAY`, réponse HTTP/1
+  expliquée), HPACK (`hpack.rs` : envoi en littéraux non indexés, lecture complète avec Huffman
+  et table dynamique), `.proto` (`proto.rs` : paquets, imports, messages et énumérations
+  imbriqués, `map`, `oneof`, types bien connus fournis), protobuf ↔ JSON (`pb.rs` : noms JSON en
+  camelCase, int64 en texte, bytes en base64, énumérations par nom, champs compressés).
+  Seul l'appel unaire : une méthode en flux est refusée, ni TLS (`grpcs://`) ni compression.
+  Message 60 Ko au plus, réponse 4 Mo ; `grpc-timeout` d'après « Délai ».
+- Fichiers lus par le cœur (`steps/files.rs`) : `Definition.files` nomme les champs qui donnent
+  un chemin relatif à la racine du projet (au dossier personnel pour un essai) ; le cœur lit le
+  fichier et ses `import` (32 fichiers, 1 Mo chacun), jamais hors de la base, et les passe au
+  module par chemin (`files` de l'entrée). Statut gRPC en échec : `message` « NOT_FOUND (5) :
+  … » et `code` ; réponse en JSON dans `StepRunResult.output` (« Réponse » de
+  `StepRunOutput`).
+- R5 : un champ de `network` qui est le sujet (`subject.key`) lit le sujet (`grpc://hôte:port`,
+  port 50051 par défaut). Tests contre un serveur `h2` (`steps/grpc_tests.rs`) ; faux serveur des
+  e2e : `e2e/fakeGrpc.ts` (`node:http2`).
 
 ## Nature Batch et étapes du catalogue
 

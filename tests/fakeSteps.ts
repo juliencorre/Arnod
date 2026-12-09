@@ -94,7 +94,7 @@ const ALWAYS = ["rest", "soap", "script"];
 /** Moteurs déjà livrés (`READY_ENGINES`). */
 const READY = ["http", "soap", "script", "batch", "ui"];
 /** Modules WebAssembly embarqués dans le cœur (`steps::run::MODULES`, V6 lot B). */
-const MODULES = ["sql.wasm", "kafka.wasm"];
+const MODULES = ["sql.wasm", "kafka.wasm", "grpc.wasm"];
 
 /** Version tenue pour vue sur un poste neuf (`FIRST_SEEN`). */
 const FIRST_SEEN = "2026.11.01";
@@ -186,6 +186,7 @@ export function stepCatalog(fs: FakeSteps, project: string | null): StepCatalog 
       detect: ("detect" in entry ? (entry.detect as StepRule[]) : []).map(rule),
       form: ("form" in entry ? (entry.form as object[]) : []).map(field),
       ...("network" in entry ? { network: entry.network } : {}),
+      ...("files" in entry ? { files: entry.files } : {}),
       origin: always ? "builtin" : "catalog",
       runnable: engine.kind === "builtin" ? READY.includes(engine.id) : embedded,
       // Batch s'essaie sur ce poste (V6 lot B2), comme une nature dont le module est embarqué.
@@ -258,6 +259,41 @@ function runKafka(topic: string, values: Record<string, string>): StepRunResult 
 }
 
 /**
+ * Nature gRPC (V6 lot F, NA4) : la réponse de `boutique.Stock/Reserve` en JSON ; une méthode
+ * « Annuler » rend NOT_FOUND, un fichier .proto vide est refusé (le cœur joue le vrai protocole,
+ * testé côté Rust).
+ */
+function runGrpc(values: Record<string, string>): StepRunResult {
+  if ((values.proto ?? "").trim() === "") {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: "Aucun fichier .proto : écrivez le chemin du contrat dans « Fichier .proto ».",
+      durationMs: 0,
+    };
+  }
+  if (/Annuler/.test(values.method ?? "")) {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: "NOT_FOUND (5) : réservation absente.",
+      code: "NOT_FOUND (5)",
+      durationMs: 7,
+    };
+  }
+  return {
+    ok: true,
+    summary: "OK · ReserveReply · 14 ms",
+    output: JSON.stringify(
+      { reservationId: "R-42", state: "RESERVED", totalCents: "12990", slots: [1, 2] },
+      null,
+      2,
+    ),
+    durationMs: 14,
+  };
+}
+
+/**
  * « Exécuter » une nature du catalogue (`steps_run`, V6 lot B) : lignes d'exemple de la table
  * `orders` ; une table « absente » donne l'erreur SQLSTATE 42P01, une variable `{{…}}` est
  * refusée comme dans le cœur.
@@ -278,6 +314,7 @@ export function runStep(
   }
   if (nature === "batch") return runBatch(subject, values);
   if (nature === "kafka") return runKafka(subject, values);
+  if (nature === "grpc") return runGrpc(values);
   if (/absente/i.test(subject)) {
     return {
       ok: false,
@@ -448,9 +485,11 @@ function detectCurl(input: string): Detection | null {
   return { nature: "rest", subject: url, values, curl: { secrets, ignored } };
 }
 
-/** `[MÉTHODE ]http(s)://hôte…` : REST ; SQL d'après son premier mot ; autre texte : aucune nature. */
+/** `[MÉTHODE ]http(s)://hôte…` : REST ; `grpc://` : gRPC ; SQL d'après son premier mot ; autre texte : aucune nature. */
 export function detect(input: string): Detection | null {
   if (input.trim().startsWith("curl ")) return detectCurl(input.trim());
+  if (/^grpc:\/\//i.test(input.trim()))
+    return { nature: "grpc", subject: input.trim(), values: {} };
   if (/^(select|insert|update|delete|with)\b/i.test(input.trim())) {
     return { nature: "sql", subject: input.trim(), values: {} };
   }

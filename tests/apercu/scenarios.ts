@@ -925,6 +925,29 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
   },
 
+  // V6 lot F - Nature gRPC (docs/plan-v6.md, NA4).
+  "2.1-grpc": {
+    description: "gRPC reconnu dans « Essayer une étape », réponse en JSON (NA4)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.saisir(".try__input", "grpc://stock-recette:50051");
+      await g.saisir(
+        '.nature-form input[placeholder="protos/boutique.proto"]',
+        "protos/boutique.proto",
+      );
+      await g.saisir(
+        '.nature-form input[placeholder="boutique.Stock/Reserve"]',
+        "boutique.Stock/Reserve",
+      );
+      await g.saisir(
+        '.nature-form textarea[placeholder="{ … }"]',
+        '{ "sku": "A-1", "quantity": 2 }',
+      );
+      await g.cliquer(".try__form .button--primary", "Appeler");
+      await g.attendre(200);
+    },
+  },
+
   // V6 lot B2 - Nature Batch (docs/plan-v6.md, NA2).
   "2.1-a-quinquies": {
     description: "Batch choisi dans « Essayer une étape », commande lancée (2.1-a quinquies)",

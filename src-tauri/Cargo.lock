@@ -141,9 +141,12 @@ name = "arnod-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "bytes",
  "cookie",
  "dunce",
  "git2",
+ "h2",
+ "http",
  "keyring",
  "libc",
  "notify",

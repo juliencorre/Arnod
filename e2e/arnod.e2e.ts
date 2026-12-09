@@ -34,6 +34,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { BOUTIQUE_PROTO, type FakeGrpc, startFakeGrpc } from "./fakeGrpc";
 import { type FakeKafka, startFakeKafka } from "./fakeKafka";
 
 import {
@@ -5604,5 +5605,90 @@ describe("Lot G - Démarrage et erreurs (0.3)", () => {
     writeFileSync(statePath(), original);
     browser = await launchApp();
     expect(await browser.$(".startup-problem").isExisting()).toBe(false);
+  });
+});
+
+describe("Version 6, lot F - Nature gRPC (NA4)", () => {
+  let grpc: FakeGrpc;
+
+  beforeAll(async () => {
+    grpc = await startFakeGrpc();
+    // Un essai depuis l'accueil lit ses chemins depuis le dossier personnel.
+    mkdirSync(path.join(sandbox.home, "protos"), { recursive: true });
+    writeFileSync(path.join(sandbox.home, "protos", "boutique.proto"), BOUTIQUE_PROTO);
+  });
+
+  afterAll(async () => {
+    await grpc.close();
+  });
+
+  async function setField(label: string, value: string): Promise<void> {
+    await browser.execute(
+      (name, text) => {
+        const tag = Array.from(document.querySelectorAll("main .nature-form__label")).find(
+          (l) => l.textContent.trim() === name,
+        );
+        const field = document.getElementById(tag?.getAttribute("for") ?? "");
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
+          throw new Error(`champ « ${name} » introuvable`);
+        }
+        field.value = text;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      label,
+      value,
+    );
+  }
+
+  it("un appel unaire reconnu d'après grpc://, réponse en JSON (NA4)", async () => {
+    await chooseWorkspace("Tous les projets");
+    await browser.execute(
+      (value) => {
+        const input = document.querySelector<HTMLInputElement>("main .try__input");
+        if (!input) throw new Error("entrée « Essayer une étape » introuvable");
+        input.value = value;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      `grpc://127.0.0.1:${String(grpc.port)}`,
+    );
+    await browser
+      .$('main [role="group"][aria-label="Formulaire de la nature gRPC"]')
+      .waitForDisplayed();
+    await setField("Fichier .proto", "protos/boutique.proto");
+    await setField("Méthode", "boutique.Stock/Reserve");
+    await setField("Message", '{ "sku": "A-1", "quantity": 2 }');
+    await setField("Métadonnées", "authorization: Bearer jeton-e2e");
+    await clickText("main .try__form button", "Appeler");
+    await browser.waitUntil(
+      async () => {
+        const el = browser.$("main .run__summary");
+        return (await el.isExisting()) && /^OK · ReserveReply · /.test(await el.getText());
+      },
+      { timeout: 15_000, timeoutMsg: "réponse gRPC attendue" },
+    );
+    const output = JSON.parse(await browser.$("main .run__output").getText()) as unknown;
+    expect(output).toEqual({ reservationId: "R-42", state: "RESERVED", totalCents: "12990" });
+    expect(grpc.calls).toHaveLength(1);
+    expect(grpc.calls[0]?.path).toBe("/boutique.Stock/Reserve");
+    expect(grpc.calls[0]?.authorization).toBe("Bearer jeton-e2e");
+    // sku = 1 (« A-1 »), quantity = 2 (2).
+    expect(grpc.calls[0]?.message.toString("hex")).toBe("0a03412d311002");
+    await browser.execute(() => {
+      document.querySelectorAll<HTMLElement>(".toast__close").forEach((b) => {
+        b.click();
+      });
+    });
+    await screenshot(browser, "v6-grpc-essai");
+    // Une méthode absente du serveur : le statut gRPC est dit.
+    await setField("Fichier .proto", "protos/absent.proto");
+    await clickText("main .try__form button", "Appeler");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .run__message").isExisting()) &&
+        (await browser.$("main .run__message").getText()).includes("introuvable"),
+      { timeout: 15_000, timeoutMsg: "fichier .proto introuvable attendu" },
+    );
+    await browser.$("main .try__input").click();
+    await browser.keys("Escape");
   });
 });

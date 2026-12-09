@@ -2,13 +2,16 @@
 /**
  * Résultat d'une nature du catalogue essayée depuis l'accueil (V6 lot B, 2.1-a ter) : verdict
  * et résumé (« 3 lignes · 12 ms »), message et code d'un échec, lignes reçues en tableau ; sortie
- * d'un traitement Batch (V6 lot B2, 2.1-a quinquies).
+ * d'un traitement Batch (V6 lot B2, 2.1-a quinquies) ou réponse en JSON d'un appel gRPC (V6 lot F),
+ * sous le titre `outputLabel`.
  */
 import { computed } from "vue";
 
 import type { StepRunResult } from "@/types/ipc";
 
-const props = defineProps<{ result: StepRunResult }>();
+const props = withDefaults(defineProps<{ result: StepRunResult; outputLabel?: string }>(), {
+  outputLabel: "Sortie",
+});
 
 const shown = computed(() => props.result.table?.rows.length ?? 0);
 const more = computed(() => {
@@ -55,14 +58,11 @@ const more = computed(() => {
     </div>
     <p v-if="more" class="run__more">{{ more }}</p>
     <template v-if="result.output !== undefined">
-      <h3 class="run__label">Sortie</h3>
-      <pre
-        v-if="result.output"
-        class="run__output"
-        tabindex="0"
-        aria-label="Sortie du traitement"
-        >{{ result.output }}</pre>
-      <p v-else class="run__empty">Aucune sortie.</p>
+      <h3 class="run__label">{{ outputLabel }}</h3>
+      <pre v-if="result.output" class="run__output" tabindex="0" :aria-label="outputLabel">{{
+        result.output
+      }}</pre>
+      <p v-else class="run__empty">Rien à montrer.</p>
     </template>
   </section>
 </template>

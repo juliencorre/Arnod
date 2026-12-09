@@ -129,7 +129,7 @@ export type DataSet = { link: DataLink, error: string | null, columns: Array<str
 
 export type DataTable = { columns: Array<string>, rows: Array<Array<string>>, };
 
-export type Definition = { format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, };
+export type Definition = { format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, files?: Array<string>, };
 
 export type DetailRow = { label: string, value: string, };
 
@@ -533,7 +533,7 @@ export type StepInput = { name: string, from: string | null, source: string, };
 
 export type StepKind = "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template" | "nature" | "ui";
 
-export type StepNature = { origin: StepOrigin, runnable: boolean, trial: boolean, inProject: boolean, pinned: string | null, update: boolean, new: boolean, reviewed: boolean, projects: number, requires: Array<string>, repository: string | null, format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, };
+export type StepNature = { origin: StepOrigin, runnable: boolean, trial: boolean, inProject: boolean, pinned: string | null, update: boolean, new: boolean, reviewed: boolean, projects: number, requires: Array<string>, repository: string | null, format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, files?: Array<string>, };
 
 export type StepNetworkAccess = { field: string, port: number, };
 

@@ -1566,6 +1566,8 @@ export interface StepNature {
   form: StepField[];
   /** Adresses que le moteur peut joindre, tirées des champs (V6, R5). */
   network?: StepNetworkAccess[];
+  /** Champs dont la valeur est un fichier du projet (`.proto`), lu par le cœur (V6 lot F). */
+  files?: string[];
   /** Livrée avec Arnod (toujours dans un projet) ou du catalogue (V6, R3). */
   origin: StepOrigin;
   /** Son moteur est livré : elle s'exécute dans un test. */

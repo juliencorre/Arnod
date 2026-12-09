@@ -93,3 +93,7 @@ tempfile = "3"
 # Serveur HTTP simulé pour les tests des envois et des runs.
 wiremock = "0.6"
 tokio = { version = "1", features = ["net"] }
+# Serveur gRPC (HTTP/2 en clair) des tests de la nature gRPC (V6 lot F).
+h2 = "0.4"
+http = "1"
+bytes = "1"

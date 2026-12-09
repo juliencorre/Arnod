@@ -8,11 +8,14 @@
 pub mod batch;
 pub mod definition;
 pub mod detect;
+pub mod files;
 pub mod http;
 pub mod index;
 pub mod run;
 pub mod values;
 
+#[cfg(test)]
+mod grpc_tests;
 #[cfg(test)]
 mod index_tests;
 #[cfg(test)]

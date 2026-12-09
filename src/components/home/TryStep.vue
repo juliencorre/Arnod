@@ -324,7 +324,11 @@ async function send(): Promise<void> {
         {{ fromCatalog ? "Exécution en cours…" : "Envoi en cours…" }}
       </p>
       <p v-if="error" :id="ids.error" class="try__error" role="alert">{{ error }}</p>
-      <StepRunOutput v-if="result && !sending" :result="result" />
+      <StepRunOutput
+        v-if="result && !sending"
+        :result="result"
+        :output-label="nature?.id === 'batch' ? 'Sortie' : 'Réponse'"
+      />
     </form>
   </section>
 </template>
