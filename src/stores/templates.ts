@@ -7,6 +7,7 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 
 import { ipc } from "@/lib/ipc";
+import { useAnomaliesStore } from "@/stores/anomalies";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useMocksStore } from "@/stores/mocks";
 import { useRecetteStore } from "@/stores/recette";
@@ -43,6 +44,12 @@ export const MORE_SECTIONS: { id: string; title: string; hint: string }[] = [
     id: "campaigns",
     title: "Campagnes",
     hint: "Valider une version métier, environnement par environnement",
+  },
+  // V7 lot E1 : suivre les anomalies jusqu'à leur clôture par rejeu (6.4).
+  {
+    id: "anomalies",
+    title: "Anomalies",
+    hint: "Suivre les défauts trouvés jusqu'à leur clôture par rejeu",
   },
 ];
 
@@ -83,6 +90,11 @@ export const useTemplatesStore = defineStore("templates", () => {
       const view = useCampaignsStore().lists[projectId];
       if (view && (view.validations.length > 0 || view.plans.length > 0)) return true;
     }
+    if (
+      section === "anomalies" &&
+      (useAnomaliesStore().lists[projectId]?.anomalies.length ?? 0) > 0
+    )
+      return true;
     return tree.sections.includes(section);
   }
 

@@ -7,8 +7,11 @@
 //! rapport. Module pur : rien n'est lu ni écrit ici.
 
 pub mod allure;
+pub mod doc;
 pub mod html;
 pub mod junit;
+pub mod pdf;
+pub mod pv;
 
 #[cfg(test)]
 mod tests;
