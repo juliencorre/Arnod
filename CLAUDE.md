@@ -1603,8 +1603,9 @@ Référence : `docs/plan-v6.md`, lot B (cas NA1, règles R2, R5, R6), écran 2.1
   sortie en JSON), copiée en `<nom>.wasm` et embarquée (`steps/run.rs`, `MODULES`).
   `node scripts/steps-wasm.mjs` la reconstruit et reporte son empreinte dans `steps/index.json` ;
   un test Rust vérifie l'empreinte (R2) : un module qui diffère n'est jamais chargé.
-- `core/src/wasm.rs` interprète par `wasmi` (feature `auto-dispatch` : la répartition par appels
-  terminaux déborde la pile sans optimisation ; `opt-level = 3` pour wasmi en développement) sur
+- `core/src/wasm.rs` interprète par `wasmi` (feature `portable-dispatch` sur toutes les cibles : la
+  répartition par appels terminaux déborde la pile native sans l'optimisation de LLVM, accès
+  refusé sous Windows ; `opt-level = 3` pour wasmi en développement) sur
   un fil à grande pile, carburant `FUEL`, mémoire `MEMORY_LIMIT`. Fonctions hôtes du module
   `arnod` seulement : réseau TCP vers les adresses permises, `now_ms`, `random`, `last_error`.
 - Adresses permises (R5) : `Definition.network` (`{ field, port }`) tire `hôte:port` de la valeur

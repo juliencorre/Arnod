@@ -14,12 +14,22 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 const root = new URL("..", import.meta.url).pathname;
 const wasmDir = join(root, "src-tauri/steps/wasm");
 const indexPath = join(root, "src-tauri/steps/index.json");
 const verifyOnly = process.argv.includes("--verifier");
+// cargo par chemin absolu, jamais cherché dans PATH : celui de rustup (CARGO_HOME), sinon le
+// chemin donné par CARGO (posé par cargo lui-même quand il lance un script).
+const cargo =
+  process.env.CARGO ??
+  join(
+    process.env.CARGO_HOME ?? join(homedir(), ".cargo"),
+    "bin",
+    process.platform === "win32" ? "cargo.exe" : "cargo",
+  );
 
 const crates = readdirSync(wasmDir, { withFileTypes: true })
   .filter((d) => d.isDirectory() && d.name !== "abi" && d.name !== "target")
@@ -29,7 +39,7 @@ if (!verifyOnly) {
   for (const name of crates) {
     const dir = join(wasmDir, name);
     console.log(`Construction du module ${name}…`);
-    execFileSync("cargo", ["build", "--release", "--target", "wasm32-unknown-unknown"], {
+    execFileSync(cargo, ["build", "--release", "--target", "wasm32-unknown-unknown"], {
       cwd: dir,
       stdio: "inherit",
     });
