@@ -125,7 +125,7 @@ const linkedTo = computed(() => {
   if (d?.kind !== "newTest") return "";
   return criteria.value.length === 0
     ? d.proposal.requirement
-    : `${d.proposal.requirement} · ${[...criteria.value].sort().join(", ")}`;
+    : `${d.proposal.requirement} · ${[...criteria.value].sort((a, b) => a.localeCompare(b)).join(", ")}`;
 });
 
 const folderOptions = computed(() => {
@@ -167,7 +167,7 @@ async function submit(): Promise<void> {
       await requirements.createTest(d.projectId, d.proposal.requirement, {
         name: name.value.trim(),
         folder: folder.value,
-        criteria: [...criteria.value].sort(),
+        criteria: [...criteria.value].sort((a, b) => a.localeCompare(b)),
         endpoint: endpoint.value === "" ? null : endpoint.value,
       });
     } else if (d.kind === "linkTest") {
@@ -175,7 +175,12 @@ async function submit(): Promise<void> {
         error.value = "Choisissez un test.";
         return;
       }
-      await requirements.link(d.projectId, test.value, d.id, [...criteria.value].sort());
+      await requirements.link(
+        d.projectId,
+        test.value,
+        d.id,
+        [...criteria.value].sort((a, b) => a.localeCompare(b)),
+      );
       requirements.dialog = null;
     } else {
       await requirements.runImport();
