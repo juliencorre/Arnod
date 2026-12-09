@@ -270,6 +270,23 @@ fn propose(tests: &[TreeNode], key: &str, targets: &mut [TestTarget]) -> Option<
     best(exact).or_else(|| best(near))
 }
 
+/// Tests du référentiel dont une étape appelle l'une des opérations `keys` (analyse d'impact,
+/// V8 lot C) : chemin du test et opération appelée, dans l'ordre de l'arborescence.
+pub fn tests_calling(root: &Path, keys: &[String]) -> Result<Vec<(String, String)>, CommandError> {
+    let linked_dirs = contract_file::paths(root);
+    let tests = super::tests_view(&read(root)?, &linked_dirs);
+    let mut out = Vec::new();
+    walk_tests(&tests, &mut |path, steps| {
+        if let Some(key) = keys
+            .iter()
+            .find(|k| steps.iter().any(|(m, url)| calls(k, m.as_deref(), url)))
+        {
+            out.push((path.to_owned(), key.clone()));
+        }
+    });
+    Ok(out)
+}
+
 /// Appelle `visit` pour chaque test (chemin, puis méthode et adresse de ses étapes), dans l'ordre
 /// de l'arborescence.
 fn walk_tests(nodes: &[TreeNode], visit: &mut impl FnMut(&str, &[(Option<String>, String)])) {

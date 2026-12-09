@@ -138,7 +138,7 @@ fn steps_value(steps: &[Step]) -> Value {
     Value::Array(steps.iter().map(step_value).collect())
 }
 
-fn flow_value(flow: &Flow) -> Value {
+pub(crate) fn flow_value(flow: &Flow) -> Value {
     let mut map = Map::new();
     map.insert(
         "onFailure".to_owned(),
@@ -148,7 +148,7 @@ fn flow_value(flow: &Flow) -> Value {
     Value::Object(map)
 }
 
-fn hooks_value(hooks: &FolderHooks) -> Value {
+pub(crate) fn hooks_value(hooks: &FolderHooks) -> Value {
     let mut map = Map::new();
     for (key, steps) in [
         ("beforeAll", &hooks.before_all),

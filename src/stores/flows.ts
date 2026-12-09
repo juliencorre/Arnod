@@ -6,7 +6,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
-import { entryKind, entryProtocol, type PaletteEntry } from "@/lib/flow";
+import { entryKind, entryNature, entryProtocol, type PaletteEntry } from "@/lib/flow";
 import { ipc } from "@/lib/ipc";
 import { useToastStore } from "@/stores/toasts";
 import { contentKey } from "@/stores/windows";
@@ -26,7 +26,8 @@ import type {
 export type FlowMode = "list" | "diagram";
 
 /** Onglet du panneau d'une étape exécutée. */
-export type StepPanelTab = "result" | "sent" | "response" | "definition";
+export type StepPanelTab =
+  "result" | "sent" | "response" | "actions" | "console" | "network" | "definition";
 
 /** Copie profonde (le brouillon ne partage rien avec la vue du cœur). */
 function clone<T>(value: T): T {
@@ -130,6 +131,7 @@ export const useFlowsStore = defineStore("flows", () => {
       placement,
       name,
       entryProtocol(kind),
+      entryNature(kind),
     );
     const view = await workbench.loadTest(projectId, path);
     adopt(projectId, path, view);

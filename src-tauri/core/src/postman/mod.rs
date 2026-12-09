@@ -155,6 +155,8 @@ impl Ctx {
             request: at.request.map(str::to_owned),
             detail: detail.into(),
             code,
+            step: None,
+            proposal: None,
         });
     }
 
@@ -961,6 +963,8 @@ fn environment(file: &str, env: &Value, converted: &mut Converted, ctx: &mut Ctx
                     "Valeur secrète sans valeur exportée : renseignez-la dans les environnements du projet.".to_owned()
                 },
                 code: None,
+                step: None,
+                proposal: None,
             });
         } else {
             ctx.scan(&value);

@@ -135,6 +135,7 @@ fn le_schema_suit_et_un_test_appele_absent_est_signale() {
             },
             next: None,
             on_failure: None,
+            rewrite: None,
         }],
     };
     save_flow(a.path(), &test, Some(&flow)).unwrap();

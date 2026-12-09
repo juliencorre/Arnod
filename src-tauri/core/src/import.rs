@@ -47,6 +47,9 @@ pub enum SourceFormat {
     OpenApi,
     /// Collection Postman 2.0 ou 2.1 (`.json`) et ses environnements (V4-P).
     Postman,
+    /// Projet SoapUI (`*-soapui-project.xml`, V5 lot C).
+    #[serde(rename = "soapui")]
+    SoapUi,
 }
 
 /// Ce que l'import a reconnu, avant toute écriture (R2).
@@ -170,7 +173,7 @@ fn unknown(path: &Path) -> CommandError {
     CommandError::new(
         CommandErrorKind::NotAProject,
         format!(
-            "Arnod ne reconnaît pas {} : choisissez une collection Bruno (dossier avec bruno.json), une collection Postman (.json), un projet Arnod ou OpenCollection, ou un contrat OpenAPI.",
+            "Arnod ne reconnaît pas {} : choisissez une collection Bruno (dossier avec bruno.json), une collection Postman (.json), un projet SoapUI (.xml), un projet Arnod ou OpenCollection, ou un contrat OpenAPI.",
             path.display()
         ),
     )
@@ -226,6 +229,18 @@ pub fn detect(path: &Path) -> Result<ImportSource, CommandError> {
                 SourceFormat::Postman,
                 read.name,
                 converted.bru_files,
+                &converted,
+            ));
+        }
+        if file_name.to_lowercase().ends_with(".xml")
+            && let Some(read) = crate::soapui::read(path)?
+        {
+            let converted = crate::soapui::convert(&read);
+            return Ok(source_of(
+                path,
+                SourceFormat::SoapUi,
+                read.name,
+                1,
                 &converted,
             ));
         }
@@ -438,6 +453,8 @@ fn localize_secrets(converted: &mut Converted) {
                 detail: "Sa valeur ressemble à un secret : variable locale, jamais dans le projet."
                     .to_owned(),
                 code: None,
+                step: None,
+                proposal: None,
             });
         }
     }
@@ -701,6 +718,9 @@ fn report_of(
             .cloned()
             .map(|mut item| {
                 item.request = item.request.as_deref().map(prefix);
+                if let Some(step) = &mut item.step {
+                    step.path = prefix(&step.path);
+                }
                 item
             })
             .collect(),
@@ -772,13 +792,15 @@ pub fn run(
                 }
             }
         }
-        SourceFormat::Bruno | SourceFormat::Postman => {
-            let mut converted = if detected.format == SourceFormat::Postman {
-                postman::read(&source)?
+        SourceFormat::Bruno | SourceFormat::Postman | SourceFormat::SoapUi => {
+            let mut converted = match detected.format {
+                SourceFormat::Postman => postman::read(&source)?
                     .map(|read| postman::convert(&read))
-                    .ok_or_else(|| postman::not_a_collection(&source))?
-            } else {
-                convert::convert(&bruno::read(&source)?)
+                    .ok_or_else(|| postman::not_a_collection(&source))?,
+                SourceFormat::SoapUi => crate::soapui::read(&source)?
+                    .map(|read| crate::soapui::convert(&read))
+                    .ok_or_else(|| crate::soapui::not_a_project(&source))?,
+                _ => convert::convert(&bruno::read(&source)?),
             };
             apply_options(&mut converted, options);
             let (project_id, snapshot, folder) = match target {
@@ -848,7 +870,64 @@ pub fn write_new_project(root: &Path, converted: &Converted) -> Result<(), Comma
     }
     collection::write(root, &value)?;
     write_tree(root, converted)?;
-    write_environments(root, converted)
+    write_environments(root, converted)?;
+    write_extras(root, None, &converted.extras)
+}
+
+/// Contrats, requêtes SOAP, schémas et Avant / Après d'un import SoapUI (V5 lot C) : les
+/// contrats vont dans `contracts/` (nom libre), le reste dans `extensions.arnod`, sous le
+/// dossier d'arrivée `folder`.
+fn write_extras(
+    root: &Path,
+    folder: Option<&str>,
+    extras: &crate::bruno::convert::Extras,
+) -> Result<(), CommandError> {
+    use crate::flow::store::{FOLDERS, TESTS, flow_value, hooks_value, set_entry};
+    if extras == &crate::bruno::convert::Extras::default() {
+        return Ok(());
+    }
+    let mut renamed: Vec<(String, String)> = Vec::new();
+    if !extras.contracts.is_empty() {
+        let dir = contract::file::dir(root);
+        create_dir(&dir)?;
+        for (wanted, text) in &extras.contracts {
+            let stem = wanted
+                .rsplit('/')
+                .next()
+                .unwrap_or(wanted)
+                .trim_end_matches(".wsdl");
+            let file = dir.join(contract::file::free_name(&dir, stem, "wsdl"));
+            contract::file::write_text(&file, text)?;
+            renamed.push((wanted.clone(), contract::file::relative(&file)));
+        }
+    }
+    let place = |path: &str| match folder {
+        Some(folder) if path.is_empty() => folder.to_owned(),
+        Some(folder) => format!("{folder}/{path}"),
+        None => path.to_owned(),
+    };
+    collection::update_arnod(root, |arnod| {
+        for (path, spec) in &extras.soap {
+            let mut spec = spec.clone();
+            if let Some((_, to)) = renamed.iter().find(|(from, _)| *from == spec.service) {
+                spec.service.clone_from(to);
+            }
+            set_entry(
+                arnod,
+                crate::soap::store::SOAP,
+                &place(path),
+                serde_json::to_value(&spec).ok(),
+            );
+        }
+        for (path, flow) in &extras.flows {
+            set_entry(arnod, TESTS, &place(path), Some(flow_value(flow)));
+        }
+        for (path, hooks) in &extras.hooks {
+            if !hooks.is_empty() {
+                set_entry(arnod, FOLDERS, &place(path), Some(hooks_value(hooks)));
+            }
+        }
+    })
 }
 
 /// Projet existant : un dossier `folder` à la racine, dont `folder.yml` porte
@@ -874,7 +953,8 @@ pub fn write_into_project(
     }
     let written = write(&base.join(FOLDER_FILE), Part::Folder, &value)
         .and_then(|()| write_tree(&base, converted))
-        .and_then(|()| merge_environments(root, converted));
+        .and_then(|()| merge_environments(root, converted))
+        .and_then(|()| write_extras(root, Some(folder), &converted.extras));
     if written.is_err() {
         // Rien de partiel : le dossier créé est retiré.
         let _ = fs::remove_dir_all(&base);
@@ -896,6 +976,11 @@ pub enum ScriptChoice {
     /// « Marquer comme vérifié » (Postman, 2.3-d) : le script reste et s'exécute, le repère
     /// « à vérifier » est retiré.
     Verified,
+    /// « Accepter la proposition » (SoapUI, 2.3-e) : l'étape Groovy devient les étapes sans
+    /// code proposées.
+    Proposal,
+    /// « Réécrire en JavaScript » (SoapUI, 2.3-e) : l'étape Groovy devient une étape script.
+    Javascript,
 }
 
 /// Réponse de `import_script` : le rapport à jour et le jeton de « Annuler ».
@@ -1031,6 +1116,26 @@ pub fn resolve_script(
         )
     };
     let item = report.items.get(index).ok_or_else(not_script)?;
+    if item.kind == ItemKind::Groovy {
+        let step = item.step.clone().ok_or_else(not_script)?;
+        if item.status != ItemStatus::ToRewrite {
+            return Err(not_script());
+        }
+        let (status, detail, files) = rewrite_step(root, &step, choice)?;
+        let undo = ScriptUndo {
+            project,
+            index,
+            status: item.status,
+            detail: item.detail.clone(),
+            files,
+        };
+        if let Some(item) = report.items.get_mut(index) {
+            item.status = status;
+            item.detail = detail;
+        }
+        save_report(data_dir, &report)?;
+        return Ok((report, undo));
+    }
     let kind = script_type(item.kind)
         .filter(|_| matches!(item.status, ItemStatus::NotRun | ItemStatus::ToCheck))
         .ok_or_else(not_script)?;
@@ -1090,10 +1195,107 @@ pub fn resolve_script(
                 ItemStatus::Verified,
                 "Vérifié : Arnod exécute ce script à chaque envoi.".to_owned(),
             ),
+            ScriptChoice::Proposal | ScriptChoice::Javascript => (item.status, item.detail.clone()),
         };
     }
     save_report(data_dir, &report)?;
     Ok((report, undo))
+}
+
+/// Réécrit une étape Groovy (SoapUI, 2.3-e, R9) : la proposition sans code ou une étape
+/// script. Renvoie la suite de l'élément du rapport et de quoi l'annuler.
+pub fn rewrite_step(
+    root: &Path,
+    step: &crate::bruno::StepRef,
+    choice: ScriptChoice,
+) -> Result<(ItemStatus, String, Undo), CommandError> {
+    let invalid = |message: String| CommandError::new(CommandErrorKind::InvalidRequest, message);
+    let edit = |steps: &mut Vec<crate::flow::Step>| -> Result<(), String> {
+        match choice {
+            ScriptChoice::Proposal => {
+                let mut n = 0;
+                let ids: Vec<String> = steps.iter().map(|s| s.id.clone()).collect();
+                crate::flow::rewrite::accept(steps, &step.id, &mut || loop {
+                    n += 1;
+                    let id = format!("s{n}");
+                    if !ids.contains(&id) {
+                        break id;
+                    }
+                })
+            }
+            ScriptChoice::Javascript => crate::flow::rewrite::as_script(steps, &step.id),
+            _ => Err(
+                "Cette étape se réécrit : acceptez la proposition ou réécrivez-la en JavaScript."
+                    .to_owned(),
+            ),
+        }
+    };
+    let root_file = root.join(crate::opencollection::ROOT_FILE);
+    let before = fs::read_to_string(&root_file)
+        .map_err(|error| CommandError::io("Lecture impossible", &root_file, &error))?;
+    let extensions = crate::flow::store::Extensions::read(root);
+    match step.phase {
+        None => {
+            let mut flow = extensions.flow(&step.path).ok_or_else(|| {
+                CommandError::new(
+                    CommandErrorKind::NotFound,
+                    "Ce test n'est plus dans le projet.",
+                )
+            })?;
+            edit(&mut flow.steps).map_err(invalid)?;
+            crate::flow::store::save_flow(root, &step.path, Some(&flow))?;
+        }
+        Some(phase) => {
+            let mut hooks = extensions.hooks(&step.path);
+            edit(hooks.phase_mut(phase)).map_err(invalid)?;
+            crate::flow::store::save_hooks(root, &step.path, &hooks)?;
+        }
+    }
+    let mut files = Undo::default();
+    files.restored(root_file, before);
+    Ok(match choice {
+        ScriptChoice::Proposal => (
+            ItemStatus::Accepted,
+            "Proposition acceptée : l'étape est remplacée par des étapes sans code ; le script d'origine n'est plus exécuté.".to_owned(),
+            files,
+        ),
+        _ => (
+            ItemStatus::Replaced,
+            "Étape script à écrire en JavaScript : le script d'origine y est en commentaire.".to_owned(),
+            files,
+        ),
+    })
+}
+
+/// Réécrit une étape depuis l'onglet du test (2.3-e) : l'élément du rapport d'import qui la
+/// désigne suit, s'il existe encore. Renvoie le rapport à jour.
+pub fn rewrite_from_test(
+    data_dir: &Path,
+    root: &Path,
+    project: Uuid,
+    step: &crate::bruno::StepRef,
+    choice: ScriptChoice,
+) -> Result<Option<ImportReport>, CommandError> {
+    let index = load_report(data_dir, project).and_then(|report| {
+        let prefix = report.folder.clone();
+        report.items.iter().position(|item| {
+            item.status == ItemStatus::ToRewrite
+                && item.step.as_ref().is_some_and(|s| {
+                    s.id == step.id
+                        && s.phase == step.phase
+                        && (s.path == step.path
+                            || prefix
+                                .as_ref()
+                                .is_some_and(|p| format!("{p}/{}", s.path) == step.path))
+                })
+        })
+    });
+    match index {
+        Some(index) => {
+            resolve_script(data_dir, root, project, index, choice).map(|(report, _)| Some(report))
+        }
+        None => rewrite_step(root, step, choice).map(|_| None),
+    }
 }
 
 /// « Annuler » : le fichier retrouve son script, l'élément sa suite d'avant.

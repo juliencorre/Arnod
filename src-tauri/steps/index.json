@@ -1,0 +1,367 @@
+{
+  "format": 1,
+  "source": "arnod-steps",
+  "version": "2026.11.07",
+  "natures": [
+    {
+      "format": 1,
+      "id": "soap",
+      "version": "1.1.0",
+      "name": "SOAP",
+      "title": "Une opération d'un service SOAP",
+      "noun": "opération",
+      "description": "Appelle une opération d'un contrat WSDL : enveloppe XML, SOAPAction, WS-Addressing et WS-Security. Les assertions lisent la réponse par XPath.",
+      "family": "calls",
+      "publisher": "Arnod",
+      "engine": { "kind": "builtin", "id": "soap", "abi": 1 },
+      "action": "Envoyer",
+      "subject": { "key": "url", "label": "Adresse", "placeholder": "https://…?wsdl" },
+      "detect": [{ "kind": "suffix", "text": "?wsdl" }],
+      "form": [
+        { "key": "operation", "label": "Opération", "kind": "text", "placeholder": "CheckCredit" },
+        {
+          "key": "envelope",
+          "label": "Enveloppe",
+          "kind": "multiline",
+          "placeholder": "<soap:Envelope>…"
+        }
+      ],
+      "since": "2026.11.01",
+      "reviewed": true,
+      "projects": 3100,
+      "requires": ["Réseau : l'adresse du service, comme une requête REST"]
+    },
+    {
+      "format": 1,
+      "id": "ui",
+      "version": "0.9.0",
+      "name": "IHM · navigateur",
+      "title": "Des actions dans une page web",
+      "noun": "parcours",
+      "description": "Ouvre une page dans le navigateur du poste et y joue des actions : saisir, cliquer, vérifier un texte, lire une valeur. Une capture est gardée à chaque action.",
+      "family": "interface",
+      "publisher": "Arnod",
+      "engine": { "kind": "builtin", "id": "ui", "abi": 1 },
+      "action": "Jouer",
+      "subject": { "key": "url", "label": "Page", "placeholder": "https://…" },
+      "form": [
+        {
+          "key": "browser",
+          "label": "Navigateur",
+          "kind": "choice",
+          "default": "Sans fenêtre",
+          "options": ["Sans fenêtre", "Avec fenêtre"]
+        }
+      ],
+      "since": "2026.11.01",
+      "reviewed": true,
+      "projects": 1800,
+      "requires": [
+        "Le navigateur du poste (Edge, Chrome ou Chromium)",
+        "Réseau : les pages ouvertes par le parcours"
+      ]
+    },
+    {
+      "format": 1,
+      "id": "script",
+      "version": "1.2.0",
+      "name": "Script",
+      "title": "Quelques lignes de JavaScript",
+      "noun": "script",
+      "description": "Calcule une valeur ou vérifie une règle en JavaScript, isolé : ni disque ni réseau, deux secondes au plus.",
+      "family": "code",
+      "publisher": "Arnod",
+      "engine": { "kind": "builtin", "id": "script", "abi": 1 },
+      "action": "Exécuter",
+      "subject": { "key": "code", "label": "Code", "placeholder": "vars.set(\"total\", …)" },
+      "since": "2026.11.01",
+      "reviewed": true,
+      "projects": 2700,
+      "requires": ["Rien : ni disque ni réseau"]
+    },
+    {
+      "format": 1,
+      "id": "batch",
+      "version": "1.0.0",
+      "name": "Batch",
+      "title": "Un traitement lancé par une commande",
+      "noun": "traitement",
+      "description": "Lance une commande sur ce poste ou sur un serveur SSH et attend sa fin. Réussi si le code de sortie est celui attendu ; la sortie est gardée.",
+      "family": "jobs",
+      "publisher": "Arnod",
+      "engine": { "kind": "builtin", "id": "batch", "abi": 1 },
+      "action": "Lancer",
+      "subject": {
+        "key": "command",
+        "label": "Commande",
+        "placeholder": "./facturation.sh --date {{date}}"
+      },
+      "form": [
+        {
+          "key": "where",
+          "label": "Où",
+          "kind": "choice",
+          "default": "Ce poste",
+          "options": ["Ce poste", "Un serveur SSH"]
+        },
+        {
+          "key": "host",
+          "label": "Serveur",
+          "kind": "text",
+          "placeholder": "{{batchHost}}",
+          "visibleWhen": { "key": "where", "in": ["Un serveur SSH"] }
+        },
+        {
+          "key": "user",
+          "label": "Utilisateur",
+          "kind": "text",
+          "visibleWhen": { "key": "where", "in": ["Un serveur SSH"] }
+        },
+        {
+          "key": "password",
+          "label": "Clé ou mot de passe",
+          "kind": "secret",
+          "hint": "Jamais écrit dans le projet",
+          "visibleWhen": { "key": "where", "in": ["Un serveur SSH"] }
+        },
+        { "key": "directory", "label": "Dossier de travail", "kind": "text" },
+        { "key": "timeout", "label": "Délai", "kind": "text", "default": "15 min" },
+        { "key": "exitCode", "label": "Réussi si code de sortie =", "kind": "text", "default": "0" }
+      ],
+      "since": "2026.11.01",
+      "reviewed": true,
+      "projects": 950,
+      "requires": [
+        "Ce poste : la commande, dans le dossier de travail",
+        "Réseau : le serveur SSH de l'environnement (batchHost)"
+      ]
+    },
+    {
+      "format": 1,
+      "id": "kafka",
+      "version": "1.0.2",
+      "name": "Kafka",
+      "title": "Publier ou lire un message",
+      "noun": "message",
+      "description": "Publie un message sur un topic, ou attend un message qui correspond (clé, contenu) à partir de maintenant ou du début du topic.",
+      "family": "messages",
+      "publisher": "communauté",
+      "engine": {
+        "kind": "wasm",
+        "module": "kafka.wasm",
+        "sha256": "5e7591255bcca52f5a43b83a4aa4d0f5e67b911887f17f2961bb498ae2813601",
+        "abi": 1
+      },
+      "action": "Exécuter",
+      "subject": { "key": "topic", "label": "Topic", "placeholder": "orders.paid" },
+      "detect": [{ "kind": "prefix", "text": "kafka://" }],
+      "form": [
+        {
+          "key": "mode",
+          "label": "Action",
+          "kind": "choice",
+          "default": "Attendre",
+          "options": ["Attendre", "Publier"]
+        },
+        {
+          "key": "from",
+          "label": "À partir de",
+          "kind": "choice",
+          "default": "Maintenant",
+          "options": ["Maintenant", "Début du topic"],
+          "visibleWhen": { "key": "mode", "in": ["Attendre"] }
+        },
+        {
+          "key": "brokers",
+          "label": "Serveurs",
+          "kind": "text",
+          "placeholder": "{{kafkaBrokers}}"
+        },
+        { "key": "timeout", "label": "Délai", "kind": "text", "default": "30 s" },
+        {
+          "key": "match",
+          "label": "Message attendu si",
+          "kind": "text",
+          "placeholder": "value.status = PAID",
+          "visibleWhen": { "key": "mode", "in": ["Attendre"] }
+        },
+        { "key": "key", "label": "Clé", "kind": "text" },
+        {
+          "key": "value",
+          "label": "Contenu",
+          "kind": "multiline",
+          "placeholder": "{ … }",
+          "visibleWhen": { "key": "mode", "in": ["Publier"] }
+        }
+      ],
+      "since": "2026.11.07",
+      "reviewed": true,
+      "projects": 2400,
+      "network": [{ "field": "brokers", "port": 9092 }],
+      "requires": ["Réseau : le broker de l'environnement (kafkaBrokers) ; rien d'autre"],
+      "repository": "github.com/arnod-steps/kafka"
+    },
+    {
+      "format": 1,
+      "id": "sql",
+      "version": "0.8.1",
+      "name": "SQL",
+      "title": "Une requête sur une base de données",
+      "noun": "requête",
+      "description": "Exécute une requête SQL paramétrée sur une base de l'environnement et renvoie les lignes : les assertions portent sur leur nombre et leurs valeurs.",
+      "family": "data",
+      "publisher": "Arnod",
+      "engine": {
+        "kind": "wasm",
+        "module": "sql.wasm",
+        "sha256": "87d974f48909b399713d035a80788ba5e6312505ff2d33a54752dd1f7fe95c63",
+        "abi": 1
+      },
+      "action": "Exécuter",
+      "subject": {
+        "key": "query",
+        "label": "Requête",
+        "placeholder": "SELECT … FROM … WHERE id = :id"
+      },
+      "detect": [{ "kind": "keywords", "words": ["SELECT", "INSERT", "UPDATE", "DELETE", "WITH"] }],
+      "form": [
+        {
+          "key": "database",
+          "label": "Base",
+          "kind": "choice",
+          "default": "PostgreSQL",
+          "options": ["PostgreSQL"]
+        },
+        {
+          "key": "connection",
+          "label": "Connexion",
+          "kind": "text",
+          "placeholder": "{{dbHost}}:5432/boutique"
+        },
+        { "key": "user", "label": "Utilisateur", "kind": "text" },
+        {
+          "key": "password",
+          "label": "Mot de passe",
+          "kind": "secret",
+          "hint": "Jamais écrit dans le projet"
+        },
+        {
+          "key": "parameters",
+          "label": "Paramètres",
+          "kind": "multiline",
+          "placeholder": ":id = 42"
+        },
+        { "key": "limit", "label": "Lignes au plus", "kind": "text", "default": "100" },
+        { "key": "timeout", "label": "Délai", "kind": "text", "default": "30 s" }
+      ],
+      "since": "2026.11.07",
+      "reviewed": true,
+      "projects": 1200,
+      "network": [{ "field": "connection", "port": 5432 }],
+      "requires": ["Réseau : la base de la connexion ; rien d'autre"],
+      "repository": "github.com/arnod-steps/sql"
+    },
+    {
+      "format": 1,
+      "id": "grpc",
+      "version": "0.5.0",
+      "name": "gRPC",
+      "title": "Un appel unaire d'un service gRPC",
+      "noun": "appel",
+      "description": "Appelle une méthode unaire d'un service décrit par un fichier .proto du projet : message en JSON, réponse en JSON.",
+      "family": "calls",
+      "publisher": "communauté",
+      "engine": {
+        "kind": "wasm",
+        "module": "grpc.wasm",
+        "sha256": "a0eb2fe736ce291218d7850f22044afc4f1bbaec1137b97eb38e49642a83d3a0",
+        "abi": 1
+      },
+      "action": "Appeler",
+      "subject": {
+        "key": "target",
+        "label": "Serveur",
+        "placeholder": "grpc://{{grpcHost}}:50051"
+      },
+      "detect": [{ "kind": "prefix", "text": "grpc://" }],
+      "form": [
+        {
+          "key": "proto",
+          "label": "Fichier .proto",
+          "kind": "text",
+          "placeholder": "protos/boutique.proto"
+        },
+        {
+          "key": "method",
+          "label": "Méthode",
+          "kind": "text",
+          "placeholder": "boutique.Stock/Reserve"
+        },
+        { "key": "message", "label": "Message", "kind": "multiline", "placeholder": "{ … }" },
+        {
+          "key": "metadata",
+          "label": "Métadonnées",
+          "kind": "multiline",
+          "placeholder": "authorization: Bearer {{token}}"
+        },
+        { "key": "timeout", "label": "Délai", "kind": "text", "default": "30 s" }
+      ],
+      "network": [{ "field": "target", "port": 50051 }],
+      "files": ["proto"],
+      "since": "2026.11.07",
+      "reviewed": false,
+      "projects": 640,
+      "requires": [
+        "Réseau : le serveur de l'environnement ; rien d'autre",
+        "Un fichier .proto du projet"
+      ],
+      "repository": "github.com/arnod-steps/grpc"
+    },
+    {
+      "format": 1,
+      "id": "sftp",
+      "version": "1.2.0",
+      "name": "SFTP",
+      "title": "Déposer ou lire un fichier",
+      "noun": "fichier",
+      "description": "Dépose un fichier du projet sur un serveur SFTP, ou lit un fichier distant pour en vérifier le contenu.",
+      "family": "files",
+      "publisher": "Arnod",
+      "engine": { "kind": "builtin", "id": "ssh", "abi": 1 },
+      "action": "Exécuter",
+      "subject": {
+        "key": "path",
+        "label": "Chemin distant",
+        "placeholder": "/depot/commandes.csv"
+      },
+      "detect": [{ "kind": "prefix", "text": "sftp://" }],
+      "form": [
+        {
+          "key": "mode",
+          "label": "Action",
+          "kind": "choice",
+          "default": "Lire",
+          "options": ["Lire", "Déposer"]
+        },
+        { "key": "host", "label": "Serveur", "kind": "text", "placeholder": "{{sftpHost}}" },
+        { "key": "user", "label": "Utilisateur", "kind": "text" },
+        {
+          "key": "password",
+          "label": "Clé ou mot de passe",
+          "kind": "secret",
+          "hint": "Jamais écrit dans le projet"
+        },
+        {
+          "key": "file",
+          "label": "Fichier du projet",
+          "kind": "text",
+          "visibleWhen": { "key": "mode", "in": ["Déposer"] }
+        }
+      ],
+      "since": "2026.11.01",
+      "reviewed": true,
+      "projects": 780,
+      "requires": ["Réseau : le serveur SSH de l'environnement (sftpHost)"]
+    }
+  ]
+}

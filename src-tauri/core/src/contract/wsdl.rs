@@ -196,6 +196,8 @@ struct SoapOperation {
     rpc: bool,
     documentation: Option<String>,
     input: Option<String>,
+    /// Message de sortie (V5 lot D : réponse d'exemple d'un mock).
+    output: Option<String>,
 }
 
 fn by_name<'a>(definitions: &'a Element, kind: &str, name: &str) -> Option<&'a Element> {
@@ -306,6 +308,10 @@ pub fn load(text: &str) -> Result<Contract, String> {
                     .and_then(|o| o.child("input"))
                     .and_then(|i| i.attribute("message"))
                     .map(str::to_owned),
+                output: abstract_op
+                    .and_then(|o| o.child("output"))
+                    .and_then(|i| i.attribute("message"))
+                    .map(str::to_owned),
             });
         }
     }
@@ -319,7 +325,22 @@ pub fn load(text: &str) -> Result<Contract, String> {
     let contract_operations = operations
         .iter()
         .map(|operation| {
-            let body = body_sample(definitions, &schemas, operation, target);
+            let body = body_sample(
+                definitions,
+                &schemas,
+                operation,
+                operation.input.as_deref(),
+                &operation.name,
+                target,
+            );
+            let reply = body_sample(
+                definitions,
+                &schemas,
+                operation,
+                operation.output.as_deref(),
+                &format!("{}Response", operation.name),
+                target,
+            );
             details.insert(
                 operation.name.clone(),
                 json!({
@@ -329,6 +350,7 @@ pub fn load(text: &str) -> Result<Contract, String> {
                         SoapVersion::V12 => "1.2",
                     },
                     "envelope": envelope::wrap(operation.version, &body),
+                    "response": envelope::wrap(operation.version, &reply),
                     "description": operation.documentation,
                 }),
             );
@@ -379,17 +401,17 @@ fn split_address(address: &str) -> (Option<String>, String) {
     )
 }
 
-/// Contenu de `soap:Body` d'une opération, indenté de 4.
+/// Contenu de `soap:Body` du message `message` d'une opération (entrée ou sortie), indenté de 4 ;
+/// `name` : élément d'un appel RPC ou d'un message vide.
 fn body_sample(
     definitions: &Element,
     schemas: &Schemas<'_>,
     operation: &SoapOperation,
+    message: Option<&str>,
+    name: &str,
     target: &str,
 ) -> String {
-    let message = operation
-        .input
-        .as_deref()
-        .and_then(|m| by_name(definitions, "message", m));
+    let message = message.and_then(|m| by_name(definitions, "message", m));
     let parts: Vec<&Element> = message
         .map(|m| m.elements().filter(|e| e.local_name() == "part").collect())
         .unwrap_or_default();
@@ -403,7 +425,7 @@ fn body_sample(
         }
         return format!(
             "    <ns:{0} xmlns:ns=\"{1}\">\n{inner}    </ns:{0}>\n",
-            operation.name,
+            name,
             xml::escape_attribute(target)
         );
     }
@@ -434,7 +456,7 @@ fn body_sample(
     if out.is_empty() {
         out = format!(
             "    <ns:{0} xmlns:ns=\"{1}\"/>\n",
-            operation.name,
+            name,
             xml::escape_attribute(target)
         );
     }
@@ -461,6 +483,22 @@ pub fn description(contract: &Contract, operation: &Operation) -> Option<String>
 pub fn sample_envelope(contract: &Contract, operation: &Operation) -> Option<String> {
     details(contract, operation)?
         .get("envelope")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// Réponse d'exemple d'une opération (enveloppe du message de sortie), pour un mock (lot D).
+pub fn sample_response(contract: &Contract, operation: &Operation) -> Option<String> {
+    details(contract, operation)?
+        .get("response")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// `SOAPAction` d'une opération.
+pub fn action(contract: &Contract, operation: &Operation) -> Option<String> {
+    details(contract, operation)?
+        .get("action")?
         .as_str()
         .map(str::to_owned)
 }

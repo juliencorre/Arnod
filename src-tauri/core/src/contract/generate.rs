@@ -222,7 +222,7 @@ fn produces_v2(contract: &Contract, operation: &Operation) -> Vec<String> {
 }
 
 /// Réponses attendues de l'opération : une par code documenté (R8).
-fn examples_for(contract: &Contract, operation: &Operation) -> Vec<Example> {
+pub(crate) fn examples_for(contract: &Contract, operation: &Operation) -> Vec<Example> {
     let doc = &contract.doc;
     let Some(responses) = contract.responses(operation) else {
         return Vec::new();
