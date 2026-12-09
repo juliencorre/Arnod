@@ -78,10 +78,7 @@ fn la_nature_sql_s_essaie_et_se_reconnait() {
         .iter()
         .find(|n| n.definition.id == "kafka")
         .expect("Kafka au catalogue");
-    assert!(
-        !kafka.trial && !kafka.runnable,
-        "module Kafka pas encore livré"
-    );
+    assert!(kafka.trial && kafka.runnable, "module Kafka livré (lot E1)");
     let detection = super::detect("select * from orders").expect("reconnue");
     assert_eq!(detection.nature, "sql");
 }
@@ -105,6 +102,7 @@ fn adresses_permises_tirees_de_la_connexion() {
     let allowed = |connection: &str| {
         run::allowed(
             &definition,
+            "SELECT 1",
             &values(&[("connection", connection), ("user", "u")]),
         )
     };

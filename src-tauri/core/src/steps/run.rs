@@ -13,7 +13,13 @@ use crate::wasm;
 
 /// Modules embarqués dans le cœur : nom de fichier et octets. Leur empreinte est celle de
 /// l'index embarqué (vérifié par un test, R2) ; `scripts/steps-wasm.mjs` les reconstruit.
-const MODULES: [(&str, &[u8]); 1] = [("sql.wasm", include_bytes!("../../../steps/wasm/sql.wasm"))];
+const MODULES: [(&str, &[u8]); 2] = [
+    ("sql.wasm", include_bytes!("../../../steps/wasm/sql.wasm")),
+    (
+        "kafka.wasm",
+        include_bytes!("../../../steps/wasm/kafka.wasm"),
+    ),
+];
 
 /// Délai d'une étape quand le champ « Délai » est vide ou absent.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -144,28 +150,53 @@ pub fn parse_timeout(text: &str) -> Result<Duration, String> {
 }
 
 /// Adresses que le module peut joindre (R5) : `hôte:port` tirés des champs réseau de la
-/// définition. Rien d'autre n'est ouvert.
-pub fn allowed(definition: &Definition, values: &BTreeMap<String, String>) -> Vec<String> {
-    definition
-        .network
-        .iter()
-        .filter_map(|access| {
-            let value = values.get(&access.field)?.trim();
+/// définition, plusieurs séparés par des virgules (serveurs Kafka). Un champ vide prend les
+/// hôtes d'un sujet écrit en adresse (`kafka://hôte:port/topic`). Rien d'autre n'est ouvert.
+pub fn allowed(
+    definition: &Definition,
+    subject: &str,
+    values: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for access in &definition.network {
+        let written = values.get(&access.field).map_or("", |v| v.trim());
+        let written = if written.is_empty() {
+            subject_hosts(subject)
+        } else {
+            written
+        };
+        for item in written.split([',', ';', ' ', '\n']) {
+            let value = item.trim();
             let value = value.split_once("://").map_or(value, |(_, rest)| rest);
-            let host = value.split('/').next()?.trim();
+            let Some(host) = value.split('/').next().map(str::trim) else {
+                continue;
+            };
             if host.is_empty() {
-                return None;
+                continue;
             }
             let has_port = host.rsplit_once(':').is_some_and(|(_, port)| {
                 !port.is_empty() && port.chars().all(|c| c.is_ascii_digit())
             }) && !host.ends_with(']');
-            Some(if has_port {
+            let address = if has_port {
                 wasm::normalize_address(host)
             } else {
                 wasm::normalize_address(&format!("{host}:{}", access.port))
-            })
-        })
-        .collect()
+            };
+            if !out.contains(&address) {
+                out.push(address);
+            }
+        }
+    }
+    out
+}
+
+/// Hôtes d'un sujet écrit en adresse : `kafka://a:9092,b:9092/topic` → `a:9092,b:9092`.
+fn subject_hosts(subject: &str) -> &str {
+    subject
+        .trim()
+        .split_once("://")
+        .and_then(|(_, rest)| rest.rsplit_once('/'))
+        .map_or("", |(hosts, _)| hosts)
 }
 
 /// Une variable `{{…}}` dans un essai sans projet : rien ne peut la remplacer.
@@ -318,9 +349,19 @@ pub fn execute_in(
         Ok(timeout) => timeout,
         Err(message) => return StepRunResult::failed(capitalize(&message), 0),
     };
-    let input = json!({ "subject": subject, "values": values });
+    // L'heure du poste : le module n'a qu'une horloge relative (`now_ms`).
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    let input = json!({ "subject": subject, "values": values, "now": now });
     let started = Instant::now();
-    let output = wasm::run(bytes, sha256, &input, allowed(definition, values), timeout);
+    let output = wasm::run(
+        bytes,
+        sha256,
+        &input,
+        allowed(definition, subject, values),
+        timeout,
+    );
     let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     match output {
         Ok(output) => result_of(&output, elapsed),

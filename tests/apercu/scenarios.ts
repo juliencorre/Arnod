@@ -906,6 +906,25 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
   },
 
+  // V6 lot E - Nature Kafka (docs/plan-v6.md, NA3).
+  "2.1-a-quater": {
+    description: "Kafka choisi dans « Essayer une étape », message attendu reçu (2.1-a quater)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.cliquer(".try__nature");
+      await g.cliquer('[role="menuitemradio"]', "Kafka");
+      await g.saisir(".try__input", "orders.paid");
+      await g.cliquer(".segmented__option", "Début du topic");
+      await g.saisir('.nature-form input[placeholder="{{kafkaBrokers}}"]', "kafka-recette:9092");
+      await g.saisir(
+        '.nature-form input[placeholder="value.status = PAID"]',
+        "value.status = PAID",
+      );
+      await g.cliquer(".try__form .button--primary", "Exécuter");
+      await g.attendre(200);
+    },
+  },
+
   // V6 lot B2 - Nature Batch (docs/plan-v6.md, NA2).
   "2.1-a-quinquies": {
     description: "Batch choisi dans « Essayer une étape », commande lancée (2.1-a quinquies)",

@@ -16,6 +16,8 @@ pub mod values;
 #[cfg(test)]
 mod index_tests;
 #[cfg(test)]
+mod kafka_tests;
+#[cfg(test)]
 mod run_tests;
 #[cfg(test)]
 mod tests;

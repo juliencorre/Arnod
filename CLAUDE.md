@@ -66,9 +66,9 @@ projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue
 « Mocks »).
 
 **Version 6** (en cours) : `docs/plan-v6.md` (catalogue signé, moteur WASM, SQL, Batch, IHM,
-enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2, C1 et D1 livrés
+enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2, C1, D1 et E1 livrés
 (sections « Catalogue des étapes signé », « Moteur WASM et nature SQL », « Nature Batch et étapes
-du catalogue » et « Étape IHM »).
+du catalogue », « Étape IHM » et « Nature Kafka »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -197,7 +197,7 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
   tests/                Tests d'intégration (application Tauri simulée : mises à jour)
   steps/rest.json       Définition de la nature REST, embarquée par le cœur
   steps/index.json      Index embarqué du catalogue des étapes (V6)
-  steps/wasm/           Modules des natures (crates no_std : abi/, sql/) et leurs .wasm embarqués
+  steps/wasm/           Modules des natures (crates no_std : abi/, sql/, kafka/) et leurs .wasm embarqués
   core/                 Cœur sans Tauri (crate arnod-core, V2 lot C) : application et ligne de
                         commande s'en servent
     src/error.rs        CommandError, erreur commune des commandes
@@ -1621,6 +1621,27 @@ Référence : `docs/plan-v6.md`, lot B (cas NA1, règles R2, R5, R6), écran 2.1
   (résumé, message et code, tableau). Rien n'est gardé ; une variable `{{…}}` est refusée.
   Interface : `TryStep` (bouton de la nature, « Exécution en cours… »), `StepRunOutput.vue` ; faux
   cœur : `runStep` de `tests/fakeSteps.ts`.
+
+## Nature Kafka
+
+Référence : `docs/plan-v6.md`, lot E1 (cas NA3, règle R5), écran 2.1-a quater.
+
+- Module `steps/wasm/kafka/` (`no_std`) : protocole Kafka écrit à la main (`wire.rs`) :
+  ApiVersions v0 d'abord, puis Metadata (v1 à v8 selon le serveur), Produce v3, ListOffsets v1 et
+  Fetch v4, versions gardées par Kafka 4 (KIP-896) ; lots de messages version 2 (CRC-32C,
+  entiers variables), sans compression ni transactions ; ni SASL ni TLS (un serveur qui ferme la
+  connexion le fait dire).
+- « Publier » : partition de la clé par murmur2, comme le client Java (sans clé : au hasard),
+  `acks=all`, horodaté à l'heure du poste (`now` de l'entrée, posé par `run::execute_in`).
+  « Attendre » : positions de départ par ListOffsets (fin ou début du topic), puis Fetch par
+  leader jusqu'au délai (moins une marge, pour dire ce qui a été lu) ; « Message attendu si »
+  (`check.rs` : `value.chemin = valeur`, `!=`, `contient`, `key = …`, « et » ; sans opérateur,
+  texte contenu) et la clé exacte.
+- R5 : `run::allowed` prend chaque serveur de « Serveurs » (virgules), ou les hôtes d'un sujet
+  `kafka://hôtes/topic` ; un leader annoncé ailleurs n'est pas joint (« ajoutez-le à
+  « Serveurs » »). Tests contre un faux serveur (`steps/kafka_tests.rs`, CRC-32C et murmur2
+  vérifiés sur les valeurs de référence) ; un vrai serveur si `ARNOD_KAFKA_TEST` (`hôte:port`,
+  topic `arnod-test`) ; faux serveur des e2e : `e2e/fakeKafka.ts`.
 
 ## Nature Batch et étapes du catalogue
 

@@ -94,7 +94,7 @@ const ALWAYS = ["rest", "soap", "script"];
 /** Moteurs déjà livrés (`READY_ENGINES`). */
 const READY = ["http", "soap", "script", "batch", "ui"];
 /** Modules WebAssembly embarqués dans le cœur (`steps::run::MODULES`, V6 lot B). */
-const MODULES = ["sql.wasm"];
+const MODULES = ["sql.wasm", "kafka.wasm"];
 
 /** Version tenue pour vue sur un poste neuf (`FIRST_SEEN`). */
 const FIRST_SEEN = "2026.11.01";
@@ -216,6 +216,48 @@ export function stepCatalog(fs: FakeSteps, project: string | null): StepCatalog 
 export const STEP_CATALOG: StepCatalog = stepCatalog(createFakeSteps(), null);
 
 /**
+ * Nature Kafka (V6 lot E, NA3) : « Publier » rend la partition et la position du message ;
+ * « Attendre » rend le message qui correspond, sauf une condition sur « CANCELLED », qu'aucun
+ * message ne remplit (le cœur joue le vrai protocole, testé côté Rust).
+ */
+function runKafka(topic: string, values: Record<string, string>): StepRunResult {
+  const key = values.key ?? "";
+  if (values.mode === "Publier") {
+    return {
+      ok: true,
+      summary: "Publié · partition 0 · offset 41 · 9 ms",
+      table: {
+        columns: ["Topic", "Partition", "Offset", "Clé"],
+        rows: [[topic, "0", "41", key]],
+        total: 1,
+        truncated: false,
+      },
+      durationMs: 9,
+    };
+  }
+  const condition = values.match ?? "";
+  if (/CANCELLED/.test(condition)) {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: `Aucun message où ${condition} sur « ${topic} » en 30,0 s (3 messages lus). Dernier lu : {"id":"ord_8812","status":"PAID"}`,
+      durationMs: 30_000,
+    };
+  }
+  return {
+    ok: true,
+    summary: "Message reçu · partition 0 · offset 41 · 1,2 s · 3 lus",
+    table: {
+      columns: ["Partition", "Offset", "Clé", "Contenu"],
+      rows: [["0", "41", key || "ord_8812", '{"id":"ord_8812","status":"PAID","total":129.9}']],
+      total: 1,
+      truncated: false,
+    },
+    durationMs: 1200,
+  };
+}
+
+/**
  * « Exécuter » une nature du catalogue (`steps_run`, V6 lot B) : lignes d'exemple de la table
  * `orders` ; une table « absente » donne l'erreur SQLSTATE 42P01, une variable `{{…}}` est
  * refusée comme dans le cœur.
@@ -235,6 +277,7 @@ export function runStep(
     };
   }
   if (nature === "batch") return runBatch(subject, values);
+  if (nature === "kafka") return runKafka(subject, values);
   if (/absente/i.test(subject)) {
     return {
       ok: false,

@@ -125,7 +125,7 @@ embarqués sont comptés.
       un test (SQL, Batch), mot de passe au coffre.
 - [x] **C1** Étape IHM : modèle, panneau, moteur CDP, capture ; 4.3-h, 4.3-i.
 - [x] **D1** Enregistreur IHM.
-- [ ] **E1** Nature Kafka ; 2.1-a quater.
+- [x] **E1** Nature Kafka ; 2.1-a quater.
 - [ ] **F1** Nature gRPC unaire.
 - [ ] **G1** SSH : Batch sur un serveur, nature SFTP.
 

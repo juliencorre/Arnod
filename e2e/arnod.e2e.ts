@@ -34,6 +34,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type FakeKafka, startFakeKafka } from "./fakeKafka";
 
 import {
   type Browser,
@@ -4497,6 +4498,101 @@ describe("Version 6, lot B - Nature SQL (2.1-a ter)", () => {
       timeout: 10_000,
       timeoutMsg: "échec attendu sans connexion",
     });
+    await browser.$("main .try__input").click();
+    await browser.keys("Escape");
+  });
+});
+
+describe("Version 6, lot E - Nature Kafka (2.1-a quater)", () => {
+  let kafka: FakeKafka;
+
+  beforeAll(async () => {
+    kafka = await startFakeKafka("orders.paid");
+  });
+
+  afterAll(async () => {
+    await kafka.close();
+  });
+
+  /** Remplit le champ `label` du formulaire de la nature. */
+  async function setField(label: string, value: string): Promise<void> {
+    await browser.execute(
+      (name, text) => {
+        const tag = Array.from(document.querySelectorAll("main .nature-form__label")).find(
+          (l) => l.textContent.trim() === name,
+        );
+        const field = document.getElementById(tag?.getAttribute("for") ?? "");
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
+          throw new Error(`champ « ${name} » introuvable`);
+        }
+        field.value = text;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      label,
+      value,
+    );
+  }
+
+  async function summary(pattern: RegExp, what: string): Promise<void> {
+    await browser.waitUntil(
+      async () => {
+        const el = browser.$("main .run__summary");
+        return (await el.isExisting()) && pattern.test(await el.getText());
+      },
+      { timeout: 15_000, timeoutMsg: what },
+    );
+  }
+
+  it("publier puis attendre le message qui correspond, par le module WASM (NA3)", async () => {
+    await chooseWorkspace("Tous les projets");
+    await browser.$("main .try__nature").click();
+    await waitForAny('[role="menuitemradio"]', "natures attendues");
+    await clickText('[role="menuitemradio"]', "Kafka");
+    await browser
+      .$('main [role="group"][aria-label="Formulaire de la nature Kafka"]')
+      .waitForDisplayed();
+    await browser.execute((value) => {
+      const input = document.querySelector<HTMLInputElement>("main .try__input");
+      if (!input) throw new Error("entrée « Essayer une étape » introuvable");
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, "orders.paid");
+    // Publier : la clé choisit la partition, le contenu part tel quel.
+    await clickText("main .segmented__option", "Publier");
+    await setField("Serveurs", `127.0.0.1:${String(kafka.port)}`);
+    await setField("Clé", "ord_8812");
+    await setField("Contenu", '{"id":"ord_8812","status":"PAID"}');
+    await clickText("main .try__form button", "Exécuter");
+    await summary(/^Publié · partition 0 · offset 0 · \d+ ms$/, "message publié attendu");
+    expect(kafka.log).toEqual([{ key: "ord_8812", value: '{"id":"ord_8812","status":"PAID"}' }]);
+    // Attendre depuis le début du topic le message payé de cette commande.
+    await clickText("main .segmented__option", "Attendre");
+    await clickText("main .segmented__option", "Début du topic");
+    await setField("Message attendu si", "value.status = PAID");
+    await clickText("main .try__form button", "Exécuter");
+    await summary(/^Message reçu · partition 0 · offset 0 · /, "message reçu attendu");
+    const cells = await browser.execute(() =>
+      Array.from(document.querySelectorAll("main .run__table tbody td")).map((c) =>
+        c.textContent.trim(),
+      ),
+    );
+    expect(cells).toEqual(["0", "0", "ord_8812", '{"id":"ord_8812","status":"PAID"}']);
+    await browser.execute(() => {
+      document.querySelectorAll<HTMLElement>(".toast__close").forEach((b) => {
+        b.click();
+      });
+    });
+    await screenshot(browser, "v6-kafka-essai");
+    // Rien ne correspond : l'échec dit ce qui a été lu.
+    await setField("Message attendu si", "value.status = CANCELLED");
+    await setField("Délai", "2 s");
+    await clickText("main .try__form button", "Exécuter");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .run__message").isExisting()) &&
+        (await browser.$("main .run__message").getText()).includes("1 message lu"),
+      { timeout: 15_000, timeoutMsg: "échec « aucun message » attendu" },
+    );
     await browser.$("main .try__input").click();
     await browser.keys("Escape");
   });
