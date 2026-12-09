@@ -155,11 +155,13 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
 
 export type ContextContract = { name: string, version: string, };
+
+export type ContractComparison = { previous: string, current: string, endpoints: Array<EndpointChange>, };
 
 export type ContractLink = { file: string, operation: string, };
 
@@ -183,9 +185,11 @@ export type CoverCandidate = { id: string, title: string, since: string, criteri
 
 export type CoverLink = { id: string, title: string | null, criteria: Array<string>, ended: boolean, };
 
-export type Coverage = { product: string, productName: string, version: string, versionNumber: string, inForce: number, covered: number, failed: number, uncovered: number, criticalUncovered: number, byType: Array<KindCoverage>, priorities: Array<CoverageRow>, rows: Array<CoverageRow>, excluded: Array<string>, };
+export type Coverage = { product: string, productName: string, version: string, versionNumber: string, inForce: number, covered: number, failed: number, uncovered: number, criticalUncovered: number, byType: Array<KindCoverage>, priorities: Array<CoverageRow>, rows: Array<CoverageRow>, excluded: Array<string>, environments: Array<string>, validated: number, };
 
-export type CoverageRow = { id: string, title: string, type: RequirementKind, criticality: Criticality, status: RequirementStatus, tests: number, failed: boolean, failedTest: string | null, };
+export type CoverageCell = "passed" | "failed" | "notRun" | "noTest";
+
+export type CoverageRow = { id: string, title: string, type: RequirementKind, criticality: Criticality, status: RequirementStatus, tests: number, failed: boolean, failedTest: string | null, anomalies: Array<string>, cells: Array<CoverageCell>, validated: boolean, };
 
 export type CreatedTest = { folder: string, step: string, };
 
@@ -248,6 +252,10 @@ export type DiffPart = "status" | "header" | "body" | "assertion";
 export type DrawnValue = { name: string, value: string, source: string | null, };
 
 export type DynamicValue = { name: string, description: string, example: string, };
+
+export type EndpointChange = { key: string, method: string, path: string, summary: string | null, kind: EndpointChangeKind, breaking: boolean, details: Array<string>, };
+
+export type EndpointChangeKind = "added" | "removed" | "modified";
 
 export type EndpointSpec = { delay: number, rules: Array<MockRule>, };
 
@@ -449,7 +457,9 @@ export type LayoutNode = { "kind": "zone" } & ZoneView | { "kind": "split", id: 
 
 export type LayoutPreset = "one" | "twoColumns" | "twoRows" | "three" | "four";
 
-export type LinkedTest = { path: string, name: string, criteria: Array<string>, version: string | null, result: boolean | null, endedLinks: Array<string>, };
+export type LinkedAnomaly = { id: string, title: string, severity: AnomalySeverity, status: AnomalyStatus, test: string | null, };
+
+export type LinkedTest = { path: string, name: string, criteria: Array<string>, version: string | null, result: boolean | null, endedLinks: Array<string>, review: boolean, };
 
 export type LinkedView = { path: string, name: string, method: HttpMethod, examples: Array<ExampleRef>, };
 
@@ -631,7 +641,7 @@ export type RequirementChangeLine = { what: string, before: string, after: strin
 
 export type RequirementCheck = { changes: Array<RequirementChangeLine>, replacementId: string, until: string | null, from: string | null, };
 
-export type RequirementDetail = { requirement: Requirement, folder: string, file: string, status: RequirementStatus, criteria: Array<CriterionCoverage>, tests: Array<LinkedTest>, replaces: RequirementRow | null, replacedBy: RequirementRow | null, suggestedEnd: string | null, passed: number, failed: boolean, };
+export type RequirementDetail = { requirement: Requirement, folder: string, file: string, status: RequirementStatus, criteria: Array<CriterionCoverage>, tests: Array<LinkedTest>, replaces: RequirementRow | null, replacedBy: RequirementRow | null, suggestedEnd: string | null, passed: number, failed: boolean, review: ReviewCause | null, anomalies: Array<LinkedAnomaly>, };
 
 export type RequirementDraft = { title: string, description: string, type: RequirementKind, criticality: Criticality, criteria: Array<CriterionDraft>, folder: string, source: string, endpoints: Array<string>, };
 
@@ -662,6 +672,16 @@ export type ResponseHeader = { name: string, value: string, };
 export type ResultChange = { result: RequestResult, origin: string, };
 
 export type RetryPlan = { attempt: number, maxAttempts: number, delaySeconds: number, };
+
+export type ReviewCause = { id: string, kind: ReviewCauseKind, subject: string, title: string, summary: string, at: string, by: string, changes: Array<RequirementChangeLine>, previous?: Requirement, comparison?: ContractComparison, tests: Array<ReviewTest>, };
+
+export type ReviewCauseKind = "requirement" | "contract";
+
+export type ReviewChange = { view: ReviewView, lifted: number, undo: string | null, };
+
+export type ReviewTest = { path: string, name: string, reason: string, endpoint?: string, };
+
+export type ReviewView = { causes: Array<ReviewCause>, tests: Array<string>, contracts: Array<ReviewCause>, };
 
 export type RewriteProposal = { covered: number, total: number, rows: Array<ProposalRow>, };
 
@@ -1357,6 +1377,7 @@ export type CheckFileProblem = Check<Same<Ipc.FileProblem, FileProblem>>;
 export type CheckRequirementsView = Check<Same<Ipc.RequirementsView, RequirementsView>>;
 export type CheckCriterionCoverage = Check<Same<Ipc.CriterionCoverage, CriterionCoverage>>;
 export type CheckLinkedTest = Check<Same<Ipc.LinkedTest, LinkedTest>>;
+export type CheckLinkedAnomaly = Check<Same<Ipc.LinkedAnomaly, LinkedAnomaly>>;
 export type CheckRequirementDetail = Check<Same<Ipc.RequirementDetail, RequirementDetail>>;
 export type CheckRequirementsChange = Check<Same<Ipc.RequirementsChange, RequirementsChange>>;
 export type CheckRequirementChangeLine = Check<Same<Ipc.RequirementChangeLine, RequirementChangeLine>>;
@@ -1368,6 +1389,7 @@ export type CheckTestProposalCriterion = Check<Same<Ipc.TestProposalCriterion, T
 export type CheckTestProposal = Check<Same<Ipc.TestProposal, TestProposal>>;
 export type CheckNewCoveringTest = Check<Same<Ipc.NewCoveringTest, NewCoveringTest>>;
 export type CheckCoverageRow = Check<Same<Ipc.CoverageRow, CoverageRow>>;
+export type CheckCoverageCell = Check<Same<Ipc.CoverageCell, CoverageCell>>;
 export type CheckKindCoverage = Check<Same<Ipc.KindCoverage, KindCoverage>>;
 export type CheckCoverage = Check<Same<Ipc.Coverage, Coverage>>;
 export type CheckImportRow = Check<Same<Ipc.ImportRow, ImportRow>>;
@@ -1468,6 +1490,14 @@ export type CheckFailureRow = Check<Same<Ipc.FailureRow, FailureRow>>;
 export type CheckVersionDashboard = Check<Same<Ipc.VersionDashboard, VersionDashboard>>;
 export type CheckDashboardTarget = Check<Same<Ipc.DashboardTarget, DashboardTarget>>;
 export type CheckDashboardFormat = Check<Same<Ipc.DashboardFormat, DashboardFormat>>;
+export type CheckEndpointChangeKind = Check<Same<Ipc.EndpointChangeKind, EndpointChangeKind>>;
+export type CheckEndpointChange = Check<Same<Ipc.EndpointChange, EndpointChange>>;
+export type CheckContractComparison = Check<Same<Ipc.ContractComparison, ContractComparison>>;
+export type CheckReviewCauseKind = Check<Same<Ipc.ReviewCauseKind, ReviewCauseKind>>;
+export type CheckReviewTest = Check<Same<Ipc.ReviewTest, ReviewTest>>;
+export type CheckReviewCause = Check<Same<Ipc.ReviewCause, ReviewCause>>;
+export type CheckReviewView = Check<Same<Ipc.ReviewView, ReviewView>>;
+export type CheckReviewChange = Check<Same<Ipc.ReviewChange, ReviewChange>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

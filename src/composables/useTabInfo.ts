@@ -62,6 +62,9 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
     if (content.kind === "anomalies" || content.kind === "anomaly") {
       return { name: anomalies.tabName(content), badge: "ANOM", dirty: false };
     }
+    if (content.kind === "review") {
+      return { name: "À revoir", badge: "⟲", dirty: false };
+    }
     if (content.kind === "dashboard") {
       return { name: "Tableau de bord", badge: "◫", dirty: false };
     }

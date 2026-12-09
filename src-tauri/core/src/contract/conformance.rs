@@ -66,7 +66,10 @@ pub fn check(contract: &Contract, key: &str, response: &ResponseData) -> Result<
 }
 
 /// Schéma JSON de la réponse déclarée, s'il y en a un.
-fn response_schema<'a>(contract: &'a Contract, declared: &'a Value) -> Option<&'a Value> {
+pub(crate) fn response_schema<'a>(
+    contract: &'a Contract,
+    declared: &'a Value,
+) -> Option<&'a Value> {
     match contract.kind {
         // V5 : la conformité d'une réponse SOAP n'est pas vérifiée (pas de schéma JSON).
         SpecKind::Wsdl => None,

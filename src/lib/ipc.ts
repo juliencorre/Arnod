@@ -46,6 +46,8 @@ import type {
   RequirementDetail,
   RequirementDraft,
   RequirementsChange,
+  ReviewChange,
+  ReviewView,
   RequirementsView,
   TestCoverage,
   TestProposal,
@@ -959,13 +961,17 @@ export const ipc = {
     draft: RequirementDraft,
   ): Promise<RequirementCheck> =>
     call<RequirementCheck>("recette_requirement_check", { project, id, draft }),
-  /** « Modifier » : correction sans `until`, sinon fin en `until` et remplaçante. */
+  /**
+   * « Modifier » : correction sans `until`, sinon fin en `until` et remplaçante ; `review` : la
+   * règle change sur place et ses tests sont à revoir (V8 lot C, IM1).
+   */
   recetteRequirementEdit: (
     project: string,
     id: string,
     draft: RequirementDraft,
     until: string | null,
     replacement: string | null,
+    review = false,
   ): Promise<RequirementsChange> =>
     call<RequirementsChange>("recette_requirement_edit", {
       project,
@@ -973,7 +979,16 @@ export const ipc = {
       draft,
       until,
       replacement,
+      review,
     }),
+  /** Tests à revoir du projet (6.6-e). */
+  recetteReview: (project: string): Promise<ReviewView> =>
+    call<ReviewView>("recette_review", { project }),
+  /** « Toujours valable » (IM3). */
+  recetteReviewValid: (project: string, tests: string[]): Promise<ReviewChange> =>
+    call<ReviewChange>("recette_review_valid", { project, tests }),
+  recetteReviewUndo: (project: string, token: string): Promise<ReviewView> =>
+    call<ReviewView>("recette_review_undo", { project, token }),
   recetteRequirementTerminate: (
     project: string,
     id: string,

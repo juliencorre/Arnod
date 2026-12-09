@@ -77,8 +77,8 @@ produits et versions », « Exigences », « Campagnes », « Étapes manuelles 
 du fabricant »).
 
 **Version 8** (en cours) : `docs/plan-v8.md` (critères de sortie et PV, tableau de bord, analyse
-d'impact ; lots en `claude/v8-<lot>`). Lots A et B livrés (sections « Critères de sortie et PV » et
-« Tableau de bord »).
+d'impact ; lots en `claude/v8-<lot>`). Lots A, B et C livrés (sections « Critères de sortie et PV »,
+« Tableau de bord » et « Analyse d'impact »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -2010,3 +2010,30 @@ Référence : `docs/plan-v8.md`, lot B (cas TB1 à TB5, règles R5, R6), écrans
   `DashboardProduct` (6.7-b), `DashboardVersion` (6.5-b bis), `DashboardFailures` (6.7-d) ;
   entrée `DashboardEntry` en tête des sections du projet dès qu'il a des produits. Affichage dans
   `lib/dashboard.ts` (pur). Faux cœur : `tests/fakeDashboard.ts` (vues de la maquette).
+
+## Analyse d'impact
+
+Référence : `docs/plan-v8.md`, lot C (cas IM1 à IM4, règles R7, R8 ; décision Q6), écrans 6.6-a
+à 6.6-e et 6.2-d.
+
+- Les tests à revoir vivent dans `recette/a-revoir.yml` (`recette/review.rs`) : des causes
+  (`R1`…, exigence ou contrat, date, auteur, ce qui a changé, tests marqués avec leur raison). Une
+  exigence enregistrée avec « Oui, ses tests sont à revoir » (`recette_requirement_edit`,
+  `review: true`) marque ses tests (`mark_requirement`, l'ancienne version gardée dans la cause).
+- Contrat (R8, Q6) : `contract_save` relit le texte d'avant ; si la version change,
+  `contract/compare.rs` (pur) compare les deux (paramètres, corps de la requête, réponse de
+  succès ; type changé, champ devenu obligatoire hors réponse ou valeur d'énumération retirée :
+  cassant) et `tree::transfer::tests_calling` donne les tests qui appellent les opérations
+  modifiées ou retirées (`contract_saved`).
+- Une marque se lève à la prochaine modification enregistrée du test (`lift_on_save`, appelé par
+  `request_save` et `flow_save`) ou par « Toujours valable » (`recette_review_valid`, « Annuler »
+  par `recette_review_undo`) ; chaque changement diffuse la portée `recette` (origine vide).
+- Couverture (6.6-d) : `req_links::attach_anomalies` (anomalies ouvertes de chaque exigence,
+  `RequirementDetail.anomalies`) et `attach_matrix` (dernière exécution terminée de chaque
+  environnement de la chaîne ; « validée » : réussie dans la dernière exécution qui a joué ses
+  tests).
+- Interface : store `review` (affichage dans `lib/review.ts`, pur), contenu `review`
+  (`ReviewTab`, 6.6-e), ligne « ⟲ N À revoir » du référentiel (`TreePanel`), ⟲ sur la ligne d'un
+  test (`TreeRow`), `ReviewBanner` dans `TestTab` et `RequestEditor` (6.6-b), comparaison dans
+  `ContractTab` (6.6-c), bandeau, ancienne version et anomalies dans `RequirementTab` (6.6-a).
+  Faux cœur : `tests/fakeReview.ts`.

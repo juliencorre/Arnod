@@ -179,6 +179,9 @@ export type CommandName =
   | "recette_requirement_create"
   | "recette_requirement_check"
   | "recette_requirement_edit"
+  | "recette_review"
+  | "recette_review_valid"
+  | "recette_review_undo"
   | "recette_requirement_terminate"
   | "recette_requirement_duplicate"
   | "recette_requirement_move"
@@ -1324,7 +1327,8 @@ export type ContentRef =
   /** V7 lot E1 : une anomalie (6.4-c à 6.4-e). */
   | { kind: "anomaly"; projectId: string; id: string }
   | { kind: "pv"; projectId: string; version: string; number: number }
-  | { kind: "dashboard"; projectId: string };
+  | { kind: "dashboard"; projectId: string }
+  | { kind: "review"; projectId: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -3811,6 +3815,18 @@ export interface LinkedTest {
   result: boolean | null;
   /** Exigences terminées qu'il couvre encore. */
   endedLinks: string[];
+  /** Marqué à revoir (6.6-a, IM1). */
+  review: boolean;
+}
+
+/** Une anomalie ouverte d'un test lié (6.6-a, IM4). */
+export interface LinkedAnomaly {
+  id: string;
+  title: string;
+  severity: AnomalySeverity;
+  status: AnomalyStatus;
+  /** Nom du test d'origine. */
+  test: string | null;
 }
 
 /** Une exigence ouverte (6.2-b). */
@@ -3827,6 +3843,10 @@ export interface RequirementDetail {
   /** Tests réussis à leur dernière exécution ; `failed` : au moins un en échec. */
   passed: number;
   failed: boolean;
+  /** Dernière modification qui a marqué ses tests à revoir, tant qu'il en reste (6.6-a). */
+  review: ReviewCause | null;
+  /** Anomalies ouvertes de ses tests, ou qui la citent (IM4). */
+  anomalies: LinkedAnomaly[];
 }
 
 /** Référentiel après une modification ; `id` : exigence ou dossier touché ; `undo` : jeton. */
@@ -3916,7 +3936,15 @@ export interface CoverageRow {
   tests: number;
   failed: boolean;
   failedTest: string | null;
+  /** Anomalies ouvertes de ses tests (6.6-d, IM4). */
+  anomalies: string[];
+  /** Résultat sur chaque environnement de `Coverage.environments`. */
+  cells: CoverageCell[];
+  validated: boolean;
 }
+
+/** Une case de la matrice de couverture (6.2-d). */
+export type CoverageCell = "passed" | "failed" | "notRun" | "noTest";
 
 export interface KindCoverage {
   type: RequirementKind;
@@ -3940,6 +3968,10 @@ export interface Coverage {
   priorities: CoverageRow[];
   rows: CoverageRow[];
   excluded: string[];
+  /** Environnements de la matrice, dans l'ordre de la chaîne (6.2-d). */
+  environments: string[];
+  /** Exigences validées : tous leurs tests réussis à la dernière exécution qui les a joués. */
+  validated: number;
 }
 
 /** Une ligne d'un CSV importé ; `problem` : raison du refus. */
@@ -4664,3 +4696,74 @@ export type DashboardTarget =
   | { level: "version"; version: string; environment: string | null; failures: boolean };
 
 export type DashboardFormat = "html" | "pdf";
+
+// --- Analyse d'impact (V8 lot C, 6.6-a à 6.6-e) ------------------------------------------------
+
+/** Ce qui arrive à un endpoint d'une version du contrat à l'autre. */
+export type EndpointChangeKind = "added" | "removed" | "modified";
+
+/** Un endpoint changé (6.6-c). */
+export interface EndpointChange {
+  key: string;
+  method: string;
+  path: string;
+  summary: string | null;
+  kind: EndpointChangeKind;
+  breaking: boolean;
+  /** Ce qui change, en clair. */
+  details: string[];
+}
+
+/** Deux versions d'un contrat comparées (R8). */
+export interface ContractComparison {
+  previous: string;
+  current: string;
+  endpoints: EndpointChange[];
+}
+
+/** D'où vient un repère « à revoir ». */
+export type ReviewCauseKind = "requirement" | "contract";
+
+/** Un test marqué, et pourquoi (6.6-e). */
+export interface ReviewTest {
+  path: string;
+  name: string;
+  reason: string;
+  /** Opération appelée, pour un contrat. */
+  endpoint?: string;
+}
+
+/** Une exigence modifiée ou un contrat comparé, et les tests qu'il marque. */
+export interface ReviewCause {
+  id: string;
+  kind: ReviewCauseKind;
+  /** Identifiant de l'exigence, ou fichier du contrat. */
+  subject: string;
+  title: string;
+  summary: string;
+  /** `AAAA-MM-JJTHH:MM` (UTC). */
+  at: string;
+  by: string;
+  changes: RequirementChangeLine[];
+  /** Le texte d'avant d'une exigence (« Voir l'ancienne version »). */
+  previous?: Requirement;
+  comparison?: ContractComparison;
+  tests: ReviewTest[];
+}
+
+/** Tests à revoir du projet (6.6-e, repères ⟲). */
+export interface ReviewView {
+  /** Causes qui marquent encore un test, la plus récente d'abord. */
+  causes: ReviewCause[];
+  /** Tests marqués, sans doublon. */
+  tests: string[];
+  /** Dernière comparaison de chaque contrat (6.6-c). */
+  contracts: ReviewCause[];
+}
+
+/** Après « Toujours valable ». */
+export interface ReviewChange {
+  view: ReviewView;
+  lifted: number;
+  undo: string | null;
+}

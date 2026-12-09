@@ -25,6 +25,7 @@ import {
 
 import FlowDiagram from "@/components/flow/FlowDiagram.vue";
 import CoversField from "@/components/recette/CoversField.vue";
+import ReviewBanner from "@/components/review/ReviewBanner.vue";
 import FlowList from "@/components/flow/FlowList.vue";
 import StepPanel from "@/components/flow/StepPanel.vue";
 import StepPicker from "@/components/flow/StepPicker.vue";
@@ -388,6 +389,8 @@ onBeforeUnmount(() => {
               @retry="autosave.flush()"
             />
           </div>
+          <!-- V8 lot C (6.6-b) : un test à revoir. -->
+          <ReviewBanner v-if="view.test" :project-id="projectId" :path="path" />
           <CoversField v-if="view.test" :project-id="projectId" :test="path" />
         </template>
       </ViewHeader>

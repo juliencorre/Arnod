@@ -339,6 +339,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::req_view::RequirementDetail>();
     v.visit::<crate::recette::requirements::NewRequirement>();
     v.visit::<crate::commands::requirements::RequirementsChange>();
+    v.visit::<crate::recette::review::ReviewView>();
+    v.visit::<crate::commands::review::ReviewChange>();
     v.visit::<crate::commands::requirements::RequirementCheck>();
     v.visit::<crate::recette::req_links::TestCoverage>();
     v.visit::<crate::recette::req_links::TestProposal>();

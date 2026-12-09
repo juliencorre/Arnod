@@ -30,6 +30,7 @@ import { boutiqueAnomalies } from "../fakeAnomalies";
 import { boutiqueCampaigns } from "../fakeCampaigns";
 import { DEFAULT_MODEL } from "../fakeDecisions";
 import { boutiqueDashboard } from "../fakeDashboard";
+import { boutiqueReview } from "../fakeReview";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -4592,6 +4593,77 @@ Object.assign(SCENARIOS, {
     play: async (g: Gestes) => {
       await ouvrirVersion(g);
       await g.cliquer(".ver__link", "Voir les échecs");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V8 lot C : analyse d'impact (6.6-a à 6.6-e) ------------------------------------------------
+
+/** La recette de la maquette, EX-PAI-012 modifiée et l'API Commandes passée en v2.5.0. */
+function impact(): FakeCore {
+  const core = sortie();
+  ajouterContratCommandes(core);
+  const contract = core.contracts.files.get("contracts/commandes.yaml");
+  if (contract) contract.version = "2.5.0";
+  const anomalies = core.anomalies.projects[BOUTIQUE_TESTS];
+  const tie = (id: string, test: string): void => {
+    const a = anomalies?.get(id);
+    if (!a) return;
+    a.origin.test = test;
+    a.origin.name = test.split("/").at(-1) ?? test;
+  };
+  tie("ANO-0040", "paiements/plusieurs-fois/Paiement en 3 fois");
+  tie("ANO-0038", "commandes/Créer une commande");
+  boutiqueReview(core.review, core.requirements, BOUTIQUE_TESTS);
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "6.6-a": {
+    description: "Exigence modifiée : bandeau, ancienne version, tests à revoir, anomalies (6.6-a)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__review button", "Voir l'ancienne version");
+      await g.attendre(150);
+    },
+  },
+  "6.6-b": {
+    description: "Test à revoir : bandeau « Toujours valable · Comparer » et ⟲ (6.6-b)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".row__name", "Créer une commande");
+      await g.attendre(250);
+    },
+  },
+  "6.6-c": {
+    description: "Contrat comparé à sa version précédente (6.6-c)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".contract-row__main", "API Commandes");
+      await g.attendre(250);
+    },
+  },
+  "6.6-d": {
+    description: "Couverture par environnement, anomalies ouvertes sur leurs exigences (6.6-d)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--all", "Toutes les exigences");
+      await g.attendre(150);
+      await g.cliquer("[role='tab']", "Couverture");
+      await g.attendre(250);
+    },
+  },
+  "6.6-e": {
+    description: "Tests à revoir, par cause (6.6-e)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".tree__review", "⟲");
       await g.attendre(250);
     },
   },

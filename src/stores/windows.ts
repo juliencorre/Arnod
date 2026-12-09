@@ -142,6 +142,9 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
       a.kind === "anomaly" && b.kind === "anomaly" && a.projectId === b.projectId && a.id === b.id
     );
   }
+  if (a.kind === "review" || b.kind === "review") {
+    return a.kind === "review" && b.kind === "review" && a.projectId === b.projectId;
+  }
   if (a.kind === "dashboard" || b.kind === "dashboard") {
     return a.kind === "dashboard" && b.kind === "dashboard" && a.projectId === b.projectId;
   }
@@ -205,6 +208,8 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::pv::${content.version}::${String(content.number)}`;
     case "dashboard":
       return `${content.projectId}::tableau-de-bord`;
+    case "review":
+      return `${content.projectId}::a-revoir`;
     case "requirement":
       return `${content.projectId}::exigence::${content.id ?? `nouvelle::${content.folder}`}`;
   }

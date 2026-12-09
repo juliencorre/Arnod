@@ -67,6 +67,7 @@ pub fn run() {
         .manage(commands::search::SearchCache::default())
         .manage(commands::recette::RecetteUndo::default())
         .manage(commands::requirements::RequirementUndo::default())
+        .manage(commands::review::ReviewUndo::default())
         .manage(commands::campaigns::CampaignUndo::default())
         .manage(commands::tracker::TrackerTokens::default())
         .menu(menu::build)
@@ -318,6 +319,9 @@ pub fn run() {
             commands::requirements::recette_requirement_create,
             commands::requirements::recette_requirement_check,
             commands::requirements::recette_requirement_edit,
+            commands::review::recette_review,
+            commands::review::recette_review_valid,
+            commands::review::recette_review_undo,
             commands::requirements::recette_requirement_terminate,
             commands::requirements::recette_requirement_duplicate,
             commands::requirements::recette_requirement_move,

@@ -17,15 +17,22 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import SearchInput from "@/components/ui/SearchInput.vue";
 import EnvironmentChip from "@/components/workbench/EnvironmentChip.vue";
+import { CHANGE_LABELS, comparisonSummary, endpointTests } from "@/lib/review";
 import { onTablistKeydown } from "@/lib/tablist";
 import { fold, parseFilter } from "@/lib/treeFilter";
 import { contractKey, useContractsStore } from "@/stores/contracts";
 import { useInterfaceStore } from "@/stores/interface";
 import { useMocksStore } from "@/stores/mocks";
+import { useReviewStore } from "@/stores/review";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { OperationView } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; path: string }>();
+
+// V8 lot C (6.6-c) : la dernière comparaison du contrat, quand sa version a changé.
+const review = useReviewStore();
+review.ensure(props.projectId);
+const comparison = computed(() => review.comparisonOf(props.projectId, props.path));
 const mocks = useMocksStore();
 
 /** Au-delà de ce nombre d'opérations, un filtre les précède (S2). */
@@ -265,6 +272,51 @@ function onSourceKeydown(event: KeyboardEvent): void {
             Créer les requêtes ({{ selected.length }})
           </BaseButton>
         </div>
+        <section
+          v-if="comparison?.comparison"
+          class="compare"
+          :aria-label="`Comparaison à v${comparison.comparison.previous}`"
+        >
+          <p class="compare__summary">{{ comparisonSummary(comparison) }}</p>
+          <table v-if="comparison.comparison.endpoints.length > 0" class="compare__table">
+            <thead>
+              <tr>
+                <th scope="col">Méthode</th>
+                <th scope="col">Chemin</th>
+                <th scope="col">Description</th>
+                <th scope="col">Changement</th>
+                <th scope="col">Tests</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="e in comparison.comparison.endpoints" :key="e.key">
+                <td>
+                  <span class="op__method" :class="methodClass(e.method)">{{ e.method }}</span>
+                </td>
+                <td>
+                  <code class="op__path">{{ e.path }}</code>
+                </td>
+                <td class="compare__muted">{{ e.summary ?? "" }}</td>
+                <td>
+                  <span class="compare__kind">{{ CHANGE_LABELS[e.kind] }}</span>
+                  <span v-if="e.breaking" class="compare__breaking">cassant</span>
+                  <span v-for="d in e.details" :key="d" class="compare__detail">{{ d }}</span>
+                </td>
+                <td>
+                  <button
+                    v-if="endpointTests(comparison, e.key) > 0"
+                    type="button"
+                    class="compare__review"
+                    @click="review.open(projectId)"
+                  >
+                    ⟲ {{ endpointTests(comparison, e.key) }} à revoir
+                  </button>
+                  <span v-else class="compare__muted">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
         <SearchInput
           v-if="total > OPERATION_FILTER_MIN"
           v-model="filterText"
@@ -461,6 +513,75 @@ function onSourceKeydown(event: KeyboardEvent): void {
   margin: 0;
   font-size: var(--text-body);
   color: var(--color-muted);
+}
+
+.compare {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.compare__summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.compare__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.compare__table th {
+  padding: 0.25rem 0.5rem;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.compare__table td {
+  padding: 0.25rem 0.5rem;
+  border-top: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.compare__muted {
+  color: var(--color-muted);
+}
+
+.compare__kind {
+  margin-right: 0.375rem;
+}
+
+.compare__breaking {
+  margin-right: 0.375rem;
+  font-weight: 600;
+  color: var(--color-danger);
+}
+
+.compare__detail {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.compare__review {
+  min-height: var(--control-sm);
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: var(--color-link);
+  background: none;
+  cursor: pointer;
+}
+
+.compare__review:hover {
+  text-decoration: underline;
 }
 
 .contract__servers {

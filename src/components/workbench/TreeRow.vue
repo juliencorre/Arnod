@@ -51,6 +51,7 @@ import { useSelectionStore } from "@/stores/selection";
 import { useTemplatesStore } from "@/stores/templates";
 import { useTransferStore } from "@/stores/transfer";
 import { useWindowsStore } from "@/stores/windows";
+import { useReviewStore } from "@/stores/review";
 import { useSyncStore } from "@/stores/sync";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { FolderNode } from "@/lib/tree";
@@ -83,6 +84,9 @@ const stepNumber = computed(() =>
 const CHEVRON_OPEN = "M2.5 4.5 6 8l3.5-3.5";
 const CHEVRON_CLOSED = "M4.5 2.5 8 6l-3.5 3.5";
 const isTest = computed(() => props.node.kind === "folder" && props.node.test);
+// V8 lot C (6.6-b) : ⟲ sur un test à revoir.
+const review = useReviewStore();
+const toReview = computed(() => isTest.value && review.isMarked(props.projectId, props.node.path));
 
 /**
  * Lignes sous un dossier ouvert. Un test montre toutes ses étapes dans l'ordre du schéma (4.2-a),
@@ -710,6 +714,9 @@ function toggleFromChevron(): void {
             </svg>
           </span>
           <span v-title-if-cut class="row__name">{{ node.name }}</span>
+          <span v-if="toReview" class="row__review" title="À revoir"
+            ><span aria-hidden="true">⟲</span><span class="visually-hidden">à revoir</span></span
+          >
           <!-- 1.2-h : un test se lit comme une requête, sa marque seule ; un dossier, son compte. -->
           <StatusCount
             class="row__count"
@@ -989,6 +996,12 @@ function toggleFromChevron(): void {
 }
 
 /* Pastille de l'auteur d'un changement récupéré (7.1-d) : une initiale, jamais la couleur seule. */
+.row__review {
+  flex: none;
+  font-size: var(--text-small);
+  color: var(--color-text);
+}
+
 .row__author {
   display: inline-grid;
   place-items: center;

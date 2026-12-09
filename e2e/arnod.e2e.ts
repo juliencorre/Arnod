@@ -6953,3 +6953,160 @@ describe("Version 8, lot B - Tableau de bord (6.7-a, 6.7-b, 6.5-b bis, 6.7-d)", 
     await screenshot(browser, "v8-echecs");
   });
 });
+
+describe("Version 8, lot C - Analyse d'impact (6.6-a à 6.6-e)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const exigence = () => path.join(project(), "recette", "exigences", "Impact", "EX-IMP-001.yml");
+  const revoir = () => path.join(project(), "recette", "a-revoir.yml");
+  const contract = (version: string, required: string) =>
+    `openapi: 3.0.3\ninfo:\n  title: API Impact\n  version: ${version}\npaths:\n  /impact-orders:\n    post:\n      operationId: createImpactOrder\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                items:\n                  type: array\n                  items:\n                    type: object\n${required}                    properties:\n                      qty:\n                        type: integer\n      responses:\n        "201":\n          description: Créée\n`;
+
+  function invoke(cmd: string, args: Record<string, unknown>): Promise<unknown> {
+    return browser.execute(
+      (name, payload) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__.invoke(name, payload),
+      cmd,
+      args,
+    );
+  }
+
+  async function projectId(): Promise<string> {
+    const { snapshot } = (await invoke("catalog_load", {})) as {
+      snapshot: { projects: { id: string; name: string }[] };
+    };
+    const found = snapshot.projects.find((p) => p.name === "boutique-tests");
+    if (!found) throw new Error("projet boutique-tests introuvable");
+    return found.id;
+  }
+
+  beforeAll(() => {
+    // Produit « Impact », une exigence à deux critères, un test qui la couvre (C2) et appelle
+    // POST /impact-orders, et le contrat de cette opération en 1.0.0.
+    const produits = path.join(project(), "recette", "produits.yml");
+    mkdirSync(path.dirname(produits), { recursive: true });
+    const impact =
+      "  - id: impact\n    name: Impact\n    versions:\n      - id: impact-v1\n        number: v1\n        state: inProgress\n";
+    if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${impact}`);
+    else if (!readFileSync(produits, "utf8").includes("id: impact\n")) {
+      const text = readFileSync(produits, "utf8");
+      writeFileSync(produits, `${text.endsWith("\n") ? text : `${text}\n`}${impact}`);
+    }
+    mkdirSync(path.dirname(exigence()), { recursive: true });
+    writeFileSync(
+      exigence(),
+      "format: 1\nid: EX-IMP-001\ntitle: Commander en quantité\nproduct: impact\ntype: business\ncriticality: high\ncriteria:\n  - id: C1\n    text: La commande est créée\n  - id: C2\n    text: Quantité de 1 à 99\nlastCriterion: 2\nsince: impact-v1\n",
+    );
+    const test = path.join(project(), "Impact", "Commander");
+    mkdirSync(test, { recursive: true });
+    writeFileSync(
+      path.join(test, "folder.yml"),
+      "info:\n  name: Commander\n  type: folder\n  tags:\n    - version:impact-v1\n    - exig:EX-IMP-001#C2\n",
+    );
+    writeFileSync(
+      path.join(test, "Créer.yml"),
+      "info:\n  name: Créer\n  type: http\n  seq: 1\nhttp:\n  method: POST\n  url: http://localhost/impact-orders\n",
+    );
+    mkdirSync(path.join(project(), "contracts"), { recursive: true });
+    writeFileSync(path.join(project(), "contracts", "impact.yaml"), contract("1.0.0", ""));
+    if (existsSync(revoir())) rmSync(revoir());
+  });
+
+  it("une exigence dont le sens change marque ses tests à revoir (IM1, 6.6-a, 6.6-b, 6.6-e)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.$("aside .reqs__row--all").waitForDisplayed({ timeout: 15_000 });
+    await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("main .reqtab__id")).some((b) =>
+            b.textContent.includes("EX-IMP-001"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "EX-IMP-001 attendue dans le référentiel" },
+    );
+    await clickText("main .reqtab__id", "EX-IMP-001");
+    await browser.waitUntil(
+      async () => (await browser.$("main .req__title").getText()).includes("EX-IMP-001"),
+      { timeout: 10_000, timeoutMsg: "EX-IMP-001 ouverte attendue" },
+    );
+    await clickText("main .req__head button", "Modifier");
+    await browser.$("main .req__form").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        "main .reqform__criterion:nth-child(2) input",
+      );
+      if (!input) throw new Error("critère C2 introuvable");
+      input.value = "Quantité de 1 à 50";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await browser.$("main .req__meaning").waitForDisplayed({ timeout: 10_000 });
+    await browser.$("main .req__meaning input[value='review']").click();
+    await clickText("main .req__head button", "Enregistrer");
+    await browser.waitUntil(() => existsSync(revoir()), {
+      timeout: 10_000,
+      timeoutMsg: "recette/a-revoir.yml attendu",
+    });
+    const text = readFileSync(revoir(), "utf8");
+    expect(text).toContain("Impact/Commander");
+    expect(text).toContain("EX-IMP-001 C2 modifié");
+    expect(readFileSync(exigence(), "utf8")).toContain("Quantité de 1 à 50");
+    await browser.$("main .req__review").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .req__review").getText()).toContain("à revoir");
+    await clickText("main .req__review button", "Voir l'ancienne version");
+    await browser.$("main .req__old").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .req__old").getText()).toContain("1 à 99");
+    await screenshot(browser, "v8-exigence-modifiee");
+
+    // 6.6-e : la ligne « ⟲ 1 À revoir » du référentiel ouvre la liste.
+    await clickText("aside .tree__review", "À revoir");
+    await browser.$("main .rev__table").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .rev__title").getText()).toContain("1 test");
+    await screenshot(browser, "v8-a-revoir");
+  });
+
+  it("une nouvelle version du contrat se compare et marque les tests qui l'appellent (IM2, 6.6-c)", async () => {
+    const id = await projectId();
+    await invoke("contract_save", {
+      project: id,
+      path: "contracts/impact.yaml",
+      text: contract("1.1.0", "                    required:\n                      - qty\n"),
+    });
+    await browser.waitUntil(() => readFileSync(revoir(), "utf8").includes("POST /impact-orders"), {
+      timeout: 10_000,
+      timeoutMsg: "cause du contrat attendue dans a-revoir.yml",
+    });
+    await browser.waitUntil(
+      async () => (await browser.$("main .rev").getText()).includes("API Impact"),
+      { timeout: 10_000, timeoutMsg: "cause du contrat attendue dans la liste" },
+    );
+    await clickText("main .rev__subject", "API Impact");
+    await browser.$("main .compare").waitForDisplayed({ timeout: 10_000 });
+    const compare = await browser.$("main .compare").getText();
+    expect(compare).toContain("/impact-orders");
+    expect(compare).toContain("cassant");
+    await screenshot(browser, "v8-contrat-compare");
+  });
+
+  it("« Toujours valable » retire le test de la liste, « Annuler » le remet (IM3)", async () => {
+    await clickText("aside .tree__review", "À revoir");
+    await browser.$("main .rev__title").waitForDisplayed({ timeout: 10_000 });
+    await clickText("main .rev__action button", "Toujours valable");
+    await browser.waitUntil(() => !readFileSync(revoir(), "utf8").includes("Impact/Commander"), {
+      timeout: 10_000,
+      timeoutMsg: "test retiré de a-revoir.yml attendu",
+    });
+    await browser.$(".toast__action").click();
+    await browser.waitUntil(() => readFileSync(revoir(), "utf8").includes("Impact/Commander"), {
+      timeout: 10_000,
+      timeoutMsg: "test remis par « Annuler » attendu",
+    });
+  });
+});

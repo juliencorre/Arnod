@@ -1705,11 +1705,11 @@ pages:
       d:
         etat: livré
         version: V7
-        pr: [147]
+        pr: [147, 154]
         captures: [v7-couverture]
         ecart:
-          texte: "Les exigences « validées » et la matrice par environnement viennent avec les campagnes (lot C1) ; le dernier résultat d'un test est celui de ses étapes sur le poste (statuts)."
-          aligner: code
+          texte: "Le dernier résultat d'un test est celui de ses étapes sur le poste (statuts) ; « validées » et la matrice par environnement viennent des exécutions de campagne de la version (V8 lot C, 6.6-d)."
+          aligner: maquette
   "6.3":
     nom: "Campagnes"
     version: V7
@@ -1901,12 +1901,46 @@ pages:
     liees: ["6.2", "3.1"]
     journal:
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
+      - "2026-12-09 : a à e livrés (V8 lot C) : exigence modifiée « ses tests sont à revoir », bandeau dans le test, comparaison de deux versions d'un contrat, anomalies ouvertes et matrice par environnement, liste « À revoir » et « Toujours valable »."
     ecrans:
-      a: { etat: à faire }
-      b: { etat: à faire }
-      c: { etat: à faire }
-      d: { etat: à faire }
-      e: { etat: à faire }
+      a:
+        etat: livré
+        version: V8
+        pr: [154]
+        captures: [v8-exigence-modifiee]
+        ecart:
+          texte: "« Oui, ses tests sont à revoir » est un troisième choix de « Le sens change-t-il ? » (avec « Non, correction » et « Oui, terminer et remplacer ») ; l'ancienne version se montre sur place, les critères changés barrés."
+          aligner: maquette
+      b:
+        etat: livré
+        version: V8
+        pr: [154]
+        ecart:
+          texte: "Sans capture e2e propre : le bandeau est vérifié par Vitest et l'aperçu Playwright (scénario 6.6-b). Il se retire seul à la prochaine modification enregistrée du test, ou par « Toujours valable »."
+          aligner: maquette
+      c:
+        etat: livré
+        version: V8
+        pr: [154]
+        captures: [v8-contrat-compare]
+        ecart:
+          texte: "La comparaison se fait quand la version du contrat change à l'enregistrement (Q6), avec la version précédente ; elle couvre paramètres, corps de la requête et réponse de succès (sous-ensemble de JSON Schema), sans choisir deux versions quelconques."
+          aligner: maquette
+      d:
+        etat: livré
+        version: V8
+        pr: [154]
+        ecart:
+          texte: "Sans capture e2e propre (vérifiée par Vitest et l'aperçu, scénario 6.6-d). Les colonnes portent le nom complet des environnements ; une case est marquée ✓ ✕ ○ —, jamais la couleur seule."
+          aligner: maquette
+      e:
+        etat: livré
+        version: V8
+        pr: [154]
+        captures: [v8-a-revoir]
+        ecart:
+          texte: "« À revoir » est une ligne du référentiel de tests (⟲ N), qui ouvre la liste en onglet ; un test marqué par deux causes paraît sous chacune, « Toujours valable » le retire de toutes (« Annuler »)."
+          aligner: maquette
   "6.7":
     nom: "Tableau de bord"
     version: V8

@@ -10,6 +10,7 @@ import type {
   CatalogSnapshot,
   CommandError,
   Coverage,
+  RequirementDetail,
   ExitView,
   SendOutcome,
   VersionDashboard,
@@ -48,9 +49,18 @@ import { createFakeRecette, handleRecette, type FakeRecette } from "./fakeRecett
 import { createFakeAnomalies, handleAnomalies, type FakeAnomalies } from "./fakeAnomalies";
 import { createFakeCampaigns, handleCampaigns, type FakeCampaigns } from "./fakeCampaigns";
 import { createFakeDashboard, handleDashboard, type FakeDashboard } from "./fakeDashboard";
+import {
+  createFakeReview,
+  handleReview,
+  liftOnSave,
+  markRequirement,
+  reviewView,
+  type FakeReview,
+} from "./fakeReview";
 import { createFakeDecisions, handleDecisions, type FakeDecisions } from "./fakeDecisions";
 import {
   createFakeRequirements,
+  attachMatrix,
   handleRequirements,
   type FakeRequirements,
 } from "./fakeRequirements";
@@ -121,6 +131,8 @@ export interface FakeCore {
   /** V8 lot A : critères de sortie, décisions et PV. */
   decisions: FakeDecisions;
   dashboard: FakeDashboard;
+  /** Version 8, lot C : tests à revoir. */
+  review: FakeReview;
   /** V6 lot A : catalogue des étapes (épinglage, nouveautés). */
   steps: FakeSteps;
 }
@@ -187,6 +199,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     anomalies: createFakeAnomalies(),
     decisions: createFakeDecisions(),
     dashboard: createFakeDashboard(),
+    review: createFakeReview(),
     steps: createFakeSteps(),
   };
 
@@ -235,12 +248,118 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
       const held = holds.get(cmd);
       if (held) {
         holds.delete(cmd);
-        return held.then(() => answer(cmd, rawArgs));
+        return held.then(() => reviewed(cmd, rawArgs));
       }
-      return answer(cmd, rawArgs);
+      return reviewed(cmd, rawArgs);
     },
     { shouldMockEvents: true },
   );
+
+  /**
+   * Version 8, lot C : l'analyse d'impact autour des autres commandes, comme le cœur : exigence
+   * modifiée « à revoir », levée à l'enregistrement d'un test (R7), repères et anomalies dans la
+   * fiche d'une exigence et la couverture (IM4).
+   */
+  function reviewed(cmd: string, rawArgs: unknown): unknown {
+    const args = (rawArgs ?? {}) as Record<string, unknown>;
+    const handled = handleReview(core.review, cmd, args);
+    if (handled !== undefined) {
+      core.calls.push({ cmd, args });
+      return handled;
+    }
+    const project = args.project as string;
+    const detailOf = (id: string): RequirementDetail =>
+      handleRequirements(
+        core.requirements,
+        core.recette,
+        "recette_requirement",
+        { project, id },
+        core.workbench,
+      ) as RequirementDetail;
+    const before =
+      cmd === "recette_requirement_edit" && args.review === true && args.until == null
+        ? detailOf(args.id as string)
+        : null;
+    const post = (out: unknown): unknown => {
+      if (before) {
+        const after = detailOf(args.id as string);
+        markRequirement(core.review, project, before.requirement, after.requirement, before.tests);
+      }
+      if ((cmd === "request_save" || cmd === "flow_save") && typeof args.path === "string") {
+        if (liftOnSave(core.review, project, args.path) > 0)
+          void core.emit("arnod://projet", {
+            projectId: project,
+            scope: "recette",
+            path: null,
+            origin: "",
+            renamed: [],
+            removed: [],
+          });
+      }
+      const anomalies = [...(core.anomalies.projects[project]?.values() ?? [])].filter(
+        (a) => a.status !== "closed" && a.status !== "rejected",
+      );
+      const linked = (id: string, tests: string[]): string[] =>
+        anomalies
+          .filter((a) => a.origin.requirement === id || tests.includes(a.origin.test ?? ""))
+          .map((a) => a.id)
+          .sort();
+      if (cmd === "recette_requirement") {
+        const detail = out as RequirementDetail;
+        const view = reviewView(core.review, project);
+        detail.review =
+          view.causes.find(
+            (c) => c.kind === "requirement" && c.subject === detail.requirement.id,
+          ) ?? null;
+        for (const t of detail.tests) t.review = view.tests.includes(t.path);
+        const ids = linked(
+          detail.requirement.id,
+          detail.tests.map((t) => t.path),
+        );
+        detail.anomalies = anomalies
+          .filter((a) => ids.includes(a.id))
+          .map((a) => ({
+            id: a.id,
+            title: a.title,
+            severity: a.severity,
+            status: a.status,
+            test: a.origin.test ? a.origin.name : null,
+          }));
+      }
+      if (cmd === "recette_coverage") {
+        const coverage = out as Coverage;
+        const links = core.requirements.links[project] ?? new Map<string, string[]>();
+        for (const row of [...coverage.rows, ...coverage.priorities]) {
+          const tests = [...links.entries()]
+            .filter(([, tags]) =>
+              tags.some((t) => t === `exig:${row.id}` || t.startsWith(`exig:${row.id}#`)),
+            )
+            .map(([path]) => path);
+          row.anomalies = linked(row.id, tests);
+        }
+        // 6.2-d : la matrice d'après les exécutions des campagnes de la version.
+        const executions = [
+          ...(core.campaigns.projects[project]?.validations
+            .get(args.version as string)
+            ?.executions.values() ?? []),
+        ].flat();
+        attachMatrix(
+          coverage,
+          core.workbench.envs.map((e) => e.name),
+          executions,
+          (id) =>
+            [...links.entries()]
+              .filter(([, tags]) =>
+                tags.some((t) => t === `exig:${id}` || t.startsWith(`exig:${id}#`)),
+              )
+              .map(([path]) => path),
+        );
+      }
+      return out;
+    };
+    const out = answer(cmd, rawArgs);
+    return out instanceof Promise ? out.then(post) : post(out);
+  }
 
   function answer(cmd: string, rawArgs: unknown): unknown {
     const args = (rawArgs ?? {}) as Record<string, unknown>;

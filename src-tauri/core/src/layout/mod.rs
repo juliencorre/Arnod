@@ -113,6 +113,9 @@ pub enum Content {
     /// gardé par la fenêtre.
     #[serde(rename_all = "camelCase")]
     Dashboard { project_id: Uuid },
+    /// V8 lot C : les tests à revoir du projet (6.6-e).
+    #[serde(rename_all = "camelCase")]
+    Review { project_id: Uuid },
 }
 
 impl Content {
@@ -136,7 +139,8 @@ impl Content {
             | Self::Anomalies { project_id, .. }
             | Self::Anomaly { project_id, .. }
             | Self::Pv { project_id, .. }
-            | Self::Dashboard { project_id } => Some(*project_id),
+            | Self::Dashboard { project_id }
+            | Self::Review { project_id } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -851,7 +855,8 @@ impl Layout {
                 | Content::Anomalies { .. }
                 | Content::Anomaly { .. }
                 | Content::Pv { .. }
-                | Content::Dashboard { .. } => false,
+                | Content::Dashboard { .. }
+                | Content::Review { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

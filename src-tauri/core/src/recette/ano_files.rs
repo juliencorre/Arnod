@@ -759,6 +759,18 @@ pub fn open_in(root: &Path, version: &str, environment: &str) -> Vec<Anomaly> {
     out
 }
 
+/// Anomalies ouvertes du projet, toutes versions (analyse d'impact, IM4).
+pub fn open_all(root: &Path) -> Vec<Anomaly> {
+    let mut out: Vec<Anomaly> = read_all(root)
+        .items
+        .into_iter()
+        .map(|(_, a)| a)
+        .filter(|a| a.status.is_open())
+        .collect();
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out
+}
+
 /// Anomalies d'une version métier, tous environnements (tableau de bord, 6.7).
 pub fn in_version(root: &Path, version: &str) -> Vec<Anomaly> {
     let mut out: Vec<Anomaly> = read_all(root)
