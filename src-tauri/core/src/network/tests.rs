@@ -40,6 +40,7 @@ fn prepared(url: impl Into<String>) -> Prepared {
         upload: None,
         bytes: None,
         client_cert: None,
+        ntlm: None,
     }
 }
 
@@ -1076,4 +1077,142 @@ async fn au1_certificat_client_presente_aux_serveurs_listes() {
     let response = net.send(&mut listed, None, &Cancel::new()).await.unwrap();
     assert_eq!(response.status, 200);
     assert_eq!(response.body, "reconnu !");
+}
+
+// ------------------------------------------------------------------ NTLM (V3 lot D, AU3)
+
+/// Serveur NTLM local : l'état de la négociation vit dans la connexion, comme IIS.
+/// Rend le port et le nombre de connexions ouvertes.
+fn ntlm_server(password: &'static str) -> (u16, Arc<std::sync::atomic::AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = connections.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::thread::spawn(move || {
+                let challenge = [7u8, 6, 5, 4, 3, 2, 1, 0];
+                let mut challenged = false;
+                loop {
+                    let mut head = Vec::new();
+                    let mut byte = [0u8; 1];
+                    while !head.ends_with(b"\r\n\r\n") {
+                        match stream.read(&mut byte) {
+                            Ok(1) => head.push(byte[0]),
+                            _ => return,
+                        }
+                    }
+                    let head = String::from_utf8_lossy(&head).to_string();
+                    let length = head
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                    let mut body = vec![0u8; length];
+                    stream.read_exact(&mut body).unwrap();
+                    let auth = head
+                        .lines()
+                        .find_map(|l| {
+                            l.split_once(':')
+                                .filter(|(n, _)| n.eq_ignore_ascii_case("authorization"))
+                                .map(|(_, v)| v.trim().to_owned())
+                        })
+                        .unwrap_or_default();
+                    let token = auth.strip_prefix("NTLM ").unwrap_or("");
+                    let decoded =
+                        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, token)
+                            .unwrap_or_default();
+                    let (status, extra, text) = match decoded.get(8) {
+                        Some(1) => {
+                            challenged = true;
+                            (
+                                "401 Unauthorized",
+                                format!(
+                                    "WWW-Authenticate: NTLM {}\r\n",
+                                    ntlm::test_challenge(challenge)
+                                ),
+                                String::new(),
+                            )
+                        }
+                        Some(3) if challenged => match ntlm::verify(token, challenge, password) {
+                            Some(user) => (
+                                "200 OK",
+                                String::new(),
+                                format!("bonjour {user} : {}", String::from_utf8_lossy(&body)),
+                            ),
+                            None => ("401 Unauthorized", String::new(), "refusé".to_owned()),
+                        },
+                        _ => (
+                            "401 Unauthorized",
+                            "WWW-Authenticate: NTLM\r\nWWW-Authenticate: Negotiate\r\n".to_owned(),
+                            String::new(),
+                        ),
+                    };
+                    let response = format!(
+                        "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\n\r\n{text}",
+                        text.len()
+                    );
+                    if stream.write_all(response.as_bytes()).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    (port, connections)
+}
+
+#[tokio::test]
+async fn au3_ntlm_repond_au_defi_sur_la_meme_connexion() {
+    let (port, connections) = ntlm_server("Pa55word");
+    let net = network();
+    let url = format!("http://127.0.0.1:{port}/commandes");
+
+    // Sans authentification : le défi reste 401.
+    let plain = net
+        .send(&mut prepared(&url), None, &Cancel::new())
+        .await
+        .unwrap();
+    assert_eq!(plain.status, 401);
+
+    let mut request = prepared(&url);
+    request.method = Method::Post;
+    request.body = Some("{\"sku\":\"A1\"}".into());
+    request.ntlm = Some(ntlm::NtlmGrant {
+        username: "jdupont".into(),
+        password: "Pa55word".into(),
+        domain: "BOUTIQUE".into(),
+    });
+    let before = connections.load(std::sync::atomic::Ordering::SeqCst);
+    let response = net.send(&mut request, None, &Cancel::new()).await.unwrap();
+    assert_eq!(response.status, 200);
+    assert_eq!(
+        response.body,
+        "bonjour BOUTIQUE\\jdupont : {\"sku\":\"A1\"}"
+    );
+    // Négociation et réponse au défi sur une seule connexion.
+    assert!(connections.load(std::sync::atomic::Ordering::SeqCst) - before <= 1);
+    // Le message d'authentification est masqué dans « Envoyé ».
+    let (_, sent) = request
+        .headers
+        .iter()
+        .find(|(n, _)| n == "Authorization")
+        .unwrap();
+    assert!(request.hidden.iter().any(|h| sent.ends_with(h.as_str())));
+
+    // Mauvais mot de passe : la 401 du serveur est rendue telle quelle.
+    let mut wrong = prepared(&url);
+    wrong.ntlm = Some(ntlm::NtlmGrant {
+        username: "BOUTIQUE\\jdupont".into(),
+        password: "faux".into(),
+        domain: String::new(),
+    });
+    let refused = net.send(&mut wrong, None, &Cancel::new()).await.unwrap();
+    assert_eq!(refused.status, 401);
+    assert_eq!(refused.body, "refusé");
 }

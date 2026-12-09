@@ -53,6 +53,7 @@ export function newRequest(name: string, overrides: Partial<RequestDoc> = {}): R
       name: "",
       value: "",
       location: "header",
+      domain: "",
       other: "",
       oauth2: emptyOAuth2(),
     },

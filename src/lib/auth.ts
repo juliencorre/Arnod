@@ -29,6 +29,8 @@ export function authLabel(kind: AuthKind, other = ""): string {
       return "clé d'API";
     case "oauth2":
       return "OAuth 2";
+    case "ntlm":
+      return "Windows (NTLM)";
     case "inherit":
       return "héritée";
     case "other":
@@ -61,6 +63,8 @@ export function authKindLabel(auth: Auth): string {
       return auth.oauth2.flow === "authorizationCode"
         ? "OAuth 2 · connexion"
         : "OAuth 2 · identifiants client";
+    case "ntlm":
+      return "Windows (NTLM)";
     case "other":
       return `${auth.other}, que Arnod n'envoie pas`;
     default:
@@ -73,6 +77,8 @@ export function authSentIn(auth: Auth): string | null {
   switch (auth.type) {
     case "basic":
       return `Authorization: Basic ${MASK}`;
+    case "ntlm":
+      return `Authorization: NTLM ${MASK}`;
     case "bearer":
       return `Authorization: Bearer ${MASK}`;
     case "apiKey":
@@ -89,6 +95,7 @@ export function authSentIn(auth: Auth): string | null {
 /** Variables `{{nom}}` lues par une authentification, dans l'ordre, sans doublon (AM35). */
 export function authVariables(auth: Auth): string[] {
   const fields = [
+    auth.domain,
     auth.username,
     auth.password,
     auth.token,

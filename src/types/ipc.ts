@@ -504,7 +504,8 @@ export interface Pair {
  * Type d'authentification. `inherit` (héritée du dossier) et `other` (digest, OAuth…)
  * sont conservés dans le fichier mais rien n'est envoyé.
  */
-export type AuthKind = "none" | "basic" | "bearer" | "apiKey" | "inherit" | "other" | "oauth2";
+export type AuthKind =
+  "none" | "basic" | "bearer" | "apiKey" | "inherit" | "other" | "oauth2" | "ntlm";
 export type ApiKeyLocation = "header" | "query";
 
 /** Authentification (`Auth` en Rust, structure plate). */
@@ -520,6 +521,8 @@ export interface Auth {
   other: string;
   /** Lot H : OAuth 2 par identifiants client (`type: oauth2`). */
   oauth2: OAuth2;
+  /** V3 lot D (AU3) : domaine Windows d'une authentification NTLM. */
+  domain: string;
 }
 
 /** Lot H : où le client présente ses identifiants au serveur de jetons. */

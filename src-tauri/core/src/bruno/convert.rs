@@ -260,7 +260,6 @@ fn auth(file: &BruFile, mode: &str, at: &At<'_>, ctx: &mut Ctx) -> Option<Value>
             json!({ "type": "digest", "username": get("username"), "password": get("password") })
         }
         "ntlm" => {
-            not_sent(ctx, "NTLM");
             json!({ "type": "ntlm", "username": get("username"), "password": get("password"), "domain": get("domain") })
         }
         "wsse" => {

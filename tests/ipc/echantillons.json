@@ -185,7 +185,8 @@
         "credentials": "basicAuthHeader",
         "tokenPlacement": "header",
         "tokenName": "Authorization"
-      }
+      },
+      "domain": ""
     },
     "body": {
       "kind": "none",

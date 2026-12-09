@@ -110,6 +110,8 @@ pub struct Prepared {
     /// V3 lot D (R10) : certificat client présenté au serveur, choisi par l'établi d'après
     /// l'environnement et l'hôte de l'adresse.
     pub client_cert: Option<std::sync::Arc<crate::network::client_cert::ClientIdentity>>,
+    /// V3 lot D (AU3) : identifiants NTLM, présentés en réponse au défi 401 par `network`.
+    pub ntlm: Option<crate::network::ntlm::NtlmGrant>,
 }
 
 impl Prepared {
@@ -514,6 +516,7 @@ pub fn prepare_with(
         _ => &request.auth,
     };
     let mut oauth2 = None;
+    let mut ntlm = None;
     match auth.kind {
         // Aucune, héritée sans source, ou autre (non gérée) : rien n'est envoyé.
         AuthKind::None | AuthKind::Inherit | AuthKind::Other => {}
@@ -541,6 +544,14 @@ pub fn prepare_with(
             }
         },
         AuthKind::ApiKey => {}
+        // V3 lot D (AU3) : la négociation se fait à l'envoi, par `network`.
+        AuthKind::Ntlm => {
+            ntlm = Some(crate::network::ntlm::NtlmGrant {
+                username: sub(&auth.username),
+                password: sub(&auth.password),
+                domain: sub(&auth.domain).trim().to_owned(),
+            });
+        }
         // Lot H : le jeton est demandé par `network` juste avant l'envoi (R9).
         AuthKind::OAuth2 => {
             let o = &auth.oauth2;
@@ -704,6 +715,7 @@ pub fn prepare_with(
         upload,
         bytes: None,
         client_cert: None,
+        ntlm,
     })
 }
 

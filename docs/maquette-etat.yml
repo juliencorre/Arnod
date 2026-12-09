@@ -823,13 +823,13 @@ pages:
         pr: [27, 32]
       c: { etat: à faire, version: V5 }
       d:
-        etat: en partie
+        etat: livré
         version: V3
         pr: [131]
-        captures: [v3-certificat-client]
+        captures: [v3-certificat-client, v3-ntlm]
         ecart:
-          texte: "Certificat client livré (carte de la page des environnements) ; OAuth 2 avec connexion (code d'autorisation + PKCE) et NTLM viennent avec la tâche T9 du lot D."
-          aligner: code
+          texte: "OAuth 2 avec connexion (code d'autorisation + PKCE) et Windows (NTLM) se choisissent dans « Type » des réglages du projet (3.4-a) ; Kerberos n'est pas proposé (hors périmètre de la V3)."
+          aligner: maquette
       g:
         etat: livré
         version: MVP

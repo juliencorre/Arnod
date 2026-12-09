@@ -546,6 +546,7 @@ pub(super) fn auth_label(kind: AuthKind) -> &'static str {
         AuthKind::Inherit => "héritée",
         AuthKind::Other => "autre",
         AuthKind::OAuth2 => "OAuth 2",
+        AuthKind::Ntlm => "NTLM",
     }
 }
 

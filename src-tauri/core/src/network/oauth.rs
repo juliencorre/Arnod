@@ -405,6 +405,7 @@ mod tests {
             upload: None,
             bytes: None,
             client_cert: None,
+            ntlm: None,
         }
     }
 

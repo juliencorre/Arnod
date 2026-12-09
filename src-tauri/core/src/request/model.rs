@@ -131,6 +131,8 @@ pub enum AuthKind {
     /// Lot H : OAuth 2 par identifiants client (`docs/plan-mvp-h-reseau-auth.md`, R8).
     #[serde(rename = "oauth2")]
     OAuth2,
+    /// V3 lot D (AU3) : authentification Windows NTLM (NTLMv2), réponse au défi 401.
+    Ntlm,
 }
 
 /// Où le client présente ses identifiants au serveur de jetons (OAuth 2).
@@ -260,6 +262,9 @@ pub struct Auth {
     /// Lot H : réglages OAuth 2 (`type: oauth2`).
     #[serde(default)]
     pub oauth2: OAuth2,
+    /// V3 lot D (AU3) : domaine Windows d'une authentification NTLM.
+    #[serde(default)]
+    pub domain: String,
 }
 
 /// Type de corps (B4) ; commun à toutes les variantes (Q3).

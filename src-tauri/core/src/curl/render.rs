@@ -181,6 +181,7 @@ pub fn command(request: &Request, variables: &Variables) -> Result<String, Comma
         copy.auth = inherited.auth.clone();
     }
     let mut user = None;
+    let mut ntlm = false;
     match copy.auth.kind {
         AuthKind::Bearer => copy.auth.token = placeholder("TOKEN"),
         // Lot H : le jeton OAuth 2 part comme un Bearer, toujours remplacé par $TOKEN.
@@ -189,6 +190,19 @@ pub fn command(request: &Request, variables: &Variables) -> Result<String, Comma
             copy.auth.token = placeholder("TOKEN");
         }
         AuthKind::ApiKey => copy.auth.value = placeholder("API_KEY"),
+        // V3 lot D (AU3) : cURL négocie lui-même NTLM (`--ntlm`).
+        AuthKind::Ntlm => {
+            let name = fill(&copy.auth.username, &values);
+            let domain = fill(&copy.auth.domain, &values);
+            let name = if domain.trim().is_empty() || name.contains('\\') {
+                name
+            } else {
+                format!("{}\\{name}", domain.trim())
+            };
+            user = Some(format!("{name}:{}", placeholder("PASSWORD")));
+            ntlm = true;
+            copy.auth.kind = AuthKind::None;
+        }
         AuthKind::Basic => {
             user = Some(format!(
                 "{}:{}",
@@ -208,5 +222,9 @@ pub fn command(request: &Request, variables: &Variables) -> Result<String, Comma
     // Une variable du shell dans un paramètre encodé reste lisible.
     prepared.url = prepared.url.replace("%01", &MARK.to_string());
     hide_credentials(&mut prepared.headers);
-    Ok(render(&prepared, user.as_deref()))
+    let mut text = render(&prepared, user.as_deref());
+    if ntlm {
+        text = text.replacen(" \\\n  -u ", " \\\n  --ntlm \\\n  -u ", 1);
+    }
+    Ok(text)
 }

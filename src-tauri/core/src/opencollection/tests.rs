@@ -718,6 +718,7 @@ fn unions_typescript_concordantes() {
             AuthKind::Inherit,
             AuthKind::Other,
             AuthKind::OAuth2,
+            AuthKind::Ntlm,
         ])
     );
     assert_eq!(
@@ -1494,4 +1495,33 @@ fn v3_gq1_variante_choisie_seule_modifiee() {
         value.pointer("/graphql/body/1/body/query"),
         Some(&json!("{ b2 }"))
     );
+}
+
+/// V3 lot D (AU3) : `type: ntlm` du schéma, domaine écrit seulement s'il est saisi.
+#[test]
+fn v3_au3_ntlm_aller_retour_conforme() {
+    use crate::request::model::{Auth, AuthKind};
+    let dir = project();
+    let path = dir.path().join("intranet.yml");
+    let mut request = Request::new("Intranet");
+    request.auth = Auth {
+        kind: AuthKind::Ntlm,
+        username: "jdupont".into(),
+        password: "{{motDePasse}}".into(),
+        domain: "BOUTIQUE".into(),
+        ..Auth::default()
+    };
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let auth = read(&path).pointer("/http/auth").unwrap().clone();
+    assert_eq!(
+        auth,
+        json!({ "type": "ntlm", "username": "jdupont", "password": "{{motDePasse}}", "domain": "BOUTIQUE" })
+    );
+    assert_eq!(file::read(&path).unwrap().auth, request.auth);
+
+    request.auth.domain = String::new();
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    assert!(read(&path).pointer("/http/auth/domain").is_none());
 }

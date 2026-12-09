@@ -260,6 +260,13 @@ pub(crate) fn auth_from(value: Option<&Value>) -> Auth {
             password: text(value.get("password")),
             ..Auth::default()
         },
+        "ntlm" => Auth {
+            kind: AuthKind::Ntlm,
+            username: text(value.get("username")),
+            password: text(value.get("password")),
+            domain: text(value.get("domain")),
+            ..Auth::default()
+        },
         "bearer" => Auth {
             kind: AuthKind::Bearer,
             token: text(value.get("token")),
@@ -1195,6 +1202,17 @@ pub(crate) fn auth_value(auth: &Auth, previous: Option<&Value>) -> Option<Value>
             "password": auth.password,
         })),
         AuthKind::Bearer => Some(json!({ "type": "bearer", "token": auth.token })),
+        AuthKind::Ntlm => {
+            let mut value = json!({
+                "type": "ntlm",
+                "username": auth.username,
+                "password": auth.password,
+            });
+            if !auth.domain.trim().is_empty() {
+                value["domain"] = Value::from(auth.domain.trim());
+            }
+            Some(value)
+        }
         AuthKind::OAuth2 => Some(oauth2_value(&auth.oauth2, previous)),
         AuthKind::ApiKey => Some(json!({
             "type": "apikey",

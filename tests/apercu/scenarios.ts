@@ -1197,6 +1197,26 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
     },
   },
+  "3.4-a-ntlm": {
+    description: "Réglages du projet → Authentification Windows (NTLM) (3.4-a, AU3)",
+    setup: () => {
+      const core = commandeLotH();
+      const auth = newRequest("x").auth;
+      auth.type = "ntlm";
+      auth.domain = "BOUTIQUE";
+      auth.username = "{{compteWindows}}";
+      auth.password = "{{motDePasseWindows}}";
+      core.network.auth.set(BOUTIQUE_TESTS, auth);
+      core.network.usage = { inheriting: 52, overrides: [] };
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[aria-label="Plus d\'actions sur boutique-tests"]');
+      await g.cliquer('[role="menuitem"]', "Réglages du projet…");
+      await g.attendre(150);
+    },
+  },
   "3.4-g": {
     description: "Cookies gardés de l'environnement, sous les en-têtes (3.4-g)",
     setup: () => {

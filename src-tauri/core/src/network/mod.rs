@@ -9,6 +9,7 @@ pub mod cert;
 pub mod client_cert;
 pub mod cookies;
 pub mod failure;
+pub mod ntlm;
 pub mod oauth;
 pub mod phases;
 pub mod prefs;
@@ -196,6 +197,14 @@ pub struct Network {
     rejections: Rejections,
     tokens: Mutex<TokenCache>,
     jars: Mutex<HashMap<Uuid, ProjectJars>>,
+}
+
+/// V3 lot D (AU3) : remplace l'en-tête `Authorization` de `prepared` par `value`.
+fn set_authorization(prepared: &mut Prepared, value: String) {
+    prepared
+        .headers
+        .retain(|(name, _)| !name.eq_ignore_ascii_case("authorization"));
+    prepared.headers.push(("Authorization".to_owned(), value));
 }
 
 fn busy() -> CommandError {
@@ -745,6 +754,27 @@ impl Network {
     ) -> Result<HttpResponse, CommandError> {
         self.authorize(prepared, session, cancel).await?;
         let url = Url::parse(&prepared.url).ok();
+        let Some(grant) = prepared.ntlm.clone() else {
+            let response = self.exchange(prepared, cancel).await?;
+            self.keep_cookies(prepared, session, url.as_ref(), &response);
+            return Ok(response);
+        };
+        // V3 lot D (AU3) : négociation NTLM, puis réponse au défi sur la même connexion
+        // (le client garde la connexion ouverte entre les deux échanges).
+        set_authorization(prepared, ntlm::negotiate());
+        let first = self.exchange(prepared, cancel).await?;
+        self.keep_cookies(prepared, session, url.as_ref(), &first);
+        let Some(challenge) = (first.status == 401)
+            .then(|| ntlm::challenge_of(&first.headers))
+            .flatten()
+        else {
+            return Ok(first);
+        };
+        let answer = ntlm::authenticate(&grant, &challenge);
+        if let Some(token) = answer.strip_prefix("NTLM ") {
+            prepared.hidden.push(token.to_owned());
+        }
+        set_authorization(prepared, answer);
         let response = self.exchange(prepared, cancel).await?;
         self.keep_cookies(prepared, session, url.as_ref(), &response);
         Ok(response)
@@ -1169,6 +1199,7 @@ impl Network {
             upload: None,
             bytes: None,
             client_cert: None,
+            ntlm: None,
         };
         let response = self.exchange(&request, cancel).await?;
         oauth::parse_response(response.status, &response.body, now_ms()).map_err(|reason| {

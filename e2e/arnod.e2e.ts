@@ -4015,6 +4015,49 @@ describe("Version 3, lot D - Certificat client (3.4-d)", () => {
     await clickHidden('[aria-label="Fermer Environnements"]');
     await browser.$(".envs").waitForExist({ reverse: true, timeout: 5_000 });
   });
+
+  it("Windows (NTLM) se règle sur le projet, écrit en type: ntlm (AU3)", async () => {
+    const root = () => readFileSync(path.join(project(), "opencollection.yml"), "utf8");
+    await clickHidden(`aside button[aria-label="Plus d'actions sur boutique-tests"]`);
+    await clickText('[role="menuitem"]', "Réglages du projet…");
+    await browser.$("dialog[open] select").waitForExist({ timeout: 10_000 });
+    const choose = (type: string) =>
+      browser.execute((value) => {
+        const select = document.querySelector<HTMLSelectElement>("dialog[open] select");
+        if (!select) throw new Error("type introuvable");
+        const before = select.value;
+        select.value = value;
+        select.dispatchEvent(new Event("change"));
+        return before;
+      }, type);
+    const previous = await choose("ntlm");
+    await browser.$('dialog[open] input[placeholder="BOUTIQUE"]').waitForExist({ timeout: 5_000 });
+    await browser.execute(() => {
+      const inputs = Array.from(
+        document.querySelectorAll<HTMLInputElement>("dialog[open] .field input"),
+      );
+      const values: Record<string, string> = {
+        Domaine: "BOUTIQUE",
+        Identifiant: "{{compteWindows}}",
+        "Mot de passe": "{{motDePasseWindows}}",
+      };
+      for (const input of inputs) {
+        const value = values[input.labels?.[0]?.textContent.trim() ?? ""];
+        if (value === undefined) continue;
+        input.value = value;
+        input.dispatchEvent(new Event("input"));
+      }
+    });
+    await browser.waitUntil(() => /type: ntlm[\s\S]*domain: BOUTIQUE/.test(root()), {
+      timeout: 10_000,
+      timeoutMsg: "authentification NTLM écrite dans opencollection.yml",
+    });
+    await screenshot(browser, "v3-ntlm");
+    // Le type d'origine est remis : les tests suivants n'héritent pas de NTLM.
+    await choose(previous);
+    await clickText("dialog[open] button", "Fermer");
+    await browser.$("dialog[open]").waitForExist({ reverse: true, timeout: 10_000 });
+  });
 });
 
 describe("Version 4 - Tests en schéma, données, Avant / Après et templates", () => {

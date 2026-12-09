@@ -21,9 +21,9 @@ export type AssertionOrigin = "proposed" | "manual" | "default";
 
 export type AssertionResult = { id: string, target: string, passed: boolean, message: string | null, actual: string | null, ignored: boolean, };
 
-export type Auth = { type: AuthKind, username: string, password: string, token: string, name: string, value: string, location: ApiKeyLocation, other: string, oauth2: OAuth2, };
+export type Auth = { type: AuthKind, username: string, password: string, token: string, name: string, value: string, location: ApiKeyLocation, other: string, oauth2: OAuth2, domain: string, };
 
-export type AuthKind = "none" | "basic" | "bearer" | "apiKey" | "inherit" | "other" | "oauth2";
+export type AuthKind = "none" | "basic" | "bearer" | "apiKey" | "inherit" | "other" | "oauth2" | "ntlm";
 
 export type AuthOverride = { label: string, path: string, type: AuthKind, other: string, count: number, };
 

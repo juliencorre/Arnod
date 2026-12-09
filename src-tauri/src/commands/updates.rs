@@ -203,6 +203,7 @@ pub async fn updates_check<R: Runtime>(
         upload: None,
         bytes: None,
         client_cert: None,
+        ntlm: None,
     };
     let response = bench
         .network()

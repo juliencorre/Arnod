@@ -33,6 +33,8 @@ const MODES: { id: Mode; label: string }[] = [
   { id: "basic", label: "Basic" },
   { id: "bearer", label: "Bearer" },
   { id: "apiKey", label: "Clé d'API" },
+  // V3 lot D (AU3) : authentification Windows, réponse au défi 401.
+  { id: "ntlm", label: "Windows (NTLM)" },
   // Lot H : OAuth 2 par identifiants client (3.4-a).
   { id: "oauth2", label: "OAuth 2 (identifiants client)" },
   // V3 lot D (AU2) : connexion par le navigateur, depuis les réglages du projet (« Se connecter… »).
@@ -64,7 +66,7 @@ const modes = computed(() =>
 );
 
 const TOKEN_EXAMPLE = "{{token}}";
-const ids = { mode: useId(), a: useId(), b: useId(), c: useId() };
+const ids = { mode: useId(), a: useId(), b: useId(), c: useId(), domain: useId() };
 const known = useKnownVariables();
 
 // --- Authentification héritée (AM35) -------------------------------------------
@@ -115,6 +117,8 @@ const note = computed(() => {
       return "Jeton envoyé dans l'en-tête Authorization: Bearer … Mettez une variable plutôt qu'une valeur en clair.";
     case "apiKey":
       return "Une clé envoyée dans un en-tête ou un paramètre de requête.";
+    case "ntlm":
+      return "Compte Windows : Arnod répond au défi NTLM du serveur (401), sur la même connexion. « DOMAINE\\utilisateur » dans l'identifiant remplace le domaine.";
     case "oauth2":
       if (current.oauth2.flow === "authorizationCode") {
         return "Connexion dans votre navigateur : « Se connecter… » sur la carte du jeton. Le jeton reste en mémoire sur ce poste et se renouvelle par son jeton de rafraîchissement.";
@@ -168,7 +172,18 @@ const note = computed(() => {
       </dl>
     </section>
     <p class="note">{{ note }}</p>
-    <template v-if="auth.type === 'basic'">
+    <template v-if="auth.type === 'basic' || auth.type === 'ntlm'">
+      <div v-if="auth.type === 'ntlm'" class="field">
+        <label :for="ids.domain">Domaine</label>
+        <input
+          :id="ids.domain"
+          v-model="auth.domain"
+          v-variables="known"
+          type="text"
+          autocomplete="off"
+          placeholder="BOUTIQUE"
+        />
+      </div>
       <div class="field">
         <label :for="ids.a">Identifiant</label>
         <input
@@ -220,7 +235,7 @@ const note = computed(() => {
     <OAuth2Fields v-else-if="auth.type === 'oauth2'" v-model="auth.oauth2" :with-secret="!project">
       <template #secret><slot name="secret" /></template>
     </OAuth2Fields>
-    <p v-if="['basic', 'bearer', 'apiKey'].includes(auth.type)" class="hint">
+    <p v-if="['basic', 'bearer', 'apiKey', 'ntlm'].includes(auth.type)" class="hint">
       Utilisez des variables, par exemple <code>{{ TOKEN_EXAMPLE }}</code>, plutôt que des valeurs
       en clair : les secrets restent sur votre poste.
     </p>

@@ -62,8 +62,8 @@ projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
-fichiers », « GraphQL » et « WebSocket » ; lot D en cours (certificat client livré, section
-« Certificat client »).
+fichiers », « GraphQL » et « WebSocket » ; lot D livré (sections « Certificat client » et
+« Connexion OAuth 2 et NTLM »).
 
 ## Architecture
 
@@ -1438,3 +1438,20 @@ Référence : `docs/plan-v3.md`, lot D (cas AU1, règles R9, R10, décision Q4),
   `with_client_auth_cert`) qui ne suit pas une redirection vers un hôte non listé.
 - Interface : `ClientCertCard.vue` (page des environnements), store `clientCerts`, commandes
   `environment_cert*` (sélecteur natif appelé depuis Rust, puis phrase de passe sur place).
+
+## Connexion OAuth 2 et NTLM
+
+Référence : `docs/plan-v3.md`, lot D (cas AU2, AU3), écrans 3.4-a et 3.4-d.
+
+- OAuth 2 avec connexion (`OAuth2.flow` `authorizationCode`, écrit `flow: authorization_code`,
+  `authorizationUrl`, `callbackUrl`, `pkce.disabled`) : réglé sur le projet seulement (« OAuth 2
+  (connexion) » de `AuthEditor`). `Network::login` écoute en boucle locale (`127.0.0.1`, port de
+  l'adresse de retour ou choisi), ouvre le navigateur du système (`startup::open_external`),
+  attend le retour 5 minutes au plus, vérifie `state`, échange le code (PKCE S256 par défaut).
+  Le jeton reste en mémoire ; il se renouvelle par son jeton de rafraîchissement, sinon l'envoi
+  demande « Se connecter… » (carte du jeton des réglages du projet, `oauth2_token_renew`).
+- NTLM (`AuthKind::Ntlm`, `type: ntlm` : identifiant, mot de passe, domaine) : `network/ntlm.rs`
+  (NTLMv2 de MS-NLMP ; MD4, MD5 et HMAC-MD5 écrits à la main, sans crate) ; `Network::send`
+  envoie la négociation, lit le défi d'une 401 et renvoie la requête avec la réponse, sur la même
+  connexion du client. Le message d'authentification est masqué (`Prepared.hidden`) ; cURL copie
+  `--ntlm -u "DOMAINE\utilisateur:$PASSWORD"`. « DOMAINE\utilisateur » remplace le domaine saisi.

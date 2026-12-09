@@ -200,7 +200,7 @@ l'aperçu Playwright (`scripts/apercu.mjs`, thèmes clair et sombre) avant d'êt
 **Lot D - Authentification avancée** (`claude/v3-d`)
 
 - [x] **T8** Certificat client (R9, R10) ; carte de la page des environnements ; aperçu 3.4-d.
-- [ ] **T9** OAuth 2 code d'autorisation + PKCE ; NTLM.
+- [x] **T9** OAuth 2 code d'autorisation + PKCE ; NTLM.
 
 ## 9. Critères d'acceptation
 
