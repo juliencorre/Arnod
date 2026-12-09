@@ -248,6 +248,7 @@ fn cs3_a_cs5_decision_pv_produit_puis_signe() {
     }
     assert!(bytes.starts_with(b"%PDF-1.4"));
     if let Ok(out) = std::process::Command::new("pdftotext")
+        .args(["-enc", "UTF-8"])
         .arg(&pdf)
         .arg("-")
         .output()
