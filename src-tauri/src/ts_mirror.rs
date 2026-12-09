@@ -368,6 +368,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::agent::prefs::AgentPrefs>();
     v.visit::<crate::agent::generate::Generation>();
     v.visit::<crate::agent::analyze::Analysis>();
+    v.visit::<crate::quality::TestQuality>();
+    v.visit::<crate::quality::FolderQuality>();
     v.visit::<crate::recette::tracker::TrackerConfig>();
     v.visit::<crate::commands::decision::CriteriaSettings>();
     v.visit::<crate::recette::decision::ExitView>();

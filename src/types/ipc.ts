@@ -238,6 +238,8 @@ export type CommandName =
   | "agent_create_undo"
   | "agent_analyze"
   | "agent_fix_assertion"
+  | "quality_test"
+  | "quality_folder"
   | "recette_criteria"
   | "recette_criteria_save"
   | "recette_exit"
@@ -4886,4 +4888,51 @@ export type Analysis = {
   /** Ce qui est parti chez Claude (R1). */
   sent: string;
   model: string;
+};
+
+/** Critère du barème de qualité (V9 lot B, 4.11-a). */
+export type QualityCriterionId = "status" | "body" | "contract" | "data" | "literals" | "duration";
+
+/** ✓ atteint, ○ en partie, ✕ manqué. */
+export type QualityMark = "met" | "partial" | "missed";
+
+/** Action qui reprend un critère (R4) : ouvrir l'étape, sur une assertion ajoutée, ou le contrat. */
+export type QualityAction = {
+  label: string;
+  step: string;
+  assertion: boolean;
+  contract?: string;
+};
+
+export type QualityCriterion = {
+  id: QualityCriterionId;
+  label: string;
+  /** Ce qui a été lu : « 2 / 2 étapes ». */
+  detail: string;
+  points: number;
+  max: number;
+  mark: QualityMark;
+  action?: QualityAction;
+};
+
+/** Note d'un test, calculée sans l'exécuter (4.11-a). */
+export type TestQuality = {
+  path: string;
+  name: string;
+  score: number;
+  /** A à E. */
+  grade: string;
+  criteria: QualityCriterion[];
+  /** Critères à reprendre en mots courts, vide si aucun. */
+  lost: string;
+};
+
+/** Notes des tests d'un dossier (4.11-b). */
+export type FolderQuality = {
+  path: string;
+  tests: TestQuality[];
+  average?: number;
+  grade?: string;
+  /** Nombre de tests notés A, B, C, D et E. */
+  distribution: number[];
 };

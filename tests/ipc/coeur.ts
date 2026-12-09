@@ -375,6 +375,8 @@ export type FolderHooks = { beforeAll: Array<FlowStep>, beforeEach: Array<FlowSt
 
 export type FolderProperty = { name: string, value: string, origin: PropertyOrigin, };
 
+export type FolderQuality = { path: string, tests: Array<TestQuality>, average?: number, grade?: string, distribution: Array<number>, };
+
 export type FolderTarget = { path: string, current: boolean, };
 
 export type FolderTransferDone = { projectId: string, path: string, name: string, notes: Array<TransferChange>, undoToken: string, };
@@ -647,6 +649,14 @@ export type ProxyPrefs = { mode: ProxyMode, manual: ManualProxy, };
 
 export type ProxySource = "environment" | "windows";
 
+export type QualityAction = { label: string, step: string, assertion: boolean, contract?: string, };
+
+export type QualityCriterion = { id: QualityCriterionId, label: string, detail: string, points: number, max: number, mark: QualityMark, action?: QualityAction, };
+
+export type QualityCriterionId = "status" | "body" | "contract" | "data" | "literals" | "duration";
+
+export type QualityMark = "met" | "partial" | "missed";
+
 export type Release = { version: string, prerelease: boolean, highlights: Array<string>, url: string, published: string | null, };
 
 export type RenamedFile = { from: string, to: string, };
@@ -898,6 +908,8 @@ export type TestPlanDraft = { name: string, description: string, folders: Array<
 export type TestProposal = { requirement: string, title: string, name: string, criteria: Array<TestProposalCriterion>, checked: Array<string>, folder: string, folderTests: number, folders: Array<string>, version: string | null, versionNumber: string | null, endpoints: Array<string>, };
 
 export type TestProposalCriterion = { id: string, text: string, tests: number, };
+
+export type TestQuality = { path: string, name: string, score: number, grade: string, criteria: Array<QualityCriterion>, lost: string, };
 
 export type TestTarget = { path: string, name: string, steps: Array<string>, current: number | null, uses: boolean, };
 
@@ -1552,6 +1564,12 @@ export type CheckAnalysisConfidence = Check<Same<Ipc.AnalysisConfidence, Analysi
 export type CheckAnalysisSuggestionKind = Check<Same<Ipc.AnalysisSuggestionKind, AnalysisSuggestionKind>>;
 export type CheckAnalysisSuggestion = Check<Same<Ipc.AnalysisSuggestion, AnalysisSuggestion>>;
 export type CheckAnalysis = Check<Same<Ipc.Analysis, Analysis>>;
+export type CheckQualityCriterionId = Check<Same<Ipc.QualityCriterionId, QualityCriterionId>>;
+export type CheckQualityMark = Check<Same<Ipc.QualityMark, QualityMark>>;
+export type CheckQualityAction = Check<Same<Ipc.QualityAction, QualityAction>>;
+export type CheckQualityCriterion = Check<Same<Ipc.QualityCriterion, QualityCriterion>>;
+export type CheckTestQuality = Check<Same<Ipc.TestQuality, TestQuality>>;
+export type CheckFolderQuality = Check<Same<Ipc.FolderQuality, FolderQuality>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

@@ -47,6 +47,7 @@ import { createFakeImports, handleImports, type FakeImports } from "./fakeImport
 import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
 import { createFakeRecette, handleRecette, type FakeRecette } from "./fakeRecette";
 import { createFakeAgent, handleAgent, type FakeAgent } from "./fakeAgent";
+import { handleQuality } from "./fakeQuality";
 import { createFakeAnomalies, handleAnomalies, type FakeAnomalies } from "./fakeAnomalies";
 import { createFakeCampaigns, handleCampaigns, type FakeCampaigns } from "./fakeCampaigns";
 import { createFakeDashboard, handleDashboard, type FakeDashboard } from "./fakeDashboard";
@@ -656,6 +657,16 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           },
         );
         if (agented !== undefined) return agented;
+        // Version 9, lot B : note de qualité, sur les opérations des faux contrats.
+        const graded = handleQuality(
+          core.workbench,
+          cmd,
+          args,
+          [...core.contracts.files].flatMap(([contract, c]) =>
+            c.operations.map((o) => ({ key: o.key, contract })),
+          ),
+        );
+        if (graded !== undefined) return graded;
         // Version 3, lot B : fichiers des corps.
         const v3 = handleV3(core.uploads, cmd, args);
         if (v3 !== undefined) return v3;

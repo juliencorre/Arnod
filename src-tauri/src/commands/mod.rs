@@ -20,6 +20,7 @@ pub mod graphql;
 pub mod hello;
 pub mod mocks;
 pub mod projects;
+pub mod quality;
 pub mod recette;
 pub mod requests;
 pub mod requirements;

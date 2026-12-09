@@ -81,7 +81,7 @@ d'impact ; lots en `claude/v8-<lot>`). Lots A, B et C livrés (sections « Crit�
 « Tableau de bord » et « Analyse d'impact »).
 
 **Version 9** (en cours) : `docs/plan-v9.md` (agent, note de qualité, tests de sécurité, tests de
-charge ; lots en `claude/v9-<lot>`). Lot A livré (section « Agent »).
+charge ; lots en `claude/v9-<lot>`). Lots A et B livrés (sections « Agent » et « Note de qualité »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -2064,3 +2064,19 @@ Référence : `docs/plan-v9.md`, lot A (cas AG1 à AG4, règles R1 à R3), écra
 - Interface : store `agent`, affichage dans `lib/agent.ts` (pur), `AgentGenerateDialog`
   (`SharedDialogs`, depuis l'onglet d'un contrat), « Générer des tests » de `RequirementTab`,
   section « Agent » des préférences (`AgentSection`). Faux cœur : `tests/fakeAgent.ts`.
+
+## Note de qualité
+
+Référence : `docs/plan-v9.md`, lot B (cas NQ1, NQ2), écrans 4.11-a et 4.11-b.
+
+- Le cœur note un test sans l'exécuter (`core/src/quality/`, pur sauf la lecture) : six critères
+  (`CriterionId` : code HTTP 20, corps 20, contrat 15, données 15, valeurs en dur 15, durée 15),
+  chacun avec ses points, son détail et l'action du point perdu (`Action` : étape, assertion à
+  ouvrir, contrat). Note A ≥ 85, B ≥ 65, C ≥ 45, D ≥ 25, sinon E. Une étape n'étant jamais liée,
+  « contrat » compte les étapes qui servent une opération d'un contrat du projet
+  (`search::path_served`) ; la durée par défaut (5 s) ne vaut que la moitié.
+- Commandes `quality_test` et `quality_folder` (dossier : moyenne, répartition A à E, tests
+  récursifs). Interface : store `quality` (relu sur `arnod://projet`, portées tree, request,
+  contracts), pastille et onglet « Qualité » de `TestTab` (`QualityPanel`), vue « Qualité » de
+  `FolderTab` (`FolderQualityView`) ; affichage dans `lib/quality.ts` (pur). Faux cœur :
+  `tests/fakeQuality.ts`.

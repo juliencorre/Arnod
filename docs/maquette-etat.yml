@@ -1435,9 +1435,17 @@ pages:
     liees: ["4.2", "4.1"]
     journal:
       - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
+      - "2026-12-09 : a et b livrés (V9 lot B) : note d'un test calculée par le cœur sur six critères, action de chaque point perdu, vue d'un dossier avec moyenne et répartition."
     ecrans:
-      a: { etat: à faire, version: V9 }
-      b: { etat: à faire, version: V9 }
+      a:
+        etat: livré
+        version: V9
+        pr: [156]
+        captures: [v9-qualite-test]
+        ecart:
+          texte: "Une étape n'est jamais liée à un contrat : « Conformité au contrat » compte les étapes qui appellent une opération d'un contrat du projet, et son action est « Voir le contrat » (pas « Lier à … »). La note s'affiche dans une pastille sous « Exécuter le test », qui ouvre l'onglet « Qualité »."
+          aligner: maquette
+      b: { etat: livré, version: V9, pr: [156], captures: [v9-qualite-dossier] }
   "5.1":
     nom: "Envoi et réponse"
     version: [MVP, V1]

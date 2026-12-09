@@ -7292,3 +7292,82 @@ describe("Version 9, lot A - Agent (4.10-a à 4.10-e)", () => {
     });
   });
 });
+
+describe("Version 9, lot B - Note de qualité (4.11-a, 4.11-b)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+
+  beforeAll(() => {
+    // Un dossier « Qualité » : un test de deux étapes (valeur en dur, sans durée fixée) et un
+    // test d'une étape qui ne vérifie que son code HTTP.
+    const write = (dir: string, file: string, text: string) => {
+      mkdirSync(path.join(project(), dir), { recursive: true });
+      writeFileSync(path.join(project(), dir, file), text);
+    };
+    write(
+      "Qualité/Commander",
+      "1-creer.yml",
+      `info:\n  name: Créer la commande\n  type: http\n  seq: 1\nhttp:\n  method: POST\n  url: "{{baseUrl}}/agent-orders"\n  body:\n    type: json\n    data: '{"sku":"SKU-42"}'\nruntime:\n  assertions:\n    - expression: res.status\n      operator: eq\n      value: "201"\n    - expression: res.body.status\n      operator: eq\n      value: pending\n  actions:\n    - type: set-variable\n      phase: after-response\n      selector:\n        expression: res.body.id\n        method: jsonq\n      variable:\n        name: order.id\n        scope: runtime\n`,
+    );
+    write(
+      "Qualité/Commander",
+      "2-lire.yml",
+      `info:\n  name: Lire la commande\n  type: http\n  seq: 2\nhttp:\n  method: GET\n  url: "{{baseUrl}}/commandes/{{order.id}}"\nruntime:\n  assertions:\n    - expression: res.status\n      operator: eq\n      value: "200"\n    - expression: res.body.id\n      operator: eq\n      value: "{{order.id}}"\n`,
+    );
+    write(
+      "Qualité/Lister",
+      "lister.yml",
+      `info:\n  name: Lister\n  type: http\n  seq: 1\nhttp:\n  method: GET\n  url: "{{baseUrl}}/agent-orders"\nruntime:\n  assertions:\n    - expression: res.status\n      operator: eq\n      value: "200"\n`,
+    );
+  });
+
+  it("notes d'un dossier, puis détail d'un test et son action (NQ1, NQ2, R4)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("aside .row__name")).some(
+            (r) => r.textContent.trim() === "Qualité",
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "dossier « Qualité » attendu" },
+    );
+    await clickText("aside .row__name", "Qualité");
+    await browser.$("main .folder__views").waitForDisplayed({ timeout: 10_000 });
+    await clickText("main .folder__view", "Qualité");
+    await browser.$("main .fq__table").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .fq__summary").getText()).toMatch(/^2 tests · note moyenne/);
+    const rows = await browser.$$("main .fq__row").map((r) => r.getText());
+    expect(rows.join("\n")).toContain("Commander");
+    expect(rows.join("\n")).toContain("Lister");
+    await screenshot(browser, "v9-qualite-dossier");
+
+    await clickText("main .fq__open", "Commander");
+    await browser.$("main .test__grade").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .test__grade").getText()).toMatch(/^[A-E] \d+ \/ 100$/);
+    await browser.$("main .test__grade").click();
+    await browser.waitUntil(async () => (await browser.$$("main .qual__row").length) === 6, {
+      timeout: 10_000,
+      timeoutMsg: "six critères attendus",
+    });
+    const detail = await browser.$("main .qual__list").getText();
+    expect(detail).toContain("2 / 2 étapes");
+    expect(detail).toContain("« SKU-42 »");
+    expect(detail).toContain("order.id extrait puis relu");
+    expect(detail).toContain("l'étape 2 n'appelle aucune opération d'un contrat");
+    await screenshot(browser, "v9-qualite-test");
+
+    // R4 : « Fixer une durée » ouvre la première étape.
+    await clickText("main .qual__row button", "Fixer une durée");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll('[role="tab"]')).some((t) =>
+            t.textContent.includes("Créer la commande"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "étape « Créer la commande » ouverte attendue" },
+    );
+  });
+});

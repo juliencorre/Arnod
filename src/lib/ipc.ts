@@ -22,6 +22,8 @@ import type {
   AgentPrefs,
   AgentView,
   Analysis,
+  FolderQuality,
+  TestQuality,
   Generation,
   ProposedAssertion,
   CriteriaSettings,
@@ -1250,6 +1252,12 @@ export const ipc = {
     path: string,
     assertion: ProposedAssertion,
   ): Promise<boolean> => call<boolean>("agent_fix_assertion", { project, path, assertion }),
+
+  // ---- V9 lot B : note de qualité (4.11-a, 4.11-b) ----
+  qualityTest: (project: string, path: string): Promise<TestQuality | null> =>
+    call<TestQuality | null>("quality_test", { project, path }),
+  qualityFolder: (project: string, path: string): Promise<FolderQuality> =>
+    call<FolderQuality>("quality_folder", { project, path }),
   /** V8 lot A : critères de sortie du projet (6.5-a). */
   recetteCriteria: (project: string): Promise<CriteriaSettings> =>
     call<CriteriaSettings>("recette_criteria", { project }),

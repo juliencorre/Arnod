@@ -13,9 +13,9 @@
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
     agent, bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql,
-    history, http, import, input, layout, local, manifest, mock, network, opencollection, recette,
-    report, request, response, results, script, search, secrets, soap, startup, state, statuses,
-    steps, storage, sync, template, tree, trial, ui, websocket, workbench, xml,
+    history, http, import, input, layout, local, manifest, mock, network, opencollection, quality,
+    recette, report, request, response, results, script, search, secrets, soap, startup, state,
+    statuses, steps, storage, sync, template, tree, trial, ui, websocket, workbench, xml,
 };
 
 pub mod commands;
@@ -379,6 +379,8 @@ pub fn run() {
             commands::agent::agent_create_undo,
             commands::agent::agent_analyze,
             commands::agent::agent_fix_assertion,
+            commands::quality::quality_test,
+            commands::quality::quality_folder,
             commands::decision::recette_criteria,
             commands::decision::recette_criteria_save,
             commands::decision::recette_exit,
