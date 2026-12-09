@@ -13,9 +13,10 @@
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
     agent, bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql,
-    history, http, import, input, layout, local, manifest, mock, network, opencollection, quality,
-    recette, report, request, response, results, script, search, secrets, security, soap, startup,
-    state, statuses, steps, storage, sync, template, tree, trial, ui, websocket, workbench, xml,
+    history, http, import, input, layout, load, local, manifest, mock, network, opencollection,
+    quality, recette, report, request, response, results, script, search, secrets, security, soap,
+    startup, state, statuses, steps, storage, sync, template, tree, trial, ui, websocket,
+    workbench, xml,
 };
 
 pub mod commands;
@@ -71,6 +72,7 @@ pub fn run() {
         .manage(commands::campaigns::CampaignUndo::default())
         .manage(commands::tracker::TrackerTokens::default())
         .manage(commands::agent::AgentState::default())
+        .manage(Arc::new(crate::load::run::Loads::default()))
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .setup(|app| {
@@ -385,6 +387,10 @@ pub fn run() {
             commands::security::security_run,
             commands::security::security_export,
             commands::security::security_anomaly_proposal,
+            commands::load::load_plan,
+            commands::load::load_start,
+            commands::load::load_stop,
+            commands::load::load_export,
             commands::decision::recette_criteria,
             commands::decision::recette_criteria_save,
             commands::decision::recette_exit,
@@ -549,6 +555,10 @@ pub fn run() {
                 // V5 lot D (R10) : les mocks s'arrêtent avec Arnod.
                 if let Some(mocks) = app.try_state::<Arc<crate::mock::Mocks>>() {
                     mocks.stop_all();
+                }
+                // V9 lot D : une charge en cours s'arrête avec Arnod.
+                if let Some(loads) = app.try_state::<Arc<crate::load::run::Loads>>() {
+                    loads.stop_all();
                 }
             }
         });

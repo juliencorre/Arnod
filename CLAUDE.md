@@ -81,7 +81,8 @@ d'impact ; lots en `claude/v8-<lot>`). Lots A, B et C livrés (sections « Crit�
 « Tableau de bord » et « Analyse d'impact »).
 
 **Version 9** (en cours) : `docs/plan-v9.md` (agent, note de qualité, tests de sécurité, tests de
-charge ; lots en `claude/v9-<lot>`). Lots A, B et C livrés (sections « Agent », « Note de qualité » et « Tests de sécurité »).
+charge ; lots en `claude/v9-<lot>`). Lots A, B, C et D livrés (sections « Agent », « Note de qualité », « Tests de sécurité » et
+« Tests de charge »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -2102,3 +2103,25 @@ Référence : `docs/plan-v9.md`, lot C (cas SE1, SE2, règles R5, R6 ; décision
   Interface : contenu `security` (`SecurityTab`, ouvert par « Sécurité… » de `ContractTab`), store
   `security`, affichage dans `lib/security.ts`. Faux cœur : `tests/fakeSecurity.ts` ; e2e :
   `e2e/fakeSecure.ts`.
+
+## Tests de charge
+
+Référence : `docs/plan-v9.md`, lot D (cas CH1, CH2, règles R5, R7 ; décision Q4), écrans 5.4-a et
+5.4-b.
+
+- Le cœur joue la charge (`core/src/load/`) : chaque utilisateur virtuel joue les étapes requêtes
+  du test en boucle avec ses propres variables (`Workbench::play_measured` : `exchange` puis
+  `judge`, sans statut, historique ni écriture), montée linéaire (`users_at`), pause entre deux
+  tours ; une assertion en échec compte comme une erreur. Une étape qui n'est pas une requête
+  refuse la charge (`run::steps`). Un environnement protégé refuse sans confirmation (R5).
+- Mesures (R7) : toutes, sans échantillonnage ; médiane, 95e et 99e centiles au rang le plus
+  proche (`percentile`), courbes par seconde (`series`), détail par étape, verdict des seuils
+  (`judge` : le premier dépassé dit « à partir de N utilisateurs »). Une requête coupée par la fin
+  de la durée ou « Arrêter » n'est pas comptée.
+- `load::run::Loads` (géré par l'application, `stop_all` à la sortie) tient les charges en cours ;
+  l'avancement part chaque seconde par `arnod://charge` (`LoadReport`). Résultat gardé sur le
+  poste (`projects/<id>/charge/`, 20 derniers, Q4), jamais dans le projet ; ses réglages
+  reviennent à la charge suivante. Export HTML ou PDF par `report::doc`.
+- Commandes `load_plan`, `load_start`, `load_stop`, `load_export`. Interface : « Charge… » du menu
+  ⋯ d'un test (`TreeRow`), contenu `load` (`LoadTab`, badge CHG), store `load`, affichage dans
+  `lib/load.ts` (pur : nombres, courbes). Faux cœur : `tests/fakeLoad.ts`.

@@ -18,6 +18,7 @@ pub mod decision;
 pub mod environments;
 pub mod graphql;
 pub mod hello;
+pub mod load;
 pub mod mocks;
 pub mod projects;
 pub mod quality;

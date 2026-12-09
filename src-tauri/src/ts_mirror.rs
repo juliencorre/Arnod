@@ -373,6 +373,9 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::security::Plan>();
     v.visit::<crate::security::Report>();
     v.visit::<crate::security::CheckKind>();
+    v.visit::<crate::load::Plan>();
+    v.visit::<crate::load::Report>();
+    v.visit::<crate::load::Settings>();
     v.visit::<crate::recette::tracker::TrackerConfig>();
     v.visit::<crate::commands::decision::CriteriaSettings>();
     v.visit::<crate::recette::decision::ExitView>();
