@@ -13,7 +13,14 @@ use crate::wasm;
 
 /// Modules embarqués dans le cœur : nom de fichier et octets. Leur empreinte est celle de
 /// l'index embarqué (vérifié par un test, R2) ; `scripts/steps-wasm.mjs` les reconstruit.
-const MODULES: [(&str, &[u8]); 1] = [("sql.wasm", include_bytes!("../../../steps/wasm/sql.wasm"))];
+const MODULES: [(&str, &[u8]); 3] = [
+    ("sql.wasm", include_bytes!("../../../steps/wasm/sql.wasm")),
+    (
+        "kafka.wasm",
+        include_bytes!("../../../steps/wasm/kafka.wasm"),
+    ),
+    ("grpc.wasm", include_bytes!("../../../steps/wasm/grpc.wasm")),
+];
 
 /// Délai d'une étape quand le champ « Délai » est vide ou absent.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -38,7 +45,7 @@ pub fn available(definition: &Definition) -> bool {
             sha256,
             ..
         } => module(name).is_some_and(|bytes| wasm::sha256_hex(bytes).eq_ignore_ascii_case(sha256)),
-        Engine::Builtin { .. } => false,
+        Engine::Builtin { id, .. } => id == "batch" || id == "ssh",
     }
 }
 
@@ -76,19 +83,45 @@ pub struct StepRunResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub table: Option<Table>,
+    /// Sortie d'un traitement (Batch), coupée à 64 Ko.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub output: Option<String>,
     pub duration_ms: u64,
 }
 
 impl StepRunResult {
-    fn failed(message: impl Into<String>, duration_ms: u64) -> Self {
+    pub fn failed(message: impl Into<String>, duration_ms: u64) -> Self {
         Self {
             ok: false,
             summary: "Échec".to_owned(),
             message: Some(message.into()),
             code: None,
             table: None,
+            output: None,
             duration_ms,
         }
+    }
+}
+
+/// « 1,2 s », « 340 ms ».
+pub(crate) fn ms_label(ms: u64) -> String {
+    if ms < 1000 {
+        format!("{ms} ms")
+    } else {
+        format!("{},{} s", ms / 1000, (ms % 1000) / 100)
+    }
+}
+
+/// « 15 min », « 30 s », « 500 ms ».
+pub(crate) fn duration_label(duration: Duration) -> String {
+    let ms = duration.as_millis();
+    if ms.is_multiple_of(60_000) {
+        format!("{} min", ms / 60_000)
+    } else if ms.is_multiple_of(1000) {
+        format!("{} s", ms / 1000)
+    } else {
+        format!("{ms} ms")
     }
 }
 
@@ -118,28 +151,57 @@ pub fn parse_timeout(text: &str) -> Result<Duration, String> {
 }
 
 /// Adresses que le module peut joindre (R5) : `hôte:port` tirés des champs réseau de la
-/// définition. Rien d'autre n'est ouvert.
-pub fn allowed(definition: &Definition, values: &BTreeMap<String, String>) -> Vec<String> {
-    definition
-        .network
-        .iter()
-        .filter_map(|access| {
-            let value = values.get(&access.field)?.trim();
+/// définition, plusieurs séparés par des virgules (serveurs Kafka). Un champ vide prend les
+/// hôtes d'un sujet écrit en adresse (`kafka://hôte:port/topic`). Rien d'autre n'est ouvert.
+pub fn allowed(
+    definition: &Definition,
+    subject: &str,
+    values: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for access in &definition.network {
+        let written = if access.field == definition.subject.key {
+            subject.trim()
+        } else {
+            values.get(&access.field).map_or("", |v| v.trim())
+        };
+        let written = if written.is_empty() {
+            subject_hosts(subject)
+        } else {
+            written
+        };
+        for item in written.split([',', ';', ' ', '\n']) {
+            let value = item.trim();
             let value = value.split_once("://").map_or(value, |(_, rest)| rest);
-            let host = value.split('/').next()?.trim();
+            let Some(host) = value.split('/').next().map(str::trim) else {
+                continue;
+            };
             if host.is_empty() {
-                return None;
+                continue;
             }
             let has_port = host.rsplit_once(':').is_some_and(|(_, port)| {
                 !port.is_empty() && port.chars().all(|c| c.is_ascii_digit())
             }) && !host.ends_with(']');
-            Some(if has_port {
+            let address = if has_port {
                 wasm::normalize_address(host)
             } else {
                 wasm::normalize_address(&format!("{host}:{}", access.port))
-            })
-        })
-        .collect()
+            };
+            if !out.contains(&address) {
+                out.push(address);
+            }
+        }
+    }
+    out
+}
+
+/// Hôtes d'un sujet écrit en adresse : `kafka://a:9092,b:9092/topic` → `a:9092,b:9092`.
+fn subject_hosts(subject: &str) -> &str {
+    subject
+        .trim()
+        .split_once("://")
+        .and_then(|(_, rest)| rest.rsplit_once('/'))
+        .map_or("", |(hosts, _)| hosts)
 }
 
 /// Une variable `{{…}}` dans un essai sans projet : rien ne peut la remplacer.
@@ -207,6 +269,7 @@ pub fn result_of(output: &Value, duration_ms: u64) -> StepRunResult {
         message: None,
         code: None,
         table,
+        output: text("output"),
         duration_ms,
     }
 }
@@ -226,6 +289,43 @@ pub fn execute(
     subject: &str,
     values: &BTreeMap<String, String>,
 ) -> StepRunResult {
+    if let Some(variable) = unresolved(subject, values) {
+        return StepRunResult::failed(
+            format!(
+                "« {variable} » : une variable ne se remplace que dans un projet. Écrivez la valeur pour l'essai."
+            ),
+            0,
+        );
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    execute_in(definition, subject, values, &home)
+}
+
+/// Joue la nature sur des valeurs déjà résolues (sans `{{…}}`) ; `base` est le dossier d'où
+/// partent les chemins relatifs (racine du projet, dossier personnel pour un essai).
+pub fn execute_in(
+    definition: &Definition,
+    subject: &str,
+    values: &BTreeMap<String, String>,
+    base: &std::path::Path,
+) -> StepRunResult {
+    if let Engine::Builtin { id, .. } = &definition.engine
+        && id == "batch"
+    {
+        let here = values
+            .get("where")
+            .is_none_or(|w| w.trim().is_empty() || w == super::batch::HERE);
+        if !here {
+            return super::ssh::run_command(subject, values);
+        }
+        return super::batch::run_here(subject, values, base);
+    }
+    if let Engine::Builtin { id, .. } = &definition.engine
+        && id == "ssh"
+    {
+        return super::ssh::sftp(subject, values, base);
+    }
     let Engine::Wasm {
         module: name,
         sha256,
@@ -252,21 +352,27 @@ pub fn execute(
     if subject.trim().is_empty() {
         return StepRunResult::failed(format!("{} vide.", definition.subject.label), 0);
     }
-    if let Some(variable) = unresolved(subject, values) {
-        return StepRunResult::failed(
-            format!(
-                "« {variable} » : une variable ne se remplace que dans un projet. Écrivez la valeur pour l'essai."
-            ),
-            0,
-        );
-    }
     let timeout = match parse_timeout(values.get("timeout").map_or("", String::as_str)) {
         Ok(timeout) => timeout,
         Err(message) => return StepRunResult::failed(capitalize(&message), 0),
     };
-    let input = json!({ "subject": subject, "values": values });
+    // L'heure du poste : le module n'a qu'une horloge relative (`now_ms`).
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    let files = match super::files::collect(definition, values, base) {
+        Ok(files) => files,
+        Err(message) => return StepRunResult::failed(capitalize(&message), 0),
+    };
+    let input = json!({ "subject": subject, "values": values, "now": now, "files": files });
     let started = Instant::now();
-    let output = wasm::run(bytes, sha256, &input, allowed(definition, values), timeout);
+    let output = wasm::run(
+        bytes,
+        sha256,
+        &input,
+        allowed(definition, subject, values),
+        timeout,
+    );
     let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     match output {
         Ok(output) => result_of(&output, elapsed),
@@ -274,7 +380,7 @@ pub fn execute(
     }
 }
 
-fn capitalize(text: &str) -> String {
+pub(crate) fn capitalize(text: &str) -> String {
     let mut chars = text.chars();
     let sentence = match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),

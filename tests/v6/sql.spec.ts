@@ -58,7 +58,7 @@ describe("nature SQL du catalogue (NA1, 2.1-a ter)", () => {
     expect(sql?.trial).toBe(true);
     expect(sql?.runnable).toBe(true);
     expect(sql?.network).toEqual([{ field: "connection", port: 5432 }]);
-    expect(STEP_CATALOG.natures.find((n) => n.id === "kafka")?.trial).toBe(false);
+    expect(STEP_CATALOG.natures.find((n) => n.id === "kafka")?.trial).toBe(true);
   });
 
   it("une requête SQL collée est reconnue et s'exécute : lignes reçues", async () => {

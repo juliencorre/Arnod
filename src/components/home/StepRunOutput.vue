@@ -1,13 +1,17 @@
 <script setup lang="ts">
 /**
  * Résultat d'une nature du catalogue essayée depuis l'accueil (V6 lot B, 2.1-a ter) : verdict
- * et résumé (« 3 lignes · 12 ms »), message et code d'un échec, lignes reçues en tableau.
+ * et résumé (« 3 lignes · 12 ms »), message et code d'un échec, lignes reçues en tableau ; sortie
+ * d'un traitement Batch (V6 lot B2, 2.1-a quinquies) ou réponse en JSON d'un appel gRPC (V6 lot F),
+ * sous le titre `outputLabel`.
  */
 import { computed } from "vue";
 
 import type { StepRunResult } from "@/types/ipc";
 
-const props = defineProps<{ result: StepRunResult }>();
+const props = withDefaults(defineProps<{ result: StepRunResult; outputLabel?: string }>(), {
+  outputLabel: "Sortie",
+});
 
 const shown = computed(() => props.result.table?.rows.length ?? 0);
 const more = computed(() => {
@@ -29,7 +33,7 @@ const more = computed(() => {
       <span class="run__verdict">{{ result.ok ? "Réussie" : "En échec" }}</span>
       <span class="run__summary">{{ result.ok ? result.summary : `${result.durationMs} ms` }}</span>
     </p>
-    <p v-if="result.message" class="run__message">
+    <p v-if="result.message" class="run__message" :class="{ 'run__message--note': result.ok }">
       {{ result.message }}
       <span v-if="result.code" class="run__code">Code {{ result.code }}</span>
     </p>
@@ -53,10 +57,37 @@ const more = computed(() => {
       </table>
     </div>
     <p v-if="more" class="run__more">{{ more }}</p>
+    <template v-if="result.output !== undefined">
+      <h3 class="run__label">{{ outputLabel }}</h3>
+      <pre v-if="result.output" class="run__output" tabindex="0" :aria-label="outputLabel">{{
+        result.output
+      }}</pre>
+      <p v-else class="run__empty">Rien à montrer.</p>
+    </template>
   </section>
 </template>
 
 <style scoped>
+.run__label {
+  margin: 0.25rem 0 0;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.run__output {
+  margin: 0;
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg);
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  white-space: pre-wrap;
+}
+
 .run {
   display: flex;
   flex-direction: column;
@@ -95,6 +126,11 @@ const more = computed(() => {
 .run__message {
   font-size: var(--text-body);
   color: var(--color-danger);
+}
+
+/* Une réussite peut porter une remarque (clé SSH retenue) : estompée, pas en erreur. */
+.run__message--note {
+  color: var(--color-muted);
 }
 
 .run__code {

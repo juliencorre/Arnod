@@ -5,17 +5,28 @@
 //! REST est intégrée ; les autres natures viennent de l'index signé du catalogue
 //! (`index.rs`, V6 lot A), embarqué ou téléchargé.
 
+pub mod batch;
 pub mod definition;
 pub mod detect;
+pub mod files;
 pub mod http;
 pub mod index;
 pub mod run;
+pub mod ssh;
 pub mod values;
 
 #[cfg(test)]
+mod grpc_tests;
+#[cfg(test)]
 mod index_tests;
 #[cfg(test)]
+mod kafka_tests;
+#[cfg(test)]
 mod run_tests;
+#[cfg(test)]
+mod ssh_tests;
+#[cfg(test)]
+mod ssh_testserver;
 #[cfg(test)]
 mod tests;
 
@@ -186,7 +197,7 @@ pub fn build(
 
 /// Une nature du catalogue s'essaie depuis l'accueil quand son module est embarqué (V6 lot B).
 fn is_trial(definition: &Definition) -> bool {
-    matches!(definition.engine, definition::Engine::Wasm { .. }) && run::available(definition)
+    run::available(definition)
 }
 
 /// Natures qui s'essaient depuis l'accueil : les intégrées, puis celles de l'index embarqué
@@ -206,6 +217,30 @@ pub fn trial_natures() -> Vec<Definition> {
 /// Définition de la nature `id`, parmi celles qui s'essaient.
 pub fn find(id: &str) -> Option<Definition> {
     trial_natures().into_iter().find(|d| d.id == id)
+}
+
+/// Définition d'une nature du catalogue jouable dans un test du projet `root` (V6 lot B2) :
+/// épinglée dans le projet (R3), moteur livré et module embarqué.
+pub fn project_nature(root: &std::path::Path, id: &str) -> Result<Definition, String> {
+    let definition = index::embedded()
+        .natures
+        .into_iter()
+        .map(|entry| entry.definition)
+        .find(|d| d.id == id)
+        .ok_or_else(|| format!("La nature « {id} » n'est pas dans le catalogue des étapes."))?;
+    if !index::ALWAYS.contains(&id) && !index::pins(root).contains_key(id) {
+        return Err(format!(
+            "La nature {} n'est pas dans le projet : ajoutez-la depuis le catalogue des étapes.",
+            definition.name
+        ));
+    }
+    if !index::runnable(&definition) {
+        return Err(format!(
+            "Les étapes {} arrivent avec une prochaine version d'Arnod.",
+            definition.name
+        ));
+    }
+    Ok(definition)
 }
 
 /// Nature reconnue de `input` (R2).

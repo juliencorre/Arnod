@@ -280,6 +280,53 @@ pub fn create_test_named(
     Ok(CreatedTest { folder, step })
 }
 
+/// V9 lot A (`docs/plan-v9.md`, R2) : test `name` dans `parent`, fait des étapes données dans
+/// l'ordre (rangs 1 à n). L'authentification d'une étape qui vise le projet est héritée. Un nom
+/// déjà pris reçoit « 2 », « 3 »… ; rien n'est écrit pour un test sans étape.
+pub fn create_test_from(
+    root: &Path,
+    parent: &str,
+    name: &str,
+    steps: Vec<crate::request::model::Request>,
+) -> Result<CreatedTest, CommandError> {
+    if steps.is_empty() {
+        return Err(CommandError::new(
+            CommandErrorKind::InvalidRequest,
+            format!("« {name} » n'a pas d'étape : il n'est pas créé."),
+        ));
+    }
+    let parent_dir = resolve(root, parent)?;
+    if !parent_dir.is_dir() {
+        return Err(not_found("Le dossier parent n'existe plus."));
+    }
+    let base = name.trim();
+    let mut free = base.to_owned();
+    let mut n = 2;
+    while exists_ignoring_case(&parent_dir, &free) {
+        free = format!("{base} {n}");
+        n += 1;
+    }
+    let folder = create_folder(root, parent, &free)?;
+    let dir = resolve(root, &folder)?;
+    let mut first = String::new();
+    for (index, step) in steps.into_iter().enumerate() {
+        let mut request = step;
+        if crate::environment::targets_project(root, &request.url) {
+            request.auth.kind = crate::request::model::AuthKind::Inherit;
+        }
+        request.seq = Some((index + 1) as f64);
+        let path = dir.join(free_file_name(&dir, &slug(&request.name)));
+        file::write(&path, &request)?;
+        if index == 0 {
+            first = relative_path(root, &path);
+        }
+    }
+    Ok(CreatedTest {
+        folder,
+        step: first,
+    })
+}
+
 /// « + Étape » (R11) : « Étape N » après la dernière étape du test. Les étapes
 /// sans rang reçoivent le leur, dans l'ordre actuel, pour que la nouvelle
 /// reste la dernière.

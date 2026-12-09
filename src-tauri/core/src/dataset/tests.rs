@@ -99,3 +99,49 @@ fn r11_un_fichier_importe_est_en_lecture_seule() {
     let refused = save(dir.path(), "lister.yml", &set.table);
     assert!(refused.is_err());
 }
+
+#[test]
+fn a_bis_un_classeur_est_lu_par_sa_premiere_feuille() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/dataset/fixtures/cas.xlsx");
+    let rows = workbook_rows(&fixture).unwrap();
+    assert_eq!(
+        rows,
+        [
+            vec!["statut", "limite", "client"],
+            vec!["pending", "10", "Testeur"],
+            vec!["paid", "1.5", "Testeur, SA"],
+        ]
+    );
+}
+
+#[test]
+fn a_bis_un_classeur_importe_est_range_tel_quel_et_relu() {
+    let dir = project();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/dataset/fixtures/cas.xlsx");
+    let set = import(dir.path(), "lister.yml", &fixture).unwrap();
+    assert!(!set.link.editable);
+    assert!(set.link.file.ends_with("cas.xlsx"), "{}", set.link.file);
+    assert_eq!(set.table.columns, ["statut", "limite", "client"]);
+    assert_eq!(set.table.rows.len(), 2);
+    let kept = dir.path().join(&set.link.file);
+    assert_eq!(fs::read(&kept).unwrap(), fs::read(&fixture).unwrap());
+    // Relu à chaque envoi : le jeu de la requête est celui du classeur.
+    let again = of_request(dir.path(), "lister.yml").unwrap().unwrap();
+    assert_eq!(again.table, set.table);
+    assert!(save(dir.path(), "lister.yml", &set.table).is_err());
+}
+
+#[test]
+fn a_bis_un_faux_classeur_est_refuse_sans_rien_ranger() {
+    let dir = project();
+    let outside = tempfile::tempdir().unwrap();
+    let source = outside.path().join("faux.xlsx");
+    fs::write(&source, "pas un classeur").unwrap();
+    let error = import(dir.path(), "lister.yml", &source).unwrap_err();
+    assert!(
+        error.message.contains("n'est pas un classeur lisible"),
+        "{}",
+        error.message
+    );
+    assert!(!dir.path().join("données").join("faux.xlsx").exists());
+}

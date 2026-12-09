@@ -11,8 +11,11 @@ import NaturePill from "@/components/steps/NaturePill.vue";
 import { engineLabel, fieldValue, isVisible } from "@/lib/steps";
 import type { StepField, StepNature } from "@/types/ipc";
 
-/** `imported` : le formulaire reprend une commande collée (cURL). */
-const props = defineProps<{ nature: StepNature; imported?: boolean }>();
+/**
+ * `imported` : le formulaire reprend une commande collée (cURL). `inStep` : formulaire de
+ * l'étape d'un test (V6 lot B2) ; un champ secret gardé au coffre vaut `coffre:`.
+ */
+const props = defineProps<{ nature: StepNature; imported?: boolean; inStep?: boolean }>();
 const values = defineModel<Record<string, string>>({ required: true });
 
 const baseId = useId();
@@ -22,6 +25,21 @@ const visible = computed(() =>
 
 function set(key: string, value: string): void {
   values.value = { ...values.value, [key]: value };
+}
+
+/** Valeur d'un secret d'une étape rangée au coffre du poste (R6). */
+const VAULT = "coffre:";
+
+function vaulted(field: StepField): boolean {
+  return field.kind === "secret" && fieldValue(field, values.value) === VAULT;
+}
+
+function shown(field: StepField): string {
+  return vaulted(field) ? "" : fieldValue(field, values.value);
+}
+
+function placeholder(field: StepField): string {
+  return vaulted(field) ? "Gardé au coffre de ce poste" : (field.placeholder ?? "");
 }
 
 function fieldId(field: StepField): string {
@@ -46,9 +64,29 @@ function onRadioKey(event: KeyboardEvent, field: StepField): void {
 
 const origin = computed(() => {
   const n = props.nature;
+  if (props.inStep) {
+    const secret = n.form.some((f) => f.kind === "secret")
+      ? " Un mot de passe va au coffre de ce poste, jamais dans le projet."
+      : "";
+    return `Vient du catalogue des étapes (${n.publisher}, ${n.version}), ajoutée au projet.${secret}`;
+  }
   // Nature du catalogue, jouée par son module (V6 lot B, 2.1-a ter) : l'essai n'est pas gardé.
   if (n.engine.kind === "wasm") {
     return `Vient du catalogue des étapes (${n.publisher}, ${n.version}, moteur WASM isolé). L'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.`;
+  }
+  const kept = "l'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.";
+  // SSH (V6 lot G) : la clé du serveur est vérifiée, celle d'un serveur inconnu retenue.
+  const hostKey = "la clé du serveur est vérifiée, et retenue à la première connexion";
+  if (n.engine.id === "batch") {
+    const field = n.form.find((f) => f.key === "where");
+    const remote = field !== undefined && fieldValue(field, values.value) === "Un serveur SSH";
+    const where = remote
+      ? `La commande part sur le serveur par SSH, ${hostKey}`
+      : "La commande est lancée sur ce poste";
+    return `Vient du catalogue des étapes (${n.publisher}, ${n.version}). ${where} ; ${kept}`;
+  }
+  if (n.engine.id === "ssh") {
+    return `Vient du catalogue des étapes (${n.publisher}, ${n.version}). Le fichier est lu ou déposé par SFTP, ${hostKey} ; ${kept}`;
   }
   const engine = `moteur ${engineLabel(n.engine)} ${n.engine.id}`;
   return `Intégrée à Arnod · ${engine} · version ${n.version}. Les assertions sont proposées d'après la réponse reçue.`;
@@ -56,7 +94,12 @@ const origin = computed(() => {
 </script>
 
 <template>
-  <div class="nature-form" role="group" :aria-label="`Formulaire de la nature ${nature.name}`">
+  <div
+    class="nature-form"
+    :class="{ 'nature-form--step': inStep }"
+    role="group"
+    :aria-label="`Formulaire de la nature ${nature.name}`"
+  >
     <div class="nature-form__head">
       <NaturePill :name="nature.name" :family="nature.family" />
       <span class="nature-form__noun">· {{ nature.noun }}</span>
@@ -64,7 +107,9 @@ const origin = computed(() => {
         {{
           imported
             ? "repris de la commande, à vérifier avant l'envoi"
-            : "ce qu'il faut pour l'exécuter"
+            : inStep
+              ? "réglages de l'étape"
+              : "ce qu'il faut pour l'exécuter"
         }}
       </span>
     </div>
@@ -112,8 +157,8 @@ const origin = computed(() => {
             :type="field.kind === 'secret' ? 'password' : 'text'"
             :autocomplete="field.kind === 'secret' ? 'off' : undefined"
             spellcheck="false"
-            :placeholder="field.placeholder ?? ''"
-            :value="fieldValue(field, values)"
+            :placeholder="placeholder(field)"
+            :value="shown(field)"
             @input="set(field.key, ($event.target as HTMLInputElement).value)"
           />
         </template>
@@ -155,6 +200,11 @@ const origin = computed(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem 0.875rem;
+}
+
+/* Dans le panneau d'une étape, étroit : un champ par ligne. */
+.nature-form--step .nature-form__fields {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .nature-form__field {

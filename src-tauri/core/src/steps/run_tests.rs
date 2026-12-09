@@ -78,10 +78,7 @@ fn la_nature_sql_s_essaie_et_se_reconnait() {
         .iter()
         .find(|n| n.definition.id == "kafka")
         .expect("Kafka au catalogue");
-    assert!(
-        !kafka.trial && !kafka.runnable,
-        "module Kafka pas encore livré"
-    );
+    assert!(kafka.trial && kafka.runnable, "module Kafka livré (lot E1)");
     let detection = super::detect("select * from orders").expect("reconnue");
     assert_eq!(detection.nature, "sql");
 }
@@ -105,6 +102,7 @@ fn adresses_permises_tirees_de_la_connexion() {
     let allowed = |connection: &str| {
         run::allowed(
             &definition,
+            "SELECT 1",
             &values(&[("connection", connection), ("user", "u")]),
         )
     };
@@ -388,4 +386,142 @@ fn vraie_base_postgresql_si_fournie() {
         &values(&[base[0], base[1], ("password", "faux")]),
     );
     assert!(!refused.ok);
+}
+
+// --- V6 lot B2 : Batch sur ce poste (NA2, 2.1-a quinquies) ---
+
+fn batch_values(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect()
+}
+
+fn batch() -> super::definition::Definition {
+    super::find("batch").expect("Batch s'essaie depuis l'accueil")
+}
+
+#[test]
+fn na2_batch_s_essaie_et_rend_sa_sortie_et_son_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = super::run::execute_in(
+        &batch(),
+        "echo bonjour",
+        &batch_values(&[("where", "Ce poste")]),
+        dir.path(),
+    );
+    assert!(result.ok, "{result:?}");
+    assert_eq!(result.code.as_deref(), Some("0"));
+    assert!(
+        result.summary.starts_with("Code de sortie 0"),
+        "{}",
+        result.summary
+    );
+    assert!(result.output.unwrap().contains("bonjour"));
+}
+
+#[test]
+fn na2_un_autre_code_de_sortie_fait_echouer_sauf_s_il_est_attendu() {
+    let dir = tempfile::tempdir().unwrap();
+    let failed = super::run::execute_in(&batch(), "exit 3", &batch_values(&[]), dir.path());
+    assert!(!failed.ok);
+    assert_eq!(failed.code.as_deref(), Some("3"));
+    assert_eq!(
+        failed.message.as_deref(),
+        Some("Code de sortie 3, 0 attendu.")
+    );
+    let expected = super::run::execute_in(
+        &batch(),
+        "exit 3",
+        &batch_values(&[("exitCode", "3")]),
+        dir.path(),
+    );
+    assert!(expected.ok, "{expected:?}");
+}
+
+#[test]
+fn na2_le_dossier_de_travail_part_de_la_base() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("lots")).unwrap();
+    std::fs::write(dir.path().join("lots").join("marque.txt"), "ici").unwrap();
+    let command = if cfg!(windows) {
+        "type marque.txt"
+    } else {
+        "cat marque.txt"
+    };
+    let result = super::run::execute_in(
+        &batch(),
+        command,
+        &batch_values(&[("directory", "lots")]),
+        dir.path(),
+    );
+    assert!(result.ok, "{result:?}");
+    assert!(result.output.unwrap().contains("ici"));
+    let missing = super::run::execute_in(
+        &batch(),
+        "echo x",
+        &batch_values(&[("directory", "absent")]),
+        dir.path(),
+    );
+    assert!(
+        missing
+            .message
+            .unwrap()
+            .starts_with("Dossier de travail introuvable")
+    );
+}
+
+#[test]
+fn na2_le_delai_arrete_le_traitement() {
+    let dir = tempfile::tempdir().unwrap();
+    let command = if cfg!(windows) {
+        "ping -n 6 127.0.0.1 >nul"
+    } else {
+        "sleep 5"
+    };
+    let started = std::time::Instant::now();
+    let result = super::run::execute_in(
+        &batch(),
+        command,
+        &batch_values(&[("timeout", "300 ms")]),
+        dir.path(),
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(4));
+    assert!(!result.ok);
+    assert!(
+        result
+            .message
+            .unwrap()
+            .starts_with("Délai dépassé (300 ms)")
+    );
+}
+
+#[test]
+fn na2_ssh_sans_serveur_et_variables_sont_refuses_dans_un_essai() {
+    let dir = tempfile::tempdir().unwrap();
+    // « Un serveur SSH » passe par le client SSH (lot G) : sans serveur écrit, rien ne part.
+    let ssh = super::run::execute_in(
+        &batch(),
+        "echo x",
+        &batch_values(&[("where", "Un serveur SSH")]),
+        dir.path(),
+    );
+    assert!(ssh.message.unwrap().contains("Serveur vide"));
+    let variable = super::run::execute(&batch(), "./facturation.sh {{date}}", &batch_values(&[]));
+    assert!(variable.message.unwrap().contains("{{date}}"));
+}
+
+#[test]
+fn na2_une_sortie_trop_longue_est_coupee() {
+    let dir = tempfile::tempdir().unwrap();
+    let command = if cfg!(windows) {
+        "for /L %i in (1,1,9000) do @echo 0123456789"
+    } else {
+        "i=0; while [ $i -lt 9000 ]; do echo 0123456789; i=$((i+1)); done"
+    };
+    let result = super::run::execute_in(&batch(), command, &batch_values(&[]), dir.path());
+    assert!(result.ok, "{result:?}");
+    let output = result.output.unwrap();
+    assert!(output.ends_with("… sortie coupée à 64 Ko"));
+    assert!(output.len() <= super::batch::MAX_OUTPUT + 40);
 }

@@ -106,14 +106,15 @@ Source : maquette, pages 4.4 « Catalogue des étapes » (4.4-a à 4.4-d), 4.3 �
   fonctions hôtes du réseau sur des `std::net::TcpStream` filtrés ; modules dans
   `src-tauri/steps/wasm/<nature>/` (crates `no_std` + `alloc`, cible `wasm32-unknown-unknown`),
   construits par `scripts/steps-wasm.mjs`, empreintes vérifiées par un test. Batch : processus
-  local (`std::process`) ; SSH : crate `ssh2` (libssh2 embarquée) pour Batch et SFTP.
+  local (`std::process`) ; SSH : crates `russh` et `russh-sftp` (Rust, cryptographie par
+  `ring`, Q2 révisée au lot G) pour Batch et SFTP.
 - **C** `core/src/ui/` : client CDP sur le WebSocket du cœur (`websocket::frame`), lancement du
   navigateur (`--remote-debugging-port=0`, profil temporaire), actions par `Runtime.evaluate` et
   `Input.dispatch*`, captures `Page.captureScreenshot`, console et réseau par leurs événements.
 - **D** liaison `Runtime.addBinding` et script injecté : chaque geste remonte au cœur, qui en
   fait une action.
 
-Taille de l'installeur mesurée à chaque lot (< 15 Mo) : `wasmi`, `ssh2` et les modules
+Taille de l'installeur mesurée à chaque lot (< 15 Mo) : `wasmi`, `russh` et les modules
 embarqués sont comptés.
 
 ## 7. Tâches
@@ -121,18 +122,19 @@ embarqués sont comptés.
 - [x] **A1** Index signé, cache, épinglage, commandes `steps_catalog*` ; 4.4-a à 4.4-d, 4.3-e.
 - [x] **B1** Moteur WASM et fonctions hôtes du réseau ; nature SQL (PostgreSQL) ; 2.1-a ter
       (essai depuis l'accueil, `steps_run`).
-- [ ] **B2** Nature Batch, sur ce poste ; 2.1-a quinquies ; étape d'une nature du catalogue dans
+- [x] **B2** Nature Batch, sur ce poste ; 2.1-a quinquies ; étape d'une nature du catalogue dans
       un test (SQL, Batch), mot de passe au coffre.
-- [ ] **C1** Étape IHM : modèle, panneau, moteur CDP, capture ; 4.3-h, 4.3-i.
-- [ ] **D1** Enregistreur IHM.
-- [ ] **E1** Nature Kafka ; 2.1-a quater.
-- [ ] **F1** Nature gRPC unaire.
-- [ ] **G1** SSH : Batch sur un serveur, nature SFTP.
+- [x] **C1** Étape IHM : modèle, panneau, moteur CDP, capture ; 4.3-h, 4.3-i.
+- [x] **D1** Enregistreur IHM.
+- [x] **E1** Nature Kafka ; 2.1-a quater.
+- [x] **F1** Nature gRPC unaire ; essai depuis l'accueil, étape d'un test.
+- [x] **G1** SSH : Batch sur un serveur, nature SFTP ; clé du serveur vérifiée (`known_hosts`),
+      retenue à la première connexion ; essai depuis l'accueil, étape d'un test.
 
 ## 8. Décisions
 
-| ID  | Question                                | Recommandation appliquée                                                                                                     |
-| --- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Q1  | Dépôt `arnod-steps` et sa clé           | Clé publique fournie à la construction ; le dépôt et la clé privée sont à créer par Julien ; l'index embarqué sert sans eux. |
-| Q2  | SSH (Batch, SFTP) dans un module WASM ? | Non : SSH demande sa cryptographie ; natures intégrées au cœur (`ssh2`), le reste en WASM.                                   |
-| Q3  | Navigateur IHM                          | Celui du poste par DevTools (Q3 du plan d'ensemble) ; l'écran parle de « Chromium » : écart à reporter à la maquette.        |
+| ID  | Question                                | Recommandation appliquée                                                                                                                                                                     |
+| --- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | Dépôt `arnod-steps` et sa clé           | Clé publique fournie à la construction ; le dépôt et la clé privée sont à créer par Julien ; l'index embarqué sert sans eux.                                                                 |
+| Q2  | SSH (Batch, SFTP) dans un module WASM ? | Non : SSH demande sa cryptographie ; natures intégrées au cœur, le reste en WASM. Révisée au lot G : `russh` (Rust, `ring`) plutôt que `ssh2`, ni libssh2 ni OpenSSL à lier (Windows, musl). |
+| Q3  | Navigateur IHM                          | Celui du poste par DevTools (Q3 du plan d'ensemble) ; l'écran parle de « Chromium » : écart à reporter à la maquette.                                                                        |

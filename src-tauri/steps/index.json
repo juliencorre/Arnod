@@ -149,7 +149,7 @@
       "engine": {
         "kind": "wasm",
         "module": "kafka.wasm",
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sha256": "5e7591255bcca52f5a43b83a4aa4d0f5e67b911887f17f2961bb498ae2813601",
         "abi": 1
       },
       "action": "Exécuter",
@@ -177,13 +177,27 @@
           "kind": "text",
           "placeholder": "{{kafkaBrokers}}"
         },
+        { "key": "timeout", "label": "Délai", "kind": "text", "default": "30 s" },
+        {
+          "key": "match",
+          "label": "Message attendu si",
+          "kind": "text",
+          "placeholder": "value.status = PAID",
+          "visibleWhen": { "key": "mode", "in": ["Attendre"] }
+        },
         { "key": "key", "label": "Clé", "kind": "text" },
-        { "key": "value", "label": "Contenu", "kind": "multiline", "placeholder": "{ … }" },
-        { "key": "timeout", "label": "Délai", "kind": "text", "default": "30 s" }
+        {
+          "key": "value",
+          "label": "Contenu",
+          "kind": "multiline",
+          "placeholder": "{ … }",
+          "visibleWhen": { "key": "mode", "in": ["Publier"] }
+        }
       ],
       "since": "2026.11.07",
       "reviewed": true,
       "projects": 2400,
+      "network": [{ "field": "brokers", "port": 9092 }],
       "requires": ["Réseau : le broker de l'environnement (kafkaBrokers) ; rien d'autre"],
       "repository": "github.com/arnod-steps/kafka"
     },
@@ -260,7 +274,7 @@
       "engine": {
         "kind": "wasm",
         "module": "grpc.wasm",
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sha256": "a0eb2fe736ce291218d7850f22044afc4f1bbaec1137b97eb38e49642a83d3a0",
         "abi": 1
       },
       "action": "Appeler",
@@ -272,13 +286,28 @@
       "detect": [{ "kind": "prefix", "text": "grpc://" }],
       "form": [
         {
+          "key": "proto",
+          "label": "Fichier .proto",
+          "kind": "text",
+          "placeholder": "protos/boutique.proto"
+        },
+        {
           "key": "method",
           "label": "Méthode",
           "kind": "text",
           "placeholder": "boutique.Stock/Reserve"
         },
-        { "key": "message", "label": "Message", "kind": "multiline", "placeholder": "{ … }" }
+        { "key": "message", "label": "Message", "kind": "multiline", "placeholder": "{ … }" },
+        {
+          "key": "metadata",
+          "label": "Métadonnées",
+          "kind": "multiline",
+          "placeholder": "authorization: Bearer {{token}}"
+        },
+        { "key": "timeout", "label": "Délai", "kind": "text", "default": "30 s" }
       ],
+      "network": [{ "field": "target", "port": 50051 }],
+      "files": ["proto"],
       "since": "2026.11.07",
       "reviewed": false,
       "projects": 640,

@@ -12,7 +12,6 @@ import { computed, nextTick, ref, watch } from "vue";
 import StepPicker from "@/components/flow/StepPicker.vue";
 import {
   KIND_FAMILY,
-  KIND_LABELS,
   linksToNext,
   requestPath,
   runMark,
@@ -23,6 +22,7 @@ import {
   soapDetail,
   soapNature,
   stepSummary,
+  stepKindLabel,
 } from "@/lib/flow";
 import { useContractsStore } from "@/stores/contracts";
 import { useFlowsStore } from "@/stores/flows";
@@ -163,7 +163,7 @@ async function closePicker(): Promise<void> {
           >{{ stepRequest(step, view.steps)?.method ?? "?" }}</span
         >
         <span v-else class="step__kind" :class="`step__kind--${KIND_FAMILY[step.kind]}`">{{
-          soapNature(step, view.steps) ?? KIND_LABELS[step.kind]
+          soapNature(step, view.steps) ?? stepKindLabel(step)
         }}</span>
         <button
           type="button"
@@ -416,6 +416,12 @@ async function closePicker(): Promise<void> {
   border-color: var(--color-family-messages-border);
   color: var(--color-family-messages-text);
   background: var(--color-family-messages-bg);
+}
+
+.step__kind--interface {
+  border-color: var(--color-family-interface-border);
+  color: var(--color-family-interface-text);
+  background: var(--color-family-interface-bg);
 }
 
 .step__kind--files {
