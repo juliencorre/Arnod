@@ -59,7 +59,7 @@ Livré ensuite : étude des parcours utilisateurs `docs/etude-parcours-utilisate
 elle, puis code aligné sur cette maquette (lots A1, A2, T1, T2, E, N, S, C et Y : éditeur, résultat,
 arborescence et tests, environnements, navigation, démarrage et essais, contrats,
 synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre latérale du
-projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
+projet ») ; toutes ses sections se déplient, Templates compris : la maquette suit le code.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
@@ -1358,7 +1358,10 @@ Référence : `docs/plan-v4.md`, lot D (cas JD1 à JD7 ; règles R11, R12), écr
 - Un jeu de données est un CSV du projet lié à la requête par l'étiquette `data:<fichier>`
   (tableau modifiable, rangé dans `données/`, dossier réservé comme `contracts/`) ou
   `data-file:<fichier>` (relu à chaque envoi, jamais écrit). `dataset/` lit et écrit le CSV à la
-  main (séparateur `,`, `;` ou tabulation reconnu, `MAX_CASES`).
+  main (séparateur `,`, `;` ou tabulation reconnu, `MAX_CASES`). Un classeur (`.xlsx`, `.xlsm`,
+  `.xls`, `.ods`, 4.7-a bis) est lu par `calamine`, sa première feuille seulement
+  (`dataset::workbook_rows`) : choisi par « Fichier », il est rangé tel quel dans `données/`,
+  toujours en `data-file:`, et se copie octet pour octet (`dataset::write_bytes`).
 - Envoi : `request_send_cases` joue la requête une fois par cas (valeurs du cas en tête des
   variables, R15) ; le run la compte pour une ligne (`RunItem.cases`). Les colonnes du tableau
   sont des variables connues de `request_input`. Une étape d'un test ne lit
@@ -1399,7 +1402,8 @@ Référence : `docs/plan-v4.md`, lots F et G (cas TP1 à TP6, PL1, PL2 ; règles
   (valeurs seulement), `CreateTemplateDialog` ; `FolderTab` montre l'un ou l'autre selon le chemin.
 - « Plus » (`MoreSections.vue`, R21) : les sections masquées du projet avec « Afficher »
   (`sections_show`, `local.json` du poste) ; une section s'affiche seule à sa première
-  utilisation. Seule « Templates » existe dans cette version (Q7).
+  utilisation. Elle range Templates, Mocks, Produits et versions, Exigences, Campagnes et
+  Anomalies (`MORE_SECTIONS`).
 
 ## Envoi de fichiers
 
