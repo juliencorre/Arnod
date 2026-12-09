@@ -26,6 +26,7 @@ import { brunoSource, postmanSource, soapuiSource } from "../fakeImports";
 import { seedPaiements } from "../fakeMocks";
 import { boutique as boutiqueProduit } from "../fakeRecette";
 import { boutiqueRequirements, boutiqueRequirementTests } from "../fakeRequirements";
+import { boutiqueAnomalies } from "../fakeAnomalies";
 import { boutiqueCampaigns } from "../fakeCampaigns";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
@@ -4230,6 +4231,161 @@ Object.assign(SCENARIOS, {
       await ouvrirCampagne(g, "Complète");
       await g.cliquer(".camp__head button", "▶ Lancer sur");
       await g.attendre(300);
+    },
+  },
+});
+
+// --- V7 lot E1 : anomalies (docs/plan-v7.md, 6.4-a à 6.4-e) ---------------------------------
+
+/**
+ * « Créer une commande » de Boutique v3 sur Recette fonctionnelle : la réponse n'a pas l'en-tête
+ * `Location` attendu. `seed` : les anomalies de 6.4-b, ANO-0042 sur cette requête, avec `status`.
+ */
+function anomalies(
+  options: {
+    seed?: boolean;
+    status?: "created" | "inProgress" | "toVerify";
+    replay?: boolean;
+  } = {},
+): FakeCore {
+  const core = commandesLotE();
+  const wb = core.workbench;
+  core.recette.products[BOUTIQUE_TESTS] = [boutiqueProduit()];
+  wb.envs.push({
+    name: "Recette fonctionnelle",
+    color: "orange",
+    protected: false,
+    variables: [{ name: "baseUrl", value: "https://recette.boutique.dev" }],
+    locals: [],
+  });
+  wb.active = "Recette fonctionnelle";
+  const creer = wb.requests.get("commandes/creer.yml");
+  if (creer)
+    creer.assertions.push({
+      id: "location",
+      target: "headers.Location",
+      operator: "exists",
+      value: null,
+      origin: "manual",
+      enabled: true,
+    });
+  const sent = wb.nextSend;
+  if (!("kind" in sent))
+    wb.nextSend = {
+      ...sent,
+      passed: false,
+      assertions: [
+        ...sent.assertions,
+        {
+          id: "location",
+          target: "headers.Location",
+          passed: false,
+          message: "En-tête Location absent à la création d'une commande.",
+          actual: null,
+          ignored: false,
+        },
+      ],
+    };
+  if (options.seed !== false) {
+    boutiqueAnomalies(core.anomalies, BOUTIQUE_TESTS, "boutique-v3");
+    const a = core.anomalies.projects[BOUTIQUE_TESTS]?.get("ANO-0042");
+    if (a) {
+      a.origin.request = "commandes/creer.yml";
+      a.origin.test = "commandes";
+      const steps: ["acknowledged" | "inProgress" | "toVerify", string, string][] = [
+        [
+          "acknowledged",
+          "2026-11-06T14:02",
+          "Reproduit, l'en-tête n'est pas ajouté par le contrôleur.",
+        ],
+        ["inProgress", "2026-11-07T09:30", "livraison prévue en 3.0.4"],
+        ["toVerify", "2026-11-07T17:10", ""],
+      ];
+      const until = options.status ?? "created";
+      const last = steps.findIndex(([s]) => s === until);
+      for (const [status, at, text] of steps.slice(0, last + 1)) {
+        a.history.push({ at, by: "Équipe fabricant", kind: "status", status, text });
+        a.status = status;
+      }
+    }
+    if (options.replay !== undefined) core.anomalies.replayPasses = options.replay;
+    core.anomalies.now = "2026-11-08T09:15";
+  }
+  return core;
+}
+
+async function envoyerCreation(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer('[role="treeitem"]', "Créer une commande");
+  await g.cliquer(".editor__line button[type='submit']");
+  await g.attendre(150);
+}
+
+async function ouvrirAnomalie(g: Gestes, id: string): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".anoms__row", "Boutique v3");
+  await g.attendre(150);
+  await g.cliquer(".anl__open", id);
+  await g.attendre(200);
+}
+
+Object.assign(SCENARIOS, {
+  "6.4-a": {
+    description: "Créer une anomalie depuis l'assertion en échec, préremplie (6.4-a)",
+    setup: () => anomalies({ seed: false }),
+    play: async (g: Gestes) => {
+      await envoyerCreation(g);
+      await g.cliquer(".check__link", "Créer une anomalie");
+      await g.attendre(250);
+    },
+  },
+  "6.4-a-bis": {
+    description: "Déjà signalé : « Ajouter à ANO-0042 » remplace la création (6.4-a bis)",
+    setup: () => anomalies(),
+    play: async (g: Gestes) => {
+      await envoyerCreation(g);
+    },
+  },
+  "6.4-b": {
+    description: "Boutique v3 sur Recette fonctionnelle : ouvertes, par statut et gravité (6.4-b)",
+    setup: () => anomalies(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".anoms__row", "Boutique v3");
+      await g.attendre(150);
+      await g.cliquer(".anl__env", "Recette fonctionnelle");
+      await g.attendre(200);
+    },
+  },
+  "6.4-c": {
+    description: "Suivi : exécution d'origine, historique, « Rejouer le test » (6.4-c)",
+    setup: () => anomalies({ status: "inProgress" }),
+    play: async (g: Gestes) => {
+      await ouvrirAnomalie(g, "ANO-0042");
+    },
+  },
+  "6.4-d": {
+    description: "Clôturer après un rejeu réussi : résolution, version, cause (6.4-d)",
+    setup: () => anomalies({ status: "toVerify", replay: true }),
+    play: async (g: Gestes) => {
+      await ouvrirAnomalie(g, "ANO-0042");
+      await g.cliquer(".ano__actions button", "▶ Rejouer le test");
+      await g.attendre(250);
+      await g.saisir(".ano__close input[type='text']", "Boutique v3 · livraison 3.0.4");
+      await g.saisir(
+        ".ano__close textarea",
+        "Le contrôleur de création ajoute maintenant l'en-tête Location.",
+      );
+      await g.attendre(100);
+    },
+  },
+  "6.4-e": {
+    description: "Rejeu en échec : la clôture est refusée, réouverture proposée (6.4-e)",
+    setup: () => anomalies({ status: "toVerify", replay: false }),
+    play: async (g: Gestes) => {
+      await ouvrirAnomalie(g, "ANO-0042");
+      await g.cliquer(".ano__actions button", "▶ Rejouer le test");
+      await g.attendre(250);
     },
   },
 });

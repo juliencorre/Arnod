@@ -92,6 +92,16 @@ pub enum Content {
         project_id: Uuid,
         id: Option<String>,
     },
+    /// V7 lot E1 : anomalies d'une version (6.4-b), d'un environnement ; tout absent : toutes.
+    #[serde(rename_all = "camelCase")]
+    Anomalies {
+        project_id: Uuid,
+        version: Option<String>,
+        environment: Option<String>,
+    },
+    /// V7 lot E1 : une anomalie (6.4-c à 6.4-e).
+    #[serde(rename_all = "camelCase")]
+    Anomaly { project_id: Uuid, id: String },
 }
 
 impl Content {
@@ -111,7 +121,9 @@ impl Content {
             | Self::Requirement { project_id, .. }
             | Self::Validation { project_id, .. }
             | Self::Campaign { project_id, .. }
-            | Self::TestPlan { project_id, .. } => Some(*project_id),
+            | Self::TestPlan { project_id, .. }
+            | Self::Anomalies { project_id, .. }
+            | Self::Anomaly { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -822,7 +834,9 @@ impl Layout {
                 | Content::Requirement { .. }
                 | Content::Validation { .. }
                 | Content::Campaign { .. }
-                | Content::TestPlan { .. } => false,
+                | Content::TestPlan { .. }
+                | Content::Anomalies { .. }
+                | Content::Anomaly { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

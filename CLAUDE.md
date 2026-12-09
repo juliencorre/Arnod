@@ -72,8 +72,8 @@ du catalogue », « Étape IHM », « Nature Kafka », « Nature gRPC » et « S
 et SFTP »).
 
 **Version 7** (en cours) : `docs/plan-v7.md` (produits et versions, exigences, campagnes, étapes
-manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1, B2, C1 et D1 livrés (sections « Recette :
-produits et versions », « Exigences », « Campagnes » et « Étapes manuelles »).
+manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1, B2, C1, D1 et E1 livrés (sections « Recette :
+produits et versions », « Exigences », « Campagnes », « Étapes manuelles » et « Anomalies »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -159,7 +159,7 @@ src/                    Frontend Vue
                         (côté droit et export de l'onglet du run), mocks (mocks déclarés, en
                         cours, journaux), recette (produits et versions, ce qui s'applique), requirements (exigences),
                         campaigns (validations, campagnes, plans de test), manual (étapes manuelles
-                        en attente)
+                        en attente), anomalies (anomalies, création, rejeu)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
@@ -180,6 +180,7 @@ src/                    Frontend Vue
   components/campaigns/ Campagnes (V7 C1) : section, validation, campagne et compte rendu, plan de
                         test, fenêtres
   components/manual/    Étapes manuelles (V7 D1) : carte de réponse, fenêtre, barre d'état
+  components/anomalies/ Anomalies (V7 E1) : section, tableau, fiche, fenêtres
   components/recette/   Recette (V7) : section « Produits et versions », onglet d'un produit ou
                         d'une version, « Nouvelle version » ; section « Exigences », référentiel,
                         fiche et formulaire d'une exigence, ses fenêtres
@@ -258,7 +259,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
     src/recette/        Recette (V7) : produits et versions (products.rs, pur), version métier
                         d'un test (versions.rs), recette/produits.yml (store.rs) ; exigences
                         (requirements.rs, pur), fichiers (req_files.rs), vue et liens (req_view.rs) ;
-                        campagnes (campaigns.rs, pur ; camp_files.rs)
+                        campagnes (campaigns.rs, pur ; camp_files.rs) ; anomalies
+                        (anomalies.rs, pur ; ano_files.rs)
     src/mock/           Mocks (V5 lot D) : déclaration, simulation (respond.rs, pur), serveur HTTP
                         local (server.rs), registre des mocks en cours et journaux
     src/network/, input/, curl/, bruno/, import.rs, response/, startup.rs : voir leurs sections
@@ -1901,3 +1903,30 @@ Référence : `docs/plan-v7.md`, lot D1 (cas MA1), écrans 4.6-a à 4.6-c et 5.3
   l'onglet du test, 4.6-b), `ManualDialog` (`SharedDialogs`), `ManualStatus` (barre d'état) ;
   campagne en cours : « en attente d'intervention · Répondre » (4.6-c). Store `manual`, affichage
   dans `lib/manual.ts` (pur).
+
+## Anomalies
+
+Référence : `docs/plan-v7.md`, lot E1 (cas AN1, AN2, règle R7), écrans 6.4-a à 6.4-e.
+
+- Une anomalie est un fichier `recette/anomalies/<produit>/<version>/<environnement>/ANO-NNNN.yml`
+  (environnement en slug), ses pièces jointes dans `ANO-NNNN/` à côté (requête envoyée, réponse
+  complète, chronologie, `test.yml`). `recette/anomalies.rs` (pur) tient le cycle : Créée → Prise
+  en compte → En correction → Corrigée · à vérifier → Clôturée, ou Rejetée ; chaque événement est
+  daté et signé (`recette::author` : `ARNOD_AUTEUR`, sinon l'utilisateur du système). Numéro : le
+  plus grand `ANO-` du projet plus un, fichiers illisibles compris, jamais repris.
+- R7 : « Clôturée » ne passe jamais par `set_status` ; `close` exige un rejeu réussi
+  (`record_replay`). Rouvrir en correction efface le rejeu et la résolution. Le rejeu
+  (`recette_anomaly_replay`) joue le test d'origine (sinon la requête) par l'établi sur
+  l'environnement de l'anomalie (`start_run_then`), puis écrit son issue et diffuse la portée
+  `recette`.
+- Proposition (`ano_files::propose`, AN1) : depuis le dernier résultat de la requête
+  (`ResultBook`) : assertions en échec (attendu et obtenu), environnement de l'envoi, version
+  métier du test (sinon la version en cours), exigence (`exig:`), contrat, endpoint ; `existing`
+  quand une anomalie ouverte signale déjà ce test sur cet environnement (« Ajouter à ANO-… »,
+  `recette_anomaly_occurrence`).
+- Interface : « Créer une anomalie » sur une assertion en échec (`ResultAssertions`),
+  `AnomalyDialogs` (`SharedDialogs` : création, pièce jointe, rejeu sur un environnement protégé),
+  section `AnomaliesSection` (produit → version → environnement, proposée par « Plus » jusqu'à la
+  première anomalie), contenus `anomalies` (`AnomaliesTab`, 6.4-b) et `anomaly` (`AnomalyTab`,
+  6.4-c à e) ; store `anomalies`, affichage dans `lib/anomalies.ts` (pur). Faux cœur :
+  `tests/fakeAnomalies.ts`.

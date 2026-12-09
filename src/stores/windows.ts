@@ -128,6 +128,20 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
       a.kind === "testPlan" && b.kind === "testPlan" && a.projectId === b.projectId && a.id === b.id
     );
   }
+  if (a.kind === "anomalies" || b.kind === "anomalies") {
+    return (
+      a.kind === "anomalies" &&
+      b.kind === "anomalies" &&
+      a.projectId === b.projectId &&
+      a.version === b.version &&
+      a.environment === b.environment
+    );
+  }
+  if (a.kind === "anomaly" || b.kind === "anomaly") {
+    return (
+      a.kind === "anomaly" && b.kind === "anomaly" && a.projectId === b.projectId && a.id === b.id
+    );
+  }
   if (a.kind === "requirement" || b.kind === "requirement") {
     return (
       a.kind === "requirement" &&
@@ -171,6 +185,10 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::campagne::${content.version}::${content.id}`;
     case "testPlan":
       return `${content.projectId}::plan::${content.id ?? "nouveau"}`;
+    case "anomalies":
+      return `${content.projectId}::anomalies::${content.version ?? ""}::${content.environment ?? ""}`;
+    case "anomaly":
+      return `${content.projectId}::anomalie::${content.id}`;
     case "requirement":
       return `${content.projectId}::exigence::${content.id ?? `nouvelle::${content.folder}`}`;
   }

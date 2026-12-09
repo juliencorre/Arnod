@@ -9,6 +9,46 @@ export type AddedHeader = { name: string, value: string, origin: AddedOrigin, so
 
 export type AddedOrigin = "auth" | "body" | "client";
 
+export type AnomaliesView = { products: Array<AnomalyProduct>, anomalies: Array<AnomalySummary>, environments: Array<string>, problems: Array<string>, };
+
+export type Anomaly = { id: string, title: string, status: AnomalyStatus, severity: AnomalySeverity, assignee: string, product: string, version: string, environment: string, origin: AnomalyOrigin, expected: Array<string>, obtained: Array<string>, attachments: Array<string>, history: Array<AnomalyEvent>, replay: AnomalyReplay | null, resolution: AnomalyResolution | null, };
+
+export type AnomalyCause = "code" | "specification" | "data" | "environment" | "other";
+
+export type AnomalyDraft = { title: string, severity: AnomalySeverity, assignee: string, product: string, version: string, environment: string, origin: AnomalyOrigin, expected: Array<string>, obtained: Array<string>, };
+
+export type AnomalyEnvCount = { name: string, open: number, };
+
+export type AnomalyEvent = { at: string, by: string, kind: AnomalyEventKind, status?: AnomalyStatus, passed?: boolean, text: string, };
+
+export type AnomalyEventKind = "created" | "status" | "comment" | "occurrence" | "replay";
+
+export type AnomalyOrigin = { request: string, test: string | null, name: string, executedAt: string, endpoint: string | null, contract: string | null, requirement: string | null, };
+
+export type AnomalyProduct = { id: string, name: string, versions: Array<AnomalyVersionCount>, };
+
+export type AnomalyProposal = { draft: AnomalyDraft, versions: Array<AnomalyVersionChoice>, attachments: Array<string>, existing: OpenAnomaly | null, };
+
+export type AnomalyReplay = { at: string, passed: boolean, checks: Array<string>, };
+
+export type AnomalyResolution = { kind: AnomalyResolutionKind, fixedIn: string, cause: AnomalyCause, info: string, };
+
+export type AnomalyResolutionKind = "fixed" | "workaround";
+
+export type AnomalySeverity = "blocking" | "major" | "minor";
+
+export type AnomalyStatus = "created" | "acknowledged" | "inProgress" | "toVerify" | "closed" | "rejected";
+
+export type AnomalyStatusChange = { status: AnomalyStatus, comment: string, };
+
+export type AnomalySummary = { id: string, title: string, test: string, executedAt: string, createdAt: string, severity: AnomalySeverity, status: AnomalyStatus, product: string, version: string, environment: string, request: string, testPath: string | null, };
+
+export type AnomalyVersionChoice = { product: string, version: string, label: string, };
+
+export type AnomalyVersionCount = { id: string, number: string, open: number, closed: number, environments: Array<AnomalyEnvCount>, };
+
+export type AnomalyView = { anomaly: Anomaly, productName: string, versionNumber: string, requirementTitle: string | null, canClose: boolean, };
+
 export type ApiKeyLocation = "header" | "query";
 
 export type Appearance = { theme: InterfaceTheme, zoom: number, editorFont: string | null, editorFontSize: number, };
@@ -109,7 +149,7 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
 
@@ -426,6 +466,8 @@ export type OAuth2 = { flow: OAuth2Flow, authorizationUrl: string, callbackUrl: 
 export type OAuth2Flow = "clientCredentials" | "authorizationCode";
 
 export type OnFailure = "stop" | "continue";
+
+export type OpenAnomaly = { id: string, title: string, };
 
 export type OperationNode = { key: string, method: string, path: string, summary: string | null, supported: boolean, requests: Array<LinkedView>, };
 
@@ -1273,6 +1315,27 @@ export type CheckCampaignEdit = Check<Same<Ipc.CampaignEdit, CampaignEdit>>;
 export type CheckEnvExclusions = Check<Same<Ipc.EnvExclusions, EnvExclusions>>;
 export type CheckEnvConclusion = Check<Same<Ipc.EnvConclusion, EnvConclusion>>;
 export type CheckCampaignsChange = Check<Same<Ipc.CampaignsChange, CampaignsChange>>;
+export type CheckAnomalyStatus = Check<Same<Ipc.AnomalyStatus, AnomalyStatus>>;
+export type CheckAnomalySeverity = Check<Same<Ipc.AnomalySeverity, AnomalySeverity>>;
+export type CheckAnomalyCause = Check<Same<Ipc.AnomalyCause, AnomalyCause>>;
+export type CheckAnomalyResolutionKind = Check<Same<Ipc.AnomalyResolutionKind, AnomalyResolutionKind>>;
+export type CheckAnomalyOrigin = Check<Same<Ipc.AnomalyOrigin, AnomalyOrigin>>;
+export type CheckAnomalyEventKind = Check<Same<Ipc.AnomalyEventKind, AnomalyEventKind>>;
+export type CheckAnomalyEvent = Check<Same<Ipc.AnomalyEvent, AnomalyEvent>>;
+export type CheckAnomalyReplay = Check<Same<Ipc.AnomalyReplay, AnomalyReplay>>;
+export type CheckAnomalyResolution = Check<Same<Ipc.AnomalyResolution, AnomalyResolution>>;
+export type CheckAnomaly = Check<Same<Ipc.Anomaly, Anomaly>>;
+export type CheckAnomalyDraft = Check<Same<Ipc.AnomalyDraft, AnomalyDraft>>;
+export type CheckAnomalyVersionChoice = Check<Same<Ipc.AnomalyVersionChoice, AnomalyVersionChoice>>;
+export type CheckOpenAnomaly = Check<Same<Ipc.OpenAnomaly, OpenAnomaly>>;
+export type CheckAnomalyProposal = Check<Same<Ipc.AnomalyProposal, AnomalyProposal>>;
+export type CheckAnomalySummary = Check<Same<Ipc.AnomalySummary, AnomalySummary>>;
+export type CheckAnomalyEnvCount = Check<Same<Ipc.AnomalyEnvCount, AnomalyEnvCount>>;
+export type CheckAnomalyVersionCount = Check<Same<Ipc.AnomalyVersionCount, AnomalyVersionCount>>;
+export type CheckAnomalyProduct = Check<Same<Ipc.AnomalyProduct, AnomalyProduct>>;
+export type CheckAnomaliesView = Check<Same<Ipc.AnomaliesView, AnomaliesView>>;
+export type CheckAnomalyView = Check<Same<Ipc.AnomalyView, AnomalyView>>;
+export type CheckAnomalyStatusChange = Check<Same<Ipc.AnomalyStatusChange, AnomalyStatusChange>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

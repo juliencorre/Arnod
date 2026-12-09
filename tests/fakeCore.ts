@@ -43,6 +43,7 @@ import type { FakeSteps } from "./fakeSteps";
 import { createFakeImports, handleImports, type FakeImports } from "./fakeImports";
 import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
 import { createFakeRecette, handleRecette, type FakeRecette } from "./fakeRecette";
+import { createFakeAnomalies, handleAnomalies, type FakeAnomalies } from "./fakeAnomalies";
 import { createFakeCampaigns, handleCampaigns, type FakeCampaigns } from "./fakeCampaigns";
 import {
   createFakeRequirements,
@@ -112,6 +113,7 @@ export interface FakeCore {
   recette: FakeRecette;
   requirements: FakeRequirements;
   campaigns: FakeCampaigns;
+  anomalies: FakeAnomalies;
   /** V6 lot A : catalogue des étapes (épinglage, nouveautés). */
   steps: FakeSteps;
 }
@@ -175,6 +177,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     recette: createFakeRecette(),
     requirements: createFakeRequirements(),
     campaigns: createFakeCampaigns(),
+    anomalies: createFakeAnomalies(),
     steps: createFakeSteps(),
   };
 
@@ -498,6 +501,9 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           void core.emit(event, payload);
         });
         if (mocked !== undefined) return mocked;
+        // Version 7, lot E1 : anomalies.
+        const anomaly = handleAnomalies(core.anomalies, core.recette, core.workbench, cmd, args);
+        if (anomaly !== undefined) return anomaly;
         // Version 7, lot C1 : validations, campagnes et plans de test.
         const campaigned = handleCampaigns(
           core.campaigns,

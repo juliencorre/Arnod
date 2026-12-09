@@ -25,6 +25,8 @@ import EnvironmentsTab from "@/components/workbench/EnvironmentsTab.vue";
 import MockTab from "@/components/mocks/MockTab.vue";
 import ProductTab from "@/components/recette/ProductTab.vue";
 import RequirementTab from "@/components/recette/RequirementTab.vue";
+import AnomaliesTab from "@/components/anomalies/AnomaliesTab.vue";
+import AnomalyTab from "@/components/anomalies/AnomalyTab.vue";
 import CampaignTab from "@/components/campaigns/CampaignTab.vue";
 import PlanTab from "@/components/campaigns/PlanTab.vue";
 import ValidationTab from "@/components/campaigns/ValidationTab.vue";
@@ -648,6 +650,19 @@ const welcome = computed(
           :key="activeTab.id"
           :project-id="activeTab.content.projectId"
           :plan-id="activeTab.content.id"
+        />
+        <AnomaliesTab
+          v-else-if="activeTab.content.kind === 'anomalies'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :version="activeTab.content.version"
+          :environment="activeTab.content.environment"
+        />
+        <AnomalyTab
+          v-else-if="activeTab.content.kind === 'anomaly'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :anomaly-id="activeTab.content.id"
         />
         <RequirementTab
           v-else-if="activeTab.content.kind === 'requirement'"

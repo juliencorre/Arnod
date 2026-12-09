@@ -19,6 +19,7 @@
  */
 import { computed, nextTick, useTemplateRef, watch } from "vue";
 
+import AnomaliesSection from "@/components/anomalies/AnomaliesSection.vue";
 import CampaignsSection from "@/components/campaigns/CampaignsSection.vue";
 import ContractsSection from "@/components/contracts/ContractsSection.vue";
 import MocksSection from "@/components/mocks/MocksSection.vue";
@@ -38,6 +39,7 @@ import { useCatalogStore } from "@/stores/catalog";
 import { useImportStore } from "@/stores/imports";
 import { useMocksStore } from "@/stores/mocks";
 import { useRecetteStore } from "@/stores/recette";
+import { useAnomaliesStore } from "@/stores/anomalies";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useRequirementsStore } from "@/stores/requirements";
 import { useNavigationStore } from "@/stores/navigation";
@@ -72,6 +74,7 @@ const mocks = useMocksStore();
 const recette = useRecetteStore();
 const requirements = useRequirementsStore();
 const campaigns = useCampaignsStore();
+const anomalies = useAnomaliesStore();
 
 const tree = useTemplateRef<InstanceType<typeof TreePanel>>("tree");
 const contracts = useTemplateRef<InstanceType<typeof ContractsSection>>("contracts");
@@ -97,6 +100,8 @@ watch(
       requirements.load(projectId).catch(() => undefined);
     // V7 lot C1 : « Campagnes » dès la première validation ou le premier plan de test.
     if (open && !(projectId in campaigns.lists)) campaigns.load(projectId).catch(() => undefined);
+    // V7 lot E1 : « Anomalies » dès la première anomalie.
+    if (open && !(projectId in anomalies.lists)) anomalies.load(projectId).catch(() => undefined);
   },
   { immediate: true },
 );
@@ -341,6 +346,11 @@ defineExpose({
       <TreePanel ref="tree" :project-id="id" :filterable="filterable" />
       <CampaignsSection
         v-if="templates.sectionShown(id, 'campaigns')"
+        :project-id="id"
+        :project-name="name"
+      />
+      <AnomaliesSection
+        v-if="templates.sectionShown(id, 'anomalies')"
         :project-id="id"
         :project-name="name"
       />

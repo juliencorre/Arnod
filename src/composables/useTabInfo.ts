@@ -6,6 +6,7 @@ import { useCatalogStore } from "@/stores/catalog";
 import { contractKey, useContractsStore } from "@/stores/contracts";
 import { useImportStore } from "@/stores/imports";
 import { useRecetteStore } from "@/stores/recette";
+import { useAnomaliesStore } from "@/stores/anomalies";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useRequirementsStore } from "@/stores/requirements";
 import { findRequest, requestKey, useWorkbenchStore } from "@/stores/workbench";
@@ -25,6 +26,7 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
   const recette = useRecetteStore();
   const requirements = useRequirementsStore();
   const campaigns = useCampaignsStore();
+  const anomalies = useAnomaliesStore();
 
   /** Libellé, méthode et état d'un onglet. */
   return function info(tab: ContentTab): { name: string; badge: string; dirty: boolean } {
@@ -54,6 +56,9 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
     }
     if (content.kind === "testPlan") {
       return { name: campaigns.tabName(content), badge: "PLAN", dirty: false };
+    }
+    if (content.kind === "anomalies" || content.kind === "anomaly") {
+      return { name: anomalies.tabName(content), badge: "ANOM", dirty: false };
     }
     if (content.kind === "importReport") {
       const report = imports.reports[content.projectId];

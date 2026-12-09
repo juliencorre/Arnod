@@ -6521,3 +6521,124 @@ describe("Version 7, lot D1 - Étapes manuelles (4.6-a à 4.6-c)", () => {
     expect(await browser.$(".test .manual").isExisting()).toBe(false);
   });
 });
+
+describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
+  let server: Server;
+  /** Le serveur renvoie l'en-tête `Location` une fois l'anomalie « corrigée ». */
+  let fixed = false;
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+
+  /** Fichiers d'anomalie du projet (`recette/anomalies/…/ANO-NNNN.yml`). */
+  function anomalyFiles(): string[] {
+    const root = path.join(project(), "recette", "anomalies");
+    if (!existsSync(root)) return [];
+    return (readdirSync(root, { recursive: true }) as string[]).filter((f) =>
+      /ANO-\d{4}\.yml$/.test(f),
+    );
+  }
+
+  beforeAll(async () => {
+    server = createServer((_request, response) => {
+      response.writeHead(201, {
+        "Content-Type": "application/json",
+        ...(fixed ? { Location: "/commandes/cmd_9" } : {}),
+      });
+      response.end(JSON.stringify({ id: "cmd_9" }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    const file = path.join(project(), "Anomalie Location", "creer.yml");
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      `info:\n  name: Créer la commande\n  type: http\n  seq: 1\nhttp:\n  method: POST\n  url: ${url}/commandes\nruntime:\n  assertions:\n    - expression: res.status\n      operator: eq\n      value: "201"\n    - expression: res.headers["location"]\n      operator: isDefined\n`,
+    );
+    // Un produit en cours, si le parcours de « Produits et versions » ne l'a pas déjà créé.
+    const produits = path.join(project(), "recette", "produits.yml");
+    if (!existsSync(produits)) {
+      mkdirSync(path.dirname(produits), { recursive: true });
+      writeFileSync(
+        produits,
+        "format: 1\nproducts:\n  - id: boutique\n    name: Boutique\n    versions:\n      - id: boutique-v1\n        number: v1\n        state: inProgress\n",
+      );
+    }
+  });
+
+  afterAll(async () => {
+    await closeServer(server);
+  });
+
+  it("crée l'anomalie depuis l'assertion en échec, préremplie ; l'échec est ensuite « déjà signalé » (6.4-a, a bis)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () =>
+            document.querySelector(
+              'aside [role="treeitem"][data-path="Anomalie Location/creer.yml"]',
+            ) !== null,
+        ),
+      { timeout: 15_000, timeoutMsg: "étape « Créer la commande » attendue" },
+    );
+    await clickHidden('aside [role="treeitem"][data-path="Anomalie Location/creer.yml"]');
+    await browser.$(".editor__line button[type='submit']").waitForDisplayed({ timeout: 10_000 });
+    await browser.$(".editor__line button[type='submit']").click();
+    await browser.$(".check--ko").waitForDisplayed({ timeout: 15_000 });
+    await clickText(".check--ko .check__link", "Créer une anomalie");
+    await browser.$("dialog[open] #anomaly-dialog").waitForDisplayed({ timeout: 10_000 });
+    const form = await browser.$("dialog[open] #anomaly-dialog").getText();
+    expect(form.toLowerCase()).toContain("headers.location existe");
+    expect(form).toContain("POST /commandes");
+    await screenshot(browser, "v7-anomalie-creer");
+    await browser.$('dialog[open] button[type="submit"][form="anomaly-dialog"]').click();
+    await browser.waitUntil(() => anomalyFiles().length > 0, {
+      timeout: 15_000,
+      timeoutMsg: "fichier ANO-NNNN.yml attendu dans recette/anomalies",
+    });
+    await browser.waitUntil(
+      async () => (await browser.$(".check--ko").getText()).includes("Déjà signalé"),
+      { timeout: 10_000, timeoutMsg: "« Déjà signalé » attendu sur l'assertion en échec" },
+    );
+  });
+
+  it("range l'anomalie par version et environnement ; le tableau filtre par statut (6.4-b)", async () => {
+    await browser.$("aside section.anoms").waitForDisplayed({ timeout: 10_000 });
+    await clickText("aside .anoms__row", "Toutes les anomalies");
+    await browser.$("main .anl__table").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .anl__table").getText()).toContain("Créée");
+    await screenshot(browser, "v7-anomalies");
+    await clickHidden("main .anl__open");
+    await browser.$("main .ano__title").waitForDisplayed({ timeout: 10_000 });
+  });
+
+  it("un rejeu en échec refuse la clôture ; un rejeu réussi la permet (6.4-c à 6.4-e, R7)", async () => {
+    await clickText("main .ano__actions button", "Changer le statut");
+    await clickText(".menu__item", "Corrigée · à vérifier");
+    await browser.waitUntil(
+      async () => (await browser.$("main .ano__step--now").getText()) === "Corrigée · à vérifier",
+      { timeout: 10_000, timeoutMsg: "statut « Corrigée · à vérifier » attendu" },
+    );
+    await screenshot(browser, "v7-anomalie-suivi");
+
+    await clickText("main .ano__actions button", "Rejouer le test");
+    await browser.$("main .ano__failed").waitForDisplayed({ timeout: 30_000 });
+    expect(await browser.$("main .ano__close").isExisting()).toBe(false);
+    await screenshot(browser, "v7-anomalie-rejeu-echec");
+
+    fixed = true;
+    await clickText("main .ano__actions button", "Rejouer le test");
+    await browser.$("main .ano__close").waitForDisplayed({ timeout: 30_000 });
+    await browser.$("main .ano__close input[type='text']").setValue("v1 · livraison 1.0.1");
+    await screenshot(browser, "v7-anomalie-cloture");
+    await clickText("main .ano__close button", "Clôturer l'anomalie");
+    await browser.waitUntil(
+      async () => (await browser.$("main .ano__step--now").getText()) === "Clôturée",
+      { timeout: 10_000, timeoutMsg: "anomalie clôturée attendue" },
+    );
+    const file = anomalyFiles()[0] ?? "";
+    const yaml = readFileSync(path.join(project(), "recette", "anomalies", file), "utf8");
+    expect(yaml).toContain("status: closed");
+  });
+});

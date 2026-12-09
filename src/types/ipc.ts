@@ -208,6 +208,16 @@ export type CommandName =
   | "recette_campaign_delete"
   | "recette_campaign_undo"
   | "recette_campaign_launch"
+  | "recette_anomalies"
+  | "recette_anomaly"
+  | "recette_anomaly_proposal"
+  | "recette_anomaly_create"
+  | "recette_anomaly_occurrence"
+  | "recette_anomaly_status"
+  | "recette_anomaly_comment"
+  | "recette_anomaly_close"
+  | "recette_anomaly_attachment"
+  | "recette_anomaly_replay"
   | "recette_campaign_report"
   | "recette_campaign_report_export"
   | "recette_plan"
@@ -1282,7 +1292,16 @@ export type ContentRef =
   /** V7 lot C1 : une campagne (6.3-c, 6.3-d, 6.3-f). */
   | { kind: "campaign"; projectId: string; version: string; id: string }
   /** V7 lot C1 : un plan de test (6.3-e) ; `id` nul : nouveau plan. */
-  | { kind: "testPlan"; projectId: string; id: string | null };
+  | { kind: "testPlan"; projectId: string; id: string | null }
+  /** V7 lot E1 : anomalies d'une version et d'un environnement (6.4-b) ; nuls : toutes. */
+  | {
+      kind: "anomalies";
+      projectId: string;
+      version: string | null;
+      environment: string | null;
+    }
+  /** V7 lot E1 : une anomalie (6.4-c à 6.4-e). */
+  | { kind: "anomaly"; projectId: string; id: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -4166,3 +4185,140 @@ export interface EnvConclusion {
 
 /** Section « Campagnes » après une modification ; `id` : élément créé ; `undo` : jeton. */
 export type CampaignsChange = { view: ValidationsView; id: string | null; undo: string | null };
+
+// --- Anomalies (V7 lot E1 : 6.4-a à 6.4-e) ----------------------------------------------------
+
+/** Statut d'une anomalie : Créée → Prise en compte → En correction → Corrigée · à vérifier →
+ * Clôturée, ou Rejetée. */
+export type AnomalyStatus =
+  "created" | "acknowledged" | "inProgress" | "toVerify" | "closed" | "rejected";
+
+export type AnomalySeverity = "blocking" | "major" | "minor";
+
+export type AnomalyCause = "code" | "specification" | "data" | "environment" | "other";
+
+export type AnomalyResolutionKind = "fixed" | "workaround";
+
+/** L'exécution qui a révélé l'anomalie (6.4-a). */
+export type AnomalyOrigin = {
+  request: string;
+  /** Test qui contient la requête : c'est lui que le rejeu joue. */
+  test: string | null;
+  name: string;
+  /** `AAAA-MM-JJTHH:MM:SS` (UTC). */
+  executedAt: string;
+  endpoint: string | null;
+  contract: string | null;
+  requirement: string | null;
+};
+
+export type AnomalyEventKind = "created" | "status" | "comment" | "occurrence" | "replay";
+
+/** Un événement daté et signé du suivi (6.4-c). */
+export type AnomalyEvent = {
+  at: string;
+  by: string;
+  kind: AnomalyEventKind;
+  status?: AnomalyStatus;
+  passed?: boolean;
+  text: string;
+};
+
+export type AnomalyReplay = { at: string; passed: boolean; checks: string[] };
+
+export type AnomalyResolution = {
+  kind: AnomalyResolutionKind;
+  fixedIn: string;
+  cause: AnomalyCause;
+  info: string;
+};
+
+/** Une anomalie : `recette/anomalies/<produit>/<version>/<environnement>/ANO-NNNN.yml`. */
+export type Anomaly = {
+  id: string;
+  title: string;
+  status: AnomalyStatus;
+  severity: AnomalySeverity;
+  assignee: string;
+  product: string;
+  version: string;
+  environment: string;
+  origin: AnomalyOrigin;
+  expected: string[];
+  obtained: string[];
+  attachments: string[];
+  history: AnomalyEvent[];
+  replay: AnomalyReplay | null;
+  resolution: AnomalyResolution | null;
+};
+
+/** Ce que l'on saisit pour créer une anomalie (6.4-a). */
+export type AnomalyDraft = {
+  title: string;
+  severity: AnomalySeverity;
+  assignee: string;
+  product: string;
+  version: string;
+  environment: string;
+  origin: AnomalyOrigin;
+  expected: string[];
+  obtained: string[];
+};
+
+export type AnomalyVersionChoice = { product: string; version: string; label: string };
+
+export type OpenAnomaly = { id: string; title: string };
+
+/** Brouillon prérempli (6.4-a), ou l'anomalie ouverte qui signale déjà l'échec (6.4-a bis). */
+export type AnomalyProposal = {
+  draft: AnomalyDraft;
+  versions: AnomalyVersionChoice[];
+  attachments: string[];
+  existing: OpenAnomaly | null;
+};
+
+export type AnomalySummary = {
+  id: string;
+  title: string;
+  test: string;
+  executedAt: string;
+  createdAt: string;
+  severity: AnomalySeverity;
+  status: AnomalyStatus;
+  product: string;
+  version: string;
+  environment: string;
+  request: string;
+  testPath: string | null;
+};
+
+export type AnomalyEnvCount = { name: string; open: number };
+
+export type AnomalyVersionCount = {
+  id: string;
+  number: string;
+  open: number;
+  closed: number;
+  environments: AnomalyEnvCount[];
+};
+
+export type AnomalyProduct = { id: string; name: string; versions: AnomalyVersionCount[] };
+
+/** Section « Anomalies » et tableau par version (6.4-b). */
+export type AnomaliesView = {
+  products: AnomalyProduct[];
+  anomalies: AnomalySummary[];
+  environments: string[];
+  problems: string[];
+};
+
+/** Une anomalie et ses libellés (6.4-c) ; `canClose` : rejeu réussi (R7). */
+export type AnomalyView = {
+  anomaly: Anomaly;
+  productName: string;
+  versionNumber: string;
+  requirementTitle: string | null;
+  canClose: boolean;
+};
+
+export type AnomalyStatusChange = { status: AnomalyStatus; comment: string };

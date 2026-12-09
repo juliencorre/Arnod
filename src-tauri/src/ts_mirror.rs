@@ -354,6 +354,12 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::camp_files::NewCampaign>();
     v.visit::<crate::recette::camp_files::CampaignEdit>();
     v.visit::<crate::commands::campaigns::CampaignsChange>();
+    v.visit::<crate::recette::ano_files::AnomaliesView>();
+    v.visit::<crate::recette::ano_files::AnomalyView>();
+    v.visit::<crate::recette::ano_files::AnomalyProposal>();
+    v.visit::<crate::recette::ano_files::AnomalyStatusChange>();
+    v.visit::<crate::recette::anomalies::AnomalyDraft>();
+    v.visit::<crate::recette::anomalies::Resolution>();
     v.visit::<crate::mock::MockView>();
     v.visit::<crate::mock::MockProposal>();
     v.visit::<crate::mock::MockCreate>();

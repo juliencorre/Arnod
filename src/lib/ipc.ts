@@ -14,6 +14,12 @@ import type {
   CampaignReport,
   CampaignView,
   CampaignsChange,
+  AnomaliesView,
+  AnomalyView,
+  AnomalyProposal,
+  AnomalyDraft,
+  AnomalyStatusChange,
+  AnomalyResolution,
   NewCampaign,
   PlanView,
   TestPlanDraft,
@@ -1120,6 +1126,41 @@ export const ipc = {
     confirmed = false,
   ): Promise<RunView> =>
     call<RunView>("recette_campaign_launch", { project, version, id, environment, confirmed }),
+  // --- Anomalies (V7 lot E1) ---
+  /** Section « Anomalies » et tableau par version (6.4-b). */
+  recetteAnomalies: (project: string): Promise<AnomaliesView> =>
+    call<AnomaliesView>("recette_anomalies", { project }),
+  /** Une anomalie (6.4-c). */
+  recetteAnomaly: (project: string, id: string): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly", { project, id }),
+  /** Brouillon prérempli depuis le dernier résultat d'une requête (6.4-a, a bis). */
+  recetteAnomalyProposal: (project: string, path: string): Promise<AnomalyProposal> =>
+    call<AnomalyProposal>("recette_anomaly_proposal", { project, path }),
+  /** Crée l'anomalie ; rend son identifiant. */
+  recetteAnomalyCreate: (project: string, draft: AnomalyDraft): Promise<string> =>
+    call<string>("recette_anomaly_create", { project, draft }),
+  /** « Ajouter à ANO-… » : le même échec, constaté à nouveau (6.4-a bis). */
+  recetteAnomalyOccurrence: (project: string, id: string, path: string): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly_occurrence", { project, id, path }),
+  recetteAnomalyStatus: (
+    project: string,
+    id: string,
+    change: AnomalyStatusChange,
+  ): Promise<AnomalyView> => call<AnomalyView>("recette_anomaly_status", { project, id, change }),
+  recetteAnomalyComment: (project: string, id: string, text: string): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly_comment", { project, id, text }),
+  /** Clôture après un rejeu réussi (6.4-d, R7). */
+  recetteAnomalyClose: (
+    project: string,
+    id: string,
+    resolution: AnomalyResolution,
+  ): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly_close", { project, id, resolution }),
+  recetteAnomalyAttachment: (project: string, id: string, name: string): Promise<string> =>
+    call<string>("recette_anomaly_attachment", { project, id, name }),
+  /** « ▶ Rejouer le test » dans l'environnement de l'anomalie (R7). */
+  recetteAnomalyReplay: (project: string, id: string, confirmed = false): Promise<RunView> =>
+    call<RunView>("recette_anomaly_replay", { project, id, confirmed }),
   /** Compte rendu (6.3-d). */
   recetteCampaignReport: (
     project: string,

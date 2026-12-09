@@ -3,6 +3,8 @@
 //! réservé comme `contracts/` (Q1) : des YAML propres à Arnod, lus, validés et écrits par le cœur
 //! (R1).
 
+pub mod ano_files;
+pub mod anomalies;
 pub mod camp_files;
 pub mod campaigns;
 pub mod products;
@@ -14,6 +16,8 @@ pub mod requirements;
 pub mod store;
 pub mod versions;
 
+#[cfg(test)]
+mod anomalies_tests;
 #[cfg(test)]
 mod campaigns_tests;
 #[cfg(test)]
@@ -39,4 +43,12 @@ pub fn today() -> String {
     let days = i64::try_from(secs / 86_400).unwrap_or(0);
     let (y, m, d) = crate::startup::civil(days);
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Qui signe un changement de la recette (suivi des anomalies) : le compte du poste.
+pub fn author() -> String {
+    ["ARNOD_AUTEUR", "USERNAME", "USER"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()))
+        .map_or_else(|| "Moi".to_owned(), |v| v.trim().to_owned())
 }

@@ -1761,13 +1761,60 @@ pages:
     nom: "Anomalies"
     version: V7
     liees: ["6.3", "6.7"]
+    plans:
+      - "plan-v7 (lots E1 : AN1, AN2 ; E2 : AN3)"
+    journal:
+      - "2026-12-09 : Anomalies livrées : « Créer une anomalie » sur une assertion en échec, préremplie par le cœur (test, date, environnement, produit et version, endpoint, contrat, exigence, attendu et obtenu, pièces jointes) ; « Ajouter à ANO-… » quand une anomalie ouverte signale déjà l'échec ; rangement par produit, version et environnement ; suivi daté et signé ; clôture seulement après un rejeu réussi dans le même environnement (a à e, plan-v7 lot E1, PR #150)."
     ecrans:
-      a: { etat: à faire }
-      "a bis": { etat: à faire }
-      b: { etat: à faire }
-      c: { etat: à faire }
-      d: { etat: à faire }
-      e: { etat: à faire }
+      a:
+        etat: livré
+        version: V7
+        pr: [150]
+        captures: [v7-anomalie-creer]
+        ecart:
+          - texte: "Le numéro est attribué à la création, à partir des fichiers du projet : deux testeurs qui créent en même temps sur deux postes peuvent prendre le même numéro jusqu'à la synchronisation."
+            aligner: code
+          - texte: "Les pièces jointes sont rangées en clair dans ANO-NNNN/ à côté de l'anomalie, pas compressées."
+            aligner: code
+          - texte: "Le contexte ne cite pas encore la campagne et l'exécution (« campagne Complète · E3 »)."
+            aligner: code
+          - texte: "« Ticket chez le fabricant » arrive avec le lot E2 (6.4-f)."
+            aligner: code
+      "a bis":
+        etat: livré
+        version: V7
+        pr: [150]
+        ecart:
+          texte: "Sans capture e2e : « Déjà signalé : ANO-… · Ajouter à ANO-… » est vérifié par l'e2e (texte) et l'aperçu Playwright (scénario 6.4-a-bis) ; « Ajouter à » ajoute une ligne « Constatée à nouveau » au suivi."
+          aligner: maquette
+      b:
+        etat: livré
+        version: V7
+        pr: [150]
+        captures: [v7-anomalies]
+        ecart:
+          - texte: "« Exporter » n'existe pas encore."
+            aligner: code
+          - texte: "La barre latérale range aussi produit → version → environnement, avec « Toutes les anomalies »."
+            aligner: maquette
+      c:
+        etat: livré
+        version: V7
+        pr: [150]
+        captures: [v7-anomalie-suivi]
+        ecart:
+          texte: "Le commentaire saisi accompagne le changement de statut ; « Commenter » l'ajoute seul. Pas de ticket ni de synchronisation (lot E2)."
+          aligner: maquette
+      d:
+        etat: livré
+        version: V7
+        pr: [150]
+        captures: [v7-anomalie-cloture]
+      e:
+        etat: livré
+        version: V7
+        pr: [150]
+        captures: [v7-anomalie-rejeu-echec]
       f: { etat: à faire }
   "6.5":
     nom: "Critères de sortie et PV"
