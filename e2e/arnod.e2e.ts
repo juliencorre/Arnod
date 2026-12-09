@@ -258,6 +258,18 @@ async function clickText(selector: string, text: string): Promise<void> {
   );
 }
 
+/** Choisit le produit `name` dans le filtre du référentiel des exigences (le premier par défaut). */
+async function chooseRequirementProduct(name: string): Promise<void> {
+  await browser.$("main .reqtab__filters select").waitForDisplayed({ timeout: 10_000 });
+  await browser.execute((label) => {
+    const select = document.querySelector<HTMLSelectElement>("main .reqtab__filters select");
+    const option = Array.from(select?.options ?? []).find((o) => o.text === label);
+    if (!select || !option) throw new Error(`produit « ${label} » introuvable dans le filtre`);
+    select.selectedIndex = option.index;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }, name);
+}
+
 /** Délai du clic de `clickClosing`, laissé à WebDriver pour rendre sa réponse. */
 const CLOSING_CLICK_DELAY_MS = 100;
 
@@ -7002,7 +7014,7 @@ describe("Version 8, lot C - Analyse d'impact (6.6-a à 6.6-e)", () => {
     const produits = path.join(project(), "recette", "produits.yml");
     mkdirSync(path.dirname(produits), { recursive: true });
     const impact =
-      "  - id: impact\n    name: Impact\n    versions:\n      - id: impact-v1\n        number: v1\n        state: inProgress\n";
+      "- id: impact\n  name: Impact\n  versions:\n  - id: impact-v1\n    number: v1\n    state: inProgress\n";
     if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${impact}`);
     else if (!readFileSync(produits, "utf8").includes("id: impact\n")) {
       const text = readFileSync(produits, "utf8");
@@ -7034,6 +7046,7 @@ describe("Version 8, lot C - Analyse d'impact (6.6-a à 6.6-e)", () => {
     if (await expand.isExisting()) await expand.click();
     await browser.$("aside .reqs__row--all").waitForDisplayed({ timeout: 15_000 });
     await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await chooseRequirementProduct("Impact");
     await browser.waitUntil(
       () =>
         browser.execute(() =>
