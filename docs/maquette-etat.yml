@@ -953,9 +953,10 @@ pages:
     liees: ["3.1", "6.4"]
     journal:
       - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
+      - "2026-12-09 : a et b livrés (V9 lot C) : contrôles tirés d'un contrat OpenAPI par le cœur (sans jeton, jeton altéré, en-têtes, injections, ressource d'un autre), constats lus dans les réponses, échange, export, « Créer une anomalie »."
     ecrans:
-      a: { etat: à faire, version: V9 }
-      b: { etat: à faire, version: V9 }
+      a: { etat: livré, version: V9, pr: [157], captures: [v9-securite-controles] }
+      b: { etat: livré, version: V9, pr: [157], captures: [v9-securite-resultats] }
   "4.1":
     nom: "Référentiel de tests"
     version: MVP

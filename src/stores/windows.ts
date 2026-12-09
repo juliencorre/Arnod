@@ -145,6 +145,14 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
   if (a.kind === "review" || b.kind === "review") {
     return a.kind === "review" && b.kind === "review" && a.projectId === b.projectId;
   }
+  if (a.kind === "security" || b.kind === "security") {
+    return (
+      a.kind === "security" &&
+      b.kind === "security" &&
+      a.projectId === b.projectId &&
+      a.contract === b.contract
+    );
+  }
   if (a.kind === "agent" || b.kind === "agent") {
     return a.kind === "agent" && b.kind === "agent" && a.generation === b.generation;
   }
@@ -215,6 +223,8 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::a-revoir`;
     case "agent":
       return `${content.projectId}::agent::${content.generation}`;
+    case "security":
+      return `${content.projectId}::securite::${content.contract}`;
     case "requirement":
       return `${content.projectId}::exigence::${content.id ?? `nouvelle::${content.folder}`}`;
   }

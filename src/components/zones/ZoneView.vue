@@ -29,6 +29,7 @@ import AnomaliesTab from "@/components/anomalies/AnomaliesTab.vue";
 import AnomalyTab from "@/components/anomalies/AnomalyTab.vue";
 import PvTab from "@/components/campaigns/PvTab.vue";
 import DashboardTab from "@/components/dashboard/DashboardTab.vue";
+import SecurityTab from "@/components/security/SecurityTab.vue";
 import ReviewTab from "@/components/review/ReviewTab.vue";
 import AgentTab from "@/components/agent/AgentTab.vue";
 import CampaignTab from "@/components/campaigns/CampaignTab.vue";
@@ -672,6 +673,12 @@ const welcome = computed(
           v-else-if="activeTab.content.kind === 'dashboard'"
           :key="activeTab.id"
           :project-id="activeTab.content.projectId"
+        />
+        <SecurityTab
+          v-else-if="activeTab.content.kind === 'security'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :contract="activeTab.content.contract"
         />
         <ReviewTab
           v-else-if="activeTab.content.kind === 'review'"

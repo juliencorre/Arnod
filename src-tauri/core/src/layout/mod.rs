@@ -124,6 +124,10 @@ pub enum Content {
         generation: Uuid,
         title: String,
     },
+    /// V9 lot C : contrôles de sécurité d'un contrat (3.6-a, 3.6-b) ; `contract` : chemin du
+    /// contrat dans `contracts/`.
+    #[serde(rename_all = "camelCase")]
+    Security { project_id: Uuid, contract: String },
 }
 
 impl Content {
@@ -149,7 +153,8 @@ impl Content {
             | Self::Pv { project_id, .. }
             | Self::Dashboard { project_id }
             | Self::Review { project_id }
-            | Self::Agent { project_id, .. } => Some(*project_id),
+            | Self::Agent { project_id, .. }
+            | Self::Security { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -866,7 +871,8 @@ impl Layout {
                 | Content::Pv { .. }
                 | Content::Dashboard { .. }
                 | Content::Review { .. }
-                | Content::Agent { .. } => false,
+                | Content::Agent { .. }
+                | Content::Security { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

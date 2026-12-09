@@ -240,6 +240,10 @@ export type CommandName =
   | "agent_fix_assertion"
   | "quality_test"
   | "quality_folder"
+  | "security_plan"
+  | "security_run"
+  | "security_export"
+  | "security_anomaly_proposal"
   | "recette_criteria"
   | "recette_criteria_save"
   | "recette_exit"
@@ -1342,7 +1346,8 @@ export type ContentRef =
   | { kind: "pv"; projectId: string; version: string; number: number }
   | { kind: "dashboard"; projectId: string }
   | { kind: "review"; projectId: string }
-  | { kind: "agent"; projectId: string; generation: string; title: string };
+  | { kind: "agent"; projectId: string; generation: string; title: string }
+  | { kind: "security"; projectId: string; contract: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -4935,4 +4940,66 @@ export type FolderQuality = {
   grade?: string;
   /** Nombre de tests notés A, B, C, D et E. */
   distribution: number[];
+};
+
+/** V9 lot C : nature d'un contrôle de sécurité (3.6-a). */
+export type SecurityCheckKind = "noAuth" | "badToken" | "headers" | "injection" | "idor";
+
+/** Gravité d'un constat. */
+export type SecuritySeverity = "high" | "medium";
+
+/** Réussi, constat, ou non joué (erreur d'envoi). */
+export type SecurityMark = "passed" | "failed" | "error";
+
+/** Une nature de contrôles proposée, et leur nombre (3.6-a). */
+export type SecurityKindPlan = {
+  kind: SecurityCheckKind;
+  label: string;
+  rule: string;
+  count: number;
+};
+
+/** Échange d'un contrôle, en texte (3.6-b). */
+export type SecurityExchange = { title: string; request: string; response: string };
+
+/** Une ligne de résultat : la première en constat, sinon un résumé de ce qui a été lu. */
+export type SecurityResult = {
+  kind: SecurityCheckKind;
+  label: string;
+  /** `POST /orders`, « toutes », « 4 opérations », « 6 champs ». */
+  target: string;
+  mark: SecurityMark;
+  detail: string;
+  severity?: SecuritySeverity;
+  operation?: string;
+  count: number;
+  exchange?: SecurityExchange;
+};
+
+/** Résultat des contrôles d'un contrat, gardé sur le poste (3.6-b). */
+export type SecurityReport = {
+  id: string;
+  contract: string;
+  title: string;
+  environment: string;
+  /** Fin, en ms depuis l'époque Unix. */
+  at: number;
+  durationMs: number;
+  results: SecurityResult[];
+  failed: number;
+  total: number;
+  /** Données créées puis supprimées par les contrôles (R5). */
+  cleaned: number;
+};
+
+/** Contrôles proposés pour un contrat (3.6-a), avec le dernier résultat gardé. */
+export type SecurityPlan = {
+  contract: string;
+  title: string;
+  environment: string;
+  protected: boolean;
+  kinds: SecurityKindPlan[];
+  total: number;
+  refused?: string;
+  last?: SecurityReport;
 };

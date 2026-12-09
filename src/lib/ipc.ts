@@ -9,6 +9,9 @@ import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  SecurityCheckKind,
+  SecurityPlan,
+  SecurityReport,
   ManualAnswer,
   CampaignEdit,
   CampaignReport,
@@ -1258,6 +1261,26 @@ export const ipc = {
     call<TestQuality | null>("quality_test", { project, path }),
   qualityFolder: (project: string, path: string): Promise<FolderQuality> =>
     call<FolderQuality>("quality_folder", { project, path }),
+
+  // ---- V9 lot C : tests de sécurité (3.6-a, 3.6-b) ----
+  securityPlan: (project: string, contract: string, environment: string): Promise<SecurityPlan> =>
+    call<SecurityPlan>("security_plan", { project, contract, environment }),
+  securityRun: (
+    project: string,
+    contract: string,
+    environment: string,
+    kinds: SecurityCheckKind[],
+    confirmed: boolean,
+  ): Promise<SecurityReport> =>
+    call<SecurityReport>("security_run", { project, contract, environment, kinds, confirmed }),
+  securityExport: (project: string, id: string, format: DashboardFormat): Promise<string | null> =>
+    call<string | null>("security_export", { project, id, format }),
+  securityAnomalyProposal: (
+    project: string,
+    id: string,
+    kind: SecurityCheckKind,
+  ): Promise<AnomalyProposal> =>
+    call<AnomalyProposal>("security_anomaly_proposal", { project, id, kind }),
   /** V8 lot A : critères de sortie du projet (6.5-a). */
   recetteCriteria: (project: string): Promise<CriteriaSettings> =>
     call<CriteriaSettings>("recette_criteria", { project }),

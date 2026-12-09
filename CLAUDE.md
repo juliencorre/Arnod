@@ -81,7 +81,7 @@ d'impact ; lots en `claude/v8-<lot>`). Lots A, B et C livrés (sections « Crit�
 « Tableau de bord » et « Analyse d'impact »).
 
 **Version 9** (en cours) : `docs/plan-v9.md` (agent, note de qualité, tests de sécurité, tests de
-charge ; lots en `claude/v9-<lot>`). Lots A et B livrés (sections « Agent » et « Note de qualité »).
+charge ; lots en `claude/v9-<lot>`). Lots A, B et C livrés (sections « Agent », « Note de qualité » et « Tests de sécurité »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -2080,3 +2080,25 @@ Référence : `docs/plan-v9.md`, lot B (cas NQ1, NQ2), écrans 4.11-a et 4.11-b.
   contracts), pastille et onglet « Qualité » de `TestTab` (`QualityPanel`), vue « Qualité » de
   `FolderTab` (`FolderQualityView`) ; affichage dans `lib/quality.ts` (pur). Faux cœur :
   `tests/fakeQuality.ts`.
+
+## Tests de sécurité
+
+Référence : `docs/plan-v9.md`, lot C (cas SE1, SE2, règles R5, R6 ; décision Q4), écrans 3.6-a et
+3.6-b.
+
+- Le cœur tire les contrôles d'un contrat OpenAPI (`core/src/security/`, `plan` pur) : natures
+  fermées `CheckKind` (`noAuth` et `badToken` sur les opérations protégées par `security`, `headers`
+  sur les GET, `injection` sur les champs texte du corps et de la requête des POST, PUT, PATCH,
+  `idor` sur les GET à paramètre de chemin). Un WSDL est refusé.
+- `security::run` (`run.rs`) part de la requête de l'opération (`contract::generate::request_for`,
+  authentification héritée du projet, `baseUrl` de l'environnement, sinon le premier serveur) et
+  l'envoie par l'établi ; `judge` lit la réponse (R6 : 2xx sans jeton ou sur un identifiant voisin,
+  500 ou reflet hors JSON d'une injection, en-tête absent). Un environnement protégé refuse sans
+  confirmation dès qu'un contrôle écrit (R5) ; un `id` créé est supprimé après (`cleaned`).
+- Résultat gardé sur le poste (`projects/<id>/securite/`, 20 derniers, Q4), jamais dans le projet ;
+  export HTML ou PDF par `report::doc` ; un constat devient une anomalie préremplie
+  (`ano_files::propose_finding`, `anomalies.startCreateFrom`).
+- Commandes `security_plan`, `security_run`, `security_export`, `security_anomaly_proposal`.
+  Interface : contenu `security` (`SecurityTab`, ouvert par « Sécurité… » de `ContractTab`), store
+  `security`, affichage dans `lib/security.ts`. Faux cœur : `tests/fakeSecurity.ts` ; e2e :
+  `e2e/fakeSecure.ts`.

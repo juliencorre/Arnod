@@ -38,6 +38,7 @@ import { CLAUDE_KEY, type FakeClaude, startFakeClaude } from "./fakeClaude";
 import { BOUTIQUE_PROTO, type FakeGrpc, startFakeGrpc } from "./fakeGrpc";
 import { type FakeJira, startFakeJira } from "./fakeJira";
 import { type FakeKafka, startFakeKafka } from "./fakeKafka";
+import { type FakeSecure, SECURE_TOKEN, startFakeSecure } from "./fakeSecure";
 import { type FakeSsh, SSH_PASSWORD, SSH_USER, startFakeSsh } from "./fakeSsh";
 
 import {
@@ -7369,5 +7370,141 @@ describe("Version 9, lot B - Note de qualité (4.11-a, 4.11-b)", () => {
         ),
       { timeout: 10_000, timeoutMsg: "étape « Créer la commande » ouverte attendue" },
     );
+  });
+});
+
+describe("Version 9, lot C - Tests de sécurité (3.6-a, 3.6-b)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  let secure: FakeSecure | undefined;
+  /** Environnements d'origine, remis après : `baseUrl` vise le faux service le temps du test. */
+  const saved = new Map<string, string>();
+
+  beforeAll(async () => {
+    secure = await startFakeSecure();
+    const contract = [
+      "openapi: 3.0.3",
+      "info:",
+      "  title: API Sécurisée",
+      "  version: 1.0.0",
+      "servers:",
+      `  - url: ${secure.url}`,
+      "security:",
+      "  - jeton: []",
+      "components:",
+      "  securitySchemes:",
+      "    jeton:",
+      "      type: http",
+      "      scheme: bearer",
+      "paths:",
+      "  /secure-orders:",
+      "    post:",
+      "      operationId: createSecureOrder",
+      "      requestBody:",
+      "        content:",
+      "          application/json:",
+      "            schema:",
+      "              type: object",
+      "              properties:",
+      "                note:",
+      "                  type: string",
+      "      responses:",
+      '        "201":',
+      "          description: Créée",
+      "  /secure-orders/{id}:",
+      "    get:",
+      "      operationId: readSecureOrder",
+      "      parameters:",
+      "        - name: id",
+      "          in: path",
+      "          required: true",
+      "          schema:",
+      "            type: integer",
+      "      responses:",
+      '        "200":',
+      "          description: La commande",
+      "",
+    ].join("\n");
+    mkdirSync(path.join(project(), "contracts"), { recursive: true });
+    writeFileSync(path.join(project(), "contracts", "securisee.yaml"), contract);
+    const envs = path.join(project(), "environments");
+    if (existsSync(envs))
+      for (const file of readdirSync(envs)) {
+        const full = path.join(envs, file);
+        const text = readFileSync(full, "utf8");
+        // `baseUrl` vers le faux service, et le jeton que lit l'authentification du contrat.
+        const changed = text.replace(
+          /\n( *)- name: baseUrl\n(\s+)value: .*/g,
+          (_all, indent: string, inner: string) =>
+            `\n${indent}- name: baseUrl\n${inner}value: ${secure?.url ?? ""}\n${indent}- name: token\n${inner}value: ${SECURE_TOKEN}`,
+        );
+        if (changed !== text) {
+          saved.set(full, text);
+          writeFileSync(full, changed);
+        }
+      }
+  });
+
+  afterAll(async () => {
+    for (const [file, text] of saved) writeFileSync(file, text);
+    await secure?.close();
+  });
+
+  it("contrôles tirés du contrat, puis résultats et anomalie (SE1, SE2)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("aside .contract-row__main")).some((r) =>
+            r.textContent.includes("API Sécurisée"),
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "contrat « API Sécurisée » attendu" },
+    );
+    await clickText("aside .contract-row__main", "API Sécurisée");
+    await browser.$("main .contract__head").waitForDisplayed({ timeout: 10_000 });
+    await clickText("main .contract__head button", "Sécurité…");
+    await browser.$("main .sec__list").waitForDisplayed({ timeout: 10_000 });
+    const kinds = (await browser.$$("main .sec__kind").map((k) => k.getText())).join("\n");
+    expect(kinds).toContain("Accès sans jeton");
+    expect(kinds).toContain("Accès à la ressource d'un autre");
+    expect(await browser.$("main .sec__head").getText()).toContain("7 contrôles tirés du contrat");
+    await screenshot(browser, "v9-securite-controles");
+
+    await clickText("main .sec__head button", "Lancer 7 contrôles");
+    // Un environnement protégé demande confirmation (R5).
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .sec__table").isExisting()) ||
+        (await browser.$("main .sec__confirm").isExisting()),
+      { timeout: 20_000, timeoutMsg: "résultats ou confirmation attendus" },
+    );
+    if (await browser.$("main .sec__confirm").isExisting())
+      await clickText("main .sec__confirm button", "Lancer quand même");
+    await browser.$("main .sec__table").waitForDisplayed({ timeout: 20_000 });
+    const rows = (await browser.$$("main .sec__row").map((r) => r.getText())).join("\n");
+    expect(rows).toContain("X-Content-Type-Options");
+    expect(rows).toMatch(/Accès à la ressource d'un autre\s*GET \/secure-orders/);
+    expect(await browser.$("main .sec__head").getText()).toContain("4 constats sur 7 contrôles");
+    expect(secure?.calls.some((c) => c.startsWith("GET /secure-orders/"))).toBe(true);
+    await browser.$("main .sec__exchange").waitForDisplayed({ timeout: 5_000 });
+    await screenshot(browser, "v9-securite-resultats");
+
+    // « Créer une anomalie » ouvre la création, préremplie depuis le constat.
+    await clickText("main .sec__action button", "Créer une anomalie");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("dialog[open]")).some((d) =>
+            d.textContent.includes("Sécurité · API Sécurisée"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "anomalie préremplie attendue" },
+    );
+    await browser.keys("Escape");
+    await browser.$("dialog[open]").waitForExist({ reverse: true, timeout: 5_000 });
+    // Le résultat est gardé sur le poste, jamais dans le projet (Q4).
+    expect(existsSync(path.join(project(), "securite"))).toBe(false);
   });
 });

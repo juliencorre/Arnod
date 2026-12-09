@@ -177,7 +177,7 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, } | { "kind": "agent", projectId: string, generation: string, title: string, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, } | { "kind": "agent", projectId: string, generation: string, title: string, } | { "kind": "security", projectId: string, contract: string, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
 
@@ -758,6 +758,22 @@ export type SearchHit = { kind: SearchKind, projectId: string, label: string, de
 export type SearchKind = "request" | "test" | "folder" | "operation" | "contract" | "environment" | "project";
 
 export type SearchResults = { text: string, address: boolean, groups: Array<SearchGroup>, };
+
+export type SecurityCheckKind = "noAuth" | "badToken" | "headers" | "injection" | "idor";
+
+export type SecurityExchange = { title: string, request: string, response: string, };
+
+export type SecurityKindPlan = { kind: SecurityCheckKind, label: string, rule: string, count: number, };
+
+export type SecurityMark = "passed" | "failed" | "error";
+
+export type SecurityPlan = { contract: string, title: string, environment: string, protected: boolean, kinds: Array<SecurityKindPlan>, total: number, refused?: string, last?: SecurityReport, };
+
+export type SecurityReport = { id: string, contract: string, title: string, environment: string, at: number, durationMs: number, results: Array<SecurityResult>, failed: number, total: number, cleaned: number, };
+
+export type SecurityResult = { kind: SecurityCheckKind, label: string, target: string, mark: SecurityMark, detail: string, severity?: SecuritySeverity, operation?: string, count: number, exchange?: SecurityExchange, };
+
+export type SecuritySeverity = "high" | "medium";
 
 export type SendOutcome = { response: HttpResponse, assertions: Array<AssertionResult>, passed: boolean, slow: boolean, sent: Sent | null, };
 
@@ -1570,6 +1586,14 @@ export type CheckQualityAction = Check<Same<Ipc.QualityAction, QualityAction>>;
 export type CheckQualityCriterion = Check<Same<Ipc.QualityCriterion, QualityCriterion>>;
 export type CheckTestQuality = Check<Same<Ipc.TestQuality, TestQuality>>;
 export type CheckFolderQuality = Check<Same<Ipc.FolderQuality, FolderQuality>>;
+export type CheckSecurityCheckKind = Check<Same<Ipc.SecurityCheckKind, SecurityCheckKind>>;
+export type CheckSecuritySeverity = Check<Same<Ipc.SecuritySeverity, SecuritySeverity>>;
+export type CheckSecurityMark = Check<Same<Ipc.SecurityMark, SecurityMark>>;
+export type CheckSecurityKindPlan = Check<Same<Ipc.SecurityKindPlan, SecurityKindPlan>>;
+export type CheckSecurityExchange = Check<Same<Ipc.SecurityExchange, SecurityExchange>>;
+export type CheckSecurityResult = Check<Same<Ipc.SecurityResult, SecurityResult>>;
+export type CheckSecurityReport = Check<Same<Ipc.SecurityReport, SecurityReport>>;
+export type CheckSecurityPlan = Check<Same<Ipc.SecurityPlan, SecurityPlan>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

@@ -4897,3 +4897,29 @@ function qualite(): FakeCore {
   test("Lister les commandes", [["Lister", { url: "{{baseUrl}}/orders?status=pending" }]]);
   return core;
 }
+
+/** V9 lot C (3.6) : l'onglet « Sécurité » du contrat « API Commandes ». */
+async function securite(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".contract-row__main", "API Commandes");
+  await g.attendre(150);
+  await g.cliquer(".contract__head button", "Sécurité…");
+  await g.attendre(200);
+}
+
+Object.assign(SCENARIOS, {
+  "3.6-a": {
+    description: "Tests de sécurité : contrôles tirés du contrat, environnement (3.6-a)",
+    setup: () => agent(),
+    play: securite,
+  },
+  "3.6-b": {
+    description: "Tests de sécurité : résultats, constats et échange (3.6-b)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await securite(g);
+      await g.cliquer(".sec__head button", "Lancer");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
