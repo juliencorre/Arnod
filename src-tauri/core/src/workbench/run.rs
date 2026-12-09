@@ -713,6 +713,8 @@ pub(super) struct Played {
     pub passed: bool,
     pub cancelled: bool,
     pub error: Option<String>,
+    /// L'erreur vient du réseau (R5 de la V8).
+    pub network: bool,
     pub outcome: Option<SendOutcome>,
     pub raw: Option<ResponseData>,
     /// Valeurs extraites et posées par les scripts, non masquées.
@@ -737,6 +739,7 @@ impl Workbench {
             passed: false,
             cancelled: false,
             error: Some(message),
+            network: false,
             outcome: None,
             raw: None,
             values: BTreeMap::new(),
@@ -815,6 +818,7 @@ impl Workbench {
                     passed: outcome.passed,
                     cancelled: false,
                     error: None,
+                    network: false,
                     raw: Some(exchange.raw.data()),
                     outcome: Some(outcome),
                     values,
@@ -825,8 +829,10 @@ impl Workbench {
                 error.message = variables.mask(&error.message);
                 self.share_played(ctx, path, &version, &Err(error.clone()));
                 let cancelled = error.kind == CommandErrorKind::Cancelled;
+                let network = error.kind == CommandErrorKind::Network || error.failure.is_some();
                 Played {
                     cancelled,
+                    network,
                     ..failed(error.message)
                 }
             }
@@ -860,7 +866,7 @@ impl Workbench {
         let outcome = played.outcome.clone();
         let error = played.error.clone();
         let shown = played.shown.clone();
-        let (passed, cancelled) = (played.passed, played.cancelled);
+        let (passed, cancelled, network) = (played.passed, played.cancelled, played.network);
         self.update(ctx, handle, index, move |i| {
             let sticky =
                 i.flow.passes > 0 && matches!(i.status, ItemStatus::Failed | ItemStatus::Error);
@@ -886,6 +892,7 @@ impl Workbench {
                     ItemStatus::Failed
                 };
                 i.error = error;
+                i.flow.network = network;
             }
         });
     }

@@ -319,6 +319,10 @@ pub struct FlowInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub manual: Option<crate::flow::ManualStep>,
+    /// L'erreur vient du réseau (délai, connexion, TLS, DNS) : catégorie « environnement » d'un
+    /// échec de campagne (`docs/plan-v8.md`, R5).
+    #[serde(default)]
+    pub network: bool,
 }
 
 /// Résultat d'un cas d'un jeu de données (4.7-b, R12).

@@ -109,6 +109,10 @@ pub enum Content {
         version: String,
         number: u32,
     },
+    /// V8 lot B : le tableau de bord de la recette (6.7, 6.5-b bis) ; le niveau affiché est
+    /// gardé par la fenêtre.
+    #[serde(rename_all = "camelCase")]
+    Dashboard { project_id: Uuid },
 }
 
 impl Content {
@@ -131,7 +135,8 @@ impl Content {
             | Self::TestPlan { project_id, .. }
             | Self::Anomalies { project_id, .. }
             | Self::Anomaly { project_id, .. }
-            | Self::Pv { project_id, .. } => Some(*project_id),
+            | Self::Pv { project_id, .. }
+            | Self::Dashboard { project_id } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -845,7 +850,8 @@ impl Layout {
                 | Content::TestPlan { .. }
                 | Content::Anomalies { .. }
                 | Content::Anomaly { .. }
-                | Content::Pv { .. } => false,
+                | Content::Pv { .. }
+                | Content::Dashboard { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

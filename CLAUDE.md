@@ -77,7 +77,8 @@ produits et versions », « Exigences », « Campagnes », « Étapes manuelles 
 du fabricant »).
 
 **Version 8** (en cours) : `docs/plan-v8.md` (critères de sortie et PV, tableau de bord, analyse
-d'impact ; lots en `claude/v8-<lot>`). Lot A livré (section « Critères de sortie et PV »).
+d'impact ; lots en `claude/v8-<lot>`). Lots A et B livrés (sections « Critères de sortie et PV » et
+« Tableau de bord »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -1984,3 +1985,28 @@ Référence : `docs/plan-v8.md`, lot A (cas CS1 à CS5, règles R1 à R4 ; déci
   (`ExitCriteriaSettings`), `ExitCriteriaPanel` dans `ValidationTab`, `DecisionDialog`
   (`SharedDialogs`) ; store `decisions`, affichage dans `lib/decision.ts` (pur). Faux cœur :
   `tests/fakeDecisions.ts`.
+
+## Tableau de bord
+
+Référence : `docs/plan-v8.md`, lot B (cas TB1 à TB5, règles R5, R6), écrans 6.7-a, 6.7-b, 6.7-d,
+6.5-b bis et 0.4-c.
+
+- Le cœur calcule chaque niveau (`recette/dashboard.rs`, pur sauf la lecture) : produits
+  (`products_view` : réussite et couverture de la version en cours, activité récente), un produit
+  (`product_view` : versions, état sur chaque environnement de la chaîne), une version sur un
+  environnement (`version_view` : exécution retenue, tendance, catégories, exigences par type,
+  instables, critères de sortie du lot A, contexte, anomalies ouvertes, échecs avec leur
+  historique dans la campagne).
+- Catégorie d'un échec (R5, `classify`) : assertion en échec → défaut produit ; erreur réseau
+  (`RunItem.network`, posé par le run) → environnement ; autre erreur → défaut de test. Elle est
+  écrite dans l'exécution à la fin du run (`ExecutedTest.category`, `cause`, `step`,
+  `durationMs`) ; « Changer la catégorie » la réécrit (`camp_files::set_category`,
+  `recategorized`). Instables et récurrents (R6, `flaky`) sur les exécutions de la campagne.
+- Export (TB5) : `export_doc` donne un `report::doc::Doc` (titre, chiffres, tableaux), écrit en
+  HTML autonome ou en PDF (`report/pdf.rs`) ; sélecteur natif appelé depuis Rust
+  (`recette_dashboard_export`).
+- Interface : un onglet par projet (contenu `dashboard`, `DashboardTab` : fil d'Ariane et
+  « Exporter ▾ »), niveau gardé par le store `dashboard` ; `DashboardProducts` (6.7-a),
+  `DashboardProduct` (6.7-b), `DashboardVersion` (6.5-b bis), `DashboardFailures` (6.7-d) ;
+  entrée `DashboardEntry` en tête des sections du projet dès qu'il a des produits. Affichage dans
+  `lib/dashboard.ts` (pur). Faux cœur : `tests/fakeDashboard.ts` (vues de la maquette).

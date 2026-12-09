@@ -5,6 +5,8 @@ import type * as Ipc from "@/types/ipc";
 
 export type ActiveRequest = { projectId: string, path: string, };
 
+export type Activity = { productId: string, product: string, version: string, versionNumber: string, text: string, at: string, failed: boolean, };
+
 export type AddedHeader = { name: string, value: string, origin: AddedOrigin, source: string | null, };
 
 export type AddedOrigin = "auth" | "body" | "client";
@@ -127,6 +129,8 @@ export type CatalogLoad = { snapshot: CatalogSnapshot, warning: CommandError | n
 
 export type CatalogSnapshot = { projects: Array<ProjectView>, workspaces: Array<WorkspaceView>, lastWorkspaceId: string | null, inboxProjectId: string | null, };
 
+export type CategoryCount = { category: FailureCategory, count: number, };
+
 export type CertificateFailure = { problem: CertificateProblem, server: CertificateInfo, authority: CertificateInfo | null, };
 
 export type CertificateInfo = { subject: string, issuer: string, notBefore: string, notAfter: string, fingerprint: string, names: Array<string>, authority: boolean, selfSigned: boolean, pem: string, };
@@ -151,9 +155,11 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
+
+export type ContextContract = { name: string, version: string, };
 
 export type ContractLink = { file: string, operation: string, };
 
@@ -203,6 +209,20 @@ export type CurlImport = { secrets: Array<CurlSecret>, ignored: Array<CurlIgnore
 
 export type CurlSecret = { name: string, value: string, header: string, };
 
+export type DashboardAnomaly = { id: string, severity: AnomalySeverity, status: AnomalyStatus, title: string, };
+
+export type DashboardContext = { contracts: Array<ContextContract>, tool: string, by: string, };
+
+export type DashboardExecution = { campaign: string, campaignId: string, number: number, started: string, finished: string, passed: number, failed: number, broken: number, skipped: number, total: number, by: string, };
+
+export type DashboardFormat = "html" | "pdf";
+
+export type DashboardTarget = { "level": "products" } | { "level": "product", product: string, } | { "level": "version", version: string, environment: string | null, failures: boolean, };
+
+export type DashboardVersionState = "planned" | "inProgress" | "validated" | "delivered";
+
+export type DashboardView = { products: Array<ProductCard>, activity: Array<Activity>, problems: Array<string>, };
+
 export type DataLink = { file: string, editable: boolean, };
 
 export type DataSet = { link: DataLink, error: string | null, columns: Array<string>, rows: Array<Array<string>>, };
@@ -237,7 +257,11 @@ export type EnvCount = { environment: string, count: number, };
 
 export type EnvExclusions = { environment: string, tests: Array<string>, };
 
+export type EnvOutcome = "passed" | "failed" | "notRun";
+
 export type EnvResult = { environment: string, passed: number, total: number, last: number | null, };
+
+export type EnvState = { environment: string, outcome: EnvOutcome, };
 
 export type EnvVariable = { name: string, value: string, };
 
@@ -285,7 +309,11 @@ export type Extraction = { name: string, source: string, enabled: boolean, scope
 
 export type ExtractionScope = "runtime" | "environment" | "request" | "folder" | "collection";
 
+export type FailureCategory = "product" | "test" | "environment";
+
 export type FailureCause = "certificate" | "proxy" | "proxyAuth" | "dns" | "unreachable" | "timeout" | "tls" | "other";
+
+export type FailureRow = { path: string, name: string, category: FailureCategory, recategorized: boolean, cause: string, step: string | null, anomaly: string | null, covers: Array<string>, endpoint: string | null, history: Array<HistoryPoint>, since: number | null, flaky: boolean, };
 
 export type FileConflict = { item: SharedItem, author: string, at: number, elements: Array<SyncConflictElement>, merged: Array<SyncMergedElement>, ours: string | null, theirs: string | null, };
 
@@ -300,6 +328,8 @@ export type FilesChange = { projectId: string, added: Array<string>, modified: A
 export type FilterMatch = { path: string, value: string, assertion: Assertion | null, };
 
 export type FilterResult = { matches: Array<FilterMatch>, total: number, error: string | null, };
+
+export type Flaky = { path: string, name: string, outcomes: Array<TestOutcome | null>, recurrent: boolean, text: string, };
 
 export type Flow = { onFailure: OnFailure, steps: Array<FlowStep>, };
 
@@ -346,6 +376,8 @@ export type HistoryDiff = { previousId: string, lines: Array<DiffLine>, truncate
 export type HistoryEntry = { id: string, at: number, environment: string | null, status: number, statusText: string, totalMs: number, sizeBytes: number, passed: boolean, assertions: Array<AssertionResult>, headers: Array<[string, string]>, body: string, truncated: boolean, sent: HistorySent | null, };
 
 export type HistoryItem = { entry: HistoryEntry, previousAt: number | null, changes: Array<string>, };
+
+export type HistoryPoint = { number: number, started: string, outcome: TestOutcome | null, durationMs: number | null, };
 
 export type HistorySent = { method: string, url: string, headers: Array<[string, string]>, body: string | null, };
 
@@ -408,6 +440,8 @@ export type Jar = { cookies: Array<StoredCookie>, disabledDomains: Array<string>
 export type JournalEntry = { author: string, at: number, detail: string, message: string, before: string | null, after: string | null, };
 
 export type KindCoverage = { type: RequirementKind, total: number, covered: number, failed: number, };
+
+export type KindShare = { type: RequirementKind, total: number, covered: number, failed: number, };
 
 export type KnownVariable = { name: string, source: string, value: string | null, secret: boolean, };
 
@@ -525,6 +559,10 @@ export type ProblemNature = "newerVersion" | "corruptState" | "locked" | "inacce
 
 export type Product = { id: string, name: string, versions: Array<ProductVersion>, };
 
+export type ProductCard = { id: string, name: string, requirements: number, current: string | null, currentNumber: string | null, passRate: number | null, coverage: number | null, criticalUncovered: number, versions: Array<VersionCard>, };
+
+export type ProductDashboard = { id: string, name: string, requirements: number, versions: Array<VersionRow>, environments: Array<string>, };
+
 export type ProductVersion = { id: string, number: string, label: string, state: ProductVersionState, due: string, delivered: string, validated: string, contracts: Array<ContractPin>, };
 
 export type ProductVersionState = "planned" | "inProgress" | "delivered";
@@ -605,6 +643,8 @@ export type RequirementStatus = "ended" | "covered" | "partial" | "uncovered";
 
 export type RequirementsChange = { view: RequirementsView, id: string | null, undo: string | null, };
 
+export type RequirementsShare = { inForce: number, covered: number, criticalUncovered: number, byType: Array<KindShare>, };
+
 export type RequirementsView = { folders: Array<string>, requirements: Array<RequirementRow>, problems: Array<FileProblem>, };
 
 export type Reserve = { text: string, anomaly: string | null, };
@@ -629,7 +669,7 @@ export type RunChange = { projectId: string, run: RunView, origin: string, };
 
 export type RunGroup = { name: string, path: string, passed: number, failed: number, total: number, };
 
-export type RunItem = { path: string, name: string, method: HttpMethod, status: RunItemStatus, httpStatus: number | null, durationMs: number | null, slow: boolean, assertions: Array<AssertionResult>, error: string | null, test: string | null, step: number | null, extracted: Array<ExtractedValue>, kind: StepKind, stepId: string | null, detail: string | null, branch: boolean | null, passes: number, hook: HookPhase | null, folder: string | null, cases: Array<CaseResult>, ui?: UiRun, manual?: ManualRun, };
+export type RunItem = { path: string, name: string, method: HttpMethod, status: RunItemStatus, httpStatus: number | null, durationMs: number | null, slow: boolean, assertions: Array<AssertionResult>, error: string | null, test: string | null, step: number | null, extracted: Array<ExtractedValue>, kind: StepKind, stepId: string | null, detail: string | null, branch: boolean | null, passes: number, hook: HookPhase | null, folder: string | null, cases: Array<CaseResult>, ui?: UiRun, manual?: ManualRun, network: boolean, };
 
 export type RunItemStatus = "pending" | "running" | "passed" | "failed" | "error" | "cancelled" | "skipped";
 
@@ -851,6 +891,8 @@ export type TreeStep = { id: string, kind: StepKind, name: string, file: string 
 
 export type TreeView = { nodes: Array<TreeNode>, tests: Array<TreeNode>, collapsed: Array<string>, templates: Array<TemplateSummary>, sections: Array<string>, };
 
+export type TrendPoint = { number: number, started: string, passed: number, failed: number, broken: number, total: number, };
+
 export type TrialResult = { snapshot: CatalogSnapshot, projectId: string, path: string, contract: string, outcome: SendOutcome, };
 
 export type UiAction = { kind: UiActionKind, by?: UiBy, target?: string, value?: string, variable?: string, timeoutMs?: number, };
@@ -901,9 +943,15 @@ export type VariableUser = { path: string, name: string, method: HttpMethod, url
 
 export type Verdict = "notRun" | "validated" | "withReserves" | "notValidated";
 
+export type VersionCard = { id: string, number: string, state: DashboardVersionState, passRate: number | null, };
+
 export type VersionContracts = { "kind": "version", id: string, } | { "kind": "project" } | { "kind": "none" };
 
+export type VersionDashboard = { product: string, productName: string, version: string, versionNumber: string, state: DashboardVersionState, environment: string | null, environments: Array<string>, execution: DashboardExecution | null, trend: Array<TrendPoint>, categories: Array<CategoryCount>, requirements: RequirementsShare | null, flaky: Array<Flaky>, exit: ExitView | null, context: DashboardContext, anomalies: Array<DashboardAnomaly>, failures: Array<FailureRow>, problems: Array<string>, };
+
 export type VersionEdit = { number: string, label: string, due: string, };
+
+export type VersionRow = { id: string, number: string, label: string, state: DashboardVersionState, due: string, validated: string, environments: Array<EnvState>, passRate: number | null, coverage: number | null, requirements: number, criticalUncovered: number, defects: number, };
 
 export type WebsocketSpec = { message: string, wait?: Assertion, timeoutMs: number, close: boolean, };
 
@@ -1396,6 +1444,30 @@ export type CheckSignedPv = Check<Same<Ipc.SignedPv, SignedPv>>;
 export type CheckDecisionRecord = Check<Same<Ipc.DecisionRecord, DecisionRecord>>;
 export type CheckDecisionDraft = Check<Same<Ipc.DecisionDraft, DecisionDraft>>;
 export type CheckExitView = Check<Same<Ipc.ExitView, ExitView>>;
+export type CheckFailureCategory = Check<Same<Ipc.FailureCategory, FailureCategory>>;
+export type CheckDashboardVersionState = Check<Same<Ipc.DashboardVersionState, DashboardVersionState>>;
+export type CheckVersionCard = Check<Same<Ipc.VersionCard, VersionCard>>;
+export type CheckProductCard = Check<Same<Ipc.ProductCard, ProductCard>>;
+export type CheckActivity = Check<Same<Ipc.Activity, Activity>>;
+export type CheckDashboardView = Check<Same<Ipc.DashboardView, DashboardView>>;
+export type CheckEnvOutcome = Check<Same<Ipc.EnvOutcome, EnvOutcome>>;
+export type CheckEnvState = Check<Same<Ipc.EnvState, EnvState>>;
+export type CheckVersionRow = Check<Same<Ipc.VersionRow, VersionRow>>;
+export type CheckProductDashboard = Check<Same<Ipc.ProductDashboard, ProductDashboard>>;
+export type CheckDashboardExecution = Check<Same<Ipc.DashboardExecution, DashboardExecution>>;
+export type CheckTrendPoint = Check<Same<Ipc.TrendPoint, TrendPoint>>;
+export type CheckCategoryCount = Check<Same<Ipc.CategoryCount, CategoryCount>>;
+export type CheckFlaky = Check<Same<Ipc.Flaky, Flaky>>;
+export type CheckKindShare = Check<Same<Ipc.KindShare, KindShare>>;
+export type CheckRequirementsShare = Check<Same<Ipc.RequirementsShare, RequirementsShare>>;
+export type CheckContextContract = Check<Same<Ipc.ContextContract, ContextContract>>;
+export type CheckDashboardContext = Check<Same<Ipc.DashboardContext, DashboardContext>>;
+export type CheckDashboardAnomaly = Check<Same<Ipc.DashboardAnomaly, DashboardAnomaly>>;
+export type CheckHistoryPoint = Check<Same<Ipc.HistoryPoint, HistoryPoint>>;
+export type CheckFailureRow = Check<Same<Ipc.FailureRow, FailureRow>>;
+export type CheckVersionDashboard = Check<Same<Ipc.VersionDashboard, VersionDashboard>>;
+export type CheckDashboardTarget = Check<Same<Ipc.DashboardTarget, DashboardTarget>>;
+export type CheckDashboardFormat = Check<Same<Ipc.DashboardFormat, DashboardFormat>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

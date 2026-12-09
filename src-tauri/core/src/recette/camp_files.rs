@@ -1399,9 +1399,44 @@ pub fn record_execution(
             finished,
             cancelled,
             tests,
+            by: super::author(),
         },
     )?;
     Ok(number)
+}
+
+/// TB4 : change à la main la catégorie d'un test en échec d'une exécution (6.7-d).
+pub fn set_category(
+    root: &Path,
+    version: &str,
+    campaign: &str,
+    environment: &str,
+    number: u32,
+    path: &str,
+    category: super::dashboard::FailureCategory,
+) -> Result<(), CommandError> {
+    let dir = executions_dir(root, version, campaign)?;
+    for file in yml_files(&dir) {
+        let Ok(mut e) = read_yaml::<Execution>(root, &file) else {
+            continue;
+        };
+        if e.environment != environment || e.number != number {
+            continue;
+        }
+        let Some(t) = e
+            .tests
+            .iter_mut()
+            .find(|t| t.path == path && t.outcome == TestOutcome::Failed)
+        else {
+            return Err(not_found(
+                "Ce test n'est pas en échec dans cette exécution.",
+            ));
+        };
+        t.category = Some(category);
+        t.recategorized = Some(true);
+        return write_yaml(&file, &e);
+    }
+    Err(not_found("Cette exécution n'existe plus."))
 }
 
 // --- Plans de test --------------------------------------------------------------------------

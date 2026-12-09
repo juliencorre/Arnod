@@ -29,6 +29,7 @@ import { boutiqueRequirements, boutiqueRequirementTests } from "../fakeRequireme
 import { boutiqueAnomalies } from "../fakeAnomalies";
 import { boutiqueCampaigns } from "../fakeCampaigns";
 import { DEFAULT_MODEL } from "../fakeDecisions";
+import { boutiqueDashboard } from "../fakeDashboard";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -4539,6 +4540,58 @@ Object.assign(SCENARIOS, {
       await g.cliquer(".pv button", "Rattacher le PV signé");
       await g.attendre(200);
       await g.cliquer(".camps__row--validation", "Boutique v3");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V8 lot B : tableau de bord de la recette (docs/plan-v8.md, 6.7, 6.5-b bis) -------------
+
+/** Boutique v3 en validation, et les vues du tableau de bord de la maquette. */
+function tableauDeBord(): FakeCore {
+  const core = sortie();
+  boutiqueDashboard(core.dashboard, BOUTIQUE_TESTS, null);
+  return core;
+}
+
+async function ouvrirTableau(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".board-entry", "Tableau de bord");
+  await g.attendre(250);
+}
+
+async function ouvrirVersion(g: Gestes): Promise<void> {
+  await ouvrirTableau(g);
+  await g.cliquer(".prods__version", "v3");
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "6.7-a": {
+    description: "Tableau de bord des produits et activité récente (6.7-a)",
+    setup: () => tableauDeBord(),
+    play: ouvrirTableau,
+  },
+  "6.7-b": {
+    description: "Un produit par version : réussite, couverture, défauts (6.7-b)",
+    setup: () => tableauDeBord(),
+    play: async (g: Gestes) => {
+      await ouvrirTableau(g);
+      await g.cliquer(".prods__link", "Voir ›");
+      await g.attendre(250);
+    },
+  },
+  "6.5-b bis": {
+    description: "Boutique v3 sur Recette fonctionnelle : statut, tendance, critères (6.5-b bis)",
+    setup: () => tableauDeBord(),
+    play: ouvrirVersion,
+  },
+  "6.7-d": {
+    description: "Échecs de l'exécution E3, détail et historique (6.7-d)",
+    setup: () => tableauDeBord(),
+    play: async (g: Gestes) => {
+      await ouvrirVersion(g);
+      await g.cliquer(".ver__link", "Voir les échecs");
       await g.attendre(250);
     },
   },

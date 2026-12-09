@@ -50,6 +50,7 @@ const crumbs = computed<string[]>(() => {
     return [project, ...campaigns.crumbs(content)];
   if (content.kind === "anomalies" || content.kind === "anomaly")
     return [project, ...anomalies.crumbs(content)];
+  if (content.kind === "dashboard") return [project, "Tableau de bord"];
   if (content.kind === "pv") return [project, "Campagnes", decisions.tabName(content)];
   if (content.kind === "contract") {
     const name =

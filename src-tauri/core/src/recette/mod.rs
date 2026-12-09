@@ -8,6 +8,7 @@ pub mod anomalies;
 pub mod camp_files;
 pub mod campaigns;
 pub mod criteria;
+pub mod dashboard;
 pub mod decision;
 pub mod products;
 pub mod req_files;
@@ -23,6 +24,8 @@ pub mod versions;
 mod anomalies_tests;
 #[cfg(test)]
 mod campaigns_tests;
+#[cfg(test)]
+mod dashboard_tests;
 #[cfg(test)]
 mod decision_tests;
 #[cfg(test)]

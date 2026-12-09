@@ -10,7 +10,9 @@ import type {
   CatalogSnapshot,
   CommandError,
   Coverage,
+  ExitView,
   SendOutcome,
+  VersionDashboard,
   WorkspaceColor,
 } from "@/types/ipc";
 
@@ -45,6 +47,7 @@ import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
 import { createFakeRecette, handleRecette, type FakeRecette } from "./fakeRecette";
 import { createFakeAnomalies, handleAnomalies, type FakeAnomalies } from "./fakeAnomalies";
 import { createFakeCampaigns, handleCampaigns, type FakeCampaigns } from "./fakeCampaigns";
+import { createFakeDashboard, handleDashboard, type FakeDashboard } from "./fakeDashboard";
 import { createFakeDecisions, handleDecisions, type FakeDecisions } from "./fakeDecisions";
 import {
   createFakeRequirements,
@@ -117,6 +120,7 @@ export interface FakeCore {
   anomalies: FakeAnomalies;
   /** V8 lot A : critères de sortie, décisions et PV. */
   decisions: FakeDecisions;
+  dashboard: FakeDashboard;
   /** V6 lot A : catalogue des étapes (épinglage, nouveautés). */
   steps: FakeSteps;
 }
@@ -182,6 +186,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     campaigns: createFakeCampaigns(),
     anomalies: createFakeAnomalies(),
     decisions: createFakeDecisions(),
+    dashboard: createFakeDashboard(),
     steps: createFakeSteps(),
   };
 
@@ -509,25 +514,39 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         const anomaly = handleAnomalies(core.anomalies, core.recette, core.workbench, cmd, args);
         if (anomaly !== undefined) return anomaly;
         // Version 8, lot A : critères de sortie, décisions et PV.
-        const decided = handleDecisions(
-          {
-            d: core.decisions,
-            campaigns: core.campaigns,
-            anomalies: core.anomalies,
-            recette: core.recette,
-            wb: core.workbench,
-            coverage: (project, product, version) =>
-              handleRequirements(
-                core.requirements,
-                core.recette,
-                "recette_coverage",
-                { project, product, version },
-                core.workbench,
-              ) as Coverage,
-          },
-          cmd,
-          args,
-        );
+        const decisionsCtx: Parameters<typeof handleDecisions>[0] = {
+          d: core.decisions,
+          campaigns: core.campaigns,
+          anomalies: core.anomalies,
+          recette: core.recette,
+          wb: core.workbench,
+          coverage: (project, product, version) =>
+            handleRequirements(
+              core.requirements,
+              core.recette,
+              "recette_coverage",
+              { project, product, version },
+              core.workbench,
+            ) as Coverage,
+        };
+        // Version 8, lot B : tableau de bord ; les critères de sortie viennent du faux cœur du
+        // lot A, comme dans le cœur.
+        const board = handleDashboard(core.dashboard, cmd, args);
+        if (board !== undefined) {
+          if (cmd === "recette_dashboard_version") {
+            const view = board as VersionDashboard;
+            try {
+              view.exit = handleDecisions(decisionsCtx, "recette_exit", {
+                project: args.project,
+                version: args.version,
+              }) as ExitView;
+            } catch {
+              view.exit = null;
+            }
+          }
+          return board;
+        }
+        const decided = handleDecisions(decisionsCtx, cmd, args);
         if (decided !== undefined) return decided;
         // Version 7, lot C1 : validations, campagnes et plans de test.
         const campaigned = handleCampaigns(

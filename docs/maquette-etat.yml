@@ -120,7 +120,14 @@ pages:
         ecart:
           texte: "Le thème sombre suit les jetons du design system (comme 0.4-a) ; vérifié par l'aperçu Playwright en deux thèmes (scénarios 6.3, 6.4)."
           aligner: maquette
-      c: { etat: à faire, version: V8 }
+      c:
+        etat: livré
+        version: V8
+        pr: [153]
+        captures: [v8-version]
+        ecart:
+          texte: "Le thème sombre suit les jetons du design system (comme 0.4-a) ; vérifié par l'aperçu Playwright en deux thèmes (scénario 6.5-b bis)."
+          aligner: maquette
   "0.5":
     nom: "Design system"
     version: Cadre
@@ -1859,8 +1866,15 @@ pages:
           texte: "« Décision sur » choisit l'environnement dans les faits de la validation ; sans exécution terminée, un critère qui se mesure sur les résultats est « non exécuté » et compte comme non atteint."
           aligner: maquette
       "b bis":
-        etat: à faire
-        plan: docs/plan-v8.md
+        etat: livré
+        version: V8
+        pr: [153]
+        captures: [v8-version]
+        ecart:
+          - texte: "Pas de « Règles de catégorie… » : les règles sont fixes (assertion en échec : défaut produit ; erreur réseau : environnement ; autre erreur : défaut de test), une catégorie se change échec par échec (6.7-d). Les critères de sortie s'écrivent comme en 6.5-b (« Réussite des tests : au moins 95 % »)."
+            aligner: maquette
+          - texte: "Le statut ne donne pas la durée de l'exécution (« 4,2 s ») : une exécution ne garde que son heure de début et de fin, à la minute. Les exigences comptent les exigences couvertes par un test, pas « validées » ni « tests à revoir »."
+            aligner: maquette
       c:
         etat: livré
         version: V8
@@ -1899,10 +1913,32 @@ pages:
     liees: ["6.3", "6.2", "6.4"]
     journal:
       - "2026-12-05 : c retiré, doublon de 6.5-b bis."
+      - "2026-12-09 : a, b et d livrés avec 6.5-b bis (V8 lot B) : produits, versions d'un produit, une version sur un environnement, échecs et catégorie changée, export HTML ou PDF."
     ecrans:
-      a: { etat: à faire }
-      b: { etat: à faire }
-      d: { etat: à faire }
+      a:
+        etat: livré
+        version: V8
+        pr: [153]
+        captures: [v8-tableau-de-bord]
+        ecart:
+          texte: "« Tableau de bord » est une page en tête des sections du projet, sans chevron : elle n'a pas d'enfants, et paraît dès que le projet a des produits (« Produits et versions »). La note « Un clic sur un produit… » n'est pas écrite (pas d'aide permanente)."
+          aligner: maquette
+      b:
+        etat: livré
+        version: V8
+        pr: [153]
+        captures: [v8-produit]
+        ecart:
+          texte: "L'état de chaque environnement est une case marquée ✓, ✕ ou ○ (jamais la couleur seule), son nom en infobulle ; la légende le dit."
+          aligner: maquette
+      d:
+        etat: livré
+        version: V8
+        pr: [153]
+        captures: [v8-echecs]
+        ecart:
+          texte: "Pas de « Requête envoyée » dans le détail : l'envoi d'une exécution de campagne n'est pas gardé avec elle ; « Ouvrir le test » mène au test et à son dernier run. Le détail dit l'étape, la cause, les exigences couvertes et l'endpoint ; une catégorie changée est marquée « changée »."
+          aligner: maquette
   "7.1":
     nom: "Synchronisation"
     version: V2

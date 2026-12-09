@@ -82,6 +82,41 @@ pub enum TestOutcome {
 pub struct ExecutedTest {
     pub path: String,
     pub outcome: TestOutcome,
+    /// Catégorie d'un test en échec (`docs/plan-v8.md`, R5, Q5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub category: Option<super::dashboard::FailureCategory>,
+    /// Première cause de l'échec : « headers.Location — en-tête absent ».
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub cause: Option<String>,
+    /// Étape en échec, telle qu'elle s'appelle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub step: Option<String>,
+    /// Durée du test, en millisecondes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub duration_ms: Option<u64>,
+    /// La catégorie a été changée à la main (6.7-d).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub recategorized: Option<bool>,
+}
+
+impl ExecutedTest {
+    /// Un test sans détail d'échec.
+    pub fn new(path: impl Into<String>, outcome: TestOutcome) -> Self {
+        Self {
+            path: path.into(),
+            outcome,
+            category: None,
+            cause: None,
+            step: None,
+            duration_ms: None,
+            recategorized: None,
+        }
+    }
 }
 
 /// Une exécution d'une campagne sur un environnement (6.3-c, 6.3-f) :
@@ -101,6 +136,9 @@ pub struct Execution {
     pub cancelled: bool,
     /// La liste exacte des tests joués (4.9-c : une campagne par étiquettes la fige ici).
     pub tests: Vec<ExecutedTest>,
+    /// Qui l'a lancée (contexte du tableau de bord, 6.5-b bis).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
 }
 
 impl Execution {

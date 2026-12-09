@@ -366,6 +366,11 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::decision::ExitView>();
     v.visit::<crate::recette::decision::DecisionRecord>();
     v.visit::<crate::recette::decision::DecisionDraft>();
+    v.visit::<crate::recette::dashboard::DashboardView>();
+    v.visit::<crate::recette::dashboard::ProductDashboard>();
+    v.visit::<crate::recette::dashboard::VersionDashboard>();
+    v.visit::<crate::recette::dashboard::DashboardTarget>();
+    v.visit::<crate::commands::dashboard::DashboardFormat>();
     v.visit::<crate::mock::MockView>();
     v.visit::<crate::mock::MockProposal>();
     v.visit::<crate::mock::MockCreate>();

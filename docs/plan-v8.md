@@ -128,7 +128,7 @@ Tout reste dans `recette/` du projet (Q8 du plan d'ensemble, R1 de la V7) :
 
 - [x] **A** Critères de sortie et PV : `criteres.yml`, critères d'une validation, décision,
       PV PDF, PV signé ; 6.5-a, b, c, d, e.
-- [ ] **B** Tableau de bord : catégories d'échec dans les exécutions, trois niveaux, échecs,
+- [x] **B** Tableau de bord : catégories d'échec dans les exécutions, trois niveaux, échecs,
       exports HTML et PDF ; 6.7-a, b, d, 6.5-b bis, 0.4-c.
 - [ ] **C** Analyse d'impact : `a-revoir.yml`, exigence modifiée, contrat comparé, « Toujours
       valable », anomalies dans la couverture ; 6.6-a à e.

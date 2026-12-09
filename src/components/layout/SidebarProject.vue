@@ -24,6 +24,7 @@ import CampaignsSection from "@/components/campaigns/CampaignsSection.vue";
 import ContractsSection from "@/components/contracts/ContractsSection.vue";
 import MocksSection from "@/components/mocks/MocksSection.vue";
 import ProductsSection from "@/components/recette/ProductsSection.vue";
+import DashboardEntry from "@/components/dashboard/DashboardEntry.vue";
 import RequirementsSection from "@/components/recette/RequirementsSection.vue";
 import MoreSections from "@/components/templates/MoreSections.vue";
 import TemplatesSection from "@/components/templates/TemplatesSection.vue";
@@ -326,6 +327,8 @@ defineExpose({
         V4 (4.8, R21) : « Templates » dès le premier template, ou depuis « Plus » ; 1.2-h : les
         pages avant les arbres.
       -->
+      <!-- 6.7-a : le tableau de bord de la recette, dès qu'il y a des produits. -->
+      <DashboardEntry v-if="templates.sectionShown(id, 'products')" :project-id="id" />
       <ProductsSection
         v-if="templates.sectionShown(id, 'products')"
         :project-id="id"

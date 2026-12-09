@@ -12,6 +12,7 @@ pub mod batch;
 pub mod campaigns;
 pub mod catalog;
 pub mod contracts;
+pub mod dashboard;
 pub mod decision;
 pub mod environments;
 pub mod graphql;

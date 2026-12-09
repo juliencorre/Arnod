@@ -127,6 +127,7 @@ describe("libellés d'un schéma (4.3-a)", () => {
       hook: null,
       folder: null,
       cases: [],
+      network: false,
       ...over,
     });
     expect(runMark(item({}))?.text).toBe("✓ 201 · 88 ms");

@@ -255,13 +255,18 @@ fn outcome(status: ItemStatus) -> TestOutcome {
 pub fn executed(tests: &[String], run: &RunView) -> Vec<ExecutedTest> {
     tests
         .iter()
-        .map(|path| ExecutedTest {
-            path: path.clone(),
-            outcome: run
+        .map(|path| {
+            let result = run
                 .tests
                 .iter()
                 .find(|t| &t.path == path)
-                .map_or(TestOutcome::NotRun, |t| outcome(t.status)),
+                .map_or(TestOutcome::NotRun, |t| outcome(t.status));
+            let items: Vec<&crate::workbench::RunItem> = run
+                .items
+                .iter()
+                .filter(|i| i.test.as_deref() == Some(path.as_str()))
+                .collect();
+            crate::recette::dashboard::executed_test(path, result, &items)
         })
         .collect()
 }

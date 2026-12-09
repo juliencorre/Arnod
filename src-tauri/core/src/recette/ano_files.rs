@@ -759,6 +759,18 @@ pub fn open_in(root: &Path, version: &str, environment: &str) -> Vec<Anomaly> {
     out
 }
 
+/// Anomalies d'une version métier, tous environnements (tableau de bord, 6.7).
+pub fn in_version(root: &Path, version: &str) -> Vec<Anomaly> {
+    let mut out: Vec<Anomaly> = read_all(root)
+        .items
+        .into_iter()
+        .map(|(_, a)| a)
+        .filter(|a| a.version == version)
+        .collect();
+    out.sort_by(|a, b| b.id.cmp(&a.id));
+    out
+}
+
 /// Statut de chaque anomalie du projet (réserves d'une décision, 6.5-e).
 pub fn statuses(root: &Path) -> BTreeMap<String, AnomalyStatus> {
     read_all(root)

@@ -11,8 +11,8 @@ use super::store;
 use super::tests::{boutique, project};
 use crate::error::CommandErrorKind;
 
-const CREER: &str = "commandes/Créer une commande";
-const PAYER: &str = "paiement/Payer";
+pub(super) const CREER: &str = "commandes/Créer une commande";
+pub(super) const PAYER: &str = "paiement/Payer";
 
 fn add_test(root: &Path, path: &str) {
     let dir = root.join(path);
@@ -25,7 +25,7 @@ fn add_test(root: &Path, path: &str) {
 }
 
 /// Boutique v2 : deux tests dans une campagne « Complète », deux environnements.
-fn setup(root: &Path) -> (String, String) {
+pub(super) fn setup(root: &Path) -> (String, String) {
     project(root);
     add_test(root, PAYER);
     fs::create_dir_all(root.join("environments")).unwrap();
@@ -49,7 +49,7 @@ fn setup(root: &Path) -> (String, String) {
     (v2, id)
 }
 
-fn record(root: &Path, v: &str, id: &str, env: &str, started: &str, creer: TestOutcome) {
+pub(super) fn record(root: &Path, v: &str, id: &str, env: &str, started: &str, creer: TestOutcome) {
     camp_files::record_execution(
         root,
         v,
@@ -59,20 +59,21 @@ fn record(root: &Path, v: &str, id: &str, env: &str, started: &str, creer: TestO
         started.to_owned(),
         false,
         vec![
-            ExecutedTest {
-                path: CREER.into(),
-                outcome: creer,
-            },
-            ExecutedTest {
-                path: PAYER.into(),
-                outcome: TestOutcome::Passed,
-            },
+            ExecutedTest::new(CREER, creer),
+            ExecutedTest::new(PAYER, TestOutcome::Passed),
         ],
     )
     .unwrap();
 }
 
-fn anomaly(root: &Path, id: &str, version: &str, env: &str, severity: &str, status: &str) {
+pub(super) fn anomaly(
+    root: &Path,
+    id: &str,
+    version: &str,
+    env: &str,
+    severity: &str,
+    status: &str,
+) {
     let dir = root
         .join("recette/anomalies/boutique")
         .join(version)

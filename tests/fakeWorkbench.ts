@@ -785,9 +785,10 @@ function stepIdOf(wb: FakeWorkbench, test: string, path: string): string {
 /** Champs V4 d'une ligne de run : une requête, sans schéma. */
 export function runItemFlow(): Pick<
   RunItem,
-  "kind" | "stepId" | "detail" | "branch" | "passes" | "hook" | "folder" | "cases"
+  "kind" | "stepId" | "detail" | "branch" | "passes" | "hook" | "folder" | "cases" | "network"
 > {
   return {
+    network: false,
     kind: "request",
     stepId: null,
     detail: null,

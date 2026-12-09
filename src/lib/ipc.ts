@@ -19,6 +19,12 @@ import type {
   TrackerConfig,
   TrackerView,
   CriteriaSettings,
+  DashboardFormat,
+  DashboardTarget,
+  DashboardView,
+  FailureCategory,
+  ProductDashboard,
+  VersionDashboard,
   DecisionDraft,
   DecisionRecord,
   ExitCriteriaModel,
@@ -1229,6 +1235,45 @@ export const ipc = {
     number: number,
   ): Promise<DecisionRecord | null> =>
     call<DecisionRecord | null>("recette_pv_attach", { project, version, number }),
+  /** Tableau de bord des produits (6.7-a). */
+  recetteDashboard: (project: string): Promise<DashboardView> =>
+    call<DashboardView>("recette_dashboard", { project }),
+  /** Un produit par version (6.7-b). */
+  recetteDashboardProduct: (project: string, product: string): Promise<ProductDashboard> =>
+    call<ProductDashboard>("recette_dashboard_product", { project, product }),
+  /** Une version sur un environnement et ses échecs (6.5-b bis, 6.7-d). */
+  recetteDashboardVersion: (
+    project: string,
+    version: string,
+    environment: string | null,
+  ): Promise<VersionDashboard> =>
+    call<VersionDashboard>("recette_dashboard_version", { project, version, environment }),
+  /** « Changer la catégorie » d'un échec (6.7-d). */
+  recetteFailureCategory: (
+    project: string,
+    version: string,
+    campaign: string,
+    environment: string,
+    number: number,
+    path: string,
+    category: FailureCategory,
+  ): Promise<void> =>
+    call<undefined>("recette_failure_category", {
+      project,
+      version,
+      campaign,
+      environment,
+      number,
+      path,
+      category,
+    }),
+  /** Exporte le niveau affiché ; rend le chemin écrit, `null` si le choix est annulé. */
+  recetteDashboardExport: (
+    project: string,
+    target: DashboardTarget,
+    format: DashboardFormat,
+  ): Promise<string | null> =>
+    call<string | null>("recette_dashboard_export", { project, target, format }),
   /** Compte rendu (6.3-d). */
   recetteCampaignReport: (
     project: string,

@@ -6875,3 +6875,81 @@ describe("Version 8, lot A - Critères de sortie et PV (6.5-a à 6.5-d)", () => 
     await screenshot(browser, "v8-pv");
   });
 });
+
+describe("Version 8, lot B - Tableau de bord (6.7-a, 6.7-b, 6.5-b bis, 6.7-d)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const validation = () => path.join(project(), "recette", "validations", "caisse-v1");
+  const runs = () => path.join(validation(), "executions", "encaissement");
+
+  beforeAll(() => {
+    // Le produit « Caisse » (lot A) et deux exécutions de sa campagne sur « Local ».
+    const produits = path.join(project(), "recette", "produits.yml");
+    mkdirSync(path.dirname(produits), { recursive: true });
+    const caisse =
+      "  - id: caisse\n    name: Caisse\n    versions:\n      - id: caisse-v1\n        number: v1\n        state: inProgress\n";
+    if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${caisse}`);
+    else if (!readFileSync(produits, "utf8").includes("id: caisse\n")) {
+      const text = readFileSync(produits, "utf8");
+      writeFileSync(produits, `${text.endsWith("\n") ? text : `${text}\n`}${caisse}`);
+    }
+    mkdirSync(runs(), { recursive: true });
+    if (!existsSync(path.join(validation(), "validation.yml")))
+      writeFileSync(
+        path.join(validation(), "validation.yml"),
+        "format: 1\nproduct: caisse\nversion: caisse-v1\ncreated: 2026-12-01\n",
+      );
+    writeFileSync(
+      path.join(validation(), "encaissement.yml"),
+      "format: 1\nname: Encaissement\ntests:\n  - Caisse/Encaisser\n  - Caisse/Rembourser\n",
+    );
+    const run = (n: number, refund: string) =>
+      `format: 1\nenvironment: Local\nnumber: ${String(n)}\nstarted: 2026-12-0${String(n)}T09:00\nfinished: 2026-12-0${String(n)}T09:02\nby: Testeur\ntests:\n  - path: Caisse/Encaisser\n    outcome: passed\n    durationMs: 120\n${refund}`;
+    writeFileSync(
+      path.join(runs(), "local-E1.yml"),
+      run(1, "  - path: Caisse/Rembourser\n    outcome: passed\n    durationMs: 90\n"),
+    );
+    writeFileSync(
+      path.join(runs(), "local-E2.yml"),
+      run(
+        2,
+        "  - path: Caisse/Rembourser\n    outcome: failed\n    category: product\n    cause: body.amount — attendu number\n    step: Rembourser\n    durationMs: 95\n",
+      ),
+    );
+  });
+
+  it("des produits à la version, puis ses échecs et leur catégorie (6.7-a à 6.7-d)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await clickText("aside .board-entry", "Tableau de bord");
+    await browser.$("main .prods__card").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .prods__cards").getText()).toContain("Caisse");
+    await screenshot(browser, "v8-tableau-de-bord");
+
+    await clickHidden('main button[aria-label="Voir les versions de Caisse"]');
+    await browser.$("main .prod__table").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .prod__title").getText()).toBe("Caisse");
+    await screenshot(browser, "v8-produit");
+
+    await clickHidden('main button[aria-label="Ouvrir Caisse v1"]');
+    await browser.$("main .ver__donut").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .ver__donut").getText()).toContain("50 %");
+    await screenshot(browser, "v8-version");
+
+    await clickText("main .ver__link", "Voir les échecs");
+    await browser.$("main .fail__row").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .fail__detail").getText()).toContain("Rembourser");
+    await clickText("main .fail__menu", "Changer la catégorie");
+    await clickText('[role="menuitemradio"]', "Environnement");
+    const file = path.join(runs(), "local-E2.yml");
+    await browser.waitUntil(() => readFileSync(file, "utf8").includes("category: environment"), {
+      timeout: 10_000,
+      timeoutMsg: "catégorie « environment » attendue dans l'exécution E2",
+    });
+    await browser.waitUntil(
+      async () => (await browser.$("main .fail__row").getText()).includes("changée"),
+      { timeout: 10_000, timeoutMsg: "catégorie changée attendue dans le tableau" },
+    );
+    await screenshot(browser, "v8-echecs");
+  });
+});

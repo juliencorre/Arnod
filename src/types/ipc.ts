@@ -232,6 +232,11 @@ export type CommandName =
   | "recette_pv_save"
   | "recette_pv_open"
   | "recette_pv_attach"
+  | "recette_dashboard"
+  | "recette_dashboard_product"
+  | "recette_dashboard_version"
+  | "recette_failure_category"
+  | "recette_dashboard_export"
   | "recette_campaign_report"
   | "recette_campaign_report_export"
   | "recette_plan"
@@ -1178,6 +1183,8 @@ export interface RunItem {
   ui?: UiRun;
   /** Étape manuelle (V7 lot D1). */
   manual?: ManualRun;
+  /** L'erreur vient du réseau : catégorie « environnement » d'un échec (V8, R5). */
+  network: boolean;
 }
 
 /** Résultat d'un cas d'un jeu de données dans un run (4.7-b bis, R12). */
@@ -1316,7 +1323,8 @@ export type ContentRef =
     }
   /** V7 lot E1 : une anomalie (6.4-c à 6.4-e). */
   | { kind: "anomaly"; projectId: string; id: string }
-  | { kind: "pv"; projectId: string; version: string; number: number };
+  | { kind: "pv"; projectId: string; version: string; number: number }
+  | { kind: "dashboard"; projectId: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -4458,3 +4466,201 @@ export type ExitView = {
   reserves: ReserveView[];
   problems: string[];
 };
+
+// --- Tableau de bord (V8 lot B : 6.7-a, b, d, 6.5-b bis) --------------------------------------
+
+/** Catégorie d'un échec (R5). */
+export type FailureCategory = "product" | "test" | "environment";
+
+/** État d'une version vu du tableau de bord. */
+export type DashboardVersionState = "planned" | "inProgress" | "validated" | "delivered";
+
+export type VersionCard = {
+  id: string;
+  number: string;
+  state: DashboardVersionState;
+  /** Réussite de la dernière exécution, tous environnements ; `null` : rien d'exécuté. */
+  passRate: number | null;
+};
+
+/** Carte d'un produit (6.7-a). */
+export type ProductCard = {
+  id: string;
+  name: string;
+  requirements: number;
+  current: string | null;
+  currentNumber: string | null;
+  passRate: number | null;
+  coverage: number | null;
+  criticalUncovered: number;
+  /** La plus récente d'abord. */
+  versions: VersionCard[];
+};
+
+/** Une ligne de l'activité récente (6.7-a). */
+export type Activity = {
+  productId: string;
+  product: string;
+  version: string;
+  versionNumber: string;
+  text: string;
+  /** `AAAA-MM-JJTHH:MM` (UTC). */
+  at: string;
+  failed: boolean;
+};
+
+/** Tableau de bord des produits (TB1, 6.7-a). */
+export type DashboardView = {
+  products: ProductCard[];
+  activity: Activity[];
+  problems: string[];
+};
+
+export type EnvOutcome = "passed" | "failed" | "notRun";
+
+export type EnvState = { environment: string; outcome: EnvOutcome };
+
+/** Une version d'un produit (6.7-b). */
+export type VersionRow = {
+  id: string;
+  number: string;
+  label: string;
+  state: DashboardVersionState;
+  due: string;
+  validated: string;
+  environments: EnvState[];
+  passRate: number | null;
+  coverage: number | null;
+  requirements: number;
+  criticalUncovered: number;
+  /** Anomalies signalées sur la version. */
+  defects: number;
+};
+
+/** Un produit par version (TB2, 6.7-b). */
+export type ProductDashboard = {
+  id: string;
+  name: string;
+  requirements: number;
+  versions: VersionRow[];
+  environments: string[];
+};
+
+/** Exécution retenue pour une version sur un environnement (« Statut »). */
+export type DashboardExecution = {
+  campaign: string;
+  campaignId: string;
+  number: number;
+  started: string;
+  finished: string;
+  passed: number;
+  /** Défaut produit (ou sans catégorie). */
+  failed: number;
+  /** Défaut de test ou environnement. */
+  broken: number;
+  skipped: number;
+  total: number;
+  by: string;
+};
+
+export type TrendPoint = {
+  number: number;
+  started: string;
+  passed: number;
+  failed: number;
+  broken: number;
+  total: number;
+};
+
+export type CategoryCount = { category: FailureCategory; count: number };
+
+/** Test instable ou récurrent (R6). */
+export type Flaky = {
+  path: string;
+  name: string;
+  outcomes: (TestOutcome | null)[];
+  recurrent: boolean;
+  text: string;
+};
+
+export type KindShare = {
+  type: RequirementKind;
+  total: number;
+  covered: number;
+  failed: number;
+};
+
+export type RequirementsShare = {
+  inForce: number;
+  covered: number;
+  criticalUncovered: number;
+  byType: KindShare[];
+};
+
+export type ContextContract = { name: string; version: string };
+
+export type DashboardContext = {
+  contracts: ContextContract[];
+  tool: string;
+  by: string;
+};
+
+export type DashboardAnomaly = {
+  id: string;
+  severity: AnomalySeverity;
+  status: AnomalyStatus;
+  title: string;
+};
+
+export type HistoryPoint = {
+  number: number;
+  started: string;
+  outcome: TestOutcome | null;
+  durationMs: number | null;
+};
+
+/** Un test en échec de l'exécution retenue (TB4, 6.7-d). */
+export type FailureRow = {
+  path: string;
+  name: string;
+  category: FailureCategory;
+  recategorized: boolean;
+  cause: string;
+  step: string | null;
+  anomaly: string | null;
+  covers: string[];
+  endpoint: string | null;
+  /** Le plus récent d'abord. */
+  history: HistoryPoint[];
+  since: number | null;
+  flaky: boolean;
+};
+
+/** Une version sur un environnement (TB3, 6.5-b bis) et ses échecs (TB4). */
+export type VersionDashboard = {
+  product: string;
+  productName: string;
+  version: string;
+  versionNumber: string;
+  state: DashboardVersionState;
+  environment: string | null;
+  environments: string[];
+  execution: DashboardExecution | null;
+  trend: TrendPoint[];
+  categories: CategoryCount[];
+  requirements: RequirementsShare | null;
+  flaky: Flaky[];
+  exit: ExitView | null;
+  context: DashboardContext;
+  anomalies: DashboardAnomaly[];
+  failures: FailureRow[];
+  problems: string[];
+};
+
+/** Niveau affiché, pour l'export (TB5). */
+export type DashboardTarget =
+  | { level: "products" }
+  | { level: "product"; product: string }
+  | { level: "version"; version: string; environment: string | null; failures: boolean };
+
+export type DashboardFormat = "html" | "pdf";
