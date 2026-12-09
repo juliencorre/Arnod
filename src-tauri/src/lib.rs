@@ -239,6 +239,7 @@ pub fn run() {
             commands::steps::steps_check,
             commands::steps::steps_seen,
             commands::steps::steps_pin,
+            commands::steps::steps_run,
             commands::trial::trial_send,
             commands::response::response_render,
             commands::response::response_preview,

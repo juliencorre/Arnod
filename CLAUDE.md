@@ -66,8 +66,8 @@ projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue
 « Mocks »).
 
 **Version 6** (en cours) : `docs/plan-v6.md` (catalogue signé, moteur WASM, SQL, Batch, IHM,
-enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lot A livré (section « Catalogue des
-étapes signé »).
+enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A et B livrés (sections
+« Catalogue des étapes signé » et « Moteur WASM et nature SQL »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -195,6 +195,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
   src/ts_mirror.rs      Miroir des types IPC (tests), sur les types de l'application et du cœur
   tests/                Tests d'intégration (application Tauri simulée : mises à jour)
   steps/rest.json       Définition de la nature REST, embarquée par le cœur
+  steps/index.json      Index embarqué du catalogue des étapes (V6)
+  steps/wasm/           Modules des natures (crates no_std : abi/, sql/) et leurs .wasm embarqués
   core/                 Cœur sans Tauri (crate arnod-core, V2 lot C) : application et ligne de
                         commande s'en servent
     src/error.rs        CommandError, erreur commune des commandes
@@ -221,7 +223,9 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
                         un contrat des essais
     src/steps/          Catalogue des étapes (pur) : définitions (REST dans ../steps/rest.json),
                         validation, reconnaissance, valeurs du formulaire, requête HTTP d'un essai ;
-                        index.rs : index signé du catalogue (V6), cache, épinglage
+                        index.rs : index signé du catalogue (V6), cache, épinglage ; run.rs :
+                        modules embarqués, essai d'une nature du catalogue
+    src/wasm.rs         Moteur WebAssembly (wasmi) : carburant, mémoire, réseau filtré (V6)
     src/trial.rs        Essai sans projet : contrat déduit et « Essai N » dans « Non classés »
     src/opencollection/ Format OpenCollection 1.0.0 : schéma embarqué, YAML, requêtes, racine
                         (opencollection.yml, extensions.arnod), conversion de l'ancien format
@@ -251,7 +255,8 @@ scripts/                Mesure de taille, versions (concordance, version à publ
                         tests de fumée (CI), manifeste des mises à jour (updater-manifest.mjs),
                         état de la maquette (check-maquette.mjs, maquette-sync.py,
                         maquette-couleurs.py),
-                        design system (design-system.mjs), aperçu Playwright (apercu.mjs)
+                        design system (design-system.mjs), aperçu Playwright (apercu.mjs),
+                        modules des natures (steps-wasm.mjs)
 .claude/skills/impeccable/ Skill de design Impeccable (npx impeccable install) ; .impeccable/ :
                         exceptions de son détecteur
 PRODUCT.md, DESIGN.md   Contexte produit (à la main) ; design system au format DESIGN.md (généré)
@@ -1588,6 +1593,33 @@ Référence : `docs/plan-v6.md`, lot A (cas CA1 à CA4, règles R1 à R4 ; déci
   `news`), « Catalogue · N nouveautés » de `StatusBar`, `StepsCatalog.vue` (vue pleine
   `navigation.showSteps(projet)`, onglets, fiche, « Annuler »), `StepPicker` avec `project`
   (bandeau, natures du catalogue). Faux cœur : `tests/fakeSteps.ts` lit l'index embarqué.
+
+## Moteur WASM et nature SQL
+
+Référence : `docs/plan-v6.md`, lot B (cas NA1, règles R2, R5, R6), écran 2.1-a ter.
+
+- Un module est une crate `no_std` de `src-tauri/steps/wasm/<nom>/` (cible
+  `wasm32-unknown-unknown`, ABI d'`abi/` : `arnod_alloc`, `arnod_run(ptr, len) -> u64`, entrée et
+  sortie en JSON), copiée en `<nom>.wasm` et embarquée (`steps/run.rs`, `MODULES`).
+  `node scripts/steps-wasm.mjs` la reconstruit et reporte son empreinte dans `steps/index.json` ;
+  un test Rust vérifie l'empreinte (R2) : un module qui diffère n'est jamais chargé.
+- `core/src/wasm.rs` interprète par `wasmi` (feature `auto-dispatch` : la répartition par appels
+  terminaux déborde la pile sans optimisation ; `opt-level = 3` pour wasmi en développement) sur
+  un fil à grande pile, carburant `FUEL`, mémoire `MEMORY_LIMIT`. Fonctions hôtes du module
+  `arnod` seulement : réseau TCP vers les adresses permises, `now_ms`, `random`, `last_error`.
+- Adresses permises (R5) : `Definition.network` (`{ field, port }`) tire `hôte:port` de la valeur
+  du champ (`run::allowed`) ; rien d'autre ne s'ouvre. Délai saisi lu par `run::parse_timeout`.
+- Nature SQL (`steps/wasm/sql/`) : protocole PostgreSQL 3 écrit à la main (mot de passe en clair,
+  MD5, SCRAM-SHA-256 avec signature du serveur vérifiée), requête étendue, `:nom` → `$n` hors des
+  chaînes, cellules typées par OID, limite de lignes, erreur SQLSTATE. Tests contre un faux
+  serveur (`steps/run_tests.rs`) ; une vraie base si `ARNOD_PG_TEST` (`hôte:port/base`),
+  `ARNOD_PG_USER`, `ARNOD_PG_PASSWORD`.
+- Essai depuis l'accueil : une nature dont le module est embarqué est `trial` et reconnue
+  (`steps::trial_natures`) ; `steps_run` la joue hors du fil du runtime et rend `StepRunResult`
+  (résumé, message et code, tableau). Rien n'est gardé ; une variable `{{…}}` est refusée.
+  Interface : `TryStep` (bouton de la nature, « Exécution en cours… »), `StepRunOutput.vue` ; faux
+  cœur : `runStep` de `tests/fakeSteps.ts`. Une étape d'une nature du catalogue dans un test
+  arrive avec le lot B2.
 
 ## Mocks
 

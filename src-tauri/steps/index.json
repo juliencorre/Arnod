@@ -121,7 +121,7 @@
           "key": "password",
           "label": "Clé ou mot de passe",
           "kind": "secret",
-          "hint": "Gardé dans le coffre du poste",
+          "hint": "Jamais écrit dans le projet",
           "visibleWhen": { "key": "where", "in": ["Un serveur SSH"] }
         },
         { "key": "directory", "label": "Dossier de travail", "kind": "text" },
@@ -200,7 +200,7 @@
       "engine": {
         "kind": "wasm",
         "module": "sql.wasm",
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sha256": "87d974f48909b399713d035a80788ba5e6312505ff2d33a54752dd1f7fe95c63",
         "abi": 1
       },
       "action": "Exécuter",
@@ -229,7 +229,7 @@
           "key": "password",
           "label": "Mot de passe",
           "kind": "secret",
-          "hint": "Gardé dans le coffre du poste"
+          "hint": "Jamais écrit dans le projet"
         },
         {
           "key": "parameters",
@@ -243,7 +243,8 @@
       "since": "2026.11.07",
       "reviewed": true,
       "projects": 1200,
-      "requires": ["Réseau : la base de l'environnement (connexion) ; rien d'autre"],
+      "network": [{ "field": "connection", "port": 5432 }],
+      "requires": ["Réseau : la base de la connexion ; rien d'autre"],
       "repository": "github.com/arnod-steps/sql"
     },
     {
@@ -319,7 +320,7 @@
           "key": "password",
           "label": "Clé ou mot de passe",
           "kind": "secret",
-          "hint": "Gardé dans le coffre du poste"
+          "hint": "Jamais écrit dans le projet"
         },
         {
           "key": "file",

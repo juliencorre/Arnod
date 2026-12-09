@@ -505,10 +505,13 @@ pages:
         etat: livré
         pr: [27]
       "a ter":
-        etat: en partie
+        etat: livré
         version: V6
-        pr: [35]
-        captures: [01b-accueil-rest]
+        pr: [35, 138]
+        captures: [01b-accueil-rest, v6-sql-essai]
+        ecart:
+          - texte: "Seule PostgreSQL est proposée (Oracle, SQL Server et MySQL ne sont pas livrés, plan-v6 § 4) ; l'essai n'est pas gardé dans « Non classés » (une étape SQL dans un test arrive avec le lot B2) ; le mot de passe n'est jamais écrit mais l'essai ne le range pas au coffre (« Jamais écrit dans le projet ») ; les lignes reçues s'affichent sous le formulaire, sans vérifications proposées."
+            aligner: maquette
       "a quater": { etat: en partie, version: V6, pr: [35] }
       "a quinquies": { etat: en partie, version: V6, pr: [35] }
       "a sexies":

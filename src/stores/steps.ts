@@ -2,7 +2,14 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
 import { ipc } from "@/lib/ipc";
-import type { Detection, StepCatalog, StepCheck, StepNature, TrialResult } from "@/types/ipc";
+import type {
+  Detection,
+  StepCatalog,
+  StepCheck,
+  StepNature,
+  StepRunResult,
+  TrialResult,
+} from "@/types/ipc";
 
 /**
  * Catalogue des natures d'étape et essais sans projet
@@ -92,6 +99,18 @@ export const useStepsStore = defineStore("steps", () => {
     }
   }
 
+  /**
+   * « Exécuter » une nature du catalogue (V6 lot B, 2.1-a ter) : son module joue l'étape, le
+   * résultat revient tel quel (rien n'est gardé ; le délai de la nature borne l'attente).
+   */
+  function run(
+    natureId: string,
+    subject: string,
+    values: Record<string, string>,
+  ): Promise<StepRunResult> {
+    return ipc.stepsRun(natureId, subject, values);
+  }
+
   async function cancel(): Promise<void> {
     if (sendingId.value !== null) await ipc.requestCancel(sendingId.value);
   }
@@ -113,6 +132,7 @@ export const useStepsStore = defineStore("steps", () => {
     nature,
     detect,
     send,
+    run,
     cancel,
   };
 });

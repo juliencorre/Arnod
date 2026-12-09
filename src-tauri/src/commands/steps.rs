@@ -106,3 +106,34 @@ pub fn steps_pin(
     );
     Ok(steps::catalog(state.data_dir(), Some(&root)))
 }
+
+/// « Exécuter » une nature du catalogue depuis l'accueil (2.1-a ter, V6 lot B) : son module
+/// WebAssembly joue l'étape sur les valeurs du formulaire, hors du fil du runtime.
+#[tauri::command]
+pub async fn steps_run(
+    nature: String,
+    subject: String,
+    values: std::collections::BTreeMap<String, String>,
+) -> Result<steps::run::StepRunResult, CommandError> {
+    let invalid = |message: String| {
+        CommandError::new(crate::error::CommandErrorKind::InvalidRequest, message)
+    };
+    let definition = steps::find(&nature).ok_or_else(|| {
+        invalid(format!(
+            "La nature d'étape « {nature} » n'est pas disponible."
+        ))
+    })?;
+    let values = steps::values::normalize(&definition, &values).map_err(|reason| {
+        let mut chars = reason.chars();
+        let first: String = chars
+            .next()
+            .map(|c| c.to_uppercase().collect())
+            .unwrap_or_default();
+        invalid(format!("{first}{}.", chars.as_str()))
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        steps::run::execute(&definition, &subject, &values)
+    })
+    .await
+    .map_err(|error| invalid(format!("L'étape s'est arrêtée : {error}.")))
+}

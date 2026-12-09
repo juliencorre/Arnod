@@ -181,6 +181,21 @@ pub struct Definition {
     pub detect: Vec<Rule>,
     #[serde(default)]
     pub form: Vec<Field>,
+    /// Adresses que le moteur peut joindre, tirées des champs (V6, R5) : rien d'autre.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<NetworkAccess>>", optional))]
+    pub network: Vec<NetworkAccess>,
+}
+
+/// Adresse permise au moteur : la valeur du champ `field` (`hôte[:port][/…]`), port `port` par
+/// défaut.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "StepNetworkAccess"))]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkAccess {
+    pub field: String,
+    pub port: u16,
 }
 
 impl Definition {

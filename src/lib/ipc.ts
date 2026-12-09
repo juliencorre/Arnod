@@ -102,6 +102,7 @@ import type {
   SendOutcome,
   StepCatalog,
   StepCheck,
+  StepRunResult,
   Detection,
   TrialResult,
   CurlCopy,
@@ -504,6 +505,13 @@ export const ipc = {
   stepsSeen: (): Promise<void> => call<undefined>("steps_seen"),
   stepsPin: (project: string, nature: string, version: string | null): Promise<StepCatalog> =>
     call<StepCatalog>("steps_pin", { project, nature, version }),
+
+  /** « Exécuter » une nature du catalogue depuis l'accueil (V6 lot B, 2.1-a ter). */
+  stepsRun: (
+    nature: string,
+    subject: string,
+    values: Record<string, string>,
+  ): Promise<StepRunResult> => call<StepRunResult>("steps_run", { nature, subject, values }),
 
   stepsDetect: (input: string): Promise<Detection | null> =>
     call<Detection | null>("steps_detect", { input }),

@@ -760,6 +760,25 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
   },
 
+  // V6 lot B - Moteur WASM et nature SQL (docs/plan-v6.md, NA1).
+  "2.1-a-ter": {
+    description: "Une requête SQL collée dans « Essayer une étape », exécutée (2.1-a ter)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.saisir(".try__input", "SELECT status, total FROM orders WHERE id = :id");
+      await g.attendre(200);
+      await g.saisir(
+        '.nature-form input[placeholder="{{dbHost}}:5432/boutique"]',
+        "recette-db:5432/boutique",
+      );
+      await g.saisir(".nature-form__field:nth-child(3) input", "recette");
+      await g.saisir('.nature-form input[type="password"]', "motdepasse");
+      await g.saisir(".nature-form textarea", ":id = 42");
+      await g.cliquer(".try__form .button--primary", "Exécuter");
+      await g.attendre(200);
+    },
+  },
+
   // Lot C - Import Bruno (docs/plan-mvp-c-import-bruno.md).
   "2.3-a": {
     description: "Premier lancement : « Importer… » reconnaît le format (2.3-a)",

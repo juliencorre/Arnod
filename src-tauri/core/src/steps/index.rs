@@ -363,5 +363,8 @@ pub fn older(a: &str, b: &str) -> bool {
 
 /// Le moteur de la nature est livré : elle s'exécute dans un test.
 pub fn runnable(definition: &Definition) -> bool {
-    matches!(&definition.engine, Engine::Builtin { id, .. } if READY_ENGINES.contains(&id.as_str()))
+    match &definition.engine {
+        Engine::Builtin { id, .. } => READY_ENGINES.contains(&id.as_str()),
+        Engine::Wasm { .. } => super::run::available(definition),
+    }
 }

@@ -13,6 +13,7 @@ import type {
   StepField,
   StepNature,
   StepRule,
+  StepRunResult,
 } from "@/types/ipc";
 
 import INDEX from "../src-tauri/steps/index.json";
@@ -91,6 +92,9 @@ export const REST: StepNature = {
 const ALWAYS = ["rest", "soap", "script"];
 /** Moteurs déjà livrés (`READY_ENGINES`). */
 const READY = ["http", "soap", "script"];
+/** Modules WebAssembly embarqués dans le cœur (`steps::run::MODULES`, V6 lot B). */
+const MODULES = ["sql.wasm"];
+
 /** Version tenue pour vue sur un poste neuf (`FIRST_SEEN`). */
 const FIRST_SEEN = "2026.11.01";
 
@@ -158,6 +162,7 @@ export function stepCatalog(fs: FakeSteps, project: string | null): StepCatalog 
     const always = ALWAYS.includes(entry.id);
     const pinned = always ? null : (pins[entry.id] ?? null);
     const engine = entry.engine as StepNature["engine"];
+    const embedded = engine.kind === "wasm" && MODULES.includes(engine.module);
     natures.push({
       format: entry.format,
       id: entry.id,
@@ -173,9 +178,10 @@ export function stepCatalog(fs: FakeSteps, project: string | null): StepCatalog 
       subject: { ...entry.subject },
       detect: ("detect" in entry ? (entry.detect as StepRule[]) : []).map(rule),
       form: ("form" in entry ? (entry.form as object[]) : []).map(field),
+      ...("network" in entry ? { network: entry.network } : {}),
       origin: always ? "builtin" : "catalog",
-      runnable: engine.kind === "builtin" && READY.includes(engine.id),
-      trial: false,
+      runnable: engine.kind === "builtin" ? READY.includes(engine.id) : embedded,
+      trial: embedded,
       inProject: always || pinned !== null,
       pinned,
       update: pinned !== null && older(pinned, entry.version),
@@ -201,7 +207,47 @@ export function stepCatalog(fs: FakeSteps, project: string | null): StepCatalog 
 /** Catalogue du poste, sans projet. */
 export const STEP_CATALOG: StepCatalog = stepCatalog(createFakeSteps(), null);
 
-/** Commandes `steps_catalog`, `steps_check`, `steps_seen`, `steps_pin` ; `undefined` sinon. */
+/**
+ * « Exécuter » une nature du catalogue (`steps_run`, V6 lot B) : lignes d'exemple de la table
+ * `orders` ; une table « absente » donne l'erreur SQLSTATE 42P01, une variable `{{…}}` est
+ * refusée comme dans le cœur.
+ */
+export function runStep(subject: string, values: Record<string, string>): StepRunResult {
+  const variable = [subject, ...Object.values(values)].join(" ").match(/\{\{[^}]*\}\}/)?.[0];
+  if (variable !== undefined) {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: `« ${variable} » : une variable ne se remplace que dans un projet. Écrivez la valeur pour l'essai.`,
+      durationMs: 0,
+    };
+  }
+  if (/absente/i.test(subject)) {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: "La relation « absente » n'existe pas.",
+      code: "42P01",
+      durationMs: 4,
+    };
+  }
+  return {
+    ok: true,
+    summary: "2 lignes · 12 ms",
+    table: {
+      columns: ["id", "status", "total"],
+      rows: [
+        ["42", "PAID", "129.90"],
+        ["43", "PENDING", null],
+      ],
+      total: 2,
+      truncated: false,
+    },
+    durationMs: 12,
+  };
+}
+
+/** Commandes `steps_catalog`, `steps_check`, `steps_seen`, `steps_pin`, `steps_run` ; `undefined` sinon. */
 export function handleSteps(fs: FakeSteps, cmd: string, args: Record<string, unknown>): unknown {
   const project = typeof args.project === "string" ? args.project : null;
   switch (cmd) {
@@ -228,6 +274,8 @@ export function handleSteps(fs: FakeSteps, cmd: string, args: Record<string, unk
       fs.pins[project] = Object.fromEntries(pins);
       return stepCatalog(fs, project);
     }
+    case "steps_run":
+      return runStep(String(args.subject), (args.values ?? {}) as Record<string, string>);
     default:
       return undefined;
   }
@@ -283,9 +331,12 @@ function detectCurl(input: string): Detection | null {
   return { nature: "rest", subject: url, values, curl: { secrets, ignored } };
 }
 
-/** `[MÉTHODE ]http(s)://hôte…` : REST ; autre texte : aucune nature. */
+/** `[MÉTHODE ]http(s)://hôte…` : REST ; SQL d'après son premier mot ; autre texte : aucune nature. */
 export function detect(input: string): Detection | null {
   if (input.trim().startsWith("curl ")) return detectCurl(input.trim());
+  if (/^(select|insert|update|delete|with)\b/i.test(input.trim())) {
+    return { nature: "sql", subject: input.trim(), values: {} };
+  }
   let subject = input.trim();
   const values: Record<string, string> = {};
   const [first, ...rest] = subject.split(/\s+/);

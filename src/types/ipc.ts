@@ -106,6 +106,7 @@ export type CommandName =
   | "steps_check"
   | "steps_seen"
   | "steps_pin"
+  | "steps_run"
   | "trial_send"
   | "response_render"
   | "response_preview"
@@ -1558,6 +1559,8 @@ export interface StepNature {
   subject: StepSubject;
   detect: StepRule[];
   form: StepField[];
+  /** Adresses que le moteur peut joindre, tirées des champs (V6, R5). */
+  network?: StepNetworkAccess[];
   /** Livrée avec Arnod (toujours dans un projet) ou du catalogue (V6, R3). */
   origin: StepOrigin;
   /** Son moteur est livré : elle s'exécute dans un test. */
@@ -1580,6 +1583,36 @@ export interface StepNature {
   requires: string[];
   /** Dépôt de ses sources. */
   repository: string | null;
+}
+
+/** Adresse permise au moteur : la valeur du champ `field`, port `port` par défaut. */
+export interface StepNetworkAccess {
+  field: string;
+  port: number;
+}
+
+/** Tableau rendu par une étape (`Table`) : lignes d'une requête SQL… */
+export interface StepTable {
+  columns: string[];
+  /** Cellules en texte ; `null` pour une valeur nulle. */
+  rows: (string | null)[][];
+  /** Lignes renvoyées (le tableau peut en montrer moins). */
+  total: number;
+  /** La limite de la nature a coupé le résultat. */
+  truncated: boolean;
+}
+
+/** Réponse de `steps_run` : résultat d'une nature du catalogue (V6 lot B, 2.1-a ter). */
+export interface StepRunResult {
+  ok: boolean;
+  /** « 3 lignes · 12 ms », « UPDATE 1 · 8 ms ». */
+  summary: string;
+  /** Pourquoi l'étape a échoué. */
+  message?: string;
+  /** Code d'erreur du service (SQLSTATE…). */
+  code?: string;
+  table?: StepTable;
+  durationMs: number;
 }
 
 /** Origine d'une nature (`Origin`). */

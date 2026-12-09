@@ -75,6 +75,7 @@ ts-rs = { version = "12", features = ["serde-json-impl", "uuid-impl"], optional 
 p12-keystore = "0.4.2"
 # V5 (`docs/plan-v5.md`, Q2) : XML (SOAP, WSDL, XPath), sans dépendance du système.
 quick-xml = "0.42"
+wasmi = { version = "2", default-features = false, features = ["std", "validate", "auto-dispatch"] }
 
 # Lot H : proxy du système lu dans le registre (`Internet Settings`).
 [target.'cfg(windows)'.dependencies]

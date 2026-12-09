@@ -337,6 +337,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
       case "steps_check":
       case "steps_seen":
       case "steps_pin":
+      case "steps_run":
         return handleSteps(core.steps, cmd, args);
       case "steps_detect":
         return detect(String(args.input));

@@ -119,8 +119,10 @@ embarqués sont comptés.
 ## 7. Tâches
 
 - [x] **A1** Index signé, cache, épinglage, commandes `steps_catalog*` ; 4.4-a à 4.4-d, 4.3-e.
-- [ ] **B1** Moteur WASM et fonctions hôtes du réseau ; nature SQL (PostgreSQL) ; 2.1-a ter.
-- [ ] **B2** Nature Batch, sur ce poste ; 2.1-a quinquies.
+- [x] **B1** Moteur WASM et fonctions hôtes du réseau ; nature SQL (PostgreSQL) ; 2.1-a ter
+      (essai depuis l'accueil, `steps_run`).
+- [ ] **B2** Nature Batch, sur ce poste ; 2.1-a quinquies ; étape d'une nature du catalogue dans
+      un test (SQL, Batch), mot de passe au coffre.
 - [ ] **C1** Étape IHM : modèle, panneau, moteur CDP, capture ; 4.3-h, 4.3-i.
 - [ ] **D1** Enregistreur IHM.
 - [ ] **E1** Nature Kafka ; 2.1-a quater.

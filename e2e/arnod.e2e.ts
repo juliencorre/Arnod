@@ -18,6 +18,7 @@
 import { type ChildProcess, execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { createHash } from "node:crypto";
+import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
 import type { AddressInfo, Socket } from "node:net";
 import {
   cpSync,
@@ -4277,6 +4278,193 @@ describe("Version 6, lot A - Catalogue des étapes (4.4-a à 4.4-d)", () => {
       { timeout: 10_000, timeoutMsg: "réponse de « Vérifier maintenant » attendue" },
     );
     await clickText(".catalog button", "← Retour");
+  });
+});
+
+describe("Version 6, lot B - Nature SQL (2.1-a ter)", () => {
+  /** Ce que le faux serveur PostgreSQL a reçu : requête préparée et paramètres. */
+  const received = { query: "", params: [] as string[], password: "" };
+  let pg: TcpServer;
+  let port = 0;
+
+  function message(tag: string, body: Buffer = Buffer.alloc(0)): Buffer {
+    const head = Buffer.alloc(5);
+    head.write(tag, 0, "latin1");
+    head.writeInt32BE(body.length + 4, 1);
+    return Buffer.concat([head, body]);
+  }
+
+  function int32(value: number): Buffer {
+    const out = Buffer.alloc(4);
+    out.writeInt32BE(value);
+    return out;
+  }
+
+  /** Lignes `orders` du faux serveur : `id` (int4), `status` (text), `total` (text, NULL). */
+  function answer(): Buffer {
+    const columns = [
+      ["id", 23],
+      ["status", 25],
+      ["total", 25],
+    ] as const;
+    const description = [Buffer.from([0, columns.length])];
+    for (const [name, oid] of columns) {
+      const field = Buffer.alloc(18);
+      field.writeInt32BE(oid, 6);
+      field.writeInt16BE(-1, 10);
+      field.writeInt32BE(-1, 12);
+      description.push(Buffer.from(`${name}\0`), field);
+    }
+    const row = (cells: (string | null)[]): Buffer =>
+      Buffer.concat([
+        Buffer.from([0, cells.length]),
+        ...cells.map((cell) =>
+          cell === null ? int32(-1) : Buffer.concat([int32(cell.length), Buffer.from(cell)]),
+        ),
+      ]);
+    return Buffer.concat([
+      message("1"),
+      message("2"),
+      message("T", Buffer.concat(description)),
+      message("D", row(["42", "PAID", "129.90"])),
+      message("D", row(["43", "PENDING", null])),
+      message("C", Buffer.from("SELECT 2\0")),
+      message("Z", Buffer.from("I")),
+    ]);
+  }
+
+  beforeAll(async () => {
+    pg = createTcpServer((socket) => {
+      let data = Buffer.alloc(0);
+      let started = false;
+      socket.on("data", (chunk: Buffer) => {
+        data = Buffer.concat([data, chunk]);
+        for (;;) {
+          if (!started) {
+            if (data.length < 4 || data.length < data.readInt32BE(0)) return;
+            data = data.subarray(data.readInt32BE(0));
+            started = true;
+            socket.write(message("R", int32(3)));
+            continue;
+          }
+          if (data.length < 5 || data.length < data.readInt32BE(1) + 1) return;
+          const tag = String.fromCharCode(data[0] ?? 0);
+          const body = data.subarray(5, data.readInt32BE(1) + 1);
+          data = data.subarray(data.readInt32BE(1) + 1);
+          const strings = body.toString("utf8").split("\0");
+          if (tag === "p") {
+            received.password = strings[0] ?? "";
+            socket.write(Buffer.concat([message("R", int32(0)), message("Z", Buffer.from("I"))]));
+          } else if (tag === "P") {
+            received.query = strings[1] ?? "";
+          } else if (tag === "B") {
+            // Portail et instruction vides, aucun format, puis les paramètres.
+            let at = 4;
+            const count = body.readInt16BE(at);
+            at += 2;
+            received.params = [];
+            for (let i = 0; i < count; i++) {
+              const length = body.readInt32BE(at);
+              at += 4;
+              received.params.push(body.subarray(at, at + length).toString("utf8"));
+              at += length;
+            }
+          } else if (tag === "S") {
+            socket.write(answer());
+          } else if (tag === "X") {
+            socket.end();
+          }
+        }
+      });
+      socket.on("error", () => undefined);
+    });
+    await new Promise<void>((resolve) => {
+      pg.listen(0, "127.0.0.1", () => {
+        resolve();
+      });
+    });
+    port = (pg.address() as AddressInfo).port;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => {
+      pg.close(() => {
+        resolve();
+      });
+    });
+  });
+
+  /** Remplit le champ `label` du formulaire de la nature. */
+  async function setField(label: string, value: string): Promise<void> {
+    await browser.execute(
+      (name, text) => {
+        const tag = Array.from(document.querySelectorAll("main .nature-form__label")).find(
+          (l) => l.textContent.trim() === name,
+        );
+        const field = document.getElementById(tag?.getAttribute("for") ?? "");
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
+          throw new Error(`champ « ${name} » introuvable`);
+        }
+        field.value = text;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      label,
+      value,
+    );
+  }
+
+  it("une requête SQL collée est reconnue et exécutée par le module WASM : lignes reçues", async () => {
+    await chooseWorkspace("Tous les projets");
+    await browser.execute((value) => {
+      const input = document.querySelector<HTMLInputElement>("main .try__input");
+      if (!input) throw new Error("entrée « Essayer une étape » introuvable");
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, "SELECT status, total FROM orders WHERE id = :id");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .try__note").getText()) ===
+        "Reconnu : une requête sur une base de données.",
+      { timeout: 10_000, timeoutMsg: "nature SQL reconnue attendue" },
+    );
+    await setField("Connexion", `127.0.0.1:${String(port)}/boutique`);
+    await setField("Utilisateur", "recette");
+    await setField("Mot de passe", "motdepasse");
+    await setField("Paramètres", ":id = 42");
+    await clickText("main .try__form button", "Exécuter");
+    await browser.$("main .run__table").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .run__summary").getText()).toMatch(/^2 lignes · \d+ ms$/);
+    const cells = await browser.execute(() =>
+      Array.from(document.querySelectorAll("main .run__table tbody tr")).map((r) =>
+        Array.from(r.querySelectorAll("td")).map((c) => c.textContent.trim()),
+      ),
+    );
+    expect(cells).toEqual([
+      ["42", "PAID", "129.90"],
+      ["43", "PENDING", "NULL"],
+    ]);
+    // Le module a préparé la requête : `:id` devient `$1`, sa valeur part à part.
+    expect(received).toEqual({
+      query: "SELECT status, total FROM orders WHERE id = $1",
+      params: ["42"],
+      password: "motdepasse",
+    });
+    // La notification de « Vérifier maintenant » (lot A) ne doit pas couvrir les lignes.
+    await browser.execute(() => {
+      document.querySelectorAll<HTMLElement>(".toast__close").forEach((b) => {
+        b.click();
+      });
+    });
+    await screenshot(browser, "v6-sql-essai");
+    // R5 : une autre adresse que la connexion n'est jamais ouverte (ici, aucune base saisie).
+    await setField("Connexion", "");
+    await clickText("main .try__form button", "Exécuter");
+    await browser.waitUntil(async () => await browser.$("main .run__message").isExisting(), {
+      timeout: 10_000,
+      timeoutMsg: "échec attendu sans connexion",
+    });
+    await browser.$("main .try__input").click();
+    await browser.keys("Escape");
   });
 });
 

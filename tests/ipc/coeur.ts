@@ -129,7 +129,7 @@ export type DataSet = { link: DataLink, error: string | null, columns: Array<str
 
 export type DataTable = { columns: Array<string>, rows: Array<Array<string>>, };
 
-export type Definition = { format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, };
+export type Definition = { format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, };
 
 export type DetailRow = { label: string, value: string, };
 
@@ -533,7 +533,9 @@ export type StepInput = { name: string, from: string | null, source: string, };
 
 export type StepKind = "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template";
 
-export type StepNature = { origin: StepOrigin, runnable: boolean, trial: boolean, inProject: boolean, pinned: string | null, update: boolean, new: boolean, reviewed: boolean, projects: number, requires: Array<string>, repository: string | null, format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, };
+export type StepNature = { origin: StepOrigin, runnable: boolean, trial: boolean, inProject: boolean, pinned: string | null, update: boolean, new: boolean, reviewed: boolean, projects: number, requires: Array<string>, repository: string | null, format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, };
+
+export type StepNetworkAccess = { field: string, port: number, };
 
 export type StepOrigin = "builtin" | "catalog";
 
@@ -541,7 +543,11 @@ export type StepPlacement = { "kind": "end" } | { "kind": "free" } | { "kind": "
 
 export type StepRule = { "kind": "url", schemes: Array<string>, methodField: string | null, } | { "kind": "keywords", words: Array<string>, } | { "kind": "prefix", text: string, } | { "kind": "suffix", text: string, } | { "kind": "curl" };
 
+export type StepRunResult = { ok: boolean, summary: string, message?: string, code?: string, table?: StepTable, durationMs: number, };
+
 export type StepSubject = { key: string, label: string, placeholder: string, };
+
+export type StepTable = { columns: Array<string>, rows: Array<Array<string | null>>, total: number, truncated: boolean, };
 
 export type StepView = { path: string, file: string, name: string, method: HttpMethod | null, url: string, assertionCount: number, extractions: Array<string>, assertions: Array<Assertion>, extracts: Array<Extraction>, invalid: boolean, protocol: Protocol, soap?: SoapSpec, envelope?: string, wsseUser?: string, };
 
@@ -819,6 +825,9 @@ export type CheckStepVisibleWhen = Check<Same<Ipc.StepVisibleWhen, StepVisibleWh
 export type CheckStepField = Check<Same<Ipc.StepField, StepField>>;
 export type CheckStepRule = Check<Same<Ipc.StepRule, StepRule>>;
 export type CheckStepNature = Check<Same<Ipc.StepNature, StepNature>>;
+export type CheckStepNetworkAccess = Check<Same<Ipc.StepNetworkAccess, StepNetworkAccess>>;
+export type CheckStepTable = Check<Same<Ipc.StepTable, StepTable>>;
+export type CheckStepRunResult = Check<Same<Ipc.StepRunResult, StepRunResult>>;
 export type CheckStepOrigin = Check<Same<Ipc.StepOrigin, StepOrigin>>;
 export type CheckStepIndexOrigin = Check<Same<Ipc.StepIndexOrigin, StepIndexOrigin>>;
 export type CheckStepCatalogSource = Check<Same<Ipc.StepCatalogSource, StepCatalogSource>>;

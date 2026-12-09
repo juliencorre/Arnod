@@ -9,10 +9,13 @@ pub mod definition;
 pub mod detect;
 pub mod http;
 pub mod index;
+pub mod run;
 pub mod values;
 
 #[cfg(test)]
 mod index_tests;
+#[cfg(test)]
+mod run_tests;
 #[cfg(test)]
 mod tests;
 
@@ -150,7 +153,7 @@ pub fn build(
         let pinned = if always { None } else { pins.get(id).cloned() };
         natures.push(StepNature {
             runnable: index::runnable(&entry.definition),
-            trial: false,
+            trial: is_trial(&entry.definition),
             origin: if always {
                 Origin::Builtin
             } else {
@@ -181,12 +184,31 @@ pub fn build(
     }
 }
 
-/// Définition de la nature `id`.
+/// Une nature du catalogue s'essaie depuis l'accueil quand son module est embarqué (V6 lot B).
+fn is_trial(definition: &Definition) -> bool {
+    matches!(definition.engine, definition::Engine::Wasm { .. }) && run::available(definition)
+}
+
+/// Natures qui s'essaient depuis l'accueil : les intégrées, puis celles de l'index embarqué
+/// dont le module est livré.
+pub fn trial_natures() -> Vec<Definition> {
+    let mut natures = builtin();
+    natures.extend(
+        index::embedded()
+            .natures
+            .into_iter()
+            .map(|entry| entry.definition)
+            .filter(is_trial),
+    );
+    natures
+}
+
+/// Définition de la nature `id`, parmi celles qui s'essaient.
 pub fn find(id: &str) -> Option<Definition> {
-    builtin().into_iter().find(|d| d.id == id)
+    trial_natures().into_iter().find(|d| d.id == id)
 }
 
 /// Nature reconnue de `input` (R2).
 pub fn detect(input: &str) -> Option<Detection> {
-    detect::detect(&builtin(), input)
+    detect::detect(&trial_natures(), input)
 }

@@ -46,8 +46,11 @@ function onRadioKey(event: KeyboardEvent, field: StepField): void {
 
 const origin = computed(() => {
   const n = props.nature;
-  const engine =
-    n.engine.kind === "builtin" ? `moteur ${engineLabel(n.engine)} ${n.engine.id}` : "moteur WASM";
+  // Nature du catalogue, jouée par son module (V6 lot B, 2.1-a ter) : l'essai n'est pas gardé.
+  if (n.engine.kind === "wasm") {
+    return `Vient du catalogue des étapes (${n.publisher}, ${n.version}, moteur WASM isolé). L'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.`;
+  }
+  const engine = `moteur ${engineLabel(n.engine)} ${n.engine.id}`;
   return `Intégrée à Arnod · ${engine} · version ${n.version}. Les assertions sont proposées d'après la réponse reçue.`;
 });
 </script>
