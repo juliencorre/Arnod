@@ -91,7 +91,7 @@ const knownTags = computed(() => {
     }
   };
   visit(workbench.trees[projectId.value]?.nodes ?? []);
-  return [...out].sort();
+  return [...out].sort((a, b) => a.localeCompare(b));
 });
 const environment = computed(() => workbench.activeEnvironment(projectId.value));
 
