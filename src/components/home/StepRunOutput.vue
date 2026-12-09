@@ -33,7 +33,7 @@ const more = computed(() => {
       <span class="run__verdict">{{ result.ok ? "Réussie" : "En échec" }}</span>
       <span class="run__summary">{{ result.ok ? result.summary : `${result.durationMs} ms` }}</span>
     </p>
-    <p v-if="result.message" class="run__message">
+    <p v-if="result.message" class="run__message" :class="{ 'run__message--note': result.ok }">
       {{ result.message }}
       <span v-if="result.code" class="run__code">Code {{ result.code }}</span>
     </p>
@@ -126,6 +126,11 @@ const more = computed(() => {
 .run__message {
   font-size: var(--text-body);
   color: var(--color-danger);
+}
+
+/* Une réussite peut porter une remarque (clé SSH retenue) : estompée, pas en erreur. */
+.run__message--note {
+  color: var(--color-muted);
 }
 
 .run__code {

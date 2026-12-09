@@ -4,8 +4,8 @@
 //! l'ordre d'arrivée de chaque flux) est gardée, coupée à [`MAX_OUTPUT`].
 //!
 //! L'interpréteur est pris par son chemin absolu, jamais cherché dans `PATH` (comme
-//! `startup::open_external`) : `/bin/sh -c` ou `%SystemRoot%\System32\cmd.exe /d /s /c`. Le
-//! serveur SSH (« Un serveur SSH ») arrive avec le lot G.
+//! `startup::open_external`) : `/bin/sh -c` ou `%SystemRoot%\System32\cmd.exe /d /s /c`. Sur
+//! « Un serveur SSH » (lot G), la commande part par `ssh::run_command`.
 
 use std::collections::BTreeMap;
 use std::io::Read;

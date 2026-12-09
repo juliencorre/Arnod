@@ -13,6 +13,7 @@ pub enum Kind {
     Test,
     Request,
     Tags,
+    Campaign,
 }
 
 /// Run à lancer : dossier exécuté et, s'il le faut, les seules requêtes à jouer.
@@ -162,6 +163,35 @@ fn tags_title(tags: &[String]) -> String {
 }
 
 /// Run de la cible et des étiquettes demandées.
+/// Les requêtes des tests d'une campagne (`tests` : chemins des tests, V7 C1).
+pub fn campaign(nodes: &[TreeNode], title: String, tests: &[String]) -> Result<Plan, String> {
+    fn visit(nodes: &[TreeNode], tests: &[String], out: &mut Vec<String>) {
+        for node in nodes {
+            match node {
+                // Le dossier du test le prend entier, étapes sans requête comprises.
+                TreeNode::Folder { path, .. } if tests.contains(path) => {
+                    out.push(path.clone());
+                    requests(node, out);
+                }
+                TreeNode::Folder { children, .. } => visit(children, tests, out),
+                TreeNode::Request { path, .. } if tests.contains(path) => out.push(path.clone()),
+                TreeNode::Request { .. } => {}
+            }
+        }
+    }
+    let mut only = Vec::new();
+    visit(nodes, tests, &mut only);
+    if only.is_empty() {
+        return Err(format!("{title} ne contient aucune requête à jouer."));
+    }
+    Ok(Plan {
+        kind: Kind::Campaign,
+        folder: String::new(),
+        only: Some(only),
+        title,
+    })
+}
+
 pub fn resolve(nodes: &[TreeNode], target: Option<&str>, tags: &[String]) -> Result<Plan, String> {
     let target = target.map(normalize).filter(|t| !t.is_empty());
     let scope: Option<&TreeNode> = match &target {

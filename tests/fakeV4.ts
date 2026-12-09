@@ -112,6 +112,8 @@ export function newStep(id: string, kind: StepKind, file: string | null): FlowSt
         headless: true,
         actions: [{ kind: "open" }],
       };
+    case "manual":
+      return { id, name: "Étape manuelle", kind, action: "", expected: "" };
   }
 }
 

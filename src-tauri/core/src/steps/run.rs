@@ -45,7 +45,7 @@ pub fn available(definition: &Definition) -> bool {
             sha256,
             ..
         } => module(name).is_some_and(|bytes| wasm::sha256_hex(bytes).eq_ignore_ascii_case(sha256)),
-        Engine::Builtin { id, .. } => id == "batch",
+        Engine::Builtin { id, .. } => id == "batch" || id == "ssh",
     }
 }
 
@@ -317,12 +317,14 @@ pub fn execute_in(
             .get("where")
             .is_none_or(|w| w.trim().is_empty() || w == super::batch::HERE);
         if !here {
-            return StepRunResult::failed(
-                "Un serveur SSH : pas encore livré avec cette version d'Arnod. Choisissez « Ce poste ».",
-                0,
-            );
+            return super::ssh::run_command(subject, values);
         }
         return super::batch::run_here(subject, values, base);
+    }
+    if let Engine::Builtin { id, .. } = &definition.engine
+        && id == "ssh"
+    {
+        return super::ssh::sftp(subject, values, base);
     }
     let Engine::Wasm {
         module: name,

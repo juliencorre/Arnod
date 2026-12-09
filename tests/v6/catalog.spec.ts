@@ -180,6 +180,8 @@ describe("« + Étape ▾ » et le catalogue (4.4-b, CA4)", () => {
     const core = await open((c) => {
       c.workbench.flows.set("Clients", structuredClone(FLOW));
       c.steps.pins[BOUTIQUE_TESTS] = { ui: "0.9.0" };
+      // Un moteur pas encore livré (toutes les natures le sont depuis le lot G).
+      c.steps.notReady = ["sftp"];
     });
     await click(page(), '[role="treeitem"]', "Clients");
     await click(page(), ".test button", "+ Étape ▾");
