@@ -218,6 +218,12 @@ export type CommandName =
   | "recette_anomaly_close"
   | "recette_anomaly_attachment"
   | "recette_anomaly_replay"
+  | "recette_tracker"
+  | "recette_tracker_save"
+  | "recette_tracker_unlink"
+  | "recette_anomaly_ticket"
+  | "recette_anomaly_sync"
+  | "recette_anomaly_ticket_open"
   | "recette_campaign_report"
   | "recette_campaign_report_export"
   | "recette_plan"
@@ -4250,6 +4256,45 @@ export type Anomaly = {
   history: AnomalyEvent[];
   replay: AnomalyReplay | null;
   resolution: AnomalyResolution | null;
+  /** Ticket chez le fabricant (lot E2), absent sans outil relié. */
+  ticket?: AnomalyTicket;
+};
+
+/** Ticket d'une anomalie chez le fabricant (6.4-c) : `seen` événements déjà échangés. */
+export type AnomalyTicket = {
+  key: string;
+  url: string;
+  status: string;
+  seen: number;
+  comments: string[];
+  syncedAt: string;
+};
+
+export type TrackerKind = "github" | "gitlab" | "jira";
+
+/** Un statut d'Arnod et son pendant dans l'outil (6.4-f). */
+export type StatusMapping = { arnod: AnomalyStatus; tracker: string };
+
+/** L'outil relié au projet (`recette/outil.yml`) ; le jeton n'y est jamais (R8). */
+export type TrackerConfig = {
+  kind: TrackerKind;
+  host: string;
+  project: string;
+  user: string;
+  mapping: StatusMapping[];
+};
+
+export type TrackerDefault = { kind: TrackerKind; label: string; mapping: StatusMapping[] };
+
+/** Où est le jeton : au coffre, pour la session (coffre indisponible), ou nulle part. */
+export type TokenPlace = "vault" | "session" | "missing";
+
+/** L'outil du projet et les correspondances proposées (6.4-f). */
+export type TrackerView = {
+  config: TrackerConfig | null;
+  label: string;
+  token: TokenPlace;
+  defaults: TrackerDefault[];
 };
 
 /** Ce que l'on saisit pour créer une anomalie (6.4-a). */

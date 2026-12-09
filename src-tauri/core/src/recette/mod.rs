@@ -14,6 +14,7 @@ pub mod req_links;
 pub mod req_view;
 pub mod requirements;
 pub mod store;
+pub mod tracker;
 pub mod versions;
 
 #[cfg(test)]
@@ -26,6 +27,8 @@ mod req_links_tests;
 mod req_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tracker_tests;
 
 /// Dossier réservé à la recette, à la racine du projet (Q1).
 pub const RECETTE_DIR: &str = "recette";

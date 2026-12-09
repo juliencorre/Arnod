@@ -68,6 +68,7 @@ pub fn run() {
         .manage(commands::recette::RecetteUndo::default())
         .manage(commands::requirements::RequirementUndo::default())
         .manage(commands::campaigns::CampaignUndo::default())
+        .manage(commands::tracker::TrackerTokens::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .setup(|app| {
@@ -356,6 +357,12 @@ pub fn run() {
             commands::anomalies::recette_anomaly_close,
             commands::anomalies::recette_anomaly_attachment,
             commands::anomalies::recette_anomaly_replay,
+            commands::tracker::recette_tracker,
+            commands::tracker::recette_tracker_save,
+            commands::tracker::recette_tracker_unlink,
+            commands::tracker::recette_anomaly_ticket,
+            commands::tracker::recette_anomaly_sync,
+            commands::tracker::recette_anomaly_ticket_open,
             commands::campaigns::recette_campaign_report,
             commands::campaigns::recette_campaign_report_export,
             commands::campaigns::recette_plan,

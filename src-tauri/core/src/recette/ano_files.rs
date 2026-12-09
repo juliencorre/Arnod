@@ -146,7 +146,7 @@ fn read_all(root: &Path) -> Read {
     out
 }
 
-fn find(root: &Path, id: &str) -> Result<(PathBuf, Anomaly), CommandError> {
+pub fn find(root: &Path, id: &str) -> Result<(PathBuf, Anomaly), CommandError> {
     let file = anomaly_files(root)
         .into_iter()
         .find(|f| f.file_stem().is_some_and(|s| s.to_string_lossy() == id))

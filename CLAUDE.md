@@ -72,8 +72,9 @@ du catalogue », « Étape IHM », « Nature Kafka », « Nature gRPC » et « S
 et SFTP »).
 
 **Version 7** (en cours) : `docs/plan-v7.md` (produits et versions, exigences, campagnes, étapes
-manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1, B2, C1, D1 et E1 livrés (sections « Recette :
-produits et versions », « Exigences », « Campagnes », « Étapes manuelles » et « Anomalies »).
+manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1, B2, C1, D1, E1 et E2 livrés (sections « Recette :
+produits et versions », « Exigences », « Campagnes », « Étapes manuelles », « Anomalies » et « Outil
+du fabricant »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -1930,3 +1931,28 @@ Référence : `docs/plan-v7.md`, lot E1 (cas AN1, AN2, règle R7), écrans 6.4-a
   première anomalie), contenus `anomalies` (`AnomaliesTab`, 6.4-b) et `anomaly` (`AnomalyTab`,
   6.4-c à e) ; store `anomalies`, affichage dans `lib/anomalies.ts` (pur). Faux cœur :
   `tests/fakeAnomalies.ts`.
+
+## Outil du fabricant
+
+Référence : `docs/plan-v7.md`, lot E2 (cas AN3, règles R7, R8), écrans 6.4-f, 6.4-a et 6.4-c.
+
+- `recette/outil.yml` (`recette/tracker.rs`, `TrackerConfig`) : GitHub, GitLab ou Jira, hôte, dépôt
+  ou clé du projet, compte (Jira), correspondance des statuts (`default_mapping`, complétée par
+  `normalized`). Le jeton va au coffre (`token_key` : `arnod-outil:<outil>:<hôte>`), jamais dans
+  le projet (R8) ; sans coffre, `commands::tracker::TrackerTokens` le garde pour la session
+  (`TokenPlace::Session`, dit par la fenêtre).
+- API par `Network::raw` : GitHub (`api.github.com` ou `<hôte>/api/v3`) et GitLab (`/api/v4`,
+  projet encodé) portent le statut par un libellé et l'état ouvert / fermé ; Jira (`/rest/api/2`,
+  Basic `compte:jeton`) par ses transitions (`to.name`). `Anomaly.ticket` (`Ticket` : clé, adresse,
+  statut vu, `seen` événements échangés, identifiants des commentaires connus, `syncedAt`).
+- Synchroniser (`tracker::sync`) : reprendre d'abord ce que dit l'outil (`apply_remote` :
+  commentaires signés « Nom (fabricant) », statut ramené par la correspondance ; « fermé » revient
+  « Corrigée · à vérifier », R7), puis envoyer les événements d'Arnod depuis `seen` (`outgoing`,
+  jamais ceux du fabricant) et le statut. Ce qui a été repris est écrit même si l'envoi échoue ;
+  `seen` n'avance que sur ce qui est parti.
+- Commandes `recette_tracker*`, `recette_anomaly_ticket`, `recette_anomaly_sync`,
+  `recette_anomaly_ticket_open` (adresse `http(s)` du ticket seulement). Interface :
+  `TrackerDialog` (dans `AnomalyDialogs`, ouvert depuis `AnomaliesTab`), « Créer aussi dans … »
+  de la création, ticket et « Synchroniser » dans `AnomalyTab` ; le store `anomalies` synchronise
+  après chaque statut, commentaire, clôture ou rejeu fait dans la fenêtre. Faux cœur :
+  `tests/fakeAnomalies.ts` ; e2e : `e2e/fakeJira.ts`.

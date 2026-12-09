@@ -360,6 +360,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::ano_files::AnomalyStatusChange>();
     v.visit::<crate::recette::anomalies::AnomalyDraft>();
     v.visit::<crate::recette::anomalies::Resolution>();
+    v.visit::<crate::commands::tracker::TrackerView>();
+    v.visit::<crate::recette::tracker::TrackerConfig>();
     v.visit::<crate::mock::MockView>();
     v.visit::<crate::mock::MockProposal>();
     v.visit::<crate::mock::MockCreate>();

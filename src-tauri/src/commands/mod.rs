@@ -22,6 +22,7 @@ pub mod requests;
 pub mod requirements;
 pub mod runs;
 pub mod steps;
+pub mod tracker;
 pub mod transfer;
 pub mod tree;
 pub mod trial;

@@ -6,12 +6,14 @@
  *   la gravité et à qui elle est attribuée. Une anomalie ouverte sur le même échec propose
  *   « Ajouter à ANO-… » (6.4-a bis) ;
  * - une pièce jointe, en lecture ;
- * - le rejeu sur un environnement protégé, à confirmer.
+ * - le rejeu sur un environnement protégé, à confirmer ;
+ * - l'outil de suivi du fabricant (6.4-f, lot E2), et « Créer aussi dans … » de 6.4-a.
  */
 import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import TrackerDialog from "@/components/anomalies/TrackerDialog.vue";
 import { attachmentLabel, longDate, SEVERITY_LABELS, STATUS_LABELS } from "@/lib/anomalies";
 import { IpcError } from "@/lib/ipc";
 import { useAnomaliesStore } from "@/stores/anomalies";
@@ -22,6 +24,7 @@ const titleId = useId();
 const versionId = useId();
 const severityId = useId();
 const assigneeId = useId();
+const ticketId = useId();
 
 const dialog = computed(() => anomalies.dialog);
 const proposal = computed(() => dialog.value?.proposal ?? null);
@@ -29,8 +32,18 @@ const title = ref("");
 const version = ref("");
 const severity = ref<AnomalySeverity>("major");
 const assignee = ref("");
+const withTicket = ref(true);
 const busy = ref(false);
 const error = ref<string | null>(null);
+
+/** « Jira · BOUT » : l'outil relié au projet, s'il y en a un (6.4-a). */
+const tracker = computed(() => {
+  const d = dialog.value;
+  if (!d) return null;
+  const name = anomalies.trackerName(d.projectId);
+  const config = anomalies.trackerOf(d.projectId)?.config;
+  return name && config ? `${name} · ${config.project}` : null;
+});
 
 watch(
   proposal,
@@ -42,6 +55,7 @@ watch(
     version.value = p.draft.version;
     severity.value = p.draft.severity;
     assignee.value = p.draft.assignee;
+    withTicket.value = true;
   },
   { immediate: true },
 );
@@ -65,14 +79,17 @@ function submit(): void {
   const p = proposal.value;
   if (!p || busy.value) return;
   void run(() =>
-    anomalies.create({
-      ...p.draft,
-      title: title.value,
-      severity: severity.value,
-      assignee: assignee.value,
-      product: chosen.value?.product ?? p.draft.product,
-      version: version.value,
-    }),
+    anomalies.create(
+      {
+        ...p.draft,
+        title: title.value,
+        severity: severity.value,
+        assignee: assignee.value,
+        product: chosen.value?.product ?? p.draft.product,
+        version: version.value,
+      },
+      tracker.value !== null && withTicket.value,
+    ),
   );
 }
 
@@ -135,6 +152,13 @@ function addTo(id: string): void {
           autocomplete="off"
           placeholder="Équipe fabricant"
         />
+        <template v-if="tracker">
+          <span class="adlg__label">Ticket chez le fabricant</span>
+          <label class="adlg__ticket" :for="ticketId">
+            <input :id="ticketId" v-model="withTicket" type="checkbox" />
+            Créer aussi dans {{ tracker }}
+          </label>
+        </template>
       </div>
 
       <dl class="adlg__context">
@@ -211,6 +235,8 @@ function addTo(id: string): void {
       <BaseButton variant="primary" @click="anomalies.confirmReplay()">Rejouer</BaseButton>
     </template>
   </BaseDialog>
+
+  <TrackerDialog />
 </template>
 
 <style scoped>
@@ -253,9 +279,18 @@ function addTo(id: string): void {
   gap: 0.5rem 1rem;
 }
 
-.adlg__grid label {
+.adlg__grid label,
+.adlg__label {
   font-size: var(--text-small);
   color: var(--color-muted);
+}
+
+.adlg__grid .adlg__ticket {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-body);
+  color: var(--color-text);
 }
 
 .adlg__inline {

@@ -11,7 +11,7 @@ export type AddedOrigin = "auth" | "body" | "client";
 
 export type AnomaliesView = { products: Array<AnomalyProduct>, anomalies: Array<AnomalySummary>, environments: Array<string>, problems: Array<string>, };
 
-export type Anomaly = { id: string, title: string, status: AnomalyStatus, severity: AnomalySeverity, assignee: string, product: string, version: string, environment: string, origin: AnomalyOrigin, expected: Array<string>, obtained: Array<string>, attachments: Array<string>, history: Array<AnomalyEvent>, replay: AnomalyReplay | null, resolution: AnomalyResolution | null, };
+export type Anomaly = { id: string, title: string, status: AnomalyStatus, severity: AnomalySeverity, assignee: string, product: string, version: string, environment: string, origin: AnomalyOrigin, expected: Array<string>, obtained: Array<string>, attachments: Array<string>, history: Array<AnomalyEvent>, replay: AnomalyReplay | null, resolution: AnomalyResolution | null, ticket?: AnomalyTicket, };
 
 export type AnomalyCause = "code" | "specification" | "data" | "environment" | "other";
 
@@ -42,6 +42,8 @@ export type AnomalyStatus = "created" | "acknowledged" | "inProgress" | "toVerif
 export type AnomalyStatusChange = { status: AnomalyStatus, comment: string, };
 
 export type AnomalySummary = { id: string, title: string, test: string, executedAt: string, createdAt: string, severity: AnomalySeverity, status: AnomalyStatus, product: string, version: string, environment: string, request: string, testPath: string | null, };
+
+export type AnomalyTicket = { key: string, url: string, status: string, seen: number, comments: Array<string>, syncedAt: string, };
 
 export type AnomalyVersionChoice = { product: string, version: string, label: string, };
 
@@ -671,6 +673,8 @@ export type StartupProblem = { nature: ProblemNature, file: string, title: strin
 
 export type StartupTarget = "folder" | "releases" | "issue";
 
+export type StatusMapping = { arnod: AnomalyStatus, tracker: string, };
+
 export type StatusesChange = { projectId: string, statuses: { [key in string]: RequestStatus }, };
 
 export type StepAdded = { step: string, request: string | null, };
@@ -785,9 +789,19 @@ export type Timeline = { dnsMs: number | null, connectMs: number | null, secure:
 
 export type TokenKind = "key" | "string" | "number" | "literal" | "punct" | "tag" | "attr" | "attrValue" | "comment" | "text";
 
+export type TokenPlace = "vault" | "session" | "missing";
+
 export type TokenPlacement = "header" | "query";
 
 export type TokenStatus = { obtainedAt: number, expiresAt: number | null, };
+
+export type TrackerConfig = { kind: TrackerKind, host: string, project: string, user: string, mapping: Array<StatusMapping>, };
+
+export type TrackerDefault = { kind: TrackerKind, label: string, mapping: Array<StatusMapping>, };
+
+export type TrackerKind = "github" | "gitlab" | "jira";
+
+export type TrackerView = { config: TrackerConfig | null, label: string, token: TokenPlace, defaults: Array<TrackerDefault>, };
 
 export type TransferChange = { title: string, detail: string, warning: boolean, };
 
@@ -1325,6 +1339,13 @@ export type CheckAnomalyEvent = Check<Same<Ipc.AnomalyEvent, AnomalyEvent>>;
 export type CheckAnomalyReplay = Check<Same<Ipc.AnomalyReplay, AnomalyReplay>>;
 export type CheckAnomalyResolution = Check<Same<Ipc.AnomalyResolution, AnomalyResolution>>;
 export type CheckAnomaly = Check<Same<Ipc.Anomaly, Anomaly>>;
+export type CheckAnomalyTicket = Check<Same<Ipc.AnomalyTicket, AnomalyTicket>>;
+export type CheckTrackerKind = Check<Same<Ipc.TrackerKind, TrackerKind>>;
+export type CheckStatusMapping = Check<Same<Ipc.StatusMapping, StatusMapping>>;
+export type CheckTrackerConfig = Check<Same<Ipc.TrackerConfig, TrackerConfig>>;
+export type CheckTrackerDefault = Check<Same<Ipc.TrackerDefault, TrackerDefault>>;
+export type CheckTokenPlace = Check<Same<Ipc.TokenPlace, TokenPlace>>;
+export type CheckTrackerView = Check<Same<Ipc.TrackerView, TrackerView>>;
 export type CheckAnomalyDraft = Check<Same<Ipc.AnomalyDraft, AnomalyDraft>>;
 export type CheckAnomalyVersionChoice = Check<Same<Ipc.AnomalyVersionChoice, AnomalyVersionChoice>>;
 export type CheckOpenAnomaly = Check<Same<Ipc.OpenAnomaly, OpenAnomaly>>;

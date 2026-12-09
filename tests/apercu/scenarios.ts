@@ -4246,9 +4246,28 @@ function anomalies(
     seed?: boolean;
     status?: "created" | "inProgress" | "toVerify";
     replay?: boolean;
+    /** Jira relié au projet (lot E2), et ANO-0042 avec son ticket. */
+    jira?: boolean;
   } = {},
 ): FakeCore {
   const core = commandesLotE();
+  if (options.jira) {
+    core.anomalies.trackers[BOUTIQUE_TESTS] = {
+      kind: "jira",
+      host: "acme.atlassian.net",
+      project: "BOUT",
+      user: "recette@acme.fr",
+      mapping: [
+        { arnod: "created", tracker: "À faire" },
+        { arnod: "acknowledged", tracker: "À faire" },
+        { arnod: "inProgress", tracker: "En cours" },
+        { arnod: "toVerify", tracker: "Résolu" },
+        { arnod: "closed", tracker: "Fermé" },
+        { arnod: "rejected", tracker: "Ne sera pas corrigé" },
+      ],
+    };
+    core.anomalies.tokens["arnod-outil:jira:acme.atlassian.net"] = "jeton";
+  }
   const wb = core.workbench;
   core.recette.products[BOUTIQUE_TESTS] = [boutiqueProduit()];
   wb.envs.push({
@@ -4310,6 +4329,22 @@ function anomalies(
     }
     if (options.replay !== undefined) core.anomalies.replayPasses = options.replay;
     core.anomalies.now = "2026-11-08T09:15";
+    if (options.jira && a) {
+      a.history.push({
+        at: "2026-11-07T11:20",
+        by: "Léa (fabricant)",
+        kind: "comment",
+        text: "Correctif en revue, livré avec la 3.0.4.",
+      });
+      a.ticket = {
+        key: "BOUT-1287",
+        url: "https://acme.atlassian.net/browse/BOUT-1287",
+        status: "En cours",
+        seen: a.history.length,
+        comments: ["10001"],
+        syncedAt: "2026-11-08T09:10",
+      };
+    }
   }
   return core;
 }
@@ -4377,6 +4412,38 @@ Object.assign(SCENARIOS, {
         "Le contrôleur de création ajoute maintenant l'en-tête Location.",
       );
       await g.attendre(100);
+    },
+  },
+  "6.4-f": {
+    description: "Relier l'outil du fabricant : Jira, correspondance des statuts (6.4-f)",
+    setup: () => anomalies(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".anoms__row", "Boutique v3");
+      await g.attendre(150);
+      await g.cliquer(".anl__tracker button", "Relier l'outil du fabricant");
+      await g.attendre(200);
+      await g.saisir("#tracker-dialog .trk__grid > input:nth-of-type(1)", "acme.atlassian.net");
+      await g.saisir("#tracker-dialog .trk__grid > input:nth-of-type(2)", "BOUT");
+      await g.saisir("#tracker-dialog .trk__grid > input:nth-of-type(3)", "recette@acme.fr");
+      await g.saisir("#tracker-dialog .trk__token input", "jeton-de-demonstration");
+      await g.attendre(100);
+    },
+  },
+  "6.4-a-ticket": {
+    description: "Créer une anomalie : « Créer aussi dans Jira · BOUT » (6.4-a, lot E2)",
+    setup: () => anomalies({ seed: false, jira: true }),
+    play: async (g: Gestes) => {
+      await envoyerCreation(g);
+      await g.cliquer(".check__link", "Créer une anomalie");
+      await g.attendre(250);
+    },
+  },
+  "6.4-c-ticket": {
+    description: "Suivi avec le ticket Jira synchronisé, commentaire du fabricant (6.4-c, lot E2)",
+    setup: () => anomalies({ status: "inProgress", jira: true }),
+    play: async (g: Gestes) => {
+      await ouvrirAnomalie(g, "ANO-0042");
     },
   },
   "6.4-e": {

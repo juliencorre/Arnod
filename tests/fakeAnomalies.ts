@@ -17,6 +17,10 @@ import type {
   CommandError,
   Product,
   RunView,
+  StatusMapping,
+  TrackerConfig,
+  TrackerKind,
+  TrackerView,
 } from "@/types/ipc";
 
 import type { FakeRecette } from "./fakeRecette";
@@ -30,10 +34,160 @@ export interface FakeAnomalies {
   by: string;
   /** Issue forcée du prochain rejeu (sinon : le run). */
   replayPasses?: boolean;
+  /** Outil du fabricant relié, par projet (lot E2). */
+  trackers: Record<string, TrackerConfig>;
+  /** Jetons enregistrés, par clé `arnod-outil:<outil>:<hôte>`. */
+  tokens: Record<string, string>;
+  /** Jeton refusé par l'outil (« Relier » échoue). */
+  badToken?: string;
+  /** Prochain numéro de ticket. */
+  nextTicket: number;
+  /** Ce que dit l'outil d'un ticket, à reprendre à la prochaine synchronisation. */
+  remote: Record<string, { status?: string; comments: { author: string; body: string }[] }>;
 }
 
 export function createFakeAnomalies(): FakeAnomalies {
-  return { projects: {}, now: "2026-11-06T10:47", by: "Moi" };
+  return {
+    projects: {},
+    now: "2026-11-06T10:47",
+    by: "Moi",
+    trackers: {},
+    tokens: {},
+    nextTicket: 1287,
+    remote: {},
+  };
+}
+
+// --- Outil du fabricant (lot E2) : forme de `commands::tracker`, règles dans tracker.rs ---------
+
+const TRACKER_LABELS: Record<TrackerKind, string> = {
+  github: "GitHub",
+  gitlab: "GitLab",
+  jira: "Jira",
+};
+
+const ORDER: AnomalyStatus[] = [
+  "created",
+  "acknowledged",
+  "inProgress",
+  "toVerify",
+  "closed",
+  "rejected",
+];
+
+function defaultMapping(kind: TrackerKind): StatusMapping[] {
+  const names =
+    kind === "jira"
+      ? ["À faire", "À faire", "En cours", "Résolu", "Fermé", "Ne sera pas corrigé"]
+      : [
+          "à faire",
+          "pris en compte",
+          "en correction",
+          "à vérifier",
+          "fermé",
+          "ne sera pas corrigé",
+        ];
+  return ORDER.map((arnod, i) => ({ arnod, tracker: names[i] ?? "" }));
+}
+
+const tokenKey = (c: TrackerConfig): string => `arnod-outil:${c.kind}:${c.host.toLowerCase()}`;
+
+function trackerLabel(c: TrackerConfig): string {
+  return c.kind === "jira" ? `${c.host} · projet ${c.project}` : c.project;
+}
+
+function trackerView(c: FakeAnomalies, project: string): TrackerView {
+  const config = c.trackers[project] ?? null;
+  return {
+    config,
+    label: config ? trackerLabel(config) : "",
+    token: config && c.tokens[tokenKey(config)] !== undefined ? "vault" : "missing",
+    defaults: (["gitlab", "github", "jira"] as TrackerKind[]).map((kind) => ({
+      kind,
+      label: TRACKER_LABELS[kind],
+      mapping: defaultMapping(kind),
+    })),
+  };
+}
+
+function normalized(config: TrackerConfig): TrackerConfig {
+  const host = config.host
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/^https:\/\//, "");
+  let project = config.project.trim().replace(/^\/+|\/+$/g, "");
+  if (host === "") fail("invalidRequest", "Donnez l'adresse de l'outil.");
+  if (project === "")
+    fail(
+      "invalidRequest",
+      config.kind === "jira"
+        ? "Donnez la clé du projet Jira."
+        : "Donnez le dépôt ou le projet (« équipe/projet »).",
+    );
+  if (config.kind !== "jira" && !project.includes("/"))
+    fail("invalidRequest", "Le dépôt s'écrit « équipe/projet ».");
+  if (config.kind === "jira") {
+    project = project.toUpperCase();
+    if (config.user.trim() === "")
+      fail("invalidRequest", "Jira : donnez l'adresse du compte qui porte le jeton.");
+  }
+  const defaults = defaultMapping(config.kind);
+  const mapping = defaults.map((d) => {
+    const typed = config.mapping.find((m) => m.arnod === d.arnod)?.tracker.trim() ?? "";
+    return { arnod: d.arnod, tracker: typed === "" ? d.tracker : typed };
+  });
+  return { ...config, host, project, user: config.user.trim(), mapping };
+}
+
+function linked(c: FakeAnomalies, project: string): TrackerConfig {
+  const config =
+    c.trackers[project] ?? fail("invalidRequest", "Reliez d'abord l'outil de suivi du fabricant.");
+  if (c.tokens[tokenKey(config)] === undefined)
+    fail(
+      "notFound",
+      `Le jeton de ${TRACKER_LABELS[config.kind]} n'est plus disponible : reliez de nouveau l'outil.`,
+    );
+  return config;
+}
+
+const statusIn = (config: TrackerConfig, s: AnomalyStatus): string =>
+  config.mapping.find((m) => m.arnod === s)?.tracker ?? "";
+
+function syncTicket(c: FakeAnomalies, config: TrackerConfig, a: Anomaly): void {
+  const t = a.ticket ?? fail("invalidRequest", `${a.id} n'a pas de ticket chez le fabricant.`);
+  const remote = c.remote[t.key];
+  if (remote) {
+    for (const r of remote.comments) {
+      a.history.push({
+        at: c.now,
+        by: `${r.author} (fabricant)`,
+        kind: "comment",
+        text: r.body,
+      });
+    }
+    const back = remote.status
+      ? config.mapping.find((m) => m.tracker.toLowerCase() === remote.status?.toLowerCase())?.arnod
+      : undefined;
+    if (back && a.status !== "closed") {
+      const next = back === "closed" ? "toVerify" : back;
+      if (next !== a.status) {
+        a.status = next;
+        a.history.push({
+          at: c.now,
+          by: "(fabricant)",
+          kind: "status",
+          status: next,
+          text: `${t.key} : « ${remote.status ?? ""} »`,
+        });
+      }
+    }
+    if (remote.status) t.status = remote.status;
+    c.remote = Object.fromEntries(Object.entries(c.remote).filter(([k]) => k !== t.key));
+  }
+  if (!(t.status.toLowerCase() === "fermé" && a.status === "toVerify"))
+    t.status = statusIn(config, a.status);
+  t.seen = a.history.length;
+  t.syncedAt = c.now;
 }
 
 const fail = (kind: CommandError["kind"], message: string): never => {
@@ -196,7 +350,9 @@ function propose(
   };
 }
 
-function create(c: FakeAnomalies, project: string, draft: AnomalyDraft): string {
+function create(c: FakeAnomalies, project: string, sent: AnomalyDraft): string {
+  // Comme l'IPC : une copie, jamais l'objet (réactif) de l'interface.
+  const draft = JSON.parse(JSON.stringify(sent)) as AnomalyDraft;
   const title = draft.title.split(/\s+/).filter(Boolean).join(" ");
   if (title === "") fail("invalidRequest", "Donnez un titre à l'anomalie.");
   if (draft.version === "")
@@ -283,6 +439,12 @@ export const ANOMALY_COMMANDS = new Set([
   "recette_anomaly_close",
   "recette_anomaly_attachment",
   "recette_anomaly_replay",
+  "recette_tracker",
+  "recette_tracker_save",
+  "recette_tracker_unlink",
+  "recette_anomaly_ticket",
+  "recette_anomaly_sync",
+  "recette_anomaly_ticket_open",
 ]);
 
 export function handleAnomalies(
@@ -351,6 +513,59 @@ export function handleAnomalies(
     }
     case "recette_anomaly_replay":
       return replay(c, wb, project, get(c, project, id), args.confirmed === true);
+    case "recette_tracker":
+      return trackerView(c, project);
+    case "recette_tracker_save": {
+      const config = normalized(args.config as TrackerConfig);
+      const typed = ((args.token as string | null) ?? "").trim();
+      const token =
+        typed !== ""
+          ? typed
+          : (c.tokens[tokenKey(config)] ??
+            fail("invalidRequest", `Collez le jeton d'accès à ${TRACKER_LABELS[config.kind]}.`));
+      if (token === c.badToken)
+        fail(
+          "network",
+          `${TRACKER_LABELS[config.kind]} refuse le jeton (expiré ou révoqué) : reliez de nouveau l'outil.`,
+        );
+      c.tokens[tokenKey(config)] = token;
+      c.trackers[project] = config;
+      return trackerView(c, project);
+    }
+    case "recette_tracker_unlink":
+      c.trackers = Object.fromEntries(Object.entries(c.trackers).filter(([k]) => k !== project));
+      return trackerView(c, project);
+    case "recette_anomaly_ticket": {
+      const config = linked(c, project);
+      const a = get(c, project, id);
+      if (a.ticket) fail("invalidRequest", `${id} a déjà son ticket : ${a.ticket.key}.`);
+      const n = c.nextTicket++;
+      const key = config.kind === "jira" ? `${config.project}-${String(n)}` : `#${String(n)}`;
+      const url =
+        config.kind === "jira"
+          ? `https://${config.host}/browse/${key}`
+          : `https://${config.host}/${config.project}/issues/${String(n)}`;
+      a.ticket = {
+        key,
+        url,
+        status: statusIn(config, a.status),
+        seen: a.history.length,
+        comments: [],
+        syncedAt: c.now,
+      };
+      return view(products, a);
+    }
+    case "recette_anomaly_sync": {
+      const config = linked(c, project);
+      const a = get(c, project, id);
+      syncTicket(c, config, a);
+      return view(products, a);
+    }
+    case "recette_anomaly_ticket_open": {
+      const a = get(c, project, id);
+      if (!a.ticket) fail("invalidRequest", `${id} n'a pas d'adresse de ticket à ouvrir.`);
+      return null;
+    }
   }
   return undefined;
 }

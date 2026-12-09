@@ -35,6 +35,7 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BOUTIQUE_PROTO, type FakeGrpc, startFakeGrpc } from "./fakeGrpc";
+import { type FakeJira, startFakeJira } from "./fakeJira";
 import { type FakeKafka, startFakeKafka } from "./fakeKafka";
 import { type FakeSsh, SSH_PASSWORD, SSH_USER, startFakeSsh } from "./fakeSsh";
 
@@ -6640,5 +6641,141 @@ describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
     const file = anomalyFiles()[0] ?? "";
     const yaml = readFileSync(path.join(project(), "recette", "anomalies", file), "utf8");
     expect(yaml).toContain("status: closed");
+  });
+});
+
+describe("Version 7, lot E2 - Outil du fabricant (6.4-f, 6.4-c)", () => {
+  let jira: FakeJira;
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const anomalyFile = () =>
+    path.join(
+      project(),
+      "recette",
+      "anomalies",
+      "boutique",
+      "boutique-v1",
+      "local",
+      "ANO-0900.yml",
+    );
+
+  beforeAll(async () => {
+    jira = await startFakeJira("BOUT", "jeton-e2e");
+    const produits = path.join(project(), "recette", "produits.yml");
+    if (!existsSync(produits)) {
+      mkdirSync(path.dirname(produits), { recursive: true });
+      writeFileSync(
+        produits,
+        "format: 1\nproducts:\n  - id: boutique\n    name: Boutique\n    versions:\n      - id: boutique-v1\n        number: v1\n        state: inProgress\n",
+      );
+    }
+    mkdirSync(path.dirname(anomalyFile()), { recursive: true });
+    writeFileSync(
+      anomalyFile(),
+      [
+        "format: 1",
+        "id: ANO-0900",
+        "title: Total du panier arrondi au centime supérieur",
+        "status: created",
+        "severity: major",
+        "product: boutique",
+        "version: boutique-v1",
+        "environment: Local",
+        "origin:",
+        "  request: Panier/total.yml",
+        "  name: Total du panier",
+        "  executedAt: 2026-12-09T09:30:00",
+        "expected:",
+        "  - body.total = 19.99",
+        "obtained:",
+        "  - body.total = 20.00",
+        "history:",
+        "  - at: 2026-12-09T09:31",
+        "    by: Testeur",
+        "    kind: created",
+        "    text: Créée depuis « Total du panier »",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  afterAll(async () => {
+    await jira.close();
+  });
+
+  it("relie Jira : le jeton est vérifié, il ne va jamais dans le projet (6.4-f, R8)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.$("aside section.anoms").waitForDisplayed({ timeout: 15_000 });
+    await clickText("aside .anoms__row", "Toutes les anomalies");
+    await browser.$("main .anl__tracker").waitForDisplayed({ timeout: 10_000 });
+    await clickText("main .anl__tracker button", "outil du fabricant");
+    await browser.$("dialog[open] #tracker-dialog").waitForDisplayed({ timeout: 10_000 });
+    const fill = async (selector: string, value: string) => {
+      const input = browser.$(`#tracker-dialog ${selector}`);
+      await input.clearValue();
+      await input.setValue(value);
+    };
+    await fill(".trk__grid > input:nth-of-type(1)", jira.url);
+    await fill(".trk__grid > input:nth-of-type(2)", "bout");
+    await fill(".trk__grid > input:nth-of-type(3)", "recette@acme.fr");
+    await fill(".trk__token input", "jeton-faux");
+    await clickText("dialog[open] button", "Relier");
+    await browser.$("#tracker-dialog [role=alert]").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("#tracker-dialog [role=alert]").getText()).toContain("refuse le jeton");
+
+    await fill(".trk__token input", "jeton-e2e");
+    await screenshot(browser, "v7-outil-fabricant");
+    await clickText("dialog[open] button", "Relier");
+    await browser.waitUntil(
+      async () => (await browser.$("main .anl__tracker").getText()).includes("Jira"),
+      { timeout: 15_000, timeoutMsg: "outil Jira relié attendu" },
+    );
+    const outil = readFileSync(path.join(project(), "recette", "outil.yml"), "utf8");
+    expect(outil).toContain("kind: jira");
+    expect(outil).toContain("project: BOUT");
+    expect(outil).not.toContain("jeton");
+  });
+
+  it("crée le ticket, envoie le statut, reprend le commentaire du fabricant (6.4-c, AN3)", async () => {
+    await clickText("main .anl__filter", "Toutes");
+    await clickText("main .anl__open", "ANO-0900");
+    await browser.$("main .ano__title").waitForDisplayed({ timeout: 10_000 });
+    await clickText("main .ano__facts button", "Créer le ticket dans Jira");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .ano__ticket").isExisting()) &&
+        (await browser.$("main .ano__ticket").getText()).includes("BOUT-1"),
+      { timeout: 15_000, timeoutMsg: "ticket BOUT-1 attendu" },
+    );
+    expect(jira.issues.get("BOUT-1")?.summary).toBe(
+      "ANO-0900 Total du panier arrondi au centime supérieur",
+    );
+
+    await clickText("main .ano__actions button", "Changer le statut");
+    await clickText(".menu__item", "En correction");
+    await browser.waitUntil(() => jira.transitions.includes("En cours"), {
+      timeout: 15_000,
+      timeoutMsg: "transition Jira « En cours » attendue",
+    });
+    expect(jira.issues.get("BOUT-1")?.comments.some((c) => c.body.includes("En correction"))).toBe(
+      true,
+    );
+
+    const issue = jira.issues.get("BOUT-1");
+    issue?.comments.push({ id: "20001", author: "Léa", body: "Corrigé dans la 1.0.1." });
+    if (issue) issue.status = "Résolu";
+    await clickText("main .ano__ticket button", "Synchroniser");
+    await browser.waitUntil(
+      async () => (await browser.$("main .ano__history").getText()).includes("Léa (fabricant)"),
+      { timeout: 15_000, timeoutMsg: "commentaire du fabricant attendu dans le suivi" },
+    );
+    await browser.waitUntil(
+      async () => (await browser.$("main .ano__step--now").getText()) === "Corrigée · à vérifier",
+      { timeout: 10_000, timeoutMsg: "« Corrigée · à vérifier » repris de Jira attendu" },
+    );
+    await screenshot(browser, "v7-anomalie-ticket");
+    const yaml = readFileSync(anomalyFile(), "utf8");
+    expect(yaml).toContain("key: BOUT-1");
   });
 });

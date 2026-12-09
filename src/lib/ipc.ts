@@ -16,6 +16,8 @@ import type {
   CampaignsChange,
   AnomaliesView,
   AnomalyView,
+  TrackerConfig,
+  TrackerView,
   AnomalyProposal,
   AnomalyDraft,
   AnomalyStatusChange,
@@ -1161,6 +1163,26 @@ export const ipc = {
   /** « ▶ Rejouer le test » dans l'environnement de l'anomalie (R7). */
   recetteAnomalyReplay: (project: string, id: string, confirmed = false): Promise<RunView> =>
     call<RunView>("recette_anomaly_replay", { project, id, confirmed }),
+  /** Outil de suivi du fabricant relié au projet (6.4-f). */
+  recetteTracker: (project: string): Promise<TrackerView> =>
+    call<TrackerView>("recette_tracker", { project }),
+  /** « Relier » : vérifie l'accès, range le jeton au coffre (R8), écrit `recette/outil.yml`. */
+  recetteTrackerSave: (
+    project: string,
+    config: TrackerConfig,
+    token: string | null,
+  ): Promise<TrackerView> => call<TrackerView>("recette_tracker_save", { project, config, token }),
+  recetteTrackerUnlink: (project: string): Promise<TrackerView> =>
+    call<TrackerView>("recette_tracker_unlink", { project }),
+  /** Crée le ticket de l'anomalie chez le fabricant (6.4-a, 6.4-c). */
+  recetteAnomalyTicket: (project: string, id: string): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly_ticket", { project, id }),
+  /** Synchronise l'anomalie et son ticket (6.4-c). */
+  recetteAnomalySync: (project: string, id: string): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly_sync", { project, id }),
+  /** Ouvre le ticket de l'anomalie dans le navigateur du système. */
+  recetteAnomalyTicketOpen: (project: string, id: string): Promise<null> =>
+    call<null>("recette_anomaly_ticket_open", { project, id }),
   /** Compte rendu (6.3-d). */
   recetteCampaignReport: (
     project: string,

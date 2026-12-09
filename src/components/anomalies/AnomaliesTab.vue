@@ -6,6 +6,7 @@
  */
 import { computed, onMounted, ref } from "vue";
 
+import BaseButton from "@/components/ui/BaseButton.vue";
 import { useGuard } from "@/composables/useGuard";
 import {
   age,
@@ -71,7 +72,19 @@ const cycle = CYCLE.map((s) => STATUS_LABELS[s]).join(" → ");
 
 onMounted(() => {
   guard(() => anomalies.load(props.projectId));
+  void anomalies.loadTracker(props.projectId).catch(() => undefined);
 });
+
+/** « Jira · acme.atlassian.net · projet BOUT » une fois l'outil relié (6.4-f). */
+const trackerLine = computed(() => {
+  const name = anomalies.trackerName(props.projectId);
+  const t = anomalies.trackerOf(props.projectId);
+  return name && t ? `${name} · ${t.label}` : null;
+});
+
+function openTracker(): void {
+  guard(() => anomalies.openTracker(props.projectId));
+}
 
 function showVersion(version: string): void {
   guard(() => anomalies.openList(props.projectId, version, null, true));
@@ -85,7 +98,15 @@ function showEnvironment(name: string): void {
 
 <template>
   <div class="anl">
-    <p class="anl__crumbs">{{ crumbs.join(" / ") }}</p>
+    <div class="anl__top">
+      <p class="anl__crumbs">{{ crumbs.join(" / ") }}</p>
+      <span class="anl__tracker">
+        <span v-if="trackerLine" class="anl__muted">{{ trackerLine }}</span>
+        <BaseButton @click="openTracker">
+          {{ trackerLine ? "Outil du fabricant…" : "Relier l'outil du fabricant…" }}
+        </BaseButton>
+      </span>
+    </div>
     <template v-if="view">
       <section v-for="p in products" :key="p.id" class="anl__product">
         <h2 class="anl__title">
@@ -202,6 +223,20 @@ function showEnvironment(name: string): void {
   min-width: 0;
   padding: 1rem 1.25rem;
   overflow: auto;
+}
+
+.anl__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.anl__tracker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .anl__crumbs,

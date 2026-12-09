@@ -104,6 +104,7 @@ pages:
       - "2026-11-12 : Les écrans b et c montrent des pages encore à faire (6.3, 6.7)."
       - "2026-11-16 : b et c prennent la version des pages qu'ils montrent (6.3 en V7, 6.7 en V8) : le thème sombre de l'application est livré."
       - "2026-11-26 : Comparée à l'application (captures e2e et aperçu du 26 novembre) : 1 écart ajouté."
+      - "2026-12-09 : b livré avec la page des campagnes (6.3, PR #148), vérifié en thème sombre par l'aperçu (plan-v7 lot E2)."
     ecrans:
       a:
         etat: livré
@@ -111,7 +112,14 @@ pages:
         ecart:
           texte: "La maquette dessine des fonds gris neutres (#1e1e1e, #242424, #141414), l'éditeur plus clair que la barre latérale ; l'application suit les jetons sombres du design system (#1a1917, #201e1b). La liste des assertions de l'écran n'est pas rendue (« {{ a.target }} », « {{ a.op }} »)."
           aligner: maquette
-      b: { etat: à faire, version: V7 }
+      b:
+        etat: livré
+        version: V7
+        pr: [148]
+        captures: [v7-campagne]
+        ecart:
+          texte: "Le thème sombre suit les jetons du design system (comme 0.4-a) ; vérifié par l'aperçu Playwright en deux thèmes (scénarios 6.3, 6.4)."
+          aligner: maquette
       c: { etat: à faire, version: V8 }
   "0.5":
     nom: "Design system"
@@ -1764,6 +1772,7 @@ pages:
     plans:
       - "plan-v7 (lots E1 : AN1, AN2 ; E2 : AN3)"
     journal:
+      - "2026-12-09 : Outil du fabricant livré : GitHub, GitLab ou Jira relié au projet (recette/outil.yml, jeton au coffre), « Créer aussi dans … » à la création, ticket et « Synchroniser » dans l'en-tête de l'anomalie ; statuts et commentaires échangés dans les deux sens, la clôture reste dans Arnod (f, plan-v7 lot E2, PR #151)."
       - "2026-12-09 : Anomalies livrées : « Créer une anomalie » sur une assertion en échec, préremplie par le cœur (test, date, environnement, produit et version, endpoint, contrat, exigence, attendu et obtenu, pièces jointes) ; « Ajouter à ANO-… » quand une anomalie ouverte signale déjà l'échec ; rangement par produit, version et environnement ; suivi daté et signé ; clôture seulement après un rejeu réussi dans le même environnement (a à e, plan-v7 lot E1, PR #150)."
     ecrans:
       a:
@@ -1777,8 +1786,6 @@ pages:
           - texte: "Les pièces jointes sont rangées en clair dans ANO-NNNN/ à côté de l'anomalie, pas compressées."
             aligner: code
           - texte: "Le contexte ne cite pas encore la campagne et l'exécution (« campagne Complète · E3 »)."
-            aligner: code
-          - texte: "« Ticket chez le fabricant » arrive avec le lot E2 (6.4-f)."
             aligner: code
       "a bis":
         etat: livré
@@ -1801,9 +1808,9 @@ pages:
         etat: livré
         version: V7
         pr: [150]
-        captures: [v7-anomalie-suivi]
+        captures: [v7-anomalie-suivi, v7-anomalie-ticket]
         ecart:
-          texte: "Le commentaire saisi accompagne le changement de statut ; « Commenter » l'ajoute seul. Pas de ticket ni de synchronisation (lot E2)."
+          texte: "Le commentaire saisi accompagne le changement de statut ; « Commenter » l'ajoute seul. Le ticket (« BOUT-1287 Jira · En cours · synchronisé ») et « Synchroniser » suivent les faits de l'en-tête ; la synchronisation part aussi seule après chaque changement fait dans Arnod (lot E2)."
           aligner: maquette
       d:
         etat: livré
@@ -1815,7 +1822,18 @@ pages:
         version: V7
         pr: [150]
         captures: [v7-anomalie-rejeu-echec]
-      f: { etat: à faire }
+      f:
+        etat: livré
+        version: V7
+        pr: [151]
+        captures: [v7-outil-fabricant]
+        ecart:
+          - texte: "Un seul outil relié par projet : la liste dit « déjà relié » pour celui-là, « non relié » pour les autres ; « Délier » le retire. Les statuts de l'outil se saisissent en texte (pas de liste lue chez le fabricant)."
+            aligner: maquette
+          - texte: "GitHub et GitLab portent le statut par un libellé (« en correction ») et l'état ouvert ou fermé du ticket ; Jira par ses transitions. Un ticket fermé chez le fabricant revient « Corrigée · à vérifier » : la clôture reste dans Arnod (R7)."
+            aligner: maquette
+          - texte: "Sans coffre du système, le jeton est gardé pour la session seulement, et la fenêtre le dit."
+            aligner: code
   "6.5":
     nom: "Critères de sortie et PV"
     version: V8
