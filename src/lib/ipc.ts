@@ -9,6 +9,12 @@ import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  SecurityCheckKind,
+  SecurityPlan,
+  LoadPlan,
+  LoadReport,
+  LoadSettings,
+  SecurityReport,
   ManualAnswer,
   CampaignEdit,
   CampaignReport,
@@ -18,6 +24,26 @@ import type {
   AnomalyView,
   TrackerConfig,
   TrackerView,
+  AgentCreated,
+  AgentPrefs,
+  AgentView,
+  Analysis,
+  FolderQuality,
+  TestQuality,
+  Generation,
+  ProposedAssertion,
+  CriteriaSettings,
+  DashboardFormat,
+  DashboardTarget,
+  DashboardView,
+  FailureCategory,
+  ProductDashboard,
+  VersionDashboard,
+  DecisionDraft,
+  DecisionRecord,
+  ExitCriteriaModel,
+  ExitCriterion,
+  ExitView,
   AnomalyProposal,
   AnomalyDraft,
   AnomalyStatusChange,
@@ -34,6 +60,8 @@ import type {
   RequirementDetail,
   RequirementDraft,
   RequirementsChange,
+  ReviewChange,
+  ReviewView,
   RequirementsView,
   TestCoverage,
   TestProposal,
@@ -947,13 +975,17 @@ export const ipc = {
     draft: RequirementDraft,
   ): Promise<RequirementCheck> =>
     call<RequirementCheck>("recette_requirement_check", { project, id, draft }),
-  /** « Modifier » : correction sans `until`, sinon fin en `until` et remplaçante. */
+  /**
+   * « Modifier » : correction sans `until`, sinon fin en `until` et remplaçante ; `review` : la
+   * règle change sur place et ses tests sont à revoir (V8 lot C, IM1).
+   */
   recetteRequirementEdit: (
     project: string,
     id: string,
     draft: RequirementDraft,
     until: string | null,
     replacement: string | null,
+    review = false,
   ): Promise<RequirementsChange> =>
     call<RequirementsChange>("recette_requirement_edit", {
       project,
@@ -961,7 +993,16 @@ export const ipc = {
       draft,
       until,
       replacement,
+      review,
     }),
+  /** Tests à revoir du projet (6.6-e). */
+  recetteReview: (project: string): Promise<ReviewView> =>
+    call<ReviewView>("recette_review", { project }),
+  /** « Toujours valable » (IM3). */
+  recetteReviewValid: (project: string, tests: string[]): Promise<ReviewChange> =>
+    call<ReviewChange>("recette_review_valid", { project, tests }),
+  recetteReviewUndo: (project: string, token: string): Promise<ReviewView> =>
+    call<ReviewView>("recette_review_undo", { project, token }),
   recetteRequirementTerminate: (
     project: string,
     id: string,
@@ -1183,6 +1224,160 @@ export const ipc = {
   /** Ouvre le ticket de l'anomalie dans le navigateur du système. */
   recetteAnomalyTicketOpen: (project: string, id: string): Promise<null> =>
     call<null>("recette_anomaly_ticket_open", { project, id }),
+  /** V9 lot A : Préférences › Agent (4.10-e). */
+  agentLoad: (): Promise<AgentView> => call<AgentView>("agent_load"),
+  /** Modèle et effort ; une clé saisie va au coffre (sinon pour la session). */
+  agentSave: (prefs: AgentPrefs, key: string | null): Promise<AgentView> =>
+    call<AgentView>("agent_save", { prefs, key }),
+  agentForgetKey: (): Promise<AgentView> => call<AgentView>("agent_forget_key"),
+  /** « Vérifier la clé » : la clé saisie, sinon celle gardée. */
+  agentCheck: (key: string | null): Promise<null> => call<null>("agent_check", { key }),
+  /** AG1 : propositions pour les opérations cochées d'un contrat (4.10-a, b). */
+  agentGenerateContract: (
+    project: string,
+    contract: string,
+    operations: string[],
+  ): Promise<Generation> =>
+    call<Generation>("agent_generate_contract", { project, contract, operations }),
+  /** AG2 : propositions pour les critères d'une exigence (4.10-c). */
+  agentGenerateRequirement: (project: string, id: string): Promise<Generation> =>
+    call<Generation>("agent_generate_requirement", { project, id }),
+  agentGeneration: (id: string): Promise<Generation> =>
+    call<Generation>("agent_generation", { id }),
+  /** « Créer N tests » (R2). */
+  agentCreate: (project: string, generation: string, chosen: string[]): Promise<AgentCreated> =>
+    call<AgentCreated>("agent_create", { project, generation, chosen }),
+  agentCreateUndo: (project: string, token: string): Promise<null> =>
+    call<null>("agent_create_undo", { project, token }),
+  /** AG3 : analyse de l'échec de la dernière exécution d'une requête (4.10-d). */
+  agentAnalyze: (project: string, path: string): Promise<Analysis> =>
+    call<Analysis>("agent_analyze", { project, path }),
+  /** « C'est le test : … » : l'assertion corrigée écrite dans la requête ; `false` si déjà là. */
+  agentFixAssertion: (
+    project: string,
+    path: string,
+    assertion: ProposedAssertion,
+  ): Promise<boolean> => call<boolean>("agent_fix_assertion", { project, path, assertion }),
+
+  // ---- V9 lot B : note de qualité (4.11-a, 4.11-b) ----
+  qualityTest: (project: string, path: string): Promise<TestQuality | null> =>
+    call<TestQuality | null>("quality_test", { project, path }),
+  qualityFolder: (project: string, path: string): Promise<FolderQuality> =>
+    call<FolderQuality>("quality_folder", { project, path }),
+
+  // ---- V9 lot C : tests de sécurité (3.6-a, 3.6-b) ----
+  securityPlan: (project: string, contract: string, environment: string): Promise<SecurityPlan> =>
+    call<SecurityPlan>("security_plan", { project, contract, environment }),
+  securityRun: (
+    project: string,
+    contract: string,
+    environment: string,
+    kinds: SecurityCheckKind[],
+    confirmed: boolean,
+  ): Promise<SecurityReport> =>
+    call<SecurityReport>("security_run", { project, contract, environment, kinds, confirmed }),
+  securityExport: (project: string, id: string, format: DashboardFormat): Promise<string | null> =>
+    call<string | null>("security_export", { project, id, format }),
+  securityAnomalyProposal: (
+    project: string,
+    id: string,
+    kind: SecurityCheckKind,
+  ): Promise<AnomalyProposal> =>
+    call<AnomalyProposal>("security_anomaly_proposal", { project, id, kind }),
+  /** V9 lot D : réglage d'une charge sur un test (5.4-a). */
+  loadPlan: (project: string, test: string, environment: string): Promise<LoadPlan> =>
+    call<LoadPlan>("load_plan", { project, test, environment }),
+  /** Lance la charge ; la suite arrive par `arnod://charge`. */
+  loadStart: (
+    project: string,
+    test: string,
+    environment: string,
+    settings: LoadSettings,
+    confirmed: boolean,
+  ): Promise<LoadReport> =>
+    call<LoadReport>("load_start", { project, test, environment, settings, confirmed }),
+  loadStop: (id: string): Promise<boolean> => call<boolean>("load_stop", { id }),
+  loadExport: (project: string, id: string, format: DashboardFormat): Promise<string | null> =>
+    call<string | null>("load_export", { project, id, format }),
+  /** V8 lot A : critères de sortie du projet (6.5-a). */
+  recetteCriteria: (project: string): Promise<CriteriaSettings> =>
+    call<CriteriaSettings>("recette_criteria", { project }),
+  recetteCriteriaSave: (project: string, model: ExitCriteriaModel): Promise<CriteriaSettings> =>
+    call<CriteriaSettings>("recette_criteria_save", { project, model }),
+  /** Critères et décisions d'une validation (6.5-b, e). */
+  recetteExit: (project: string, version: string): Promise<ExitView> =>
+    call<ExitView>("recette_exit", { project, version }),
+  recetteExitSet: (
+    project: string,
+    version: string,
+    environment: string | null,
+    criteria: ExitCriterion[] | null,
+  ): Promise<ExitView> =>
+    call<ExitView>("recette_exit_set", { project, version, environment, criteria }),
+  /** Prononce la décision et produit le PV (6.5-c, d). */
+  recetteDecide: (
+    project: string,
+    version: string,
+    draft: DecisionDraft,
+  ): Promise<DecisionRecord> => call<DecisionRecord>("recette_decide", { project, version, draft }),
+  recettePvSave: (
+    project: string,
+    version: string,
+    number: number,
+    signed: boolean,
+  ): Promise<string | null> =>
+    call<string | null>("recette_pv_save", { project, version, number, signed }),
+  recettePvOpen: (
+    project: string,
+    version: string,
+    number: number,
+    signed: boolean,
+  ): Promise<null> => call<null>("recette_pv_open", { project, version, number, signed }),
+  recettePvAttach: (
+    project: string,
+    version: string,
+    number: number,
+  ): Promise<DecisionRecord | null> =>
+    call<DecisionRecord | null>("recette_pv_attach", { project, version, number }),
+  /** Tableau de bord des produits (6.7-a). */
+  recetteDashboard: (project: string): Promise<DashboardView> =>
+    call<DashboardView>("recette_dashboard", { project }),
+  /** Un produit par version (6.7-b). */
+  recetteDashboardProduct: (project: string, product: string): Promise<ProductDashboard> =>
+    call<ProductDashboard>("recette_dashboard_product", { project, product }),
+  /** Une version sur un environnement et ses échecs (6.5-b bis, 6.7-d). */
+  recetteDashboardVersion: (
+    project: string,
+    version: string,
+    environment: string | null,
+  ): Promise<VersionDashboard> =>
+    call<VersionDashboard>("recette_dashboard_version", { project, version, environment }),
+  /** « Changer la catégorie » d'un échec (6.7-d). */
+  recetteFailureCategory: (
+    project: string,
+    version: string,
+    campaign: string,
+    environment: string,
+    number: number,
+    path: string,
+    category: FailureCategory,
+  ): Promise<void> =>
+    call<undefined>("recette_failure_category", {
+      project,
+      version,
+      campaign,
+      environment,
+      number,
+      path,
+      category,
+    }),
+  /** Exporte le niveau affiché ; rend le chemin écrit, `null` si le choix est annulé. */
+  recetteDashboardExport: (
+    project: string,
+    target: DashboardTarget,
+    format: DashboardFormat,
+  ): Promise<string | null> =>
+    call<string | null>("recette_dashboard_export", { project, target, format }),
   /** Compte rendu (6.3-d). */
   recetteCampaignReport: (
     project: string,
@@ -1750,6 +1945,8 @@ export const EVENTS = {
   mockCall: "arnod://mock-appel",
   // V6 lot D1 : gestes enregistrés dans le navigateur du poste.
   uiRecording: "arnod://ihm-enregistrement",
+  // V9 lot D : avancement d'une charge, chaque seconde puis à la fin.
+  load: "arnod://charge",
 } as const;
 
 /** Abonnements aux événements du cœur ; chacun renvoie sa fonction de désabonnement. */
@@ -1863,6 +2060,12 @@ export const events = {
   /** V6 lot D1 : gestes enregistrés jusqu'ici, et fermeture du navigateur. */
   onUiRecording: (handler: (recording: UiRecording) => void): Promise<UnlistenFn> =>
     listen<UiRecording>(EVENTS.uiRecording, (event) => {
+      handler(event.payload);
+    }),
+
+  /** V9 lot D : avancement d'une charge. */
+  onLoad: (handler: (report: LoadReport) => void): Promise<UnlistenFn> =>
+    listen<LoadReport>(EVENTS.load, (event) => {
       handler(event.payload);
     }),
 };

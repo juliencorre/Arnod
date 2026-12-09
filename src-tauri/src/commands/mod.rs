@@ -7,20 +7,27 @@
 //! Les commandes sont des façades : la logique vit dans [`crate::catalog`] et
 //! [`crate::state`].
 
+pub mod agent;
 pub mod anomalies;
 pub mod batch;
 pub mod campaigns;
 pub mod catalog;
 pub mod contracts;
+pub mod dashboard;
+pub mod decision;
 pub mod environments;
 pub mod graphql;
 pub mod hello;
+pub mod load;
 pub mod mocks;
 pub mod projects;
+pub mod quality;
 pub mod recette;
 pub mod requests;
 pub mod requirements;
+pub mod review;
 pub mod runs;
+pub mod security;
 pub mod steps;
 pub mod tracker;
 pub mod transfer;

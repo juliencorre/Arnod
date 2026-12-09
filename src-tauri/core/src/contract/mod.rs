@@ -5,6 +5,7 @@
 //! `parse`, `sample`, `generate` et `conformance` sont purs (ni Tauri, ni
 //! disque) ; `file` range les contrats dans le dossier `contracts/` du projet.
 
+pub mod compare;
 pub mod conformance;
 pub mod deduce;
 pub mod file;

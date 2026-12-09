@@ -34,9 +34,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CLAUDE_KEY, type FakeClaude, startFakeClaude } from "./fakeClaude";
 import { BOUTIQUE_PROTO, type FakeGrpc, startFakeGrpc } from "./fakeGrpc";
 import { type FakeJira, startFakeJira } from "./fakeJira";
 import { type FakeKafka, startFakeKafka } from "./fakeKafka";
+import { type FakeSecure, SECURE_TOKEN, startFakeSecure } from "./fakeSecure";
 import { type FakeSsh, SSH_PASSWORD, SSH_USER, startFakeSsh } from "./fakeSsh";
 
 import {
@@ -61,10 +63,13 @@ import {
 let sandbox: Sandbox;
 let driver: ChildProcess | undefined;
 let browser: Browser;
+/** Faux service Claude (V9 lot A), lancé avant le pilote : son adresse va dans l'environnement. */
+let claude: FakeClaude | undefined;
 
 beforeAll(async () => {
   sandbox = createSandbox();
-  driver = await startDriver(sandbox, themeEnv());
+  claude = await startFakeClaude();
+  driver = await startDriver(sandbox, { ...themeEnv(), ARNOD_AGENT_URL: claude.url });
   browser = await launchApp();
 });
 
@@ -74,6 +79,7 @@ afterAll(async () => {
     await (browser as Browser | undefined)?.deleteSession().catch(() => undefined);
   } finally {
     await stopDriver(driver);
+    await claude?.close();
     removeSandbox(sandbox);
   }
 });
@@ -256,6 +262,18 @@ async function clickText(selector: string, text: string): Promise<void> {
     selector,
     text,
   );
+}
+
+/** Choisit le produit `name` dans le filtre du référentiel des exigences (le premier par défaut). */
+async function chooseRequirementProduct(name: string): Promise<void> {
+  await browser.$("main .reqtab__filters select").waitForDisplayed({ timeout: 10_000 });
+  await browser.execute((label) => {
+    const select = document.querySelector<HTMLSelectElement>("main .reqtab__filters select");
+    const option = Array.from(select?.options ?? []).find((o) => o.text === label);
+    if (!select || !option) throw new Error(`produit « ${label} » introuvable dans le filtre`);
+    select.selectedIndex = option.index;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }, name);
 }
 
 /** Délai du clic de `clickClosing`, laissé à WebDriver pour rendre sa réponse. */
@@ -6788,5 +6806,833 @@ describe("Version 7, lot E2 - Outil du fabricant (6.4-f, 6.4-c)", () => {
     await screenshot(browser, "v7-anomalie-ticket");
     const yaml = readFileSync(anomalyFile(), "utf8");
     expect(yaml).toContain("key: BOUT-1");
+  });
+});
+
+describe("Version 8, lot A - Critères de sortie et PV (6.5-a à 6.5-d)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const validation = () => path.join(project(), "recette", "validations", "caisse-v1");
+
+  beforeAll(() => {
+    // Un produit à part, « Caisse », pour ne pas dépendre des parcours de la version 7.
+    const produits = path.join(project(), "recette", "produits.yml");
+    mkdirSync(path.dirname(produits), { recursive: true });
+    const caisse =
+      "- id: caisse\n  name: Caisse\n  versions:\n  - id: caisse-v1\n    number: v1\n    state: inProgress\n";
+    if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${caisse}`);
+    else if (!readFileSync(produits, "utf8").includes("id: caisse\n")) {
+      const text = readFileSync(produits, "utf8");
+      writeFileSync(produits, `${text.endsWith("\n") ? text : `${text}\n`}${caisse}`);
+    }
+    mkdirSync(validation(), { recursive: true });
+    writeFileSync(
+      path.join(validation(), "validation.yml"),
+      "format: 1\nproduct: caisse\nversion: caisse-v1\ncreated: 2026-12-01\n",
+    );
+  });
+
+  it("règle les critères de sortie du projet (6.5-a)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await clickHidden(`aside button[aria-label="Plus d'actions sur boutique-tests"]`);
+    await clickText('[role="menuitem"]', "Réglages du projet…");
+    await clickText("dialog[open] .settings__tab", "Critères de sortie");
+    await browser.$("dialog[open] .exs__table").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        'dialog[open] input[aria-label="Seuil : Réussite des tests"]',
+      );
+      if (!input) throw new Error("seuil de réussite introuvable");
+      input.value = "90";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const file = path.join(project(), "recette", "criteres.yml");
+    await browser.waitUntil(
+      () => existsSync(file) && readFileSync(file, "utf8").includes("threshold: 90"),
+      { timeout: 10_000, timeoutMsg: "recette/criteres.yml attendu avec le seuil 90" },
+    );
+    await screenshot(browser, "v8-criteres");
+    await browser.keys("Escape");
+    await browser.$("dialog[open]").waitForExist({ reverse: true, timeout: 10_000 });
+  });
+
+  it("la validation montre les critères, puis la décision produit le PV (6.5-b à 6.5-d)", async () => {
+    if (!(await browser.$("aside section.camps").isExisting())) {
+      await clickHidden('aside button[aria-label^="Plus de sections pour boutique-tests"]');
+      await browser.execute(() => {
+        const item = Array.from(document.querySelectorAll("aside .more__item")).find((li) =>
+          li.textContent.includes("Campagnes"),
+        );
+        item?.querySelector<HTMLElement>("button")?.click();
+      });
+      await browser.$("aside section.camps").waitForDisplayed({ timeout: 10_000 });
+    }
+    const toggle = browser.$("aside section.camps .section-head__toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await clickText("aside .camps__row--validation", "Caisse");
+    await browser.$("main .exit").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .exit").getText()).toContain("Réussite des tests");
+    await screenshot(browser, "v8-sortie");
+
+    await clickText("main .exit button", "Prononcer la décision…");
+    await browser.$("dialog[open] #decision-dialog").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const radio = document.querySelector<HTMLInputElement>(
+        "#decision-dialog input[type='radio'][value='withReserves']",
+      );
+      if (!radio) throw new Error("« Validée avec réserves » introuvable");
+      radio.click();
+    });
+    await browser.$("dialog[open] .dec__add input").waitForDisplayed({ timeout: 10_000 });
+    await browser.$("dialog[open] .dec__add input").setValue("Campagne de non-régression à jouer");
+    await clickText("dialog[open] .dec__add button", "+ Ajouter une réserve");
+    await screenshot(browser, "v8-decision");
+    await browser.$('dialog[open] button[type="submit"][form="decision-dialog"]').click();
+    await browser.$("main .pv__page").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .pv__page").getText()).toContain(
+      "Campagne de non-régression à jouer",
+    );
+    const pvDir = path.join(validation(), "pv");
+    const pdfs = existsSync(pvDir) ? readdirSync(pvDir).filter((f) => f.endsWith(".pdf")) : [];
+    expect(pdfs.length).toBe(1);
+    const bytes = readFileSync(path.join(pvDir, pdfs[0] ?? ""));
+    expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(readFileSync(path.join(validation(), "validation.yml"), "utf8")).toContain(
+      "withReserves",
+    );
+    await screenshot(browser, "v8-pv");
+  });
+});
+
+describe("Version 8, lot B - Tableau de bord (6.7-a, 6.7-b, 6.5-b bis, 6.7-d)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const validation = () => path.join(project(), "recette", "validations", "caisse-v1");
+  const runs = () => path.join(validation(), "executions", "encaissement");
+
+  beforeAll(() => {
+    // Le produit « Caisse » (lot A) et deux exécutions de sa campagne sur « Local ».
+    const produits = path.join(project(), "recette", "produits.yml");
+    mkdirSync(path.dirname(produits), { recursive: true });
+    const caisse =
+      "- id: caisse\n  name: Caisse\n  versions:\n  - id: caisse-v1\n    number: v1\n    state: inProgress\n";
+    if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${caisse}`);
+    else if (!readFileSync(produits, "utf8").includes("id: caisse\n")) {
+      const text = readFileSync(produits, "utf8");
+      writeFileSync(produits, `${text.endsWith("\n") ? text : `${text}\n`}${caisse}`);
+    }
+    mkdirSync(runs(), { recursive: true });
+    if (!existsSync(path.join(validation(), "validation.yml")))
+      writeFileSync(
+        path.join(validation(), "validation.yml"),
+        "format: 1\nproduct: caisse\nversion: caisse-v1\ncreated: 2026-12-01\n",
+      );
+    writeFileSync(
+      path.join(validation(), "encaissement.yml"),
+      "format: 1\nname: Encaissement\ntests:\n  - Caisse/Encaisser\n  - Caisse/Rembourser\n",
+    );
+    const run = (n: number, refund: string) =>
+      `format: 1\nenvironment: Local\nnumber: ${String(n)}\nstarted: 2026-12-0${String(n)}T09:00\nfinished: 2026-12-0${String(n)}T09:02\nby: Testeur\ntests:\n  - path: Caisse/Encaisser\n    outcome: passed\n    durationMs: 120\n${refund}`;
+    writeFileSync(
+      path.join(runs(), "local-E1.yml"),
+      run(1, "  - path: Caisse/Rembourser\n    outcome: passed\n    durationMs: 90\n"),
+    );
+    writeFileSync(
+      path.join(runs(), "local-E2.yml"),
+      run(
+        2,
+        "  - path: Caisse/Rembourser\n    outcome: failed\n    category: product\n    cause: body.amount — attendu number\n    step: Rembourser\n    durationMs: 95\n",
+      ),
+    );
+  });
+
+  it("des produits à la version, puis ses échecs et leur catégorie (6.7-a à 6.7-d)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await clickText("aside .board-entry", "Tableau de bord");
+    await browser.$("main .prods__cards").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .prods__cards").getText()).toContain("Caisse");
+    await screenshot(browser, "v8-tableau-de-bord");
+
+    await clickHidden('main button[aria-label="Voir les versions de Caisse"]');
+    await browser.$("main .prod__table").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .prod__title").getText()).toBe("Caisse");
+    await screenshot(browser, "v8-produit");
+
+    await clickHidden('main button[aria-label="Ouvrir Caisse v1"]');
+    await browser.$("main .ver__donut").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .ver__donut").getText()).toContain("50 %");
+    await screenshot(browser, "v8-version");
+
+    await clickText("main .ver__link", "Voir les échecs");
+    await browser.$("main .fail__row").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .fail__detail").getText()).toContain("Rembourser");
+    await clickText("main .fail__menu", "Changer la catégorie");
+    await clickText('[role="menuitemradio"]', "Environnement");
+    const file = path.join(runs(), "local-E2.yml");
+    await browser.waitUntil(() => readFileSync(file, "utf8").includes("category: environment"), {
+      timeout: 10_000,
+      timeoutMsg: "catégorie « environment » attendue dans l'exécution E2",
+    });
+    await browser.waitUntil(
+      async () => (await browser.$("main .fail__row").getText()).includes("changée"),
+      { timeout: 10_000, timeoutMsg: "catégorie changée attendue dans le tableau" },
+    );
+    await screenshot(browser, "v8-echecs");
+  });
+});
+
+describe("Version 8, lot C - Analyse d'impact (6.6-a à 6.6-e)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const exigence = () => path.join(project(), "recette", "exigences", "Impact", "EX-IMP-001.yml");
+  const revoir = () => path.join(project(), "recette", "a-revoir.yml");
+  const contract = (version: string, required: string) =>
+    `openapi: 3.0.3\ninfo:\n  title: API Impact\n  version: ${version}\npaths:\n  /impact-orders:\n    post:\n      operationId: createImpactOrder\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                items:\n                  type: array\n                  items:\n                    type: object\n${required}                    properties:\n                      qty:\n                        type: integer\n      responses:\n        "201":\n          description: Créée\n`;
+
+  function invoke(cmd: string, args: Record<string, unknown>): Promise<unknown> {
+    return browser.execute(
+      (name, payload) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__.invoke(name, payload),
+      cmd,
+      args,
+    );
+  }
+
+  async function projectId(): Promise<string> {
+    const { snapshot } = (await invoke("catalog_load", {})) as {
+      snapshot: { projects: { id: string; name: string }[] };
+    };
+    const found = snapshot.projects.find((p) => p.name === "boutique-tests");
+    if (!found) throw new Error("projet boutique-tests introuvable");
+    return found.id;
+  }
+
+  beforeAll(() => {
+    // Produit « Impact », une exigence à deux critères, un test qui la couvre (C2) et appelle
+    // POST /impact-orders, et le contrat de cette opération en 1.0.0.
+    const produits = path.join(project(), "recette", "produits.yml");
+    mkdirSync(path.dirname(produits), { recursive: true });
+    const impact =
+      "- id: impact\n  name: Impact\n  versions:\n  - id: impact-v1\n    number: v1\n    state: inProgress\n";
+    if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${impact}`);
+    else if (!readFileSync(produits, "utf8").includes("id: impact\n")) {
+      const text = readFileSync(produits, "utf8");
+      writeFileSync(produits, `${text.endsWith("\n") ? text : `${text}\n`}${impact}`);
+    }
+    mkdirSync(path.dirname(exigence()), { recursive: true });
+    writeFileSync(
+      exigence(),
+      "format: 1\nid: EX-IMP-001\ntitle: Commander en quantité\nproduct: impact\ntype: business\ncriticality: high\ncriteria:\n  - id: C1\n    text: La commande est créée\n  - id: C2\n    text: Quantité de 1 à 99\nlastCriterion: 2\nsince: impact-v1\n",
+    );
+    const test = path.join(project(), "Impact", "Commander");
+    mkdirSync(test, { recursive: true });
+    writeFileSync(
+      path.join(test, "folder.yml"),
+      "info:\n  name: Commander\n  type: folder\n  tags:\n    - version:impact-v1\n    - exig:EX-IMP-001#C2\n",
+    );
+    writeFileSync(
+      path.join(test, "Créer.yml"),
+      "info:\n  name: Créer\n  type: http\n  seq: 1\nhttp:\n  method: POST\n  url: http://localhost/impact-orders\n",
+    );
+    mkdirSync(path.join(project(), "contracts"), { recursive: true });
+    writeFileSync(path.join(project(), "contracts", "impact.yaml"), contract("1.0.0", ""));
+    if (existsSync(revoir())) rmSync(revoir());
+  });
+
+  it("une exigence dont le sens change marque ses tests à revoir (IM1, 6.6-a, 6.6-b, 6.6-e)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.$("aside .reqs__row--all").waitForDisplayed({ timeout: 15_000 });
+    await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await chooseRequirementProduct("Impact");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("main .reqtab__id")).some((b) =>
+            b.textContent.includes("EX-IMP-001"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "EX-IMP-001 attendue dans le référentiel" },
+    );
+    await clickText("main .reqtab__id", "EX-IMP-001");
+    await browser.waitUntil(
+      async () => (await browser.$("main .req__title").getText()).includes("EX-IMP-001"),
+      { timeout: 10_000, timeoutMsg: "EX-IMP-001 ouverte attendue" },
+    );
+    await clickText("main .req__head button", "Modifier");
+    await browser.$("main .req__form").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        "main .reqform__criterion:nth-child(2) input",
+      );
+      if (!input) throw new Error("critère C2 introuvable");
+      input.value = "Quantité de 1 à 50";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await browser.$("main .req__meaning").waitForDisplayed({ timeout: 10_000 });
+    await browser.$("main .req__meaning input[value='review']").click();
+    await clickText("main .req__head button", "Enregistrer");
+    await browser.waitUntil(() => existsSync(revoir()), {
+      timeout: 10_000,
+      timeoutMsg: "recette/a-revoir.yml attendu",
+    });
+    const text = readFileSync(revoir(), "utf8");
+    expect(text).toContain("Impact/Commander");
+    expect(text).toContain("EX-IMP-001 C2 modifié");
+    expect(readFileSync(exigence(), "utf8")).toContain("Quantité de 1 à 50");
+    await browser.$("main .req__review").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .req__review").getText()).toContain("à revoir");
+    await clickText("main .req__review button", "Voir l'ancienne version");
+    await browser.$("main .req__old").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .req__old").getText()).toContain("1 à 99");
+    await screenshot(browser, "v8-exigence-modifiee");
+
+    // 6.6-e : la ligne « ⟲ 1 À revoir » du référentiel ouvre la liste.
+    await clickText("aside .tree__review", "À revoir");
+    await browser.$("main .rev__table").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .rev__title").getText()).toContain("1 test");
+    await screenshot(browser, "v8-a-revoir");
+  });
+
+  it("une nouvelle version du contrat se compare et marque les tests qui l'appellent (IM2, 6.6-c)", async () => {
+    const id = await projectId();
+    await invoke("contract_save", {
+      project: id,
+      path: "contracts/impact.yaml",
+      text: contract("1.1.0", "                    required:\n                      - qty\n"),
+    });
+    await browser.waitUntil(() => readFileSync(revoir(), "utf8").includes("POST /impact-orders"), {
+      timeout: 10_000,
+      timeoutMsg: "cause du contrat attendue dans a-revoir.yml",
+    });
+    await browser.waitUntil(
+      async () => (await browser.$("main .rev").getText()).includes("API Impact"),
+      { timeout: 10_000, timeoutMsg: "cause du contrat attendue dans la liste" },
+    );
+    await clickText("main .rev__subject", "API Impact");
+    await browser.$("main .compare").waitForDisplayed({ timeout: 10_000 });
+    const compare = await browser.$("main .compare").getText();
+    expect(compare).toContain("/impact-orders");
+    expect(compare).toContain("cassant");
+    await screenshot(browser, "v8-contrat-compare");
+  });
+
+  it("« Toujours valable » retire le test de la liste, « Annuler » le remet (IM3)", async () => {
+    await clickText("aside .tree__review", "À revoir");
+    await browser.$("main .rev__title").waitForDisplayed({ timeout: 10_000 });
+    await clickText("main .rev__action button", "Toujours valable");
+    await browser.waitUntil(() => !readFileSync(revoir(), "utf8").includes("Impact/Commander"), {
+      timeout: 10_000,
+      timeoutMsg: "test retiré de a-revoir.yml attendu",
+    });
+    await browser.$(".toast__action").click();
+    await browser.waitUntil(() => readFileSync(revoir(), "utf8").includes("Impact/Commander"), {
+      timeout: 10_000,
+      timeoutMsg: "test remis par « Annuler » attendu",
+    });
+  });
+});
+
+describe("Version 9, lot A - Agent (4.10-a à 4.10-e)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const contract = `openapi: 3.0.3\ninfo:\n  title: API Agent\n  version: 1.0.0\nservers:\n  - url: http://localhost:9\npaths:\n  /agent-orders:\n    post:\n      operationId: createAgentOrder\n      summary: Créer une commande\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                items:\n                  type: array\n      responses:\n        "201":\n          description: Créée\n        "400":\n          description: Commande vide\n`;
+
+  /** Fichiers `folder.yml` du projet qui contiennent `text`. */
+  function foldersWith(text: string): string[] {
+    const found: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name.startsWith(".")) continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name === "folder.yml" && readFileSync(full, "utf8").includes(text))
+          found.push(path.relative(project(), dir));
+      }
+    };
+    walk(project());
+    return found;
+  }
+
+  async function rowAction(name: string, action: string): Promise<void> {
+    await browser.execute((label) => {
+      const row = Array.from(document.querySelectorAll('aside li[role="presentation"]')).find(
+        (li) => li.querySelector(".row__name")?.textContent.trim() === label,
+      );
+      const more = row?.querySelector<HTMLElement>(".row__more");
+      if (!more) throw new Error(`ligne « ${label} » introuvable`);
+      more.click();
+    }, name);
+    await clickText('aside [role="menuitem"]', action);
+  }
+
+  async function waitText(selector: string, text: string, message: string): Promise<void> {
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          (css, label) =>
+            Array.from(document.querySelectorAll(css)).some((e) => e.textContent.includes(label)),
+          selector,
+          text,
+        ),
+      { timeout: 15_000, timeoutMsg: message },
+    );
+  }
+
+  beforeAll(() => {
+    // Contrat « API Agent », produit « Agent » et son exigence à deux critères, et un test qui
+    // lit une commande annulée en l'attendant « pending » (faux service Claude, /demo/orders/1).
+    mkdirSync(path.join(project(), "contracts"), { recursive: true });
+    writeFileSync(path.join(project(), "contracts", "agent.yaml"), contract);
+    const produits = path.join(project(), "recette", "produits.yml");
+    mkdirSync(path.dirname(produits), { recursive: true });
+    const agent =
+      "- id: agent\n  name: Agent\n  versions:\n  - id: agent-v1\n    number: v1\n    state: inProgress\n";
+    if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${agent}`);
+    else if (!readFileSync(produits, "utf8").includes("id: agent\n")) {
+      const text = readFileSync(produits, "utf8");
+      writeFileSync(produits, `${text.endsWith("\n") ? text : `${text}\n`}${agent}`);
+    }
+    const exigence = path.join(project(), "recette", "exigences", "Agent", "EX-AGT-001.yml");
+    mkdirSync(path.dirname(exigence), { recursive: true });
+    writeFileSync(
+      exigence,
+      "format: 1\nid: EX-AGT-001\ntitle: Commander\nproduct: agent\ntype: business\ncriticality: high\ncriteria:\n  - id: C1\n    text: Une commande d'un article est créée\n  - id: C2\n    text: Une commande vide est refusée\nlastCriterion: 2\nsince: agent-v1\n",
+    );
+    const test = path.join(project(), "Statut commande");
+    mkdirSync(test, { recursive: true });
+    writeFileSync(
+      path.join(test, "folder.yml"),
+      "info:\n  name: Statut commande\n  type: folder\n",
+    );
+    writeFileSync(
+      path.join(test, "Lire.yml"),
+      `info:\n  name: Lire la commande\n  type: http\n  seq: 1\nhttp:\n  method: GET\n  url: ${claude?.url ?? ""}/demo/orders/1\nruntime:\n  assertions:\n    - expression: res.body.status\n      operator: eq\n      value: pending\n`,
+    );
+  });
+
+  it("Préférences › Agent : la clé se vérifie et reste pour la session (4.10-e)", async () => {
+    await restart();
+    await browser.execute(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true }));
+    });
+    await browser.$("dialog[open]").waitForExist({ timeout: 10_000 });
+    await clickText("dialog[open] .preferences__section", "Agent");
+    await browser.$("dialog[open] .agent").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute((key) => {
+      const input = document.querySelector<HTMLInputElement>(
+        'dialog[open] .agent input[type="password"]',
+      );
+      if (!input) throw new Error("champ de la clé introuvable");
+      input.value = key;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, CLAUDE_KEY);
+    // Sans coffre dans le conteneur, la clé reste pour la session (dit par la note).
+    await waitText("dialog[open] .agent__note", "session", "clé gardée pour la session attendue");
+    await clickText("dialog[open] .agent button", "Vérifier la clé");
+    await browser.$("dialog[open] .agent__ok").waitForDisplayed({ timeout: 15_000 });
+    await screenshot(browser, "v9-agent-preferences");
+    await browser.keys("Escape");
+    await browser.$("dialog[open]").waitForExist({ reverse: true, timeout: 5_000 });
+  });
+
+  it("génère des tests depuis un contrat, puis les crée (AG1, 4.10-a, 4.10-b)", async () => {
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await waitText("aside .contract-row__main", "API Agent", "contrat « API Agent » attendu");
+    await clickText("aside .contract-row__main", "API Agent");
+    await waitText("main button", "Générer des tests…", "« Générer des tests… » attendu");
+    await clickText("main button", "Générer des tests…");
+    await browser.$("dialog[open] .gen").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("dialog[open] .gen__ops").getText()).toContain("/agent-orders");
+    await screenshot(browser, "v9-agent-generer");
+    await clickText("dialog[open] button", "Générer");
+    await browser.waitUntil(async () => (await browser.$$("main .agt__row").length) === 2, {
+      timeout: 20_000,
+      timeoutMsg: "deux propositions attendues",
+    });
+    expect(await browser.$("main .agt").getText()).toContain("Refuser une commande vide");
+    await screenshot(browser, "v9-agent-propositions");
+    // Ce qui est parti : le contrat et ses opérations, jamais la clé dans le corps.
+    const sent = JSON.stringify(claude?.requests.at(-1) ?? {});
+    expect(sent).toContain("POST /agent-orders");
+    expect(sent).not.toContain(CLAUDE_KEY);
+
+    await clickText("main .agt__head button", "Créer");
+    await browser.waitUntil(
+      () => existsSync(path.join(project(), "Agent", "Refuser une commande vide")),
+      {
+        timeout: 15_000,
+        timeoutMsg: "tests créés dans « Agent » attendus",
+      },
+    );
+  });
+
+  it("génère un test par critère d'une exigence, liés à leur critère (AG2, 4.10-c)", async () => {
+    await browser.$("aside .reqs__row--all").waitForDisplayed({ timeout: 15_000 });
+    await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await chooseRequirementProduct("Agent");
+    await waitText("main .reqtab__id", "EX-AGT-001", "EX-AGT-001 attendue dans le référentiel");
+    await clickText("main .reqtab__id", "EX-AGT-001");
+    await waitText("main .req__title", "EX-AGT-001", "EX-AGT-001 ouverte attendue");
+    await clickText("main .req__head button", "Générer des tests");
+    await waitText("main .agt", "Commande vide refusée", "propositions par critère attendues");
+    await screenshot(browser, "v9-agent-exigence");
+    await clickText("main .agt__head button", "Créer");
+    await browser.waitUntil(() => foldersWith("exig:EX-AGT-001#C2").length === 1, {
+      timeout: 15_000,
+      timeoutMsg: "test lié à EX-AGT-001 C2 attendu",
+    });
+    expect(foldersWith("exig:EX-AGT-001#C1")).toHaveLength(1);
+    expect(foldersWith("version:agent-v1").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("analyse un échec du run et corrige l'assertion du test (AG3, 4.10-d)", async () => {
+    await waitText("aside .row__name", "Statut commande", "test « Statut commande » attendu");
+    await rowAction("Statut commande", "Exécuter le test");
+    await waitText(".run__progress", "en échec", "run en échec attendu");
+    await browser.$(".run__side .ana__start").waitForDisplayed({ timeout: 15_000 });
+    await browser.$(".run__side .ana__start").click();
+    await browser.$(".run__side .ana__card").waitForDisplayed({ timeout: 20_000 });
+    const card = await browser.$(".run__side .ana__card").getText();
+    expect(card).toContain("Le test attend un statut dépassé");
+    expect(card).toContain("cancelled");
+    // Le contexte envoyé est l'échec, sans en-tête d'authentification ni cookie.
+    const sent = JSON.stringify(claude?.requests.at(-1) ?? {});
+    expect(sent).toContain("pending");
+    expect(sent.toLowerCase()).not.toContain("authorization");
+    await screenshot(browser, "v9-agent-analyse");
+    await clickText(".run__side .ana__actions button", "C'est le test");
+    const file = path.join(project(), "Statut commande", "Lire.yml");
+    await browser.waitUntil(() => readFileSync(file, "utf8").includes("cancelled"), {
+      timeout: 10_000,
+      timeoutMsg: "assertion corrigée dans Lire.yml attendue",
+    });
+  });
+});
+
+describe("Version 9, lot B - Note de qualité (4.11-a, 4.11-b)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+
+  beforeAll(() => {
+    // Un dossier « Qualité » : un test de deux étapes (valeur en dur, sans durée fixée) et un
+    // test d'une étape qui ne vérifie que son code HTTP.
+    const write = (dir: string, file: string, text: string) => {
+      mkdirSync(path.join(project(), dir), { recursive: true });
+      writeFileSync(path.join(project(), dir, file), text);
+    };
+    write(
+      "Qualité/Commander",
+      "1-creer.yml",
+      `info:\n  name: Créer la commande\n  type: http\n  seq: 1\nhttp:\n  method: POST\n  url: "{{baseUrl}}/agent-orders"\n  body:\n    type: json\n    data: '{"sku":"SKU-42"}'\nruntime:\n  assertions:\n    - expression: res.status\n      operator: eq\n      value: "201"\n    - expression: res.body.status\n      operator: eq\n      value: pending\n  actions:\n    - type: set-variable\n      phase: after-response\n      selector:\n        expression: res.body.id\n        method: jsonq\n      variable:\n        name: order.id\n        scope: runtime\n`,
+    );
+    write(
+      "Qualité/Commander",
+      "2-lire.yml",
+      `info:\n  name: Lire la commande\n  type: http\n  seq: 2\nhttp:\n  method: GET\n  url: "{{baseUrl}}/commandes/{{order.id}}"\nruntime:\n  assertions:\n    - expression: res.status\n      operator: eq\n      value: "200"\n    - expression: res.body.id\n      operator: eq\n      value: "{{order.id}}"\n`,
+    );
+    write(
+      "Qualité/Lister",
+      "lister.yml",
+      `info:\n  name: Lister\n  type: http\n  seq: 1\nhttp:\n  method: GET\n  url: "{{baseUrl}}/agent-orders"\nruntime:\n  assertions:\n    - expression: res.status\n      operator: eq\n      value: "200"\n`,
+    );
+  });
+
+  it("notes d'un dossier, puis détail d'un test et son action (NQ1, NQ2, R4)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("aside .row__name")).some(
+            (r) => r.textContent.trim() === "Qualité",
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "dossier « Qualité » attendu" },
+    );
+    await clickText("aside .row__name", "Qualité");
+    await browser.$("main .folder__views").waitForDisplayed({ timeout: 10_000 });
+    await clickText("main .folder__view", "Qualité");
+    await browser.$("main .fq__table").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .fq__summary").getText()).toMatch(/^2 tests · note moyenne/);
+    const rows = await browser.$$("main .fq__row").map((r) => r.getText());
+    expect(rows.join("\n")).toContain("Commander");
+    expect(rows.join("\n")).toContain("Lister");
+    await screenshot(browser, "v9-qualite-dossier");
+
+    await clickText("main .fq__open", "Commander");
+    await browser.$("main .test__grade").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .test__grade").getText()).toMatch(/^[A-E] \d+ \/ 100$/);
+    await browser.$("main .test__grade").click();
+    await browser.waitUntil(async () => (await browser.$$("main .qual__row").length) === 6, {
+      timeout: 10_000,
+      timeoutMsg: "six critères attendus",
+    });
+    const detail = await browser.$("main .qual__list").getText();
+    expect(detail).toContain("2 / 2 étapes");
+    expect(detail).toContain("« SKU-42 »");
+    expect(detail).toContain("order.id extrait puis relu");
+    expect(detail).toContain("l'étape 2 n'appelle aucune opération d'un contrat");
+    await screenshot(browser, "v9-qualite-test");
+
+    // R4 : « Fixer une durée » ouvre la première étape.
+    await clickText("main .qual__row button", "Fixer une durée");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll('[role="tab"]')).some((t) =>
+            t.textContent.includes("Créer la commande"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "étape « Créer la commande » ouverte attendue" },
+    );
+  });
+});
+
+describe("Version 9, lot C - Tests de sécurité (3.6-a, 3.6-b)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  let secure: FakeSecure | undefined;
+  /** Environnements d'origine, remis après : `baseUrl` vise le faux service le temps du test. */
+  const saved = new Map<string, string>();
+
+  beforeAll(async () => {
+    secure = await startFakeSecure();
+    const contract = [
+      "openapi: 3.0.3",
+      "info:",
+      "  title: API Sécurisée",
+      "  version: 1.0.0",
+      "servers:",
+      `  - url: ${secure.url}`,
+      "security:",
+      "  - jeton: []",
+      "components:",
+      "  securitySchemes:",
+      "    jeton:",
+      "      type: http",
+      "      scheme: bearer",
+      "paths:",
+      "  /secure-orders:",
+      "    post:",
+      "      operationId: createSecureOrder",
+      "      requestBody:",
+      "        content:",
+      "          application/json:",
+      "            schema:",
+      "              type: object",
+      "              properties:",
+      "                note:",
+      "                  type: string",
+      "      responses:",
+      '        "201":',
+      "          description: Créée",
+      "  /secure-orders/{id}:",
+      "    get:",
+      "      operationId: readSecureOrder",
+      "      parameters:",
+      "        - name: id",
+      "          in: path",
+      "          required: true",
+      "          schema:",
+      "            type: integer",
+      "      responses:",
+      '        "200":',
+      "          description: La commande",
+      "",
+    ].join("\n");
+    mkdirSync(path.join(project(), "contracts"), { recursive: true });
+    writeFileSync(path.join(project(), "contracts", "securisee.yaml"), contract);
+    const envs = path.join(project(), "environments");
+    if (existsSync(envs))
+      for (const file of readdirSync(envs)) {
+        const full = path.join(envs, file);
+        const text = readFileSync(full, "utf8");
+        // `baseUrl` vers le faux service, et le jeton que lit l'authentification du contrat.
+        const changed = text.replace(
+          /\n( *)- name: baseUrl\n(\s+)value: .*/g,
+          (_all, indent: string, inner: string) =>
+            `\n${indent}- name: baseUrl\n${inner}value: ${secure?.url ?? ""}\n${indent}- name: token\n${inner}value: ${SECURE_TOKEN}`,
+        );
+        if (changed !== text) {
+          saved.set(full, text);
+          writeFileSync(full, changed);
+        }
+      }
+  });
+
+  afterAll(async () => {
+    for (const [file, text] of saved) writeFileSync(file, text);
+    await secure?.close();
+  });
+
+  it("contrôles tirés du contrat, puis résultats et anomalie (SE1, SE2)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("aside .contract-row__main")).some((r) =>
+            r.textContent.includes("API Sécurisée"),
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "contrat « API Sécurisée » attendu" },
+    );
+    await clickText("aside .contract-row__main", "API Sécurisée");
+    await browser.$("main .contract__head").waitForDisplayed({ timeout: 10_000 });
+    await clickText("main .contract__head button", "Sécurité…");
+    await browser.$("main .sec__list").waitForDisplayed({ timeout: 10_000 });
+    const kinds = (await browser.$$("main .sec__kind").map((k) => k.getText())).join("\n");
+    expect(kinds).toContain("Accès sans jeton");
+    expect(kinds).toContain("Accès à la ressource d'un autre");
+    expect(await browser.$("main .sec__head").getText()).toContain("7 contrôles tirés du contrat");
+    await screenshot(browser, "v9-securite-controles");
+
+    await clickText("main .sec__head button", "Lancer 7 contrôles");
+    // Un environnement protégé demande confirmation (R5).
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .sec__table").isExisting()) ||
+        (await browser.$("main .sec__confirm").isExisting()),
+      { timeout: 20_000, timeoutMsg: "résultats ou confirmation attendus" },
+    );
+    if (await browser.$("main .sec__confirm").isExisting())
+      await clickText("main .sec__confirm button", "Lancer quand même");
+    await browser.$("main .sec__table").waitForDisplayed({ timeout: 20_000 });
+    const rows = (await browser.$$("main .sec__row").map((r) => r.getText())).join("\n");
+    expect(rows).toContain("X-Content-Type-Options");
+    expect(rows).toMatch(/Accès à la ressource d'un autre\s*GET \/secure-orders/);
+    expect(await browser.$("main .sec__head").getText()).toContain("4 constats sur 7 contrôles");
+    expect(secure?.calls.some((c) => c.startsWith("GET /secure-orders/"))).toBe(true);
+    await browser.$("main .sec__exchange").waitForDisplayed({ timeout: 5_000 });
+    await screenshot(browser, "v9-securite-resultats");
+
+    // « Créer une anomalie » ouvre la création, préremplie depuis le constat.
+    await clickText("main .sec__action button", "Créer une anomalie");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("dialog[open]")).some((d) =>
+            d.textContent.includes("Sécurité · API Sécurisée"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "anomalie préremplie attendue" },
+    );
+    await browser.keys("Escape");
+    await browser.$("dialog[open]").waitForExist({ reverse: true, timeout: 5_000 });
+    // Le résultat est gardé sur le poste, jamais dans le projet (Q4).
+    expect(existsSync(path.join(project(), "securite"))).toBe(false);
+  });
+});
+
+describe("Version 9, lot D - Tests de charge (5.4-a, 5.4-b)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const folder = () => path.join(project(), "Charge e2e");
+  let server: Server | undefined;
+  let calls = 0;
+
+  beforeAll(async () => {
+    // Faux service : une commande créée, puis lue (un peu plus lente).
+    server = createServer((req, res) => {
+      calls += 1;
+      const created = req.method === "POST";
+      setTimeout(
+        () => {
+          res.writeHead(created ? 201 : 200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ id: 7, status: "pending" }));
+        },
+        created ? 5 : 20,
+      );
+    });
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    // Dernier parcours de la suite : le test reste dans le bac à sable.
+    mkdirSync(folder(), { recursive: true });
+    writeFileSync(
+      path.join(folder(), "creer.yml"),
+      `info:\n  name: Créer une commande\n  type: http\n  seq: 1\nhttp:\n  method: POST\n  url: ${url}/orders\n`,
+    );
+    writeFileSync(
+      path.join(folder(), "lire.yml"),
+      `info:\n  name: Lire la commande\n  type: http\n  seq: 2\nhttp:\n  method: GET\n  url: ${url}/orders/7\n`,
+    );
+  });
+
+  afterAll(async () => {
+    server?.closeAllConnections();
+    await new Promise<void>((resolve) =>
+      server?.close(() => {
+        resolve();
+      }),
+    );
+  });
+
+  it("réglage puis charge courte : chiffres, courbes, étapes (CH1, CH2)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("aside .row__name")).some(
+            (r) => r.textContent.trim() === "Charge e2e",
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "test « Charge e2e » attendu" },
+    );
+    await browser.execute(() => {
+      const row = Array.from(document.querySelectorAll('aside li[role="presentation"]')).find(
+        (li) => li.querySelector(".row__name")?.textContent.trim() === "Charge e2e",
+      );
+      const more = row?.querySelector<HTMLElement>(".row__more");
+      if (!more) throw new Error("ligne « Charge e2e » introuvable");
+      more.click();
+    });
+    await clickText('[role="menuitem"]', "Charge…");
+    await browser.$("main .chg__fields").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .chg__head").getText()).toContain("2 étapes jouées en boucle");
+    await screenshot(browser, "v9-charge-reglage");
+
+    // Une charge courte : 3 utilisateurs, montée 1 s, 3 s, pause 0,1 s.
+    const inputs = await browser.$$("main .chg__field input");
+    const values = ["3", "1", "0.05", "0.1"];
+    for (const [i, value] of values.entries()) {
+      const input = inputs[i];
+      if (!input) throw new Error(`champ ${String(i)} introuvable`);
+      await input.setValue(value);
+    }
+    await clickText("main .chg__head button", "Lancer la charge");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .chg__confirm").isExisting()) ||
+        (await browser.$("main .chg__figures").isExisting()),
+      { timeout: 10_000, timeoutMsg: "charge ou confirmation attendue" },
+    );
+    if (await browser.$("main .chg__confirm").isExisting())
+      await clickText("main .chg__confirm button", "Lancer quand même");
+    // En direct, puis « terminée » à la fin de la durée.
+    await browser.waitUntil(
+      async () => (await browser.$("main .chg__head").getText()).includes("terminée"),
+      { timeout: 20_000, timeoutMsg: "charge terminée attendue" },
+    );
+    const head = await browser.$("main .chg__head").getText();
+    expect(head).toContain("3 s · 3 utilisateurs");
+    const steps = (await browser.$$("main .chg__row").map((r) => r.getText())).join("\n");
+    expect(steps).toContain("1 · Créer une commande");
+    expect(steps).toContain("2 · Lire la commande");
+    expect(await browser.$$("main .chg__chart polyline").length).toBe(2);
+    expect(calls).toBeGreaterThan(6);
+    await screenshot(browser, "v9-charge-resultat");
+    // Le résultat est gardé sur le poste, jamais dans le projet (Q4).
+    expect(existsSync(path.join(project(), "charge"))).toBe(false);
   });
 });

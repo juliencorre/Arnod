@@ -10,7 +10,10 @@ import type {
   CatalogSnapshot,
   CommandError,
   Coverage,
+  RequirementDetail,
+  ExitView,
   SendOutcome,
+  VersionDashboard,
   WorkspaceColor,
 } from "@/types/ipc";
 
@@ -43,10 +46,25 @@ import type { FakeSteps } from "./fakeSteps";
 import { createFakeImports, handleImports, type FakeImports } from "./fakeImports";
 import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
 import { createFakeRecette, handleRecette, type FakeRecette } from "./fakeRecette";
+import { createFakeAgent, handleAgent, type FakeAgent } from "./fakeAgent";
+import { handleQuality } from "./fakeQuality";
+import { createFakeSecurity, handleSecurity, type FakeSecurity } from "./fakeSecurity";
+import { createFakeLoad, handleLoad, type FakeLoad } from "./fakeLoad";
 import { createFakeAnomalies, handleAnomalies, type FakeAnomalies } from "./fakeAnomalies";
 import { createFakeCampaigns, handleCampaigns, type FakeCampaigns } from "./fakeCampaigns";
+import { createFakeDashboard, handleDashboard, type FakeDashboard } from "./fakeDashboard";
+import {
+  createFakeReview,
+  handleReview,
+  liftOnSave,
+  markRequirement,
+  reviewView,
+  type FakeReview,
+} from "./fakeReview";
+import { createFakeDecisions, handleDecisions, type FakeDecisions } from "./fakeDecisions";
 import {
   createFakeRequirements,
+  attachMatrix,
   handleRequirements,
   type FakeRequirements,
 } from "./fakeRequirements";
@@ -114,6 +132,16 @@ export interface FakeCore {
   requirements: FakeRequirements;
   campaigns: FakeCampaigns;
   anomalies: FakeAnomalies;
+  /** V8 lot A : critères de sortie, décisions et PV. */
+  decisions: FakeDecisions;
+  dashboard: FakeDashboard;
+  /** Version 8, lot C : tests à revoir. */
+  review: FakeReview;
+  /** Version 9, lot A : agent. */
+  agent: FakeAgent;
+  /** Version 9, lot C : tests de sécurité. */
+  security: FakeSecurity;
+  load: FakeLoad;
   /** V6 lot A : catalogue des étapes (épinglage, nouveautés). */
   steps: FakeSteps;
 }
@@ -178,6 +206,12 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     requirements: createFakeRequirements(),
     campaigns: createFakeCampaigns(),
     anomalies: createFakeAnomalies(),
+    decisions: createFakeDecisions(),
+    dashboard: createFakeDashboard(),
+    review: createFakeReview(),
+    agent: createFakeAgent(),
+    security: createFakeSecurity(),
+    load: createFakeLoad(),
     steps: createFakeSteps(),
   };
 
@@ -226,12 +260,118 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
       const held = holds.get(cmd);
       if (held) {
         holds.delete(cmd);
-        return held.then(() => answer(cmd, rawArgs));
+        return held.then(() => reviewed(cmd, rawArgs));
       }
-      return answer(cmd, rawArgs);
+      return reviewed(cmd, rawArgs);
     },
     { shouldMockEvents: true },
   );
+
+  /**
+   * Version 8, lot C : l'analyse d'impact autour des autres commandes, comme le cœur : exigence
+   * modifiée « à revoir », levée à l'enregistrement d'un test (R7), repères et anomalies dans la
+   * fiche d'une exigence et la couverture (IM4).
+   */
+  function reviewed(cmd: string, rawArgs: unknown): unknown {
+    const args = (rawArgs ?? {}) as Record<string, unknown>;
+    const handled = handleReview(core.review, cmd, args);
+    if (handled !== undefined) {
+      core.calls.push({ cmd, args });
+      return handled;
+    }
+    const project = args.project as string;
+    const detailOf = (id: string): RequirementDetail =>
+      handleRequirements(
+        core.requirements,
+        core.recette,
+        "recette_requirement",
+        { project, id },
+        core.workbench,
+      ) as RequirementDetail;
+    const before =
+      cmd === "recette_requirement_edit" && args.review === true && args.until == null
+        ? detailOf(args.id as string)
+        : null;
+    const post = (out: unknown): unknown => {
+      if (before) {
+        const after = detailOf(args.id as string);
+        markRequirement(core.review, project, before.requirement, after.requirement, before.tests);
+      }
+      if ((cmd === "request_save" || cmd === "flow_save") && typeof args.path === "string") {
+        if (liftOnSave(core.review, project, args.path) > 0)
+          void core.emit("arnod://projet", {
+            projectId: project,
+            scope: "recette",
+            path: null,
+            origin: "",
+            renamed: [],
+            removed: [],
+          });
+      }
+      const anomalies = [...(core.anomalies.projects[project]?.values() ?? [])].filter(
+        (a) => a.status !== "closed" && a.status !== "rejected",
+      );
+      const linked = (id: string, tests: string[]): string[] =>
+        anomalies
+          .filter((a) => a.origin.requirement === id || tests.includes(a.origin.test ?? ""))
+          .map((a) => a.id)
+          .sort();
+      if (cmd === "recette_requirement") {
+        const detail = out as RequirementDetail;
+        const view = reviewView(core.review, project);
+        detail.review =
+          view.causes.find(
+            (c) => c.kind === "requirement" && c.subject === detail.requirement.id,
+          ) ?? null;
+        for (const t of detail.tests) t.review = view.tests.includes(t.path);
+        const ids = linked(
+          detail.requirement.id,
+          detail.tests.map((t) => t.path),
+        );
+        detail.anomalies = anomalies
+          .filter((a) => ids.includes(a.id))
+          .map((a) => ({
+            id: a.id,
+            title: a.title,
+            severity: a.severity,
+            status: a.status,
+            test: a.origin.test ? a.origin.name : null,
+          }));
+      }
+      if (cmd === "recette_coverage") {
+        const coverage = out as Coverage;
+        const links = core.requirements.links[project] ?? new Map<string, string[]>();
+        for (const row of [...coverage.rows, ...coverage.priorities]) {
+          const tests = [...links.entries()]
+            .filter(([, tags]) =>
+              tags.some((t) => t === `exig:${row.id}` || t.startsWith(`exig:${row.id}#`)),
+            )
+            .map(([path]) => path);
+          row.anomalies = linked(row.id, tests);
+        }
+        // 6.2-d : la matrice d'après les exécutions des campagnes de la version.
+        const executions = [
+          ...(core.campaigns.projects[project]?.validations
+            .get(args.version as string)
+            ?.executions.values() ?? []),
+        ].flat();
+        attachMatrix(
+          coverage,
+          core.workbench.envs.map((e) => e.name),
+          executions,
+          (id) =>
+            [...links.entries()]
+              .filter(([, tags]) =>
+                tags.some((t) => t === `exig:${id}` || t.startsWith(`exig:${id}#`)),
+              )
+              .map(([path]) => path),
+        );
+      }
+      return out;
+    };
+    const out = answer(cmd, rawArgs);
+    return out instanceof Promise ? out.then(post) : post(out);
+  }
 
   function answer(cmd: string, rawArgs: unknown): unknown {
     const args = (rawArgs ?? {}) as Record<string, unknown>;
@@ -493,6 +633,62 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           const env = args.environment;
           return `arnod run "${path}"${typeof env === "string" ? ` --env "${env}"` : ""}`;
         }
+        // Version 9, lot A : agent (propositions et analyses écrites d'avance).
+        const agented = handleAgent(
+          core.agent,
+          core.workbench,
+          cmd,
+          args,
+          (_project, path) => {
+            const c = core.contracts.files.get(path);
+            return c ? { title: c.name, operations: c.operations } : null;
+          },
+          (project, id) => {
+            try {
+              const d = handleRequirements(
+                core.requirements,
+                core.recette,
+                "recette_requirement",
+                { project, id },
+                core.workbench,
+              ) as RequirementDetail;
+              const first = d.tests[0]?.path ?? "";
+              return {
+                title: d.requirement.title,
+                criteria: d.requirement.criteria,
+                folder: first.includes("/") ? first.slice(0, first.lastIndexOf("/")) : "",
+              };
+            } catch {
+              return null;
+            }
+          },
+        );
+        if (agented !== undefined) return agented;
+        // Version 9, lot B : note de qualité, sur les opérations des faux contrats.
+        const graded = handleQuality(
+          core.workbench,
+          cmd,
+          args,
+          [...core.contracts.files].flatMap(([contract, c]) =>
+            c.operations.map((o) => ({ key: o.key, contract })),
+          ),
+        );
+        if (graded !== undefined) return graded;
+        // Version 9, lot C : tests de sécurité tirés des faux contrats.
+        const secured = handleSecurity(
+          core.security,
+          core.contracts,
+          core.workbench,
+          core.recette,
+          cmd,
+          args,
+        );
+        if (secured !== undefined) return secured;
+        // Version 9, lot D : tests de charge.
+        const loaded = handleLoad(core.load, core.workbench, cmd, args, (event, payload) => {
+          void core.emit(event, payload);
+        });
+        if (loaded !== undefined) return loaded;
         // Version 3, lot B : fichiers des corps.
         const v3 = handleV3(core.uploads, cmd, args);
         if (v3 !== undefined) return v3;
@@ -504,6 +700,41 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         // Version 7, lot E1 : anomalies.
         const anomaly = handleAnomalies(core.anomalies, core.recette, core.workbench, cmd, args);
         if (anomaly !== undefined) return anomaly;
+        // Version 8, lot A : critères de sortie, décisions et PV.
+        const decisionsCtx: Parameters<typeof handleDecisions>[0] = {
+          d: core.decisions,
+          campaigns: core.campaigns,
+          anomalies: core.anomalies,
+          recette: core.recette,
+          wb: core.workbench,
+          coverage: (project, product, version) =>
+            handleRequirements(
+              core.requirements,
+              core.recette,
+              "recette_coverage",
+              { project, product, version },
+              core.workbench,
+            ) as Coverage,
+        };
+        // Version 8, lot B : tableau de bord ; les critères de sortie viennent du faux cœur du
+        // lot A, comme dans le cœur.
+        const board = handleDashboard(core.dashboard, cmd, args);
+        if (board !== undefined) {
+          if (cmd === "recette_dashboard_version") {
+            const view = board as VersionDashboard;
+            try {
+              view.exit = handleDecisions(decisionsCtx, "recette_exit", {
+                project: args.project,
+                version: args.version,
+              }) as ExitView;
+            } catch {
+              view.exit = null;
+            }
+          }
+          return board;
+        }
+        const decided = handleDecisions(decisionsCtx, cmd, args);
+        if (decided !== undefined) return decided;
         // Version 7, lot C1 : validations, campagnes et plans de test.
         const campaigned = handleCampaigns(
           core.campaigns,

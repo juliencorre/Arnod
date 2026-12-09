@@ -5,9 +5,33 @@ import type * as Ipc from "@/types/ipc";
 
 export type ActiveRequest = { projectId: string, path: string, };
 
+export type Activity = { productId: string, product: string, version: string, versionNumber: string, text: string, at: string, failed: boolean, };
+
 export type AddedHeader = { name: string, value: string, origin: AddedOrigin, source: string | null, };
 
 export type AddedOrigin = "auth" | "body" | "client";
+
+export type AgentCreated = { tests: Array<string>, folder: string, token: string, };
+
+export type AgentEffort = "low" | "medium" | "high" | "max";
+
+export type AgentKeyPlace = "vault" | "session" | "missing";
+
+export type AgentModel = { id: string, label: string, };
+
+export type AgentPrefs = { model: string, effort: AgentEffort, };
+
+export type AgentView = { prefs: AgentPrefs, models: Array<AgentModel>, modelLabel: string, key: AgentKeyPlace, keyHint: string, };
+
+export type Analysis = { path: string, category: AnalysisCategory, confidence: AnalysisConfidence, title: string, explanation: string, expected: string, obtained: string, history: string, suggestions: Array<AnalysisSuggestion>, sent: string, model: string, };
+
+export type AnalysisCategory = "product" | "test" | "environment";
+
+export type AnalysisConfidence = "high" | "medium" | "low";
+
+export type AnalysisSuggestion = { kind: AnalysisSuggestionKind, label: string, assertion: ProposedAssertion | null, };
+
+export type AnalysisSuggestionKind = "anomaly" | "fixAssertion" | "rerun";
 
 export type AnomaliesView = { products: Array<AnomalyProduct>, anomalies: Array<AnomalySummary>, environments: Array<string>, problems: Array<string>, };
 
@@ -127,6 +151,8 @@ export type CatalogLoad = { snapshot: CatalogSnapshot, warning: CommandError | n
 
 export type CatalogSnapshot = { projects: Array<ProjectView>, workspaces: Array<WorkspaceView>, lastWorkspaceId: string | null, inboxProjectId: string | null, };
 
+export type CategoryCount = { category: FailureCategory, count: number, };
+
 export type CertificateFailure = { problem: CertificateProblem, server: CertificateInfo, authority: CertificateInfo | null, };
 
 export type CertificateInfo = { subject: string, issuer: string, notBefore: string, notAfter: string, fingerprint: string, names: Array<string>, authority: boolean, selfSigned: boolean, pem: string, };
@@ -151,9 +177,13 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, } | { "kind": "agent", projectId: string, generation: string, title: string, } | { "kind": "security", projectId: string, contract: string, } | { "kind": "load", projectId: string, test: string, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
+
+export type ContextContract = { name: string, version: string, };
+
+export type ContractComparison = { previous: string, current: string, endpoints: Array<EndpointChange>, };
 
 export type ContractLink = { file: string, operation: string, };
 
@@ -177,13 +207,17 @@ export type CoverCandidate = { id: string, title: string, since: string, criteri
 
 export type CoverLink = { id: string, title: string | null, criteria: Array<string>, ended: boolean, };
 
-export type Coverage = { product: string, productName: string, version: string, versionNumber: string, inForce: number, covered: number, failed: number, uncovered: number, criticalUncovered: number, byType: Array<KindCoverage>, priorities: Array<CoverageRow>, rows: Array<CoverageRow>, excluded: Array<string>, };
+export type Coverage = { product: string, productName: string, version: string, versionNumber: string, inForce: number, covered: number, failed: number, uncovered: number, criticalUncovered: number, byType: Array<KindCoverage>, priorities: Array<CoverageRow>, rows: Array<CoverageRow>, excluded: Array<string>, environments: Array<string>, validated: number, };
 
-export type CoverageRow = { id: string, title: string, type: RequirementKind, criticality: Criticality, status: RequirementStatus, tests: number, failed: boolean, failedTest: string | null, };
+export type CoverageCell = "passed" | "failed" | "notRun" | "noTest";
+
+export type CoverageRow = { id: string, title: string, type: RequirementKind, criticality: Criticality, status: RequirementStatus, tests: number, failed: boolean, failedTest: string | null, anomalies: Array<string>, cells: Array<CoverageCell>, validated: boolean, };
 
 export type CreatedTest = { folder: string, step: string, };
 
 export type CredentialsPlacement = "basicAuthHeader" | "body";
+
+export type CriteriaSettings = { model: ExitCriteriaModel, environments: Array<string>, };
 
 export type Criterion = { id: string, text: string, };
 
@@ -201,11 +235,31 @@ export type CurlImport = { secrets: Array<CurlSecret>, ignored: Array<CurlIgnore
 
 export type CurlSecret = { name: string, value: string, header: string, };
 
+export type DashboardAnomaly = { id: string, severity: AnomalySeverity, status: AnomalyStatus, title: string, };
+
+export type DashboardContext = { contracts: Array<ContextContract>, tool: string, by: string, };
+
+export type DashboardExecution = { campaign: string, campaignId: string, number: number, started: string, finished: string, passed: number, failed: number, broken: number, skipped: number, total: number, by: string, };
+
+export type DashboardFormat = "html" | "pdf";
+
+export type DashboardTarget = { "level": "products" } | { "level": "product", product: string, } | { "level": "version", version: string, environment: string | null, failures: boolean, };
+
+export type DashboardVersionState = "planned" | "inProgress" | "validated" | "delivered";
+
+export type DashboardView = { products: Array<ProductCard>, activity: Array<Activity>, problems: Array<string>, };
+
 export type DataLink = { file: string, editable: boolean, };
 
 export type DataSet = { link: DataLink, error: string | null, columns: Array<string>, rows: Array<Array<string>>, };
 
 export type DataTable = { columns: Array<string>, rows: Array<Array<string>>, };
+
+export type DecisionDraft = { decision: DecisionKind, reserves: Array<Reserve>, comment: string, };
+
+export type DecisionKind = "validated" | "withReserves" | "refused";
+
+export type DecisionRecord = { number: number, decision: DecisionKind, reserves: Array<Reserve>, comment: string, environment: string, execution: ExitExecution | null, criteria: Array<ExitCriterionResult>, author: string, date: string, reference: string, file: string, project: string, productName: string, versionNumber: string, label: string, contracts: Array<string>, signed: SignedPv | null, };
 
 export type Definition = { format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, files?: Array<string>, };
 
@@ -221,6 +275,10 @@ export type DrawnValue = { name: string, value: string, source: string | null, }
 
 export type DynamicValue = { name: string, description: string, example: string, };
 
+export type EndpointChange = { key: string, method: string, path: string, summary: string | null, kind: EndpointChangeKind, breaking: boolean, details: Array<string>, };
+
+export type EndpointChangeKind = "added" | "removed" | "modified";
+
 export type EndpointSpec = { delay: number, rules: Array<MockRule>, };
 
 export type EnvConclusion = { environment: string, text: string, };
@@ -229,7 +287,11 @@ export type EnvCount = { environment: string, count: number, };
 
 export type EnvExclusions = { environment: string, tests: Array<string>, };
 
+export type EnvOutcome = "passed" | "failed" | "notRun";
+
 export type EnvResult = { environment: string, passed: number, total: number, last: number | null, };
+
+export type EnvState = { environment: string, outcome: EnvOutcome, };
 
 export type EnvVariable = { name: string, value: string, };
 
@@ -259,13 +321,29 @@ export type ExampleRef = { index: number, status: number | null, name: string, }
 
 export type ExecutionSummary = { number: number, started: string, finished: string, passed: number, total: number, cancelled: boolean, };
 
+export type ExitCriteriaModel = { criteria: Array<ExitCriterion>, environment: string | null, };
+
+export type ExitCriterion = { kind: ExitCriterionKind, threshold: number, };
+
+export type ExitCriterionKind = "passRate" | "blocking" | "major" | "minor" | "criticalUncovered" | "executed";
+
+export type ExitCriterionResult = { kind: ExitCriterionKind, threshold: number, adjusted: boolean, met: boolean, value: number | null, detail: string, anomalies: Array<string>, };
+
+export type ExitExecution = { campaign: string, number: number, started: string, passed: number, played: number, planned: number, };
+
+export type ExitView = { version: string, environment: string | null, environments: Array<string>, execution: ExitExecution | null, results: Array<ExitCriterionResult>, adjusted: boolean, model: Array<ExitCriterion>, allowed: Array<DecisionKind>, proposed: Array<Reserve>, decisions: Array<DecisionRecord>, reserves: Array<ReserveView>, problems: Array<string>, };
+
 export type ExtractedValue = { name: string, source: string, value: string | null, message: string | null, };
 
 export type Extraction = { name: string, source: string, enabled: boolean, scope: ExtractionScope, };
 
 export type ExtractionScope = "runtime" | "environment" | "request" | "folder" | "collection";
 
+export type FailureCategory = "product" | "test" | "environment";
+
 export type FailureCause = "certificate" | "proxy" | "proxyAuth" | "dns" | "unreachable" | "timeout" | "tls" | "other";
+
+export type FailureRow = { path: string, name: string, category: FailureCategory, recategorized: boolean, cause: string, step: string | null, anomaly: string | null, covers: Array<string>, endpoint: string | null, history: Array<HistoryPoint>, since: number | null, flaky: boolean, };
 
 export type FileConflict = { item: SharedItem, author: string, at: number, elements: Array<SyncConflictElement>, merged: Array<SyncMergedElement>, ours: string | null, theirs: string | null, };
 
@@ -281,6 +359,8 @@ export type FilterMatch = { path: string, value: string, assertion: Assertion | 
 
 export type FilterResult = { matches: Array<FilterMatch>, total: number, error: string | null, };
 
+export type Flaky = { path: string, name: string, outcomes: Array<TestOutcome | null>, recurrent: boolean, text: string, };
+
 export type Flow = { onFailure: OnFailure, steps: Array<FlowStep>, };
 
 export type FlowCheck = { target: string, operator: AssertionOperator, value?: Scalar | null, };
@@ -295,6 +375,8 @@ export type FolderHooks = { beforeAll: Array<FlowStep>, beforeEach: Array<FlowSt
 
 export type FolderProperty = { name: string, value: string, origin: PropertyOrigin, };
 
+export type FolderQuality = { path: string, tests: Array<TestQuality>, average?: number, grade?: string, distribution: Array<number>, };
+
 export type FolderTarget = { path: string, current: boolean, };
 
 export type FolderTransferDone = { projectId: string, path: string, name: string, notes: Array<TransferChange>, undoToken: string, };
@@ -304,6 +386,10 @@ export type FolderTransferKind = "folder" | "toTemplate" | "fromTemplate";
 export type FormPart = { name: string, value: string, file: boolean, contentType: string, enabled: boolean, description: string, };
 
 export type GenerateReport = { folder: string, created: Array<string>, skipped: Array<SkippedOperation>, baseUrl: BaseUrlSet | null, };
+
+export type Generation = { id: string, project: string, source: GenerationSource, folder: string, proposals: Array<Proposal>, groups: Array<ProposalGroup>, model: string, };
+
+export type GenerationSource = { "kind": "contract", path: string, title: string, } | { "kind": "requirement", id: string, title: string, };
 
 export type GhAsset = { name: string, browser_download_url: string, };
 
@@ -326,6 +412,8 @@ export type HistoryDiff = { previousId: string, lines: Array<DiffLine>, truncate
 export type HistoryEntry = { id: string, at: number, environment: string | null, status: number, statusText: string, totalMs: number, sizeBytes: number, passed: boolean, assertions: Array<AssertionResult>, headers: Array<[string, string]>, body: string, truncated: boolean, sent: HistorySent | null, };
 
 export type HistoryItem = { entry: HistoryEntry, previousAt: number | null, changes: Array<string>, };
+
+export type HistoryPoint = { number: number, started: string, outcome: TestOutcome | null, durationMs: number | null, };
 
 export type HistorySent = { method: string, url: string, headers: Array<[string, string]>, body: string | null, };
 
@@ -389,17 +477,41 @@ export type JournalEntry = { author: string, at: number, detail: string, message
 
 export type KindCoverage = { type: RequirementKind, total: number, covered: number, failed: number, };
 
+export type KindShare = { type: RequirementKind, total: number, covered: number, failed: number, };
+
 export type KnownVariable = { name: string, source: string, value: string | null, secret: boolean, };
 
 export type LayoutNode = { "kind": "zone" } & ZoneView | { "kind": "split", id: string, axis: Axis, ratio: number, first: LayoutNode, second: LayoutNode, };
 
 export type LayoutPreset = "one" | "twoColumns" | "twoRows" | "three" | "four";
 
-export type LinkedTest = { path: string, name: string, criteria: Array<string>, version: string | null, result: boolean | null, endedLinks: Array<string>, };
+export type LinkedAnomaly = { id: string, title: string, severity: AnomalySeverity, status: AnomalyStatus, test: string | null, };
+
+export type LinkedTest = { path: string, name: string, criteria: Array<string>, version: string | null, result: boolean | null, endedLinks: Array<string>, review: boolean, };
 
 export type LinkedView = { path: string, name: string, method: HttpMethod, examples: Array<ExampleRef>, };
 
 export type Literal = { name: string, value: string, location: string, };
+
+export type LoadPlan = { test: string, title: string, environment: string, protected: boolean, steps: Array<string>, settings: LoadSettings, refused?: string, last?: LoadReport, running?: LoadReport, };
+
+export type LoadProfile = { users: number, rampSecs: number, durationSecs: number, pauseMs: number, };
+
+export type LoadReport = { id: string, project: string, test: string, title: string, environment: string, settings: LoadSettings, state: LoadState, startedAt: number, elapsedMs: number, requests: number, throughput: number, medianMs: number, p95Ms: number, p99Ms: number, errorsPct: number, thresholds: Array<LoadThresholdResult>, passed: boolean, breach?: string, series: Array<LoadSecond>, steps: Array<LoadStepStats>, };
+
+export type LoadSecond = { t: number, requests: number, errors: number, p95Ms: number, users: number, };
+
+export type LoadSettings = { profile: LoadProfile, thresholds: LoadThresholds, };
+
+export type LoadState = "running" | "finished" | "stopped";
+
+export type LoadStepStats = { name: string, count: number, medianMs: number, p95Ms: number, errorsPct: number, };
+
+export type LoadThresholdKind = "p95" | "errors" | "throughput";
+
+export type LoadThresholdResult = { kind: LoadThresholdKind, limit: number, actual: number, passed: boolean, };
+
+export type LoadThresholds = { p95Ms: number | null, errorsPct: number | null, throughput: number | null, };
 
 export type LocalData = { lastEnvironment: string | null, collapsed: Array<string>, locals: { [key in string]: Array<LocalVar> }, sections: Array<string>, };
 
@@ -505,6 +617,10 @@ export type ProblemNature = "newerVersion" | "corruptState" | "locked" | "inacce
 
 export type Product = { id: string, name: string, versions: Array<ProductVersion>, };
 
+export type ProductCard = { id: string, name: string, requirements: number, current: string | null, currentNumber: string | null, passRate: number | null, coverage: number | null, criticalUncovered: number, versions: Array<VersionCard>, };
+
+export type ProductDashboard = { id: string, name: string, requirements: number, versions: Array<VersionRow>, environments: Array<string>, };
+
 export type ProductVersion = { id: string, number: string, label: string, state: ProductVersionState, due: string, delivered: string, validated: string, contracts: Array<ContractPin>, };
 
 export type ProductVersionState = "planned" | "inProgress" | "delivered";
@@ -531,9 +647,19 @@ export type ProjectView = { id: string, name: string, path: string, status: Proj
 
 export type PropertyOrigin = { "kind": "here" } | { "kind": "folder", folder: string, } | { "kind": "project" } | { "kind": "environment", name: string, };
 
+export type Proposal = { id: string, name: string, intent: string, kind: string, criterion: string, steps: Array<ProposedStep>, route: string, checks: string, problem?: string, };
+
+export type ProposalGroup = { key: string, label: string, proposals: Array<string>, };
+
 export type ProposalRow = { kind: string, cells: Array<string>, note?: string, };
 
 export type ProposeInput = { status: number, durationMs: number, headers: Array<[string, string]>, body: string, };
+
+export type ProposedAssertion = { target: string, operator: string, value: string, };
+
+export type ProposedExtraction = { name: string, source: string, };
+
+export type ProposedStep = { name: string, method: string, path: string, body: string, assertions: Array<ProposedAssertion>, extractions: Array<ProposedExtraction>, };
 
 export type Protocol = "http" | "graphql" | "websocket" | "soap";
 
@@ -542,6 +668,14 @@ export type ProxyMode = "system" | "none" | "manual";
 export type ProxyPrefs = { mode: ProxyMode, manual: ManualProxy, };
 
 export type ProxySource = "environment" | "windows";
+
+export type QualityAction = { label: string, step: string, assertion: boolean, contract?: string, };
+
+export type QualityCriterion = { id: QualityCriterionId, label: string, detail: string, points: number, max: number, mark: QualityMark, action?: QualityAction, };
+
+export type QualityCriterionId = "status" | "body" | "contract" | "data" | "literals" | "duration";
+
+export type QualityMark = "met" | "partial" | "missed";
 
 export type Release = { version: string, prerelease: boolean, highlights: Array<string>, url: string, published: string | null, };
 
@@ -573,7 +707,7 @@ export type RequirementChangeLine = { what: string, before: string, after: strin
 
 export type RequirementCheck = { changes: Array<RequirementChangeLine>, replacementId: string, until: string | null, from: string | null, };
 
-export type RequirementDetail = { requirement: Requirement, folder: string, file: string, status: RequirementStatus, criteria: Array<CriterionCoverage>, tests: Array<LinkedTest>, replaces: RequirementRow | null, replacedBy: RequirementRow | null, suggestedEnd: string | null, passed: number, failed: boolean, };
+export type RequirementDetail = { requirement: Requirement, folder: string, file: string, status: RequirementStatus, criteria: Array<CriterionCoverage>, tests: Array<LinkedTest>, replaces: RequirementRow | null, replacedBy: RequirementRow | null, suggestedEnd: string | null, passed: number, failed: boolean, review: ReviewCause | null, anomalies: Array<LinkedAnomaly>, };
 
 export type RequirementDraft = { title: string, description: string, type: RequirementKind, criticality: Criticality, criteria: Array<CriterionDraft>, folder: string, source: string, endpoints: Array<string>, };
 
@@ -585,7 +719,13 @@ export type RequirementStatus = "ended" | "covered" | "partial" | "uncovered";
 
 export type RequirementsChange = { view: RequirementsView, id: string | null, undo: string | null, };
 
+export type RequirementsShare = { inForce: number, covered: number, criticalUncovered: number, byType: Array<KindShare>, };
+
 export type RequirementsView = { folders: Array<string>, requirements: Array<RequirementRow>, problems: Array<FileProblem>, };
+
+export type Reserve = { text: string, anomaly: string | null, };
+
+export type ReserveView = { text: string, anomaly: string | null, status: AnomalyStatus | null, };
 
 export type ResolvedSettings = { timeoutMs: number, followRedirects: boolean, maxRedirects: number, encodeUrl: boolean, };
 
@@ -599,13 +739,23 @@ export type ResultChange = { result: RequestResult, origin: string, };
 
 export type RetryPlan = { attempt: number, maxAttempts: number, delaySeconds: number, };
 
+export type ReviewCause = { id: string, kind: ReviewCauseKind, subject: string, title: string, summary: string, at: string, by: string, changes: Array<RequirementChangeLine>, previous?: Requirement, comparison?: ContractComparison, tests: Array<ReviewTest>, };
+
+export type ReviewCauseKind = "requirement" | "contract";
+
+export type ReviewChange = { view: ReviewView, lifted: number, undo: string | null, };
+
+export type ReviewTest = { path: string, name: string, reason: string, endpoint?: string, };
+
+export type ReviewView = { causes: Array<ReviewCause>, tests: Array<string>, contracts: Array<ReviewCause>, };
+
 export type RewriteProposal = { covered: number, total: number, rows: Array<ProposalRow>, };
 
 export type RunChange = { projectId: string, run: RunView, origin: string, };
 
 export type RunGroup = { name: string, path: string, passed: number, failed: number, total: number, };
 
-export type RunItem = { path: string, name: string, method: HttpMethod, status: RunItemStatus, httpStatus: number | null, durationMs: number | null, slow: boolean, assertions: Array<AssertionResult>, error: string | null, test: string | null, step: number | null, extracted: Array<ExtractedValue>, kind: StepKind, stepId: string | null, detail: string | null, branch: boolean | null, passes: number, hook: HookPhase | null, folder: string | null, cases: Array<CaseResult>, ui?: UiRun, manual?: ManualRun, };
+export type RunItem = { path: string, name: string, method: HttpMethod, status: RunItemStatus, httpStatus: number | null, durationMs: number | null, slow: boolean, assertions: Array<AssertionResult>, error: string | null, test: string | null, step: number | null, extracted: Array<ExtractedValue>, kind: StepKind, stepId: string | null, detail: string | null, branch: boolean | null, passes: number, hook: HookPhase | null, folder: string | null, cases: Array<CaseResult>, ui?: UiRun, manual?: ManualRun, network: boolean, };
 
 export type RunItemStatus = "pending" | "running" | "passed" | "failed" | "error" | "cancelled" | "skipped";
 
@@ -628,6 +778,22 @@ export type SearchHit = { kind: SearchKind, projectId: string, label: string, de
 export type SearchKind = "request" | "test" | "folder" | "operation" | "contract" | "environment" | "project";
 
 export type SearchResults = { text: string, address: boolean, groups: Array<SearchGroup>, };
+
+export type SecurityCheckKind = "noAuth" | "badToken" | "headers" | "injection" | "idor";
+
+export type SecurityExchange = { title: string, request: string, response: string, };
+
+export type SecurityKindPlan = { kind: SecurityCheckKind, label: string, rule: string, count: number, };
+
+export type SecurityMark = "passed" | "failed" | "error";
+
+export type SecurityPlan = { contract: string, title: string, environment: string, protected: boolean, kinds: Array<SecurityKindPlan>, total: number, refused?: string, last?: SecurityReport, };
+
+export type SecurityReport = { id: string, contract: string, title: string, environment: string, at: number, durationMs: number, results: Array<SecurityResult>, failed: number, total: number, cleaned: number, };
+
+export type SecurityResult = { kind: SecurityCheckKind, label: string, target: string, mark: SecurityMark, detail: string, severity?: SecuritySeverity, operation?: string, count: number, exchange?: SecurityExchange, };
+
+export type SecuritySeverity = "high" | "medium";
 
 export type SendOutcome = { response: HttpResponse, assertions: Array<AssertionResult>, passed: boolean, slow: boolean, sent: Sent | null, };
 
@@ -654,6 +820,8 @@ export type ShortcutScope = "global" | "editor" | "response" | "sidebar" | "cont
 export type ShortcutView = { id: string, label: string, group: ShortcutGroup, scope: ShortcutScope, keys: Array<string>, defaults: Array<string>, editable: boolean, };
 
 export type Side = "right" | "bottom";
+
+export type SignedPv = { file: string, original: string, date: string, author: string, };
 
 export type SkippedOperation = { operation: string, reason: string, };
 
@@ -777,6 +945,8 @@ export type TestProposal = { requirement: string, title: string, name: string, c
 
 export type TestProposalCriterion = { id: string, text: string, tests: number, };
 
+export type TestQuality = { path: string, name: string, score: number, grade: string, criteria: Array<QualityCriterion>, lost: string, };
+
 export type TestTarget = { path: string, name: string, steps: Array<string>, current: number | null, uses: boolean, };
 
 export type TestVersion = { path: string, version: string, };
@@ -824,6 +994,8 @@ export type TreeNode = { "kind": "folder", name: string, path: string, children:
 export type TreeStep = { id: string, kind: StepKind, name: string, file: string | null, };
 
 export type TreeView = { nodes: Array<TreeNode>, tests: Array<TreeNode>, collapsed: Array<string>, templates: Array<TemplateSummary>, sections: Array<string>, };
+
+export type TrendPoint = { number: number, started: string, passed: number, failed: number, broken: number, total: number, };
 
 export type TrialResult = { snapshot: CatalogSnapshot, projectId: string, path: string, contract: string, outcome: SendOutcome, };
 
@@ -875,9 +1047,15 @@ export type VariableUser = { path: string, name: string, method: HttpMethod, url
 
 export type Verdict = "notRun" | "validated" | "withReserves" | "notValidated";
 
+export type VersionCard = { id: string, number: string, state: DashboardVersionState, passRate: number | null, };
+
 export type VersionContracts = { "kind": "version", id: string, } | { "kind": "project" } | { "kind": "none" };
 
+export type VersionDashboard = { product: string, productName: string, version: string, versionNumber: string, state: DashboardVersionState, environment: string | null, environments: Array<string>, execution: DashboardExecution | null, trend: Array<TrendPoint>, categories: Array<CategoryCount>, requirements: RequirementsShare | null, flaky: Array<Flaky>, exit: ExitView | null, context: DashboardContext, anomalies: Array<DashboardAnomaly>, failures: Array<FailureRow>, problems: Array<string>, };
+
 export type VersionEdit = { number: string, label: string, due: string, };
+
+export type VersionRow = { id: string, number: string, label: string, state: DashboardVersionState, due: string, validated: string, environments: Array<EnvState>, passRate: number | null, coverage: number | null, requirements: number, criticalUncovered: number, defects: number, };
 
 export type WebsocketSpec = { message: string, wait?: Assertion, timeoutMs: number, close: boolean, };
 
@@ -1283,6 +1461,7 @@ export type CheckFileProblem = Check<Same<Ipc.FileProblem, FileProblem>>;
 export type CheckRequirementsView = Check<Same<Ipc.RequirementsView, RequirementsView>>;
 export type CheckCriterionCoverage = Check<Same<Ipc.CriterionCoverage, CriterionCoverage>>;
 export type CheckLinkedTest = Check<Same<Ipc.LinkedTest, LinkedTest>>;
+export type CheckLinkedAnomaly = Check<Same<Ipc.LinkedAnomaly, LinkedAnomaly>>;
 export type CheckRequirementDetail = Check<Same<Ipc.RequirementDetail, RequirementDetail>>;
 export type CheckRequirementsChange = Check<Same<Ipc.RequirementsChange, RequirementsChange>>;
 export type CheckRequirementChangeLine = Check<Same<Ipc.RequirementChangeLine, RequirementChangeLine>>;
@@ -1294,6 +1473,7 @@ export type CheckTestProposalCriterion = Check<Same<Ipc.TestProposalCriterion, T
 export type CheckTestProposal = Check<Same<Ipc.TestProposal, TestProposal>>;
 export type CheckNewCoveringTest = Check<Same<Ipc.NewCoveringTest, NewCoveringTest>>;
 export type CheckCoverageRow = Check<Same<Ipc.CoverageRow, CoverageRow>>;
+export type CheckCoverageCell = Check<Same<Ipc.CoverageCell, CoverageCell>>;
 export type CheckKindCoverage = Check<Same<Ipc.KindCoverage, KindCoverage>>;
 export type CheckCoverage = Check<Same<Ipc.Coverage, Coverage>>;
 export type CheckImportRow = Check<Same<Ipc.ImportRow, ImportRow>>;
@@ -1357,6 +1537,93 @@ export type CheckAnomalyProduct = Check<Same<Ipc.AnomalyProduct, AnomalyProduct>
 export type CheckAnomaliesView = Check<Same<Ipc.AnomaliesView, AnomaliesView>>;
 export type CheckAnomalyView = Check<Same<Ipc.AnomalyView, AnomalyView>>;
 export type CheckAnomalyStatusChange = Check<Same<Ipc.AnomalyStatusChange, AnomalyStatusChange>>;
+export type CheckExitCriterionKind = Check<Same<Ipc.ExitCriterionKind, ExitCriterionKind>>;
+export type CheckExitCriterion = Check<Same<Ipc.ExitCriterion, ExitCriterion>>;
+export type CheckExitCriteriaModel = Check<Same<Ipc.ExitCriteriaModel, ExitCriteriaModel>>;
+export type CheckCriteriaSettings = Check<Same<Ipc.CriteriaSettings, CriteriaSettings>>;
+export type CheckExitCriterionResult = Check<Same<Ipc.ExitCriterionResult, ExitCriterionResult>>;
+export type CheckExitExecution = Check<Same<Ipc.ExitExecution, ExitExecution>>;
+export type CheckDecisionKind = Check<Same<Ipc.DecisionKind, DecisionKind>>;
+export type CheckReserve = Check<Same<Ipc.Reserve, Reserve>>;
+export type CheckReserveView = Check<Same<Ipc.ReserveView, ReserveView>>;
+export type CheckSignedPv = Check<Same<Ipc.SignedPv, SignedPv>>;
+export type CheckDecisionRecord = Check<Same<Ipc.DecisionRecord, DecisionRecord>>;
+export type CheckDecisionDraft = Check<Same<Ipc.DecisionDraft, DecisionDraft>>;
+export type CheckExitView = Check<Same<Ipc.ExitView, ExitView>>;
+export type CheckFailureCategory = Check<Same<Ipc.FailureCategory, FailureCategory>>;
+export type CheckDashboardVersionState = Check<Same<Ipc.DashboardVersionState, DashboardVersionState>>;
+export type CheckVersionCard = Check<Same<Ipc.VersionCard, VersionCard>>;
+export type CheckProductCard = Check<Same<Ipc.ProductCard, ProductCard>>;
+export type CheckActivity = Check<Same<Ipc.Activity, Activity>>;
+export type CheckDashboardView = Check<Same<Ipc.DashboardView, DashboardView>>;
+export type CheckEnvOutcome = Check<Same<Ipc.EnvOutcome, EnvOutcome>>;
+export type CheckEnvState = Check<Same<Ipc.EnvState, EnvState>>;
+export type CheckVersionRow = Check<Same<Ipc.VersionRow, VersionRow>>;
+export type CheckProductDashboard = Check<Same<Ipc.ProductDashboard, ProductDashboard>>;
+export type CheckDashboardExecution = Check<Same<Ipc.DashboardExecution, DashboardExecution>>;
+export type CheckTrendPoint = Check<Same<Ipc.TrendPoint, TrendPoint>>;
+export type CheckCategoryCount = Check<Same<Ipc.CategoryCount, CategoryCount>>;
+export type CheckFlaky = Check<Same<Ipc.Flaky, Flaky>>;
+export type CheckKindShare = Check<Same<Ipc.KindShare, KindShare>>;
+export type CheckRequirementsShare = Check<Same<Ipc.RequirementsShare, RequirementsShare>>;
+export type CheckContextContract = Check<Same<Ipc.ContextContract, ContextContract>>;
+export type CheckDashboardContext = Check<Same<Ipc.DashboardContext, DashboardContext>>;
+export type CheckDashboardAnomaly = Check<Same<Ipc.DashboardAnomaly, DashboardAnomaly>>;
+export type CheckHistoryPoint = Check<Same<Ipc.HistoryPoint, HistoryPoint>>;
+export type CheckFailureRow = Check<Same<Ipc.FailureRow, FailureRow>>;
+export type CheckVersionDashboard = Check<Same<Ipc.VersionDashboard, VersionDashboard>>;
+export type CheckDashboardTarget = Check<Same<Ipc.DashboardTarget, DashboardTarget>>;
+export type CheckDashboardFormat = Check<Same<Ipc.DashboardFormat, DashboardFormat>>;
+export type CheckEndpointChangeKind = Check<Same<Ipc.EndpointChangeKind, EndpointChangeKind>>;
+export type CheckEndpointChange = Check<Same<Ipc.EndpointChange, EndpointChange>>;
+export type CheckContractComparison = Check<Same<Ipc.ContractComparison, ContractComparison>>;
+export type CheckReviewCauseKind = Check<Same<Ipc.ReviewCauseKind, ReviewCauseKind>>;
+export type CheckReviewTest = Check<Same<Ipc.ReviewTest, ReviewTest>>;
+export type CheckReviewCause = Check<Same<Ipc.ReviewCause, ReviewCause>>;
+export type CheckReviewView = Check<Same<Ipc.ReviewView, ReviewView>>;
+export type CheckReviewChange = Check<Same<Ipc.ReviewChange, ReviewChange>>;
+export type CheckAgentEffort = Check<Same<Ipc.AgentEffort, AgentEffort>>;
+export type CheckAgentKeyPlace = Check<Same<Ipc.AgentKeyPlace, AgentKeyPlace>>;
+export type CheckAgentModel = Check<Same<Ipc.AgentModel, AgentModel>>;
+export type CheckAgentPrefs = Check<Same<Ipc.AgentPrefs, AgentPrefs>>;
+export type CheckAgentView = Check<Same<Ipc.AgentView, AgentView>>;
+export type CheckProposedAssertion = Check<Same<Ipc.ProposedAssertion, ProposedAssertion>>;
+export type CheckProposedExtraction = Check<Same<Ipc.ProposedExtraction, ProposedExtraction>>;
+export type CheckProposedStep = Check<Same<Ipc.ProposedStep, ProposedStep>>;
+export type CheckProposal = Check<Same<Ipc.Proposal, Proposal>>;
+export type CheckProposalGroup = Check<Same<Ipc.ProposalGroup, ProposalGroup>>;
+export type CheckGenerationSource = Check<Same<Ipc.GenerationSource, GenerationSource>>;
+export type CheckGeneration = Check<Same<Ipc.Generation, Generation>>;
+export type CheckAgentCreated = Check<Same<Ipc.AgentCreated, AgentCreated>>;
+export type CheckAnalysisCategory = Check<Same<Ipc.AnalysisCategory, AnalysisCategory>>;
+export type CheckAnalysisConfidence = Check<Same<Ipc.AnalysisConfidence, AnalysisConfidence>>;
+export type CheckAnalysisSuggestionKind = Check<Same<Ipc.AnalysisSuggestionKind, AnalysisSuggestionKind>>;
+export type CheckAnalysisSuggestion = Check<Same<Ipc.AnalysisSuggestion, AnalysisSuggestion>>;
+export type CheckAnalysis = Check<Same<Ipc.Analysis, Analysis>>;
+export type CheckQualityCriterionId = Check<Same<Ipc.QualityCriterionId, QualityCriterionId>>;
+export type CheckQualityMark = Check<Same<Ipc.QualityMark, QualityMark>>;
+export type CheckQualityAction = Check<Same<Ipc.QualityAction, QualityAction>>;
+export type CheckQualityCriterion = Check<Same<Ipc.QualityCriterion, QualityCriterion>>;
+export type CheckTestQuality = Check<Same<Ipc.TestQuality, TestQuality>>;
+export type CheckFolderQuality = Check<Same<Ipc.FolderQuality, FolderQuality>>;
+export type CheckSecurityCheckKind = Check<Same<Ipc.SecurityCheckKind, SecurityCheckKind>>;
+export type CheckSecuritySeverity = Check<Same<Ipc.SecuritySeverity, SecuritySeverity>>;
+export type CheckSecurityMark = Check<Same<Ipc.SecurityMark, SecurityMark>>;
+export type CheckSecurityKindPlan = Check<Same<Ipc.SecurityKindPlan, SecurityKindPlan>>;
+export type CheckSecurityExchange = Check<Same<Ipc.SecurityExchange, SecurityExchange>>;
+export type CheckSecurityResult = Check<Same<Ipc.SecurityResult, SecurityResult>>;
+export type CheckSecurityReport = Check<Same<Ipc.SecurityReport, SecurityReport>>;
+export type CheckSecurityPlan = Check<Same<Ipc.SecurityPlan, SecurityPlan>>;
+export type CheckLoadProfile = Check<Same<Ipc.LoadProfile, LoadProfile>>;
+export type CheckLoadThresholds = Check<Same<Ipc.LoadThresholds, LoadThresholds>>;
+export type CheckLoadSettings = Check<Same<Ipc.LoadSettings, LoadSettings>>;
+export type CheckLoadState = Check<Same<Ipc.LoadState, LoadState>>;
+export type CheckLoadThresholdKind = Check<Same<Ipc.LoadThresholdKind, LoadThresholdKind>>;
+export type CheckLoadThresholdResult = Check<Same<Ipc.LoadThresholdResult, LoadThresholdResult>>;
+export type CheckLoadSecond = Check<Same<Ipc.LoadSecond, LoadSecond>>;
+export type CheckLoadStepStats = Check<Same<Ipc.LoadStepStats, LoadStepStats>>;
+export type CheckLoadReport = Check<Same<Ipc.LoadReport, LoadReport>>;
+export type CheckLoadPlan = Check<Same<Ipc.LoadPlan, LoadPlan>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

@@ -40,6 +40,8 @@ pub fn flow_save(
     edit::stash_secrets(&mut flow.steps, project, &path, bench.secret_store())?;
     edit::save(&ctx.root, &path, &flow)?;
     tree_changed(&window, project);
+    // V8 lot C (R7) : une modification enregistrée du test lève son repère « à revoir ».
+    super::review::lift_on_save(window.app_handle(), project, &ctx.root, &path);
     tree::test_view(&ctx.root, &path)
 }
 
