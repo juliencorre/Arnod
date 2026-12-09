@@ -6800,7 +6800,7 @@ describe("Version 8, lot A - Critères de sortie et PV (6.5-a à 6.5-d)", () => 
     const produits = path.join(project(), "recette", "produits.yml");
     mkdirSync(path.dirname(produits), { recursive: true });
     const caisse =
-      "  - id: caisse\n    name: Caisse\n    versions:\n      - id: caisse-v1\n        number: v1\n        state: inProgress\n";
+      "- id: caisse\n  name: Caisse\n  versions:\n  - id: caisse-v1\n    number: v1\n    state: inProgress\n";
     if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${caisse}`);
     else if (!readFileSync(produits, "utf8").includes("id: caisse\n")) {
       const text = readFileSync(produits, "utf8");
