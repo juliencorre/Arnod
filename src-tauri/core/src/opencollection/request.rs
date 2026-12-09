@@ -15,7 +15,7 @@ use crate::request::model::{
     ResponseHeader, Scalar, Settings, WebsocketSpec,
 };
 // Lot H : OAuth 2 par identifiants client (docs/plan-mvp-h-reseau-auth.md, R8).
-use crate::request::model::{CredentialsPlacement, OAuth2, TokenPlacement};
+use crate::request::model::{CredentialsPlacement, OAuth2, OAuth2Flow, TokenPlacement};
 
 /// Préfixe de l'étiquette qui lie une requête à une opération de contrat (S7).
 pub const CONTRACT_TAG: &str = "contract:";
@@ -276,7 +276,12 @@ pub(crate) fn auth_from(value: Option<&Value>) -> Auth {
             },
             ..Auth::default()
         },
-        "oauth2" if value.get("flow").and_then(Value::as_str) == Some("client_credentials") => {
+        "oauth2"
+            if matches!(
+                value.get("flow").and_then(Value::as_str),
+                Some("client_credentials" | "authorization_code")
+            ) =>
+        {
             Auth {
                 kind: AuthKind::OAuth2,
                 oauth2: oauth2_from(value),
@@ -300,7 +305,16 @@ fn oauth2_from(value: &Value) -> OAuth2 {
         Some(p) if p.get("header").is_some() => (TokenPlacement::Header, text(p.get("header"))),
         _ => (TokenPlacement::Header, "Authorization".to_owned()),
     };
+    let code = value.get("flow").and_then(Value::as_str) == Some("authorization_code");
     OAuth2 {
+        flow: if code {
+            OAuth2Flow::AuthorizationCode
+        } else {
+            OAuth2Flow::ClientCredentials
+        },
+        authorization_url: text(value.get("authorizationUrl")),
+        callback_url: text(value.get("callbackUrl")),
+        pkce_disabled: value.pointer("/pkce/disabled").and_then(Value::as_bool) == Some(true),
         access_token_url: text(value.get("accessTokenUrl")),
         client_id: text(credentials.and_then(|c| c.get("clientId"))),
         client_secret: text(credentials.and_then(|c| c.get("clientSecret"))),
@@ -322,17 +336,44 @@ fn oauth2_from(value: &Value) -> OAuth2 {
 /// Lot H : flux `client_credentials` écrit au format du schéma ; les champs non gérés d'un
 /// OAuth 2 existant (`refreshTokenUrl`, `additionalParameters`, `tokenConfig.id`…) sont gardés.
 pub(crate) fn oauth2_value(o: &OAuth2, previous: Option<&Value>) -> Value {
+    let flow = match o.flow {
+        OAuth2Flow::ClientCredentials => "client_credentials",
+        OAuth2Flow::AuthorizationCode => "authorization_code",
+    };
     let mut out = match previous {
         Some(Value::Object(map))
             if map.get("type").and_then(Value::as_str) == Some("oauth2")
-                && map.get("flow").and_then(Value::as_str) == Some("client_credentials") =>
+                && map.get("flow").and_then(Value::as_str) == Some(flow) =>
         {
             map.clone()
         }
         _ => Map::new(),
     };
     out.insert("type".into(), json!("oauth2"));
-    out.insert("flow".into(), json!("client_credentials"));
+    out.insert("flow".into(), json!(flow));
+    if o.flow == OAuth2Flow::AuthorizationCode {
+        out.insert("authorizationUrl".into(), json!(o.authorization_url.trim()));
+        if o.callback_url.trim().is_empty() {
+            out.remove("callbackUrl");
+        } else {
+            out.insert("callbackUrl".into(), json!(o.callback_url.trim()));
+        }
+        let mut pkce = out
+            .get("pkce")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        if o.pkce_disabled {
+            pkce.insert("disabled".into(), json!(true));
+        } else {
+            pkce.remove("disabled");
+        }
+        if pkce.is_empty() {
+            out.remove("pkce");
+        } else {
+            out.insert("pkce".into(), Value::Object(pkce));
+        }
+    }
     out.insert("accessTokenUrl".into(), json!(o.access_token_url));
     let mut credentials = out
         .get("credentials")

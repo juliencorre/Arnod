@@ -4,6 +4,10 @@ import type { Auth, AuthKind, OAuth2, TokenStatus } from "@/types/ipc";
 /** OAuth 2 vide, comme `OAuth2::default()` en Rust. */
 export function emptyOAuth2(): OAuth2 {
   return {
+    flow: "clientCredentials",
+    authorizationUrl: "",
+    callbackUrl: "",
+    pkceDisabled: false,
     accessTokenUrl: "",
     clientId: "",
     clientSecret: "",
@@ -54,7 +58,9 @@ export function authKindLabel(auth: Auth): string {
     case "apiKey":
       return "Clé d'API";
     case "oauth2":
-      return "OAuth 2 · identifiants client";
+      return auth.oauth2.flow === "authorizationCode"
+        ? "OAuth 2 · connexion"
+        : "OAuth 2 · identifiants client";
     case "other":
       return `${auth.other}, que Arnod n'envoie pas`;
     default:

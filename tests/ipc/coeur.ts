@@ -315,7 +315,9 @@ export type NetworkView = { proxy: ProxyPrefs, hasProxyPassword: boolean, system
 
 export type NewEnvironment = { name: string, baseUrl: string, copyFrom: string | null, after: string | null, protected: boolean, useNow: boolean, };
 
-export type OAuth2 = { accessTokenUrl: string, clientId: string, clientSecret: string, scope: string, credentials: CredentialsPlacement, tokenPlacement: TokenPlacement, tokenName: string, };
+export type OAuth2 = { flow: OAuth2Flow, authorizationUrl: string, callbackUrl: string, pkceDisabled: boolean, accessTokenUrl: string, clientId: string, clientSecret: string, scope: string, credentials: CredentialsPlacement, tokenPlacement: TokenPlacement, tokenName: string, };
+
+export type OAuth2Flow = "clientCredentials" | "authorizationCode";
 
 export type OnFailure = "stop" | "continue";
 
@@ -677,6 +679,7 @@ export type CheckApiKeyLocation = Check<Same<Ipc.ApiKeyLocation, ApiKeyLocation>
 export type CheckAuth = Check<Same<Ipc.Auth, Auth>>;
 export type CheckCredentialsPlacement = Check<Same<Ipc.CredentialsPlacement, CredentialsPlacement>>;
 export type CheckTokenPlacement = Check<Same<Ipc.TokenPlacement, TokenPlacement>>;
+export type CheckOAuth2Flow = Check<Same<Ipc.OAuth2Flow, OAuth2Flow>>;
 export type CheckOAuth2 = Check<Same<Ipc.OAuth2, OAuth2>>;
 export type CheckBodyKind = Check<Same<Ipc.BodyKind, BodyKind>>;
 export type CheckBodyVariant = Check<Same<Ipc.BodyVariant, BodyVariant>>;

@@ -24,7 +24,10 @@ const props = defineProps<{
 }>();
 const auth = defineModel<Auth>({ required: true });
 
-const MODES: { id: AuthKind; label: string }[] = [
+/** Choix du « Type » : un type d'authentification, ou OAuth 2 avec son flux (3.4-a). */
+type Mode = AuthKind | "oauth2Code";
+
+const MODES: { id: Mode; label: string }[] = [
   { id: "inherit", label: "Hériter" },
   { id: "none", label: "Aucune" },
   { id: "basic", label: "Basic" },
@@ -32,10 +35,33 @@ const MODES: { id: AuthKind; label: string }[] = [
   { id: "apiKey", label: "Clé d'API" },
   // Lot H : OAuth 2 par identifiants client (3.4-a).
   { id: "oauth2", label: "OAuth 2 (identifiants client)" },
+  // V3 lot D (AU2) : connexion par le navigateur, depuis les réglages du projet (« Se connecter… »).
+  { id: "oauth2Code", label: "OAuth 2 (connexion)" },
 ];
 
-/** Modes proposés : le projet n'hérite de rien. */
-const modes = computed(() => (props.project ? MODES.filter((m) => m.id !== "inherit") : MODES));
+const mode = computed<Mode>({
+  get: () =>
+    auth.value.type === "oauth2" && auth.value.oauth2.flow === "authorizationCode"
+      ? "oauth2Code"
+      : auth.value.type,
+  set: (next) => {
+    if (next === "oauth2Code" || next === "oauth2") {
+      auth.value.type = "oauth2";
+      auth.value.oauth2.flow = next === "oauth2Code" ? "authorizationCode" : "clientCredentials";
+    } else {
+      auth.value.type = next;
+    }
+  },
+});
+
+/** Modes proposés : le projet n'hérite de rien ; la connexion se fait depuis le projet. */
+const modes = computed(() =>
+  MODES.filter((m) => {
+    if (m.id === "inherit") return !props.project;
+    if (m.id === "oauth2Code") return props.project || mode.value === "oauth2Code";
+    return true;
+  }),
+);
 
 const TOKEN_EXAMPLE = "{{token}}";
 const ids = { mode: useId(), a: useId(), b: useId(), c: useId() };
@@ -90,6 +116,9 @@ const note = computed(() => {
     case "apiKey":
       return "Une clé envoyée dans un en-tête ou un paramètre de requête.";
     case "oauth2":
+      if (current.oauth2.flow === "authorizationCode") {
+        return "Connexion dans votre navigateur : « Se connecter… » sur la carte du jeton. Le jeton reste en mémoire sur ce poste et se renouvelle par son jeton de rafraîchissement.";
+      }
       return props.project
         ? "Le jeton est demandé au premier envoi, gardé en mémoire et renouvelé avant son expiration."
         : "Le jeton est demandé au premier envoi, gardé en mémoire et renouvelé avant son expiration. Mettez le secret dans une variable locale secrète.";
@@ -103,7 +132,7 @@ const note = computed(() => {
   <div class="auth">
     <div class="field">
       <label :for="ids.mode">Type</label>
-      <select :id="ids.mode" v-model="auth.type">
+      <select :id="ids.mode" v-model="mode">
         <option v-for="m in modes" :key="m.id" :value="m.id">{{ m.label }}</option>
         <option v-if="auth.type === 'other'" value="other">Autre ({{ auth.other }})</option>
       </select>

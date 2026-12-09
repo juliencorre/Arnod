@@ -221,6 +221,7 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::request::model::CredentialsPlacement>();
     v.visit::<crate::request::model::TokenPlacement>();
     v.visit::<crate::request::model::OAuth2>();
+    v.visit::<crate::request::model::OAuth2Flow>();
     v.visit::<crate::request::model::ApiKeyLocation>();
     v.visit::<crate::request::model::Auth>();
     v.visit::<crate::request::model::BodyKind>();

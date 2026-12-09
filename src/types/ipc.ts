@@ -528,7 +528,17 @@ export type CredentialsPlacement = "basicAuthHeader" | "body";
 export type TokenPlacement = "header" | "query";
 
 /** Lot H : OAuth 2 par identifiants client (`OAuth2` en Rust, R8). */
+/** Flux OAuth 2 : identifiants client (lot H) ou connexion par le navigateur (V3 lot D, AU2). */
+export type OAuth2Flow = "clientCredentials" | "authorizationCode";
+
 export interface OAuth2 {
+  flow: OAuth2Flow;
+  /** Code d'autorisation : page de connexion du serveur. */
+  authorizationUrl: string;
+  /** Code d'autorisation : adresse de retour ; vide : http://127.0.0.1/callback, port choisi. */
+  callbackUrl: string;
+  /** Code d'autorisation : PKCE coupé ; par défaut, PKCE S256. */
+  pkceDisabled: boolean;
   accessTokenUrl: string;
   clientId: string;
   /** Référence `{{oauth2ClientSecret}}` : la valeur est au coffre (R10). */

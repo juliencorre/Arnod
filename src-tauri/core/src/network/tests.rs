@@ -446,6 +446,7 @@ fn grant(server: &MockServer) -> OAuth2Grant {
         credentials: CredentialsPlacement::BasicAuthHeader,
         placement: TokenPlacement::Header,
         token_name: "Authorization".into(),
+        login: None,
     }
 }
 
@@ -490,6 +491,175 @@ async fn r9_jeton_obtenu_une_fois_puis_renouvele() {
     net.forget_tokens(s.project, "Recette");
     assert!(net.token_status(s.project, "Recette").is_none());
     server.verify().await;
+}
+
+/// Navigateur simulé : relève la page de connexion ouverte, puis revient à l'adresse de retour
+/// avec le code (ou le refus) comme le ferait le serveur d'autorisation.
+fn browser(
+    opened: Arc<std::sync::Mutex<Option<Url>>>,
+    answer: &'static str,
+) -> impl Fn(&str) -> Result<(), String> + Send + Sync {
+    move |page: &str| {
+        let url = Url::parse(page).map_err(|e| e.to_string())?;
+        *opened.lock().unwrap() = Some(url.clone());
+        let param = |name: &str| {
+            url.query_pairs()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.into_owned())
+                .unwrap_or_default()
+        };
+        let back = format!(
+            "{}?{}&state={}",
+            param("redirect_uri"),
+            answer,
+            if answer.contains("mauvais") {
+                "autre".to_owned()
+            } else {
+                param("state")
+            }
+        );
+        tokio::spawn(async move {
+            let _ = reqwest::Client::new()
+                .get("http://127.0.0.1:1/favicon.ico")
+                .send()
+                .await;
+            let _ = reqwest::Client::new().get(back).send().await;
+        });
+        Ok(())
+    }
+}
+
+fn login_grant(server: &MockServer) -> OAuth2Grant {
+    OAuth2Grant {
+        client_secret: String::new(),
+        scope: "openid".into(),
+        login: Some(crate::request::resolve::LoginGrant {
+            authorization_url: format!("{}/authorize", server.uri()),
+            callback_url: String::new(),
+            pkce: true,
+        }),
+        ..grant(server)
+    }
+}
+
+#[tokio::test]
+async fn au2_connexion_par_le_navigateur_puis_rafraichissement() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("grant_type=authorization_code"))
+        .and(body_string_contains("code=c0de"))
+        .and(body_string_contains("code_verifier="))
+        .and(body_string_contains("client_id=boutique"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(
+                r#"{"access_token":"premier","expires_in":1,"refresh_token":"r1"}"#,
+            ),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .and(body_string_contains("refresh_token=r1"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(r#"{"access_token":"second","expires_in":3600}"#),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/moi"))
+        .and(header("authorization", "Bearer second"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let net = network();
+    let s = session();
+    let g = login_grant(&server);
+
+    // Sans connexion : l'envoi le dit, rien ne part.
+    let mut p = prepared(format!("{}/moi", server.uri()));
+    p.oauth2 = Some(g.clone());
+    let error = net
+        .send(&mut p, Some(&s), &Cancel::new())
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("Se connecter"), "{}", error.message);
+
+    let opened = Arc::new(std::sync::Mutex::new(None));
+    let token = net
+        .login(
+            Some(&s),
+            &g,
+            &browser(opened.clone(), "code=c0de"),
+            &Cancel::new(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(token.access_token, "premier");
+    let page = opened.lock().unwrap().clone().unwrap();
+    let param = |name: &str| {
+        page.query_pairs()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.into_owned())
+    };
+    assert_eq!(page.path(), "/authorize");
+    assert_eq!(param("response_type").as_deref(), Some("code"));
+    assert_eq!(param("code_challenge_method").as_deref(), Some("S256"));
+    assert!(
+        param("redirect_uri")
+            .unwrap()
+            .starts_with("http://127.0.0.1:")
+    );
+
+    // Le jeton expire (moins d'une minute) : le jeton de rafraîchissement en donne un autre.
+    let mut p = prepared(format!("{}/moi", server.uri()));
+    p.oauth2 = Some(g.clone());
+    let response = net.send(&mut p, Some(&s), &Cancel::new()).await.unwrap();
+    assert_eq!(response.status, 200);
+    assert_eq!(p.hidden, ["second"]);
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn au2_connexion_refusee_ou_detournee() {
+    let server = MockServer::start().await;
+    let net = network();
+    let g = login_grant(&server);
+    let opened = Arc::new(std::sync::Mutex::new(None));
+    let refused = net
+        .login(
+            None,
+            &g,
+            &browser(opened.clone(), "error=access_denied"),
+            &Cancel::new(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        refused.message.contains("access_denied"),
+        "{}",
+        refused.message
+    );
+    let wrong = net
+        .login(None, &g, &browser(opened, "code=mauvais"), &Cancel::new())
+        .await
+        .unwrap_err();
+    assert!(
+        wrong.message.contains("ne correspond pas"),
+        "{}",
+        wrong.message
+    );
+    let mut outside = g.clone();
+    outside.login.as_mut().unwrap().callback_url = "https://app.test/callback".into();
+    let error = net
+        .login(None, &outside, &|_: &str| Ok(()), &Cancel::new())
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("doit viser ce poste"));
 }
 
 #[tokio::test]

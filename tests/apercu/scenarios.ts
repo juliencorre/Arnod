@@ -10,6 +10,7 @@ import { graphqlRequest, newRequest, okOutcome, websocketRequest } from "../fake
 import { boutiqueSchema, paymentSocket, scoringCert, socketOutcome } from "../fakeV3";
 import { PETSTORE_SOURCE } from "../fakeContracts";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
+import { emptyOAuth2 } from "@/lib/auth";
 import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
 import { brunoSource } from "../fakeImports";
 // Lot H - Réseau et authentification.
@@ -1139,6 +1140,7 @@ Object.assign(SCENARIOS, {
       const auth = newRequest("x").auth;
       auth.type = "oauth2";
       auth.oauth2 = {
+        ...emptyOAuth2(),
         accessTokenUrl: "{{authUrl}}/oauth/token",
         clientId: "{{oauthClientId}}",
         clientSecret: "{{oauth2ClientSecret}}",
@@ -1159,6 +1161,33 @@ Object.assign(SCENARIOS, {
           { label: "dossier « v1-legacy »", path: "v1-legacy", type: "basic", other: "", count: 5 },
         ],
       };
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[aria-label="Plus d\'actions sur boutique-tests"]');
+      await g.cliquer('[role="menuitem"]', "Réglages du projet…");
+      await g.attendre(150);
+    },
+  },
+  "3.4-a-connexion": {
+    description: "Réglages du projet → OAuth 2 par connexion dans le navigateur (3.4-a)",
+    setup: () => {
+      const core = commandeLotH();
+      const auth = newRequest("x").auth;
+      auth.type = "oauth2";
+      auth.oauth2 = {
+        ...emptyOAuth2(),
+        flow: "authorizationCode",
+        authorizationUrl: "{{authUrl}}/oauth/authorize",
+        accessTokenUrl: "{{authUrl}}/oauth/token",
+        clientId: "{{oauthClientId}}",
+        scope: "orders:read orders:write",
+        tokenPlacement: "header",
+        tokenName: "Authorization",
+      };
+      core.network.auth.set(BOUTIQUE_TESTS, auth);
+      core.network.usage = { inheriting: 52, overrides: [] };
       return core;
     },
     play: async (g: Gestes) => {

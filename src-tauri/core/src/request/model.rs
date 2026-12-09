@@ -155,12 +155,36 @@ pub enum TokenPlacement {
     Query,
 }
 
-/// OAuth 2 par identifiants client (flux `client_credentials` du schéma OpenCollection, R8) ;
+/// Flux OAuth 2 géré : identifiants client (lot H) ou connexion par le navigateur avec un code
+/// d'autorisation (V3 lot D, AU2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum OAuth2Flow {
+    #[default]
+    ClientCredentials,
+    AuthorizationCode,
+}
+
+/// OAuth 2 par identifiants client (flux `client_credentials` du schéma OpenCollection, R8) ou
+/// par code d'autorisation (`authorization_code`, V3 lot D) ;
 /// les valeurs acceptent `{{variable}}`, le secret n'est jamais écrit en clair (R10).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct OAuth2 {
+    #[serde(default)]
+    pub flow: OAuth2Flow,
+    /// Code d'autorisation : page de connexion du serveur.
+    #[serde(default)]
+    pub authorization_url: String,
+    /// Code d'autorisation : adresse de retour ; vide : `http://127.0.0.1/callback`, port choisi
+    /// par Arnod.
+    #[serde(default)]
+    pub callback_url: String,
+    /// Code d'autorisation : PKCE coupé (`pkce.disabled`) ; par défaut, PKCE S256.
+    #[serde(default)]
+    pub pkce_disabled: bool,
     #[serde(default)]
     pub access_token_url: String,
     #[serde(default)]
@@ -185,6 +209,10 @@ fn default_token_name() -> String {
 impl Default for OAuth2 {
     fn default() -> Self {
         Self {
+            flow: OAuth2Flow::default(),
+            authorization_url: String::new(),
+            callback_url: String::new(),
+            pkce_disabled: false,
             access_token_url: String::new(),
             client_id: String::new(),
             client_secret: String::new(),

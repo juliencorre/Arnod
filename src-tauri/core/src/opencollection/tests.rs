@@ -1242,6 +1242,7 @@ fn lot_h_r8_oauth2_identifiants_client_aller_retour_conforme() {
             credentials: CredentialsPlacement::Body,
             token_placement: TokenPlacement::Query,
             token_name: "access_token".into(),
+            ..OAuth2::default()
         },
         ..Auth::default()
     };
@@ -1264,6 +1265,53 @@ fn lot_h_r8_oauth2_identifiants_client_aller_retour_conforme() {
     })));
     assert_eq!(other.kind, AuthKind::Other);
     assert_eq!(other.other, "oauth2");
+}
+
+/// V3 lot D (AU2) : code d'autorisation écrit au schéma, relu tel quel ; PKCE coupé écrit
+/// `pkce.disabled`, une méthode écrite à la main reste.
+#[test]
+fn v3_au2_oauth2_code_d_autorisation_aller_retour_conforme() {
+    use crate::request::model::{Auth, AuthKind, OAuth2, OAuth2Flow};
+    let dir = project();
+    let path = dir.path().join("compte.yml");
+    let mut request = Request::new("Mon compte");
+    request.auth = Auth {
+        kind: AuthKind::OAuth2,
+        oauth2: OAuth2 {
+            flow: OAuth2Flow::AuthorizationCode,
+            authorization_url: "{{authUrl}}/authorize".into(),
+            access_token_url: "{{authUrl}}/token".into(),
+            client_id: "app-boutique-tests".into(),
+            scope: "openid profile".into(),
+            ..OAuth2::default()
+        },
+        ..Auth::default()
+    };
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let auth = read(&path).pointer("/http/auth").unwrap().clone();
+    assert_eq!(auth["flow"], "authorization_code");
+    assert_eq!(auth["authorizationUrl"], "{{authUrl}}/authorize");
+    assert!(auth.get("callbackUrl").is_none());
+    assert!(auth.get("pkce").is_none(), "PKCE par défaut : rien d'écrit");
+    assert_eq!(file::read(&path).unwrap().auth, request.auth);
+
+    request.auth.oauth2.pkce_disabled = true;
+    request.auth.oauth2.callback_url = "http://127.0.0.1:53682/retour".into();
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let auth = read(&path).pointer("/http/auth").unwrap().clone();
+    assert_eq!(auth["pkce"], json!({ "disabled": true }));
+    assert_eq!(auth["callbackUrl"], "http://127.0.0.1:53682/retour");
+    assert_eq!(file::read(&path).unwrap().auth, request.auth);
+
+    // Repasser en identifiants client n'écrit aucun champ du code d'autorisation.
+    request.auth.oauth2.flow = OAuth2Flow::ClientCredentials;
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let auth = read(&path).pointer("/http/auth").unwrap().clone();
+    assert_eq!(auth["flow"], "client_credentials");
+    assert!(auth.get("authorizationUrl").is_none());
 }
 
 /// AM44 (4.2-b bis) : la portée choisie est écrite dans `variable.scope`, relue telle quelle.

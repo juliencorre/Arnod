@@ -134,6 +134,18 @@ pub struct OAuth2Grant {
     pub credentials: CredentialsPlacement,
     pub placement: TokenPlacement,
     pub token_name: String,
+    /// V3 lot D (AU2) : connexion par le navigateur (code d'autorisation) ; `None` : identifiants
+    /// client.
+    pub login: Option<LoginGrant>,
+}
+
+/// V3 lot D (AU2) : code d'autorisation, variables résolues.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginGrant {
+    pub authorization_url: String,
+    /// Adresse de retour écrite ; vide : `http://127.0.0.1/callback`, port choisi par Arnod.
+    pub callback_url: String,
+    pub pkce: bool,
 }
 
 /// Valeur dynamique tirée à un envoi (R9, R10).
@@ -540,6 +552,13 @@ pub fn prepare_with(
                 credentials: o.credentials,
                 placement: o.token_placement,
                 token_name: o.token_name.trim().to_owned(),
+                login: (o.flow == crate::request::model::OAuth2Flow::AuthorizationCode).then(
+                    || LoginGrant {
+                        authorization_url: sub(&o.authorization_url).trim().to_owned(),
+                        callback_url: sub(&o.callback_url).trim().to_owned(),
+                        pkce: !o.pkce_disabled,
+                    },
+                ),
             });
         }
     }

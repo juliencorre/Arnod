@@ -129,6 +129,11 @@ async function run(action: () => Promise<void>): Promise<void> {
   }
 }
 
+/** V3 lot D (AU2) : le jeton s'obtient par une connexion dans le navigateur. */
+const loginFlow = computed(
+  () => view.value?.auth.type === "oauth2" && view.value.auth.oauth2.flow === "authorizationCode",
+);
+
 function renew(): Promise<void> {
   return run(async () => {
     if (projectId.value === null || environment.value === null) return;
@@ -249,18 +254,31 @@ async function chooseEnvironment(event: Event): Promise<void> {
             </div>
             <template v-if="token">
               <p class="settings__strong">
-                Obtenu automatiquement à {{ formatClock(token.obtainedAt) }}
+                {{ loginFlow ? "Obtenu par connexion" : "Obtenu automatiquement" }} à
+                {{ formatClock(token.obtainedAt) }}
               </p>
               <p v-if="token.expiresAt" class="settings__muted">
                 Expire à {{ formatClock(token.expiresAt) }} ; Arnod le renouvelle avant.
               </p>
             </template>
+            <p v-else-if="loginFlow" class="settings__muted">
+              Pas encore connecté : « Se connecter… » ouvre la page de connexion dans votre
+              navigateur.
+            </p>
             <p v-else class="settings__muted">
               Aucun jeton pour l'instant : il sera demandé au premier envoi.
             </p>
             <p class="settings__actions">
               <BaseButton :disabled="busy || view.auth.type !== 'oauth2'" @click="renew">
-                {{ token ? "Renouveler maintenant" : "Obtenir maintenant" }}
+                {{
+                  loginFlow
+                    ? token
+                      ? "Se reconnecter…"
+                      : "Se connecter…"
+                    : token
+                      ? "Renouveler maintenant"
+                      : "Obtenir maintenant"
+                }}
               </BaseButton>
               <BaseButton v-if="token" variant="link" :disabled="busy" @click="forget">
                 Oublier le jeton
