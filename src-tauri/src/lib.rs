@@ -235,6 +235,7 @@ pub fn run() {
             commands::runs::run_start,
             commands::runs::run_status,
             commands::runs::run_cancel,
+            commands::runs::run_manual_answer,
             commands::runs::run_retry_failures,
             commands::runs::run_ignore_check,
             commands::runs::run_last,

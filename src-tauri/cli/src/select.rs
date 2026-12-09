@@ -168,7 +168,11 @@ pub fn campaign(nodes: &[TreeNode], title: String, tests: &[String]) -> Result<P
     fn visit(nodes: &[TreeNode], tests: &[String], out: &mut Vec<String>) {
         for node in nodes {
             match node {
-                TreeNode::Folder { path, .. } if tests.contains(path) => requests(node, out),
+                // Le dossier du test le prend entier, étapes sans requête comprises.
+                TreeNode::Folder { path, .. } if tests.contains(path) => {
+                    out.push(path.clone());
+                    requests(node, out);
+                }
                 TreeNode::Folder { children, .. } => visit(children, tests, out),
                 TreeNode::Request { path, .. } if tests.contains(path) => out.push(path.clone()),
                 TreeNode::Request { .. } => {}

@@ -212,7 +212,9 @@ fn number_steps(root: &Path, ext: &crate::flow::store::Extensions, nodes: &mut [
                 flow.steps.iter().any(|s| {
                     matches!(
                         s.action,
-                        crate::flow::Action::Nature { .. } | crate::flow::Action::Ui { .. }
+                        crate::flow::Action::Nature { .. }
+                            | crate::flow::Action::Ui { .. }
+                            | crate::flow::Action::Manual { .. }
                     )
                 })
             })

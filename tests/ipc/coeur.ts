@@ -245,7 +245,7 @@ export type FlowCheck = { target: string, operator: AssertionOperator, value?: S
 
 export type FlowRewrite = { language: string, code: string, targets: { [key in string]: string }, };
 
-export type FlowStep = { id: string, name: string, next?: string, onFailure?: OnFailure, rewrite?: FlowRewrite, } & ({ "kind": "request", file: string, } | { "kind": "condition", check: FlowCheck, otherwise?: string, } | { "kind": "loop", count?: number, list?: string, item: string, until?: string, } | { "kind": "wait", file?: string, check: FlowCheck, intervalMs: number, attempts: number, } | { "kind": "variable", variable: string, value: string, } | { "kind": "script", code: string, } | { "kind": "test", test: string, } | { "kind": "template", template: string, values: { [key in string]: string }, } | { "kind": "nature", nature: string, subject: string, values: { [key in string]: string }, } | { "kind": "ui", headless: boolean, actions: Array<UiAction>, });
+export type FlowStep = { id: string, name: string, next?: string, onFailure?: OnFailure, rewrite?: FlowRewrite, } & ({ "kind": "request", file: string, } | { "kind": "condition", check: FlowCheck, otherwise?: string, } | { "kind": "loop", count?: number, list?: string, item: string, until?: string, } | { "kind": "wait", file?: string, check: FlowCheck, intervalMs: number, attempts: number, } | { "kind": "variable", variable: string, value: string, } | { "kind": "script", code: string, } | { "kind": "test", test: string, } | { "kind": "template", template: string, values: { [key in string]: string }, } | { "kind": "nature", nature: string, subject: string, values: { [key in string]: string }, } | { "kind": "ui", headless: boolean, actions: Array<UiAction>, } | { "kind": "manual", action: string, expected: string, });
 
 export type FlowStepInfo = { id: string, inputs: Array<StepInput>, extracts: Array<string>, available: Array<StepInput>, rewrite?: RewriteProposal, };
 
@@ -365,7 +365,13 @@ export type LocalVar = { name: string, value: string | null, secret: boolean, };
 
 export type LocalVarView = { name: string, secret: boolean, value: string | null, hasValue: boolean, };
 
+export type ManualAnswer = { verdict: ManualVerdict, comment: string, };
+
 export type ManualProxy = { url: string, noProxy: string, username: string, };
+
+export type ManualRun = { name: string, test: string, step: number | null, action: string, expected: string, waiting: boolean, verdict: ManualVerdict | null, comment: string, };
+
+export type ManualVerdict = "passed" | "failed" | "blocked";
 
 export type MatrixCell = "passed" | "failed" | "planned" | "excluded";
 
@@ -555,7 +561,7 @@ export type RunChange = { projectId: string, run: RunView, origin: string, };
 
 export type RunGroup = { name: string, path: string, passed: number, failed: number, total: number, };
 
-export type RunItem = { path: string, name: string, method: HttpMethod, status: RunItemStatus, httpStatus: number | null, durationMs: number | null, slow: boolean, assertions: Array<AssertionResult>, error: string | null, test: string | null, step: number | null, extracted: Array<ExtractedValue>, kind: StepKind, stepId: string | null, detail: string | null, branch: boolean | null, passes: number, hook: HookPhase | null, folder: string | null, cases: Array<CaseResult>, ui?: UiRun, };
+export type RunItem = { path: string, name: string, method: HttpMethod, status: RunItemStatus, httpStatus: number | null, durationMs: number | null, slow: boolean, assertions: Array<AssertionResult>, error: string | null, test: string | null, step: number | null, extracted: Array<ExtractedValue>, kind: StepKind, stepId: string | null, detail: string | null, branch: boolean | null, passes: number, hook: HookPhase | null, folder: string | null, cases: Array<CaseResult>, ui?: UiRun, manual?: ManualRun, };
 
 export type RunItemStatus = "pending" | "running" | "passed" | "failed" | "error" | "cancelled" | "skipped";
 
@@ -647,7 +653,7 @@ export type StepIndexOrigin = "embedded" | "downloaded";
 
 export type StepInput = { name: string, from: string | null, source: string, };
 
-export type StepKind = "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template" | "nature" | "ui";
+export type StepKind = "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template" | "nature" | "ui" | "manual";
 
 export type StepNature = { origin: StepOrigin, runnable: boolean, trial: boolean, inProject: boolean, pinned: string | null, update: boolean, new: boolean, reviewed: boolean, projects: number, requires: Array<string>, repository: string | null, format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, files?: Array<string>, };
 
@@ -1147,6 +1153,9 @@ export type CheckOnFailure = Check<Same<Ipc.OnFailure, OnFailure>>;
 export type CheckStepKind = Check<Same<Ipc.StepKind, StepKind>>;
 export type CheckFlowCheck = Check<Same<Ipc.FlowCheck, FlowCheck>>;
 export type CheckFlowStep = Check<Same<Ipc.FlowStep, FlowStep>>;
+export type CheckManualVerdict = Check<Same<Ipc.ManualVerdict, ManualVerdict>>;
+export type CheckManualAnswer = Check<Same<Ipc.ManualAnswer, ManualAnswer>>;
+export type CheckManualRun = Check<Same<Ipc.ManualRun, ManualRun>>;
 export type CheckUiActionKind = Check<Same<Ipc.UiActionKind, UiActionKind>>;
 export type CheckUiBy = Check<Same<Ipc.UiBy, UiBy>>;
 export type CheckUiAction = Check<Same<Ipc.UiAction, UiAction>>;

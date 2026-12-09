@@ -9,15 +9,18 @@
  */
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 
+import ManualStatus from "@/components/manual/ManualStatus.vue";
 import MocksStatus from "@/components/mocks/MocksStatus.vue";
 import { useGuard } from "@/composables/useGuard";
 import { statusLabel, statusTitle } from "@/lib/sync";
+import { useManualStore } from "@/stores/manual";
 import { useMocksStore } from "@/stores/mocks";
 import { useNavigationStore } from "@/stores/navigation";
 import { useStepsStore } from "@/stores/steps";
 import { useSyncStore } from "@/stores/sync";
 
 const sync = useSyncStore();
+const manual = useManualStore();
 const mocks = useMocksStore();
 const steps = useStepsStore();
 const navigation = useNavigationStore();
@@ -55,7 +58,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <footer v-if="sync.projectId || mocks.activeCount > 0 || steps.news > 0" class="statusbar">
+  <footer
+    v-if="sync.projectId || mocks.activeCount > 0 || steps.news > 0 || manual.pending.length > 0"
+    class="statusbar"
+  >
     <button
       v-if="sync.projectId"
       type="button"
@@ -70,6 +76,7 @@ onBeforeUnmount(() => {
       <span role="status" class="statusbar__label">{{ label }}</span>
     </button>
     <span class="statusbar__spacer" />
+    <ManualStatus />
     <MocksStatus />
     <button
       v-if="steps.news > 0"

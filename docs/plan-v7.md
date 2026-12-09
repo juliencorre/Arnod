@@ -140,7 +140,7 @@ schéma OpenCollection ne décrit pas la recette) ; aucun champ n'est ajouté au
       l'export PDF restent à faire (Markdown seulement) ; `arnod run --campagne` est en lecture
       seule et n'enregistre pas l'exécution (R5 de la V2) ; « Non validée » quand aucun test ne
       réussit.
-- [ ] **D1** Étapes manuelles ; 4.6-a à c, 5.3-b.
+- [x] **D1** Étapes manuelles ; 4.6-a à c, 5.3-b.
 - [ ] **E1** Anomalies : créer, suivre, clôturer par rejeu ; 6.4-a à e.
 - [ ] **E2** Outil du fabricant (GitHub, GitLab, Jira) ; 6.4-f, 0.4-b.
 

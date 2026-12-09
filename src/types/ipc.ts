@@ -87,6 +87,7 @@ export type CommandName =
   | "run_start"
   | "run_status"
   | "run_cancel"
+  | "run_manual_answer"
   | "run_retry_failures"
   | "run_last"
   | "run_export"
@@ -1151,6 +1152,8 @@ export interface RunItem {
   cases: CaseResult[];
   /** Exécution d'une étape IHM : actions, captures, console, réseau (V6 lot C, 4.3-i). */
   ui?: UiRun;
+  /** Étape manuelle (V7 lot D1). */
+  manual?: ManualRun;
 }
 
 /** Résultat d'un cas d'un jeu de données dans un run (4.7-b bis, R12). */
@@ -3108,7 +3111,8 @@ export type StepKind =
   | "test"
   | "template"
   | "nature"
-  | "ui";
+  | "ui"
+  | "manual";
 
 /** Condition d'une étape (R6) : cible (`status`, `body.…`, `vars.nom`), opérateur, valeur. */
 export interface FlowCheck {
@@ -3145,7 +3149,31 @@ export type FlowStep = {
   | { kind: "nature"; nature: string; subject: string; values: Record<string, string> }
   /** Actions dans une page web, jouées dans le navigateur du poste (V6 lot C, 4.3-h). */
   | { kind: "ui"; headless: boolean; actions: UiAction[] }
+  /** Intervention humaine (V7 lot D1, 4.6-a) : ce que la personne fait, le résultat attendu. */
+  | { kind: "manual"; action: string; expected: string }
 );
+
+/** Réponse à une étape manuelle (4.6-b). */
+export type ManualVerdict = "passed" | "failed" | "blocked";
+
+/** Réponse donnée à une étape manuelle, commentaire facultatif. */
+export interface ManualAnswer {
+  verdict: ManualVerdict;
+  comment: string;
+}
+
+/** Étape manuelle d'une ligne de run : consigne résolue, attente, réponse (4.6-b, 4.6-c). */
+export interface ManualRun {
+  name: string;
+  test: string;
+  /** Numéro de l'étape dans son test. */
+  step: number | null;
+  action: string;
+  expected: string;
+  waiting: boolean;
+  verdict: ManualVerdict | null;
+  comment: string;
+}
 
 /** Nature d'une action IHM (`ActionKind` du module `ui`). */
 export type UiActionKind = "open" | "fill" | "click" | "check" | "read" | "wait";

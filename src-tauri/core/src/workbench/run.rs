@@ -1669,6 +1669,50 @@ impl Runner for StepRunner<'_> {
         })
     }
 
+    fn manual<'a>(
+        &'a self,
+        step: &'a str,
+        ask: &'a crate::flow::ManualStep,
+    ) -> BoxFuture<'a, crate::flow::ManualAnswer> {
+        Box::pin(async move {
+            let blocked = |comment: &str| crate::flow::ManualAnswer {
+                verdict: crate::flow::ManualVerdict::Blocked,
+                comment: comment.to_owned(),
+            };
+            // Un test appelé n'a pas de ligne : personne ne peut répondre.
+            let Some(index) = self.index(step) else {
+                return blocked("Une étape manuelle d'un test appelé ne se joue pas.");
+            };
+            let mut ask = ask.clone();
+            if let Ok(view) = self.handle.view.lock()
+                && let Some(item) = view.items.get(index)
+            {
+                ask.test = item.test.clone().unwrap_or_default();
+                ask.step = item.step;
+            }
+            ask.action = self.variables.mask(&ask.action);
+            ask.expected = self.variables.mask(&ask.expected);
+            if let Some(asker) = self.bench.manual_asker() {
+                return asker.ask(ask).await;
+            }
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            match self.handle.manual.lock() {
+                Ok(mut pending) => {
+                    pending.insert(index, sender);
+                }
+                Err(_) => return blocked("L'état des exécutions est indisponible."),
+            }
+            let answer = tokio::select! {
+                answer = receiver => answer.unwrap_or_else(|_| blocked("Exécution arrêtée.")),
+                () = self.handle.cancel.cancelled() => blocked("Exécution annulée."),
+            };
+            if let Ok(mut pending) = self.handle.manual.lock() {
+                pending.remove(&index);
+            }
+            answer
+        })
+    }
+
     fn substitute(&self, text: &str, vars: &BTreeMap<String, String>) -> Result<String, String> {
         let mut variables = self.variables.clone();
         variables.values.extend(self.base.clone());
@@ -1694,6 +1738,13 @@ impl Runner for StepRunner<'_> {
                     if report.detail.is_some() {
                         i.flow.detail = report.detail;
                     }
+                    if let Some(mut manual) = report.manual {
+                        manual.test = i.test.clone().unwrap_or_default();
+                        manual.step = i.step;
+                        manual.action = variables.mask(&manual.action);
+                        manual.expected = variables.mask(&manual.expected);
+                        i.flow.manual = Some(manual);
+                    }
                     return;
                 }
                 StepState::Passed => i.status = ItemStatus::Passed,
@@ -1709,6 +1760,13 @@ impl Runner for StepRunner<'_> {
                     action.message = action.message.take().map(|m| variables.mask(&m));
                 }
                 i.flow.ui = Some(ui);
+            }
+            if let Some(mut manual) = report.manual {
+                manual.test = i.test.clone().unwrap_or_default();
+                manual.step = i.step;
+                manual.action = variables.mask(&manual.action);
+                manual.expected = variables.mask(&manual.expected);
+                i.flow.manual = Some(manual);
             }
             if report.duration_ms.is_some() {
                 i.duration_ms = report.duration_ms;

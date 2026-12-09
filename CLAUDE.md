@@ -72,8 +72,8 @@ du catalogue », « Étape IHM », « Nature Kafka », « Nature gRPC » et « S
 et SFTP »).
 
 **Version 7** (en cours) : `docs/plan-v7.md` (produits et versions, exigences, campagnes, étapes
-manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1, B2 et C1 livrés (sections « Recette :
-produits et versions », « Exigences » et « Campagnes »).
+manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1, B2, C1 et D1 livrés (sections « Recette :
+produits et versions », « Exigences », « Campagnes » et « Étapes manuelles »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -158,7 +158,8 @@ src/                    Frontend Vue
                         datasets (jeux de données), templates (templates, « Plus »), runs
                         (côté droit et export de l'onglet du run), mocks (mocks déclarés, en
                         cours, journaux), recette (produits et versions, ce qui s'applique), requirements (exigences),
-                        campaigns (validations, campagnes, plans de test)
+                        campaigns (validations, campagnes, plans de test), manual (étapes manuelles
+                        en attente)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
@@ -178,6 +179,7 @@ src/                    Frontend Vue
   components/mocks/     Section Mocks, « Nouveau mock », onglet du mock, journal, barre d'état
   components/campaigns/ Campagnes (V7 C1) : section, validation, campagne et compte rendu, plan de
                         test, fenêtres
+  components/manual/    Étapes manuelles (V7 D1) : carte de réponse, fenêtre, barre d'état
   components/recette/   Recette (V7) : section « Produits et versions », onglet d'un produit ou
                         d'une version, « Nouvelle version » ; section « Exigences », référentiel,
                         fiche et formulaire d'une exigence, ses fenêtres
@@ -1296,7 +1298,8 @@ Référence : `docs/plan-v4.md`, lots A à C (cas SC1 à SC10 ; règles R1 à R8
   `flow/store.rs` le fait suivre aux renommages, déplacements et copies faits dans Arnod (R4 :
   `follow`, `copy`, appelés par `tree` et `tree_batch`).
 - Natures fermées (`StepKind`) : requête, condition, boucle, attente, variable, script, test
-  existant, template ; une étape SOAP est une étape requête (V5, Q3) ; IHM (V6) et les natures du catalogue s'y ajoutent (`Ui`, `Nature`). Une requête d'attente ou
+  existant, template ; une étape SOAP est une étape requête (V5, Q3) ; IHM (V6), les natures du catalogue et l'étape manuelle (V7) s'y ajoutent (`Ui`, `Nature`,
+  `Manual`). Une requête d'attente ou
   d'Avant / Après appartient à son étape (R14, `Extensions::owned_files`) : absente de
   l'arborescence, jamais jouée seule.
 - Le cœur joue (`flow/engine.rs`, trait `Runner`, branché par `workbench/run.rs`) : une étape à la
@@ -1878,3 +1881,23 @@ Référence : `docs/plan-v7.md`, lot C1 (cas CP1 à CP3), écrans 6.3-0 à 6.3-f
   Faux cœur : `tests/fakeCampaigns.ts`.
 - `arnod run --campagne NOM` (ou `version/NOM`) joue les tests d'une campagne sur l'environnement
   choisi, en lecture seule : l'exécution n'est pas enregistrée.
+
+## Étapes manuelles
+
+Référence : `docs/plan-v7.md`, lot D1 (cas MA1), écrans 4.6-a à 4.6-c et 5.3-b.
+
+- Étape `Action::Manual` (`action`, `expected` ; `StepKind::Manual`, « Manuelle », famille
+  interface) : vide, elle est « à configurer » (`reconcile::incomplete`) ; un dossier dont le
+  schéma n'a que des étapes manuelles est un test. Le moteur (`flow/engine.rs`) remplace les
+  `{{…}}`, signale l'attente (`Report.manual`, `RunItem.manual` : `ManualStep`, `waiting`) puis
+  attend `Runner::manual` ; Réussi continue, Échec échoue, Bloqué est une erreur (« Bloqué :
+  commentaire »). Le test attend, les autres tests du run continuent.
+- Attente (`workbench/run.rs`) : un `oneshot` par ligne dans `RunHandle.manual`, libéré par
+  `Workbench::answer_manual` (commande `run_manual_answer`) ou par l'arrêt du run. Un
+  `ManualAsker` posé (`Workbench::set_manual_asker`) répond à la place : `arnod run` demande au
+  terminal (`TerminalAsker`, `output::manual_prompt`, `parse_manual` : r, é ou b et un
+  commentaire, trois essais ; sans terminal, « Bloqué · Pas de réponse au terminal. »).
+- Interface : `StepPanel` (définition, 4.6-a), `components/manual/` : `ManualAnswerCard` (dans
+  l'onglet du test, 4.6-b), `ManualDialog` (`SharedDialogs`), `ManualStatus` (barre d'état) ;
+  campagne en cours : « en attente d'intervention · Répondre » (4.6-c). Store `manual`, affichage
+  dans `lib/manual.ts` (pur).

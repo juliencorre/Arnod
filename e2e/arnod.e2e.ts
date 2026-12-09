@@ -6030,6 +6030,15 @@ describe("Version 7, lot B1 - Exigences (6.2-a à 6.2-b quater)", () => {
     if (await expand.isExisting()) await expand.click();
     // La section est proposée par « Plus » tant qu'il n'y a ni exigence ni dossier.
     await clickHidden('aside button[aria-label^="Plus de sections pour boutique-tests"]');
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("aside .more__item")).some((li) =>
+            li.textContent.includes("Exigences"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "« Exigences » attendue dans « Plus »" },
+    );
     await browser.execute(() => {
       const item = Array.from(document.querySelectorAll("aside .more__item")).find((li) =>
         li.textContent.includes("Exigences"),
@@ -6423,5 +6432,92 @@ describe("Version 7, lot C1 - Validations et campagnes (6.3-0 à 6.3-f, 4.9-c)",
     );
     expect(existsSync(path.join(project(), "recette", "plans"))).toBe(true);
     await screenshot(browser, "v7-plan");
+  });
+});
+
+describe("Version 7, lot D1 - Étapes manuelles (4.6-a à 4.6-c)", () => {
+  let server: Server;
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const rootFile = () => readFileSync(path.join(project(), "opencollection.yml"), "utf8");
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      response.writeHead(request.method === "POST" ? 201 : 404, {
+        "Content-Type": "application/json",
+      });
+      response.end(JSON.stringify(request.method === "POST" ? { id: "cmd_7" } : {}));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    const file = path.join(project(), "Parcours manuel", "creer.yml");
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      `info:\n  name: Créer la commande\n  type: http\n  seq: 1\nhttp:\n  method: POST\n  url: ${url}/commandes\nruntime:\n  assertions:\n    - expression: res.status\n      operator: eq\n      value: "201"\n  actions:\n    - type: set-variable\n      phase: after-response\n      selector:\n        expression: res.body.id\n        method: jsonq\n      variable:\n        name: cmd.id\n        scope: runtime\n`,
+    );
+  });
+
+  afterAll(async () => {
+    await closeServer(server);
+  });
+
+  /** Change la valeur d'un champ et émet l'événement que le composant écoute. */
+  async function fill(selector: string, index: number, value: string): Promise<void> {
+    await browser.execute(
+      (css, n, text) => {
+        const field = document.querySelectorAll<HTMLTextAreaElement>(css)[n];
+        if (!field) throw new Error(`champ « ${css} » ${String(n)} introuvable`);
+        field.value = text;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      selector,
+      index,
+      value,
+    );
+  }
+
+  it("une étape manuelle s'ajoute, arrête le test le temps de la réponse, puis il continue (4.6-a, 4.6-b)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () =>
+            document.querySelector('aside [role="treeitem"][data-path="Parcours manuel"]') !== null,
+        ),
+      { timeout: 15_000, timeoutMsg: "test « Parcours manuel » attendu" },
+    );
+    await clickHidden('aside [role="treeitem"][data-path="Parcours manuel"]');
+    await browser.$(".test").waitForDisplayed({ timeout: 10_000 });
+
+    await clickText(".test button", "+ Étape");
+    await browser.$(".picker__input").waitForDisplayed();
+    await browser.$(".picker__input").setValue("manuelle");
+    await browser.keys("Enter");
+    await browser.waitUntil(
+      async () => (await browser.$$(".panel textarea.panel__input").length) === 2,
+      { timeout: 10_000, timeoutMsg: "champs de l'étape manuelle attendus" },
+    );
+    await fill(".panel textarea.panel__input", 0, "Ouvrir le SMS reçu sur le téléphone de test.");
+    await fill(".panel textarea.panel__input", 1, "Le SMS cite la commande {{cmd.id}}.");
+    await browser.waitUntil(() => rootFile().includes("kind: manual"), {
+      timeout: 10_000,
+      timeoutMsg: "étape manuelle écrite dans opencollection.yml attendue",
+    });
+    await screenshot(browser, "v7-etape-manuelle");
+
+    await clickText(".test button", "Exécuter le test");
+    await browser.$(".test .manual").waitForDisplayed({ timeout: 15_000 });
+    // Les variables des étapes précédentes sont remplacées dans ce qui est montré.
+    expect(await browser.$(".test .manual").getText()).toContain("cmd_7");
+    await browser.$(".test .manual__comment").setValue("SMS reçu en 4 s.");
+    await screenshot(browser, "v7-manuelle-reponse");
+    await clickText(".test .manual button", "Réussi");
+    await browser.waitUntil(
+      async () => (await browser.$(".test__last").getText()).startsWith("✓ Réussi"),
+      { timeout: 15_000, timeoutMsg: "test réussi après la réponse attendu" },
+    );
+    expect(await browser.$(".test .manual").isExisting()).toBe(false);
   });
 });

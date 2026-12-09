@@ -4168,3 +4168,68 @@ Object.assign(SCENARIOS, {
     },
   },
 });
+
+/** V7 lot D1 : « Créer puis lire un client » porte une étape manuelle après la première. */
+function boutiqueTestManuel(): FakeCore {
+  const core = boutiqueTests();
+  const path = "Clients/Créer puis lire un client";
+  const flow = testView(core.workbench, path).flow;
+  flow.steps.splice(1, 0, {
+    id: "m",
+    name: "Vérifier le SMS de confirmation",
+    kind: "manual",
+    action: "Sur le téléphone de test, ouvrir le SMS reçu après le paiement.",
+    expected: "Le SMS cite la commande {{orderId}} et le montant {{total}} €.",
+  });
+  core.workbench.flows.set(path, flow);
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "4.6-a": {
+    description: "Étape manuelle dans un test : ce que la personne fait, l'attendu (4.6-a)",
+    setup: boutiqueTestManuel,
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".step__name", "Vérifier le SMS de confirmation");
+      await g.attendre(150);
+    },
+  },
+  "4.6-b": {
+    description:
+      "Pendant l'exécution : le test s'arrête sur l'étape manuelle et demande la réponse (4.6-b)",
+    setup: boutiqueTestManuel,
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".test button", "Exécuter le test");
+      await g.attendre(150);
+      await g.cliquer(".zone__tab-button", "Créer puis lire un client");
+      await g.attendre(200);
+    },
+  },
+  "4.6-c": {
+    description:
+      "Dans une campagne : ce test attend son intervention, les autres continuent (4.6-c)",
+    setup: () => {
+      const core = campagnes({ hold: 4 });
+      const path = "commandes/Créer une commande";
+      const flow = testView(core.workbench, path).flow;
+      flow.steps.push({
+        id: "m",
+        name: "Vérifier le SMS de confirmation",
+        kind: "manual",
+        action: "Sur le téléphone de test, ouvrir le SMS reçu après le paiement.",
+        expected: "Le SMS cite la commande {{orderId}}.",
+      });
+      core.workbench.flows.set(path, flow);
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirCampagne(g, "Complète");
+      await g.cliquer(".camp__head button", "▶ Lancer sur");
+      await g.attendre(300);
+    },
+  },
+});

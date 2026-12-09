@@ -197,6 +197,9 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::flow::FolderHooks>();
     v.visit::<crate::flow::StepKind>();
     v.visit::<crate::flow::HookPhase>();
+    v.visit::<crate::flow::ManualVerdict>();
+    v.visit::<crate::flow::ManualAnswer>();
+    v.visit::<crate::flow::ManualStep>();
     v.visit::<crate::flow::edit::Placement>();
     v.visit::<crate::flow::edit::FlowStepInfo>();
     v.visit::<crate::flow::edit::StepAdded>();

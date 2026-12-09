@@ -1245,10 +1245,31 @@ pages:
     nom: "Étapes manuelles"
     version: V7
     liees: ["4.2", "6.3", "5.3"]
+    plans:
+      - "plan-v7 (lot D1 : MA1)"
+    journal:
+      - "2026-12-09 : Étapes manuelles livrées : nature « Manuelle » de « + Étape » (ce que la personne fait, résultat attendu), le test s'arrête sur l'étape le temps de la réponse (Réussi, Échec, Bloqué, commentaire), les autres tests du run continuent ; réponse dans l'onglet du test, par la barre d'état ou depuis la campagne ; arnod run la demande au terminal (a à c, 5.3-b, plan-v7 lot D1, PR #149)."
     ecrans:
-      a: { etat: à faire }
-      b: { etat: à faire }
-      c: { etat: à faire }
+      a:
+        etat: livré
+        version: V7
+        pr: [149]
+        captures: [v7-etape-manuelle]
+      b:
+        etat: livré
+        version: V7
+        pr: [149]
+        captures: [v7-manuelle-reponse]
+        ecart:
+          texte: "« 📎 Joindre une capture » n'existe pas encore : la réponse porte un verdict et un commentaire."
+          aligner: code
+      c:
+        etat: livré
+        version: V7
+        pr: [149]
+        ecart:
+          texte: "Sans capture e2e : la ligne « en attente d'intervention · Répondre » de la campagne est vérifiée par Vitest et l'aperçu Playwright (scénario 4.6-c) ; la barre d'état porte aussi « N étapes manuelles en attente · Répondre »."
+          aligner: maquette
   "4.7":
     nom: "Jeux de données"
     version: V4
@@ -1519,7 +1540,7 @@ pages:
     plans:
       - "plan-v2 (LC1–LC6, lot D)"
     liees: ["5.2", "4.9"]
-    reste: "étape manuelle dans un terminal (b, V7) ; intégration continue (d, à décider)."
+    reste: "intégration continue (d, à décider)."
     journal:
       - "2026-11-27 : Ligne de commande (plan-v2, lot D) : arnod run d'un dossier, d'un test, d'une requête ou d'une étiquette, en lecture seule, variables ARNOD_VAR_<nom>, rapports JUnit, Allure et HTML, codes de sortie 0, 1 et 2 ; exécutable autonome (Windows : bin/arnod.exe de l'installeur, dans le PATH de l'utilisateur ; Linux : lié statiquement) ; « Copier la commande » du menu ⋯ d'un test ou d'un dossier."
     ecrans:
@@ -1530,7 +1551,13 @@ pages:
         ecart:
           texte: "Écran de terminal, sans capture de l'application (tests de bout en bout de la commande : src-tauri/cli/tests/). Chaque test a sa ligne (pas « … 24 autres ») ; 8 en parallèle par défaut, comme l'application (--parallele pour changer) ; sans --env, le premier environnement du projet ; le texte de l'écran parle d'une image Docker, retirée (Q4)."
           aligner: maquette
-      b: { etat: à faire, version: V7 }
+      b:
+        etat: livré
+        version: V7
+        pr: [149]
+        ecart:
+          texte: "Écran de terminal, sans capture de l'application (test src-tauri/cli/tests/arnod_run.rs, d1_etape_manuelle_au_terminal) : réponse r, é ou b suivie d'un commentaire, trois essais ; sans terminal (entrée fermée), l'étape est « Bloquée · Pas de réponse au terminal »."
+          aligner: maquette
       c:
         etat: livré
         version: V2

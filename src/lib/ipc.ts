@@ -9,6 +9,7 @@ import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  ManualAnswer,
   CampaignEdit,
   CampaignReport,
   CampaignView,
@@ -594,6 +595,8 @@ export const ipc = {
 
   runCancel: (run: string): Promise<void> =>
     call<null>("run_cancel", { run }).then(() => undefined),
+  runManualAnswer: (run: string, index: number, answer: ManualAnswer): Promise<void> =>
+    call<null>("run_manual_answer", { run, index, answer }).then(() => undefined),
 
   runRetryFailures: (project: string, run: string, confirmed: boolean): Promise<RunView> =>
     call<RunView>("run_retry_failures", { project, run, confirmed }),

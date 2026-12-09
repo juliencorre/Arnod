@@ -315,6 +315,10 @@ pub struct FlowInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub ui: Option<crate::ui::Run>,
+    /// Étape manuelle (V7 lot D1, 4.6-b) : consigne, attente, réponse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub manual: Option<crate::flow::ManualStep>,
 }
 
 /// Résultat d'un cas d'un jeu de données (4.7-b, R12).
@@ -677,6 +681,31 @@ struct RunHandle {
     cancel: Cancel,
     /// Appelé une fois le run terminé (V7 lot C1 : l'exécution d'une campagne s'écrit alors).
     on_finish: Mutex<Option<RunFinish>>,
+    /// Étapes manuelles en attente de réponse, par ligne du run (V7 lot D1, R6 : sur le poste).
+    manual: Mutex<HashMap<usize, tokio::sync::oneshot::Sender<crate::flow::ManualAnswer>>>,
+}
+
+/// Demande la réponse d'une étape manuelle ailleurs que dans l'application : la ligne de
+/// commande la lit au terminal (5.3-b).
+pub trait ManualAsker: Send + Sync {
+    fn ask(
+        &self,
+        ask: crate::flow::ManualStep,
+    ) -> crate::flow::engine::BoxFuture<'static, crate::flow::ManualAnswer>;
+}
+
+/// Réponse d'une étape manuelle lue par un code bloquant (le terminal), hors du fil du runtime.
+pub fn manual_blocking(
+    read: impl FnOnce() -> crate::flow::ManualAnswer + Send + 'static,
+) -> crate::flow::engine::BoxFuture<'static, crate::flow::ManualAnswer> {
+    Box::pin(async move {
+        tokio::task::spawn_blocking(read)
+            .await
+            .unwrap_or_else(|_| crate::flow::ManualAnswer {
+                verdict: crate::flow::ManualVerdict::Blocked,
+                comment: "La réponse n'a pas pu être lue.".to_owned(),
+            })
+    })
 }
 
 /// Suite donnée à un run terminé, avec le projet et la vue finale.
@@ -706,6 +735,8 @@ pub struct Workbench {
     network: Arc<Network>,
     /// V5 lot D : mocks du poste, démarrés par un run sur leur environnement.
     mocks: Mutex<Option<Arc<crate::mock::Mocks>>>,
+    /// V7 lot D1 : qui répond aux étapes manuelles hors de l'application (terminal).
+    manual_asker: Mutex<Option<Arc<dyn ManualAsker>>>,
 }
 
 pub fn now_ms() -> u64 {
@@ -758,7 +789,45 @@ impl Workbench {
             runtime: Mutex::new(HashMap::new()),
             network,
             mocks: Mutex::new(None),
+            manual_asker: Mutex::new(None),
         }
+    }
+
+    /// V7 lot D1 : les étapes manuelles sont demandées par `asker` (terminal) au lieu
+    /// d'attendre la réponse de l'application.
+    pub fn set_manual_asker(&self, asker: Arc<dyn ManualAsker>) {
+        if let Ok(mut slot) = self.manual_asker.lock() {
+            *slot = Some(asker);
+        }
+    }
+
+    pub(crate) fn manual_asker(&self) -> Option<Arc<dyn ManualAsker>> {
+        self.manual_asker.lock().ok().and_then(|slot| slot.clone())
+    }
+
+    /// Répond à l'étape manuelle de la ligne `index` du run `run` (4.6-b, 4.6-c).
+    pub fn answer_manual(
+        &self,
+        run: Uuid,
+        index: usize,
+        answer: crate::flow::ManualAnswer,
+    ) -> Result<(), CommandError> {
+        let handle = self
+            .runs
+            .lock()
+            .map_err(|_| busy())?
+            .get(&run)
+            .cloned()
+            .ok_or_else(|| not_found("Cette exécution est terminée."))?;
+        let sender = handle
+            .manual
+            .lock()
+            .map_err(|_| busy())?
+            .remove(&index)
+            .ok_or_else(|| not_found("Cette étape n'attend plus de réponse."))?;
+        sender
+            .send(answer)
+            .map_err(|_| not_found("Cette étape n'attend plus de réponse."))
     }
 
     /// Coffre du poste (V6 lot B2 : champs secrets des étapes du catalogue).
@@ -1663,6 +1732,7 @@ impl Workbench {
                 view: Mutex::new(view.clone()),
                 cancel: Cancel::new(),
                 on_finish: Mutex::new(on_finish),
+                manual: Mutex::new(HashMap::new()),
             });
             Self::forget_old_runs(&mut runs);
             runs.insert(view.id, handle.clone());
@@ -1959,3 +2029,5 @@ mod v5_tests;
 mod v6_tests;
 #[cfg(test)]
 mod v6c_tests;
+#[cfg(test)]
+mod v7_tests;

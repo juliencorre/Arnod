@@ -28,6 +28,7 @@ import CoversField from "@/components/recette/CoversField.vue";
 import FlowList from "@/components/flow/FlowList.vue";
 import StepPanel from "@/components/flow/StepPanel.vue";
 import StepPicker from "@/components/flow/StepPicker.vue";
+import ManualAnswerCard from "@/components/manual/ManualAnswerCard.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import SaveState from "@/components/ui/SaveState.vue";
@@ -36,6 +37,7 @@ import ViewHeader from "@/components/zones/ViewHeader.vue";
 import { useAutosave } from "@/composables/useAutosave";
 import { stepItem, stepKindLabel } from "@/lib/flow";
 import { formatAgo } from "@/lib/format";
+import { stepPosition } from "@/lib/manual";
 import { onTablistKeydown } from "@/lib/tablist";
 import { findFolder, parentPath } from "@/lib/tree";
 import { useFlowsStore, type FlowMode } from "@/stores/flows";
@@ -89,6 +91,16 @@ watch(
 
 const run = computed(() => workbench.runs[props.projectId] ?? null);
 const items = computed(() => run.value?.items.filter((i) => i.test === props.path));
+/** Étapes manuelles de ce test qui attendent leur réponse (4.6-b). */
+const waiting = computed(() => {
+  const r = run.value;
+  if (!r || r.finished) return [];
+  return r.items.flatMap((item, index) =>
+    item.test === props.path && item.manual?.waiting
+      ? [{ index, item, manual: item.manual, position: stepPosition(r, item) }]
+      : [],
+  );
+});
 const end = computed(() => run.value?.ends.find((e) => e.test === props.path) ?? null);
 const statuses = computed(() => workbench.statuses[props.projectId] ?? {});
 
@@ -445,6 +457,14 @@ onBeforeUnmount(() => {
             :end="end"
             :selected="selected"
             @select="select"
+          />
+          <ManualAnswerCard
+            v-for="w in waiting"
+            :key="`${run?.id ?? ''}-${String(w.index)}`"
+            :run-id="run?.id ?? ''"
+            :index="w.index"
+            :manual="w.manual"
+            :position="w.position"
           />
           <div ref="addMenu" class="test__add-menu">
             <BaseButton :aria-expanded="picking" @click="picking = !picking">+ Étape ▾</BaseButton>
