@@ -97,6 +97,7 @@ fn shop() -> ProjectSource {
         )],
         contracts: vec![ContractSummary {
             deduced: false,
+            wsdl: false,
             path: "contracts/commandes.yaml".into(),
             name: "API Commandes".into(),
             version: "2.4.0".into(),

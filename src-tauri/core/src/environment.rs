@@ -615,6 +615,90 @@ pub fn copy_from(root: &Path, from: &Path, names: &[String]) -> Result<Vec<Strin
     Ok(created)
 }
 
+/// V3 lot D (3.4-d, R9, R10) : serveurs auxquels l'environnement `name` présente le certificat
+/// client du poste (entrées `clientCertificates` gardées au coffre, `pkcs12FilePath: "coffre:"`).
+pub fn client_cert_domains(root: &Path, name: &str) -> Vec<String> {
+    files(root)
+        .into_iter()
+        .find(|f| same_name(&f.environment.name, name))
+        .map(|f| cert_domains(&f.value))
+        .unwrap_or_default()
+}
+
+fn is_ours(entry: &Value) -> bool {
+    entry.get("pkcs12FilePath").and_then(Value::as_str)
+        == Some(crate::network::client_cert::STORE_PATH)
+}
+
+fn cert_domains(value: &Value) -> Vec<String> {
+    value
+        .get("clientCertificates")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|entry| is_ours(entry))
+        .filter_map(|entry| entry.get("domain").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Fixe les serveurs du certificat client de `name` : une entrée par serveur, `type: pkcs12`,
+/// `pkcs12FilePath: "coffre:"` et rien d'autre (R9). Les autres certificats du fichier (PEM,
+/// chemins écrits par un autre outil) sont gardés tels quels. Rend les serveurs écrits.
+pub fn set_client_cert_domains(
+    root: &Path,
+    name: &str,
+    domains: &[String],
+) -> Result<Vec<String>, CommandError> {
+    let file = files(root)
+        .into_iter()
+        .find(|f| same_name(&f.environment.name, name))
+        .ok_or_else(|| {
+            CommandError::new(
+                CommandErrorKind::NotFound,
+                format!("L'environnement « {name} » est introuvable."),
+            )
+        })?;
+    let mut written: Vec<String> = Vec::new();
+    for domain in domains {
+        let host = crate::network::client_cert::normalize_domain(domain);
+        let host = if domain.trim().starts_with("*.") && !host.starts_with("*.") {
+            format!("*.{host}")
+        } else {
+            host
+        };
+        if !host.is_empty() && !written.contains(&host) {
+            written.push(host);
+        }
+    }
+    let mut value = file.value.clone();
+    let Some(map) = value.as_object_mut() else {
+        return Err(invalid("Fichier d'environnement illisible."));
+    };
+    let mut entries: Vec<Value> = map
+        .get("clientCertificates")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|entry| !is_ours(entry))
+        .cloned()
+        .collect();
+    entries.extend(written.iter().map(|domain| {
+        json!({
+            "domain": domain,
+            "type": "pkcs12",
+            "pkcs12FilePath": crate::network::client_cert::STORE_PATH,
+        })
+    }));
+    if entries.is_empty() {
+        map.remove("clientCertificates");
+    } else {
+        map.insert("clientCertificates".to_owned(), Value::Array(entries));
+    }
+    write_file(&file.path, &value)?;
+    Ok(written)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -976,5 +1060,53 @@ mod tests {
         assert_eq!(value["variables"][1]["value"]["type"], "number");
         assert_eq!(value["variables"][2]["disabled"], true);
         assert!(schema::check(Part::Environment, &value).is_ok());
+    }
+
+    #[test]
+    fn r9_serveurs_du_certificat_client_sans_rien_d_autre() {
+        let dir = tempfile::tempdir().unwrap();
+        init(dir.path()).unwrap();
+        let path = file_for(dir.path(), "Local");
+        fs::write(
+            &path,
+            "name: Local\nclientCertificates:\n  - domain: api.fr\n    type: pem\n    certificateFilePath: c.pem\n    privateKeyFilePath: k.pem\n",
+        )
+        .unwrap();
+        let written = set_client_cert_domains(
+            dir.path(),
+            "local",
+            &[
+                "https://Scoring.Recette.Partenaire.fr/api".into(),
+                "*.partenaire.fr".into(),
+                "scoring.recette.partenaire.fr".into(),
+                " ".into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            written,
+            ["scoring.recette.partenaire.fr", "*.partenaire.fr"]
+        );
+        assert_eq!(client_cert_domains(dir.path(), "Local"), written);
+        let value = yaml::read(&path).unwrap();
+        assert!(schema::check(Part::Environment, &value).is_ok());
+        let entries = value["clientCertificates"].as_array().unwrap();
+        assert_eq!(
+            entries.len(),
+            3,
+            "le certificat PEM d'un autre outil est gardé"
+        );
+        assert_eq!(
+            entries[1],
+            json!({"domain": "scoring.recette.partenaire.fr", "type": "pkcs12", "pkcs12FilePath": "coffre:"})
+        );
+        // Enregistrer l'environnement garde les serveurs.
+        let local = list(dir.path()).remove(0);
+        save(dir.path(), &local, Some("Local")).unwrap();
+        assert_eq!(client_cert_domains(dir.path(), "Local").len(), 2);
+        set_client_cert_domains(dir.path(), "Local", &[]).unwrap();
+        assert!(client_cert_domains(dir.path(), "Local").is_empty());
+        let value = yaml::read(&path).unwrap();
+        assert_eq!(value["clientCertificates"].as_array().unwrap().len(), 1);
     }
 }

@@ -9,6 +9,78 @@ import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  SecurityCheckKind,
+  SecurityPlan,
+  LoadPlan,
+  LoadReport,
+  LoadSettings,
+  SecurityReport,
+  ManualAnswer,
+  CampaignEdit,
+  CampaignReport,
+  CampaignView,
+  CampaignsChange,
+  AnomaliesView,
+  AnomalyView,
+  TrackerConfig,
+  TrackerView,
+  AgentCreated,
+  AgentPrefs,
+  AgentView,
+  Analysis,
+  FolderQuality,
+  TestQuality,
+  Generation,
+  ProposedAssertion,
+  CriteriaSettings,
+  DashboardFormat,
+  DashboardTarget,
+  DashboardView,
+  FailureCategory,
+  ProductDashboard,
+  VersionDashboard,
+  DecisionDraft,
+  DecisionRecord,
+  ExitCriteriaModel,
+  ExitCriterion,
+  ExitView,
+  AnomalyProposal,
+  AnomalyDraft,
+  AnomalyStatusChange,
+  AnomalyResolution,
+  NewCampaign,
+  PlanView,
+  TestPlanDraft,
+  ValidationProposal,
+  ValidationView,
+  ValidationsView,
+  Applied,
+  NewRequirement,
+  RequirementCheck,
+  RequirementDetail,
+  RequirementDraft,
+  RequirementsChange,
+  ReviewChange,
+  ReviewView,
+  RequirementsView,
+  TestCoverage,
+  TestProposal,
+  NewCoveringTest,
+  Coverage,
+  ImportPreview,
+  NewVersion,
+  ProductVersionState,
+  ProductsChange,
+  ProductsView,
+  VersionEdit,
+  MockCall,
+  MockCallChange,
+  MockCreate,
+  MockProposal,
+  MockSpec,
+  MockView,
+  RunningMock,
+  UiRecording,
   Appearance,
   CasePreview,
   CasesOutcome,
@@ -73,6 +145,7 @@ import type {
   EnvironmentDeleted,
   EnvironmentDoc,
   EnvironmentsView,
+  ClientCert,
   EnvironmentUsage,
   NewEnvironment,
   VariableScope,
@@ -93,6 +166,8 @@ import type {
   StatusesChange,
   SendOutcome,
   StepCatalog,
+  StepCheck,
+  StepRunResult,
   Detection,
   TrialResult,
   CurlCopy,
@@ -409,6 +484,30 @@ export const ipc = {
   ): Promise<EnvironmentsView> =>
     call<EnvironmentsView>("environment_copy", { project, fromProject, names }),
 
+  /** Certificat client de l'environnement (V3 lot D, 3.4-d). */
+  environmentCert: (project: string, name: string): Promise<ClientCert> =>
+    call<ClientCert>("environment_cert", { project, name }),
+
+  /** Sélecteur natif d'un PFX ; `null` si l'utilisateur annule. */
+  environmentCertPick: (): Promise<string | null> => call<string | null>("environment_cert_pick"),
+
+  /** Importe un PFX, gardé sur le poste, jamais dans le projet (R9). */
+  environmentCertImport: (
+    project: string,
+    name: string,
+    path: string,
+    passphrase: string,
+  ): Promise<ClientCert> =>
+    call<ClientCert>("environment_cert_import", { project, name, path, passphrase }),
+
+  /** Retire le certificat importé sur ce poste. */
+  environmentCertRemove: (project: string, name: string): Promise<ClientCert> =>
+    call<ClientCert>("environment_cert_remove", { project, name }),
+
+  /** Serveurs auxquels présenter le certificat (R10), écrits dans le projet. */
+  environmentCertDomains: (project: string, name: string, domains: string[]): Promise<ClientCert> =>
+    call<ClientCert>("environment_cert_domains", { project, name, domains }),
+
   /** Dernier run de chaque environnement du projet (3.3-a, AM43, « Utilisation »). */
   environmentUsage: (project: string): Promise<EnvironmentUsage[]> =>
     call<EnvironmentUsage[]>("environment_usage", { project }),
@@ -465,7 +564,29 @@ export const ipc = {
 
   // --- Catalogue des étapes et essais (docs/plan-accueil-non-classes.md)
 
-  stepsCatalog: (): Promise<StepCatalog> => call<StepCatalog>("steps_catalog"),
+  stepsCatalog: (project: string | null = null): Promise<StepCatalog> =>
+    call<StepCatalog>("steps_catalog", { project }),
+  stepsCheck: (): Promise<StepCheck> => call<StepCheck>("steps_check"),
+  stepsSeen: (): Promise<void> => call<undefined>("steps_seen"),
+  stepsPin: (project: string, nature: string, version: string | null): Promise<StepCatalog> =>
+    call<StepCatalog>("steps_pin", { project, nature, version }),
+
+  /** « Exécuter » une nature du catalogue depuis l'accueil (V6 lot B, 2.1-a ter). */
+  stepsRun: (
+    nature: string,
+    subject: string,
+    values: Record<string, string>,
+  ): Promise<StepRunResult> => call<StepRunResult>("steps_run", { nature, subject, values }),
+
+  /** Capture d'une action IHM en adresse `data:` (V6 lot C, 4.3-i). */
+  uiCapture: (project: string, file: string): Promise<string> =>
+    call<string>("ui_capture", { project, file }),
+
+  /** Ouvre le navigateur du poste sur `url` et enregistre les gestes (V6 lot D1) ; rend sa version. */
+  uiRecordStart: (url: string): Promise<string> => call<string>("ui_record_start", { url }),
+
+  /** Ferme le navigateur et rend les gestes enregistrés. */
+  uiRecordStop: (): Promise<UiRecording> => call<UiRecording>("ui_record_stop"),
 
   stepsDetect: (input: string): Promise<Detection | null> =>
     call<Detection | null>("steps_detect", { input }),
@@ -510,6 +631,8 @@ export const ipc = {
 
   runCancel: (run: string): Promise<void> =>
     call<null>("run_cancel", { run }).then(() => undefined),
+  runManualAnswer: (run: string, index: number, answer: ManualAnswer): Promise<void> =>
+    call<null>("run_manual_answer", { run, index, answer }).then(() => undefined),
 
   runRetryFailures: (project: string, run: string, confirmed: boolean): Promise<RunView> =>
     call<RunView>("run_retry_failures", { project, run, confirmed }),
@@ -710,11 +833,577 @@ export const ipc = {
     kind: StepKind,
     placement: StepPlacement,
     name: string | null = null,
+    protocol: Protocol | null = null,
+    nature: string | null = null,
   ): Promise<StepAdded> =>
-    call<StepAdded>("flow_add_step", { project, path, kind, placement, name }),
+    call<StepAdded>("flow_add_step", { project, path, kind, placement, name, protocol, nature }),
   /** Retire une étape (« Supprimer l'étape », « Annuler l'insertion ») ; rend le test. */
   flowRemoveStep: (project: string, path: string, step: string): Promise<TestView> =>
     call<TestView>("flow_remove_step", { project, path, step }),
+  /** Réécrit une étape importée (Groovy de SoapUI, 2.3-e) ; rend le rapport d'import à jour. */
+  flowRewrite: (
+    project: string,
+    path: string,
+    phase: HookPhase | null,
+    step: string,
+    choice: ScriptChoice,
+  ): Promise<ImportReport | null> =>
+    call<ImportReport | null>("flow_rewrite", { project, path, phase, step, choice }),
+  // V5 lot D : mocks (3.5-a à 3.5-d).
+  /** Mocks déclarés du projet, avec leur état. */
+  mockList: (project: string): Promise<MockView[]> => call<MockView[]>("mock_list", { project }),
+  /** Mocks en cours, tous projets (barre d'état). */
+  mockRunning: (): Promise<RunningMock[]> => call<RunningMock[]>("mock_running"),
+  /** Proposition de « Nouveau mock » pour un contrat. */
+  mockProposal: (project: string, contract: string): Promise<MockProposal> =>
+    call<MockProposal>("mock_proposal", { project, contract }),
+  /** Le port est-il libre sur le poste ? */
+  mockPortFree: (port: number): Promise<boolean> => call<boolean>("mock_port_free", { port }),
+  /** Crée un mock, et le démarre si `start`. */
+  mockCreate: (project: string, create: MockCreate, start: boolean): Promise<MockView> =>
+    call<MockView>("mock_create", { project, create, start }),
+  mockStart: (project: string, name: string): Promise<MockView> =>
+    call<MockView>("mock_start", { project, name }),
+  mockStop: (project: string, name: string): Promise<MockView> =>
+    call<MockView>("mock_stop", { project, name }),
+  mockRestart: (project: string, name: string): Promise<MockView> =>
+    call<MockView>("mock_restart", { project, name }),
+  mockStopAll: (): Promise<void> => call<undefined>("mock_stop_all"),
+  /** « Ouvrir ↗ » : l'adresse du mock dans le navigateur du système. */
+  mockOpen: (project: string, name: string): Promise<void> =>
+    call<undefined>("mock_open", { project, name }),
+  /** Enregistre un mock (règles, délais, port) ; remet aussi un mock supprimé. */
+  mockSave: (project: string, name: string, spec: MockSpec): Promise<MockView> =>
+    call<MockView>("mock_save", { project, name, spec }),
+  /** Supprime un mock ; rend sa déclaration pour « Annuler ». */
+  mockDelete: (project: string, name: string): Promise<MockSpec> =>
+    call<MockSpec>("mock_delete", { project, name }),
+  mockJournal: (project: string, name: string): Promise<MockCall[]> =>
+    call<MockCall[]>("mock_journal", { project, name }),
+  mockJournalClear: (project: string, name: string): Promise<void> =>
+    call<undefined>("mock_journal_clear", { project, name }),
+  /** « Créer une règle depuis cet appel ». */
+  mockRuleFromCall: (project: string, name: string, callId: number): Promise<MockView> =>
+    call<MockView>("mock_rule_from_call", { project, name, call: callId }),
+  /** « Copier en cURL » d'un appel du journal. */
+  mockCurl: (project: string, name: string, callId: number): Promise<string> =>
+    call<string>("mock_curl", { project, name, call: callId }),
+  /** Chemin proposé pour ajouter au contrat l'endpoint d'un appel non simulé. */
+  mockEndpointPath: (project: string, name: string, callId: number): Promise<string> =>
+    call<string>("mock_endpoint_path", { project, name, call: callId }),
+  /** « Ajouter cet endpoint au contrat… ». */
+  mockAddEndpoint: (
+    project: string,
+    name: string,
+    method: string,
+    path: string,
+    summary: string,
+  ): Promise<MockView> =>
+    call<MockView>("mock_add_endpoint", { project, name, method, path, summary }),
+  // V7 lot A : produits et versions métier (6.1-a à c).
+  recetteProducts: (project: string): Promise<ProductsView> =>
+    call<ProductsView>("recette_products", { project }),
+  recetteProductCreate: (project: string, name: string): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_product_create", { project, name }),
+  recetteProductRename: (project: string, product: string, name: string): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_product_rename", { project, product, name }),
+  /** Retire un produit ; `undo` donne le jeton de « Annuler ». */
+  recetteProductDelete: (project: string, product: string): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_product_delete", { project, product }),
+  recetteVersionCreate: (
+    project: string,
+    product: string,
+    version: NewVersion,
+  ): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_version_create", { project, product, version }),
+  recetteVersionEdit: (
+    project: string,
+    product: string,
+    version: string,
+    edit: VersionEdit,
+  ): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_version_edit", { project, product, version, edit }),
+  /** État d'une version (« Marquer livrée ») ; le cœur pose la date du jour. */
+  recetteVersionState: (
+    project: string,
+    product: string,
+    version: string,
+    value: ProductVersionState,
+  ): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_version_state", { project, product, version, value }),
+  recetteVersionReorder: (
+    project: string,
+    product: string,
+    ids: string[],
+  ): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_version_reorder", { project, product, ids }),
+  recetteVersionDelete: (
+    project: string,
+    product: string,
+    version: string,
+  ): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_version_delete", { project, product, version }),
+  /** « Annuler » une suppression de produit ou de version. */
+  recetteUndo: (project: string, token: string): Promise<ProductsView> =>
+    call<ProductsView>("recette_undo", { project, token }),
+  /** Ce qui s'applique à une version (6.1-b). */
+  recetteApplied: (project: string, product: string, version: string): Promise<Applied> =>
+    call<Applied>("recette_applied", { project, product, version }),
+  /** Version métier d'un test ; `null` la retire. */
+  recetteTestVersion: (project: string, test: string, version: string | null): Promise<void> =>
+    call<undefined>("recette_test_version", { project, test, version }),
+  /** Nouvelle version d'un test : copie sœur « Nom (v3) » ; rend son chemin. */
+  recetteTestNewVersion: (project: string, test: string, version: string): Promise<string> =>
+    call<string>("recette_test_new_version", { project, test, version }),
+  // V7 lot B1 : exigences (6.2-a à 6.2-b quater).
+  recetteRequirements: (project: string): Promise<RequirementsView> =>
+    call<RequirementsView>("recette_requirements", { project }),
+  recetteRequirement: (project: string, id: string): Promise<RequirementDetail> =>
+    call<RequirementDetail>("recette_requirement", { project, id }),
+  /** Identifiant proposé pour une nouvelle exigence du dossier (6.2-a ter). */
+  recetteRequirementPropose: (project: string, folder: string): Promise<string> =>
+    call<string>("recette_requirement_propose", { project, folder }),
+  recetteRequirementCreate: (
+    project: string,
+    requirement: NewRequirement,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_create", { project, requirement }),
+  /** Ce que change la saisie, et la remplaçante proposée (6.2-b ter). */
+  recetteRequirementCheck: (
+    project: string,
+    id: string,
+    draft: RequirementDraft,
+  ): Promise<RequirementCheck> =>
+    call<RequirementCheck>("recette_requirement_check", { project, id, draft }),
+  /**
+   * « Modifier » : correction sans `until`, sinon fin en `until` et remplaçante ; `review` : la
+   * règle change sur place et ses tests sont à revoir (V8 lot C, IM1).
+   */
+  recetteRequirementEdit: (
+    project: string,
+    id: string,
+    draft: RequirementDraft,
+    until: string | null,
+    replacement: string | null,
+    review = false,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_edit", {
+      project,
+      id,
+      draft,
+      until,
+      replacement,
+      review,
+    }),
+  /** Tests à revoir du projet (6.6-e). */
+  recetteReview: (project: string): Promise<ReviewView> =>
+    call<ReviewView>("recette_review", { project }),
+  /** « Toujours valable » (IM3). */
+  recetteReviewValid: (project: string, tests: string[]): Promise<ReviewChange> =>
+    call<ReviewChange>("recette_review_valid", { project, tests }),
+  recetteReviewUndo: (project: string, token: string): Promise<ReviewView> =>
+    call<ReviewView>("recette_review_undo", { project, token }),
+  recetteRequirementTerminate: (
+    project: string,
+    id: string,
+    until: string | null,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_terminate", { project, id, until }),
+  recetteRequirementDuplicate: (project: string, id: string): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_duplicate", { project, id }),
+  recetteRequirementMove: (
+    project: string,
+    id: string,
+    folder: string,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_move", { project, id, folder }),
+  recetteRequirementDelete: (project: string, id: string): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_delete", { project, id }),
+  recetteRequirementFolderCreate: (
+    project: string,
+    parent: string,
+    name: string,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_folder_create", { project, parent, name }),
+  recetteRequirementFolderRename: (
+    project: string,
+    folder: string,
+    name: string,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_folder_rename", { project, folder, name }),
+  recetteRequirementFolderMove: (
+    project: string,
+    folder: string,
+    parent: string,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_folder_move", { project, folder, parent }),
+  recetteRequirementFolderDelete: (
+    project: string,
+    folder: string,
+    target: string | null,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_folder_delete", { project, folder, target }),
+  recetteRequirementUndo: (project: string, token: string): Promise<RequirementsView> =>
+    call<RequirementsView>("recette_requirement_undo", { project, token }),
+  /** « Couvre » d'un test (6.2-c). */
+  recetteTestCoverage: (project: string, test: string): Promise<TestCoverage> =>
+    call<TestCoverage>("recette_test_coverage", { project, test }),
+  /** Lie le test à une exigence (entière si `criteria` est vide) ; `remove` retire le lien. */
+  recetteTestLink: (
+    project: string,
+    test: string,
+    requirement: string,
+    criteria: string[],
+    remove: boolean,
+  ): Promise<TestCoverage> =>
+    call<TestCoverage>("recette_test_link", { project, test, requirement, criteria, remove }),
+  /** « Créer un test » sur l'exigence ou un critère (6.2-b quinquies). */
+  recetteRequirementTestProposal: (
+    project: string,
+    id: string,
+    criterion: string | null,
+  ): Promise<TestProposal> =>
+    call<TestProposal>("recette_requirement_test_proposal", { project, id, criterion }),
+  recetteRequirementTestCreate: (
+    project: string,
+    id: string,
+    test: NewCoveringTest,
+  ): Promise<CreatedTest> =>
+    call<CreatedTest>("recette_requirement_test_create", { project, id, test }),
+  /** Couverture d'un produit dans une version métier (6.2-d). */
+  recetteCoverage: (project: string, product: string, version: string): Promise<Coverage> =>
+    call<Coverage>("recette_coverage", { project, product, version }),
+  /** « Exporter la couverture » (CSV, sélecteur natif) ; `null` si annulé. */
+  recetteCoverageExport: (
+    project: string,
+    product: string,
+    version: string,
+  ): Promise<string | null> =>
+    call<string | null>("recette_coverage_export", { project, product, version }),
+  /** « Importer (CSV) » : fichier choisi et ce qu'il donnerait ; `null` si annulé. */
+  recetteRequirementImportPick: (
+    project: string,
+    product: string,
+    since: string,
+    folder: string,
+  ): Promise<ImportPreview | null> =>
+    call<ImportPreview | null>("recette_requirement_import_pick", {
+      project,
+      product,
+      since,
+      folder,
+    }),
+  recetteRequirementImportPreview: (
+    project: string,
+    product: string,
+    since: string,
+    folder: string,
+    path: string,
+  ): Promise<ImportPreview> =>
+    call<ImportPreview>("recette_requirement_import_preview", {
+      project,
+      product,
+      since,
+      folder,
+      path,
+    }),
+  recetteRequirementImport: (
+    project: string,
+    product: string,
+    since: string,
+    folder: string,
+    path: string,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_import", {
+      project,
+      product,
+      since,
+      folder,
+      path,
+    }),
+  /** Section « Campagnes » : validations et plans de test (V7 C1). */
+  recetteValidations: (project: string): Promise<ValidationsView> =>
+    call<ValidationsView>("recette_validations", { project }),
+  /** Validation d'une version métier (6.3-a). */
+  recetteValidation: (project: string, version: string): Promise<ValidationView> =>
+    call<ValidationView>("recette_validation", { project, version }),
+  /** Ce que couvrira la validation de `version` (6.3-0). */
+  recetteValidationProposal: (project: string, version: string): Promise<ValidationProposal> =>
+    call<ValidationProposal>("recette_validation_proposal", { project, version }),
+  recetteValidationCreate: (project: string, version: string): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_validation_create", { project, version }),
+  recetteValidationDelete: (project: string, version: string): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_validation_delete", { project, version }),
+  /** Campagne vue depuis `environment` (6.3-c). */
+  recetteCampaign: (
+    project: string,
+    version: string,
+    id: string,
+    environment: string,
+  ): Promise<CampaignView> =>
+    call<CampaignView>("recette_campaign", { project, version, id, environment }),
+  recetteCampaignCreate: (
+    project: string,
+    version: string,
+    campaign: NewCampaign,
+  ): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_campaign_create", { project, version, campaign }),
+  recetteCampaignEdit: (
+    project: string,
+    version: string,
+    id: string,
+    edit: CampaignEdit,
+  ): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_campaign_edit", { project, version, id, edit }),
+  recetteCampaignDelete: (project: string, version: string, id: string): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_campaign_delete", { project, version, id }),
+  /** Annule la suppression d'une validation, d'une campagne ou d'un plan. */
+  recetteCampaignUndo: (project: string, token: string): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_campaign_undo", { project, token }),
+  /** « ▶ Lancer sur … » : le run de l'établi ; l'exécution est écrite à sa fin. */
+  recetteCampaignLaunch: (
+    project: string,
+    version: string,
+    id: string,
+    environment: string,
+    confirmed = false,
+  ): Promise<RunView> =>
+    call<RunView>("recette_campaign_launch", { project, version, id, environment, confirmed }),
+  // --- Anomalies (V7 lot E1) ---
+  /** Section « Anomalies » et tableau par version (6.4-b). */
+  recetteAnomalies: (project: string): Promise<AnomaliesView> =>
+    call<AnomaliesView>("recette_anomalies", { project }),
+  /** Une anomalie (6.4-c). */
+  recetteAnomaly: (project: string, id: string): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly", { project, id }),
+  /** Brouillon prérempli depuis le dernier résultat d'une requête (6.4-a, a bis). */
+  recetteAnomalyProposal: (project: string, path: string): Promise<AnomalyProposal> =>
+    call<AnomalyProposal>("recette_anomaly_proposal", { project, path }),
+  /** Crée l'anomalie ; rend son identifiant. */
+  recetteAnomalyCreate: (project: string, draft: AnomalyDraft): Promise<string> =>
+    call<string>("recette_anomaly_create", { project, draft }),
+  /** « Ajouter à ANO-… » : le même échec, constaté à nouveau (6.4-a bis). */
+  recetteAnomalyOccurrence: (project: string, id: string, path: string): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly_occurrence", { project, id, path }),
+  recetteAnomalyStatus: (
+    project: string,
+    id: string,
+    change: AnomalyStatusChange,
+  ): Promise<AnomalyView> => call<AnomalyView>("recette_anomaly_status", { project, id, change }),
+  recetteAnomalyComment: (project: string, id: string, text: string): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly_comment", { project, id, text }),
+  /** Clôture après un rejeu réussi (6.4-d, R7). */
+  recetteAnomalyClose: (
+    project: string,
+    id: string,
+    resolution: AnomalyResolution,
+  ): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly_close", { project, id, resolution }),
+  recetteAnomalyAttachment: (project: string, id: string, name: string): Promise<string> =>
+    call<string>("recette_anomaly_attachment", { project, id, name }),
+  /** « ▶ Rejouer le test » dans l'environnement de l'anomalie (R7). */
+  recetteAnomalyReplay: (project: string, id: string, confirmed = false): Promise<RunView> =>
+    call<RunView>("recette_anomaly_replay", { project, id, confirmed }),
+  /** Outil de suivi du fabricant relié au projet (6.4-f). */
+  recetteTracker: (project: string): Promise<TrackerView> =>
+    call<TrackerView>("recette_tracker", { project }),
+  /** « Relier » : vérifie l'accès, range le jeton au coffre (R8), écrit `recette/outil.yml`. */
+  recetteTrackerSave: (
+    project: string,
+    config: TrackerConfig,
+    token: string | null,
+  ): Promise<TrackerView> => call<TrackerView>("recette_tracker_save", { project, config, token }),
+  recetteTrackerUnlink: (project: string): Promise<TrackerView> =>
+    call<TrackerView>("recette_tracker_unlink", { project }),
+  /** Crée le ticket de l'anomalie chez le fabricant (6.4-a, 6.4-c). */
+  recetteAnomalyTicket: (project: string, id: string): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly_ticket", { project, id }),
+  /** Synchronise l'anomalie et son ticket (6.4-c). */
+  recetteAnomalySync: (project: string, id: string): Promise<AnomalyView> =>
+    call<AnomalyView>("recette_anomaly_sync", { project, id }),
+  /** Ouvre le ticket de l'anomalie dans le navigateur du système. */
+  recetteAnomalyTicketOpen: (project: string, id: string): Promise<null> =>
+    call<null>("recette_anomaly_ticket_open", { project, id }),
+  /** V9 lot A : Préférences › Agent (4.10-e). */
+  agentLoad: (): Promise<AgentView> => call<AgentView>("agent_load"),
+  /** Modèle et effort ; une clé saisie va au coffre (sinon pour la session). */
+  agentSave: (prefs: AgentPrefs, key: string | null): Promise<AgentView> =>
+    call<AgentView>("agent_save", { prefs, key }),
+  agentForgetKey: (): Promise<AgentView> => call<AgentView>("agent_forget_key"),
+  /** « Vérifier la clé » : la clé saisie, sinon celle gardée. */
+  agentCheck: (key: string | null): Promise<null> => call<null>("agent_check", { key }),
+  /** AG1 : propositions pour les opérations cochées d'un contrat (4.10-a, b). */
+  agentGenerateContract: (
+    project: string,
+    contract: string,
+    operations: string[],
+  ): Promise<Generation> =>
+    call<Generation>("agent_generate_contract", { project, contract, operations }),
+  /** AG2 : propositions pour les critères d'une exigence (4.10-c). */
+  agentGenerateRequirement: (project: string, id: string): Promise<Generation> =>
+    call<Generation>("agent_generate_requirement", { project, id }),
+  agentGeneration: (id: string): Promise<Generation> =>
+    call<Generation>("agent_generation", { id }),
+  /** « Créer N tests » (R2). */
+  agentCreate: (project: string, generation: string, chosen: string[]): Promise<AgentCreated> =>
+    call<AgentCreated>("agent_create", { project, generation, chosen }),
+  agentCreateUndo: (project: string, token: string): Promise<null> =>
+    call<null>("agent_create_undo", { project, token }),
+  /** AG3 : analyse de l'échec de la dernière exécution d'une requête (4.10-d). */
+  agentAnalyze: (project: string, path: string): Promise<Analysis> =>
+    call<Analysis>("agent_analyze", { project, path }),
+  /** « C'est le test : … » : l'assertion corrigée écrite dans la requête ; `false` si déjà là. */
+  agentFixAssertion: (
+    project: string,
+    path: string,
+    assertion: ProposedAssertion,
+  ): Promise<boolean> => call<boolean>("agent_fix_assertion", { project, path, assertion }),
+
+  // ---- V9 lot B : note de qualité (4.11-a, 4.11-b) ----
+  qualityTest: (project: string, path: string): Promise<TestQuality | null> =>
+    call<TestQuality | null>("quality_test", { project, path }),
+  qualityFolder: (project: string, path: string): Promise<FolderQuality> =>
+    call<FolderQuality>("quality_folder", { project, path }),
+
+  // ---- V9 lot C : tests de sécurité (3.6-a, 3.6-b) ----
+  securityPlan: (project: string, contract: string, environment: string): Promise<SecurityPlan> =>
+    call<SecurityPlan>("security_plan", { project, contract, environment }),
+  securityRun: (
+    project: string,
+    contract: string,
+    environment: string,
+    kinds: SecurityCheckKind[],
+    confirmed: boolean,
+  ): Promise<SecurityReport> =>
+    call<SecurityReport>("security_run", { project, contract, environment, kinds, confirmed }),
+  securityExport: (project: string, id: string, format: DashboardFormat): Promise<string | null> =>
+    call<string | null>("security_export", { project, id, format }),
+  securityAnomalyProposal: (
+    project: string,
+    id: string,
+    kind: SecurityCheckKind,
+  ): Promise<AnomalyProposal> =>
+    call<AnomalyProposal>("security_anomaly_proposal", { project, id, kind }),
+  /** V9 lot D : réglage d'une charge sur un test (5.4-a). */
+  loadPlan: (project: string, test: string, environment: string): Promise<LoadPlan> =>
+    call<LoadPlan>("load_plan", { project, test, environment }),
+  /** Lance la charge ; la suite arrive par `arnod://charge`. */
+  loadStart: (
+    project: string,
+    test: string,
+    environment: string,
+    settings: LoadSettings,
+    confirmed: boolean,
+  ): Promise<LoadReport> =>
+    call<LoadReport>("load_start", { project, test, environment, settings, confirmed }),
+  loadStop: (id: string): Promise<boolean> => call<boolean>("load_stop", { id }),
+  loadExport: (project: string, id: string, format: DashboardFormat): Promise<string | null> =>
+    call<string | null>("load_export", { project, id, format }),
+  /** V8 lot A : critères de sortie du projet (6.5-a). */
+  recetteCriteria: (project: string): Promise<CriteriaSettings> =>
+    call<CriteriaSettings>("recette_criteria", { project }),
+  recetteCriteriaSave: (project: string, model: ExitCriteriaModel): Promise<CriteriaSettings> =>
+    call<CriteriaSettings>("recette_criteria_save", { project, model }),
+  /** Critères et décisions d'une validation (6.5-b, e). */
+  recetteExit: (project: string, version: string): Promise<ExitView> =>
+    call<ExitView>("recette_exit", { project, version }),
+  recetteExitSet: (
+    project: string,
+    version: string,
+    environment: string | null,
+    criteria: ExitCriterion[] | null,
+  ): Promise<ExitView> =>
+    call<ExitView>("recette_exit_set", { project, version, environment, criteria }),
+  /** Prononce la décision et produit le PV (6.5-c, d). */
+  recetteDecide: (
+    project: string,
+    version: string,
+    draft: DecisionDraft,
+  ): Promise<DecisionRecord> => call<DecisionRecord>("recette_decide", { project, version, draft }),
+  recettePvSave: (
+    project: string,
+    version: string,
+    number: number,
+    signed: boolean,
+  ): Promise<string | null> =>
+    call<string | null>("recette_pv_save", { project, version, number, signed }),
+  recettePvOpen: (
+    project: string,
+    version: string,
+    number: number,
+    signed: boolean,
+  ): Promise<null> => call<null>("recette_pv_open", { project, version, number, signed }),
+  recettePvAttach: (
+    project: string,
+    version: string,
+    number: number,
+  ): Promise<DecisionRecord | null> =>
+    call<DecisionRecord | null>("recette_pv_attach", { project, version, number }),
+  /** Tableau de bord des produits (6.7-a). */
+  recetteDashboard: (project: string): Promise<DashboardView> =>
+    call<DashboardView>("recette_dashboard", { project }),
+  /** Un produit par version (6.7-b). */
+  recetteDashboardProduct: (project: string, product: string): Promise<ProductDashboard> =>
+    call<ProductDashboard>("recette_dashboard_product", { project, product }),
+  /** Une version sur un environnement et ses échecs (6.5-b bis, 6.7-d). */
+  recetteDashboardVersion: (
+    project: string,
+    version: string,
+    environment: string | null,
+  ): Promise<VersionDashboard> =>
+    call<VersionDashboard>("recette_dashboard_version", { project, version, environment }),
+  /** « Changer la catégorie » d'un échec (6.7-d). */
+  recetteFailureCategory: (
+    project: string,
+    version: string,
+    campaign: string,
+    environment: string,
+    number: number,
+    path: string,
+    category: FailureCategory,
+  ): Promise<void> =>
+    call<undefined>("recette_failure_category", {
+      project,
+      version,
+      campaign,
+      environment,
+      number,
+      path,
+      category,
+    }),
+  /** Exporte le niveau affiché ; rend le chemin écrit, `null` si le choix est annulé. */
+  recetteDashboardExport: (
+    project: string,
+    target: DashboardTarget,
+    format: DashboardFormat,
+  ): Promise<string | null> =>
+    call<string | null>("recette_dashboard_export", { project, target, format }),
+  /** Compte rendu (6.3-d). */
+  recetteCampaignReport: (
+    project: string,
+    version: string,
+    id: string,
+    environment: string,
+  ): Promise<CampaignReport> =>
+    call<CampaignReport>("recette_campaign_report", { project, version, id, environment }),
+  /** « Exporter en Markdown » ; `null` si l'utilisateur annule. */
+  recetteCampaignReportExport: (
+    project: string,
+    version: string,
+    id: string,
+    environment: string,
+  ): Promise<string | null> =>
+    call<string | null>("recette_campaign_report_export", { project, version, id, environment }),
+  /** Plan de test (6.3-e). */
+  recettePlan: (project: string, id: string): Promise<PlanView> =>
+    call<PlanView>("recette_plan", { project, id }),
+  recettePlanSave: (
+    project: string,
+    id: string | null,
+    plan: TestPlanDraft,
+  ): Promise<CampaignsChange> => call<CampaignsChange>("recette_plan_save", { project, id, plan }),
+  recettePlanDelete: (project: string, id: string): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_plan_delete", { project, id }),
   /** Étape requête insérée : la requête d'une opération d'un contrat, sans lien (4.3-b quater). */
   flowStepOperation: (
     project: string,
@@ -1251,6 +1940,13 @@ export const EVENTS = {
   interface: "arnod://interface",
   // Version 2, lot E : état de la synchronisation d'un projet.
   sync: "arnod://synchro",
+  // V5 lot D : mocks en cours, et chaque appel reçu par un mock.
+  mocks: "arnod://mocks",
+  mockCall: "arnod://mock-appel",
+  // V6 lot D1 : gestes enregistrés dans le navigateur du poste.
+  uiRecording: "arnod://ihm-enregistrement",
+  // V9 lot D : avancement d'une charge, chaque seconde puis à la fin.
+  load: "arnod://charge",
 } as const;
 
 /** Abonnements aux événements du cœur ; chacun renvoie sa fonction de désabonnement. */
@@ -1346,6 +2042,30 @@ export const events = {
   /** Version 2, lot E : synchronisation vérifiée, récupérée ou envoyée (toutes les fenêtres). */
   onSync: (handler: (view: SyncView) => void): Promise<UnlistenFn> =>
     listen<SyncView>(EVENTS.sync, (event) => {
+      handler(event.payload);
+    }),
+
+  /** V5 lot D : mocks en cours (démarrage, arrêt, journal effacé). */
+  onMocks: (handler: (running: RunningMock[]) => void): Promise<UnlistenFn> =>
+    listen<RunningMock[]>(EVENTS.mocks, (event) => {
+      handler(event.payload);
+    }),
+
+  /** V5 lot D : appel reçu par un mock (journal en direct). */
+  onMockCall: (handler: (change: MockCallChange) => void): Promise<UnlistenFn> =>
+    listen<MockCallChange>(EVENTS.mockCall, (event) => {
+      handler(event.payload);
+    }),
+
+  /** V6 lot D1 : gestes enregistrés jusqu'ici, et fermeture du navigateur. */
+  onUiRecording: (handler: (recording: UiRecording) => void): Promise<UnlistenFn> =>
+    listen<UiRecording>(EVENTS.uiRecording, (event) => {
+      handler(event.payload);
+    }),
+
+  /** V9 lot D : avancement d'une charge. */
+  onLoad: (handler: (report: LoadReport) => void): Promise<UnlistenFn> =>
+    listen<LoadReport>(EVENTS.load, (event) => {
       handler(event.payload);
     }),
 };

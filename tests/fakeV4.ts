@@ -30,13 +30,17 @@ import type {
 
 import {
   buildTree,
+  defaultWsSecurity,
   newRequest,
+  soapRequest,
   okOutcome,
   stepViewOf,
   summaryOf,
   testView,
+  fakeProposal,
   type FakeWorkbench,
 } from "./fakeWorkbench";
+import { STEP_CATALOG } from "./fakeSteps";
 
 const fail = (kind: CommandError["kind"], message: string): never => {
   throw { kind, message } satisfies CommandError;
@@ -56,12 +60,12 @@ function slug(name: string): string {
 }
 
 /** Requête neuve au nom libre dans `folder`, comme `tree::create_request`. */
-function createRequest(wb: FakeWorkbench, folder: string, base: string): string {
+function createRequest(wb: FakeWorkbench, folder: string, base: string, soap = false): string {
   let name = base;
   for (let n = 2; [...wb.requests.keys()].includes(`${folder}/${slug(name)}.yml`); n += 1)
     name = `${base} ${String(n)}`;
   const path = `${folder}/${slug(name)}.yml`;
-  wb.requests.set(path, newRequest(name, { assertions: [] }));
+  wb.requests.set(path, soap ? soapRequest(name) : newRequest(name, { assertions: [] }));
   return path;
 }
 
@@ -98,7 +102,24 @@ export function newStep(id: string, kind: StepKind, file: string | null): FlowSt
       return { id, name: "Test existant", kind, test: "" };
     case "template":
       return { id, name: "Template", kind, template: "", values: {} };
+    case "nature":
+      return { id, name: "Étape du catalogue", kind, nature: "", subject: "", values: {} };
+    case "ui":
+      return {
+        id,
+        name: "Parcours dans le navigateur",
+        kind,
+        headless: true,
+        actions: [{ kind: "open" }],
+      };
+    case "manual":
+      return { id, name: "Étape manuelle", kind, action: "", expected: "" };
   }
+}
+
+/** Nom d'une nature du catalogue embarqué (« sql » → « SQL »). */
+function natureName(id: string): string {
+  return STEP_CATALOG.natures.find((n) => n.id === id)?.name ?? id;
 }
 
 function freeId(flow: Flow): string {
@@ -320,6 +341,7 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
               wb,
               path,
               name ?? (kind === "wait" ? "Requête de l'attente" : "Nouvelle requête"),
+              kind === "request" && args.protocol === "soap",
             )
           : null;
       const file = request === null ? null : (request.split("/").at(-1) ?? request);
@@ -329,7 +351,13 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
         kind === "request" && own !== null && !flow.steps.some((s) => s.id === own)
           ? own
           : freeId(flow);
-      const step = newStep(id, kind, file);
+      // V6 lot C : la nature « ui » du catalogue donne une étape IHM (`flow::edit::add_nature`).
+      const step = newStep(id, kind === "nature" && args.nature === "ui" ? "ui" : kind, file);
+      // V6 lot B2 : comme `flow::edit::add_nature`, l'étape prend le nom de la nature.
+      if (step.kind === "nature" && typeof args.nature === "string") {
+        step.nature = args.nature;
+        step.name = natureName(args.nature);
+      }
       insertStep(flow, step, args.placement as StepPlacement);
       wb.flows.set(path, flow);
       return { step: step.id, request };
@@ -349,6 +377,40 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
       wb.flows.set(path, flow);
       return testView(wb, path);
     }
+    case "flow_rewrite": {
+      // Comme `import::rewrite_from_test` : la proposition, ou une étape script.
+      const flow = clone(testView(wb, path).flow);
+      const at = flow.steps.findIndex((s) => s.id === args.step);
+      const step = flow.steps[at];
+      if (!step?.rewrite) return fail("invalidRequest", "Cette étape n'est pas à réécrire.");
+      const { rewrite } = step;
+      if (args.choice === "proposal") {
+        const proposal = fakeProposal(rewrite.code);
+        if (proposal.rows.length === 0)
+          return fail(
+            "invalidRequest",
+            "Ce script n'a pas d'équivalent sans code : réécrivez-le en JavaScript.",
+          );
+        const target = proposal.rows[1]?.cells[1];
+        const next = target === undefined ? step.next : rewrite.targets[target];
+        flow.steps[at] = {
+          id: step.id,
+          name: step.name,
+          kind: "condition",
+          check: { target: "vars.total", operator: "greaterThan", value: 0 },
+          otherwise: "fail",
+          ...(next === undefined ? {} : { next }),
+        };
+      } else {
+        const code = `// Script ${rewrite.language} d'origine, à réécrire en JavaScript :\n${rewrite.code
+          .split("\n")
+          .map((l) => `// ${l}`)
+          .join("\n")}\nthrow new Error("Étape à réécrire en JavaScript.");\n`;
+        flow.steps[at] = { id: step.id, name: step.name, kind: "script", code };
+      }
+      wb.flows.set(path, flow);
+      return null;
+    }
     case "flow_step_operation": {
       // Comme `flow::edit::from_operation` : la requête de l'opération, sans lien au contrat.
       const flow = testView(wb, path).flow;
@@ -359,6 +421,25 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
       const [method = "GET", route = "/"] = key.split(" ");
       const file = `${path}/${step.file}`;
       const current = wb.requests.get(file) ?? fail("notFound", "Cette requête n'existe plus.");
+      // V5 : une opération d'un contrat WSDL fait une étape SOAP (`contract::wsdl::request_for`).
+      if (String(args.contract).endsWith(".wsdl")) {
+        wb.requests.set(
+          file,
+          soapRequest(key, {
+            url: "{{baseUrl}}/ws/scoring",
+            soap: {
+              service: String(args.contract),
+              operation: key,
+              version: "1.1",
+              action: `urn:exemple:scoring#${key}`,
+              addressing: false,
+              attachments: [],
+              security: defaultWsSecurity(),
+            },
+          }),
+        );
+        return testView(wb, path);
+      }
       wb.requests.set(file, {
         ...current,
         name: key,

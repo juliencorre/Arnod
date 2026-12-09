@@ -131,8 +131,11 @@ describe("barre latérale du projet", () => {
       "Nouveau testCtrl+N",
       "Requête libre",
       "Requête GraphQL",
+      "Connexion WebSocket",
+      "Requête SOAP",
       "Nouveau dossierCtrl+Maj+N",
       "Ajouter un contrat…",
+      "Nouveau mock…",
       "Importer…",
       "Nouvel environnement…",
     ]);
@@ -266,6 +269,8 @@ describe("sections d'un projet", () => {
       "Nouveau testCtrl+N",
       "Requête libre",
       "Requête GraphQL",
+      "Connexion WebSocket",
+      "Requête SOAP",
       "Nouveau dossierCtrl+Maj+N",
     ]);
     await app.findAll('[role="menuitem"]')[0]?.trigger("keydown", { key: "ArrowDown" });
@@ -274,7 +279,11 @@ describe("sections d'un projet", () => {
     await flushPromises();
     await app.findAll('[role="menuitem"]')[2]?.trigger("keydown", { key: "ArrowDown" });
     await flushPromises();
-    await app.findAll('[role="menuitem"]')[3]?.trigger("keydown", { key: "Enter" });
+    await app.findAll('[role="menuitem"]')[3]?.trigger("keydown", { key: "ArrowDown" });
+    await flushPromises();
+    await app.findAll('[role="menuitem"]')[4]?.trigger("keydown", { key: "ArrowDown" });
+    await flushPromises();
+    await app.findAll('[role="menuitem"]')[5]?.trigger("keydown", { key: "Enter" });
     await flushPromises();
     // X6 : « Nouveau dossier » créé, nommé sur place ; Entrée le renomme et ouvre sa vue.
     expect(core.calls.find((c) => c.cmd === "tree_create_folder")?.args).toMatchObject({

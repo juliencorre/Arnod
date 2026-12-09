@@ -2,7 +2,15 @@
  * Faux cœur de la V3 (docs/plan-v3.md) : fichiers d'un corps (lot B). Tailles et chemins comme
  * `request::upload` : un fichier choisi ou déposé est rangé dans `fichiers/` du projet.
  */
-import type { BodyFile, CommandError, GraphqlSchema, GraphqlSuggestion } from "@/types/ipc";
+import type {
+  BodyFile,
+  ClientCert,
+  CommandError,
+  GraphqlSchema,
+  GraphqlSuggestion,
+  RequestDoc,
+  SendOutcome,
+} from "@/types/ipc";
 
 export interface FakeUploads {
   /** Lot A : schémas GraphQL gardés, par projet et adresse écrite. */
@@ -13,6 +21,12 @@ export interface FakeUploads {
   sizes: Map<string, number>;
   /** Prochain fichier rendu par « Choisir… » ; `null` : l'utilisateur annule. */
   nextPick: { name: string; size: number } | null;
+  /** Lot D : certificat client de chaque environnement, par projet et nom. */
+  certs: Map<string, ClientCert>;
+  /** Lot D : prochain PFX rendu par le sélecteur ; `null` : l'utilisateur annule. */
+  nextCertPick: string | null;
+  /** Lot D : phrase de passe qui ouvre le PFX choisi. */
+  certPassphrase: string;
 }
 
 const field = (
@@ -94,7 +108,32 @@ export function newUploads(): FakeUploads {
     nextSchema: boutiqueSchema(),
     sizes: new Map([["fichiers/facture-test.pdf", 84 * 1024]]),
     nextPick: { name: "facture-test.pdf", size: 84 * 1024 },
+    certs: new Map(),
+    nextCertPick: "C:\\Users\\poste\\Documents\\scoring-recette.pfx",
+    certPassphrase: "phrase",
   };
+}
+
+/** Lot D : certificat de « Recette fonctionnelle » de 3.4-d, déjà importé sur ce poste. */
+export function scoringCert(): ClientCert {
+  return {
+    domains: ["scoring.recette.partenaire.fr"],
+    installed: {
+      fileName: "scoring-recette.pfx",
+      subject: "boutique-tests",
+      issuer: "Partenaire CA",
+      notAfter: "12/03/2027",
+      fingerprint: "AB:CD",
+    },
+    vault: "coffre de Windows",
+  };
+}
+
+const certKey = (args: Record<string, unknown>) =>
+  `${String(args.project)}\n${String(args.name).toLowerCase()}`;
+
+function cert(up: FakeUploads, args: Record<string, unknown>): ClientCert {
+  return up.certs.get(certKey(args)) ?? { domains: [], vault: "coffre de Windows" };
 }
 
 function sizeLabel(bytes: number): string {
@@ -155,6 +194,44 @@ export function handleV3(up: FakeUploads, cmd: string, args: Record<string, unkn
       up.schemas.set(`${String(args.project)}\n${request.url}`, schema);
       return schema;
     }
+    case "environment_cert":
+      return cert(up, args);
+    case "environment_cert_pick":
+      return up.nextCertPick;
+    case "environment_cert_import": {
+      if (args.passphrase !== up.certPassphrase) {
+        throw {
+          kind: "invalidRequest",
+          message:
+            "Ce fichier ne s'ouvre pas : phrase de passe incorrecte, ou ce n'est pas un PFX.",
+        } satisfies CommandError;
+      }
+      const fileName = String(args.path).split(/[\\/]/).pop() ?? "certificat.pfx";
+      const next: ClientCert = {
+        ...cert(up, args),
+        installed: {
+          fileName,
+          subject: "boutique-tests",
+          issuer: "Partenaire CA",
+          notAfter: "12/03/2027",
+          fingerprint: "AB:CD",
+        },
+      };
+      up.certs.set(certKey(args), next);
+      return next;
+    }
+    case "environment_cert_remove": {
+      const rest = { ...cert(up, args) };
+      delete rest.installed;
+      up.certs.set(certKey(args), rest);
+      return rest;
+    }
+    case "environment_cert_domains": {
+      const domains = [...new Set((args.domains as string[]).map((d) => d.toLowerCase()))];
+      const next = { ...cert(up, args), domains };
+      up.certs.set(certKey(args), next);
+      return next;
+    }
     case "graphql_suggest": {
       const schema = up.schemas.get(`${String(args.project)}\n${String(args.url)}`);
       if (!schema) return [];
@@ -163,4 +240,79 @@ export function handleV3(up: FakeUploads, cmd: string, args: Record<string, unkn
     default:
       return undefined;
   }
+}
+
+/** Lot C : connexion « Suivre le paiement » (4.5-c), son attente et son extraction. */
+export function paymentSocket(): Partial<RequestDoc> {
+  return {
+    url: "wss://{{baseUrl}}/events",
+    websocket: {
+      message: '{"subscribe":"order.{{order.id}}"}',
+      wait: {
+        id: "attente",
+        target: "body.event",
+        operator: "equals",
+        value: "order.paid",
+        origin: "manual",
+        enabled: true,
+      },
+      timeoutMs: 5000,
+      close: true,
+    },
+    extractions: [{ name: "paidAt", source: "body.paidAt", enabled: true, scope: "runtime" }],
+  };
+}
+
+/** Lot C : résultat d'une connexion, comme `Network::websocket` (101, fil, attente jugée). */
+export function socketOutcome(paid = true): SendOutcome {
+  const at = Date.UTC(2026, 10, 7, 10, 42, 1);
+  const paidMessage = '{"event":"order.paid","paidAt":"2026-11-07T11:42:05Z"}';
+  const messages = [
+    { outgoing: true, at, afterMs: 0, data: '{"subscribe":"order.ord_8F2kQ"}' },
+    { outgoing: false, at: at + 80, afterMs: 80, data: '{"event":"subscribed"}' },
+    ...(paid ? [{ outgoing: false, at: at + 4100, afterMs: 4100, data: paidMessage }] : []),
+  ];
+  return {
+    response: {
+      status: 101,
+      statusText: "Switching Protocols",
+      headers: [["upgrade", "websocket"]],
+      body: paid ? paidMessage : '{"event":"subscribed"}',
+      truncated: false,
+      sizeBytes: 54,
+      waitMs: 60,
+      receiveMs: 4140,
+      totalMs: 4200,
+      timeline: {
+        dnsMs: null,
+        connectMs: null,
+        secure: true,
+        serverMs: 60,
+        receiveMs: 4140,
+        totalMs: 4200,
+      },
+      websocket: {
+        messages,
+        connectedMs: paid ? 4200 : 5000,
+        matched: paid ? 2 : null,
+        waited: true,
+        timedOut: !paid,
+        closed: true,
+        closedByServer: null,
+      },
+    },
+    assertions: [
+      {
+        id: "attente",
+        target: "body.event",
+        passed: paid,
+        message: paid ? null : 'Aucun message où event égal à "order.paid" en 5 s (1 reçu).',
+        actual: paid ? "reçu en 4,1 s" : null,
+        ignored: false,
+      },
+    ],
+    passed: paid,
+    slow: false,
+    sent: null,
+  };
 }

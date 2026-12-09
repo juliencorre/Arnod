@@ -705,7 +705,7 @@ pub fn issue_url(title: &str, message: &str, details: &[DetailRow]) -> String {
 }
 
 /// Date civile (année, mois, jour) d'un nombre de jours depuis 1970 (algorithme de H. Hinnant).
-fn civil(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);

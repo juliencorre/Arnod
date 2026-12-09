@@ -120,6 +120,7 @@ function emptyAuth(): Auth {
     name: "",
     value: "",
     location: "header",
+    domain: "",
     other: "",
     oauth2: emptyOAuth2(),
   };

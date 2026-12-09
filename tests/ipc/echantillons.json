@@ -174,6 +174,10 @@
       "location": "header",
       "other": "",
       "oauth2": {
+        "flow": "clientCredentials",
+        "authorizationUrl": "",
+        "callbackUrl": "",
+        "pkceDisabled": false,
         "accessTokenUrl": "",
         "clientId": "",
         "clientSecret": "",
@@ -181,7 +185,8 @@
         "credentials": "basicAuthHeader",
         "tokenPlacement": "header",
         "tokenName": "Authorization"
-      }
+      },
+      "domain": ""
     },
     "body": {
       "kind": "none",
@@ -224,6 +229,26 @@
     "graphql": {
       "query": "",
       "variables": ""
+    },
+    "websocket": {
+      "message": "",
+      "timeoutMs": 5000,
+      "close": true
+    },
+    "soap": {
+      "service": "",
+      "operation": "",
+      "version": "1.1",
+      "action": "",
+      "addressing": false,
+      "attachments": [],
+      "security": {
+        "usernameToken": true,
+        "digest": true,
+        "timestamp": true,
+        "ttl": 300,
+        "sign": false
+      }
     }
   }
 }

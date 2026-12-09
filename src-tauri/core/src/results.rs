@@ -329,6 +329,7 @@ mod tests {
                 receive_ms: 1,
                 total_ms: 2,
                 timeline: Default::default(),
+                websocket: None,
             },
             assertions: Vec::new(),
             passed: true,

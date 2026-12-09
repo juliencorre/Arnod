@@ -164,3 +164,91 @@ fn r10_bruno_avant_la_requete_modifie_la_requete() {
             .contains(&("X-Trace".to_owned(), "t-1".to_owned()))
     );
 }
+
+/// V4-P (R6) : un script Postman s'exécute avec `pm` émulé.
+#[test]
+fn pm5_postman_tests_variables_et_tests_herites() {
+    let code = r#"
+pm.test("statut 201", function () { pm.response.to.have.status(201); });
+const j = pm.response.json();
+pm.test("total cohérent", () => {
+  const sum = j.items.reduce((s, i) => s + i.price * i.qty, 0);
+  pm.expect(j.total).to.eql(sum);
+});
+pm.environment.set("orderId", j.id);
+pm.collectionVariables.set("count", j.items.length);
+tests["en-tête présent"] = pm.response.headers.has("Content-Type");
+pm.test("faux", () => pm.expect(pm.response.code).to.eql(200));
+"#;
+    let outcome = run_bruno(
+        Phase::Tests,
+        code,
+        &BTreeMap::new(),
+        None,
+        Some(&response(
+            201,
+            r#"{"id": "ord_1", "total": 30, "items": [{"price": 10, "qty": 3}]}"#,
+        )),
+    );
+    assert_eq!(outcome.error, None);
+    let names: Vec<(&str, bool)> = outcome
+        .tests
+        .iter()
+        .map(|t| (t.name.as_str(), t.passed))
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            ("statut 201", true),
+            ("total cohérent", true),
+            ("en-tête présent", true),
+            ("faux", false),
+        ]
+    );
+    assert_eq!(
+        outcome.set.get("orderId").map(String::as_str),
+        Some("ord_1")
+    );
+    assert_eq!(outcome.set.get("count").map(String::as_str), Some("1"));
+}
+
+#[test]
+fn pm5_postman_avant_la_requete_et_send_request_refuse() {
+    let request = ScriptRequest {
+        method: "POST".to_owned(),
+        url: "https://exemple.test/commandes".to_owned(),
+        headers: Vec::new(),
+        body: Some("{}".to_owned()),
+    };
+    let outcome = run_bruno(
+        Phase::BeforeRequest,
+        r#"pm.request.headers.add({ key: "X-Trace", value: pm.variables.get("trace") });
+pm.variables.set("debut", "1");"#,
+        &vars(&[("trace", "t-1")]),
+        Some(&request),
+        None,
+    );
+    let changed = outcome.request.expect("requête modifiée");
+    assert!(
+        changed
+            .headers
+            .contains(&("X-Trace".to_owned(), "t-1".to_owned()))
+    );
+    assert_eq!(outcome.set.get("debut").map(String::as_str), Some("1"));
+
+    let refused = run_bruno(
+        Phase::BeforeRequest,
+        r#"pm.sendRequest("https://exemple.test", () => {});"#,
+        &BTreeMap::new(),
+        Some(&request),
+        None,
+    );
+    assert!(
+        refused
+            .error
+            .as_deref()
+            .is_some_and(|e| e.contains("pm.sendRequest")),
+        "{:?}",
+        refused.error
+    );
+}
