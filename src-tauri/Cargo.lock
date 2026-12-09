@@ -148,6 +148,7 @@ dependencies = [
  "notify",
  "p12-keystore",
  "percent-encoding",
+ "quick-xml",
  "reqwest 0.12.28",
  "ring",
  "rquickjs",

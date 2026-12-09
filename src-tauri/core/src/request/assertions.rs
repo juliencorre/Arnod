@@ -37,6 +37,9 @@ pub struct AssertionResult {
 
 /// Valeur lue dans la réponse pour une cible.
 fn lookup(target: &str, response: &ResponseData, json: Option<&Value>) -> Option<Value> {
+    if crate::xml::xpath::is_xpath(target) {
+        return xpath_value(target, &response.body);
+    }
     if target == "status" {
         return Some(Value::from(response.status));
     }
@@ -65,6 +68,20 @@ fn lookup(target: &str, response: &ResponseData, json: Option<&Value>) -> Option
         return Some(current.clone());
     }
     None
+}
+
+/// Valeur d'une expression XPath dans un corps XML (V5, R4) : texte du premier nœud trouvé,
+/// nombre de `count(…)`. Un corps qui n'est pas du XML, une expression hors du sous-ensemble ou
+/// un ensemble vide ne donnent rien.
+fn xpath_value(expression: &str, body: &str) -> Option<Value> {
+    use crate::xml::xpath::XValue;
+    match crate::xml::xpath::evaluate_text(expression, body)?.ok()? {
+        XValue::Nodes(nodes) => nodes.into_iter().next().map(Value::from),
+        XValue::Number(number) if number.fract() == 0.0 => Some(Value::from(number as i64)),
+        XValue::Number(number) => Some(Value::from(number)),
+        XValue::Text(text) => Some(Value::from(text)),
+        XValue::Bool(flag) => Some(Value::from(flag)),
+    }
 }
 
 /// Valeur lue dans une réponse pour une cible (`body.id`, `headers.Nom`,
@@ -140,6 +157,9 @@ fn equals(actual: &Value, expected: &Scalar) -> bool {
             .is_some_and(|(b, a)| (a - b).abs() < f64::EPSILON),
         (Value::String(a), Scalar::Text(b)) => a == b,
         (Value::String(a), Scalar::Int(b)) => *a == b.to_string(),
+        // Texte d'un nœud XML (V5) : `true` ou `12.5` écrits dans le document.
+        (Value::String(a), Scalar::Bool(b)) => *a == b.to_string(),
+        (Value::String(a), Scalar::Float(b)) => a.trim().parse::<f64>().is_ok_and(|a| a == *b),
         (Value::Bool(a), Scalar::Text(b)) => a.to_string() == *b,
         _ => false,
     }
@@ -561,6 +581,41 @@ mod tests {
 
     fn check(a: &Assertion, r: &ResponseData) -> AssertionResult {
         evaluate_all(std::slice::from_ref(a), r).remove(0)
+    }
+
+    #[test]
+    fn r4_cible_xpath_dans_un_corps_xml() {
+        let r = response(
+            200,
+            "<soap:Envelope xmlns:soap=\"urn:s\"><soap:Body><r><creditOk>true</creditOk>\
+             <score>712.5</score><l>1</l><l>2</l></r></soap:Body></soap:Envelope>",
+        );
+        assert!(check(&assertion("//creditOk", Operator::Exists, None), &r).passed);
+        assert!(
+            check(
+                &assertion("//creditOk", Operator::Equals, Some(Scalar::Bool(true))),
+                &r
+            )
+            .passed
+        );
+        assert!(
+            check(
+                &assertion("//score", Operator::Equals, Some(Scalar::Float(712.5))),
+                &r
+            )
+            .passed
+        );
+        assert!(
+            check(
+                &assertion("count(//l)", Operator::Equals, Some(Scalar::Int(2))),
+                &r
+            )
+            .passed
+        );
+        // « SOAP Fault absent » (R2).
+        assert!(check(&assertion("//Fault", Operator::IsUndefined, None), &r).passed);
+        let json = response(200, r#"{"a":1}"#);
+        assert!(!check(&assertion("//a", Operator::Exists, None), &json).passed);
     }
 
     #[test]

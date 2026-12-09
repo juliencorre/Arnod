@@ -37,7 +37,8 @@ fn text_of(value: &Value) -> String {
 
 /// Source qu'Arnod sait lire : corps, en-tête, statut ou durée.
 fn known(source: &str) -> bool {
-    matches!(source, "status" | "responseTime")
+    crate::xml::xpath::is_xpath(source)
+        || matches!(source, "status" | "responseTime")
         || source.starts_with("headers.")
         || source == "body"
         || source.starts_with("body.")
@@ -74,7 +75,7 @@ pub fn apply(
                     format!("« {source} » est absent : la variable n'est pas remplie.")
                 } else {
                     format!(
-                        "Expression « {source} » non reconnue (body.chemin, headers.Nom ou status attendu) : la variable n'est pas remplie."
+                        "Expression « {source} » non reconnue (body.chemin, XPath, headers.Nom ou status attendu) : la variable n'est pas remplie."
                     )
                 }
             });
@@ -120,6 +121,22 @@ mod tests {
             scope: crate::request::model::ExtractionScope::Runtime,
             enabled: true,
         }
+    }
+
+    #[test]
+    fn so4_extraction_xpath() {
+        let response = data(
+            200,
+            &[],
+            "<Envelope><Body><R><creditOk>true</creditOk></R></Body></Envelope>",
+        );
+        let values = apply(
+            &[extraction("creditOk", "//creditOk"), extraction("n", "count(//R)")],
+            &response,
+            &data(0, &[], ""),
+        );
+        assert_eq!(values[0].value.as_deref(), Some("true"));
+        assert_eq!(values[1].value.as_deref(), Some("1"));
     }
 
     #[test]

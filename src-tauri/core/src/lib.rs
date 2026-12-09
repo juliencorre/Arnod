@@ -47,6 +47,7 @@ pub mod trial;
 pub mod ts_contract;
 pub mod watch;
 pub mod websocket;
+pub mod xml;
 pub mod workbench;
 
 #[cfg(test)]
