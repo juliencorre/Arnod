@@ -311,6 +311,18 @@ pub struct FlowInfo {
     /// Résultat de chaque cas d'un jeu de données (R12).
     #[serde(default)]
     pub cases: Vec<CaseResult>,
+    /// Exécution d'une étape IHM (V6 lot C, 4.3-i) : actions, captures, console, réseau.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub ui: Option<crate::ui::Run>,
+    /// Étape manuelle (V7 lot D1, 4.6-b) : consigne, attente, réponse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub manual: Option<crate::flow::ManualStep>,
+    /// L'erreur vient du réseau (délai, connexion, TLS, DNS) : catégorie « environnement » d'un
+    /// échec de campagne (`docs/plan-v8.md`, R5).
+    #[serde(default)]
+    pub network: bool,
 }
 
 /// Résultat d'un cas d'un jeu de données (4.7-b, R12).
@@ -671,7 +683,37 @@ struct RunHandle {
     project: Uuid,
     view: Mutex<RunView>,
     cancel: Cancel,
+    /// Appelé une fois le run terminé (V7 lot C1 : l'exécution d'une campagne s'écrit alors).
+    on_finish: Mutex<Option<RunFinish>>,
+    /// Étapes manuelles en attente de réponse, par ligne du run (V7 lot D1, R6 : sur le poste).
+    manual: Mutex<HashMap<usize, tokio::sync::oneshot::Sender<crate::flow::ManualAnswer>>>,
 }
+
+/// Demande la réponse d'une étape manuelle ailleurs que dans l'application : la ligne de
+/// commande la lit au terminal (5.3-b).
+pub trait ManualAsker: Send + Sync {
+    fn ask(
+        &self,
+        ask: crate::flow::ManualStep,
+    ) -> crate::flow::engine::BoxFuture<'static, crate::flow::ManualAnswer>;
+}
+
+/// Réponse d'une étape manuelle lue par un code bloquant (le terminal), hors du fil du runtime.
+pub fn manual_blocking(
+    read: impl FnOnce() -> crate::flow::ManualAnswer + Send + 'static,
+) -> crate::flow::engine::BoxFuture<'static, crate::flow::ManualAnswer> {
+    Box::pin(async move {
+        tokio::task::spawn_blocking(read)
+            .await
+            .unwrap_or_else(|_| crate::flow::ManualAnswer {
+                verdict: crate::flow::ManualVerdict::Blocked,
+                comment: "La réponse n'a pas pu être lue.".to_owned(),
+            })
+    })
+}
+
+/// Suite donnée à un run terminé, avec le projet et la vue finale.
+pub type RunFinish = Box<dyn FnOnce(&ProjectCtx, &RunView) + Send>;
 
 /// Exécutions en cours, statuts des requêtes et coffre des secrets.
 pub struct Workbench {
@@ -697,9 +739,11 @@ pub struct Workbench {
     network: Arc<Network>,
     /// V5 lot D : mocks du poste, démarrés par un run sur leur environnement.
     mocks: Mutex<Option<Arc<crate::mock::Mocks>>>,
+    /// V7 lot D1 : qui répond aux étapes manuelles hors de l'application (terminal).
+    manual_asker: Mutex<Option<Arc<dyn ManualAsker>>>,
 }
 
-fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0))
@@ -749,7 +793,45 @@ impl Workbench {
             runtime: Mutex::new(HashMap::new()),
             network,
             mocks: Mutex::new(None),
+            manual_asker: Mutex::new(None),
         }
+    }
+
+    /// V7 lot D1 : les étapes manuelles sont demandées par `asker` (terminal) au lieu
+    /// d'attendre la réponse de l'application.
+    pub fn set_manual_asker(&self, asker: Arc<dyn ManualAsker>) {
+        if let Ok(mut slot) = self.manual_asker.lock() {
+            *slot = Some(asker);
+        }
+    }
+
+    pub(crate) fn manual_asker(&self) -> Option<Arc<dyn ManualAsker>> {
+        self.manual_asker.lock().ok().and_then(|slot| slot.clone())
+    }
+
+    /// Répond à l'étape manuelle de la ligne `index` du run `run` (4.6-b, 4.6-c).
+    pub fn answer_manual(
+        &self,
+        run: Uuid,
+        index: usize,
+        answer: crate::flow::ManualAnswer,
+    ) -> Result<(), CommandError> {
+        let handle = self
+            .runs
+            .lock()
+            .map_err(|_| busy())?
+            .get(&run)
+            .cloned()
+            .ok_or_else(|| not_found("Cette exécution est terminée."))?;
+        let sender = handle
+            .manual
+            .lock()
+            .map_err(|_| busy())?
+            .remove(&index)
+            .ok_or_else(|| not_found("Cette étape n'attend plus de réponse."))?;
+        sender
+            .send(answer)
+            .map_err(|_| not_found("Cette étape n'attend plus de réponse."))
     }
 
     /// Coffre du poste (V6 lot B2 : champs secrets des étapes du catalogue).
@@ -1565,7 +1647,19 @@ impl Workbench {
         only: Option<Vec<String>>,
         confirmed: bool,
     ) -> Result<RunView, CommandError> {
-        self.launch(ctx, folder, env, only, None, confirmed)
+        self.launch(ctx, folder, env, only, None, confirmed, None)
+    }
+
+    /// Run d'une sélection de requêtes, puis `on_finish` sur sa vue finale (campagnes, V7 C1).
+    pub fn start_run_then(
+        self: &Arc<Self>,
+        ctx: &ProjectCtx,
+        env: &str,
+        only: Vec<String>,
+        confirmed: bool,
+        on_finish: RunFinish,
+    ) -> Result<RunView, CommandError> {
+        self.launch(ctx, "", env, Some(only), None, confirmed, Some(on_finish))
     }
 
     /// Run des requêtes liées au contrat `path` (C10, R12).
@@ -1580,9 +1674,10 @@ impl Workbench {
             .map(|contract| contract.title)
             .unwrap_or_else(|_| path.to_owned());
         let paths = contract_file::linked_paths(&ctx.root, path);
-        self.launch(ctx, "", env, Some(paths), Some(name), confirmed)
+        self.launch(ctx, "", env, Some(paths), Some(name), confirmed, None)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn launch(
         self: &Arc<Self>,
         ctx: &ProjectCtx,
@@ -1591,6 +1686,7 @@ impl Workbench {
         only: Option<Vec<String>>,
         contract: Option<String>,
         confirmed: bool,
+        on_finish: Option<RunFinish>,
     ) -> Result<RunView, CommandError> {
         let (variables, environment) = self.variables(ctx, env)?;
         let (items, plan) = run::build(&ctx.root, folder, only.as_deref(), contract.is_some())?;
@@ -1639,6 +1735,8 @@ impl Workbench {
                 project: ctx.id,
                 view: Mutex::new(view.clone()),
                 cancel: Cancel::new(),
+                on_finish: Mutex::new(on_finish),
+                manual: Mutex::new(HashMap::new()),
             });
             Self::forget_old_runs(&mut runs);
             runs.insert(view.id, handle.clone());
@@ -1646,6 +1744,9 @@ impl Workbench {
         };
         if view.finished {
             self.save_last_run(ctx, &view);
+            if let Some(finish) = handle.on_finish.lock().ok().and_then(|mut f| f.take()) {
+                finish(ctx, &view);
+            }
             return Ok(view);
         }
         // Runtime de l'application (Tauri) ou du cœur : la commande qui lance le run n'est pas
@@ -1695,6 +1796,11 @@ impl Workbench {
             self.save_last_run(&ctx, &view);
             view.clone()
         });
+        if let Some(view) = &finished
+            && let Some(finish) = handle.on_finish.lock().ok().and_then(|mut f| f.take())
+        {
+            finish(&ctx, view);
+        }
         if let (Some(view), Some(notifier)) = (finished, self.notifier()) {
             notifier.run_changed(ctx.id, &view);
         }
@@ -1862,6 +1968,7 @@ impl Workbench {
             Some(failed),
             previous.contract,
             confirmed,
+            None,
         )
     }
 }
@@ -1912,7 +2019,10 @@ pub fn test_steps(nodes: &[tree::TreeNode]) -> HashMap<String, (String, usize)> 
 }
 
 mod client_cert;
+mod load;
 mod run;
+
+pub use load::Measured;
 
 #[cfg(test)]
 mod tests;
@@ -1924,3 +2034,7 @@ mod v4_tests;
 mod v5_tests;
 #[cfg(test)]
 mod v6_tests;
+#[cfg(test)]
+mod v6c_tests;
+#[cfg(test)]
+mod v7_tests;

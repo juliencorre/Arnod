@@ -250,7 +250,9 @@ impl Builder<'_> {
                     line.flow.step_id = Some(step.id.clone());
                     lines.push(line);
                 }
-                let paths: Vec<&str> = lines.iter().map(|l| l.path.as_str()).collect();
+                // Le chemin du test lui-même le retient entier (campagnes, V7 C1).
+                let mut paths: Vec<&str> = lines.iter().map(|l| l.path.as_str()).collect();
+                paths.push(path);
                 if !self.wanted(&paths) {
                     return;
                 }
@@ -711,6 +713,8 @@ pub(super) struct Played {
     pub passed: bool,
     pub cancelled: bool,
     pub error: Option<String>,
+    /// L'erreur vient du réseau (R5 de la V8).
+    pub network: bool,
     pub outcome: Option<SendOutcome>,
     pub raw: Option<ResponseData>,
     /// Valeurs extraites et posées par les scripts, non masquées.
@@ -735,6 +739,7 @@ impl Workbench {
             passed: false,
             cancelled: false,
             error: Some(message),
+            network: false,
             outcome: None,
             raw: None,
             values: BTreeMap::new(),
@@ -813,6 +818,7 @@ impl Workbench {
                     passed: outcome.passed,
                     cancelled: false,
                     error: None,
+                    network: false,
                     raw: Some(exchange.raw.data()),
                     outcome: Some(outcome),
                     values,
@@ -823,8 +829,10 @@ impl Workbench {
                 error.message = variables.mask(&error.message);
                 self.share_played(ctx, path, &version, &Err(error.clone()));
                 let cancelled = error.kind == CommandErrorKind::Cancelled;
+                let network = error.kind == CommandErrorKind::Network || error.failure.is_some();
                 Played {
                     cancelled,
+                    network,
                     ..failed(error.message)
                 }
             }
@@ -858,7 +866,7 @@ impl Workbench {
         let outcome = played.outcome.clone();
         let error = played.error.clone();
         let shown = played.shown.clone();
-        let (passed, cancelled) = (played.passed, played.cancelled);
+        let (passed, cancelled, network) = (played.passed, played.cancelled, played.network);
         self.update(ctx, handle, index, move |i| {
             let sticky =
                 i.flow.passes > 0 && matches!(i.status, ItemStatus::Failed | ItemStatus::Error);
@@ -884,6 +892,7 @@ impl Workbench {
                     ItemStatus::Failed
                 };
                 i.error = error;
+                i.flow.network = network;
             }
         });
     }
@@ -1647,6 +1656,70 @@ impl Runner for StepRunner<'_> {
         })
     }
 
+    fn ui<'a>(
+        &'a self,
+        step: &'a str,
+        headless: bool,
+        actions: &'a [crate::ui::Action],
+    ) -> BoxFuture<'a, crate::ui::Outcome> {
+        Box::pin(async move {
+            let root = crate::ui::captures_root(&self.ctx.data_dir, self.ctx.id);
+            let (step, actions) = (step.to_owned(), actions.to_vec());
+            tokio::task::spawn_blocking(move || {
+                crate::ui::play_kept(&root, &step, headless, &actions)
+            })
+            .await
+            .unwrap_or_else(|_| crate::ui::Outcome {
+                error: Some("L'étape IHM s'est arrêtée sans résultat.".to_owned()),
+                ..crate::ui::Outcome::default()
+            })
+        })
+    }
+
+    fn manual<'a>(
+        &'a self,
+        step: &'a str,
+        ask: &'a crate::flow::ManualStep,
+    ) -> BoxFuture<'a, crate::flow::ManualAnswer> {
+        Box::pin(async move {
+            let blocked = |comment: &str| crate::flow::ManualAnswer {
+                verdict: crate::flow::ManualVerdict::Blocked,
+                comment: comment.to_owned(),
+            };
+            // Un test appelé n'a pas de ligne : personne ne peut répondre.
+            let Some(index) = self.index(step) else {
+                return blocked("Une étape manuelle d'un test appelé ne se joue pas.");
+            };
+            let mut ask = ask.clone();
+            if let Ok(view) = self.handle.view.lock()
+                && let Some(item) = view.items.get(index)
+            {
+                ask.test = item.test.clone().unwrap_or_default();
+                ask.step = item.step;
+            }
+            ask.action = self.variables.mask(&ask.action);
+            ask.expected = self.variables.mask(&ask.expected);
+            if let Some(asker) = self.bench.manual_asker() {
+                return asker.ask(ask).await;
+            }
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            match self.handle.manual.lock() {
+                Ok(mut pending) => {
+                    pending.insert(index, sender);
+                }
+                Err(_) => return blocked("L'état des exécutions est indisponible."),
+            }
+            let answer = tokio::select! {
+                answer = receiver => answer.unwrap_or_else(|_| blocked("Exécution arrêtée.")),
+                () = self.handle.cancel.cancelled() => blocked("Exécution annulée."),
+            };
+            if let Ok(mut pending) = self.handle.manual.lock() {
+                pending.remove(&index);
+            }
+            answer
+        })
+    }
+
     fn substitute(&self, text: &str, vars: &BTreeMap<String, String>) -> Result<String, String> {
         let mut variables = self.variables.clone();
         variables.values.extend(self.base.clone());
@@ -1672,6 +1745,13 @@ impl Runner for StepRunner<'_> {
                     if report.detail.is_some() {
                         i.flow.detail = report.detail;
                     }
+                    if let Some(mut manual) = report.manual {
+                        manual.test = i.test.clone().unwrap_or_default();
+                        manual.step = i.step;
+                        manual.action = variables.mask(&manual.action);
+                        manual.expected = variables.mask(&manual.expected);
+                        i.flow.manual = Some(manual);
+                    }
                     return;
                 }
                 StepState::Passed => i.status = ItemStatus::Passed,
@@ -1681,6 +1761,20 @@ impl Runner for StepRunner<'_> {
             i.flow.passes += 1;
             i.flow.detail = report.detail.map(|d| variables.mask(&d));
             i.flow.branch = report.branch;
+            if let Some(mut ui) = report.ui {
+                for action in &mut ui.actions {
+                    action.value = action.value.take().map(|v| variables.mask(&v));
+                    action.message = action.message.take().map(|m| variables.mask(&m));
+                }
+                i.flow.ui = Some(ui);
+            }
+            if let Some(mut manual) = report.manual {
+                manual.test = i.test.clone().unwrap_or_default();
+                manual.step = i.step;
+                manual.action = variables.mask(&manual.action);
+                manual.expected = variables.mask(&manual.expected);
+                i.flow.manual = Some(manual);
+            }
             if report.duration_ms.is_some() {
                 i.duration_ms = report.duration_ms;
             }

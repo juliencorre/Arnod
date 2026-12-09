@@ -496,6 +496,13 @@ function opener(id: string): { label: string; run: () => void } | null {
   background: var(--color-family-messages-bg);
 }
 
+.palette__item--interface,
+.node--interface {
+  border-color: var(--color-family-interface-border);
+  color: var(--color-family-interface-text);
+  background: var(--color-family-interface-bg);
+}
+
 .palette__item--files,
 .node--files {
   border-color: var(--color-family-files-border);

@@ -148,6 +148,14 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
             subject: String::new(),
             values: BTreeMap::new(),
         },
+        StepKind::Ui => Action::Ui {
+            headless: true,
+            actions: vec![crate::ui::Action::default()],
+        },
+        StepKind::Manual => Action::Manual {
+            action: String::new(),
+            expected: String::new(),
+        },
     };
     let name = match kind {
         StepKind::Request => String::new(),
@@ -159,6 +167,8 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
         StepKind::Test => "Test existant".to_owned(),
         StepKind::Template => "Template".to_owned(),
         StepKind::Nature => "Étape du catalogue".to_owned(),
+        StepKind::Ui => "Parcours dans le navigateur".to_owned(),
+        StepKind::Manual => "Étape manuelle".to_owned(),
     };
     Step {
         id,
@@ -183,13 +193,20 @@ pub fn add_nature(
     let ext = Extensions::read(root);
     let (_, children) = folder_files(root, &ext, path)?;
     let mut flow = test_flow(root, &ext, path, &children);
-    let mut step = new_step(&flow, StepKind::Nature, None);
-    step.name = definition.name.clone();
-    step.action = Action::Nature {
-        nature: definition.id,
-        subject: String::new(),
-        values: BTreeMap::new(),
-    };
+    let ui = matches!(&definition.engine, crate::steps::definition::Engine::Builtin { id, .. } if id == "ui");
+    let mut step = new_step(
+        &flow,
+        if ui { StepKind::Ui } else { StepKind::Nature },
+        None,
+    );
+    if !ui {
+        step.name = definition.name.clone();
+        step.action = Action::Nature {
+            nature: definition.id,
+            subject: String::new(),
+            values: BTreeMap::new(),
+        };
+    }
     let id = step.id.clone();
     insert(&mut flow, step, placement);
     save(root, path, &flow)?;
