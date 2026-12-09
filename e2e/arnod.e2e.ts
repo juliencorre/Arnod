@@ -17,7 +17,8 @@
  */
 import { type ChildProcess, execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createHash } from "node:crypto";
+import type { AddressInfo, Socket } from "node:net";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -3893,6 +3894,90 @@ describe("Version 3, lot A - GraphQL (4.5-a)", () => {
     expect(JSON.parse(received.at(-1)?.body ?? "{}")).toMatchObject({
       query: "query { order { status } }",
     });
+  });
+});
+
+describe("Version 3, lot C - WebSocket (4.5-c)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  let server: Server;
+  const received: string[] = [];
+
+  /** Trame texte du serveur (non masquée, moins de 126 octets). */
+  const frame = (text: string): Buffer =>
+    Buffer.concat([Buffer.from([0x81, Buffer.byteLength(text)]), Buffer.from(text)]);
+
+  beforeAll(async () => {
+    server = createServer((_request, response) => {
+      response.writeHead(404);
+      response.end();
+    });
+    // Poignée de main (RFC 6455) puis : premier message reçu, `subscribed`, puis `order.paid`.
+    server.on("upgrade", (request, socket: Socket) => {
+      const key = request.headers["sec-websocket-key"] ?? "";
+      const accept = createHash("sha1")
+        .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+        .digest("base64");
+      socket.write(
+        `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+      );
+      let buffer = Buffer.alloc(0);
+      socket.on("data", (chunk: Buffer) => {
+        buffer = Buffer.concat([buffer, chunk]);
+        while (buffer.length >= 6) {
+          const opcode = (buffer[0] ?? 0) & 0x0f;
+          const length = (buffer[1] ?? 0) & 0x7f;
+          if (length > 125 || buffer.length < 6 + length) return;
+          const mask = buffer.subarray(2, 6);
+          const data = Buffer.from(
+            buffer.subarray(6, 6 + length).map((b, i) => b ^ (mask[i % 4] ?? 0)),
+          );
+          buffer = buffer.subarray(6 + length);
+          if (opcode === 0x8) {
+            socket.end(Buffer.from([0x88, 0x02, 0x03, 0xe8]));
+            return;
+          }
+          if (opcode === 0x1) {
+            received.push(data.toString("utf8"));
+            socket.write(frame('{"event":"subscribed"}'));
+            setTimeout(() => {
+              socket.write(frame('{"event":"order.paid","paidAt":"2026-11-07T11:42:05Z"}'));
+            }, 300);
+          }
+        }
+      });
+      socket.on("error", () => undefined);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = String((server.address() as AddressInfo).port);
+    writeFileSync(
+      path.join(project(), "suivre-le-paiement.yml"),
+      `info:\n  name: Suivre le paiement\n  type: websocket\nwebsocket:\n  url: ws://127.0.0.1:${port}/events\n  message:\n    type: json\n    data: '{"subscribe":"order.ord_8F2kQ"}'\n`,
+    );
+  });
+
+  afterAll(() => closeServer(server));
+
+  it("la connexion envoie son message, attend order.paid et montre le fil", async () => {
+    await openTreeRequest("Suivre le paiement");
+    await browser.$(".request-tab .ws").waitForExist({ timeout: 10_000 });
+    await browser.$(".request-tab .ws__check input[type='checkbox']").click();
+    await browser.$(".request-tab [aria-label='Champ du message attendu']").setValue("event");
+    await browser.$(".request-tab [aria-label='Valeur attendue']").setValue("order.paid");
+    // L'attente s'enregistre dans extensions.arnod de la racine (Q3).
+    await browser.waitUntil(
+      () => readFileSync(path.join(project(), "opencollection.yml"), "utf8").includes("order.paid"),
+      { timeout: 15_000, timeoutMsg: "attente enregistrée attendue" },
+    );
+    await clickText(".request-tab button", "Connecter");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$(".wsm__end").isExisting()) &&
+        (await browser.$(".wsm__end").getText()).includes("reçu en"),
+      { timeout: 15_000, timeoutMsg: "message attendu reçu" },
+    );
+    expect(received).toContain('{"subscribe":"order.ord_8F2kQ"}');
+    expect(await browser.$$(".wsm__row").length).toBe(3);
+    await screenshot(browser, "v3-websocket");
   });
 });
 

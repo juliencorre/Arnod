@@ -936,7 +936,8 @@ const welcome = computed(
   color: var(--color-danger);
 }
 
-.zone__badge--gql {
+.zone__badge--gql,
+.zone__badge--ws {
   color: var(--color-family-data-text);
 }
 

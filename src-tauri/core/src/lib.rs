@@ -45,6 +45,7 @@ pub mod trial;
 #[cfg(any(test, feature = "ts"))]
 pub mod ts_contract;
 pub mod watch;
+pub mod websocket;
 pub mod workbench;
 
 #[cfg(test)]

@@ -580,8 +580,12 @@ pub fn prepare_with(
     } else {
         None
     };
+    // V3 lot C : le message d'une connexion WebSocket, envoyé après la poignée de main (R7).
+    let websocket =
+        (request.protocol == Protocol::Websocket).then(|| sub(&request.websocket.message));
     let (body, content_type) = match body.kind {
         _ if graphql.is_some() => (graphql, Some("application/json")),
+        _ if websocket.is_some() => (websocket.filter(|m| !m.is_empty()), None),
         BodyKind::None | BodyKind::Other => (None, None),
         BodyKind::Multipart | BodyKind::File => (None, Some(upload_type.as_str())),
         BodyKind::Xml => (Some(sub(body.content())), Some("application/xml")),
@@ -639,7 +643,18 @@ pub fn prepare_with(
         url.push(separator);
         url.push_str(&query.join("&"));
     }
-    if !url.starts_with("http://") && !url.starts_with("https://") {
+    let lower = url.to_ascii_lowercase();
+    if request.protocol == Protocol::Websocket {
+        if !lower.starts_with("ws://") && !lower.starts_with("wss://") {
+            return Err(CommandError::new(
+                CommandErrorKind::InvalidRequest,
+                format!(
+                    "L'adresse « {} » doit commencer par ws:// ou wss://.",
+                    variables.mask(&url)
+                ),
+            ));
+        }
+    } else if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err(CommandError::new(
             CommandErrorKind::InvalidRequest,
             format!(

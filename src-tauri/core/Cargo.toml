@@ -37,7 +37,7 @@ dunce = "1"
 # Client HTTP : TLS rustls (pas d'OpenSSL).
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # Tâches, annulation et concurrence des envois et des runs.
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util"] }
 # Coffre du système pour les secrets (Windows : gestionnaire d'identification).
 keyring = { version = "3", default-features = false, features = ["windows-native", "apple-native", "sync-secret-service"], optional = true }
 # Corbeille du système pour la suppression des dossiers et requêtes.
@@ -81,3 +81,4 @@ windows-registry = "0.101"
 tempfile = "3"
 # Serveur HTTP simulé pour les tests des envois et des runs.
 wiremock = "0.6"
+tokio = { version = "1", features = ["net"] }

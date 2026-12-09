@@ -24,7 +24,7 @@ use crate::http::{Cancel, HttpResponse};
 use crate::network::Session;
 use crate::request::assertions::{AssertionResult, ResponseData};
 use crate::request::extract::{self, ExtractedValue};
-use crate::request::model::{Method, Pair, Request, Scalar, ScriptSource};
+use crate::request::model::{Method, Pair, Protocol, Request, Scalar, ScriptSource};
 use crate::request::resolve::{self, Variables};
 use crate::request::{file, inherit};
 use crate::script::{self, Phase, ScriptRequest};
@@ -581,10 +581,29 @@ impl Workbench {
             project: ctx.id,
             environment: variables.environment.clone(),
         };
-        let raw = self
-            .network
-            .send(&mut prepared, Some(&session), cancel)
-            .await;
+        let raw = if request.protocol == Protocol::Websocket {
+            // V3 lot C (R7) : valeur attendue `{{…}}` résolue, gardée dans la requête jouée.
+            if let Some(wait) = request.websocket.wait.as_mut()
+                && let Some(Scalar::Text(text)) = &wait.value
+                && text.contains("{{")
+                && let Ok(resolved) = resolve::substitute(text, &variables)
+            {
+                wait.value = Some(scalar_of(&resolved));
+            }
+            self.network
+                .websocket(
+                    &mut prepared,
+                    Some(&session),
+                    &request.websocket,
+                    request.websocket.wait.as_ref(),
+                    cancel,
+                )
+                .await
+        } else {
+            self.network
+                .send(&mut prepared, Some(&session), cancel)
+                .await
+        };
         let variables = variables.hiding(&prepared.hidden);
         let raw = raw.map_err(|mut e| {
             e.message = variables.mask(&e.message);
@@ -722,6 +741,7 @@ impl Workbench {
             Ok(mut request) => {
                 // Héritage des dossiers et de la collection (R3, R4, R15).
                 request.inherited = inherit::resolve(&ctx.root, path);
+                crate::websocket::store::merge(&ctx.root, path, &mut request);
                 request
             }
             Err(error) => return failed(variables.mask(&error.message)),
@@ -1487,6 +1507,13 @@ impl<'a> StepRunner<'a> {
 }
 
 impl Runner for StepRunner<'_> {
+    fn listens(&self, file: &str) -> bool {
+        let path = join(&self.folder, file);
+        tree::resolve(&self.ctx.root, &path)
+            .and_then(|p| file::read(&p))
+            .is_ok_and(|r| r.protocol == Protocol::Websocket)
+    }
+
     fn request<'a>(
         &'a self,
         step: &'a str,

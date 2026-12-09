@@ -237,7 +237,7 @@ export type HtmlNode = { "kind": "text", text: string, } | { "kind": "element", 
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
 
-export type HttpResponse = { status: number, statusText: string, headers: Array<[string, string]>, body: string, truncated: boolean, sizeBytes: number, waitMs: number, receiveMs: number, totalMs: number, timeline: Timeline, };
+export type HttpResponse = { status: number, statusText: string, headers: Array<[string, string]>, body: string, truncated: boolean, sizeBytes: number, waitMs: number, receiveMs: number, totalMs: number, timeline: Timeline, websocket?: WsTranscript, };
 
 export type ImportCounts = { folders: number, requests: number, environments: number, assertions: number, extractions: number, secrets: number, dynamicValues: number, scripts: number, };
 
@@ -361,7 +361,7 @@ export type PropertyOrigin = { "kind": "here" } | { "kind": "folder", folder: st
 
 export type ProposeInput = { status: number, durationMs: number, headers: Array<[string, string]>, body: string, };
 
-export type Protocol = "http" | "graphql";
+export type Protocol = "http" | "graphql" | "websocket";
 
 export type ProxyMode = "system" | "none" | "manual";
 
@@ -379,7 +379,7 @@ export type ReportFormat = "junit" | "allure" | "html";
 
 export type RequestConflict = { items: Array<ConflictItem>, modifiedAt: number | null, };
 
-export type RequestDoc = { name: string, description: string, tags: Array<string>, method: HttpMethod, url: string, params: Array<Pair>, headers: Array<Pair>, auth: Auth, body: Body, settings: RequestSettings, docs: string, assertions: Array<Assertion>, extractions: Array<Extraction>, seq?: number, examples: Array<Example>, contract?: ContractLink, data?: DataLink, preserved: Array<string>, inherited: Inherited, protocol: Protocol, graphql: GraphqlBody, };
+export type RequestDoc = { name: string, description: string, tags: Array<string>, method: HttpMethod, url: string, params: Array<Pair>, headers: Array<Pair>, auth: Auth, body: Body, settings: RequestSettings, docs: string, assertions: Array<Assertion>, extractions: Array<Extraction>, seq?: number, examples: Array<Example>, contract?: ContractLink, data?: DataLink, preserved: Array<string>, inherited: Inherited, protocol: Protocol, graphql: GraphqlBody, websocket: WebsocketSpec, };
 
 export type RequestInput = { environment: string, known: Array<string>, variables: Array<KnownVariable>, unknown: Array<UnknownVariable>, added: Array<AddedHeader>, secrets: Array<ClearSecret>, };
 
@@ -607,6 +607,8 @@ export type VariableSource = { environment: string, value: string | null, };
 
 export type VariableUser = { path: string, name: string, method: HttpMethod, url: string, variables: Array<string>, };
 
+export type WebsocketSpec = { message: string, wait?: Assertion, timeoutMs: number, close: boolean, };
+
 export type WindowBounds = { x: number, y: number, width: number, height: number, };
 
 export type WindowContext = { label: string, windows: WindowsSnapshot, activeRequest: ActiveRequest | null, };
@@ -626,6 +628,10 @@ export type WorkspaceColor = "gray" | "orange" | "blue" | "green" | "purple" | "
 export type WorkspaceCreated = { snapshot: CatalogSnapshot, workspaceId: string, };
 
 export type WorkspaceView = { id: string, name: string, color: WorkspaceColor, projectIds: Array<string>, };
+
+export type WsMessage = { outgoing: boolean, at: number, afterMs: number, data: string, };
+
+export type WsTranscript = { messages: Array<WsMessage>, connectedMs: number, matched: number | null, waited: boolean, timedOut: boolean, closed: boolean, closedByServer: number | null, };
 
 export type ZoneView = { id: string, tabs: Array<ContentTab>, activeTab: string | null, placement: Placement, recent: Array<string>, };
 
@@ -686,6 +692,9 @@ export type CheckScalar = Check<Same<Ipc.Scalar, Scalar>>;
 export type CheckAssertion = Check<Same<Ipc.Assertion, Assertion>>;
 export type CheckRequestDoc = Check<Same<Ipc.RequestDoc, RequestDoc>>;
 export type CheckProtocol = Check<Same<Ipc.Protocol, Protocol>>;
+export type CheckWebsocketSpec = Check<Same<Ipc.WebsocketSpec, WebsocketSpec>>;
+export type CheckWsMessage = Check<Same<Ipc.WsMessage, WsMessage>>;
+export type CheckWsTranscript = Check<Same<Ipc.WsTranscript, WsTranscript>>;
 export type CheckGraphqlBody = Check<Same<Ipc.GraphqlBody, GraphqlBody>>;
 export type CheckGraphqlSchema = Check<Same<Ipc.GraphqlSchema, GraphqlSchema>>;
 export type CheckGraphqlType = Check<Same<Ipc.GraphqlType, GraphqlType>>;

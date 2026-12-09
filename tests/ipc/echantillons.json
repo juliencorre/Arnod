@@ -224,6 +224,11 @@
     "graphql": {
       "query": "",
       "variables": ""
+    },
+    "websocket": {
+      "message": "",
+      "timeoutMs": 5000,
+      "close": true
     }
   }
 }

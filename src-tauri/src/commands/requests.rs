@@ -35,6 +35,8 @@ pub fn request_read(
     watch::acknowledge(&absolute);
     // Héritage des dossiers et de la collection, pour l'éditeur (R3, R4).
     request.inherited = inherit::resolve(&root, &path);
+    // V3 lot C : attente, délai, assertions et extractions d'une connexion WebSocket.
+    crate::websocket::store::merge(&root, &path, &mut request);
     Ok(request)
 }
 
@@ -50,7 +52,9 @@ pub fn request_save(
         let root = state.project_ctx(project)?.root;
         let absolute = tree::resolve(&root, &path)?;
         watch::check_unchanged(&absolute)?;
-        file::write(&absolute, &request)
+        file::write(&absolute, &request)?;
+        // V3 lot C : ce que le schéma WebSocket n'a pas, dans `extensions.arnod` (R7).
+        crate::websocket::store::save(&root, &path, &request)
     };
     let result = run();
     if result.is_ok() {

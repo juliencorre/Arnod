@@ -1250,6 +1250,11 @@ impl Workbench {
         for (_, value) in &mut response.headers {
             *value = variables.mask_owned(std::mem::take(value));
         }
+        if let Some(transcript) = response.websocket.as_mut() {
+            for message in &mut transcript.messages {
+                message.data = variables.mask_owned(std::mem::take(&mut message.data));
+            }
+        }
         response
     }
 
@@ -1440,6 +1445,28 @@ impl Workbench {
                 CONTRACT_CHECK,
                 &data,
             ));
+        }
+        // V3 lot C (R7) : l'attente d'un message est une assertion du résultat.
+        if let (Some(transcript), Some(wait)) = (&response.websocket, &request.websocket.wait) {
+            let matched = transcript.matched.and_then(|i| transcript.messages.get(i));
+            results.insert(
+                0,
+                AssertionResult {
+                    id: crate::websocket::store::WAIT_ID.to_owned(),
+                    target: wait.target.clone(),
+                    passed: matched.is_some(),
+                    message: matched.is_none().then(|| {
+                        crate::websocket::wait_failure(
+                            wait,
+                            transcript,
+                            request.websocket.timeout_ms,
+                        )
+                    }),
+                    actual: matched
+                        .map(|m| format!("reçu en {}", crate::websocket::seconds(m.after_ms))),
+                    ignored: false,
+                },
+            );
         }
         let passed = assertions::request_passed(&results, response.status);
         let limit = assertions::duration_limit(list).unwrap_or(DEFAULT_LIMIT);
@@ -1850,5 +1877,7 @@ mod run;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod v3_tests;
 #[cfg(test)]
 mod v4_tests;

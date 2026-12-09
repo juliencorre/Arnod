@@ -93,6 +93,7 @@ const ADD_ITEMS: MenuItem[] = [
   { id: "test", label: "Nouveau test", shortcut: "Ctrl+N" },
   { id: "request", label: "Requête libre" },
   { id: "graphql", label: "Requête GraphQL" },
+  { id: "websocket", label: "Connexion WebSocket" },
   { id: "folder", label: "Nouveau dossier", shortcut: "Ctrl+Maj+N" },
   { id: "contract", label: "Ajouter un contrat…", separatorBefore: true },
   { id: "import", label: "Importer…" },
@@ -158,6 +159,7 @@ async function onAdd(item: string): Promise<void> {
   if (item === "test" || item === "test-here") await tree.value?.newTest(item === "test-here");
   else if (item === "request") await tree.value?.newRequest();
   else if (item === "graphql") await tree.value?.newGraphql();
+  else if (item === "websocket") await tree.value?.newWebsocket();
   else if (item === "folder" || item === "folder-here")
     await tree.value?.newFolder(item === "folder-here");
   else if (item === "environment") environment.value?.manage(true);

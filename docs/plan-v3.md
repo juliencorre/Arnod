@@ -192,8 +192,8 @@ l'aperçu Playwright (`scripts/apercu.mjs`, thèmes clair et sombre) avant d'êt
 
 **Lot C - WebSocket** (`claude/v3-c`)
 
-- [ ] **T6** Client, attente, extraction, fil (R7) ; tests sur serveur local.
-- [ ] **T7** Étape d'un test en parallèle (R8) ; `WebSocketPanel` ; Vitest, aperçu 4.5-c.
+- [x] **T6** Client, attente, extraction, fil (R7) ; tests sur serveur local.
+- [x] **T7** Étape d'un test en parallèle (R8) ; `WebSocketPanel` ; Vitest, aperçu 4.5-c.
 
 **Lot D - Authentification avancée** (`claude/v3-d`)
 

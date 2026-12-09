@@ -114,7 +114,7 @@ fn show(value: &Value) -> String {
     }
 }
 
-fn scalar_text(value: &Scalar) -> String {
+pub fn scalar_text(value: &Scalar) -> String {
     match value {
         Scalar::Bool(value) => value.to_string(),
         Scalar::Int(value) => value.to_string(),

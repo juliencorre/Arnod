@@ -694,7 +694,7 @@ export interface RequestDoc {
   description: string;
   /** Étiquettes, sans celle du lien au contrat. */
   tags: string[];
-  /** V3 : protocole (`info.type`) : `http` ou `graphql`. */
+  /** V3 : protocole (`info.type`) : `http`, `graphql` ou `websocket`. */
   protocol: Protocol;
   method: HttpMethod;
   url: string;
@@ -704,6 +704,8 @@ export interface RequestDoc {
   body: Body;
   /** V3 lot A : requête et variables d'une requête GraphQL (4.5-a). */
   graphql: GraphqlBody;
+  /** V3 lot C : message, attente et fermeture d'une connexion WebSocket (4.5-c). */
+  websocket: WebsocketSpec;
   settings: RequestSettings;
   /** Documentation en Markdown (EP6). */
   docs: string;
@@ -725,7 +727,48 @@ export interface RequestDoc {
 }
 
 /** V3 : protocole d'une requête. */
-export type Protocol = "http" | "graphql";
+export type Protocol = "http" | "graphql" | "websocket";
+
+/** V3 lot C : connexion WebSocket (4.5-c, R7) : le message est écrit dans le fichier, le reste
+ * dans `extensions.arnod.websockets` du projet. */
+export interface WebsocketSpec {
+  /** Message envoyé après la connexion ; vide : aucun. */
+  message: string;
+  /** Condition sur un message reçu ; absente : aucune attente. */
+  wait?: Assertion;
+  /** Délai de l'attente, en ms (5 s par défaut). */
+  timeoutMs: number;
+  /** Fermer la connexion après l'attente. */
+  close: boolean;
+}
+
+/** V3 lot C : message du fil d'une connexion. */
+export interface WsMessage {
+  /** ↑ envoyé par Arnod, sinon ↓ reçu. */
+  outgoing: boolean;
+  /** Heure, en ms depuis 1970. */
+  at: number;
+  /** Depuis la connexion, en ms. */
+  afterMs: number;
+  data: string;
+}
+
+/** V3 lot C : fil d'une connexion WebSocket (4.5-c). */
+export interface WsTranscript {
+  messages: WsMessage[];
+  /** Durée de la connexion, en ms. */
+  connectedMs: number;
+  /** Rang du message qui a vérifié l'attente. */
+  matched: number | null;
+  /** Une attente était écrite. */
+  waited: boolean;
+  /** L'attente a dépassé son délai. */
+  timedOut: boolean;
+  /** Connexion fermée (par Arnod ou le serveur). */
+  closed: boolean;
+  /** Fermée par le serveur, avec son code. */
+  closedByServer: number | null;
+}
 
 /** V3 lot A : corps d'une requête GraphQL (4.5-a). */
 export interface GraphqlBody {
@@ -810,6 +853,8 @@ export interface HttpResponse {
   totalMs: number;
   /** Lot K (5.1-c) : où le temps est passé. */
   timeline: Timeline;
+  /** V3 lot C : fil d'une connexion WebSocket ; le corps est alors le message attendu. */
+  websocket?: WsTranscript;
 }
 
 /** Chronologie d'un envoi (`http::Timeline`, 5.1-c), en ms. */

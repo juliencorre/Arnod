@@ -227,6 +227,9 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::request::upload::BodyFile>();
     v.visit::<crate::request::model::Protocol>();
     v.visit::<crate::request::model::GraphqlBody>();
+    v.visit::<crate::request::model::WebsocketSpec>();
+    v.visit::<crate::websocket::WsMessage>();
+    v.visit::<crate::websocket::WsTranscript>();
     v.visit::<crate::graphql::GraphqlSchema>();
     v.visit::<crate::graphql::GraphqlType>();
     v.visit::<crate::graphql::GraphqlField>();

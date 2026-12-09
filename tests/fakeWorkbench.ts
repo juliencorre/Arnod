@@ -58,6 +58,7 @@ export function newRequest(name: string, overrides: Partial<RequestDoc> = {}): R
     },
     body: { kind: "none", variants: [], selected: 0, other: "" },
     graphql: { query: "", variables: "" },
+    websocket: { message: "", timeoutMs: 5000, close: true },
     settings: { timeoutMs: null, followRedirects: null, maxRedirects: null, encodeUrl: null },
     docs: "",
     assertions: [
@@ -768,6 +769,18 @@ export function graphqlRequest(name: string, overrides: Partial<RequestDoc> = {}
   return request;
 }
 
+/** V3 lot C : connexion WebSocket neuve, comme `Request::websocket` (adresse wss://, rien d'autre). */
+export function websocketRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
+  const request = createdRequest(name, {
+    protocol: "websocket",
+    method: "GET",
+    url: "wss://",
+    ...overrides,
+  });
+  request.assertions = [];
+  return request;
+}
+
 /** Nom qui ressemble à un secret, comme `import::looks_secret` (S9) : portée locale proposée. */
 function proposedScope(name: string): "shared" | "local" {
   const key = name.replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -827,12 +840,21 @@ export function handleWorkbench(
     case "tree_create_request": {
       const folder = String(args.folder);
       const graphql = args.protocol === "graphql";
+      const websocket = args.protocol === "websocket";
       const name =
-        (args.name as string | null) ?? (graphql ? "Nouvelle requête GraphQL" : "Nouvelle requête");
+        (args.name as string | null) ??
+        (graphql
+          ? "Nouvelle requête GraphQL"
+          : websocket
+            ? "Nouvelle connexion WebSocket"
+            : "Nouvelle requête");
       const path = `${folder === "" ? "" : `${folder}/`}${name.toLowerCase().replaceAll(" ", "-")}.yml`;
       if ([...wb.requests.values()].some((r) => r.name.toLowerCase() === name.toLowerCase()))
         fail("nameTaken", `Une requête « ${name} » existe déjà dans ce dossier.`);
-      wb.requests.set(path, graphql ? graphqlRequest(name) : createdRequest(name));
+      wb.requests.set(
+        path,
+        graphql ? graphqlRequest(name) : websocket ? websocketRequest(name) : createdRequest(name),
+      );
       return path;
     }
     case "tree_rename": {

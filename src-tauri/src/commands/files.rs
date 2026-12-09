@@ -69,5 +69,6 @@ pub fn request_conflict_resolve(
     let mut request = file::read(&absolute)?;
     watch::acknowledge(&absolute);
     request.inherited = inherit::resolve(&root, &path);
+    crate::websocket::store::merge(&root, &path, &mut request);
     Ok(request)
 }

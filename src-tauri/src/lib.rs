@@ -15,7 +15,7 @@ pub use arnod_core::{
     bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql, history,
     http, import, input, layout, local, manifest, network, opencollection, report, request,
     response, results, script, search, secrets, startup, state, statuses, steps, storage, sync,
-    template, tree, trial, workbench,
+    template, tree, trial, websocket, workbench,
 };
 
 pub mod commands;

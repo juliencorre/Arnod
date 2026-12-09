@@ -61,8 +61,8 @@ synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre l
 projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
-authentification avancée ; lots en `claude/v3-<lot>`). Lots B et A livrés : sections « Envoi de
-fichiers » et « GraphQL ».
+authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
+fichiers », « GraphQL » et « WebSocket ».
 
 ## Architecture
 
@@ -1391,3 +1391,32 @@ Référence : `docs/plan-v3.md`, lot A (cas GQ1 à GQ5, règles R5, R6), écran 
 - Interface : onglets Requête, En-têtes, Auth, Variables, Assertions (`editorTabs(…, graphql)`),
   marque `GQL` à la place de la méthode (éditeur et onglet), `GraphqlEditor.vue` (motif combobox,
   Ctrl+Espace), store `graphql`.
+
+## WebSocket
+
+Référence : `docs/plan-v3.md`, lot C (cas WS1 à WS4, règles R7, R8 ; décision Q3), écran 4.5-c.
+
+- Une connexion est une requête du projet (`Request.protocol` `websocket`, `Request.websocket` :
+  `WebsocketSpec`), lue et écrite en `info.type: websocket` par `opencollection/request.rs` : seuls
+  l'adresse, les en-têtes, l'authentification et le message vont dans le fichier. L'attente, le
+  délai, la fermeture, les assertions et les extractions vont dans
+  `extensions.arnod.websockets.<chemin>` (`websocket/store.rs` : `merge` à la lecture, par
+  `request_read`, la relecture d'un fichier et le run ; `save` après `request_save`), et suivent
+  renommages, copies et suppressions comme le schéma d'un test (`flow/store.rs`).
+- Le cœur joue la connexion (`Network::websocket`, R7) : poignée de main par le client du poste
+  (proxy, autorités internes, cookies, jeton OAuth 2 ; `ws://` → `http://`), clé vérifiée, puis
+  `websocket::converse` (trames écrites à la main dans `websocket/frame.rs`, sans crate ajoutée :
+  ping, fragments, fermeture). La réponse est la 101, son corps le message attendu (sinon le
+  dernier reçu), son fil dans `HttpResponse.websocket` (`WsTranscript`) ; l'attente devient
+  l'assertion `attente` du résultat (`Workbench::outcome`), son échec expliqué par
+  `websocket::wait_failure`. Les assertions et extractions lisent le message attendu.
+- Dans un test (R8), une étape WebSocket (`Runner::listens`) est lancée sans être attendue :
+  `flow::engine::run` la fait avancer pendant les étapes suivantes (`Listeners`), puis l'attend
+  avant de finir ; ses valeurs extraites rejoignent alors les variables du test.
+- Tests : `websocket/tests.rs` (faux serveur en mémoire), `workbench/v3_tests.rs` sur le serveur
+  local `websocket/testserver.rs` (WebSocket et HTTP sur un même port : `POST /pay` libère
+  `order.paid`).
+- Interface : « Connexion WebSocket » des menus « + », marque `WS`, bouton « Connecter », onglet
+  « Connexion » (`WebsocketEditor.vue` : message, phrase de l'attente, extractions, fermeture),
+  onglet « Messages » du résultat (`WebsocketMessages.vue`, `resultTabs(…, websocket)`), ligne
+  d'état « Connecté depuis … · N messages ».

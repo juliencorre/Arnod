@@ -2623,6 +2623,7 @@ fn outcome_of(body: String) -> SendOutcome {
             receive_ms: 9,
             total_ms: 12,
             timeline: Timeline::default(),
+            websocket: None,
         },
         assertions: Vec::new(),
         passed: true,

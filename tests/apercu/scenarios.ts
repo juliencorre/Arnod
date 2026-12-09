@@ -6,8 +6,8 @@
  * aides de `Gestes`. Ajouter un scénario par écran livré, nommé d'après son repère si possible.
  */
 import { installFakeCore, type FakeCore } from "../fakeCore";
-import { graphqlRequest, newRequest, okOutcome } from "../fakeWorkbench";
-import { boutiqueSchema } from "../fakeV3";
+import { graphqlRequest, newRequest, okOutcome, websocketRequest } from "../fakeWorkbench";
+import { boutiqueSchema, paymentSocket, socketOutcome } from "../fakeV3";
 import { PETSTORE_SOURCE } from "../fakeContracts";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
@@ -2347,6 +2347,48 @@ Object.assign(SCENARIOS, {
         "query Commande($id: ID!) {\n  order(id: $id) {\n    id\n    st",
       );
       await g.attendre(300);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V3, lot C : WebSocket (docs/plan-v3.md) -----------------------------------
+
+/** « Suivre le paiement » : message, attente de `order.paid`, extraction, fil reçu (4.5-c). */
+function suiviPaiement(paid = true): FakeCore {
+  const core = installFakeCore(boutiqueSnapshot());
+  const wb = core.workbench;
+  wb.requests.set(
+    "suivre-le-paiement.yml",
+    websocketRequest("Suivre le paiement", paymentSocket()),
+  );
+  wb.envs[0]?.variables.push({ name: "order.id", value: "ord_8F2kQ" });
+  wb.nextSend = socketOutcome(paid);
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "4.5-c": {
+    description: "Connexion WebSocket : message, attente, fil des messages (4.5-c)",
+    setup: () => suiviPaiement(true),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Suivre le paiement");
+      await g.attendre(150);
+      await g.cliquer(".editor__line button[type='submit']");
+      await g.attendre(150);
+    },
+  },
+  "4.5-c-delai": {
+    description: "Connexion WebSocket : l'attente dépasse son délai, expliquée (4.5-c, R7)",
+    setup: () => suiviPaiement(false),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Suivre le paiement");
+      await g.attendre(150);
+      await g.cliquer(".editor__line button[type='submit']");
+      await g.attendre(150);
+      await g.cliquer(".result__tab", "Messages");
+      await g.attendre(100);
     },
   },
 } satisfies Record<string, Scenario>);

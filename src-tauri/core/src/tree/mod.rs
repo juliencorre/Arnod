@@ -956,6 +956,7 @@ pub fn create_request_as(
     let base = match protocol {
         Protocol::Http => "Nouvelle requête",
         Protocol::Graphql => "Nouvelle requête GraphQL",
+        Protocol::Websocket => "Nouvelle connexion WebSocket",
     };
     let name = match name {
         Some(raw) => item_name(raw)?,
@@ -974,6 +975,7 @@ pub fn create_request_as(
             }
             request
         }
+        Protocol::Websocket => Request::websocket(name),
     };
     file::write(&path, &request)?;
     Ok(relative_path(root, &path))

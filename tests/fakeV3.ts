@@ -2,7 +2,14 @@
  * Faux cœur de la V3 (docs/plan-v3.md) : fichiers d'un corps (lot B). Tailles et chemins comme
  * `request::upload` : un fichier choisi ou déposé est rangé dans `fichiers/` du projet.
  */
-import type { BodyFile, CommandError, GraphqlSchema, GraphqlSuggestion } from "@/types/ipc";
+import type {
+  BodyFile,
+  CommandError,
+  GraphqlSchema,
+  GraphqlSuggestion,
+  RequestDoc,
+  SendOutcome,
+} from "@/types/ipc";
 
 export interface FakeUploads {
   /** Lot A : schémas GraphQL gardés, par projet et adresse écrite. */
@@ -163,4 +170,79 @@ export function handleV3(up: FakeUploads, cmd: string, args: Record<string, unkn
     default:
       return undefined;
   }
+}
+
+/** Lot C : connexion « Suivre le paiement » (4.5-c), son attente et son extraction. */
+export function paymentSocket(): Partial<RequestDoc> {
+  return {
+    url: "wss://{{baseUrl}}/events",
+    websocket: {
+      message: '{"subscribe":"order.{{order.id}}"}',
+      wait: {
+        id: "attente",
+        target: "body.event",
+        operator: "equals",
+        value: "order.paid",
+        origin: "manual",
+        enabled: true,
+      },
+      timeoutMs: 5000,
+      close: true,
+    },
+    extractions: [{ name: "paidAt", source: "body.paidAt", enabled: true, scope: "runtime" }],
+  };
+}
+
+/** Lot C : résultat d'une connexion, comme `Network::websocket` (101, fil, attente jugée). */
+export function socketOutcome(paid = true): SendOutcome {
+  const at = Date.UTC(2026, 10, 7, 10, 42, 1);
+  const paidMessage = '{"event":"order.paid","paidAt":"2026-11-07T11:42:05Z"}';
+  const messages = [
+    { outgoing: true, at, afterMs: 0, data: '{"subscribe":"order.ord_8F2kQ"}' },
+    { outgoing: false, at: at + 80, afterMs: 80, data: '{"event":"subscribed"}' },
+    ...(paid ? [{ outgoing: false, at: at + 4100, afterMs: 4100, data: paidMessage }] : []),
+  ];
+  return {
+    response: {
+      status: 101,
+      statusText: "Switching Protocols",
+      headers: [["upgrade", "websocket"]],
+      body: paid ? paidMessage : '{"event":"subscribed"}',
+      truncated: false,
+      sizeBytes: 54,
+      waitMs: 60,
+      receiveMs: 4140,
+      totalMs: 4200,
+      timeline: {
+        dnsMs: null,
+        connectMs: null,
+        secure: true,
+        serverMs: 60,
+        receiveMs: 4140,
+        totalMs: 4200,
+      },
+      websocket: {
+        messages,
+        connectedMs: paid ? 4200 : 5000,
+        matched: paid ? 2 : null,
+        waited: true,
+        timedOut: !paid,
+        closed: true,
+        closedByServer: null,
+      },
+    },
+    assertions: [
+      {
+        id: "attente",
+        target: "body.event",
+        passed: paid,
+        message: paid ? null : 'Aucun message où event égal à "order.paid" en 5 s (1 reçu).',
+        actual: paid ? "reçu en 4,1 s" : null,
+        ignored: false,
+      },
+    ],
+    passed: paid,
+    slow: false,
+    sent: null,
+  };
 }

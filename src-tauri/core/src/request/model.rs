@@ -789,6 +789,9 @@ pub struct Request {
     /// V3 lot A : requête et variables GraphQL (`graphql.body`) ; vides pour une requête HTTP.
     #[serde(default)]
     pub graphql: GraphqlBody,
+    /// V3 lot C : message, attente et fermeture d'une connexion WebSocket (4.5-c).
+    #[serde(default)]
+    pub websocket: WebsocketSpec,
 }
 
 /// V3 : protocole d'une requête (`info.type` d'OpenCollection).
@@ -799,6 +802,8 @@ pub enum Protocol {
     #[default]
     Http,
     Graphql,
+    /// V3 lot C : connexion WebSocket (4.5-c).
+    Websocket,
 }
 
 /// V3 lot A : corps d'une requête GraphQL (4.5-a).
@@ -812,6 +817,46 @@ pub struct GraphqlBody {
     /// Variables, en texte JSON (un objet), `{{…}}` permis.
     #[serde(default)]
     pub variables: String,
+}
+
+/// Délai d'attente d'un message WebSocket par défaut (R7).
+pub const WS_TIMEOUT_MS: u64 = 5_000;
+
+/// V3 lot C : ce que fait une connexion WebSocket (4.5-c) : un message envoyé après la
+/// connexion, l'attente d'un message qui vérifie une condition, puis la fermeture. Le message
+/// est écrit dans `websocket.message` ; l'attente et la fermeture dans `extensions.arnod` (Q3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct WebsocketSpec {
+    /// Message envoyé après la connexion ; vide : aucun.
+    #[serde(default)]
+    pub message: String,
+    /// Condition sur un message reçu (`body.event` égal à `order.paid`) ; `None` : aucune attente.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub wait: Option<Assertion>,
+    /// Délai de l'attente, en millisecondes (R7).
+    #[serde(default = "ws_timeout")]
+    pub timeout_ms: u64,
+    /// Fermer la connexion après l'attente.
+    #[serde(default = "yes")]
+    pub close: bool,
+}
+
+fn ws_timeout() -> u64 {
+    WS_TIMEOUT_MS
+}
+
+impl Default for WebsocketSpec {
+    fn default() -> Self {
+        Self {
+            message: String::new(),
+            wait: None,
+            timeout_ms: WS_TIMEOUT_MS,
+            close: true,
+        }
+    }
 }
 
 impl Request {
@@ -847,6 +892,7 @@ impl Request {
             scripts: Vec::new(),
             protocol: Protocol::Http,
             graphql: GraphqlBody::default(),
+            websocket: WebsocketSpec::default(),
         }
     }
 
@@ -872,6 +918,19 @@ impl Request {
                 enabled: true,
             },
         );
+        request
+    }
+}
+
+impl Request {
+    /// V3 lot C (WS1) : connexion WebSocket neuve, sans assertion par défaut (pas de durée de
+    /// réponse HTTP), attente d'un message à configurer.
+    pub fn websocket(name: impl Into<String>) -> Self {
+        let mut request = Self::new(name);
+        request.protocol = Protocol::Websocket;
+        request.method = Method::Get;
+        request.url = "wss://".to_owned();
+        request.assertions.clear();
         request
     }
 }

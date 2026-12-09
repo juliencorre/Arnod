@@ -7,6 +7,8 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Mutex;
+use std::task::{Context, Poll};
 
 use super::check::{self, CheckOutcome};
 use super::{Action, END, FAIL, Flow, MAX_ATTEMPTS, MAX_DEPTH, MAX_LOOP, MAX_STEPS, OnFailure};
@@ -117,6 +119,12 @@ pub trait Runner: Send + Sync {
         depth: usize,
     ) -> BoxFuture<'a, CallDone>;
 
+    /// V3 lot C (R8) : la requête `file` est une connexion WebSocket, qui écoute en parallèle
+    /// des étapes suivantes ; le test attend son résultat à la fin.
+    fn listens(&self, _file: &str) -> bool {
+        false
+    }
+
     /// Exécute un script (R9).
     fn script<'a>(
         &'a self,
@@ -177,6 +185,50 @@ enum Outcome {
     Branch(bool),
     /// Boucle sans élément : ses étapes sont sautées.
     SkipTo(Option<usize>),
+    /// Connexion WebSocket lancée : son résultat est attendu à la fin du test (R8).
+    Listening,
+}
+
+/// Connexions WebSocket qui écoutent pendant les étapes suivantes (V3 lot C, R8).
+#[derive(Default)]
+struct Listeners<'a> {
+    running: Mutex<Vec<(String, BoxFuture<'a, RequestDone>)>>,
+    finished: Mutex<Vec<(String, RequestDone)>>,
+}
+
+impl<'a> Listeners<'a> {
+    fn start(&self, step: String, future: BoxFuture<'a, RequestDone>) {
+        if let Ok(mut running) = self.running.lock() {
+            running.push((step, future));
+        }
+    }
+
+    /// Fait avancer les connexions ; `Ready` quand aucune n'écoute plus.
+    fn poll(&self, cx: &mut Context<'_>) -> Poll<()> {
+        let Ok(mut running) = self.running.lock() else {
+            return Poll::Ready(());
+        };
+        let mut index = 0;
+        while index < running.len() {
+            let ready = match running.get_mut(index) {
+                Some((_, future)) => future.as_mut().poll(cx),
+                None => break,
+            };
+            if let Poll::Ready(result) = ready {
+                let (step, _) = running.remove(index);
+                if let Ok(mut finished) = self.finished.lock() {
+                    finished.push((step, result));
+                }
+            } else {
+                index += 1;
+            }
+        }
+        if running.is_empty() {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    }
 }
 
 fn millis(started: std::time::Instant) -> u64 {
@@ -207,6 +259,37 @@ pub async fn run(
     runner: &dyn Runner,
     vars: &mut BTreeMap<String, String>,
     depth: usize,
+) -> FlowDone {
+    let listeners = Listeners::default();
+    let mut done = {
+        let mut steps = Box::pin(run_steps(flow, runner, vars, depth, &listeners));
+        std::future::poll_fn(|cx| {
+            let _ = listeners.poll(cx);
+            steps.as_mut().poll(cx)
+        })
+        .await
+    };
+    // Le test attend ses connexions WebSocket (R8).
+    std::future::poll_fn(|cx| listeners.poll(cx)).await;
+    let finished = listeners.finished.into_inner().unwrap_or_default();
+    for (step, result) in finished {
+        vars.extend(result.extracted);
+        if result.passed {
+            done.passed_steps += 1;
+        } else {
+            done.passed = false;
+            done.failed_step.get_or_insert(step);
+        }
+    }
+    done
+}
+
+async fn run_steps<'a>(
+    flow: &'a Flow,
+    runner: &'a dyn Runner,
+    vars: &mut BTreeMap<String, String>,
+    depth: usize,
+    listeners: &Listeners<'a>,
 ) -> FlowDone {
     let mut done = FlowDone {
         passed: true,
@@ -249,6 +332,16 @@ pub async fn run(
                 report.error = missing.map(|what| format!("Étape à configurer : {what}."));
                 runner.report(&step.id, report);
                 Outcome::Failed
+            }
+            Action::Request { file } if runner.listens(file) => {
+                let snapshot = vars.clone();
+                let id = step.id.clone();
+                let file = file.clone();
+                listeners.start(
+                    step.id.clone(),
+                    Box::pin(async move { runner.request(&id, &file, &snapshot, 1).await }),
+                );
+                Outcome::Listening
             }
             Action::Request { file } => {
                 let result = runner.request(&step.id, file, vars, 1).await;
@@ -468,7 +561,7 @@ pub async fn run(
         if failed {
             done.passed = false;
             done.failed_step.get_or_insert_with(|| step.id.clone());
-        } else if !matches!(outcome, Outcome::SkipTo(_)) {
+        } else if !matches!(outcome, Outcome::SkipTo(_) | Outcome::Listening) {
             done.passed_steps += 1;
         }
         if failed && on_failure == OnFailure::Stop {

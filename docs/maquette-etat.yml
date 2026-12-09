@@ -1104,7 +1104,13 @@ pages:
         etat: livré
         pr: [128]
         captures: [v3-multipart]
-      c: { etat: à faire }
+      c:
+        etat: livré
+        pr: [130]
+        captures: [v3-websocket]
+        ecart:
+          texte: "Onglet « Messages » de l'éditeur : le message à envoyer est dans « Connexion », le fil des messages dans le résultat (Messages)."
+          aligner: maquette
   "4.6":
     nom: "Étapes manuelles"
     version: V7

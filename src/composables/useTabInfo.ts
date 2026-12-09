@@ -78,7 +78,9 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
       badge:
         draft?.protocol === "graphql"
           ? "GQL"
-          : (draft?.method ?? (node?.kind === "request" ? node.method : null) ?? "GET"),
+          : draft?.protocol === "websocket"
+            ? "WS"
+            : (draft?.method ?? (node?.kind === "request" ? node.method : null) ?? "GET"),
       dirty: workbench.isDirty(key),
     };
   };

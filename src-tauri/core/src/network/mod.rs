@@ -651,6 +651,20 @@ impl Network {
         session: Option<&Session>,
         cancel: &Cancel,
     ) -> Result<HttpResponse, CommandError> {
+        self.authorize(prepared, session, cancel).await?;
+        let url = Url::parse(&prepared.url).ok();
+        let response = self.exchange(prepared, cancel).await?;
+        self.keep_cookies(prepared, session, url.as_ref(), &response);
+        Ok(response)
+    }
+
+    /// Jeton OAuth 2 et cookies du magasin ajoutés à `prepared` (R9, R12).
+    async fn authorize(
+        &self,
+        prepared: &mut Prepared,
+        session: Option<&Session>,
+        cancel: &Cancel,
+    ) -> Result<(), CommandError> {
         if let Some(grant) = prepared.oauth2.clone() {
             let token = self.token(session, &grant, false, cancel).await?;
             oauth::apply(prepared, &grant, &token.access_token);
@@ -668,8 +682,18 @@ impl Network {
                 prepared.hidden.extend(hidden);
             }
         }
-        let response = self.exchange(prepared, cancel).await?;
-        if let (Some(session), Some(url)) = (session, url.as_ref()) {
+        Ok(())
+    }
+
+    /// Cookies reçus dans `response` gardés (R12).
+    fn keep_cookies(
+        &self,
+        prepared: &Prepared,
+        session: Option<&Session>,
+        url: Option<&Url>,
+        response: &HttpResponse,
+    ) {
+        if let (Some(session), Some(url)) = (session, url) {
             let set_cookies: Vec<&str> = response
                 .headers
                 .iter()
@@ -683,7 +707,160 @@ impl Network {
                 });
             }
         }
-        Ok(response)
+    }
+
+    /// V3 lot C (4.5-c, R7) : connexion WebSocket par le client du poste (proxy, autorités
+    /// internes, cookies, jeton OAuth 2). Poignée de main sur `prepared.url` (`ws://` ou
+    /// `wss://`), puis le message `prepared.body`, l'attente `wait` (valeurs résolues) et la
+    /// fermeture selon `spec`. La réponse est la 101 de la poignée de main, son corps le message
+    /// attendu (sinon le dernier reçu), son fil dans `websocket`.
+    pub async fn websocket(
+        &self,
+        prepared: &mut Prepared,
+        session: Option<&Session>,
+        spec: &crate::request::model::WebsocketSpec,
+        wait: Option<&crate::request::model::Assertion>,
+        cancel: &Cancel,
+    ) -> Result<HttpResponse, CommandError> {
+        let invalid =
+            |message: String| CommandError::new(CommandErrorKind::InvalidRequest, message);
+        let address = crate::websocket::http_url(prepared.url.trim()).map_err(invalid)?;
+        self.authorize(prepared, session, cancel).await?;
+        let (client, effective, connect_timeout_ms) = self.client(0)?;
+        let url = Url::parse(&address)
+            .map_err(|_| invalid(format!("L'adresse « {} » est invalide.", prepared.url)))?;
+        let host = url
+            .host_str()
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default();
+        let used_proxy = effective.for_url(url.scheme(), &host);
+        let key = crate::websocket::handshake_key();
+        let mut builder = client.get(url.clone());
+        for (name, value) in http::checked_headers(&prepared.headers)? {
+            builder = builder.header(name, value);
+        }
+        builder = builder
+            .header("Connection", "Upgrade")
+            .header("Upgrade", "websocket")
+            .header("Sec-WebSocket-Version", "13")
+            .header("Sec-WebSocket-Key", &key);
+        let started = Instant::now();
+        let millis = |d: Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX);
+        let handshake = async {
+            match prepared.timeout_ms {
+                Some(ms) => tokio::time::timeout(Duration::from_millis(ms), builder.send())
+                    .await
+                    .map_err(|_| None)?
+                    .map_err(Some),
+                None => builder.send().await.map_err(Some),
+            }
+        };
+        let sent = tokio::select! {
+            biased;
+            () = cancel.cancelled() => {
+                return Err(CommandError::new(CommandErrorKind::Cancelled, "Envoi annulé."));
+            }
+            sent = handshake => sent,
+        };
+        let response = match sent {
+            Ok(response) => response,
+            Err(None) => {
+                return Err(CommandError::new(
+                    CommandErrorKind::Network,
+                    format!(
+                        "La poignée de main WebSocket n'a pas abouti en {}.",
+                        crate::websocket::seconds(prepared.timeout_ms.unwrap_or(0))
+                    ),
+                ));
+            }
+            Err(Some(error)) => {
+                return Err(self.explain(
+                    &error,
+                    &address,
+                    used_proxy,
+                    connect_timeout_ms,
+                    (
+                        started,
+                        millis(started.elapsed()),
+                        phases::Phases::default(),
+                    ),
+                ));
+            }
+        };
+        let wait_ms = millis(started.elapsed());
+        let status = response.status();
+        let headers: Vec<(String, String)> = response
+            .headers()
+            .iter()
+            .map(|(n, v)| {
+                (
+                    n.as_str().to_owned(),
+                    String::from_utf8_lossy(v.as_bytes()).into_owned(),
+                )
+            })
+            .collect();
+        let mut result = HttpResponse {
+            status: status.as_u16(),
+            status_text: status.canonical_reason().unwrap_or("").to_owned(),
+            headers,
+            body: String::new(),
+            truncated: false,
+            size_bytes: 0,
+            wait_ms,
+            receive_ms: 0,
+            total_ms: wait_ms,
+            timeline: http::Timeline {
+                secure: url.scheme() == "https",
+                server_ms: wait_ms,
+                total_ms: wait_ms,
+                ..http::Timeline::default()
+            },
+            websocket: None,
+        };
+        self.keep_cookies(prepared, session, Some(&url), &result);
+        if status.as_u16() != 101 {
+            return Err(CommandError::new(
+                CommandErrorKind::Network,
+                format!(
+                    "Le serveur a refusé la connexion WebSocket (HTTP {}).",
+                    status.as_u16()
+                ),
+            ));
+        }
+        let accepted = result
+            .headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case("sec-websocket-accept"))
+            .map(|(_, v)| v.trim().to_owned());
+        if accepted.as_deref() != Some(crate::websocket::accept_of(&key).as_str()) {
+            return Err(CommandError::new(
+                CommandErrorKind::Network,
+                "Le serveur n'a pas accepté la connexion WebSocket (clé de la poignée de main incorrecte).",
+            ));
+        }
+        let mut stream = response.upgrade().await.map_err(|e| {
+            CommandError::new(
+                CommandErrorKind::Network,
+                format!("La connexion WebSocket n'a pas pu s'ouvrir : {e}."),
+            )
+        })?;
+        let message = prepared.body.clone().unwrap_or_default();
+        let transcript = crate::websocket::converse(&mut stream, spec, &message, wait, cancel)
+            .await
+            .map_err(|e| {
+                CommandError::new(
+                    CommandErrorKind::Network,
+                    format!("La connexion WebSocket s'est interrompue : {e}."),
+                )
+            })?;
+        result.body = transcript.body();
+        result.size_bytes = result.body.len();
+        result.total_ms = wait_ms + transcript.connected_ms;
+        result.receive_ms = transcript.connected_ms;
+        result.timeline.receive_ms = transcript.connected_ms;
+        result.timeline.total_ms = result.total_ms;
+        result.websocket = Some(transcript);
+        Ok(result)
     }
 
     // ------------------------------------------------------------ jetons OAuth 2

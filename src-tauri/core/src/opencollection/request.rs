@@ -12,7 +12,7 @@ use crate::request::model::{
     ApiKeyLocation, Assertion, Auth, AuthKind, Body, BodyKind, BodyVariant, ContractLink,
     DEFAULT_MAX_DURATION_MS, DataLink, Example, ExampleBodyKind, Extraction, ExtractionScope,
     FormPart, GraphqlBody, Method, Operator, Origin, Pair, ParamKind, Protocol, Request,
-    ResponseHeader, Scalar, Settings,
+    ResponseHeader, Scalar, Settings, WebsocketSpec,
 };
 // Lot H : OAuth 2 par identifiants client (docs/plan-mvp-h-reseau-auth.md, R8).
 use crate::request::model::{CredentialsPlacement, OAuth2, TokenPlacement};
@@ -826,6 +826,7 @@ pub fn from_value(value: &Value, fallback: &str) -> Result<Request, String> {
     let (protocol, details) = match kind {
         "http" => (Protocol::Http, "http"),
         "graphql" => (Protocol::Graphql, "graphql"),
+        "websocket" => (Protocol::Websocket, "websocket"),
         _ => return Err(format!("requête {kind} non prise en charge par Arnod")),
     };
     if value.get(details).is_none() && value.get("info").is_none() {
@@ -914,8 +915,88 @@ pub fn from_value(value: &Value, fallback: &str) -> Result<Request, String> {
         } else {
             GraphqlBody::default()
         },
+        // V3 lot C : le message seul est dans le fichier ; l'attente, les assertions et les
+        // extractions sont dans `extensions.arnod` (`websocket::store`, Q3).
+        websocket: if protocol == Protocol::Websocket {
+            WebsocketSpec {
+                message: websocket_message(http.and_then(|h| h.get("message"))),
+                ..WebsocketSpec::default()
+            }
+        } else {
+            WebsocketSpec::default()
+        },
         protocol,
     })
+}
+
+/// V3 lot C : bloc `websocket` d'une requête WebSocket (adresse, en-têtes, message,
+/// authentification). Ni assertion ni action : le schéma n'en a pas pour WebSocket, elles vont
+/// dans `extensions.arnod` ; réglages et scripts restent tels quels.
+fn websocket_details(map: &mut Map<String, Value>, request: &Request) {
+    with_object(map, "websocket", |ws| {
+        let previous = ws.clone();
+        ws.insert("url".to_owned(), Value::from(request.url.clone()));
+        set(
+            ws,
+            "headers",
+            pair_values(&request.headers, previous.get("headers"), false),
+        );
+        set(
+            ws,
+            "message",
+            websocket_message_value(&request.websocket.message, previous.get("message")),
+        );
+        set(ws, "auth", auth_value(&request.auth, previous.get("auth")));
+    });
+    if let Some(runtime) = map.get_mut("runtime").and_then(Value::as_object_mut) {
+        runtime.remove("assertions");
+        runtime.remove("actions");
+    }
+    prune(map, "runtime");
+    map.remove("examples");
+    set(
+        map,
+        "docs",
+        (!request.docs.is_empty()).then(|| Value::from(request.docs.clone())),
+    );
+}
+
+/// V3 lot C : message choisi d'une requête WebSocket (`{type, data}` ou liste de variantes).
+fn websocket_message(message: Option<&Value>) -> String {
+    let chosen = match message {
+        Some(Value::Array(list)) => list
+            .iter()
+            .find(|v| v.get("selected").and_then(Value::as_bool) == Some(true))
+            .or_else(|| list.first())
+            .and_then(|v| v.get("message")),
+        other => other,
+    };
+    text(chosen.and_then(|m| m.get("data")))
+}
+
+/// V3 lot C : message écrit ; dans une liste de variantes, seule la choisie change.
+fn websocket_message_value(message: &str, previous: Option<&Value>) -> Option<Value> {
+    let kind =
+        if serde_json::from_str::<Value>(message).is_ok_and(|v| v.is_object() || v.is_array()) {
+            "json"
+        } else {
+            "text"
+        };
+    let single = json!({ "type": kind, "data": message });
+    match previous {
+        Some(Value::Array(list)) if !list.is_empty() => {
+            let mut list = list.clone();
+            let index = list
+                .iter()
+                .position(|v| v.get("selected").and_then(Value::as_bool) == Some(true))
+                .unwrap_or(0);
+            if let Some(item) = list.get_mut(index).and_then(Value::as_object_mut) {
+                item.insert("message".to_owned(), single);
+            }
+            Some(Value::Array(list))
+        }
+        _ => (!message.is_empty()).then_some(single),
+    }
 }
 
 /// V3 lot A : variante choisie d'un corps GraphQL (simple, ou liste de variantes).
@@ -1349,6 +1430,7 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
         let kind = match request.protocol {
             Protocol::Http => "http",
             Protocol::Graphql => "graphql",
+            Protocol::Websocket => "websocket",
         };
         info.insert("type".to_owned(), Value::from(kind));
         // Rang de l'étape : écrit s'il est connu, sinon celui du fichier reste.
@@ -1383,12 +1465,17 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
     let details = match request.protocol {
         Protocol::Http => "http",
         Protocol::Graphql => "graphql",
+        Protocol::Websocket => "websocket",
     };
     // Un changement de protocole ne laisse pas l'ancien bloc (le schéma le refuserait).
-    for other in ["http", "graphql"] {
+    for other in ["http", "graphql", "websocket"] {
         if other != details {
             map.remove(other);
         }
+    }
+    if request.protocol == Protocol::Websocket {
+        websocket_details(map, request);
+        return root;
     }
     with_object(map, details, |http| {
         let previous = http.clone();
@@ -1407,6 +1494,7 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
         let body = match request.protocol {
             Protocol::Http => body_value(&request.body, previous.get("body")),
             Protocol::Graphql => Some(graphql_value(&request.graphql, previous.get("body"))),
+            Protocol::Websocket => None,
         };
         set(http, "body", body);
         set(
@@ -1447,7 +1535,7 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
     // Une requête GraphQL n'a pas de réponses attendues dans le schéma.
     let examples = match request.protocol {
         Protocol::Http => example_values(&request.examples, old.as_ref()),
-        Protocol::Graphql => None,
+        Protocol::Graphql | Protocol::Websocket => None,
     };
     set(map, "examples", examples);
     root
