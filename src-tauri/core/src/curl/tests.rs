@@ -342,6 +342,9 @@ fn prepared(method: Method, body: Option<&str>) -> Prepared {
         hidden: Vec::new(),
         upload: None,
         bytes: None,
+        client_cert: None,
+        ntlm: None,
+        wsse: None,
     }
 }
 
@@ -543,4 +546,29 @@ fn v3_fi5_multipart_et_fichier_en_curl() {
         content_type: "text/csv".to_owned(),
     });
     assert!(render::render(&f, None).contains("--data-binary '@donnees.csv'"));
+}
+
+/// V3 lot D (AU3) : NTLM copié en `--ntlm -u "DOMAINE\\utilisateur:$PASSWORD"`.
+#[test]
+fn au3_ntlm_copie_avec_ntlm_et_mot_de_passe_en_variable() {
+    let mut request = Request::new("t");
+    request.url = "https://intranet.test/commandes".to_owned();
+    request.auth = Auth {
+        kind: AuthKind::Ntlm,
+        username: "{{user}}".to_owned(),
+        password: "p4ss".to_owned(),
+        domain: "BOUTIQUE".to_owned(),
+        ..Auth::default()
+    };
+    let v = vars(&[("user", "jdupont")], &[]);
+    let text = render::command(&request, &v).unwrap();
+    assert!(text.contains(" \\\n  --ntlm \\\n  -u "), "{text}");
+    assert!(
+        text.contains(r#"-u "BOUTIQUE\\jdupont:$PASSWORD""#),
+        "{text}"
+    );
+    assert!(
+        !text.contains("p4ss") && !text.contains("Authorization"),
+        "{text}"
+    );
 }

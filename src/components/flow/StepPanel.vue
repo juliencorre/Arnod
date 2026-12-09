@@ -9,11 +9,16 @@
 import { computed, ref, useId, watch } from "vue";
 
 import StepExecution from "@/components/flow/StepExecution.vue";
+import UiExecution from "@/components/flow/UiExecution.vue";
+import UiStepEditor from "@/components/flow/UiStepEditor.vue";
+import NatureForm from "@/components/home/NatureForm.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { OPERATORS } from "@/lib/assertions";
-import { KIND_LABELS, formatMs, following, stepName, stepRequest } from "@/lib/flow";
+import { formatMs, following, stepName, stepRequest, stepKindLabel } from "@/lib/flow";
 import { onTablistKeydown } from "@/lib/tablist";
 import { useContractsStore } from "@/stores/contracts";
+import { useStepsStore } from "@/stores/steps";
+import { useImportStore } from "@/stores/imports";
 import { type StepPanelTab, useFlowsStore } from "@/stores/flows";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toasts";
@@ -46,14 +51,62 @@ const props = withDefaults(
 );
 
 const flows = useFlowsStore();
+const imports = useImportStore();
 const contracts = useContractsStore();
 const workbench = useWorkbenchStore();
 const templates = useTemplatesStore();
 const toasts = useToastStore();
+const steps = useStepsStore();
+
+// --- Étape d'une nature du catalogue (V6 lot B2 : SQL, Batch…) ----------------------------------
+
+/** Définition de la nature de l'étape, d'après le catalogue du projet. */
+const natureDef = computed(() => {
+  const step = props.step;
+  if (step.kind !== "nature") return null;
+  return steps.viewOf(props.projectId)?.natures.find((n) => n.id === step.nature) ?? null;
+});
+
+watch(
+  () => (props.step.kind === "nature" ? props.projectId : null),
+  (project) => {
+    if (project !== null && steps.viewOf(project) === null)
+      void steps.loadFor(project).catch(() => undefined);
+  },
+  { immediate: true },
+);
+
+/** Marque d'une variable, écrite dans l'aide (une interpolation ne peut pas la contenir). */
+const VARIABLE_MARK = "{{variables}}";
+
+const natureValues = computed({
+  get: () => (props.step.kind === "nature" ? props.step.values : {}),
+  set: (values: Record<string, string>) => {
+    update((s) => {
+      if (s.kind === "nature") s.values = values;
+    });
+  },
+});
 
 const index = computed(() => props.flow.steps.findIndex((s) => s.id === props.step.id));
 const request = computed(() => stepRequest(props.step, props.view.steps));
 const info = computed(() => props.view.info.find((i) => i.id === props.step.id) ?? null);
+
+/** Étape à réécrire (2.3-e) : la proposition couvre tout le script. */
+const rewriteProposed = computed(() => {
+  const r = info.value?.rewrite;
+  return r !== undefined && r.total > 0 && r.covered === r.total && r.rows.length > 0;
+});
+
+/** « Accepter la proposition » ou « Réécrire en JavaScript » : le brouillon est d'abord enregistré. */
+async function rewrite(choice: "proposal" | "javascript"): Promise<void> {
+  try {
+    await flows.save(props.projectId, props.path);
+    await imports.rewriteStep(props.projectId, { path: props.path, id: props.step.id }, choice);
+  } catch (error) {
+    toasts.showError(error);
+  }
+}
 const justInserted = computed(
   () => flows.inserted[flows.key(props.projectId, props.path)] === props.step.id,
 );
@@ -72,14 +125,35 @@ const TAB_LABELS: Record<StepPanelTab, string> = {
   result: "Résultat",
   sent: "Envoyé",
   response: "Réponse",
+  actions: "Actions",
+  console: "Console",
+  network: "Réseau",
   definition: "Définition",
 };
 
-/** Onglets montrés : seulement pour une étape exécutée ; Envoyé et Réponse pour une requête. */
+/** Libellé d'un onglet ; console et réseau d'une étape IHM avec leur nombre (4.3-i). */
+function tabLabel(tab: StepPanelTab): string {
+  const ui = props.item?.ui;
+  if (ui && tab === "console") return `Console ${String(ui.console.length)}`;
+  if (ui && tab === "network") return `Réseau ${String(ui.network.length)}`;
+  return TAB_LABELS[tab];
+}
+
+/** Onglets montrés : seulement pour une étape exécutée ; Envoyé et Réponse pour une requête ;
+ * Actions, Console et Réseau pour une étape IHM (4.3-i). */
 const tabs = computed<StepPanelTab[]>(() => {
   if (props.item === null || justInserted.value) return [];
+  if (props.item.ui) return ["result", "actions", "console", "network", "definition"];
   return exchanged.value ? ["result", "sent", "response", "definition"] : ["result", "definition"];
 });
+
+/** Étape IHM du brouillon, pour son exécution et sa définition. */
+const uiStep = computed(() => (props.step.kind === "ui" ? props.step : null));
+const UI_TABS = ["result", "actions", "console", "network"] as const;
+type UiTab = (typeof UI_TABS)[number];
+function isUiTab(tab: StepPanelTab): tab is UiTab {
+  return (UI_TABS as readonly string[]).includes(tab);
+}
 
 /** Onglet choisi, gardé d'une étape à l'autre ; la définition seule sans exécution. */
 const shownTab = computed<StepPanelTab>(() =>
@@ -276,6 +350,80 @@ function chooseOperation(key: string): void {
   );
 }
 
+// --- Étape SOAP (V5, 4.3-f) : service WSDL et opération ------------------------------------
+
+const soap = computed(() => (request.value?.protocol === "soap" ? request.value.soap : undefined));
+watch(
+  () => soap.value !== undefined,
+  (shown) => {
+    if (shown && !contracts.lists[props.projectId])
+      void contracts.loadList(props.projectId).catch(() => undefined);
+  },
+  { immediate: true },
+);
+/** Contrats WSDL lisibles du projet. */
+const soapServices = computed(() => services.value.filter((c) => c.wsdl));
+/** Service choisi : celui de l'étape, ou celui qu'on vient de choisir (avant l'opération). */
+const pickedService = ref<string | null>(null);
+const soapService = computed(() => pickedService.value ?? soap.value?.service ?? "");
+watch(
+  () => props.step.id,
+  () => {
+    pickedService.value = null;
+  },
+);
+const soapOperations = computed(
+  () =>
+    soapServices.value
+      .find((c) => c.path === soapService.value)
+      ?.resources.flatMap((r) => r.operations) ?? [],
+);
+
+/** V5 lot B (3.4-c) : WS-Security de l'étape SOAP, en lignes cochées ; vide sans WS-Security. */
+const wsseItems = computed(() => {
+  const user = request.value?.wsseUser;
+  const security = soap.value?.security;
+  if (user === undefined || !security) return [];
+  return [
+    {
+      label: "Jeton d'identité (UsernameToken)",
+      detail: `${user === "" ? "identifiant à saisir" : user} · mot de passe ${security.digest ? "condensé" : "en clair"}`,
+      on: security.usernameToken,
+    },
+    { label: "Horodatage", detail: `valable ${String(security.ttl)} s`, on: security.timestamp },
+    {
+      label: "Signature",
+      detail: "avec le certificat client de l'environnement",
+      on: security.sign,
+    },
+    { label: "Chiffrement", detail: "à venir", on: false },
+  ];
+});
+
+/** Ce que WS-Security ajoute à l'enveloppe (3.4-c), en abrégé. */
+const wsseOutline = computed(() => {
+  const security = soap.value?.security;
+  if (!security || wsseItems.value.length === 0) return "";
+  const lines = ["<soap:Header>", "  <wsse:Security>"];
+  if (security.timestamp || security.sign) lines.push("    <wsu:Timestamp>…");
+  if (security.usernameToken) lines.push("    <wsse:UsernameToken>…");
+  if (security.sign) lines.push("    <ds:Signature>…");
+  lines.push("  </wsse:Security>", "</soap:Header>");
+  return lines.join("\n");
+});
+
+function chooseSoapService(path: string): void {
+  pickedService.value = path;
+}
+
+function chooseSoapOperation(key: string): void {
+  const contract = soapService.value;
+  if (key === "" || contract === "") return;
+  void attempt(() =>
+    flows.fromOperation(props.projectId, props.path, props.step.id, contract, key),
+  );
+}
+
 const available = computed(() => info.value?.available ?? []);
 
 /** « Après « … », puis vers « … ». » : l'étape qui mène ici et la suite. */
@@ -300,8 +448,8 @@ const linkedTo = computed(() => {
 <template>
   <section class="panel" :aria-label="`Étape ${index + 1}`">
     <header class="panel__head">
-      <span class="panel__kind">Étape · {{ KIND_LABELS[step.kind] }}</span>
-      <span v-if="justInserted" class="panel__new">à configurer</span>
+      <span class="panel__kind">Étape · {{ soap ? "SOAP" : stepKindLabel(step) }}</span>
+      <span v-if="justInserted && !soap?.operation" class="panel__new">à configurer</span>
     </header>
     <label v-if="step.kind !== 'request'" class="panel__field">
       <span class="panel__label">Nom</span>
@@ -339,7 +487,7 @@ const linkedTo = computed(() => {
           :tabindex="shownTab === t ? 0 : -1"
           @click="flows.panelTab = t"
         >
-          {{ TAB_LABELS[t] }}
+          {{ tabLabel(t) }}
         </button>
       </div>
       <div
@@ -350,7 +498,15 @@ const linkedTo = computed(() => {
         :aria-labelledby="`${tabsId}-${shownTab}`"
         tabindex="0"
       >
+        <UiExecution
+          v-if="item.ui && uiStep && isUiTab(shownTab)"
+          :project-id="projectId"
+          :item="item"
+          :actions="uiStep.actions"
+          :tab="shownTab"
+        />
         <StepExecution
+          v-else-if="shownTab === 'result' || shownTab === 'sent' || shownTab === 'response'"
           :project-id="projectId"
           :item="item"
           :tab="shownTab"
@@ -372,11 +528,78 @@ const linkedTo = computed(() => {
     >
       <!-- Requête (4.3-c) -->
       <template v-if="step.kind === 'request' && request">
-        <p class="panel__url">
+        <!-- V5 (4.3-f) : étape SOAP, service et opération d'un contrat WSDL, puis l'enveloppe. -->
+        <template v-if="soap">
+          <label class="panel__field">
+            <span class="panel__label">Service</span>
+            <select
+              class="panel__select"
+              :value="soap.service"
+              @change="chooseSoapService(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">Choisir un contrat WSDL…</option>
+              <option v-for="c in soapServices" :key="c.path" :value="c.path">
+                {{ c.version === "" ? c.name : `${c.name} v${c.version}` }} · contrat WSDL
+              </option>
+            </select>
+          </label>
+          <p v-if="soapServices.length === 0" class="panel__muted">
+            Aucun contrat WSDL dans le projet : ajoutez-en un depuis la barre latérale, ou écrivez
+            l'enveloppe dans l'éditeur.
+          </p>
+          <label class="panel__field">
+            <span class="panel__label">Opération</span>
+            <select
+              class="panel__select"
+              :value="soap.operation"
+              :disabled="soapService === ''"
+              @change="chooseSoapOperation(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">
+                {{ soapService === "" ? "après le choix du service" : "Choisir une opération…" }}
+              </option>
+              <option v-for="o in soapOperations" :key="o.key" :value="o.key">{{ o.key }}</option>
+            </select>
+          </label>
+          <!-- V5 lot B (3.4-c) : WS-Security remplace l'authentification du projet. -->
+          <div class="panel__block">
+            <p class="panel__label">Authentification</p>
+            <p v-if="wsseItems.length > 0" class="panel__muted">remplace celle du projet</p>
+            <template v-if="wsseItems.length > 0">
+              <p class="panel__line"><b>WS-Security</b></p>
+              <p
+                v-for="part in wsseItems"
+                :key="part.label"
+                class="panel__line panel__wsse"
+                :class="{ 'panel__wsse--off': !part.on }"
+              >
+                <span class="panel__wsse-mark" aria-hidden="true">{{ part.on ? "✓" : "" }}</span>
+                <span>{{ part.label }}</span>
+                <span v-if="part.on || part.label === 'Chiffrement'" class="panel__muted">{{
+                  part.detail
+                }}</span>
+                <span class="visually-hidden">{{ part.on ? "activé" : "désactivé" }}</span>
+              </p>
+            </template>
+            <p v-else class="panel__muted">
+              Celle de la requête ou du projet ; WS-Security se règle dans l'éditeur.
+            </p>
+          </div>
+          <div v-if="wsseOutline !== ''" class="panel__block">
+            <p class="panel__label">Ajouté à l'enveloppe</p>
+            <pre class="panel__code panel__code--shown">{{ wsseOutline }}</pre>
+            <p class="panel__muted">À chaque envoi ; « Envoyé » montre l'enveloppe complète.</p>
+          </div>
+          <div class="panel__block">
+            <p class="panel__label">Enveloppe</p>
+            <pre class="panel__code panel__code--shown">{{ request.envelope }}</pre>
+          </div>
+        </template>
+        <p v-else class="panel__url">
           <b>{{ request.method }}</b> <code>{{ request.url }}</code>
         </p>
         <!-- Requête insérée (4.3-b quater) : service, opération et données déjà disponibles. -->
-        <template v-if="justInserted">
+        <template v-if="justInserted && !soap">
           <label class="panel__field">
             <span class="panel__label">Service</span>
             <select v-model="service" class="panel__select">
@@ -436,8 +659,30 @@ const linkedTo = computed(() => {
         <div class="panel__block">
           <p class="panel__label">Assertions · {{ request.assertions.length }}</p>
           <p v-for="a in request.assertions" :key="a.id" class="panel__line">
-            <code>{{ a.target }}</code> {{ operatorLabel(a.operator) }}
-            {{ a.value === undefined || a.value === null ? "" : String(a.value) }}
+            <template v-if="soap && a.target === '//Fault' && a.operator === 'isUndefined'"
+              >SOAP Fault absent</template
+            >
+            <template v-else>
+              <code>{{ a.target }}</code> {{ operatorLabel(a.operator) }}
+              {{ a.value === undefined || a.value === null ? "" : String(a.value) }}
+            </template>
+          </p>
+        </div>
+        <div v-if="soap" class="panel__block">
+          <p class="panel__label">Options SOAP</p>
+          <p class="panel__line panel__line--row">
+            <span>WS-Addressing</span>
+            <span class="panel__muted">{{
+              soap.addressing ? "Action et MessageID ajoutés" : "non"
+            }}</span>
+          </p>
+          <p class="panel__line panel__line--row">
+            <span>Pièces jointes</span>
+            <span class="panel__muted">{{
+              soap.attachments.length === 0
+                ? "aucune"
+                : `MTOM · ${String(soap.attachments.length)} fichier${soap.attachments.length > 1 ? "s" : ""}`
+            }}</span>
           </p>
         </div>
         <BaseButton variant="link" @click="openRequest">Ouvrir dans l'éditeur</BaseButton>
@@ -647,8 +892,37 @@ const linkedTo = computed(() => {
         </div>
       </template>
 
+      <!-- Étape à réécrire (Groovy de SoapUI, 2.3-e) -->
+      <template v-if="step.kind === 'script' && step.rewrite">
+        <p class="panel__warning">
+          À réécrire : le test ne s'exécute pas tant que cette étape reste en
+          {{ step.rewrite.language === "groovy" ? "Groovy" : step.rewrite.language }}.
+        </p>
+        <div class="panel__block">
+          <p class="panel__label">Avant · Groovy</p>
+          <pre class="panel__code panel__code--shown">{{ step.rewrite.code }}</pre>
+        </div>
+        <div v-if="rewriteProposed && info?.rewrite" class="panel__block">
+          <p class="panel__label">Proposition d'Arnod · sans code</p>
+          <p v-for="(row, i) in info.rewrite.rows" :key="i" class="panel__line">
+            <b>{{ row.kind }}</b> {{ row.cells.join(" · ") }}
+            <span v-if="row.note" class="panel__muted">{{ row.note }}</span>
+          </p>
+        </div>
+        <p v-else class="panel__muted">
+          Pas de proposition sans code : {{ info?.rewrite?.covered ?? 0 }} instruction(s) sur
+          {{ info?.rewrite?.total ?? 0 }} ont un équivalent.
+        </p>
+        <div class="panel__actions">
+          <BaseButton v-if="rewriteProposed" variant="primary" @click="rewrite('proposal')">
+            Accepter la proposition
+          </BaseButton>
+          <BaseButton @click="rewrite('javascript')">Réécrire en JavaScript</BaseButton>
+        </div>
+      </template>
+
       <!-- Script (4.3-g) -->
-      <template v-if="step.kind === 'script'">
+      <template v-else-if="step.kind === 'script'">
         <label class="panel__field">
           <span class="panel__label">JavaScript</span>
           <textarea
@@ -676,6 +950,84 @@ const linkedTo = computed(() => {
           utilisez une étape REST.
         </p>
       </template>
+
+      <!-- Étape manuelle (V7 lot D1, 4.6-a) -->
+      <template v-if="step.kind === 'manual'">
+        <label class="panel__field">
+          <span class="panel__label">Ce que la personne fait</span>
+          <textarea
+            class="panel__input"
+            rows="3"
+            placeholder="Sur le téléphone de test, ouvrir le SMS reçu après le paiement."
+            :value="step.action"
+            @input="
+              update((s) => {
+                if (s.kind === 'manual') s.action = ($event.target as HTMLTextAreaElement).value;
+              })
+            "
+          />
+        </label>
+        <label class="panel__field">
+          <span class="panel__label">Résultat attendu</span>
+          <textarea
+            class="panel__input"
+            rows="3"
+            placeholder="Le SMS cite la commande {{orderId}}."
+            :value="step.expected"
+            @input="
+              update((s) => {
+                if (s.kind === 'manual') s.expected = ($event.target as HTMLTextAreaElement).value;
+              })
+            "
+          />
+        </label>
+        <div class="panel__block">
+          <p class="panel__label">Réponse demandée</p>
+          <p class="panel__line">Réussi · Échec · Bloqué</p>
+          <p class="panel__muted">
+            avec un commentaire si besoin. Le test s'arrête sur cette étape le temps de la réponse ;
+            les <code>{{ VARIABLE_MARK }}</code> des étapes précédentes sont remplacées.
+          </p>
+        </div>
+      </template>
+
+      <!-- Nature du catalogue (V6 lot B2) -->
+      <template v-if="step.kind === 'nature'">
+        <template v-if="natureDef">
+          <label class="panel__field">
+            <span class="panel__label">{{ natureDef.subject.label }}</span>
+            <textarea
+              class="panel__code"
+              spellcheck="false"
+              rows="3"
+              :placeholder="natureDef.subject.placeholder"
+              :value="step.subject"
+              @input="
+                update((s) => {
+                  if (s.kind === 'nature') s.subject = ($event.target as HTMLTextAreaElement).value;
+                })
+              "
+            />
+          </label>
+          <NatureForm v-model="natureValues" :nature="natureDef" in-step />
+          <p class="panel__muted">
+            Les <code>{{ VARIABLE_MARK }}</code> du test et de l'environnement sont remplacées avant
+            l'exécution.
+          </p>
+        </template>
+        <p v-else class="panel__muted">
+          La nature « {{ step.nature }} » n'est pas dans le catalogue de ce projet : ajoutez-la
+          depuis le catalogue des étapes.
+        </p>
+      </template>
+
+      <!-- Étape IHM (V6 lot C, 4.3-h) -->
+      <UiStepEditor
+        v-if="uiStep"
+        :step="uiStep"
+        :item="item"
+        @change="(changed) => flows.setStep(projectId, path, changed)"
+      />
 
       <!-- Test existant -->
       <template v-if="step.kind === 'test'">
@@ -931,6 +1283,36 @@ const linkedTo = computed(() => {
   font-size: var(--text-small);
 }
 
+/* V5 lot B (3.4-c) : lignes de WS-Security, ✓ dans une colonne fixe. */
+.panel__wsse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.375rem;
+  align-items: baseline;
+}
+
+.panel__wsse-mark {
+  flex: 0 0 1rem;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.panel__wsse--off {
+  color: var(--color-muted);
+}
+
+.panel__warning {
+  margin: 0;
+  font-size: var(--text-body);
+  color: var(--color-danger);
+}
+
+.panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .panel__muted {
   margin: 0;
   font-size: var(--text-small);
@@ -1002,6 +1384,13 @@ const linkedTo = computed(() => {
   color: var(--color-text);
   background-color: var(--color-bg);
   resize: vertical;
+}
+
+.panel__code--shown {
+  min-height: 0;
+  margin: 0;
+  overflow-x: auto;
+  resize: none;
 }
 
 .panel__input:focus-visible,

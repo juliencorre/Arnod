@@ -2,13 +2,21 @@
  * Libellés d'affichage de l'import (docs/plan-mvp-c-import-bruno.md) : formats, natures et
  * suites des éléments du rapport. Aucune règle : le cœur classe, l'interface nomme.
  */
-import type { ImportFormat, ImportItemKind, ImportItemStatus, ImportReportItem } from "@/types/ipc";
+import type {
+  ImportCounts,
+  ImportFormat,
+  ImportItemKind,
+  ImportItemStatus,
+  ImportReportItem,
+} from "@/types/ipc";
 
 /** « collection Bruno », « contrat OpenAPI »… */
 export const FORMAT_LABELS: Record<ImportFormat, string> = {
   bruno: "collection Bruno",
   openCollection: "projet Arnod ou OpenCollection",
   openApi: "contrat OpenAPI",
+  postman: "collection Postman",
+  soapui: "projet SoapUI",
 };
 
 /** Repère court d'une nature, en tête de ligne (« TESTS », « PRÉ-REQ. »…). */
@@ -23,6 +31,8 @@ export const KIND_TAGS: Record<ImportItemKind, string> = {
   assertion: "VÉRIF.",
   extraction: "EXTRACT.",
   option: "OPTION",
+  groovy: "GROOVY",
+  contract: "WSDL",
 };
 
 /** Suite donnée, à droite de la ligne. */
@@ -34,6 +44,8 @@ export const STATUS_LABELS: Record<ImportItemStatus, string> = {
   stored: "au coffre",
   accepted: "repris",
   replaced: "remplacé",
+  verified: "vérifié",
+  toRewrite: "à réécrire",
 };
 
 /** Phrase de tête de « Après · dans Arnod ». */
@@ -45,17 +57,56 @@ export const STATUS_HEADLINES: Record<ImportItemStatus, string> = {
   stored: "Rangé dans le coffre du système.",
   accepted: "Repris sans ce script.",
   replaced: "Remplacé par une assertion.",
+  verified: "Vérifié, exécuté à chaque envoi.",
+  toRewrite: "Étape à réécrire.",
 };
+
+/**
+ * Correspondances d'un projet SoapUI (2.3-e) : ce que devient chaque élément, et son compte dans
+ * le rapport.
+ */
+export const SOAPUI_MAPPINGS: readonly {
+  from: string;
+  to: string;
+  count: keyof ImportCounts;
+}[] = [
+  { from: "Interfaces WSDL", to: "contrats de service", count: "contracts" },
+  { from: "TestSuites et TestCases", to: "dossiers et tests", count: "folders" },
+  { from: "Étapes SOAP", to: "étapes SOAP", count: "requests" },
+  { from: "Transferts de propriétés", to: "extractions", count: "extractions" },
+  { from: "Assertions XPath, Contains", to: "assertions sans code", count: "assertions" },
+  { from: "Scripts Groovy", to: "étapes à réécrire", count: "rewrites" },
+];
+
+/** Ligne d'une étape Groovy dans la liste : avec ou sans proposition. */
+export function rewriteLabel(item: ImportReportItem): string {
+  if (item.status !== "toRewrite") return STATUS_LABELS[item.status];
+  const p = item.proposal;
+  return p && p.total > 0 && p.covered === p.total && p.rows.length > 0
+    ? "proposition"
+    : "à la main";
+}
 
 /** Scripts Bruno (tests, avant la requête, après la réponse) : repris ou remplacés (AM42). */
 export function isScript(item: ImportReportItem): boolean {
   return item.kind === "tests" || item.kind === "preRequest" || item.kind === "postResponse";
 }
 
-/** Contenu d'origine tel qu'il s'écrit dans le fichier `.bru` (« tests { … } »). */
-export function originalBlock(item: ImportReportItem): string | null {
+/** Une collection importée (Bruno, Postman), et non un projet ou un contrat. */
+export function isCollection(format: ImportFormat): boolean {
+  return format === "bruno" || format === "postman";
+}
+
+/**
+ * Contenu d'origine tel qu'il s'écrit dans le fichier `.bru` (« tests { … } ») ; un script
+ * Postman, tel quel.
+ */
+export function originalBlock(
+  item: ImportReportItem,
+  format: ImportFormat = "bruno",
+): string | null {
   if (item.code === null) return null;
-  if (item.block === null) return item.code;
+  if (item.block === null || format === "postman") return item.code;
   const body = item.code
     .split("\n")
     .map((line) => (line === "" ? line : `  ${line}`))

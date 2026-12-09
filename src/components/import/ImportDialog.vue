@@ -155,6 +155,10 @@ const badge = computed(() => {
   switch (source.value?.format) {
     case "bruno":
       return "BRU";
+    case "postman":
+      return "PM";
+    case "soapui":
+      return "SUI";
     case "openApi":
       return "API";
     default:
@@ -172,6 +176,18 @@ const summary = computed(() => {
         "✓ Collection Bruno",
         `${countLabel(c.requests, "requête", "requêtes")} dans ${countLabel(c.folders, "dossier", "dossiers")}`,
         countLabel(c.environments, "environnement", "environnements"),
+      ].join(" · ");
+    case "postman":
+      return [
+        "✓ Collection Postman",
+        `${countLabel(c.requests, "requête", "requêtes")} dans ${countLabel(c.folders, "dossier", "dossiers")}`,
+        countLabel(c.environments, "environnement", "environnements"),
+      ].join(" · ");
+    case "soapui":
+      return [
+        "✓ Projet SoapUI",
+        countLabel(c.contracts, "contrat WSDL", "contrats WSDL"),
+        `${countLabel(c.requests, "étape SOAP", "étapes SOAP")} dans ${countLabel(c.folders, "dossier et test", "dossiers et tests")}`,
       ].join(" · ");
     case "openApi":
       return `✓ Contrat OpenAPI · ${countLabel(c.requests, "opération", "opérations")}`;
@@ -291,7 +307,8 @@ async function submit(): Promise<void> {
       </div>
       <div v-else class="import__pick">
         <p class="import__text">
-          Une collection Bruno, un fichier OpenAPI ou un projet Arnod : Arnod reconnaît le format.
+          Une collection Bruno ou Postman, un fichier OpenAPI ou un projet Arnod : Arnod reconnaît
+          le format.
         </p>
         <div class="import__pick-actions">
           <BaseButton @click="pick(false)">Choisir un dossier…</BaseButton>
@@ -349,7 +366,27 @@ async function submit(): Promise<void> {
           </dd>
         </template>
 
-        <template v-if="source.format === 'bruno'">
+        <template v-if="source.format === 'soapui'">
+          <dt>Scripts</dt>
+          <dd>
+            {{
+              countLabel(
+                source.counts.assertions,
+                "assertion SoapUI deviendra une assertion",
+                "assertions SoapUI deviendront des assertions",
+              )
+            }}
+            sans code, {{ countLabel(source.counts.extractions, "transfert", "transferts") }} en
+            extractions ;
+            {{
+              source.counts.rewrites === 0
+                ? "aucun script Groovy."
+                : `${countLabel(source.counts.rewrites, "script Groovy à réécrire", "scripts Groovy à réécrire")}, dont ${String(source.counts.proposals)} avec une proposition sans code.`
+            }}
+            <span class="import__hint">Le fichier SoapUI d'origine n'est pas modifié.</span>
+          </dd>
+        </template>
+        <template v-if="source.format === 'bruno' || source.format === 'postman'">
           <dt :id="ids.environments">Environnements</dt>
           <dd>
             <span v-if="source.environments.length === 0">
@@ -405,7 +442,7 @@ async function submit(): Promise<void> {
               </label>
               <span v-if="source.counts.secrets > 0">
                 {{ countLabel(source.counts.secrets, "variable secrète", "variables secrètes") }}
-                de Bruno
+                de {{ source.format === "postman" ? "Postman" : "Bruno" }}
                 <span class="import__hint">
                   Variables locales, au coffre du système, jamais dans le projet.
                 </span>
@@ -425,7 +462,7 @@ async function submit(): Promise<void> {
             {{
               source.counts.scripts === 0
                 ? "aucun script."
-                : `${countLabel(source.counts.scripts, "script gardé", "scripts gardés")} dans les fichiers, exécutés à l'envoi.`
+                : `${countLabel(source.counts.scripts, "script gardé", "scripts gardés")} dans les fichiers, exécutés à l'envoi${source.format === "postman" ? " (à vérifier)" : ""}.`
             }}
           </dd>
         </template>

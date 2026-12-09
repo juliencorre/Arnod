@@ -18,7 +18,7 @@ use crate::flow::edit::{FlowStepInfo, info as flow_info, test_flow};
 use crate::flow::store::Extensions;
 use crate::flow::{Action, Flow};
 use crate::request::file;
-use crate::request::model::{Assertion, BodyKind, Extraction, Method, Request};
+use crate::request::model::{Assertion, BodyKind, Extraction, Method, Protocol, Request, SoapSpec};
 use crate::request::resolve::variable_names;
 
 /// Nom d'un test créé par « Nouveau test » (R11).
@@ -64,6 +64,21 @@ pub struct StepView {
     pub extracts: Vec<Extraction>,
     /// Fichier illisible.
     pub invalid: bool,
+    /// V5 : protocole de la requête (« SOAP » sur la ligne de l'étape, 4.3-f).
+    pub protocol: Protocol,
+    /// V5 : service, opération et options d'une étape SOAP.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub soap: Option<SoapSpec>,
+    /// V5 : enveloppe d'une étape SOAP, montrée par le panneau de l'étape (4.3-f).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub envelope: Option<String>,
+    /// V5 lot B (3.4-c) : identifiant WS-Security d'une étape SOAP dont l'authentification est
+    /// `wsse` ; absent sinon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub wsse_user: Option<String>,
 }
 
 /// Test ouvert dans un onglet (4.2-a, 4.3-a).
@@ -115,7 +130,13 @@ fn find<'a>(nodes: &'a [TreeNode], folder: &str) -> Option<&'a TreeNode> {
 
 /// Étape d'un fichier de requête.
 pub fn step_view(root: &Path, path: &str, fallback: &str) -> StepView {
-    let request = resolve(root, path).and_then(|p| file::read(&p)).ok();
+    let request = resolve(root, path)
+        .and_then(|p| file::read(&p))
+        .ok()
+        .map(|mut request| {
+            crate::soap::store::merge(root, path, &mut request);
+            request
+        });
     let file = path.rsplit('/').next().unwrap_or(path).to_owned();
     match request {
         Some(request) => StepView {
@@ -139,6 +160,13 @@ pub fn step_view(root: &Path, path: &str, fallback: &str) -> StepView {
                 .collect(),
             extracts: request.extractions.clone(),
             invalid: false,
+            protocol: request.protocol,
+            soap: (request.protocol == Protocol::Soap).then(|| request.soap.clone()),
+            envelope: (request.protocol == Protocol::Soap)
+                .then(|| request.body.content().to_owned()),
+            wsse_user: (request.protocol == Protocol::Soap
+                && request.auth.kind == crate::request::model::AuthKind::Wsse)
+                .then(|| request.auth.username.clone()),
         },
         None => StepView {
             path: path.to_owned(),
@@ -151,6 +179,10 @@ pub fn step_view(root: &Path, path: &str, fallback: &str) -> StepView {
             assertions: Vec::new(),
             extracts: Vec::new(),
             invalid: true,
+            protocol: Protocol::Http,
+            soap: None,
+            envelope: None,
+            wsse_user: None,
         },
     }
 }
@@ -246,6 +278,53 @@ pub fn create_test_named(
     let dir = resolve(root, &folder)?;
     let step = write_step(root, &dir, "Étape 1", 1.0)?;
     Ok(CreatedTest { folder, step })
+}
+
+/// V9 lot A (`docs/plan-v9.md`, R2) : test `name` dans `parent`, fait des étapes données dans
+/// l'ordre (rangs 1 à n). L'authentification d'une étape qui vise le projet est héritée. Un nom
+/// déjà pris reçoit « 2 », « 3 »… ; rien n'est écrit pour un test sans étape.
+pub fn create_test_from(
+    root: &Path,
+    parent: &str,
+    name: &str,
+    steps: Vec<crate::request::model::Request>,
+) -> Result<CreatedTest, CommandError> {
+    if steps.is_empty() {
+        return Err(CommandError::new(
+            CommandErrorKind::InvalidRequest,
+            format!("« {name} » n'a pas d'étape : il n'est pas créé."),
+        ));
+    }
+    let parent_dir = resolve(root, parent)?;
+    if !parent_dir.is_dir() {
+        return Err(not_found("Le dossier parent n'existe plus."));
+    }
+    let base = name.trim();
+    let mut free = base.to_owned();
+    let mut n = 2;
+    while exists_ignoring_case(&parent_dir, &free) {
+        free = format!("{base} {n}");
+        n += 1;
+    }
+    let folder = create_folder(root, parent, &free)?;
+    let dir = resolve(root, &folder)?;
+    let mut first = String::new();
+    for (index, step) in steps.into_iter().enumerate() {
+        let mut request = step;
+        if crate::environment::targets_project(root, &request.url) {
+            request.auth.kind = crate::request::model::AuthKind::Inherit;
+        }
+        request.seq = Some((index + 1) as f64);
+        let path = dir.join(free_file_name(&dir, &slug(&request.name)));
+        file::write(&path, &request)?;
+        if index == 0 {
+            first = relative_path(root, &path);
+        }
+    }
+    Ok(CreatedTest {
+        folder,
+        step: first,
+    })
 }
 
 /// « + Étape » (R11) : « Étape N » après la dernière étape du test. Les étapes

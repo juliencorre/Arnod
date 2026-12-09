@@ -1522,3 +1522,64 @@ async fn v3_fi4_corps_fichier_envoye_tel_quel() {
         Some("[donnees.csv · 8 o]")
     );
 }
+
+#[tokio::test]
+async fn v3_gq4_graphql_envoye_en_json() {
+    use crate::request::model::GraphqlBody;
+    use wiremock::matchers::{body_json, header};
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(header("content-type", "application/json"))
+        .and(body_json(serde_json::json!({
+            "query": "query($id: ID!) { order(id: $id) { status } }",
+            "variables": { "id": "42" }
+        })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(r#"{"data":{"order":{"status":"OK"}}}"#),
+        )
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    let mut request = Request::graphql("Commande");
+    request.graphql = GraphqlBody {
+        query: "query($id: ID!) { order(id: $id) { status } }".to_owned(),
+        variables: "{ \"id\": \"42\" }".to_owned(),
+    };
+    let outcome = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap();
+    assert_eq!(outcome.response.status, 200);
+    assert!(
+        outcome.assertions.iter().all(|a| a.passed),
+        "pas d'erreurs : {:?}",
+        outcome.assertions
+    );
+}
+
+#[tokio::test]
+async fn v3_r5_variables_invalides_rien_n_est_envoye() {
+    use crate::request::model::GraphqlBody;
+    let server = MockServer::start().await;
+    Mock::given(path("/graphql"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    let mut request = Request::graphql("Commande");
+    request.graphql = GraphqlBody {
+        query: "{ a }".to_owned(),
+        variables: "[1, 2]".to_owned(),
+    };
+    let error = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("variables"), "{}", error.message);
+}

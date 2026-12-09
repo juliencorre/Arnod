@@ -31,6 +31,7 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import FolderHooks from "@/components/zones/FolderHooks.vue";
+import FolderQualityView from "@/components/quality/FolderQualityView.vue";
 import FolderProperties from "@/components/zones/FolderProperties.vue";
 import ViewHeader from "@/components/zones/ViewHeader.vue";
 import { useGuard } from "@/composables/useGuard";
@@ -57,12 +58,13 @@ const toasts = useToastStore();
 // --- V4 (docs/plan-v4.md) : Avant / Après, propriétés, template ----------------------------
 
 /** Onglet de la vue : contenu, propriétés (4.8-a) ou Avant / Après (4.7-c, T12). */
-type View = "content" | "properties" | "hooks";
+type View = "content" | "properties" | "hooks" | "quality";
 const view = ref<View>("content");
 const VIEWS: { id: View; label: string }[] = [
   { id: "content", label: "Contenu" },
   { id: "properties", label: "Propriétés" },
   { id: "hooks", label: "Avant / Après" },
+  { id: "quality", label: "Qualité" },
 ];
 const propertyCount = computed(
   () =>
@@ -483,6 +485,8 @@ const lastRunText = computed(() =>
     <p v-if="filterSummary" class="folder__filter-summary" role="status">{{ filterSummary }}</p>
 
     <FolderProperties v-if="view === 'properties'" :project-id="projectId" :path="path" />
+    <!-- V9 lot B (4.11-b) : notes des tests du dossier. -->
+    <FolderQualityView v-else-if="view === 'quality'" :project-id="projectId" :path="path" />
     <FolderHooks
       v-else-if="view === 'hooks'"
       :project-id="projectId"

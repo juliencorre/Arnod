@@ -380,12 +380,17 @@ describe("en-tête commun d'une vue de dossier (4.1-a bis, 4.7-c, 5.2-d ; T5, T9
   it("onglets Contenu, Propriétés, Avant / Après, au clavier, « Filtrer ▾ » au bout", async () => {
     await openView();
     const tabs = page().findAll('.folder__views [role="tab"]');
-    expect(tabs.map((t) => t.text())).toEqual(["Contenu", "Propriétés", "Avant / Après"]);
-    expect(tabs.map((t) => t.attributes("tabindex"))).toEqual(["0", "-1", "-1"]);
+    expect(tabs.map((t) => t.text())).toEqual([
+      "Contenu",
+      "Propriétés",
+      "Avant / Après",
+      "Qualité",
+    ]);
+    expect(tabs.map((t) => t.attributes("tabindex"))).toEqual(["0", "-1", "-1", "-1"]);
     (tabs[0]?.element as HTMLElement).focus();
     await tabs[0]?.trigger("keydown", { key: "ArrowLeft" });
     await flushPromises();
-    expect(document.activeElement?.textContent.trim()).toBe("Avant / Après");
+    expect(document.activeElement?.textContent.trim()).toBe("Qualité");
     expect(page().find(".folder__bar .folder__filter-button").text()).toContain("Filtrer");
     // Plus de rangées « Étiquettes du dossier » et « Filtrer par étiquettes », ni de note.
     expect(page().get(".folder").text()).not.toContain("Filtrer par étiquettes");

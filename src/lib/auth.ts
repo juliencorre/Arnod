@@ -4,6 +4,10 @@ import type { Auth, AuthKind, OAuth2, TokenStatus } from "@/types/ipc";
 /** OAuth 2 vide, comme `OAuth2::default()` en Rust. */
 export function emptyOAuth2(): OAuth2 {
   return {
+    flow: "clientCredentials",
+    authorizationUrl: "",
+    callbackUrl: "",
+    pkceDisabled: false,
     accessTokenUrl: "",
     clientId: "",
     clientSecret: "",
@@ -25,6 +29,10 @@ export function authLabel(kind: AuthKind, other = ""): string {
       return "clé d'API";
     case "oauth2":
       return "OAuth 2";
+    case "ntlm":
+      return "Windows (NTLM)";
+    case "wsse":
+      return "WS-Security";
     case "inherit":
       return "héritée";
     case "other":
@@ -54,7 +62,13 @@ export function authKindLabel(auth: Auth): string {
     case "apiKey":
       return "Clé d'API";
     case "oauth2":
-      return "OAuth 2 · identifiants client";
+      return auth.oauth2.flow === "authorizationCode"
+        ? "OAuth 2 · connexion"
+        : "OAuth 2 · identifiants client";
+    case "ntlm":
+      return "Windows (NTLM)";
+    case "wsse":
+      return "WS-Security";
     case "other":
       return `${auth.other}, que Arnod n'envoie pas`;
     default:
@@ -67,6 +81,10 @@ export function authSentIn(auth: Auth): string | null {
   switch (auth.type) {
     case "basic":
       return `Authorization: Basic ${MASK}`;
+    case "ntlm":
+      return `Authorization: NTLM ${MASK}`;
+    case "wsse":
+      return "<wsse:Security> de l'enveloppe";
     case "bearer":
       return `Authorization: Bearer ${MASK}`;
     case "apiKey":
@@ -83,6 +101,7 @@ export function authSentIn(auth: Auth): string | null {
 /** Variables `{{nom}}` lues par une authentification, dans l'ordre, sans doublon (AM35). */
 export function authVariables(auth: Auth): string[] {
   const fields = [
+    auth.domain,
     auth.username,
     auth.password,
     auth.token,

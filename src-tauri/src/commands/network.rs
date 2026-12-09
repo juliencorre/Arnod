@@ -214,7 +214,8 @@ pub fn project_auth_save(
     auth_view(&bench, &ctx, &environment)
 }
 
-/// « Renouveler maintenant » : jeton redemandé pour l'environnement (OA3).
+/// « Renouveler maintenant » : jeton redemandé pour l'environnement (OA3) ; pour le code
+/// d'autorisation (V3 lot D, AU2), « Se connecter… » : connexion par le navigateur.
 #[tauri::command]
 pub async fn oauth2_token_renew(
     state: State<'_, AppState>,
@@ -245,14 +246,22 @@ pub async fn oauth2_token_renew(
         project,
         environment: env.name.clone(),
     };
-    bench
-        .network()
-        .token(Some(&session), &grant, true, &Cancel::new())
-        .await
-        .map_err(|mut e| {
-            e.message = variables.mask(&e.message);
-            e
-        })?;
+    let network = bench.network();
+    let obtained = if grant.login.is_some() {
+        // V3 lot D (AU2) : « Se connecter… » ouvre la page de connexion dans le navigateur.
+        let open = |page: &str| crate::startup::open_external(page).map_err(|e| e.to_string());
+        network
+            .login(Some(&session), &grant, &open, &Cancel::new())
+            .await
+    } else {
+        network
+            .token(Some(&session), &grant, true, &Cancel::new())
+            .await
+    };
+    obtained.map_err(|mut e| {
+        e.message = variables.mask(&e.message);
+        e
+    })?;
     auth_view(&bench, &ctx, &env.name)
 }
 

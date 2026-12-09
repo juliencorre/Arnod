@@ -43,7 +43,7 @@ pub fn clear_secrets(request: &Request, known: &[String]) -> Vec<ClearSecret> {
     let auth = &request.auth;
     let found: Option<(&str, &str, &str, &str)> = match auth.kind {
         AuthKind::Bearer => Some(("token", "jeton", auth.token.as_str(), "token")),
-        AuthKind::Basic => Some((
+        AuthKind::Basic | AuthKind::Ntlm => Some((
             "password",
             "mot de passe",
             auth.password.as_str(),

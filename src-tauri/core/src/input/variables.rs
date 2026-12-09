@@ -168,7 +168,14 @@ fn sent_texts(request: &Request) -> Vec<&str> {
         _ => &request.auth,
     };
     match auth.kind {
-        AuthKind::Basic => texts.extend([auth.username.as_str(), auth.password.as_str()]),
+        AuthKind::Basic | AuthKind::Wsse => {
+            texts.extend([auth.username.as_str(), auth.password.as_str()]);
+        }
+        AuthKind::Ntlm => texts.extend([
+            auth.username.as_str(),
+            auth.password.as_str(),
+            auth.domain.as_str(),
+        ]),
         AuthKind::Bearer => texts.push(&auth.token),
         AuthKind::ApiKey => texts.extend([auth.name.as_str(), auth.value.as_str()]),
         // Lot H : OAuth 2 (docs/plan-mvp-h-reseau-auth.md).
@@ -179,6 +186,11 @@ fn sent_texts(request: &Request) -> Vec<&str> {
             auth.oauth2.scope.as_str(),
         ]),
         AuthKind::None | AuthKind::Inherit | AuthKind::Other => {}
+    }
+    if request.protocol == crate::request::model::Protocol::Graphql {
+        texts.push(&request.graphql.query);
+        texts.push(&request.graphql.variables);
+        return texts;
     }
     match request.body.kind {
         BodyKind::Json | BodyKind::Xml | BodyKind::Text => texts.push(request.body.content()),

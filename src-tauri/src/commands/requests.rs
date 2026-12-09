@@ -35,6 +35,10 @@ pub fn request_read(
     watch::acknowledge(&absolute);
     // Héritage des dossiers et de la collection, pour l'éditeur (R3, R4).
     request.inherited = inherit::resolve(&root, &path);
+    // V3 lot C : attente, délai, assertions et extractions d'une connexion WebSocket.
+    crate::websocket::store::merge(&root, &path, &mut request);
+    // V5 : opération, version, action et options d'une requête SOAP.
+    crate::soap::store::merge(&root, &path, &mut request);
     Ok(request)
 }
 
@@ -50,10 +54,16 @@ pub fn request_save(
         let root = state.project_ctx(project)?.root;
         let absolute = tree::resolve(&root, &path)?;
         watch::check_unchanged(&absolute)?;
-        file::write(&absolute, &request)
+        file::write(&absolute, &request)?;
+        // V3 lot C : ce que le schéma WebSocket n'a pas, dans `extensions.arnod` (R7).
+        crate::websocket::store::save(&root, &path, &request)?;
+        crate::soap::store::save(&root, &path, &request)?;
+        Ok::<_, CommandError>(root)
     };
     let result = run();
-    if result.is_ok() {
+    if let Ok(root) = &result {
+        // V8 lot C (R7) : une modification enregistrée lève le repère « à revoir » du test.
+        super::review::lift_on_save(window.app_handle(), project, root, &path);
         windows::project_changed(
             window.app_handle(),
             window.label(),
@@ -62,7 +72,7 @@ pub fn request_save(
             Some(path.as_str()),
         );
     }
-    result
+    result.map(|_| ())
 }
 
 /// Avancement d'un envoi en cours, diffusé par `arnod://envoi` (5.1-a, étude des parcours E1).

@@ -27,6 +27,8 @@ pub const MEMORY_LIMIT: usize = 32 * 1024 * 1024;
 const PRELUDE: &str = include_str!("prelude.js");
 /// API de Bruno : `bru`, `req`, `res`, `test`, `expect`.
 const BRUNO: &str = include_str!("bruno.js");
+/// V4-P (R6) : `pm` et `postman` des scripts Postman, sur les données de `bru`.
+const POSTMAN: &str = include_str!("postman.js");
 
 /// Résultat d'une étape script (R9).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -257,7 +259,7 @@ pub fn run_bruno(
         "request": request,
         "response": response_json(response),
     });
-    match evaluate(&[PRELUDE, BRUNO], &wrap(code), &input) {
+    match evaluate(&[PRELUDE, BRUNO, POSTMAN], &wrap(code), &input) {
         Ok(output) => BrunoOutcome {
             set: strings(output.get("set")),
             request: output

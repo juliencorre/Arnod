@@ -12,14 +12,13 @@ import { computed, ref, watch } from "vue";
 
 import { formatBytes, formatDuration, formatTime } from "@/lib/format";
 import { bodyPathOf, sourceLabel } from "@/lib/sent";
-import type { StepPanelTab } from "@/stores/flows";
 import { type LineResult, useRunsStore } from "@/stores/runs";
 import type { AssertionResult, BodyToken, RenderedBody, RunItem } from "@/types/ipc";
 
 const props = defineProps<{
   projectId: string;
   item: RunItem;
-  tab: Exclude<StepPanelTab, "definition">;
+  tab: "result" | "sent" | "response";
   /** Fin du run qui a joué l'étape : un envoi plus récent de la requête est signalé. */
   finishedAt: number | null;
   /** Révision du run, pour relire l'échange quand il avance. */

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions name="Scoring" targetNamespace="urn:exemple:scoring"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:soap12="http://schemas.xmlsoap.org/wsdl/soap12/"
+    xmlns:tns="urn:exemple:scoring"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <wsdl:documentation>Service de scoring des clients.</wsdl:documentation>
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:exemple:scoring" elementFormDefault="qualified">
+      <xsd:complexType name="Montant">
+        <xsd:sequence>
+          <xsd:element name="valeur" type="xsd:decimal"/>
+          <xsd:element name="devise" type="xsd:string"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:element name="CheckCredit">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="customerId" type="xsd:string"/>
+            <xsd:element name="amount" type="tns:Montant"/>
+            <xsd:element name="urgent" type="xsd:boolean" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="CheckCreditResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="creditOk" type="xsd:boolean"/>
+            <xsd:element name="score" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="GetScore">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element ref="tns:customerRef"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="customerRef" type="xsd:string"/>
+    </xsd:schema>
+  </wsdl:types>
+  <wsdl:message name="CheckCreditRequest">
+    <wsdl:part name="parameters" element="tns:CheckCredit"/>
+  </wsdl:message>
+  <wsdl:message name="CheckCreditReply">
+    <wsdl:part name="parameters" element="tns:CheckCreditResponse"/>
+  </wsdl:message>
+  <wsdl:message name="GetScoreRequest">
+    <wsdl:part name="parameters" element="tns:GetScore"/>
+  </wsdl:message>
+  <wsdl:portType name="ScoringPort">
+    <wsdl:operation name="CheckCredit">
+      <wsdl:documentation>Vérifie la solvabilité d'un client.</wsdl:documentation>
+      <wsdl:input message="tns:CheckCreditRequest"/>
+      <wsdl:output message="tns:CheckCreditReply"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetScore">
+      <wsdl:input message="tns:GetScoreRequest"/>
+    </wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="ScoringSoap" type="tns:ScoringPort">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="CheckCredit">
+      <soap:operation soapAction="urn:exemple:scoring#CheckCredit"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetScore">
+      <soap:operation soapAction="urn:exemple:scoring#GetScore"/>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:binding name="ScoringSoap12" type="tns:ScoringPort">
+    <soap12:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="CheckCredit">
+      <soap12:operation soapAction="urn:exemple:scoring#CheckCredit"/>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="ScoringService">
+    <wsdl:port name="ScoringPort" binding="tns:ScoringSoap">
+      <soap:address location="https://scoring.exemple.test/ws/scoring"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

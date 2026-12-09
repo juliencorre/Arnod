@@ -12,7 +12,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::failure::FailureCause;
 use super::proxy::{FixedProxySource, ProxyMode, SystemProxy};
-use super::testcert::{Key, Spec, certificate};
+use super::testcert::{Key, Spec, certificate, mtls_server};
 use super::tls::CertificateProblem;
 use super::*;
 use crate::request::model::{Method, TokenPlacement};
@@ -39,6 +39,9 @@ fn prepared(url: impl Into<String>) -> Prepared {
         hidden: Vec::new(),
         upload: None,
         bytes: None,
+        client_cert: None,
+        ntlm: None,
+        wsse: None,
     }
 }
 
@@ -445,6 +448,7 @@ fn grant(server: &MockServer) -> OAuth2Grant {
         credentials: CredentialsPlacement::BasicAuthHeader,
         placement: TokenPlacement::Header,
         token_name: "Authorization".into(),
+        login: None,
     }
 }
 
@@ -489,6 +493,175 @@ async fn r9_jeton_obtenu_une_fois_puis_renouvele() {
     net.forget_tokens(s.project, "Recette");
     assert!(net.token_status(s.project, "Recette").is_none());
     server.verify().await;
+}
+
+/// Navigateur simulé : relève la page de connexion ouverte, puis revient à l'adresse de retour
+/// avec le code (ou le refus) comme le ferait le serveur d'autorisation.
+fn browser(
+    opened: Arc<std::sync::Mutex<Option<Url>>>,
+    answer: &'static str,
+) -> impl Fn(&str) -> Result<(), String> + Send + Sync {
+    move |page: &str| {
+        let url = Url::parse(page).map_err(|e| e.to_string())?;
+        *opened.lock().unwrap() = Some(url.clone());
+        let param = |name: &str| {
+            url.query_pairs()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.into_owned())
+                .unwrap_or_default()
+        };
+        let back = format!(
+            "{}?{}&state={}",
+            param("redirect_uri"),
+            answer,
+            if answer.contains("mauvais") {
+                "autre".to_owned()
+            } else {
+                param("state")
+            }
+        );
+        tokio::spawn(async move {
+            let _ = reqwest::Client::new()
+                .get("http://127.0.0.1:1/favicon.ico")
+                .send()
+                .await;
+            let _ = reqwest::Client::new().get(back).send().await;
+        });
+        Ok(())
+    }
+}
+
+fn login_grant(server: &MockServer) -> OAuth2Grant {
+    OAuth2Grant {
+        client_secret: String::new(),
+        scope: "openid".into(),
+        login: Some(crate::request::resolve::LoginGrant {
+            authorization_url: format!("{}/authorize", server.uri()),
+            callback_url: String::new(),
+            pkce: true,
+        }),
+        ..grant(server)
+    }
+}
+
+#[tokio::test]
+async fn au2_connexion_par_le_navigateur_puis_rafraichissement() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("grant_type=authorization_code"))
+        .and(body_string_contains("code=c0de"))
+        .and(body_string_contains("code_verifier="))
+        .and(body_string_contains("client_id=boutique"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(
+                r#"{"access_token":"premier","expires_in":1,"refresh_token":"r1"}"#,
+            ),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .and(body_string_contains("refresh_token=r1"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(r#"{"access_token":"second","expires_in":3600}"#),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/moi"))
+        .and(header("authorization", "Bearer second"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let net = network();
+    let s = session();
+    let g = login_grant(&server);
+
+    // Sans connexion : l'envoi le dit, rien ne part.
+    let mut p = prepared(format!("{}/moi", server.uri()));
+    p.oauth2 = Some(g.clone());
+    let error = net
+        .send(&mut p, Some(&s), &Cancel::new())
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("Se connecter"), "{}", error.message);
+
+    let opened = Arc::new(std::sync::Mutex::new(None));
+    let token = net
+        .login(
+            Some(&s),
+            &g,
+            &browser(opened.clone(), "code=c0de"),
+            &Cancel::new(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(token.access_token, "premier");
+    let page = opened.lock().unwrap().clone().unwrap();
+    let param = |name: &str| {
+        page.query_pairs()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.into_owned())
+    };
+    assert_eq!(page.path(), "/authorize");
+    assert_eq!(param("response_type").as_deref(), Some("code"));
+    assert_eq!(param("code_challenge_method").as_deref(), Some("S256"));
+    assert!(
+        param("redirect_uri")
+            .unwrap()
+            .starts_with("http://127.0.0.1:")
+    );
+
+    // Le jeton expire (moins d'une minute) : le jeton de rafraîchissement en donne un autre.
+    let mut p = prepared(format!("{}/moi", server.uri()));
+    p.oauth2 = Some(g.clone());
+    let response = net.send(&mut p, Some(&s), &Cancel::new()).await.unwrap();
+    assert_eq!(response.status, 200);
+    assert_eq!(p.hidden, ["second"]);
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn au2_connexion_refusee_ou_detournee() {
+    let server = MockServer::start().await;
+    let net = network();
+    let g = login_grant(&server);
+    let opened = Arc::new(std::sync::Mutex::new(None));
+    let refused = net
+        .login(
+            None,
+            &g,
+            &browser(opened.clone(), "error=access_denied"),
+            &Cancel::new(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        refused.message.contains("access_denied"),
+        "{}",
+        refused.message
+    );
+    let wrong = net
+        .login(None, &g, &browser(opened, "code=mauvais"), &Cancel::new())
+        .await
+        .unwrap_err();
+    assert!(
+        wrong.message.contains("ne correspond pas"),
+        "{}",
+        wrong.message
+    );
+    let mut outside = g.clone();
+    outside.login.as_mut().unwrap().callback_url = "https://app.test/callback".into();
+    let error = net
+        .login(None, &outside, &|_: &str| Ok(()), &Cancel::new())
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("doit viser ce poste"));
 }
 
 #[tokio::test]
@@ -857,4 +1030,190 @@ async fn l_telechargement_par_le_proxy_du_poste() {
     let failure = result.unwrap_err().failure.unwrap();
     assert_eq!(failure.cause, FailureCause::Proxy);
     assert_eq!(failure.proxy.as_deref(), Some("http://127.0.0.1:1"));
+}
+
+// ------------------------------------------------------------------ Certificat client (V3 lot D)
+
+#[tokio::test]
+async fn au1_certificat_client_presente_aux_serveurs_listes() {
+    let server_ca = ca("Boutique Interne CA");
+    let (cert, key) = leaf(&server_ca, "localhost", false);
+    let partner = ca("Partenaire CA");
+    let mut spec = Spec::server("Poste de Julien");
+    spec.dns = Vec::new();
+    let client_key = Key::generate();
+    let client_der = certificate(&spec, &client_key, Some((&partner.spec, &partner.key)));
+    let port = mtls_server(
+        vec![cert, CertificateDer::from(server_ca.der.clone())],
+        &key,
+        &partner.der,
+    );
+    let url = format!("https://localhost:{port}/score");
+    let net = network();
+    net.add_authority(&cert::to_pem(&server_ca.der)).unwrap();
+    let identity = |domain: &str| {
+        Arc::new(client_cert::ClientIdentity {
+            fingerprint: cert::fingerprint(&client_der),
+            chain: vec![client_der.clone()],
+            key: client_key.pkcs8.clone(),
+            domains: vec![domain.to_owned()],
+        })
+    };
+
+    // Sans certificat : le serveur refuse la poignée de main.
+    assert!(
+        net.send(&mut prepared(&url), None, &Cancel::new())
+            .await
+            .is_err()
+    );
+
+    // Certificat listé pour un autre serveur : jamais présenté (R10).
+    let mut other = prepared(&url);
+    other.client_cert = Some(identity("scoring.partenaire.fr"));
+    assert!(net.send(&mut other, None, &Cancel::new()).await.is_err());
+
+    // Listé pour ce serveur : présenté, reconnu.
+    let mut listed = prepared(&url);
+    listed.client_cert = Some(identity("localhost"));
+    let response = net.send(&mut listed, None, &Cancel::new()).await.unwrap();
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body, "reconnu !");
+}
+
+// ------------------------------------------------------------------ NTLM (V3 lot D, AU3)
+
+/// Serveur NTLM local : l'état de la négociation vit dans la connexion, comme IIS.
+/// Rend le port et le nombre de connexions ouvertes.
+fn ntlm_server(password: &'static str) -> (u16, Arc<std::sync::atomic::AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = connections.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::thread::spawn(move || {
+                let challenge = [7u8, 6, 5, 4, 3, 2, 1, 0];
+                let mut challenged = false;
+                loop {
+                    let mut head = Vec::new();
+                    let mut byte = [0u8; 1];
+                    while !head.ends_with(b"\r\n\r\n") {
+                        match stream.read(&mut byte) {
+                            Ok(1) => head.push(byte[0]),
+                            _ => return,
+                        }
+                    }
+                    let head = String::from_utf8_lossy(&head).to_string();
+                    let length = head
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                    let mut body = vec![0u8; length];
+                    stream.read_exact(&mut body).unwrap();
+                    let auth = head
+                        .lines()
+                        .find_map(|l| {
+                            l.split_once(':')
+                                .filter(|(n, _)| n.eq_ignore_ascii_case("authorization"))
+                                .map(|(_, v)| v.trim().to_owned())
+                        })
+                        .unwrap_or_default();
+                    let token = auth.strip_prefix("NTLM ").unwrap_or("");
+                    let decoded =
+                        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, token)
+                            .unwrap_or_default();
+                    let (status, extra, text) = match decoded.get(8) {
+                        Some(1) => {
+                            challenged = true;
+                            (
+                                "401 Unauthorized",
+                                format!(
+                                    "WWW-Authenticate: NTLM {}\r\n",
+                                    ntlm::test_challenge(challenge)
+                                ),
+                                String::new(),
+                            )
+                        }
+                        Some(3) if challenged => match ntlm::verify(token, challenge, password) {
+                            Some(user) => (
+                                "200 OK",
+                                String::new(),
+                                format!("bonjour {user} : {}", String::from_utf8_lossy(&body)),
+                            ),
+                            None => ("401 Unauthorized", String::new(), "refusé".to_owned()),
+                        },
+                        _ => (
+                            "401 Unauthorized",
+                            "WWW-Authenticate: NTLM\r\nWWW-Authenticate: Negotiate\r\n".to_owned(),
+                            String::new(),
+                        ),
+                    };
+                    let response = format!(
+                        "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\n\r\n{text}",
+                        text.len()
+                    );
+                    if stream.write_all(response.as_bytes()).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    (port, connections)
+}
+
+#[tokio::test]
+async fn au3_ntlm_repond_au_defi_sur_la_meme_connexion() {
+    let (port, connections) = ntlm_server("Pa55word");
+    let net = network();
+    let url = format!("http://127.0.0.1:{port}/commandes");
+
+    // Sans authentification : le défi reste 401.
+    let plain = net
+        .send(&mut prepared(&url), None, &Cancel::new())
+        .await
+        .unwrap();
+    assert_eq!(plain.status, 401);
+
+    let mut request = prepared(&url);
+    request.method = Method::Post;
+    request.body = Some("{\"sku\":\"A1\"}".into());
+    request.ntlm = Some(ntlm::NtlmGrant {
+        username: "jdupont".into(),
+        password: "Pa55word".into(),
+        domain: "BOUTIQUE".into(),
+    });
+    let before = connections.load(std::sync::atomic::Ordering::SeqCst);
+    let response = net.send(&mut request, None, &Cancel::new()).await.unwrap();
+    assert_eq!(response.status, 200);
+    assert_eq!(
+        response.body,
+        "bonjour BOUTIQUE\\jdupont : {\"sku\":\"A1\"}"
+    );
+    // Négociation et réponse au défi sur une seule connexion.
+    assert!(connections.load(std::sync::atomic::Ordering::SeqCst) - before <= 1);
+    // Le message d'authentification est masqué dans « Envoyé ».
+    let (_, sent) = request
+        .headers
+        .iter()
+        .find(|(n, _)| n == "Authorization")
+        .unwrap();
+    assert!(request.hidden.iter().any(|h| sent.ends_with(h.as_str())));
+
+    // Mauvais mot de passe : la 401 du serveur est rendue telle quelle.
+    let mut wrong = prepared(&url);
+    wrong.ntlm = Some(ntlm::NtlmGrant {
+        username: "BOUTIQUE\\jdupont".into(),
+        password: "faux".into(),
+        domain: String::new(),
+    });
+    let refused = net.send(&mut wrong, None, &Cancel::new()).await.unwrap();
+    assert_eq!(refused.status, 401);
+    assert_eq!(refused.body, "refusé");
 }

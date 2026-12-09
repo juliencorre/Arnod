@@ -718,6 +718,8 @@ fn unions_typescript_concordantes() {
             AuthKind::Inherit,
             AuthKind::Other,
             AuthKind::OAuth2,
+            AuthKind::Ntlm,
+            AuthKind::Wsse,
         ])
     );
     assert_eq!(
@@ -1242,6 +1244,7 @@ fn lot_h_r8_oauth2_identifiants_client_aller_retour_conforme() {
             credentials: CredentialsPlacement::Body,
             token_placement: TokenPlacement::Query,
             token_name: "access_token".into(),
+            ..OAuth2::default()
         },
         ..Auth::default()
     };
@@ -1264,6 +1267,53 @@ fn lot_h_r8_oauth2_identifiants_client_aller_retour_conforme() {
     })));
     assert_eq!(other.kind, AuthKind::Other);
     assert_eq!(other.other, "oauth2");
+}
+
+/// V3 lot D (AU2) : code d'autorisation écrit au schéma, relu tel quel ; PKCE coupé écrit
+/// `pkce.disabled`, une méthode écrite à la main reste.
+#[test]
+fn v3_au2_oauth2_code_d_autorisation_aller_retour_conforme() {
+    use crate::request::model::{Auth, AuthKind, OAuth2, OAuth2Flow};
+    let dir = project();
+    let path = dir.path().join("compte.yml");
+    let mut request = Request::new("Mon compte");
+    request.auth = Auth {
+        kind: AuthKind::OAuth2,
+        oauth2: OAuth2 {
+            flow: OAuth2Flow::AuthorizationCode,
+            authorization_url: "{{authUrl}}/authorize".into(),
+            access_token_url: "{{authUrl}}/token".into(),
+            client_id: "app-boutique-tests".into(),
+            scope: "openid profile".into(),
+            ..OAuth2::default()
+        },
+        ..Auth::default()
+    };
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let auth = read(&path).pointer("/http/auth").unwrap().clone();
+    assert_eq!(auth["flow"], "authorization_code");
+    assert_eq!(auth["authorizationUrl"], "{{authUrl}}/authorize");
+    assert!(auth.get("callbackUrl").is_none());
+    assert!(auth.get("pkce").is_none(), "PKCE par défaut : rien d'écrit");
+    assert_eq!(file::read(&path).unwrap().auth, request.auth);
+
+    request.auth.oauth2.pkce_disabled = true;
+    request.auth.oauth2.callback_url = "http://127.0.0.1:53682/retour".into();
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let auth = read(&path).pointer("/http/auth").unwrap().clone();
+    assert_eq!(auth["pkce"], json!({ "disabled": true }));
+    assert_eq!(auth["callbackUrl"], "http://127.0.0.1:53682/retour");
+    assert_eq!(file::read(&path).unwrap().auth, request.auth);
+
+    // Repasser en identifiants client n'écrit aucun champ du code d'autorisation.
+    request.auth.oauth2.flow = OAuth2Flow::ClientCredentials;
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let auth = read(&path).pointer("/http/auth").unwrap().clone();
+    assert_eq!(auth["flow"], "client_credentials");
+    assert!(auth.get("authorizationUrl").is_none());
 }
 
 /// AM44 (4.2-b bis) : la portée choisie est écrite dans `variable.scope`, relue telle quelle.
@@ -1392,4 +1442,87 @@ fn v3_r1_fichiers_est_reserve() {
         !format!("{nodes:?}").contains("fichiers"),
         "fichiers/ hors de l'arborescence"
     );
+}
+
+// V3 lot A : GraphQL (docs/plan-v3.md, 4.5-a).
+
+#[test]
+fn v3_gq1_requete_graphql_lue_ecrite_valide() {
+    use crate::request::model::{GraphqlBody, Protocol};
+    let dir = project();
+    let path = dir.path().join("commandes.yml");
+    let mut request = Request::graphql("Commandes");
+    request.url = "{{baseUrl}}/graphql".to_owned();
+    request.graphql = GraphqlBody {
+        query: "query($id: ID!) { order(id: $id) { status } }".to_owned(),
+        variables: "{\n  \"id\": \"{{orderId}}\"\n}".to_owned(),
+    };
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let value = read(&path);
+    assert_eq!(value.pointer("/info/type"), Some(&json!("graphql")));
+    assert!(value.get("http").is_none());
+    assert_eq!(
+        value.pointer("/graphql/body/query"),
+        Some(&json!(request.graphql.query))
+    );
+    let back = file::read(&path).unwrap();
+    assert_eq!(back.protocol, Protocol::Graphql);
+    assert_eq!(back.graphql, request.graphql);
+    assert_eq!(back.url, request.url);
+    assert!(
+        back.assertions.iter().any(|a| a.target == "body.errors"),
+        "assertion « pas d'erreurs » gardée"
+    );
+}
+
+#[test]
+fn v3_gq1_variante_choisie_seule_modifiee() {
+    let dir = project();
+    let path = dir.path().join("v.yml");
+    let text = "info:\n  name: V\n  type: graphql\ngraphql:\n  method: POST\n  url: https://h/graphql\n  body:\n    - title: A\n      selected: false\n      body:\n        query: \"{ a }\"\n    - title: B\n      selected: true\n      body:\n        query: \"{ b }\"\n";
+    fs::write(&path, text).unwrap();
+    let mut request = file::read(&path).unwrap();
+    assert_eq!(request.graphql.query, "{ b }");
+    request.graphql.query = "{ b2 }".to_owned();
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let value = read(&path);
+    assert_eq!(
+        value.pointer("/graphql/body/0/body/query"),
+        Some(&json!("{ a }"))
+    );
+    assert_eq!(
+        value.pointer("/graphql/body/1/body/query"),
+        Some(&json!("{ b2 }"))
+    );
+}
+
+/// V3 lot D (AU3) : `type: ntlm` du schéma, domaine écrit seulement s'il est saisi.
+#[test]
+fn v3_au3_ntlm_aller_retour_conforme() {
+    use crate::request::model::{Auth, AuthKind};
+    let dir = project();
+    let path = dir.path().join("intranet.yml");
+    let mut request = Request::new("Intranet");
+    request.auth = Auth {
+        kind: AuthKind::Ntlm,
+        username: "jdupont".into(),
+        password: "{{motDePasse}}".into(),
+        domain: "BOUTIQUE".into(),
+        ..Auth::default()
+    };
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    let auth = read(&path).pointer("/http/auth").unwrap().clone();
+    assert_eq!(
+        auth,
+        json!({ "type": "ntlm", "username": "jdupont", "password": "{{motDePasse}}", "domain": "BOUTIQUE" })
+    );
+    assert_eq!(file::read(&path).unwrap().auth, request.auth);
+
+    request.auth.domain = String::new();
+    file::write(&path, &request).unwrap();
+    assert_valid(Part::HttpRequest, &path);
+    assert!(read(&path).pointer("/http/auth/domain").is_none());
 }

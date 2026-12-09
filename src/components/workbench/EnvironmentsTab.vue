@@ -33,6 +33,7 @@ import EditableTitle from "@/components/ui/EditableTitle.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import SaveState from "@/components/ui/SaveState.vue";
+import ClientCertCard from "@/components/workbench/ClientCertCard.vue";
 import CopyEnvironmentsDialog from "@/components/workbench/CopyEnvironmentsDialog.vue";
 import NewEnvironmentDialog from "@/components/workbench/NewEnvironmentDialog.vue";
 import { useAutosave } from "@/composables/useAutosave";
@@ -789,6 +790,8 @@ async function remove(): Promise<void> {
           <BaseButton @click="addPending(false)">+ Variable</BaseButton>
           <BaseButton @click="addPending(true)">+ Variable locale</BaseButton>
         </div>
+
+        <ClientCertCard v-if="editing !== null" :project-id="projectId" :environment="editing" />
 
         <h3 :id="ids.usage" class="envs__title">Utilisation</h3>
         <p class="envs__usage" :aria-labelledby="ids.usage">{{ usageText }}</p>
