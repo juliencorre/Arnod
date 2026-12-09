@@ -263,6 +263,18 @@ async function clickText(selector: string, text: string): Promise<void> {
   );
 }
 
+/** Choisit le produit `name` dans le filtre du référentiel des exigences (le premier par défaut). */
+async function chooseRequirementProduct(name: string): Promise<void> {
+  await browser.$("main .reqtab__filters select").waitForDisplayed({ timeout: 10_000 });
+  await browser.execute((label) => {
+    const select = document.querySelector<HTMLSelectElement>("main .reqtab__filters select");
+    const option = Array.from(select?.options ?? []).find((o) => o.text === label);
+    if (!select || !option) throw new Error(`produit « ${label} » introuvable dans le filtre`);
+    select.selectedIndex = option.index;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }, name);
+}
+
 /** Délai du clic de `clickClosing`, laissé à WebDriver pour rendre sa réponse. */
 const CLOSING_CLICK_DELAY_MS = 100;
 
@@ -2805,9 +2817,14 @@ describe("Lot H - Réseau et authentification", () => {
     });
     // HttpOnly : sa valeur reste masquée dans la réponse affichée. Les assertions de la requête
     // échouent sur cette adresse : le résultat s'ouvre sur Assertions (E6), le corps est à côté.
-    await clickText(".result__tab", "Corps");
+    // Le résultat de cet envoi peut arriver après le cookie reçu par le serveur et rouvrir
+    // Assertions : « Corps » est recliqué jusqu'à ce que le corps soit montré.
     await browser.waitUntil(
-      async () => (await browser.$(".code").getText()).includes("session=••••"),
+      async () => {
+        await clickText(".result__tab", "Corps");
+        const code = browser.$(".code");
+        return (await code.isExisting()) && (await code.getText()).includes("session=••••");
+      },
       {
         timeout: 10_000,
         timeoutMsg: "valeur du cookie masquée attendue",
@@ -6770,9 +6787,15 @@ describe("Version 7, lot E2 - Outil du fabricant (6.4-f, 6.4-c)", () => {
     const issue = jira.issues.get("BOUT-1");
     issue?.comments.push({ id: "20001", author: "Léa", body: "Corrigé dans la 1.0.1." });
     if (issue) issue.status = "Résolu";
-    await clickText("main .ano__ticket button", "Synchroniser");
+    // La synchronisation qui suit « En correction » peut tourner encore : son bouton est alors
+    // inactif, et il est recliqué jusqu'à ce que le commentaire du fabricant soit repris.
     await browser.waitUntil(
-      async () => (await browser.$("main .ano__history").getText()).includes("Léa (fabricant)"),
+      async () => {
+        if ((await browser.$("main .ano__history").getText()).includes("Léa (fabricant)"))
+          return true;
+        await clickText("main .ano__ticket button", "Synchroniser");
+        return false;
+      },
       { timeout: 15_000, timeoutMsg: "commentaire du fabricant attendu dans le suivi" },
     );
     await browser.waitUntil(
@@ -6794,7 +6817,7 @@ describe("Version 8, lot A - Critères de sortie et PV (6.5-a à 6.5-d)", () => 
     const produits = path.join(project(), "recette", "produits.yml");
     mkdirSync(path.dirname(produits), { recursive: true });
     const caisse =
-      "  - id: caisse\n    name: Caisse\n    versions:\n      - id: caisse-v1\n        number: v1\n        state: inProgress\n";
+      "- id: caisse\n  name: Caisse\n  versions:\n  - id: caisse-v1\n    number: v1\n    state: inProgress\n";
     if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${caisse}`);
     else if (!readFileSync(produits, "utf8").includes("id: caisse\n")) {
       const text = readFileSync(produits, "utf8");
@@ -6891,7 +6914,7 @@ describe("Version 8, lot B - Tableau de bord (6.7-a, 6.7-b, 6.5-b bis, 6.7-d)", 
     const produits = path.join(project(), "recette", "produits.yml");
     mkdirSync(path.dirname(produits), { recursive: true });
     const caisse =
-      "  - id: caisse\n    name: Caisse\n    versions:\n      - id: caisse-v1\n        number: v1\n        state: inProgress\n";
+      "- id: caisse\n  name: Caisse\n  versions:\n  - id: caisse-v1\n    number: v1\n    state: inProgress\n";
     if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${caisse}`);
     else if (!readFileSync(produits, "utf8").includes("id: caisse\n")) {
       const text = readFileSync(produits, "utf8");
@@ -6927,7 +6950,7 @@ describe("Version 8, lot B - Tableau de bord (6.7-a, 6.7-b, 6.5-b bis, 6.7-d)", 
     const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
     if (await expand.isExisting()) await expand.click();
     await clickText("aside .board-entry", "Tableau de bord");
-    await browser.$("main .prods__card").waitForDisplayed({ timeout: 15_000 });
+    await browser.$("main .prods__cards").waitForDisplayed({ timeout: 15_000 });
     expect(await browser.$("main .prods__cards").getText()).toContain("Caisse");
     await screenshot(browser, "v8-tableau-de-bord");
 
@@ -6996,7 +7019,7 @@ describe("Version 8, lot C - Analyse d'impact (6.6-a à 6.6-e)", () => {
     const produits = path.join(project(), "recette", "produits.yml");
     mkdirSync(path.dirname(produits), { recursive: true });
     const impact =
-      "  - id: impact\n    name: Impact\n    versions:\n      - id: impact-v1\n        number: v1\n        state: inProgress\n";
+      "- id: impact\n  name: Impact\n  versions:\n  - id: impact-v1\n    number: v1\n    state: inProgress\n";
     if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${impact}`);
     else if (!readFileSync(produits, "utf8").includes("id: impact\n")) {
       const text = readFileSync(produits, "utf8");
@@ -7028,6 +7051,7 @@ describe("Version 8, lot C - Analyse d'impact (6.6-a à 6.6-e)", () => {
     if (await expand.isExisting()) await expand.click();
     await browser.$("aside .reqs__row--all").waitForDisplayed({ timeout: 15_000 });
     await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await chooseRequirementProduct("Impact");
     await browser.waitUntil(
       () =>
         browser.execute(() =>
@@ -7169,7 +7193,7 @@ describe("Version 9, lot A - Agent (4.10-a à 4.10-e)", () => {
     const produits = path.join(project(), "recette", "produits.yml");
     mkdirSync(path.dirname(produits), { recursive: true });
     const agent =
-      "  - id: agent\n    name: Agent\n    versions:\n      - id: agent-v1\n        number: v1\n        state: inProgress\n";
+      "- id: agent\n  name: Agent\n  versions:\n  - id: agent-v1\n    number: v1\n    state: inProgress\n";
     if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${agent}`);
     else if (!readFileSync(produits, "utf8").includes("id: agent\n")) {
       const text = readFileSync(produits, "utf8");
@@ -7254,6 +7278,7 @@ describe("Version 9, lot A - Agent (4.10-a à 4.10-e)", () => {
   it("génère un test par critère d'une exigence, liés à leur critère (AG2, 4.10-c)", async () => {
     await browser.$("aside .reqs__row--all").waitForDisplayed({ timeout: 15_000 });
     await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await chooseRequirementProduct("Agent");
     await waitText("main .reqtab__id", "EX-AGT-001", "EX-AGT-001 attendue dans le référentiel");
     await clickText("main .reqtab__id", "EX-AGT-001");
     await waitText("main .req__title", "EX-AGT-001", "EX-AGT-001 ouverte attendue");
