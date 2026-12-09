@@ -78,7 +78,12 @@ export function isRunning(content: ContentRef, activity: Activity): boolean {
     content.kind === "testPlan" ||
     content.kind === "anomalies" ||
     content.kind === "anomaly" ||
-    content.kind === "pv"
+    content.kind === "pv" ||
+    content.kind === "dashboard" ||
+    content.kind === "review" ||
+    content.kind === "agent" ||
+    content.kind === "security" ||
+    content.kind === "load"
   )
     return false;
   const run = activity.run(content.projectId);

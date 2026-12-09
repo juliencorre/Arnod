@@ -443,6 +443,20 @@ fn contracts_of(products: &Products, version: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Exécutions de toutes les campagnes d'une version (matrice de couverture, 6.2-d) ; aucune sans
+/// validation.
+pub fn version_executions(root: &Path, version: &str) -> Vec<Execution> {
+    let Ok(loaded) = load(root, version) else {
+        return Vec::new();
+    };
+    let mut problems = Vec::new();
+    loaded
+        .campaigns
+        .iter()
+        .flat_map(|(id, _)| executions(root, version, id, &mut problems))
+        .collect()
+}
+
 /// Environnements du projet, dans l'ordre de la chaîne.
 pub fn environments(root: &Path) -> Vec<String> {
     crate::environment::list(root)
@@ -1399,9 +1413,44 @@ pub fn record_execution(
             finished,
             cancelled,
             tests,
+            by: super::author(),
         },
     )?;
     Ok(number)
+}
+
+/// TB4 : change à la main la catégorie d'un test en échec d'une exécution (6.7-d).
+pub fn set_category(
+    root: &Path,
+    version: &str,
+    campaign: &str,
+    environment: &str,
+    number: u32,
+    path: &str,
+    category: super::dashboard::FailureCategory,
+) -> Result<(), CommandError> {
+    let dir = executions_dir(root, version, campaign)?;
+    for file in yml_files(&dir) {
+        let Ok(mut e) = read_yaml::<Execution>(root, &file) else {
+            continue;
+        };
+        if e.environment != environment || e.number != number {
+            continue;
+        }
+        let Some(t) = e
+            .tests
+            .iter_mut()
+            .find(|t| t.path == path && t.outcome == TestOutcome::Failed)
+        else {
+            return Err(not_found(
+                "Ce test n'est pas en échec dans cette exécution.",
+            ));
+        };
+        t.category = Some(category);
+        t.recategorized = Some(true);
+        return write_yaml(&file, &e);
+    }
+    Err(not_found("Cette exécution n'existe plus."))
 }
 
 // --- Plans de test --------------------------------------------------------------------------

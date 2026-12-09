@@ -160,7 +160,7 @@ pub struct ExitView {
 }
 
 /// Exigences critiques en vigueur sans test, pour la version (R1).
-fn critical_uncovered(root: &Path, products: &Products, version: &str) -> u32 {
+pub(super) fn critical_uncovered(root: &Path, products: &Products, version: &str) -> u32 {
     let Some((product, _)) = products.version(version) else {
         return 0;
     };
@@ -298,6 +298,17 @@ fn inputs(
 
 /// CS2 : critères de sortie et décisions d'une validation (6.5-b).
 pub fn exit(root: &Path, products: &Products, version: &str) -> Result<ExitView, CommandError> {
+    exit_on(root, products, version, None)
+}
+
+/// Critères calculés sur `environment` (tableau de bord, 6.5-b bis), sinon sur l'environnement de
+/// décision.
+pub fn exit_on(
+    root: &Path,
+    products: &Products,
+    version: &str,
+    environment: Option<&str>,
+) -> Result<ExitView, CommandError> {
     let loaded = camp_files::load(root, version)?;
     let mut problems = loaded.problems.clone();
     let model = read_model(root).unwrap_or_else(|e| {
@@ -305,7 +316,10 @@ pub fn exit(root: &Path, products: &Products, version: &str) -> Result<ExitView,
         Model::default()
     });
     let environments = camp_files::environments(root);
-    let environment = decision_environment(root, &loaded, &model, version, &environments);
+    let environment = environment
+        .filter(|e| environments.iter().any(|k| k == e))
+        .map(str::to_owned)
+        .or_else(|| decision_environment(root, &loaded, &model, version, &environments));
     let (inputs, execution) = inputs(
         root,
         products,

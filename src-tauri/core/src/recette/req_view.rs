@@ -109,6 +109,21 @@ pub struct LinkedTest {
     pub result: Option<bool>,
     /// Exigences terminées qu'il couvre encore (6.2-b : « lié aussi à … , terminée »).
     pub ended_links: Vec<String>,
+    /// Marqué à revoir (6.6-a, IM1).
+    pub review: bool,
+}
+
+/// Une anomalie ouverte d'un test lié (6.6-a, « Anomalies ouvertes », IM4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedAnomaly {
+    pub id: String,
+    pub title: String,
+    pub severity: super::anomalies::Severity,
+    pub status: super::anomalies::AnomalyStatus,
+    /// Test d'origine (son nom), s'il y en a un.
+    pub test: Option<String>,
 }
 
 /// Une exigence ouverte (6.2-b).
@@ -131,6 +146,10 @@ pub struct RequirementDetail {
     /// Tests réussis à leur dernière exécution ; `failed` : au moins un en échec.
     pub passed: u32,
     pub failed: bool,
+    /// Dernière modification qui a marqué ses tests à revoir, tant qu'il en reste (6.6-a).
+    pub review: Option<super::review::Cause>,
+    /// Anomalies ouvertes de ses tests, ou qui la citent (IM4).
+    pub anomalies: Vec<LinkedAnomaly>,
 }
 
 /// Liens des tests du projet, par test.
@@ -243,6 +262,7 @@ pub fn detail(
         .filter(|e| e.requirement.ended() && e.requirement.id != id)
         .map(|e| e.requirement.id.as_str())
         .collect();
+    let marked = super::review::view_or_empty(root);
     let tests: Vec<LinkedTest> = mine
         .iter()
         .map(|(test, links)| {
@@ -264,6 +284,7 @@ pub fn detail(
                 version: test.version.clone(),
                 result: req_links::test_result(&test.path, statuses),
                 ended_links,
+                review: marked.tests.contains(&test.path),
             }
         })
         .collect();
@@ -292,7 +313,28 @@ pub fn detail(
         suggested_end,
         passed,
         failed,
+        review: marked
+            .causes
+            .iter()
+            .find(|c| c.kind == super::review::CauseKind::Requirement && c.subject == id)
+            .cloned(),
+        anomalies: anomalies_of(root, id, &all),
     })
+}
+
+fn anomalies_of(root: &Path, id: &str, all: &[(TestTag, Vec<Link>)]) -> Vec<LinkedAnomaly> {
+    let open = super::ano_files::open_all(root);
+    let ids = req_links::open_for(id, &open, all);
+    open.into_iter()
+        .filter(|a| ids.contains(&a.id))
+        .map(|a| LinkedAnomaly {
+            test: a.origin.test.as_ref().map(|_| a.origin.name.clone()),
+            id: a.id,
+            title: a.title,
+            severity: a.severity,
+            status: a.status,
+        })
+        .collect()
 }
 
 /// Retire les liens des tests vers `id` (« Supprimer définitivement », 6.2-b quater) ; `undo`

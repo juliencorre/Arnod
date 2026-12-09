@@ -9,6 +9,7 @@ import { ref } from "vue";
 
 import { events, ipc } from "@/lib/ipc";
 import { folderLabel, folderName, within } from "@/lib/requirements";
+import { useReviewStore } from "@/stores/review";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
 import type {
@@ -233,11 +234,14 @@ export const useRequirementsStore = defineStore("requirements", () => {
     draft: RequirementDraft,
     until: string | null = null,
     replacement: string | null = null,
+    review = false,
   ): Promise<string> {
     const change = await apply(
       projectId,
-      await ipc.recetteRequirementEdit(projectId, id, draft, until, replacement),
+      await ipc.recetteRequirementEdit(projectId, id, draft, until, replacement, review),
     );
+    // V8 lot C (IM1) : ses tests passent à revoir ; les repères ⟲ suivent.
+    if (review) await useReviewStore().load(projectId);
     const opened = change.id ?? id;
     if (opened !== id) {
       await openRequirement(projectId, opened);

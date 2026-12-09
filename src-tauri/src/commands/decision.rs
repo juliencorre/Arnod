@@ -115,7 +115,7 @@ pub fn recette_decide(
     Ok(record)
 }
 
-fn picked_path(
+pub(crate) fn picked_path(
     picked: Option<tauri_plugin_dialog::FilePath>,
 ) -> Result<Option<PathBuf>, CommandError> {
     picked

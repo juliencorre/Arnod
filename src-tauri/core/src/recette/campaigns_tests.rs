@@ -59,10 +59,7 @@ fn record(root: &Path, v: &str, id: &str, env: &str, results: &[(&str, TestOutco
         false,
         results
             .iter()
-            .map(|(p, o)| ExecutedTest {
-                path: (*p).to_owned(),
-                outcome: *o,
-            })
+            .map(|(p, o)| ExecutedTest::new(*p, *o))
             .collect(),
     )
     .unwrap()
