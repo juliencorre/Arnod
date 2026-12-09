@@ -336,6 +336,7 @@ describe("la requête en texte (5.1-b quater)", () => {
             name: "",
             value: "",
             location: "header",
+            domain: "",
             other: "",
             oauth2: emptyOAuth2(),
           },

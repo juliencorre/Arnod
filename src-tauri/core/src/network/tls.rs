@@ -174,10 +174,12 @@ fn provider() -> Arc<CryptoProvider> {
     Arc::new(ring::default_provider())
 }
 
-/// Configuration rustls d'un client : `roots` vérifiées par webpki, refus gardés.
+/// Configuration rustls d'un client : `roots` vérifiées par webpki, refus gardés ; `identity`
+/// (chaîne DER, clé PKCS#8) est présentée au serveur qui demande un certificat client (V3 lot D).
 pub fn client_config(
     roots: RootCertStore,
     rejections: Rejections,
+    identity: Option<(&[Vec<u8>], &[u8])>,
 ) -> Result<ClientConfig, CommandError> {
     let unavailable = |error: rustls::Error| {
         CommandError::new(
@@ -194,11 +196,27 @@ pub fn client_config(
                 format!("Aucune autorité de certification utilisable : {error}."),
             )
         })?;
-    let config = ClientConfig::builder_with_provider(provider)
+    let builder = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(unavailable)?
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(Recording { inner, rejections }))
-        .with_no_client_auth();
+        .with_custom_certificate_verifier(Arc::new(Recording { inner, rejections }));
+    let config = match identity {
+        None => builder.with_no_client_auth(),
+        Some((chain, key)) => builder
+            .with_client_auth_cert(
+                chain
+                    .iter()
+                    .map(|der| CertificateDer::from(der.clone()))
+                    .collect(),
+                rustls::pki_types::PrivateKeyDer::Pkcs8(key.to_vec().into()),
+            )
+            .map_err(|error| {
+                CommandError::new(
+                    CommandErrorKind::InvalidRequest,
+                    format!("Le certificat client n'est pas utilisable : {error}."),
+                )
+            })?,
+    };
     Ok(config)
 }

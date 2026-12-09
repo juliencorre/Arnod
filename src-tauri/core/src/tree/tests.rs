@@ -873,6 +873,7 @@ fn les_etapes_d_un_test_sont_toutes_dans_la_barre_laterale_avec_leur_nature() {
         },
         next: None,
         on_failure: None,
+        rewrite: None,
     };
     let flow = Flow {
         on_failure: Default::default(),

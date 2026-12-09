@@ -4,6 +4,7 @@
  */
 import type {
   BodyFile,
+  ClientCert,
   CommandError,
   GraphqlSchema,
   GraphqlSuggestion,
@@ -20,6 +21,12 @@ export interface FakeUploads {
   sizes: Map<string, number>;
   /** Prochain fichier rendu par « Choisir… » ; `null` : l'utilisateur annule. */
   nextPick: { name: string; size: number } | null;
+  /** Lot D : certificat client de chaque environnement, par projet et nom. */
+  certs: Map<string, ClientCert>;
+  /** Lot D : prochain PFX rendu par le sélecteur ; `null` : l'utilisateur annule. */
+  nextCertPick: string | null;
+  /** Lot D : phrase de passe qui ouvre le PFX choisi. */
+  certPassphrase: string;
 }
 
 const field = (
@@ -101,7 +108,32 @@ export function newUploads(): FakeUploads {
     nextSchema: boutiqueSchema(),
     sizes: new Map([["fichiers/facture-test.pdf", 84 * 1024]]),
     nextPick: { name: "facture-test.pdf", size: 84 * 1024 },
+    certs: new Map(),
+    nextCertPick: "C:\\Users\\poste\\Documents\\scoring-recette.pfx",
+    certPassphrase: "phrase",
   };
+}
+
+/** Lot D : certificat de « Recette fonctionnelle » de 3.4-d, déjà importé sur ce poste. */
+export function scoringCert(): ClientCert {
+  return {
+    domains: ["scoring.recette.partenaire.fr"],
+    installed: {
+      fileName: "scoring-recette.pfx",
+      subject: "boutique-tests",
+      issuer: "Partenaire CA",
+      notAfter: "12/03/2027",
+      fingerprint: "AB:CD",
+    },
+    vault: "coffre de Windows",
+  };
+}
+
+const certKey = (args: Record<string, unknown>) =>
+  `${String(args.project)}\n${String(args.name).toLowerCase()}`;
+
+function cert(up: FakeUploads, args: Record<string, unknown>): ClientCert {
+  return up.certs.get(certKey(args)) ?? { domains: [], vault: "coffre de Windows" };
 }
 
 function sizeLabel(bytes: number): string {
@@ -161,6 +193,44 @@ export function handleV3(up: FakeUploads, cmd: string, args: Record<string, unkn
       const schema = { ...up.nextSchema, url: request.url };
       up.schemas.set(`${String(args.project)}\n${request.url}`, schema);
       return schema;
+    }
+    case "environment_cert":
+      return cert(up, args);
+    case "environment_cert_pick":
+      return up.nextCertPick;
+    case "environment_cert_import": {
+      if (args.passphrase !== up.certPassphrase) {
+        throw {
+          kind: "invalidRequest",
+          message:
+            "Ce fichier ne s'ouvre pas : phrase de passe incorrecte, ou ce n'est pas un PFX.",
+        } satisfies CommandError;
+      }
+      const fileName = String(args.path).split(/[\\/]/).pop() ?? "certificat.pfx";
+      const next: ClientCert = {
+        ...cert(up, args),
+        installed: {
+          fileName,
+          subject: "boutique-tests",
+          issuer: "Partenaire CA",
+          notAfter: "12/03/2027",
+          fingerprint: "AB:CD",
+        },
+      };
+      up.certs.set(certKey(args), next);
+      return next;
+    }
+    case "environment_cert_remove": {
+      const rest = { ...cert(up, args) };
+      delete rest.installed;
+      up.certs.set(certKey(args), rest);
+      return rest;
+    }
+    case "environment_cert_domains": {
+      const domains = [...new Set((args.domains as string[]).map((d) => d.toLowerCase()))];
+      const next = { ...cert(up, args), domains };
+      up.certs.set(certKey(args), next);
+      return next;
     }
     case "graphql_suggest": {
       const schema = up.schemas.get(`${String(args.project)}\n${String(args.url)}`);

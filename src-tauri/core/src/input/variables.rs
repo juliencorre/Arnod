@@ -168,7 +168,14 @@ fn sent_texts(request: &Request) -> Vec<&str> {
         _ => &request.auth,
     };
     match auth.kind {
-        AuthKind::Basic => texts.extend([auth.username.as_str(), auth.password.as_str()]),
+        AuthKind::Basic | AuthKind::Wsse => {
+            texts.extend([auth.username.as_str(), auth.password.as_str()]);
+        }
+        AuthKind::Ntlm => texts.extend([
+            auth.username.as_str(),
+            auth.password.as_str(),
+            auth.domain.as_str(),
+        ]),
         AuthKind::Bearer => texts.push(&auth.token),
         AuthKind::ApiKey => texts.extend([auth.name.as_str(), auth.value.as_str()]),
         // Lot H : OAuth 2 (docs/plan-mvp-h-reseau-auth.md).

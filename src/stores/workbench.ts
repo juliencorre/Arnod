@@ -1506,6 +1506,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     trees,
     environments,
     runs,
+    follow,
     statuses,
     ignoreInRun,
     ignoreCheck,

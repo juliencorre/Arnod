@@ -12,10 +12,11 @@
 #[cfg(test)]
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
-    bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql, history,
-    http, import, input, layout, local, manifest, network, opencollection, report, request,
-    response, results, script, search, secrets, startup, state, statuses, steps, storage, sync,
-    template, tree, trial, websocket, workbench,
+    agent, bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql,
+    history, http, import, input, layout, load, local, manifest, mock, network, opencollection,
+    quality, recette, report, request, response, results, script, search, secrets, security, soap,
+    startup, state, statuses, steps, storage, sync, template, tree, trial, ui, websocket,
+    workbench, xml,
 };
 
 pub mod commands;
@@ -65,10 +66,19 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::updates::UpdatesState::default())
         .manage(commands::search::SearchCache::default())
+        .manage(commands::recette::RecetteUndo::default())
+        .manage(commands::requirements::RequirementUndo::default())
+        .manage(commands::review::ReviewUndo::default())
+        .manage(commands::campaigns::CampaignUndo::default())
+        .manage(commands::tracker::TrackerTokens::default())
+        .manage(commands::agent::AgentState::default())
+        .manage(Arc::new(crate::load::run::Loads::default()))
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .setup(|app| {
             let data_dir = app.path().app_local_data_dir()?;
+            // V6 lot G : clé d'un serveur SSH vue la première fois, retenue sur le poste.
+            crate::steps::ssh::set_known_hosts(data_dir.join("ssh").join("known_hosts"));
             // Plan qualité, ES8 : une seule instance par poste. La seconde ne charge rien, le
             // dit et s'arrête.
             match instance::acquire(&data_dir, instance::WAIT) {
@@ -104,11 +114,19 @@ pub fn run() {
             bench.set_notifier(Arc::new(windows::EventNotifier::new(app.handle().clone())));
             // Les runs tournent sur le runtime de Tauri (lot C : le cœur ne le connaît pas).
             bench.set_spawner(Arc::new(TauriSpawner));
+            // V5 lot D : mocks du poste, démarrés aussi par un run sur leur environnement.
+            let mocks = crate::mock::Mocks::new();
+            mocks.set_listener(Arc::new(commands::mocks::AppMockListener::new(
+                app.handle().clone(),
+            )));
+            bench.set_mocks(mocks.clone());
+            app.manage(mocks);
             app.manage(bench);
             // V2, lots E et F : récupérations en attente d'un choix, connexions aux forges.
             app.manage(Arc::new(sync::SyncBook::default()));
             app.manage(commands::sync::SyncLogins::default());
             app.manage(WindowsState::load(data_dir));
+            app.manage(commands::steps::UiRecorder::default());
             app.manage(Mutex::new(ResultBook::default()));
             app.manage(Mutex::new(quit::QuitGate::default()));
             // Dossiers des projets ouverts surveillés : changements faits hors d'Arnod diffusés
@@ -210,6 +228,11 @@ pub fn run() {
             commands::environments::environment_delete_undo,
             commands::environments::environment_create,
             commands::environments::environment_copy,
+            commands::environments::environment_cert,
+            commands::environments::environment_cert_pick,
+            commands::environments::environment_cert_import,
+            commands::environments::environment_cert_remove,
+            commands::environments::environment_cert_domains,
             commands::environments::environment_usage,
             commands::environments::environments_reorder,
             commands::environments::local_set,
@@ -217,6 +240,7 @@ pub fn run() {
             commands::runs::run_start,
             commands::runs::run_status,
             commands::runs::run_cancel,
+            commands::runs::run_manual_answer,
             commands::runs::run_retry_failures,
             commands::runs::run_ignore_check,
             commands::runs::run_last,
@@ -224,6 +248,13 @@ pub fn run() {
             commands::runs::project_last_runs,
             commands::steps::steps_catalog,
             commands::steps::steps_detect,
+            commands::steps::steps_check,
+            commands::steps::steps_seen,
+            commands::steps::steps_pin,
+            commands::steps::steps_run,
+            commands::steps::ui_capture,
+            commands::steps::ui_record_start,
+            commands::steps::ui_record_stop,
             commands::trial::trial_send,
             commands::response::response_render,
             commands::response::response_preview,
@@ -253,6 +284,131 @@ pub fn run() {
             commands::flows::flow_save,
             commands::flows::flow_add_step,
             commands::flows::flow_remove_step,
+            commands::flows::flow_rewrite,
+            commands::mocks::mock_list,
+            commands::mocks::mock_running,
+            commands::mocks::mock_proposal,
+            commands::mocks::mock_port_free,
+            commands::mocks::mock_create,
+            commands::mocks::mock_start,
+            commands::mocks::mock_stop,
+            commands::mocks::mock_restart,
+            commands::mocks::mock_stop_all,
+            commands::mocks::mock_open,
+            commands::mocks::mock_save,
+            commands::mocks::mock_delete,
+            commands::mocks::mock_journal,
+            commands::mocks::mock_journal_clear,
+            commands::mocks::mock_rule_from_call,
+            commands::mocks::mock_curl,
+            commands::mocks::mock_endpoint_path,
+            commands::mocks::mock_add_endpoint,
+            commands::recette::recette_products,
+            commands::recette::recette_product_create,
+            commands::recette::recette_product_rename,
+            commands::recette::recette_product_delete,
+            commands::recette::recette_version_create,
+            commands::recette::recette_version_edit,
+            commands::recette::recette_version_state,
+            commands::recette::recette_version_reorder,
+            commands::recette::recette_version_delete,
+            commands::recette::recette_undo,
+            commands::recette::recette_applied,
+            commands::recette::recette_test_version,
+            commands::recette::recette_test_new_version,
+            commands::requirements::recette_requirements,
+            commands::requirements::recette_requirement,
+            commands::requirements::recette_requirement_propose,
+            commands::requirements::recette_requirement_create,
+            commands::requirements::recette_requirement_check,
+            commands::requirements::recette_requirement_edit,
+            commands::review::recette_review,
+            commands::review::recette_review_valid,
+            commands::review::recette_review_undo,
+            commands::requirements::recette_requirement_terminate,
+            commands::requirements::recette_requirement_duplicate,
+            commands::requirements::recette_requirement_move,
+            commands::requirements::recette_requirement_delete,
+            commands::requirements::recette_requirement_folder_create,
+            commands::requirements::recette_requirement_folder_rename,
+            commands::requirements::recette_requirement_folder_move,
+            commands::requirements::recette_requirement_folder_delete,
+            commands::requirements::recette_requirement_undo,
+            commands::requirements::recette_test_coverage,
+            commands::requirements::recette_test_link,
+            commands::requirements::recette_requirement_test_proposal,
+            commands::requirements::recette_requirement_test_create,
+            commands::requirements::recette_coverage,
+            commands::requirements::recette_coverage_export,
+            commands::requirements::recette_requirement_import_pick,
+            commands::requirements::recette_requirement_import_preview,
+            commands::requirements::recette_requirement_import,
+            commands::campaigns::recette_validations,
+            commands::campaigns::recette_validation,
+            commands::campaigns::recette_validation_proposal,
+            commands::campaigns::recette_validation_create,
+            commands::campaigns::recette_validation_delete,
+            commands::campaigns::recette_campaign,
+            commands::campaigns::recette_campaign_create,
+            commands::campaigns::recette_campaign_edit,
+            commands::campaigns::recette_campaign_delete,
+            commands::campaigns::recette_campaign_undo,
+            commands::campaigns::recette_campaign_launch,
+            commands::anomalies::recette_anomalies,
+            commands::anomalies::recette_anomaly,
+            commands::anomalies::recette_anomaly_proposal,
+            commands::anomalies::recette_anomaly_create,
+            commands::anomalies::recette_anomaly_occurrence,
+            commands::anomalies::recette_anomaly_status,
+            commands::anomalies::recette_anomaly_comment,
+            commands::anomalies::recette_anomaly_close,
+            commands::anomalies::recette_anomaly_attachment,
+            commands::anomalies::recette_anomaly_replay,
+            commands::tracker::recette_tracker,
+            commands::tracker::recette_tracker_save,
+            commands::tracker::recette_tracker_unlink,
+            commands::tracker::recette_anomaly_ticket,
+            commands::tracker::recette_anomaly_sync,
+            commands::tracker::recette_anomaly_ticket_open,
+            commands::agent::agent_load,
+            commands::agent::agent_save,
+            commands::agent::agent_forget_key,
+            commands::agent::agent_check,
+            commands::agent::agent_generate_contract,
+            commands::agent::agent_generate_requirement,
+            commands::agent::agent_generation,
+            commands::agent::agent_create,
+            commands::agent::agent_create_undo,
+            commands::agent::agent_analyze,
+            commands::agent::agent_fix_assertion,
+            commands::quality::quality_test,
+            commands::quality::quality_folder,
+            commands::security::security_plan,
+            commands::security::security_run,
+            commands::security::security_export,
+            commands::security::security_anomaly_proposal,
+            commands::load::load_plan,
+            commands::load::load_start,
+            commands::load::load_stop,
+            commands::load::load_export,
+            commands::decision::recette_criteria,
+            commands::decision::recette_criteria_save,
+            commands::decision::recette_exit,
+            commands::decision::recette_exit_set,
+            commands::decision::recette_decide,
+            commands::decision::recette_pv_save,
+            commands::decision::recette_pv_open,
+            commands::decision::recette_pv_attach,
+            commands::dashboard::recette_dashboard,
+            commands::dashboard::recette_dashboard_product,
+            commands::dashboard::recette_dashboard_version,
+            commands::dashboard::recette_failure_category,
+            commands::dashboard::recette_dashboard_export,
+            commands::campaigns::recette_campaign_report,
+            commands::campaigns::recette_campaign_report_export,
+            commands::campaigns::recette_plan,
+            commands::campaigns::recette_plan_save,
+            commands::campaigns::recette_plan_delete,
             commands::flows::flow_step_operation,
             commands::flows::hooks_remove_step,
             commands::flows::hooks_read,
@@ -396,6 +552,14 @@ pub fn run() {
                 // Lot L : version mise de côté pour « Au prochain lancement » (R9), que la
                 // sortie vienne de la fenêtre principale fermée ou de Fichier > Quitter.
                 commands::updates::install_on_exit(app);
+                // V5 lot D (R10) : les mocks s'arrêtent avec Arnod.
+                if let Some(mocks) = app.try_state::<Arc<crate::mock::Mocks>>() {
+                    mocks.stop_all();
+                }
+                // V9 lot D : une charge en cours s'arrête avec Arnod.
+                if let Some(loads) = app.try_state::<Arc<crate::load::run::Loads>>() {
+                    loads.stop_all();
+                }
             }
         });
 }

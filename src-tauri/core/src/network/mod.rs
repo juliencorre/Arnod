@@ -6,8 +6,10 @@
 //! des préférences, des jetons et des cookies.
 
 pub mod cert;
+pub mod client_cert;
 pub mod cookies;
 pub mod failure;
+pub mod ntlm;
 pub mod oauth;
 pub mod phases;
 pub mod prefs;
@@ -16,7 +18,7 @@ pub mod proxy;
 pub mod tls;
 
 #[cfg(test)]
-mod testcert;
+pub(crate) mod testcert;
 #[cfg(test)]
 mod tests;
 
@@ -46,6 +48,59 @@ use self::tls::Rejections;
 
 /// Bornes du délai de connexion réglable (1 s à 5 min).
 const CONNECT_TIMEOUT_RANGE: (u64, u64) = (1_000, 300_000);
+
+/// Attente du retour du navigateur après la page de connexion OAuth 2 (V3 lot D, AU2).
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
+
+fn login_required() -> CommandError {
+    CommandError::new(
+        CommandErrorKind::InvalidRequest,
+        "Connexion OAuth 2 requise : « Se connecter… » dans les réglages de l'authentification ouvre la page de connexion dans votre navigateur.",
+    )
+}
+
+/// Attend, à l'adresse de retour, le navigateur revenu de la page de connexion ; répond par une
+/// page qui dit de revenir dans Arnod. Les autres demandes (favicon…) reçoivent un 404.
+async fn wait_return(listener: &tokio::net::TcpListener, path: &str) -> oauth::Returned {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    loop {
+        let Ok((mut stream, _)) = listener.accept().await else {
+            continue;
+        };
+        let mut head = Vec::new();
+        let mut buf = [0u8; 1024];
+        while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() < 8192 {
+            match stream.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => head.extend_from_slice(&buf[..n]),
+            }
+        }
+        let text = String::from_utf8_lossy(&head);
+        let target = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .unwrap_or_default()
+            .to_owned();
+        let returned = oauth::parse_return(&target, path);
+        let (status, page) = match &returned {
+            None => ("404 Not Found", String::new()),
+            Some(r) => (
+                "200 OK",
+                oauth::return_page(matches!(r, oauth::Returned::Code { .. })),
+            ),
+        };
+        let response = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
+            page.len()
+        );
+        let _ = stream.write_all(response.as_bytes()).await;
+        let _ = stream.shutdown().await;
+        if let Some(returned) = returned {
+            return returned;
+        }
+    }
+}
 
 /// Redirections suivies par un téléchargement (les paquets des releases GitHub passent par une
 /// adresse de stockage).
@@ -124,9 +179,12 @@ pub struct NetworkPrefsInput {
 /// Client construit pour des préférences données.
 struct Built {
     tls: rustls::ClientConfig,
+    /// Autorités, pour les clients qui présentent un certificat (V3 lot D).
+    roots: rustls::RootCertStore,
     proxy: EffectiveProxy,
     connect_timeout_ms: u64,
-    clients: HashMap<u32, reqwest::Client>,
+    /// Clients par redirections suivies et certificat client présenté.
+    clients: HashMap<(u32, Option<String>), reqwest::Client>,
 }
 
 /// Réseau du poste.
@@ -139,6 +197,14 @@ pub struct Network {
     rejections: Rejections,
     tokens: Mutex<TokenCache>,
     jars: Mutex<HashMap<Uuid, ProjectJars>>,
+}
+
+/// V3 lot D (AU3) : remplace l'en-tête `Authorization` de `prepared` par `value`.
+fn set_authorization(prepared: &mut Prepared, value: String) {
+    prepared
+        .headers
+        .retain(|(name, _)| !name.eq_ignore_ascii_case("authorization"));
+    prepared.headers.push(("Authorization".to_owned(), value));
 }
 
 fn busy() -> CommandError {
@@ -322,10 +388,13 @@ impl Network {
         Ok(self.view())
     }
 
-    /// Client des envois pour `max_redirects`, avec le proxy et le délai de connexion.
+    /// Client des envois pour `max_redirects`, avec le proxy et le délai de connexion ; avec
+    /// `identity`, il présente ce certificat client et ne suit pas une redirection vers un
+    /// serveur qui n'est pas listé (V3 lot D, R10).
     fn client(
         &self,
         max_redirects: u32,
+        identity: Option<&client_cert::ClientIdentity>,
     ) -> Result<(reqwest::Client, EffectiveProxy, u64), CommandError> {
         let mut built = self.built.lock().map_err(|_| busy())?;
         if built.is_none() {
@@ -337,7 +406,8 @@ impl Network {
                 .collect();
             let roots = tls::root_store(true, &internal);
             *built = Some(Built {
-                tls: tls::client_config(roots, self.rejections.clone())?,
+                tls: tls::client_config(roots.clone(), self.rejections.clone(), None)?,
+                roots,
                 proxy: self.effective_proxy(),
                 connect_timeout_ms: prefs.connect_timeout_ms,
                 clients: HashMap::new(),
@@ -346,22 +416,50 @@ impl Network {
         let Some(built) = built.as_mut() else {
             return Err(busy());
         };
-        if let Some(client) = built.clients.get(&max_redirects) {
+        let cache_key = (
+            max_redirects,
+            identity.map(|i| format!("{} {}", i.fingerprint, i.domains.join(" "))),
+        );
+        if let Some(client) = built.clients.get(&cache_key) {
             return Ok((
                 client.clone(),
                 built.proxy.clone(),
                 built.connect_timeout_ms,
             ));
         }
-        let policy = match max_redirects {
-            0 => Policy::none(),
-            max => Policy::limited(max as usize),
+        let policy = match (max_redirects, identity) {
+            (0, _) => Policy::none(),
+            (max, None) => Policy::limited(max as usize),
+            (max, Some(identity)) => {
+                let identity = identity.clone();
+                Policy::custom(move |attempt| {
+                    if attempt.previous().len() > max as usize {
+                        attempt.error("Trop de redirections.")
+                    } else if attempt
+                        .url()
+                        .host_str()
+                        .is_some_and(|host| identity.serves(host))
+                    {
+                        attempt.follow()
+                    } else {
+                        attempt.stop()
+                    }
+                })
+            }
+        };
+        let tls = match identity {
+            None => built.tls.clone(),
+            Some(identity) => tls::client_config(
+                built.roots.clone(),
+                self.rejections.clone(),
+                Some((&identity.chain, &identity.key)),
+            )?,
         };
         let mut builder = reqwest::Client::builder()
             .redirect(policy)
             .user_agent(USER_AGENT)
             .connect_timeout(Duration::from_millis(built.connect_timeout_ms))
-            .use_preconfigured_tls(built.tls.clone())
+            .use_preconfigured_tls(tls)
             // Lot K (5.1-c) : DNS et connexion chronométrés pour la chronologie.
             .dns_resolver(std::sync::Arc::new(phases::TimedResolver))
             .connector_layer(phases::TimedConnectLayer);
@@ -388,7 +486,7 @@ impl Network {
                 format!("Client HTTP indisponible : {e}."),
             )
         })?;
-        built.clients.insert(max_redirects, client.clone());
+        built.clients.insert(cache_key, client.clone());
         Ok((client, built.proxy.clone(), built.connect_timeout_ms))
     }
 
@@ -398,12 +496,15 @@ impl Network {
         prepared: &Prepared,
         cancel: &Cancel,
     ) -> Result<HttpResponse, CommandError> {
-        let (client, effective, connect_timeout_ms) = self.client(prepared.max_redirects)?;
         let url = Url::parse(&prepared.url).ok();
         let host = url
             .as_ref()
             .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
             .unwrap_or_default();
+        // R10 : le certificat client ne part qu'aux serveurs listés.
+        let identity = prepared.client_cert.as_deref().filter(|i| i.serves(&host));
+        let (client, effective, connect_timeout_ms) =
+            self.client(prepared.max_redirects, identity)?;
         let used_proxy = url
             .as_ref()
             .and_then(|u| effective.for_url(u.scheme(), &host));
@@ -481,7 +582,7 @@ impl Network {
         body: Option<Vec<u8>>,
         max_bytes: u64,
     ) -> Result<Exchange, CommandError> {
-        let (client, effective, connect_timeout_ms) = self.client(DOWNLOAD_REDIRECTS)?;
+        let (client, effective, connect_timeout_ms) = self.client(DOWNLOAD_REDIRECTS, None)?;
         let parsed = Url::parse(url).map_err(|_| {
             CommandError::new(
                 CommandErrorKind::InvalidRequest,
@@ -558,7 +659,7 @@ impl Network {
         cancel: &Cancel,
         mut progress: impl FnMut(u64, Option<u64>) + Send,
     ) -> Result<Vec<u8>, CommandError> {
-        let (client, effective, connect_timeout_ms) = self.client(DOWNLOAD_REDIRECTS)?;
+        let (client, effective, connect_timeout_ms) = self.client(DOWNLOAD_REDIRECTS, None)?;
         let parsed = Url::parse(url).map_err(|_| {
             CommandError::new(
                 CommandErrorKind::InvalidRequest,
@@ -653,6 +754,27 @@ impl Network {
     ) -> Result<HttpResponse, CommandError> {
         self.authorize(prepared, session, cancel).await?;
         let url = Url::parse(&prepared.url).ok();
+        let Some(grant) = prepared.ntlm.clone() else {
+            let response = self.exchange(prepared, cancel).await?;
+            self.keep_cookies(prepared, session, url.as_ref(), &response);
+            return Ok(response);
+        };
+        // V3 lot D (AU3) : négociation NTLM, puis réponse au défi sur la même connexion
+        // (le client garde la connexion ouverte entre les deux échanges).
+        set_authorization(prepared, ntlm::negotiate());
+        let first = self.exchange(prepared, cancel).await?;
+        self.keep_cookies(prepared, session, url.as_ref(), &first);
+        let Some(challenge) = (first.status == 401)
+            .then(|| ntlm::challenge_of(&first.headers))
+            .flatten()
+        else {
+            return Ok(first);
+        };
+        let answer = ntlm::authenticate(&grant, &challenge);
+        if let Some(token) = answer.strip_prefix("NTLM ") {
+            prepared.hidden.push(token.to_owned());
+        }
+        set_authorization(prepared, answer);
         let response = self.exchange(prepared, cancel).await?;
         self.keep_cookies(prepared, session, url.as_ref(), &response);
         Ok(response)
@@ -726,13 +848,14 @@ impl Network {
             |message: String| CommandError::new(CommandErrorKind::InvalidRequest, message);
         let address = crate::websocket::http_url(prepared.url.trim()).map_err(invalid)?;
         self.authorize(prepared, session, cancel).await?;
-        let (client, effective, connect_timeout_ms) = self.client(0)?;
         let url = Url::parse(&address)
             .map_err(|_| invalid(format!("L'adresse « {} » est invalide.", prepared.url)))?;
         let host = url
             .host_str()
             .map(str::to_ascii_lowercase)
             .unwrap_or_default();
+        let identity = prepared.client_cert.as_deref().filter(|i| i.serves(&host));
+        let (client, effective, connect_timeout_ms) = self.client(0, identity)?;
         let used_proxy = effective.for_url(url.scheme(), &host);
         let key = crate::websocket::handshake_key();
         let mut builder = client.get(url.clone());
@@ -879,25 +1002,146 @@ impl Network {
             grant,
         );
         let now = now_ms();
-        if !force
-            && let Some(token) = self
-                .tokens
-                .lock()
-                .ok()
-                .and_then(|cache| cache.fresh(&key, now).cloned())
-        {
-            return Ok(token);
+        let kept = self
+            .tokens
+            .lock()
+            .ok()
+            .and_then(|cache| cache.get(&key).cloned());
+        if !force && let Some(token) = kept.as_ref().filter(|t| t.is_fresh(now)) {
+            return Ok(token.clone());
         }
-        let token = self.fetch_token(grant, cancel).await?;
+        let token = if grant.login.is_some() {
+            // V3 lot D (AU2) : sans connexion, seul le jeton de rafraîchissement renouvelle.
+            let Some(refresh) = kept.and_then(|t| t.refresh_token) else {
+                return Err(login_required());
+            };
+            let form = oauth::refresh_form(&refresh, &grant.scope);
+            let mut token = self
+                .post_token(grant, form, cancel)
+                .await
+                .map_err(|_| login_required())?;
+            token.refresh_token.get_or_insert(refresh);
+            token
+        } else {
+            self.post_token(grant, oauth::form(grant, false), cancel)
+                .await?
+        };
         if let Ok(mut cache) = self.tokens.lock() {
             cache.put(key, token.clone());
         }
         Ok(token)
     }
 
-    async fn fetch_token(
+    /// V3 lot D (AU2) : connexion par le navigateur du système (code d'autorisation, PKCE S256
+    /// sauf s'il est coupé). Le retour est attendu sur ce poste (`127.0.0.1`), 5 minutes au plus ;
+    /// le jeton obtenu est gardé en mémoire comme celui des identifiants client. `open` ouvre la
+    /// page de connexion (le navigateur du système dans l'application).
+    pub async fn login(
+        &self,
+        session: Option<&Session>,
+        grant: &OAuth2Grant,
+        open: &(dyn Fn(&str) -> Result<(), String> + Send + Sync),
+        cancel: &Cancel,
+    ) -> Result<Token, CommandError> {
+        let Some(login) = grant.login.as_ref() else {
+            return Err(invalid(
+                "Cette authentification OAuth 2 ne se connecte pas par le navigateur.",
+            ));
+        };
+        if login.authorization_url.is_empty() {
+            return Err(invalid(
+                "Renseignez l'URL d'autorisation OAuth 2 dans les réglages de l'authentification.",
+            ));
+        }
+        if grant.token_url.is_empty() {
+            return Err(invalid(
+                "Renseignez l'URL du jeton OAuth 2 dans les réglages de l'authentification.",
+            ));
+        }
+        let callback = oauth::callback_of(&login.callback_url).map_err(invalid)?;
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", callback.port))
+            .await
+            .map_err(|e| {
+                CommandError::new(
+                    CommandErrorKind::Network,
+                    format!(
+                        "Le retour de la connexion ne peut pas être attendu sur le port {} de ce poste : {e}.",
+                        callback.port
+                    ),
+                )
+            })?;
+        let port = listener
+            .local_addr()
+            .map_err(|e| CommandError::new(CommandErrorKind::Network, e.to_string()))?
+            .port();
+        let redirect = format!("http://127.0.0.1:{port}{}", callback.path);
+        let (verifier, challenge) = if login.pkce {
+            let (verifier, challenge) = oauth::pkce_pair();
+            (Some(verifier), Some(challenge))
+        } else {
+            (None, None)
+        };
+        let state = Uuid::new_v4().simple().to_string();
+        let page = oauth::authorization_request(
+            &login.authorization_url,
+            grant,
+            &redirect,
+            &state,
+            challenge.as_deref(),
+        );
+        open(&page).map_err(|e| {
+            CommandError::new(
+                CommandErrorKind::Io,
+                format!("Le navigateur ne s'est pas ouvert : {e}."),
+            )
+        })?;
+        let returned = tokio::select! {
+            biased;
+            () = cancel.cancelled() => {
+                return Err(CommandError::new(CommandErrorKind::Cancelled, "Connexion annulée."));
+            }
+            () = tokio::time::sleep(LOGIN_TIMEOUT) => {
+                return Err(CommandError::new(
+                    CommandErrorKind::Network,
+                    "Aucune réponse du navigateur en 5 minutes : la connexion est abandonnée.",
+                ));
+            }
+            returned = wait_return(&listener, &callback.path) => returned,
+        };
+        let code = match returned {
+            oauth::Returned::Refused(reason) => {
+                return Err(CommandError::new(
+                    CommandErrorKind::Network,
+                    format!("Le serveur a refusé la connexion : {reason}."),
+                ));
+            }
+            oauth::Returned::Code { code, state: got } if got == state => code,
+            oauth::Returned::Code { .. } => {
+                return Err(CommandError::new(
+                    CommandErrorKind::Network,
+                    "La réponse de connexion ne correspond pas à la demande : recommencez.",
+                ));
+            }
+        };
+        let form = oauth::code_form(&code, &redirect, verifier.as_deref());
+        let token = self.post_token(grant, form, cancel).await?;
+        let key = TokenKey::of(
+            session.map_or(Uuid::nil(), |s| s.project),
+            session.map_or("", |s| s.environment.as_str()),
+            grant,
+        );
+        if let Ok(mut cache) = self.tokens.lock() {
+            cache.put(key, token.clone());
+        }
+        Ok(token)
+    }
+
+    /// Demande un jeton au serveur avec le formulaire `form`, identifiants du client présentés
+    /// selon `grant.credentials` (un client public, sans secret, ne donne que son identifiant).
+    async fn post_token(
         &self,
         grant: &OAuth2Grant,
+        mut form: Vec<(String, String)>,
         cancel: &Cancel,
     ) -> Result<Token, CommandError> {
         if grant.token_url.is_empty() {
@@ -905,9 +1149,16 @@ impl Network {
                 "Renseignez l'URL du jeton OAuth 2 dans les réglages du projet.",
             ));
         }
-        let in_body = grant.credentials == CredentialsPlacement::Body;
+        let public = grant.login.is_some() && grant.client_secret.is_empty();
+        let in_body = grant.credentials == CredentialsPlacement::Body || public;
+        if in_body {
+            form.push(("client_id".to_owned(), grant.client_id.clone()));
+            if !public {
+                form.push(("client_secret".to_owned(), grant.client_secret.clone()));
+            }
+        }
         let encode = oauth::url_encode;
-        let body = oauth::form(grant, in_body)
+        let body = form
             .iter()
             .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
             .collect::<Vec<_>>()
@@ -947,6 +1198,9 @@ impl Network {
             hidden: Vec::new(),
             upload: None,
             bytes: None,
+            client_cert: None,
+            ntlm: None,
+            wsse: None,
         };
         let response = self.exchange(&request, cancel).await?;
         oauth::parse_response(response.status, &response.body, now_ms()).map_err(|reason| {

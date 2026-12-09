@@ -5,6 +5,9 @@
  *
  * AM35 (3.4-b) : « Type », dont « Hériter » ; héritée, une carte dit sa nature, d'où elle vient
  * (« Ouvrir » les réglages du projet), son jeton OAuth 2, où elle part et les valeurs lues.
+ *
+ * V5 lot B (3.4-c) : une requête SOAP propose « WS-Security » (`v-model:security`) : jeton
+ * d'identité, horodatage et signature ajoutés à l'enveloppe à chaque envoi.
  */
 import { computed, ref, useId, watch } from "vue";
 
@@ -13,7 +16,7 @@ import { authKindLabel, authSentIn, authVariables, tokenLine } from "@/lib/auth"
 import { useKnownVariables, vVariables } from "@/lib/variables";
 import { useNetworkStore } from "@/stores/network";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { Auth, AuthKind, Inherited, TokenStatus } from "@/types/ipc";
+import type { Auth, AuthKind, Inherited, TokenStatus, WsSecurity } from "@/types/ipc";
 
 const props = defineProps<{
   inherited: Inherited;
@@ -23,22 +26,55 @@ const props = defineProps<{
   projectId?: string;
 }>();
 const auth = defineModel<Auth>({ required: true });
+/** V5 lot B : options WS-Security d'une requête SOAP ; absent hors SOAP. */
+const security = defineModel<WsSecurity>("security");
 
-const MODES: { id: AuthKind; label: string }[] = [
+/** Choix du « Type » : un type d'authentification, ou OAuth 2 avec son flux (3.4-a). */
+type Mode = AuthKind | "oauth2Code";
+
+const MODES: { id: Mode; label: string }[] = [
   { id: "inherit", label: "Hériter" },
   { id: "none", label: "Aucune" },
   { id: "basic", label: "Basic" },
   { id: "bearer", label: "Bearer" },
   { id: "apiKey", label: "Clé d'API" },
+  // V5 lot B (3.4-c) : WS-Security, ajouté à l'enveloppe d'une requête SOAP.
+  { id: "wsse", label: "WS-Security" },
+  // V3 lot D (AU3) : authentification Windows, réponse au défi 401.
+  { id: "ntlm", label: "Windows (NTLM)" },
   // Lot H : OAuth 2 par identifiants client (3.4-a).
   { id: "oauth2", label: "OAuth 2 (identifiants client)" },
+  // V3 lot D (AU2) : connexion par le navigateur, depuis les réglages du projet (« Se connecter… »).
+  { id: "oauth2Code", label: "OAuth 2 (connexion)" },
 ];
 
-/** Modes proposés : le projet n'hérite de rien. */
-const modes = computed(() => (props.project ? MODES.filter((m) => m.id !== "inherit") : MODES));
+const mode = computed<Mode>({
+  get: () =>
+    auth.value.type === "oauth2" && auth.value.oauth2.flow === "authorizationCode"
+      ? "oauth2Code"
+      : auth.value.type,
+  set: (next) => {
+    if (next === "oauth2Code" || next === "oauth2") {
+      auth.value.type = "oauth2";
+      auth.value.oauth2.flow = next === "oauth2Code" ? "authorizationCode" : "clientCredentials";
+    } else {
+      auth.value.type = next;
+    }
+  },
+});
+
+/** Modes proposés : le projet n'hérite de rien ; la connexion se fait depuis le projet. */
+const modes = computed(() =>
+  MODES.filter((m) => {
+    if (m.id === "inherit") return !props.project;
+    if (m.id === "wsse") return security.value !== undefined || mode.value === "wsse";
+    if (m.id === "oauth2Code") return props.project || mode.value === "oauth2Code";
+    return true;
+  }),
+);
 
 const TOKEN_EXAMPLE = "{{token}}";
-const ids = { mode: useId(), a: useId(), b: useId(), c: useId() };
+const ids = { mode: useId(), a: useId(), b: useId(), c: useId(), domain: useId(), ttl: useId() };
 const known = useKnownVariables();
 
 // --- Authentification héritée (AM35) -------------------------------------------
@@ -89,7 +125,14 @@ const note = computed(() => {
       return "Jeton envoyé dans l'en-tête Authorization: Bearer … Mettez une variable plutôt qu'une valeur en clair.";
     case "apiKey":
       return "Une clé envoyée dans un en-tête ou un paramètre de requête.";
+    case "wsse":
+      return "Ajouté à l'enveloppe à chaque envoi, à la place de l'authentification du projet. « Envoyé » montre l'enveloppe complète, mot de passe masqué.";
+    case "ntlm":
+      return "Compte Windows : Arnod répond au défi NTLM du serveur (401), sur la même connexion. « DOMAINE\\utilisateur » dans l'identifiant remplace le domaine.";
     case "oauth2":
+      if (current.oauth2.flow === "authorizationCode") {
+        return "Connexion dans votre navigateur : « Se connecter… » sur la carte du jeton. Le jeton reste en mémoire sur ce poste et se renouvelle par son jeton de rafraîchissement.";
+      }
       return props.project
         ? "Le jeton est demandé au premier envoi, gardé en mémoire et renouvelé avant son expiration."
         : "Le jeton est demandé au premier envoi, gardé en mémoire et renouvelé avant son expiration. Mettez le secret dans une variable locale secrète.";
@@ -103,7 +146,7 @@ const note = computed(() => {
   <div class="auth">
     <div class="field">
       <label :for="ids.mode">Type</label>
-      <select :id="ids.mode" v-model="auth.type">
+      <select :id="ids.mode" v-model="mode">
         <option v-for="m in modes" :key="m.id" :value="m.id">{{ m.label }}</option>
         <option v-if="auth.type === 'other'" value="other">Autre ({{ auth.other }})</option>
       </select>
@@ -139,7 +182,18 @@ const note = computed(() => {
       </dl>
     </section>
     <p class="note">{{ note }}</p>
-    <template v-if="auth.type === 'basic'">
+    <template v-if="auth.type === 'basic' || auth.type === 'ntlm' || auth.type === 'wsse'">
+      <div v-if="auth.type === 'ntlm'" class="field">
+        <label :for="ids.domain">Domaine</label>
+        <input
+          :id="ids.domain"
+          v-model="auth.domain"
+          v-variables="known"
+          type="text"
+          autocomplete="off"
+          placeholder="BOUTIQUE"
+        />
+      </div>
       <div class="field">
         <label :for="ids.a">Identifiant</label>
         <input
@@ -161,7 +215,36 @@ const note = computed(() => {
         />
       </div>
     </template>
-    <div v-else-if="auth.type === 'bearer'" class="field">
+    <fieldset v-if="auth.type === 'wsse' && security" class="wsse">
+      <legend class="wsse__legend">Ajouté à l'enveloppe</legend>
+      <label class="wsse__check">
+        <input v-model="security.usernameToken" type="checkbox" />
+        <span>Jeton d'identité (UsernameToken)</span>
+      </label>
+      <label v-if="security.usernameToken" class="wsse__check wsse__check--sub">
+        <input v-model="security.digest" type="checkbox" />
+        <span>Mot de passe condensé</span>
+      </label>
+      <label class="wsse__check">
+        <input v-model="security.timestamp" type="checkbox" />
+        <span>Horodatage</span>
+      </label>
+      <div v-if="security.timestamp || security.sign" class="wsse__ttl wsse__check--sub">
+        <label :for="ids.ttl">valable</label>
+        <input :id="ids.ttl" v-model.number="security.ttl" type="number" min="1" step="1" />
+        <span>s</span>
+      </div>
+      <label class="wsse__check">
+        <input v-model="security.sign" type="checkbox" />
+        <span>Signature</span>
+        <span class="wsse__muted">avec le certificat client de l'environnement</span>
+      </label>
+      <label class="wsse__check">
+        <input type="checkbox" disabled />
+        <span class="wsse__muted">Chiffrement · à venir</span>
+      </label>
+    </fieldset>
+    <div v-if="auth.type === 'bearer'" class="field">
       <label :for="ids.a">Jeton</label>
       <input :id="ids.a" v-model="auth.token" v-variables="known" type="text" autocomplete="off" />
     </div>
@@ -191,7 +274,7 @@ const note = computed(() => {
     <OAuth2Fields v-else-if="auth.type === 'oauth2'" v-model="auth.oauth2" :with-secret="!project">
       <template #secret><slot name="secret" /></template>
     </OAuth2Fields>
-    <p v-if="['basic', 'bearer', 'apiKey'].includes(auth.type)" class="hint">
+    <p v-if="['basic', 'bearer', 'apiKey', 'ntlm', 'wsse'].includes(auth.type)" class="hint">
       Utilisez des variables, par exemple <code>{{ TOKEN_EXAMPLE }}</code>, plutôt que des valeurs
       en clair : les secrets restent sur votre poste.
     </p>
@@ -259,6 +342,56 @@ const note = computed(() => {
 /* La flèche de la liste déroulante garde sa place (styles.css). */
 .field select {
   padding-right: 1.75rem;
+}
+
+/* V5 lot B (3.4-c) : ce que WS-Security ajoute à l'enveloppe. */
+.wsse {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  max-width: 28rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--text-body);
+}
+
+.wsse__legend {
+  padding: 0 0 0.25rem;
+  color: var(--color-muted);
+}
+
+.wsse__check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: var(--control-sm);
+}
+
+.wsse__check--sub {
+  padding-left: 1.5rem;
+}
+
+.wsse__ttl {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--color-muted);
+}
+
+.wsse__ttl input {
+  width: 5rem;
+  min-height: var(--control-sm);
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font: inherit;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+}
+
+.wsse__muted {
+  color: var(--color-muted);
 }
 
 /* Carte de l'authentification héritée (3.4-b, AM35). */

@@ -20,7 +20,19 @@ const ids = {
   credentials: useId(),
   placement: useId(),
   name: useId(),
+  authorize: useId(),
+  callback: useId(),
 };
+const DEFAULT_CALLBACK = "http://127.0.0.1/callback";
+/** V3 lot D (AU2) : connexion par le navigateur (code d'autorisation). */
+const login = computed(() => oauth2.value.flow === "authorizationCode");
+/** PKCE (S256), coché par défaut. */
+const pkce = computed<boolean>({
+  get: () => !oauth2.value.pkceDisabled,
+  set: (on) => {
+    oauth2.value.pkceDisabled = !on;
+  },
+});
 const known = useKnownVariables();
 
 type Sending = "authorization" | "header" | "query";
@@ -49,6 +61,17 @@ const sending = computed<Sending>({
 
 <template>
   <div class="oauth2">
+    <div v-if="login" class="oauth2__field oauth2__field--wide">
+      <label :for="ids.authorize">URL d'autorisation</label>
+      <input
+        :id="ids.authorize"
+        v-model="oauth2.authorizationUrl"
+        v-variables="known"
+        type="text"
+        autocomplete="off"
+        placeholder="{{authUrl}}/oauth/authorize"
+      />
+    </div>
     <div class="oauth2__field oauth2__field--wide">
       <label :for="ids.url">URL du jeton</label>
       <input
@@ -60,6 +83,22 @@ const sending = computed<Sending>({
         placeholder="{{authUrl}}/oauth/token"
       />
     </div>
+    <template v-if="login">
+      <div class="oauth2__field">
+        <label :for="ids.callback">Adresse de retour</label>
+        <input
+          :id="ids.callback"
+          v-model="oauth2.callbackUrl"
+          type="text"
+          autocomplete="off"
+          :placeholder="DEFAULT_CALLBACK"
+        />
+      </div>
+      <label class="oauth2__check">
+        <input v-model="pkce" type="checkbox" />
+        <span>PKCE (S256)</span>
+      </label>
+    </template>
     <div class="oauth2__field">
       <label :for="ids.client">Identifiant client</label>
       <input
@@ -116,6 +155,13 @@ const sending = computed<Sending>({
 </template>
 
 <style scoped>
+.oauth2__check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  align-self: end;
+  min-height: var(--control-md);
+}
 .oauth2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

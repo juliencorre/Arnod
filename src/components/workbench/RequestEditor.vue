@@ -28,6 +28,8 @@ import {
   watch,
 } from "vue";
 
+import CoversField from "@/components/recette/CoversField.vue";
+import ReviewBanner from "@/components/review/ReviewBanner.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import EditableTitle from "@/components/ui/EditableTitle.vue";
@@ -40,6 +42,7 @@ import AuthEditor from "@/components/workbench/AuthEditor.vue";
 import SecretNotice from "@/components/workbench/SecretNotice.vue";
 import BodyEditor from "@/components/workbench/BodyEditor.vue";
 import GraphqlEditor from "@/components/workbench/GraphqlEditor.vue";
+import SoapEditor from "@/components/workbench/SoapEditor.vue";
 import WebsocketEditor from "@/components/workbench/WebsocketEditor.vue";
 import DynamicValuesMenu from "@/components/workbench/DynamicValuesMenu.vue";
 import EnvironmentChip from "@/components/workbench/EnvironmentChip.vue";
@@ -135,6 +138,9 @@ const ids = {
 // --- Nature et ligne de titre (X1) --------------------------------------------------
 
 /** Étape d'un test : la barre des étapes devient la ligne de titre (§ 12). */
+const stepTest = computed(() =>
+  editor.value === null ? null : (testOf(nodes.value, editor.value.path)?.path ?? null),
+);
 const isStep = computed(
   () => editor.value !== null && testOf(nodes.value, editor.value.path) !== null,
 );
@@ -530,6 +536,8 @@ function onKeydown(event: KeyboardEvent): void {
 const isGraphql = computed(() => request.value?.protocol === "graphql");
 /** V3 lot C : connexion WebSocket (4.5-c). */
 const isWebsocket = computed(() => request.value?.protocol === "websocket");
+/** V5 lot A : requête SOAP (4.3-f), toujours en POST. */
+const isSoap = computed(() => request.value?.protocol === "soap");
 const protocol = computed(() => request.value?.protocol ?? "http");
 const tabSet = computed(() => editorTabs(nature.value, linked.value, protocol.value));
 /** L'onglet ouvert est gardé pour la requête (X9). */
@@ -601,6 +609,8 @@ function isEmpty(id: EditorTab): boolean {
       return r.graphql.query.trim() === "";
     case "connection":
       return r.websocket.message.trim() === "" && r.websocket.wait === undefined;
+    case "envelope":
+      return r.body.kind === "none";
     case "auth":
       return r.auth.type === "none";
     case "assertions":
@@ -818,6 +828,19 @@ watch(
         </template>
       </BaseMenu>
     </div>
+    <!-- V8 lot C (6.6-b) : l'étape d'un test à revoir. -->
+    <ReviewBanner
+      v-if="isStep && editor && stepTest"
+      :project-id="editor.projectId"
+      :path="stepTest"
+      class="editor__review"
+    />
+    <CoversField
+      v-if="isStep && editor && stepTest"
+      :project-id="editor.projectId"
+      :test="stepTest"
+      class="editor__covers"
+    />
     <p v-if="showDescription" class="editor__about">
       <input
         ref="descriptionInput"
@@ -846,9 +869,15 @@ watch(
           title="Connexion WebSocket"
           >WS</span
         >
-        <label v-if="!isGraphql && !isWebsocket" :for="ids.method" class="sr-only">Méthode</label>
+        <!-- V5 lot A (4.3-f) : une requête SOAP part toujours en POST (R3), marquée SOAP. -->
+        <span v-else-if="isSoap" class="editor__method editor__method--gql" title="Requête SOAP"
+          >SOAP</span
+        >
+        <label v-if="!isGraphql && !isWebsocket && !isSoap" :for="ids.method" class="sr-only"
+          >Méthode</label
+        >
         <select
-          v-if="!isGraphql && !isWebsocket"
+          v-if="!isGraphql && !isWebsocket && !isSoap"
           :id="ids.method"
           v-model="request.method"
           class="editor__method"
@@ -1045,6 +1074,15 @@ watch(
         v-model:extractions="request.extractions"
       />
 
+      <SoapEditor
+        v-else-if="tab === 'envelope'"
+        v-model="request.soap"
+        v-model:body="request.body"
+        v-model:extractions="request.extractions"
+        :project-id="editor?.projectId"
+        @auth="tab = 'auth'"
+      />
+
       <GraphqlEditor
         v-else-if="tab === 'query' && editor"
         v-model="request.graphql"
@@ -1101,6 +1139,14 @@ watch(
 
       <div v-else-if="tab === 'auth'" class="stack">
         <AuthEditor
+          v-if="isSoap"
+          v-model="request.auth"
+          v-model:security="request.soap.security"
+          :inherited="request.inherited"
+          :project-id="editor?.projectId"
+        />
+        <AuthEditor
+          v-else
           v-model="request.auth"
           :inherited="request.inherited"
           :project-id="editor?.projectId"
@@ -1283,6 +1329,12 @@ watch(
 .editor__menu[aria-expanded="true"] {
   color: var(--color-text);
   background-color: var(--color-chip);
+}
+
+/* « Couvre » d'une étape : les exigences de son test (6.2-c). */
+.editor__covers,
+.editor__review {
+  margin: -0.5rem 0 0;
 }
 
 /* La description, sous le titre quand elle existe : un clic la modifie. */

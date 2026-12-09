@@ -107,6 +107,14 @@ pub struct Prepared {
     pub upload: Option<Upload>,
     /// V3 lot B : octets du corps quand ils ne sont pas `body` (multipart, fichier).
     pub bytes: Option<Vec<u8>>,
+    /// V3 lot D (R10) : certificat client présenté au serveur, choisi par l'établi d'après
+    /// l'environnement et l'hôte de l'adresse.
+    pub client_cert: Option<std::sync::Arc<crate::network::client_cert::ClientIdentity>>,
+    /// V3 lot D (AU3) : identifiants NTLM, présentés en réponse au défi 401 par `network`.
+    pub ntlm: Option<crate::network::ntlm::NtlmGrant>,
+    /// V5 lot B (R7) : WS-Security à ajouter à l'enveloppe juste avant l'envoi
+    /// (`Prepared::apply_security`), une fois le certificat client connu.
+    pub wsse: Option<crate::soap::security::WsseGrant>,
 }
 
 impl Prepared {
@@ -116,6 +124,40 @@ impl Prepared {
             let loaded = super::upload::load(upload, root)?;
             self.bytes = Some(loaded.bytes);
             self.body = Some(loaded.shown);
+        }
+        Ok(())
+    }
+
+    /// V5 lot B (R7, R8) : ajoute l'en-tête `wsse:Security` à l'enveloppe (corps, ou racine
+    /// d'un envoi MTOM), avec le certificat client déjà choisi pour la signature. Le mot de passe
+    /// en clair est masqué partout. À appeler avant [`Self::load_upload`].
+    pub fn apply_security(&mut self, now_ms: i64) -> Result<(), CommandError> {
+        let Some(grant) = self.wsse.take() else {
+            return Ok(());
+        };
+        let mut nonce = [0u8; 16];
+        nonce.copy_from_slice(&uuid::Uuid::new_v4().as_bytes()[..]);
+        let context = crate::soap::security::Context {
+            now_ms,
+            nonce,
+            identity: self.client_cert.as_deref(),
+        };
+        let secure = |envelope: &str| {
+            crate::soap::security::apply(envelope, &grant, &context)
+                .map_err(|message| CommandError::new(CommandErrorKind::InvalidRequest, message))
+        };
+        if let Some(Upload::Related { envelope, .. }) = self.upload.as_mut() {
+            *envelope = secure(envelope)?;
+        }
+        if let Some(body) = self.body.as_mut() {
+            *body = secure(body)?;
+        }
+        if grant.options.username_token
+            && !grant.options.digest
+            && !grant.password.is_empty()
+            && !self.hidden.contains(&grant.password)
+        {
+            self.hidden.push(grant.password.clone());
         }
         Ok(())
     }
@@ -131,6 +173,18 @@ pub struct OAuth2Grant {
     pub credentials: CredentialsPlacement,
     pub placement: TokenPlacement,
     pub token_name: String,
+    /// V3 lot D (AU2) : connexion par le navigateur (code d'autorisation) ; `None` : identifiants
+    /// client.
+    pub login: Option<LoginGrant>,
+}
+
+/// V3 lot D (AU2) : code d'autorisation, variables résolues.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginGrant {
+    pub authorization_url: String,
+    /// Adresse de retour écrite ; vide : `http://127.0.0.1/callback`, port choisi par Arnod.
+    pub callback_url: String,
+    pub pkce: bool,
 }
 
 /// Valeur dynamique tirée à un envoi (R9, R10).
@@ -499,9 +553,21 @@ pub fn prepare_with(
         _ => &request.auth,
     };
     let mut oauth2 = None;
+    let mut ntlm = None;
+    let mut wsse = None;
     match auth.kind {
         // Aucune, héritée sans source, ou autre (non gérée) : rien n'est envoyé.
         AuthKind::None | AuthKind::Inherit | AuthKind::Other => {}
+        // V5 lot B (R7) : ajouté à l'enveloppe au dernier moment ; sans effet hors SOAP.
+        AuthKind::Wsse => {
+            if request.protocol == Protocol::Soap {
+                wsse = Some(crate::soap::security::WsseGrant {
+                    options: request.soap.security.clone(),
+                    username: sub(&auth.username),
+                    password: sub(&auth.password),
+                });
+            }
+        }
         AuthKind::Basic => {
             let credentials = format!("{}:{}", sub(&auth.username), sub(&auth.password));
             headers.push((
@@ -526,6 +592,14 @@ pub fn prepare_with(
             }
         },
         AuthKind::ApiKey => {}
+        // V3 lot D (AU3) : la négociation se fait à l'envoi, par `network`.
+        AuthKind::Ntlm => {
+            ntlm = Some(crate::network::ntlm::NtlmGrant {
+                username: sub(&auth.username),
+                password: sub(&auth.password),
+                domain: sub(&auth.domain).trim().to_owned(),
+            });
+        }
         // Lot H : le jeton est demandé par `network` juste avant l'envoi (R9).
         AuthKind::OAuth2 => {
             let o = &auth.oauth2;
@@ -537,6 +611,13 @@ pub fn prepare_with(
                 credentials: o.credentials,
                 placement: o.token_placement,
                 token_name: o.token_name.trim().to_owned(),
+                login: (o.flow == crate::request::model::OAuth2Flow::AuthorizationCode).then(
+                    || LoginGrant {
+                        authorization_url: sub(&o.authorization_url).trim().to_owned(),
+                        callback_url: sub(&o.callback_url).trim().to_owned(),
+                        pkce: !o.pkce_disabled,
+                    },
+                ),
             });
         }
     }
@@ -583,6 +664,14 @@ pub fn prepare_with(
     // V3 lot C : le message d'une connexion WebSocket, envoyé après la poignée de main (R7).
     let websocket =
         (request.protocol == Protocol::Websocket).then(|| sub(&request.websocket.message));
+    // V5 lot A : action et pièces jointes d'une requête SOAP ; en-têtes SOAP avant le type de
+    // contenu par défaut d'un corps XML (R3).
+    let soap = (request.protocol == Protocol::Soap).then(|| {
+        let action = sub(&request.soap.action);
+        let attachments: Vec<String> = request.soap.attachments.iter().map(|a| sub(a)).collect();
+        crate::soap::envelope::add_headers(request.soap.version, &action, &mut headers);
+        (action, attachments)
+    });
     let (body, content_type) = match body.kind {
         _ if graphql.is_some() => (graphql, Some("application/json")),
         _ if websocket.is_some() => (websocket.filter(|m| !m.is_empty()), None),
@@ -664,6 +753,26 @@ pub fn prepare_with(
         ));
     }
 
+    let (mut body, mut upload) = (body, upload);
+    if let Some((action, attachments)) = soap {
+        let message_id = format!("urn:uuid:{}", uuid::Uuid::new_v4());
+        let out = crate::soap::envelope::prepare(
+            &request.soap,
+            body.as_deref().unwrap_or_default(),
+            &action,
+            &attachments,
+            &url,
+            &message_id,
+        )
+        .map_err(|message| CommandError::new(CommandErrorKind::InvalidRequest, message))?;
+        if let Some(content_type) = out.content_type {
+            headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Content-Type"));
+            headers.push(("Content-Type".to_owned(), content_type));
+        }
+        body = Some(out.body);
+        upload = out.upload;
+    }
+
     Ok(Prepared {
         method: request.method,
         url,
@@ -681,6 +790,9 @@ pub fn prepare_with(
         hidden: Vec::new(),
         upload,
         bytes: None,
+        client_cert: None,
+        ntlm,
+        wsse,
     })
 }
 

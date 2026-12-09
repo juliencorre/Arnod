@@ -169,7 +169,9 @@ pub async fn contract_import_file(
     let text = read_file(&source)?;
     let path = match replace {
         Some(path) => {
+            let before = previous_text(&root, &path);
             file::save(&root, &path, &text)?;
+            compared(&window, project, &root, &path, before.as_deref(), &text);
             path
         }
         None => file::add(&root, &text)?,
@@ -193,9 +195,36 @@ pub fn contract_save(
     text: String,
 ) -> Result<ContractView, CommandError> {
     let root = root(&state, project)?;
+    let before = previous_text(&root, &path);
     file::save(&root, &path, &text)?;
+    compared(&window, project, &root, &path, before.as_deref(), &text);
     changed(&window, project, &[ProjectScope::Contracts], Some(&path));
     file::view(&root, &path)
+}
+
+/// Texte d'un contrat avant son enregistrement (Q6 du plan V8).
+fn previous_text(root: &Path, path: &str) -> Option<String> {
+    crate::tree::resolve(root, path)
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+}
+
+/// V8 lot C (IM2, Q6) : un contrat dont `info.version` change est comparé à son texte d'avant ;
+/// les tests des endpoints changés passent à revoir. Un échec n'empêche pas l'enregistrement.
+fn compared(
+    window: &WebviewWindow,
+    project: Uuid,
+    root: &Path,
+    path: &str,
+    before: Option<&str>,
+    after: &str,
+) {
+    if matches!(
+        crate::recette::review::contract_saved(root, path, before, after),
+        Ok(Some(_))
+    ) {
+        super::review::recette_changed(window.app_handle(), project);
+    }
 }
 
 /// Met un contrat à la corbeille et ferme ses onglets partout (C11).

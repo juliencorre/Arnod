@@ -4,10 +4,12 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use tauri::{Manager, State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 use crate::environment::{self, Environment, NewEnvironment, Scope};
 use crate::error::{CommandError, CommandErrorKind};
+use crate::network::client_cert::ClientCert;
 use crate::state::AppState;
 use crate::tree::undo::UndoBook;
 use crate::windows::{self, ProjectScope};
@@ -267,4 +269,85 @@ pub fn environment_usage(
 #[tauri::command]
 pub fn variable_scope(name: String) -> Scope {
     environment::proposed_scope(&name)
+}
+
+/// V3 lot D (3.4-d) : certificat client de l'environnement `name`.
+#[tauri::command]
+pub fn environment_cert(
+    state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
+    project: Uuid,
+    name: String,
+) -> Result<ClientCert, CommandError> {
+    bench.client_cert(&state.project_ctx(project)?, &name)
+}
+
+/// « Importer… » ou « Remplacer… » : sélecteur natif d'un PFX. `None` si l'utilisateur annule.
+#[tauri::command]
+pub async fn environment_cert_pick(window: WebviewWindow) -> Result<Option<String>, CommandError> {
+    let picked = window
+        .dialog()
+        .file()
+        .set_title("Certificat client")
+        .add_filter("Certificat PFX", &["pfx", "p12"])
+        .set_parent(&window)
+        .blocking_pick_file();
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|error| {
+        CommandError::new(
+            CommandErrorKind::Io,
+            format!("Le fichier choisi n'est pas accessible : {error}."),
+        )
+    })?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Importe le PFX `path` pour `name`, ouvert avec `passphrase` : gardé sur le poste, jamais
+/// dans le projet (R9).
+#[tauri::command]
+pub fn environment_cert_import(
+    state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
+    project: Uuid,
+    name: String,
+    path: String,
+    passphrase: String,
+) -> Result<ClientCert, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    bench.import_client_cert(&ctx, &name, std::path::Path::new(&path), &passphrase)
+}
+
+/// Retire le certificat importé sur ce poste pour `name`.
+#[tauri::command]
+pub fn environment_cert_remove(
+    state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
+    project: Uuid,
+    name: String,
+) -> Result<ClientCert, CommandError> {
+    bench.remove_client_cert(&state.project_ctx(project)?, &name)
+}
+
+/// Serveurs auxquels `name` présente le certificat (R10), écrits dans le projet.
+#[tauri::command]
+pub fn environment_cert_domains(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
+    project: Uuid,
+    name: String,
+    domains: Vec<String>,
+) -> Result<ClientCert, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let cert = bench.set_client_cert_domains(&ctx, &name, &domains)?;
+    windows::project_changed(
+        window.app_handle(),
+        window.label(),
+        project,
+        ProjectScope::Environments,
+        None,
+    );
+    Ok(cert)
 }

@@ -15,6 +15,7 @@ use super::{Action, END, FAIL, Flow, MAX_ATTEMPTS, MAX_DEPTH, MAX_LOOP, MAX_STEP
 use crate::request::assertions::ResponseData;
 use crate::request::extract::ExtractedValue;
 use crate::script::ScriptOutcome;
+use crate::steps::run::StepRunResult;
 
 /// Tâche asynchrone rendue par un [`Runner`].
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -71,6 +72,10 @@ pub struct Report {
     /// Valeurs posées par l'étape (variable, script), non masquées : le [`Runner`] les masque.
     pub values: Vec<ExtractedValue>,
     pub duration_ms: Option<u64>,
+    /// Exécution d'une étape IHM : actions, captures, console et réseau (V6 lot C, 4.3-i).
+    pub ui: Option<crate::ui::Run>,
+    /// Étape manuelle : consigne, attente, réponse (V7 lot D1).
+    pub manual: Option<super::ManualStep>,
 }
 
 impl Report {
@@ -82,6 +87,8 @@ impl Report {
             branch: None,
             values: Vec::new(),
             duration_ms: None,
+            ui: None,
+            manual: None,
         }
     }
 
@@ -132,6 +139,50 @@ pub trait Runner: Send + Sync {
         vars: &'a BTreeMap<String, String>,
         response: Option<&'a ResponseData>,
     ) -> BoxFuture<'a, ScriptOutcome>;
+
+    /// V6 lot B2 : joue l'étape d'une nature du catalogue (`nature`) sur son champ principal et
+    /// ses valeurs, `{{…}}` déjà remplacées ; un champ secret vaut encore `coffre:`.
+    fn nature<'a>(
+        &'a self,
+        _step: &'a str,
+        nature: &'a str,
+        _subject: &'a str,
+        _values: &'a BTreeMap<String, String>,
+    ) -> BoxFuture<'a, StepRunResult> {
+        let message = format!("La nature « {nature} » ne se joue pas ici.");
+        Box::pin(async move { StepRunResult::failed(message, 0) })
+    }
+
+    /// V6 lot C : joue les actions d'une étape IHM, `{{…}}` déjà remplacées, dans le navigateur
+    /// du poste.
+    fn ui<'a>(
+        &'a self,
+        _step: &'a str,
+        _headless: bool,
+        _actions: &'a [crate::ui::Action],
+    ) -> BoxFuture<'a, crate::ui::Outcome> {
+        Box::pin(async move {
+            crate::ui::Outcome {
+                error: Some("Une étape IHM ne se joue pas ici.".to_owned()),
+                ..crate::ui::Outcome::default()
+            }
+        })
+    }
+
+    /// V7 lot D1 : demande la réponse d'une étape manuelle (consigne déjà résolue) ; le test
+    /// attend, les autres continuent. Hors d'un run qui sait demander : « Bloqué ».
+    fn manual<'a>(
+        &'a self,
+        _step: &'a str,
+        _ask: &'a super::ManualStep,
+    ) -> BoxFuture<'a, super::ManualAnswer> {
+        Box::pin(async move {
+            super::ManualAnswer {
+                verdict: super::ManualVerdict::Blocked,
+                comment: "Une étape manuelle ne se joue pas ici.".to_owned(),
+            }
+        })
+    }
 
     /// Remplace les `{{…}}` d'un texte ; rend la raison d'un échec (variable inconnue).
     fn substitute(&self, text: &str, vars: &BTreeMap<String, String>) -> Result<String, String>;
@@ -302,6 +353,23 @@ async fn run_steps<'a>(
         ));
         return done;
     }
+    // Une étape à réécrire (script importé, V5 lot C, R9) : le test ne part pas.
+    if let Some(step) = super::rewrite::pending(&flow.steps) {
+        let mut report = Report::done(false);
+        report.state = StepState::Error;
+        report.error = Some(format!(
+            "Étape à réécrire : le script {} importé n'est pas exécuté par Arnod.",
+            step.rewrite.as_ref().map_or("", |r| r.language.as_str())
+        ));
+        runner.report(&step.id, report);
+        done.passed = false;
+        done.failed_step = Some(step.id.clone());
+        done.reason = Some(format!(
+            "Le test ne s'exécute pas tant qu'il reste une étape à réécrire : « {} ».",
+            step.name
+        ));
+        return done;
+    }
     let mut last: Option<ResponseData> = None;
     let mut loops: Vec<Looping> = Vec::new();
     let mut index = (!flow.steps.is_empty()).then_some(0);
@@ -408,6 +476,160 @@ async fn run_steps<'a>(
                     Outcome::Passed
                 } else {
                     Outcome::Failed
+                }
+            }
+            Action::Nature {
+                nature,
+                subject,
+                values,
+            } => {
+                runner.report(&step.id, Report::running());
+                let readable = readable(runner, vars);
+                let resolved = runner.substitute(subject, &readable).and_then(|subject| {
+                    values
+                        .iter()
+                        .map(|(k, v)| Ok((k.clone(), runner.substitute(v, &readable)?)))
+                        .collect::<Result<BTreeMap<_, _>, String>>()
+                        .map(|values| (subject, values))
+                });
+                match resolved {
+                    Ok((subject, values)) => {
+                        let result = runner.nature(&step.id, nature, &subject, &values).await;
+                        let mut report = Report::done(result.ok);
+                        report.error = (!result.ok).then(|| {
+                            let message = result.message.clone().unwrap_or_default();
+                            match &result.code {
+                                Some(code) if !message.contains(code.as_str()) => {
+                                    format!("{message} ({code})")
+                                }
+                                _ => message,
+                            }
+                        });
+                        report.detail = Some(result.output.clone().map_or_else(
+                            || result.summary.clone(),
+                            |output| format!("{}\n{output}", result.summary),
+                        ));
+                        report.duration_ms = Some(result.duration_ms);
+                        runner.report(&step.id, report);
+                        if result.ok {
+                            Outcome::Passed
+                        } else {
+                            Outcome::Failed
+                        }
+                    }
+                    Err(message) => {
+                        let mut report = Report::done(false);
+                        report.state = StepState::Error;
+                        report.error = Some(message);
+                        runner.report(&step.id, report);
+                        Outcome::Failed
+                    }
+                }
+            }
+            Action::Ui { headless, actions } => {
+                runner.report(&step.id, Report::running());
+                let readable = readable(runner, vars);
+                let resolved = actions
+                    .iter()
+                    .map(|action| {
+                        Ok(crate::ui::Action {
+                            target: runner.substitute(&action.target, &readable)?,
+                            value: runner.substitute(&action.value, &readable)?,
+                            ..action.clone()
+                        })
+                    })
+                    .collect::<Result<Vec<_>, String>>();
+                match resolved {
+                    Ok(actions) => {
+                        let outcome = runner.ui(&step.id, *headless, &actions).await;
+                        vars.extend(outcome.values.clone());
+                        let mut report = Report::done(outcome.passed);
+                        report.error = outcome.error.clone();
+                        report.values = outcome.values.iter().map(|(k, v)| value(k, v)).collect();
+                        report.duration_ms = Some(outcome.duration_ms);
+                        let played = outcome
+                            .run
+                            .as_ref()
+                            .map_or(0, |run| run.actions.iter().filter(|a| a.ok).count());
+                        report.detail = Some(format!("{played}/{} actions", actions.len()));
+                        report.ui = outcome.run;
+                        runner.report(&step.id, report);
+                        if outcome.passed {
+                            Outcome::Passed
+                        } else {
+                            Outcome::Failed
+                        }
+                    }
+                    Err(message) => {
+                        let mut report = Report::done(false);
+                        report.state = StepState::Error;
+                        report.error = Some(message);
+                        runner.report(&step.id, report);
+                        Outcome::Failed
+                    }
+                }
+            }
+            Action::Manual { action, expected } => {
+                let readable = readable(runner, vars);
+                let resolved = runner
+                    .substitute(action, &readable)
+                    .and_then(|a| Ok((a, runner.substitute(expected, &readable)?)));
+                match resolved {
+                    Ok((action, expected)) => {
+                        let started = std::time::Instant::now();
+                        let mut ask = super::ManualStep {
+                            name: step.name.clone(),
+                            test: String::new(),
+                            step: None,
+                            action,
+                            expected,
+                            waiting: true,
+                            verdict: None,
+                            comment: String::new(),
+                        };
+                        let mut report = Report::running();
+                        report.detail = Some("en attente d'intervention".to_owned());
+                        report.manual = Some(ask.clone());
+                        runner.report(&step.id, report);
+                        let answer = runner.manual(&step.id, &ask).await;
+                        ask.waiting = false;
+                        ask.verdict = Some(answer.verdict);
+                        ask.comment = answer.comment.trim().to_owned();
+                        let mut report =
+                            Report::done(answer.verdict == super::ManualVerdict::Passed);
+                        let label = match answer.verdict {
+                            super::ManualVerdict::Passed => "Réussi",
+                            super::ManualVerdict::Failed => "Échec",
+                            super::ManualVerdict::Blocked => {
+                                report.state = StepState::Error;
+                                "Bloqué"
+                            }
+                        };
+                        report.detail = Some(label.to_owned());
+                        if answer.verdict != super::ManualVerdict::Passed {
+                            report.error = Some(if ask.comment.is_empty() {
+                                label.to_owned()
+                            } else {
+                                format!("{label} : {}", ask.comment)
+                            });
+                        }
+                        report.duration_ms =
+                            Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
+                        report.manual = Some(ask);
+                        runner.report(&step.id, report);
+                        if answer.verdict == super::ManualVerdict::Passed {
+                            Outcome::Passed
+                        } else {
+                            Outcome::Failed
+                        }
+                    }
+                    Err(message) => {
+                        let mut report = Report::done(false);
+                        report.state = StepState::Error;
+                        report.error = Some(message);
+                        runner.report(&step.id, report);
+                        Outcome::Failed
+                    }
                 }
             }
             Action::Wait {

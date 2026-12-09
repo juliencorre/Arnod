@@ -59,8 +59,8 @@ function onOpen(open: boolean): void {
             <span class="first-run__import-icon" aria-hidden="true">⇩</span>
             <h2 :id="importTitleId" class="first-run__import-title">Importer…</h2>
             <p class="first-run__import-text">
-              Une collection Bruno, un fichier OpenAPI ou un projet Arnod : Arnod reconnaît le
-              format.
+              Une collection Bruno ou Postman, un fichier OpenAPI ou un projet Arnod : Arnod
+              reconnaît le format.
             </p>
             <BaseButton @click="imports.choose(null, null)">Choisir un dossier…</BaseButton>
             <BaseButton variant="link" @click="imports.choose(null, null, true)">

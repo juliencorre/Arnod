@@ -15,7 +15,7 @@ use crate::request::model::{
     ResponseHeader, Scalar, Settings, WebsocketSpec,
 };
 // Lot H : OAuth 2 par identifiants client (docs/plan-mvp-h-reseau-auth.md, R8).
-use crate::request::model::{CredentialsPlacement, OAuth2, TokenPlacement};
+use crate::request::model::{CredentialsPlacement, OAuth2, OAuth2Flow, TokenPlacement};
 
 /// Préfixe de l'étiquette qui lie une requête à une opération de contrat (S7).
 pub const CONTRACT_TAG: &str = "contract:";
@@ -27,9 +27,17 @@ pub const DATA_FILE_TAG: &str = "data-file:";
 /// Étiquette propre à Arnod (lien au contrat, jeu de données, template) : jamais montrée ni
 /// héritée (`docs/plan-v4.md`, R20).
 pub fn is_internal_tag(tag: &str) -> bool {
-    [CONTRACT_TAG, DATA_TAG, DATA_FILE_TAG, "template:", "arnod:"]
-        .iter()
-        .any(|prefix| tag.starts_with(prefix))
+    [
+        CONTRACT_TAG,
+        DATA_TAG,
+        DATA_FILE_TAG,
+        "template:",
+        "arnod:",
+        crate::recette::VERSION_TAG,
+        crate::recette::REQUIREMENT_TAG,
+    ]
+    .iter()
+    .any(|prefix| tag.starts_with(prefix))
 }
 
 /// Opérateurs et leur nom OpenCollection (et Bruno).
@@ -260,6 +268,19 @@ pub(crate) fn auth_from(value: Option<&Value>) -> Auth {
             password: text(value.get("password")),
             ..Auth::default()
         },
+        "ntlm" => Auth {
+            kind: AuthKind::Ntlm,
+            username: text(value.get("username")),
+            password: text(value.get("password")),
+            domain: text(value.get("domain")),
+            ..Auth::default()
+        },
+        "wsse" => Auth {
+            kind: AuthKind::Wsse,
+            username: text(value.get("username")),
+            password: text(value.get("password")),
+            ..Auth::default()
+        },
         "bearer" => Auth {
             kind: AuthKind::Bearer,
             token: text(value.get("token")),
@@ -276,7 +297,12 @@ pub(crate) fn auth_from(value: Option<&Value>) -> Auth {
             },
             ..Auth::default()
         },
-        "oauth2" if value.get("flow").and_then(Value::as_str) == Some("client_credentials") => {
+        "oauth2"
+            if matches!(
+                value.get("flow").and_then(Value::as_str),
+                Some("client_credentials" | "authorization_code")
+            ) =>
+        {
             Auth {
                 kind: AuthKind::OAuth2,
                 oauth2: oauth2_from(value),
@@ -300,7 +326,16 @@ fn oauth2_from(value: &Value) -> OAuth2 {
         Some(p) if p.get("header").is_some() => (TokenPlacement::Header, text(p.get("header"))),
         _ => (TokenPlacement::Header, "Authorization".to_owned()),
     };
+    let code = value.get("flow").and_then(Value::as_str) == Some("authorization_code");
     OAuth2 {
+        flow: if code {
+            OAuth2Flow::AuthorizationCode
+        } else {
+            OAuth2Flow::ClientCredentials
+        },
+        authorization_url: text(value.get("authorizationUrl")),
+        callback_url: text(value.get("callbackUrl")),
+        pkce_disabled: value.pointer("/pkce/disabled").and_then(Value::as_bool) == Some(true),
         access_token_url: text(value.get("accessTokenUrl")),
         client_id: text(credentials.and_then(|c| c.get("clientId"))),
         client_secret: text(credentials.and_then(|c| c.get("clientSecret"))),
@@ -322,17 +357,44 @@ fn oauth2_from(value: &Value) -> OAuth2 {
 /// Lot H : flux `client_credentials` écrit au format du schéma ; les champs non gérés d'un
 /// OAuth 2 existant (`refreshTokenUrl`, `additionalParameters`, `tokenConfig.id`…) sont gardés.
 pub(crate) fn oauth2_value(o: &OAuth2, previous: Option<&Value>) -> Value {
+    let flow = match o.flow {
+        OAuth2Flow::ClientCredentials => "client_credentials",
+        OAuth2Flow::AuthorizationCode => "authorization_code",
+    };
     let mut out = match previous {
         Some(Value::Object(map))
             if map.get("type").and_then(Value::as_str) == Some("oauth2")
-                && map.get("flow").and_then(Value::as_str) == Some("client_credentials") =>
+                && map.get("flow").and_then(Value::as_str) == Some(flow) =>
         {
             map.clone()
         }
         _ => Map::new(),
     };
     out.insert("type".into(), json!("oauth2"));
-    out.insert("flow".into(), json!("client_credentials"));
+    out.insert("flow".into(), json!(flow));
+    if o.flow == OAuth2Flow::AuthorizationCode {
+        out.insert("authorizationUrl".into(), json!(o.authorization_url.trim()));
+        if o.callback_url.trim().is_empty() {
+            out.remove("callbackUrl");
+        } else {
+            out.insert("callbackUrl".into(), json!(o.callback_url.trim()));
+        }
+        let mut pkce = out
+            .get("pkce")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        if o.pkce_disabled {
+            pkce.insert("disabled".into(), json!(true));
+        } else {
+            pkce.remove("disabled");
+        }
+        if pkce.is_empty() {
+            out.remove("pkce");
+        } else {
+            out.insert("pkce".into(), Value::Object(pkce));
+        }
+    }
     out.insert("accessTokenUrl".into(), json!(o.access_token_url));
     let mut credentials = out
         .get("credentials")
@@ -925,6 +987,8 @@ pub fn from_value(value: &Value, fallback: &str) -> Result<Request, String> {
         } else {
             WebsocketSpec::default()
         },
+        // V5 : remis par `soap::store::merge` d'après `extensions.arnod.soap`.
+        soap: Default::default(),
         protocol,
     })
 }
@@ -1154,6 +1218,22 @@ pub(crate) fn auth_value(auth: &Auth, previous: Option<&Value>) -> Option<Value>
             "password": auth.password,
         })),
         AuthKind::Bearer => Some(json!({ "type": "bearer", "token": auth.token })),
+        AuthKind::Wsse => Some(json!({
+            "type": "wsse",
+            "username": auth.username,
+            "password": auth.password,
+        })),
+        AuthKind::Ntlm => {
+            let mut value = json!({
+                "type": "ntlm",
+                "username": auth.username,
+                "password": auth.password,
+            });
+            if !auth.domain.trim().is_empty() {
+                value["domain"] = Value::from(auth.domain.trim());
+            }
+            Some(value)
+        }
         AuthKind::OAuth2 => Some(oauth2_value(&auth.oauth2, previous)),
         AuthKind::ApiKey => Some(json!({
             "type": "apikey",
@@ -1428,7 +1508,8 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
             description_value(&request.description, old.as_ref()),
         );
         let kind = match request.protocol {
-            Protocol::Http => "http",
+            // V5 (Q1) : une requête SOAP est une requête HTTP pour le fichier.
+            Protocol::Http | Protocol::Soap => "http",
             Protocol::Graphql => "graphql",
             Protocol::Websocket => "websocket",
         };
@@ -1463,7 +1544,7 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
     });
 
     let details = match request.protocol {
-        Protocol::Http => "http",
+        Protocol::Http | Protocol::Soap => "http",
         Protocol::Graphql => "graphql",
         Protocol::Websocket => "websocket",
     };
@@ -1492,7 +1573,7 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
             pair_values(&request.headers, previous.get("headers"), false),
         );
         let body = match request.protocol {
-            Protocol::Http => body_value(&request.body, previous.get("body")),
+            Protocol::Http | Protocol::Soap => body_value(&request.body, previous.get("body")),
             Protocol::Graphql => Some(graphql_value(&request.graphql, previous.get("body"))),
             Protocol::Websocket => None,
         };
@@ -1534,7 +1615,7 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
     let old = map.get("examples").cloned();
     // Une requête GraphQL n'a pas de réponses attendues dans le schéma.
     let examples = match request.protocol {
-        Protocol::Http => example_values(&request.examples, old.as_ref()),
+        Protocol::Http | Protocol::Soap => example_values(&request.examples, old.as_ref()),
         Protocol::Graphql | Protocol::Websocket => None,
     };
     set(map, "examples", examples);
