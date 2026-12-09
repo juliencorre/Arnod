@@ -82,6 +82,8 @@ function parentOf(path: string): string {
  */
 export const useTransferStore = defineStore("transfer", () => {
   const dialog = ref<TransferSource | null>(null);
+  /** Dossier, test ou template à copier ou déplacer au clavier (équivalent du glisser). */
+  const folderDialog = ref<FolderSource | null>(null);
   const clipboard = ref<Clipboard | null>(null);
   const last = ref<LastTransfer | null>(null);
 
@@ -91,6 +93,14 @@ export const useTransferStore = defineStore("transfer", () => {
 
   function closeDialog(): void {
     dialog.value = null;
+  }
+
+  function openFolderDialog(source: FolderSource): void {
+    folderDialog.value = source;
+  }
+
+  function closeFolderDialog(): void {
+    folderDialog.value = null;
   }
 
   /** Destinations de `source` dans le projet `target` (dossiers, tests, proposition : 3.2-c). */
@@ -301,10 +311,13 @@ export const useTransferStore = defineStore("transfer", () => {
 
   return {
     dialog,
+    folderDialog,
     clipboard,
     last,
     openDialog,
     closeDialog,
+    openFolderDialog,
+    closeFolderDialog,
     targets,
     copy,
     apply,

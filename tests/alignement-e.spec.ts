@@ -57,12 +57,14 @@ describe("menu d'un dossier et outils au survol (AM36, AM39 ; 4.1-a, 5.2-d)", ()
     await folderRow(app, "commandes").get(".row__more").trigger("click");
     await flushPromises();
     const menu = app.get('[role="menu"][aria-label="Actions pour commandes"]');
-    // Étude des parcours (X7, T14) : sept entrées, ▶ sur la ligne exécute le dossier.
+    // Étude des parcours (X7, T14) : sept entrées, ▶ sur la ligne exécute le dossier ; plus
+    // « Copier ou déplacer vers… », équivalent au clavier du glisser entre projets (écart 4.1-a).
     expect(entries(menu)).toEqual([
       "Nouveau",
       "Dupliquer un test…",
       "Renommer F2",
       "Déplacer vers…",
+      "Copier ou déplacer vers…",
       "Créer un template…",
       "Copier la commande",
       "Supprimer le dossier",
