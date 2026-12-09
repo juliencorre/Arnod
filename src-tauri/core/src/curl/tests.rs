@@ -342,6 +342,7 @@ fn prepared(method: Method, body: Option<&str>) -> Prepared {
         hidden: Vec::new(),
         upload: None,
         bytes: None,
+        client_cert: None,
     }
 }
 

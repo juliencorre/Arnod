@@ -107,6 +107,9 @@ pub struct Prepared {
     pub upload: Option<Upload>,
     /// V3 lot B : octets du corps quand ils ne sont pas `body` (multipart, fichier).
     pub bytes: Option<Vec<u8>>,
+    /// V3 lot D (R10) : certificat client présenté au serveur, choisi par l'établi d'après
+    /// l'environnement et l'hôte de l'adresse.
+    pub client_cert: Option<std::sync::Arc<crate::network::client_cert::ClientIdentity>>,
 }
 
 impl Prepared {
@@ -681,6 +684,7 @@ pub fn prepare_with(
         hidden: Vec::new(),
         upload,
         bytes: None,
+        client_cert: None,
     })
 }
 

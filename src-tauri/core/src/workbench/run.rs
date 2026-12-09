@@ -577,6 +577,8 @@ impl Workbench {
         let mut prepared = resolve::prepare(&request, &variables)?;
         // V3 lot B : fichiers du corps lus avant tout envoi (R3).
         prepared.load_upload(&ctx.root)?;
+        // V3 lot D (R10) : certificat client de l'environnement, pour les serveurs listés.
+        prepared.client_cert = self.identity_for(ctx, &variables.environment, &prepared.url);
         let session = Session {
             project: ctx.id,
             environment: variables.environment.clone(),

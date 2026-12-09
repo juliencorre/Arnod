@@ -73,6 +73,7 @@ import type {
   EnvironmentDeleted,
   EnvironmentDoc,
   EnvironmentsView,
+  ClientCert,
   EnvironmentUsage,
   NewEnvironment,
   VariableScope,
@@ -408,6 +409,30 @@ export const ipc = {
     names: string[],
   ): Promise<EnvironmentsView> =>
     call<EnvironmentsView>("environment_copy", { project, fromProject, names }),
+
+  /** Certificat client de l'environnement (V3 lot D, 3.4-d). */
+  environmentCert: (project: string, name: string): Promise<ClientCert> =>
+    call<ClientCert>("environment_cert", { project, name }),
+
+  /** Sélecteur natif d'un PFX ; `null` si l'utilisateur annule. */
+  environmentCertPick: (): Promise<string | null> => call<string | null>("environment_cert_pick"),
+
+  /** Importe un PFX, gardé sur le poste, jamais dans le projet (R9). */
+  environmentCertImport: (
+    project: string,
+    name: string,
+    path: string,
+    passphrase: string,
+  ): Promise<ClientCert> =>
+    call<ClientCert>("environment_cert_import", { project, name, path, passphrase }),
+
+  /** Retire le certificat importé sur ce poste. */
+  environmentCertRemove: (project: string, name: string): Promise<ClientCert> =>
+    call<ClientCert>("environment_cert_remove", { project, name }),
+
+  /** Serveurs auxquels présenter le certificat (R10), écrits dans le projet. */
+  environmentCertDomains: (project: string, name: string, domains: string[]): Promise<ClientCert> =>
+    call<ClientCert>("environment_cert_domains", { project, name, domains }),
 
   /** Dernier run de chaque environnement du projet (3.3-a, AM43, « Utilisation »). */
   environmentUsage: (project: string): Promise<EnvironmentUsage[]> =>

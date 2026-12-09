@@ -62,7 +62,8 @@ projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
-fichiers », « GraphQL » et « WebSocket ».
+fichiers », « GraphQL » et « WebSocket » ; lot D en cours (certificat client livré, section
+« Certificat client »).
 
 ## Architecture
 
@@ -1420,3 +1421,20 @@ Référence : `docs/plan-v3.md`, lot C (cas WS1 à WS4, règles R7, R8 ; décisi
   « Connexion » (`WebsocketEditor.vue` : message, phrase de l'attente, extractions, fermeture),
   onglet « Messages » du résultat (`WebsocketMessages.vue`, `resultTabs(…, websocket)`), ligne
   d'état « Connecté depuis … · N messages ».
+
+## Certificat client
+
+Référence : `docs/plan-v3.md`, lot D (cas AU1, règles R9, R10, décision Q4), écran 3.4-d.
+
+- Le projet ne dit que les serveurs : une entrée `clientCertificates` de l'environnement par
+  serveur, `type: pkcs12`, `pkcs12FilePath: "coffre:"` et rien d'autre
+  (`environment::set_client_cert_domains` ; un certificat PEM écrit par un autre outil est gardé).
+- `network/client_cert.rs` : le PFX choisi est ouvert avec la phrase de passe saisie, réécrit sous
+  un mot de passe tiré au hasard dans `projects/<id>/certificats/` du poste ; le coffre garde ce
+  mot de passe, le fichier et le nom d'origine (`@certificatClient` de l'environnement), qui
+  suivent un renommage, une suppression et son « Annuler ».
+- Envoi (R10) : `Workbench::identity_for` ne lit le coffre que si l'hôte est listé (`*.` permis) et
+  pose `Prepared.client_cert` ; `Network::client` construit un client par certificat (rustls
+  `with_client_auth_cert`) qui ne suit pas une redirection vers un hôte non listé.
+- Interface : `ClientCertCard.vue` (page des environnements), store `clientCerts`, commandes
+  `environment_cert*` (sélecteur natif appelé depuis Rust, puis phrase de passe sur place).

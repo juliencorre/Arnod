@@ -149,7 +149,9 @@ graphql:
   `websocket` lus et écrits (lots A et C).
 - `graphql/` : introspection, résumé du schéma, propositions (pur).
 - `websocket/` : client `tokio-tungstenite` (connecteur fourni par `network`), attente, fil.
-- `network/` : certificat client (`reqwest::Identity`) choisi par hôte (R10).
+- `network/client_cert.rs` : import du PFX (Q4), serveurs listés (R10) ; la configuration rustls
+  du client porte le certificat (`with_client_auth_cert`), un client par certificat, qui ne suit
+  pas une redirection vers un serveur non listé.
 
 ### 6.3 Commandes IPC
 
@@ -197,7 +199,7 @@ l'aperçu Playwright (`scripts/apercu.mjs`, thèmes clair et sombre) avant d'êt
 
 **Lot D - Authentification avancée** (`claude/v3-d`)
 
-- [ ] **T8** Certificat client (R9, R10) ; carte de la page des environnements ; aperçu 3.4-d.
+- [x] **T8** Certificat client (R9, R10) ; carte de la page des environnements ; aperçu 3.4-d.
 - [ ] **T9** OAuth 2 code d'autorisation + PKCE ; NTLM.
 
 ## 9. Critères d'acceptation
@@ -215,8 +217,9 @@ l'aperçu Playwright (`scripts/apercu.mjs`, thèmes clair et sombre) avant d'êt
 
 ## 11. Décisions
 
-| ID  | Question                        | Décision                                                                                                         |
-| --- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Q1  | Ordre des lots                  | B (fichiers) d'abord : il ne change que le corps d'une requête HTTP ; puis A, C, D.                              |
-| Q2  | Où ranger un fichier déposé ?   | `fichiers/` à la racine du projet (maquette 4.5-b : « copié dans le dossier fichiers du projet »).               |
-| Q3  | Attente et extraction WebSocket | `extensions.arnod` de la racine, sous le chemin de la requête, comme le schéma d'un test (pas de champ inventé). |
+| ID  | Question                        | Décision                                                                                                                                                                                                                                                 |
+| --- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | Ordre des lots                  | B (fichiers) d'abord : il ne change que le corps d'une requête HTTP ; puis A, C, D.                                                                                                                                                                      |
+| Q2  | Où ranger un fichier déposé ?   | `fichiers/` à la racine du projet (maquette 4.5-b : « copié dans le dossier fichiers du projet »).                                                                                                                                                       |
+| Q3  | Attente et extraction WebSocket | `extensions.arnod` de la racine, sous le chemin de la requête, comme le schéma d'un test (pas de champ inventé).                                                                                                                                         |
+| Q4  | Où garder le PFX importé ?      | Le coffre de Windows refuse une valeur de plus de 2 560 octets : le PFX est réécrit sous un mot de passe tiré au hasard dans le dossier de données du poste (`projects/<id>/certificats/`), seul ce mot de passe va au coffre. Rien dans le projet (R9). |

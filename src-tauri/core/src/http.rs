@@ -385,6 +385,7 @@ mod tests {
             hidden: Vec::new(),
             upload: None,
             bytes: None,
+            client_cert: None,
         }
     }
 

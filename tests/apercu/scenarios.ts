@@ -7,7 +7,7 @@
  */
 import { installFakeCore, type FakeCore } from "../fakeCore";
 import { graphqlRequest, newRequest, okOutcome, websocketRequest } from "../fakeWorkbench";
-import { boutiqueSchema, paymentSocket, socketOutcome } from "../fakeV3";
+import { boutiqueSchema, paymentSocket, scoringCert, socketOutcome } from "../fakeV3";
 import { PETSTORE_SOURCE } from "../fakeContracts";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
@@ -1067,6 +1067,68 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
       await g.cliquer(".envs__item", "Recette fabricant");
       await g.cliquer(".envs button", "+ Variable locale");
+      await g.attendre(150);
+    },
+  },
+  "3.4-d": {
+    description: "Environnement : variables OAuth 2, certificat client gardé au coffre (3.4-d)",
+    setup: () => {
+      const core = commandeLotH();
+      core.workbench.envs = [
+        {
+          name: "Local",
+          color: "gray",
+          protected: false,
+          variables: [{ name: "baseUrl", value: "http://localhost:8080" }],
+          locals: [],
+        },
+        {
+          name: "Recette fonctionnelle",
+          color: "orange",
+          protected: false,
+          variables: [
+            { name: "baseUrl", value: "https://recette.boutique.dev" },
+            { name: "devise", value: "EUR" },
+            { name: "authUrl", value: "https://auth.recette.boutique.dev" },
+            { name: "oauthClientId", value: "app-boutique-tests" },
+          ],
+          locals: ["oauthSecret"],
+        },
+      ];
+      core.workbench.active = "Recette fonctionnelle";
+      core.uploads.certs.set(`${BOUTIQUE_TESTS}\nrecette fonctionnelle`, scoringCert());
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[aria-label^="Environnement de boutique-tests"]');
+      await g.cliquer('[role="menuitem"]', "Gérer les environnements…");
+      await g.attendre(150);
+      await g.cliquer(".envs__item", "Recette fonctionnelle");
+      await g.attendre(150);
+    },
+  },
+  "3.4-d-import": {
+    description: "Certificat client : phrase de passe du PFX choisi, refusée (3.4-d, R9)",
+    setup: () => {
+      const core = commandeLotH();
+      core.uploads.certs.set(`${BOUTIQUE_TESTS}\nrecette fonctionnelle`, {
+        domains: ["scoring.recette.partenaire.fr"],
+        vault: "coffre de Windows",
+      });
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[aria-label^="Environnement de boutique-tests"]');
+      await g.cliquer('[role="menuitem"]', "Gérer les environnements…");
+      await g.attendre(150);
+      await g.cliquer(".envs__item", "Recette fonctionnelle");
+      await g.attendre(150);
+      await g.cliquer(".cert button", "Importer…");
+      await g.attendre(100);
+      await g.saisir(".cert__import input", "mauvaise");
+      await g.cliquer(".cert__import button[type='submit']");
       await g.attendre(150);
     },
   },

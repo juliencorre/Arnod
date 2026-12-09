@@ -168,6 +168,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::local::LocalData>();
     v.visit::<crate::menu::Shortcut>();
     v.visit::<crate::network::cert::CertificateInfo>();
+    v.visit::<crate::network::client_cert::ClientCert>();
+    v.visit::<crate::network::client_cert::ClientCertInfo>();
     v.visit::<crate::network::cookies::StoredCookie>();
     v.visit::<crate::network::cookies::Jar>();
     v.visit::<crate::network::cookies::CookieView>();

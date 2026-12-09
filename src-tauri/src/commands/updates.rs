@@ -202,6 +202,7 @@ pub async fn updates_check<R: Runtime>(
         hidden: Vec::new(),
         upload: None,
         bytes: None,
+        client_cert: None,
     };
     let response = bench
         .network()

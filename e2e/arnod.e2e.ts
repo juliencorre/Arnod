@@ -3981,6 +3981,42 @@ describe("Version 3, lot C - WebSocket (4.5-c)", () => {
   });
 });
 
+describe("Version 3, lot D - Certificat client (3.4-d)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const envFile = () => path.join(project(), "environments", "local.yml");
+
+  it("un certificat attendu par le projet s'importe sur le poste ; les serveurs s'écrivent (R9, R10)", async () => {
+    // Le projet, venu de Git, attend un certificat pour un serveur du partenaire.
+    writeFileSync(
+      envFile(),
+      `${readFileSync(envFile(), "utf8").trimEnd()}\nclientCertificates:\n  - domain: scoring.recette.partenaire.fr\n    type: pkcs12\n    pkcs12FilePath: "coffre:"\n`,
+    );
+    await browser.$('aside button[aria-label^="Environnement de boutique-tests"]').click();
+    await browser.$('[role="menuitem"]*=Gérer les environnements').click();
+    await browser.$(".envs").waitForDisplayed();
+    await clickText(".envs .envs__item", "Local");
+    const card = browser.$(".cert");
+    await card.waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$(".cert__name").getText()).toBe("Aucun certificat sur ce poste");
+    const domains = browser.$(".cert__domains input");
+    expect(await domains.getValue()).toBe("scoring.recette.partenaire.fr");
+    await screenshot(browser, "v3-certificat-client");
+
+    await domains.setValue("scoring.recette.partenaire.fr, *.partenaire.fr");
+    await browser.keys("Enter");
+    await browser.waitUntil(() => readFileSync(envFile(), "utf8").includes("*.partenaire.fr"), {
+      timeout: 10_000,
+      timeoutMsg: "serveurs écrits dans l'environnement",
+    });
+    const text = readFileSync(envFile(), "utf8");
+    // R9 : rien d'autre que « coffre: » dans le projet.
+    expect(text.match(/pkcs12FilePath: ["']?coffre:["']?\n/g)?.length).toBe(2);
+    expect(text).not.toContain("passphrase");
+    await clickHidden('[aria-label="Fermer Environnements"]');
+    await browser.$(".envs").waitForExist({ reverse: true, timeout: 5_000 });
+  });
+});
+
 describe("Version 4 - Tests en schéma, données, Avant / Après et templates", () => {
   let server: Server;
   let url = "";

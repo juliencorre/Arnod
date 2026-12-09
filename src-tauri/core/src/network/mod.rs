@@ -6,6 +6,7 @@
 //! des préférences, des jetons et des cookies.
 
 pub mod cert;
+pub mod client_cert;
 pub mod cookies;
 pub mod failure;
 pub mod oauth;
@@ -16,7 +17,7 @@ pub mod proxy;
 pub mod tls;
 
 #[cfg(test)]
-mod testcert;
+pub(crate) mod testcert;
 #[cfg(test)]
 mod tests;
 
@@ -124,9 +125,12 @@ pub struct NetworkPrefsInput {
 /// Client construit pour des préférences données.
 struct Built {
     tls: rustls::ClientConfig,
+    /// Autorités, pour les clients qui présentent un certificat (V3 lot D).
+    roots: rustls::RootCertStore,
     proxy: EffectiveProxy,
     connect_timeout_ms: u64,
-    clients: HashMap<u32, reqwest::Client>,
+    /// Clients par redirections suivies et certificat client présenté.
+    clients: HashMap<(u32, Option<String>), reqwest::Client>,
 }
 
 /// Réseau du poste.
@@ -322,10 +326,13 @@ impl Network {
         Ok(self.view())
     }
 
-    /// Client des envois pour `max_redirects`, avec le proxy et le délai de connexion.
+    /// Client des envois pour `max_redirects`, avec le proxy et le délai de connexion ; avec
+    /// `identity`, il présente ce certificat client et ne suit pas une redirection vers un
+    /// serveur qui n'est pas listé (V3 lot D, R10).
     fn client(
         &self,
         max_redirects: u32,
+        identity: Option<&client_cert::ClientIdentity>,
     ) -> Result<(reqwest::Client, EffectiveProxy, u64), CommandError> {
         let mut built = self.built.lock().map_err(|_| busy())?;
         if built.is_none() {
@@ -337,7 +344,8 @@ impl Network {
                 .collect();
             let roots = tls::root_store(true, &internal);
             *built = Some(Built {
-                tls: tls::client_config(roots, self.rejections.clone())?,
+                tls: tls::client_config(roots.clone(), self.rejections.clone(), None)?,
+                roots,
                 proxy: self.effective_proxy(),
                 connect_timeout_ms: prefs.connect_timeout_ms,
                 clients: HashMap::new(),
@@ -346,22 +354,50 @@ impl Network {
         let Some(built) = built.as_mut() else {
             return Err(busy());
         };
-        if let Some(client) = built.clients.get(&max_redirects) {
+        let cache_key = (
+            max_redirects,
+            identity.map(|i| format!("{} {}", i.fingerprint, i.domains.join(" "))),
+        );
+        if let Some(client) = built.clients.get(&cache_key) {
             return Ok((
                 client.clone(),
                 built.proxy.clone(),
                 built.connect_timeout_ms,
             ));
         }
-        let policy = match max_redirects {
-            0 => Policy::none(),
-            max => Policy::limited(max as usize),
+        let policy = match (max_redirects, identity) {
+            (0, _) => Policy::none(),
+            (max, None) => Policy::limited(max as usize),
+            (max, Some(identity)) => {
+                let identity = identity.clone();
+                Policy::custom(move |attempt| {
+                    if attempt.previous().len() > max as usize {
+                        attempt.error("Trop de redirections.")
+                    } else if attempt
+                        .url()
+                        .host_str()
+                        .is_some_and(|host| identity.serves(host))
+                    {
+                        attempt.follow()
+                    } else {
+                        attempt.stop()
+                    }
+                })
+            }
+        };
+        let tls = match identity {
+            None => built.tls.clone(),
+            Some(identity) => tls::client_config(
+                built.roots.clone(),
+                self.rejections.clone(),
+                Some((&identity.chain, &identity.key)),
+            )?,
         };
         let mut builder = reqwest::Client::builder()
             .redirect(policy)
             .user_agent(USER_AGENT)
             .connect_timeout(Duration::from_millis(built.connect_timeout_ms))
-            .use_preconfigured_tls(built.tls.clone())
+            .use_preconfigured_tls(tls)
             // Lot K (5.1-c) : DNS et connexion chronométrés pour la chronologie.
             .dns_resolver(std::sync::Arc::new(phases::TimedResolver))
             .connector_layer(phases::TimedConnectLayer);
@@ -388,7 +424,7 @@ impl Network {
                 format!("Client HTTP indisponible : {e}."),
             )
         })?;
-        built.clients.insert(max_redirects, client.clone());
+        built.clients.insert(cache_key, client.clone());
         Ok((client, built.proxy.clone(), built.connect_timeout_ms))
     }
 
@@ -398,12 +434,15 @@ impl Network {
         prepared: &Prepared,
         cancel: &Cancel,
     ) -> Result<HttpResponse, CommandError> {
-        let (client, effective, connect_timeout_ms) = self.client(prepared.max_redirects)?;
         let url = Url::parse(&prepared.url).ok();
         let host = url
             .as_ref()
             .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
             .unwrap_or_default();
+        // R10 : le certificat client ne part qu'aux serveurs listés.
+        let identity = prepared.client_cert.as_deref().filter(|i| i.serves(&host));
+        let (client, effective, connect_timeout_ms) =
+            self.client(prepared.max_redirects, identity)?;
         let used_proxy = url
             .as_ref()
             .and_then(|u| effective.for_url(u.scheme(), &host));
@@ -481,7 +520,7 @@ impl Network {
         body: Option<Vec<u8>>,
         max_bytes: u64,
     ) -> Result<Exchange, CommandError> {
-        let (client, effective, connect_timeout_ms) = self.client(DOWNLOAD_REDIRECTS)?;
+        let (client, effective, connect_timeout_ms) = self.client(DOWNLOAD_REDIRECTS, None)?;
         let parsed = Url::parse(url).map_err(|_| {
             CommandError::new(
                 CommandErrorKind::InvalidRequest,
@@ -558,7 +597,7 @@ impl Network {
         cancel: &Cancel,
         mut progress: impl FnMut(u64, Option<u64>) + Send,
     ) -> Result<Vec<u8>, CommandError> {
-        let (client, effective, connect_timeout_ms) = self.client(DOWNLOAD_REDIRECTS)?;
+        let (client, effective, connect_timeout_ms) = self.client(DOWNLOAD_REDIRECTS, None)?;
         let parsed = Url::parse(url).map_err(|_| {
             CommandError::new(
                 CommandErrorKind::InvalidRequest,
@@ -726,13 +765,14 @@ impl Network {
             |message: String| CommandError::new(CommandErrorKind::InvalidRequest, message);
         let address = crate::websocket::http_url(prepared.url.trim()).map_err(invalid)?;
         self.authorize(prepared, session, cancel).await?;
-        let (client, effective, connect_timeout_ms) = self.client(0)?;
         let url = Url::parse(&address)
             .map_err(|_| invalid(format!("L'adresse « {} » est invalide.", prepared.url)))?;
         let host = url
             .host_str()
             .map(str::to_ascii_lowercase)
             .unwrap_or_default();
+        let identity = prepared.client_cert.as_deref().filter(|i| i.serves(&host));
+        let (client, effective, connect_timeout_ms) = self.client(0, identity)?;
         let used_proxy = effective.for_url(url.scheme(), &host);
         let key = crate::websocket::handshake_key();
         let mut builder = client.get(url.clone());
@@ -947,6 +987,7 @@ impl Network {
             hidden: Vec::new(),
             upload: None,
             bytes: None,
+            client_cert: None,
         };
         let response = self.exchange(&request, cancel).await?;
         oauth::parse_response(response.status, &response.body, now_ms()).map_err(|reason| {

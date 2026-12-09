@@ -218,3 +218,121 @@ async fn r8_dans_un_test_la_connexion_ecoute_pendant_l_etape_suivante() {
     );
     assert_eq!(view.items.len(), 2);
 }
+
+// ------------------------------------------------------------------ Lot D : certificat client
+
+#[tokio::test]
+async fn au1_certificat_client_importe_renomme_supprime_et_remis() {
+    use crate::network::cert;
+    use crate::network::testcert::{Key, Spec, certificate, mtls_server, pfx};
+    use rustls::pki_types::CertificateDer;
+
+    let server_ca_spec = Spec::authority("Boutique Interne CA");
+    let server_ca_key = Key::generate();
+    let server_ca = certificate(&server_ca_spec, &server_ca_key, None);
+    let server_key = Key::generate();
+    let server_cert = certificate(
+        &Spec::server("localhost"),
+        &server_key,
+        Some((&server_ca_spec, &server_ca_key)),
+    );
+    let partner_spec = Spec::authority("Partenaire CA");
+    let partner_key = Key::generate();
+    let partner = certificate(&partner_spec, &partner_key, None);
+    let mut client_spec = Spec::server("Poste de Julien");
+    client_spec.dns = Vec::new();
+    let client_key = Key::generate();
+    let client = certificate(
+        &client_spec,
+        &client_key,
+        Some((&partner_spec, &partner_key)),
+    );
+    let port = mtls_server(
+        vec![
+            CertificateDer::from(server_cert),
+            CertificateDer::from(server_ca.clone()),
+        ],
+        &server_key,
+        &partner,
+    );
+
+    let f = fixture(port);
+    f.bench
+        .network()
+        .add_authority(&cert::to_pem(&server_ca))
+        .unwrap();
+    let file = f.ctx.data_dir.join("scoring-recette.pfx");
+    std::fs::create_dir_all(&f.ctx.data_dir).unwrap();
+    std::fs::write(&file, pfx(&client, &client_key, "phrase")).unwrap();
+    let send = |env: &'static str| {
+        let bench = f.bench.clone();
+        let ctx = f.ctx.clone();
+        async move {
+            let mut request = Request::new("score");
+            request.url = format!("https://localhost:{port}/score");
+            bench.send(&ctx, Uuid::new_v4(), env, request, false).await
+        }
+    };
+
+    // Rien d'attendu : aucun certificat, le serveur refuse.
+    let card = f.bench.client_cert(&f.ctx, "Local").unwrap();
+    assert!(card.domains.is_empty() && card.installed.is_none());
+    assert!(send("Local").await.is_err());
+
+    // Importé, mais pas pour ce serveur (R10) : toujours refusé.
+    let card = f
+        .bench
+        .import_client_cert(&f.ctx, "Local", &file, "phrase")
+        .unwrap();
+    let installed = card.installed.unwrap();
+    assert_eq!(installed.file_name, "scoring-recette.pfx");
+    assert_eq!(installed.issuer, "Partenaire CA");
+    f.bench
+        .set_client_cert_domains(&f.ctx, "Local", &["scoring.partenaire.fr".into()])
+        .unwrap();
+    assert!(send("Local").await.is_err());
+
+    // Listé : présenté et reconnu.
+    let card = f
+        .bench
+        .set_client_cert_domains(&f.ctx, "Local", &["localhost".into()])
+        .unwrap();
+    assert_eq!(card.domains, ["localhost"]);
+    assert_eq!(send("Local").await.unwrap().response.body, "reconnu !");
+
+    // Renommé : le certificat suit.
+    let mut env = environment::list(&f.ctx.root).remove(0);
+    env.name = "Recette".into();
+    f.bench
+        .save_environment(&f.ctx, &env, Some("Local"))
+        .unwrap();
+    assert!(
+        f.bench
+            .client_cert(&f.ctx, "Recette")
+            .unwrap()
+            .installed
+            .is_some()
+    );
+    assert_eq!(send("Recette").await.unwrap().response.status, 200);
+
+    // Supprimé puis remis (« Annuler ») : le certificat revient.
+    let mut other = env.clone();
+    other.name = "Autre".into();
+    f.bench.save_environment(&f.ctx, &other, None).unwrap();
+    let restore = f.bench.delete_environment(&f.ctx, "Recette").unwrap();
+    f.bench.restore_environment(&f.ctx, &restore).unwrap();
+    assert!(
+        f.bench
+            .client_cert(&f.ctx, "Recette")
+            .unwrap()
+            .installed
+            .is_some()
+    );
+    assert_eq!(send("Recette").await.unwrap().response.status, 200);
+
+    // Retiré du poste : les serveurs restent listés, le certificat n'est plus présenté.
+    let card = f.bench.remove_client_cert(&f.ctx, "Recette").unwrap();
+    assert_eq!(card.domains, ["localhost"]);
+    assert!(card.installed.is_none());
+    assert!(send("Recette").await.is_err());
+}

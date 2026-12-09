@@ -12,7 +12,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::failure::FailureCause;
 use super::proxy::{FixedProxySource, ProxyMode, SystemProxy};
-use super::testcert::{Key, Spec, certificate};
+use super::testcert::{Key, Spec, certificate, mtls_server};
 use super::tls::CertificateProblem;
 use super::*;
 use crate::request::model::{Method, TokenPlacement};
@@ -39,6 +39,7 @@ fn prepared(url: impl Into<String>) -> Prepared {
         hidden: Vec::new(),
         upload: None,
         bytes: None,
+        client_cert: None,
     }
 }
 
@@ -857,4 +858,52 @@ async fn l_telechargement_par_le_proxy_du_poste() {
     let failure = result.unwrap_err().failure.unwrap();
     assert_eq!(failure.cause, FailureCause::Proxy);
     assert_eq!(failure.proxy.as_deref(), Some("http://127.0.0.1:1"));
+}
+
+// ------------------------------------------------------------------ Certificat client (V3 lot D)
+
+#[tokio::test]
+async fn au1_certificat_client_presente_aux_serveurs_listes() {
+    let server_ca = ca("Boutique Interne CA");
+    let (cert, key) = leaf(&server_ca, "localhost", false);
+    let partner = ca("Partenaire CA");
+    let mut spec = Spec::server("Poste de Julien");
+    spec.dns = Vec::new();
+    let client_key = Key::generate();
+    let client_der = certificate(&spec, &client_key, Some((&partner.spec, &partner.key)));
+    let port = mtls_server(
+        vec![cert, CertificateDer::from(server_ca.der.clone())],
+        &key,
+        &partner.der,
+    );
+    let url = format!("https://localhost:{port}/score");
+    let net = network();
+    net.add_authority(&cert::to_pem(&server_ca.der)).unwrap();
+    let identity = |domain: &str| {
+        Arc::new(client_cert::ClientIdentity {
+            fingerprint: cert::fingerprint(&client_der),
+            chain: vec![client_der.clone()],
+            key: client_key.pkcs8.clone(),
+            domains: vec![domain.to_owned()],
+        })
+    };
+
+    // Sans certificat : le serveur refuse la poignée de main.
+    assert!(
+        net.send(&mut prepared(&url), None, &Cancel::new())
+            .await
+            .is_err()
+    );
+
+    // Certificat listé pour un autre serveur : jamais présenté (R10).
+    let mut other = prepared(&url);
+    other.client_cert = Some(identity("scoring.partenaire.fr"));
+    assert!(net.send(&mut other, None, &Cancel::new()).await.is_err());
+
+    // Listé pour ce serveur : présenté, reconnu.
+    let mut listed = prepared(&url);
+    listed.client_cert = Some(identity("localhost"));
+    let response = net.send(&mut listed, None, &Cancel::new()).await.unwrap();
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body, "reconnu !");
 }

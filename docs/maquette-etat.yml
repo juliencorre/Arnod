@@ -822,7 +822,14 @@ pages:
         etat: livré
         pr: [27, 32]
       c: { etat: à faire, version: V5 }
-      d: { etat: à faire, version: V3 }
+      d:
+        etat: en partie
+        version: V3
+        plan: docs/plan-v3.md
+        captures: [v3-certificat-client]
+        ecart:
+          texte: "Certificat client livré (carte de la page des environnements) ; OAuth 2 avec connexion (code d'autorisation + PKCE) et NTLM viennent avec la tâche T9 du lot D."
+          aligner: code
       g:
         etat: livré
         version: MVP

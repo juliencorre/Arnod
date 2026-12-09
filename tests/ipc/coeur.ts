@@ -79,6 +79,10 @@ export type ClearedResult = { result: RequestResult, undoToken: string | null, }
 
 export type CliShell = "powerShell" | "sh";
 
+export type ClientCert = { domains: Array<string>, installed?: ClientCertInfo, vault: string, };
+
+export type ClientCertInfo = { fileName: string, subject: string, issuer: string, notAfter: string, fingerprint: string, };
+
 export type CommandError = { kind: CommandErrorKind, message: string, failure?: NetworkFailure, };
 
 export type CommandErrorKind = "invalidName" | "nameTaken" | "folderNotEmpty" | "alreadyRegistered" | "notAProject" | "notFound" | "undoExpired" | "io" | "corruptState" | "newerVersion" | "unknownVariable" | "invalidRequest" | "network" | "timeout" | "cancelled" | "secretStore" | "protectedEnvironment" | "changedOnDisk" | "conflict";
@@ -830,6 +834,8 @@ export type CheckManualProxy = Check<Same<Ipc.ManualProxy, ManualProxy>>;
 export type CheckProxyPrefs = Check<Same<Ipc.ProxyPrefs, ProxyPrefs>>;
 export type CheckSystemProxy = Check<Same<Ipc.SystemProxy, SystemProxy>>;
 export type CheckCertificateInfo = Check<Same<Ipc.CertificateInfo, CertificateInfo>>;
+export type CheckClientCertInfo = Check<Same<Ipc.ClientCertInfo, ClientCertInfo>>;
+export type CheckClientCert = Check<Same<Ipc.ClientCert, ClientCert>>;
 export type CheckAuthorityView = Check<Same<Ipc.AuthorityView, AuthorityView>>;
 export type CheckNetworkView = Check<Same<Ipc.NetworkView, NetworkView>>;
 export type CheckNetworkPrefsInput = Check<Same<Ipc.NetworkPrefsInput, NetworkPrefsInput>>;

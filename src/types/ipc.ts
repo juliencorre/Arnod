@@ -73,6 +73,12 @@ export type CommandName =
   | "environment_create"
   // Lot G de l'alignement : page des environnements (3.3-a, AM43).
   | "environment_copy"
+  // V3 lot D : certificat client d'un environnement (3.4-d).
+  | "environment_cert"
+  | "environment_cert_pick"
+  | "environment_cert_import"
+  | "environment_cert_remove"
+  | "environment_cert_domains"
   | "environment_usage"
   | "environments_reorder"
   | "local_set"
@@ -2032,6 +2038,26 @@ export interface CertificateInfo {
   authority: boolean;
   selfSigned: boolean;
   pem: string;
+}
+
+/** Certificat client importé sur ce poste (`ClientCertInfo`, V3 lot D, 3.4-d). */
+export interface ClientCertInfo {
+  /** Nom du fichier importé. */
+  fileName: string;
+  subject: string;
+  issuer: string;
+  /** Fin de validité, `jj/mm/aaaa`. */
+  notAfter: string;
+  fingerprint: string;
+}
+
+/** Certificat client d'un environnement (`ClientCert`) : serveurs listés par le projet (R10),
+ * certificat importé sur ce poste, gardé hors du projet (R9). */
+export interface ClientCert {
+  domains: string[];
+  installed?: ClientCertInfo;
+  /** Où le poste garde ce qui ouvre le certificat (« coffre de Windows »…). */
+  vault: string;
 }
 
 /** Autorité interne ajoutée (`AuthorityView`). */

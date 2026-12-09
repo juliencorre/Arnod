@@ -959,6 +959,13 @@ impl Workbench {
                 }
                 data.locals.insert(env.name.clone(), vars);
             }
+            // V3 lot D : le certificat client importé suit l'environnement renommé.
+            let cert = crate::network::client_cert::SECRET;
+            if let Some(value) = self.secrets.get(&secret_key(ctx, previous, cert))? {
+                self.secrets
+                    .set(&secret_key(ctx, &env.name, cert), &value)?;
+                self.secrets.delete(&secret_key(ctx, previous, cert))?;
+            }
             if data.last_environment.as_deref() == Some(previous) {
                 data.last_environment = Some(env.name.clone());
             }
@@ -977,8 +984,15 @@ impl Workbench {
         let mut data = local::load(&ctx.data_dir, ctx.id);
         let locals = data.locals.get(name).cloned();
         let mut secrets = Vec::new();
-        for var in locals.iter().flatten().filter(|var| var.secret) {
-            let key = secret_key(ctx, name, &var.name);
+        let cert = crate::network::client_cert::SECRET;
+        let names = locals
+            .iter()
+            .flatten()
+            .filter(|var| var.secret)
+            .map(|var| var.name.as_str())
+            .chain(std::iter::once(cert));
+        for var in names {
+            let key = secret_key(ctx, name, var);
             if let Some(value) = self.secrets.get(&key)? {
                 secrets.push((key, value));
             }
@@ -1873,6 +1887,7 @@ pub fn test_steps(nodes: &[tree::TreeNode]) -> HashMap<String, (String, usize)> 
     found
 }
 
+mod client_cert;
 mod run;
 
 #[cfg(test)]
