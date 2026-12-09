@@ -7,7 +7,11 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 
 import { ipc } from "@/lib/ipc";
+import { useAnomaliesStore } from "@/stores/anomalies";
+import { useCampaignsStore } from "@/stores/campaigns";
 import { useMocksStore } from "@/stores/mocks";
+import { useRecetteStore } from "@/stores/recette";
+import { useRequirementsStore } from "@/stores/requirements";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type {
   InstanceView,
@@ -23,6 +27,30 @@ export const MORE_SECTIONS: { id: string; title: string; hint: string }[] = [
   { id: "templates", title: "Templates", hint: "Des modèles de requêtes et de tests" },
   // V5 lot D : un service simulé d'après son contrat.
   { id: "mocks", title: "Mocks", hint: "Simuler un service d'après son contrat" },
+  // V7 lot A : ce que l'on valide, et dans quel ordre (6.1).
+  {
+    id: "products",
+    title: "Produits et versions",
+    hint: "Ce que l'on valide, et dans quel ordre",
+  },
+  // V7 lot B : ce que le produit doit respecter, et les tests qui le vérifient (6.2).
+  {
+    id: "requirements",
+    title: "Exigences",
+    hint: "Ce que le produit doit respecter, critère par critère",
+  },
+  // V7 lot C1 : valider une version métier par des campagnes (6.3).
+  {
+    id: "campaigns",
+    title: "Campagnes",
+    hint: "Valider une version métier, environnement par environnement",
+  },
+  // V7 lot E1 : suivre les anomalies jusqu'à leur clôture par rejeu (6.4).
+  {
+    id: "anomalies",
+    title: "Anomalies",
+    hint: "Suivre les défauts trouvés jusqu'à leur clôture par rejeu",
+  },
 ];
 
 /** Dossier réservé aux templates, à la racine du projet (R20). */
@@ -53,6 +81,20 @@ export const useTemplatesStore = defineStore("templates", () => {
     if (!tree) return false;
     if (section === "templates" && tree.templates.length > 0) return true;
     if (section === "mocks" && useMocksStore().list(projectId).length > 0) return true;
+    if (section === "products" && useRecetteStore().products(projectId).length > 0) return true;
+    if (section === "requirements") {
+      const view = useRequirementsStore().lists[projectId];
+      if (view && (view.requirements.length > 0 || view.folders.length > 0)) return true;
+    }
+    if (section === "campaigns") {
+      const view = useCampaignsStore().lists[projectId];
+      if (view && (view.validations.length > 0 || view.plans.length > 0)) return true;
+    }
+    if (
+      section === "anomalies" &&
+      (useAnomaliesStore().lists[projectId]?.anomalies.length ?? 0) > 0
+    )
+      return true;
     return tree.sections.includes(section);
   }
 

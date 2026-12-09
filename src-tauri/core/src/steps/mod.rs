@@ -8,17 +8,25 @@
 pub mod batch;
 pub mod definition;
 pub mod detect;
+pub mod files;
 pub mod http;
 pub mod index;
 pub mod run;
+pub mod ssh;
 pub mod values;
 
+#[cfg(test)]
+mod grpc_tests;
 #[cfg(test)]
 mod index_tests;
 #[cfg(test)]
 mod kafka_tests;
 #[cfg(test)]
 mod run_tests;
+#[cfg(test)]
+mod ssh_tests;
+#[cfg(test)]
+mod ssh_testserver;
 #[cfg(test)]
 mod tests;
 

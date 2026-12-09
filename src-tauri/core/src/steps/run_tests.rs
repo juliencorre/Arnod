@@ -497,15 +497,16 @@ fn na2_le_delai_arrete_le_traitement() {
 }
 
 #[test]
-fn na2_ssh_et_variables_sont_refuses_dans_un_essai() {
+fn na2_ssh_sans_serveur_et_variables_sont_refuses_dans_un_essai() {
     let dir = tempfile::tempdir().unwrap();
+    // « Un serveur SSH » passe par le client SSH (lot G) : sans serveur écrit, rien ne part.
     let ssh = super::run::execute_in(
         &batch(),
         "echo x",
         &batch_values(&[("where", "Un serveur SSH")]),
         dir.path(),
     );
-    assert!(ssh.message.unwrap().contains("Ce poste"));
+    assert!(ssh.message.unwrap().contains("Serveur vide"));
     let variable = super::run::execute(&batch(), "./facturation.sh {{date}}", &batch_values(&[]));
     assert!(variable.message.unwrap().contains("{{date}}"));
 }

@@ -13,12 +13,13 @@ use crate::wasm;
 
 /// Modules embarqués dans le cœur : nom de fichier et octets. Leur empreinte est celle de
 /// l'index embarqué (vérifié par un test, R2) ; `scripts/steps-wasm.mjs` les reconstruit.
-const MODULES: [(&str, &[u8]); 2] = [
+const MODULES: [(&str, &[u8]); 3] = [
     ("sql.wasm", include_bytes!("../../../steps/wasm/sql.wasm")),
     (
         "kafka.wasm",
         include_bytes!("../../../steps/wasm/kafka.wasm"),
     ),
+    ("grpc.wasm", include_bytes!("../../../steps/wasm/grpc.wasm")),
 ];
 
 /// Délai d'une étape quand le champ « Délai » est vide ou absent.
@@ -44,7 +45,7 @@ pub fn available(definition: &Definition) -> bool {
             sha256,
             ..
         } => module(name).is_some_and(|bytes| wasm::sha256_hex(bytes).eq_ignore_ascii_case(sha256)),
-        Engine::Builtin { id, .. } => id == "batch",
+        Engine::Builtin { id, .. } => id == "batch" || id == "ssh",
     }
 }
 
@@ -159,7 +160,11 @@ pub fn allowed(
 ) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for access in &definition.network {
-        let written = values.get(&access.field).map_or("", |v| v.trim());
+        let written = if access.field == definition.subject.key {
+            subject.trim()
+        } else {
+            values.get(&access.field).map_or("", |v| v.trim())
+        };
         let written = if written.is_empty() {
             subject_hosts(subject)
         } else {
@@ -264,7 +269,7 @@ pub fn result_of(output: &Value, duration_ms: u64) -> StepRunResult {
         message: None,
         code: None,
         table,
-        output: None,
+        output: text("output"),
         duration_ms,
     }
 }
@@ -312,12 +317,14 @@ pub fn execute_in(
             .get("where")
             .is_none_or(|w| w.trim().is_empty() || w == super::batch::HERE);
         if !here {
-            return StepRunResult::failed(
-                "Un serveur SSH : pas encore livré avec cette version d'Arnod. Choisissez « Ce poste ».",
-                0,
-            );
+            return super::ssh::run_command(subject, values);
         }
         return super::batch::run_here(subject, values, base);
+    }
+    if let Engine::Builtin { id, .. } = &definition.engine
+        && id == "ssh"
+    {
+        return super::ssh::sftp(subject, values, base);
     }
     let Engine::Wasm {
         module: name,
@@ -353,7 +360,11 @@ pub fn execute_in(
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-    let input = json!({ "subject": subject, "values": values, "now": now });
+    let files = match super::files::collect(definition, values, base) {
+        Ok(files) => files,
+        Err(message) => return StepRunResult::failed(capitalize(&message), 0),
+    };
+    let input = json!({ "subject": subject, "values": values, "now": now, "files": files });
     let started = Instant::now();
     let output = wasm::run(
         bytes,
