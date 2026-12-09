@@ -6897,7 +6897,7 @@ describe("Version 8, lot B - Tableau de bord (6.7-a, 6.7-b, 6.5-b bis, 6.7-d)", 
     const produits = path.join(project(), "recette", "produits.yml");
     mkdirSync(path.dirname(produits), { recursive: true });
     const caisse =
-      "  - id: caisse\n    name: Caisse\n    versions:\n      - id: caisse-v1\n        number: v1\n        state: inProgress\n";
+      "- id: caisse\n  name: Caisse\n  versions:\n  - id: caisse-v1\n    number: v1\n    state: inProgress\n";
     if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${caisse}`);
     else if (!readFileSync(produits, "utf8").includes("id: caisse\n")) {
       const text = readFileSync(produits, "utf8");
@@ -6933,7 +6933,7 @@ describe("Version 8, lot B - Tableau de bord (6.7-a, 6.7-b, 6.5-b bis, 6.7-d)", 
     const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
     if (await expand.isExisting()) await expand.click();
     await clickText("aside .board-entry", "Tableau de bord");
-    await browser.$("main .prods__card").waitForDisplayed({ timeout: 15_000 });
+    await browser.$("main .prods__cards").waitForDisplayed({ timeout: 15_000 });
     expect(await browser.$("main .prods__cards").getText()).toContain("Caisse");
     await screenshot(browser, "v8-tableau-de-bord");
 
