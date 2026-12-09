@@ -604,7 +604,7 @@ function coverage(
       .filter((k) => k.total > 0),
     priorities,
     rows,
-    excluded: excluded.sort(),
+    excluded: excluded.sort((a, b) => a.localeCompare(b)),
     environments: [],
     validated: 0,
   };
@@ -737,7 +737,7 @@ export function handleRequirements(
                   (k) => k.startsWith(`${f}/`) && !k.slice(f.length + 1).includes("/"),
                 ),
             )
-            .sort()
+            .sort((a, b) => a.localeCompare(b))
         : [];
       const version = products.flatMap((p) => p.versions).find((v) => v.id === req.since);
       const text = req.criteria.find((c) => c.id === criterion)?.text ?? req.title;
