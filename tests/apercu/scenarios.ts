@@ -4668,3 +4668,124 @@ Object.assign(SCENARIOS, {
     },
   },
 } satisfies Record<string, Scenario>);
+
+// --- V9 lot A : agent (4.10-a à 4.10-e) ------------------------------------------------------
+
+/** L'API Commandes de la maquette (v2.5.0, 4 opérations) et une clé au coffre. */
+function agent(): FakeCore {
+  const core = sortie();
+  ajouterContratCommandes(core);
+  const contract = core.contracts.files.get("contracts/commandes.yaml");
+  if (contract) {
+    contract.version = "2.5.0";
+    const op = (method: string, path: string, summary: string) => ({
+      key: `${method} ${path}`,
+      method,
+      path,
+      summary,
+      tag: "commandes",
+    });
+    contract.operations = [
+      op("POST", "/orders", "Créer une commande"),
+      op("GET", "/orders/{id}", "Lire une commande"),
+      op("POST", "/orders/{id}/cancel", "Annuler une commande"),
+      op("GET", "/orders", "Lister les commandes"),
+    ];
+  }
+  core.agent.key = "sk-ant-api03-maquette-7f3c";
+  return core;
+}
+
+async function genererContrat(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".contract-row__main", "API Commandes");
+  await g.attendre(150);
+  await g.cliquer(".contract__head button", "Générer des tests…");
+  await g.attendre(150);
+}
+
+Object.assign(SCENARIOS, {
+  "4.10-a": {
+    description:
+      "Générer des tests depuis un contrat : opérations, ce qui part chez Claude (4.10-a)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await genererContrat(g);
+      document.querySelectorAll<HTMLInputElement>("dialog[open] .gen__op input")[3]?.click();
+      await g.attendre(100);
+    },
+  },
+  "4.10-b": {
+    description: "Propositions de l'agent : cocher, aperçu, « Créer 3 tests » (4.10-b)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await genererContrat(g);
+      document.querySelectorAll<HTMLInputElement>("dialog[open] .gen__op input")[3]?.click();
+      await g.cliquer("dialog[open] button", "Générer");
+      await g.attendre(250);
+      const rows = document.querySelectorAll<HTMLInputElement>(".agt__row input");
+      rows[3]?.click();
+      await g.attendre(150);
+    },
+  },
+  "4.10-c": {
+    description: "Depuis une exigence : propositions par critère d'acceptation (4.10-c)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__head button", "Générer des tests");
+      await g.attendre(250);
+    },
+  },
+  "4.10-d": {
+    description: "Analyse d'un échec dans le run : cause, attendu et obtenu, actions (4.10-d)",
+    setup: () => {
+      const core = runCommandesV2();
+      core.agent.key = "sk-ant-api03-maquette-7f3c";
+      core.agent.analysis = {
+        category: "product",
+        confidence: "high",
+        title: "La transition vers « expédiée » est refusée",
+        explanation:
+          "Le contrat permet de passer une commande payée à « expédiée » (200). Le service a répondu 409 : il attend encore la préparation, une étape que le contrat ne décrit pas.",
+        expected: "status = 200",
+        obtained: "409 · « transition refusée »",
+        history: "réussi aux 6 envois précédents",
+        suggestions: [
+          { kind: "anomaly", label: "Créer une anomalie", assertion: null },
+          {
+            kind: "fixAssertion",
+            label: "C'est le test : attendre 409",
+            assertion: { target: "status", operator: "equals", value: "409" },
+          },
+          { kind: "rerun", label: "Relancer", assertion: null },
+        ],
+        sent: "Envoyé à Claude : l'étape, la requête et la réponse masquées, l'historique de l'étape.",
+        model: "Claude Opus 5.5",
+      };
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "commandes");
+      await g.cliquer(".folder__name", "v2");
+      await g.cliquer(".folder button", "Exécuter le dossier");
+      await g.attendre(200);
+      await g.cliquer(".run__name", "Changer le statut");
+      await g.attendre(200);
+      await g.cliquer(".run__side button", "Analyser avec l'agent");
+      await g.attendre(250);
+    },
+  },
+  "4.10-e": {
+    description: "Préférences › Agent : clé au coffre, modèle, effort (4.10-e)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await g.touche(",", { ctrlKey: true });
+      await g.cliquer(".preferences__section", "Agent");
+      await g.attendre(150);
+      await g.cliquer(".agent button", "Vérifier la clé");
+      await g.attendre(150);
+    },
+  },
+} satisfies Record<string, Scenario>);

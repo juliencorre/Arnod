@@ -18,6 +18,12 @@ import type {
   AnomalyView,
   TrackerConfig,
   TrackerView,
+  AgentCreated,
+  AgentPrefs,
+  AgentView,
+  Analysis,
+  Generation,
+  ProposedAssertion,
   CriteriaSettings,
   DashboardFormat,
   DashboardTarget,
@@ -1210,6 +1216,40 @@ export const ipc = {
   /** Ouvre le ticket de l'anomalie dans le navigateur du système. */
   recetteAnomalyTicketOpen: (project: string, id: string): Promise<null> =>
     call<null>("recette_anomaly_ticket_open", { project, id }),
+  /** V9 lot A : Préférences › Agent (4.10-e). */
+  agentLoad: (): Promise<AgentView> => call<AgentView>("agent_load"),
+  /** Modèle et effort ; une clé saisie va au coffre (sinon pour la session). */
+  agentSave: (prefs: AgentPrefs, key: string | null): Promise<AgentView> =>
+    call<AgentView>("agent_save", { prefs, key }),
+  agentForgetKey: (): Promise<AgentView> => call<AgentView>("agent_forget_key"),
+  /** « Vérifier la clé » : la clé saisie, sinon celle gardée. */
+  agentCheck: (key: string | null): Promise<null> => call<null>("agent_check", { key }),
+  /** AG1 : propositions pour les opérations cochées d'un contrat (4.10-a, b). */
+  agentGenerateContract: (
+    project: string,
+    contract: string,
+    operations: string[],
+  ): Promise<Generation> =>
+    call<Generation>("agent_generate_contract", { project, contract, operations }),
+  /** AG2 : propositions pour les critères d'une exigence (4.10-c). */
+  agentGenerateRequirement: (project: string, id: string): Promise<Generation> =>
+    call<Generation>("agent_generate_requirement", { project, id }),
+  agentGeneration: (id: string): Promise<Generation> =>
+    call<Generation>("agent_generation", { id }),
+  /** « Créer N tests » (R2). */
+  agentCreate: (project: string, generation: string, chosen: string[]): Promise<AgentCreated> =>
+    call<AgentCreated>("agent_create", { project, generation, chosen }),
+  agentCreateUndo: (project: string, token: string): Promise<null> =>
+    call<null>("agent_create_undo", { project, token }),
+  /** AG3 : analyse de l'échec de la dernière exécution d'une requête (4.10-d). */
+  agentAnalyze: (project: string, path: string): Promise<Analysis> =>
+    call<Analysis>("agent_analyze", { project, path }),
+  /** « C'est le test : … » : l'assertion corrigée écrite dans la requête ; `false` si déjà là. */
+  agentFixAssertion: (
+    project: string,
+    path: string,
+    assertion: ProposedAssertion,
+  ): Promise<boolean> => call<boolean>("agent_fix_assertion", { project, path, assertion }),
   /** V8 lot A : critères de sortie du projet (6.5-a). */
   recetteCriteria: (project: string): Promise<CriteriaSettings> =>
     call<CriteriaSettings>("recette_criteria", { project }),

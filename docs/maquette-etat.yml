@@ -947,6 +947,15 @@ pages:
         ecart:
           texte: "Pas de case « garder actif » : un mock s'arrête à la fermeture d'Arnod, et redémarre avec un run sur son environnement."
           aligner: maquette
+  "3.6":
+    nom: "Tests de sécurité"
+    version: V9
+    liees: ["3.1", "6.4"]
+    journal:
+      - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
+    ecrans:
+      a: { etat: à faire, version: V9 }
+      b: { etat: à faire, version: V9 }
   "4.1":
     nom: "Référentiel de tests"
     version: MVP
@@ -1407,6 +1416,28 @@ pages:
         ecart:
           texte: "Écran de terminal, sans capture de l'application (tests de bout en bout de la commande : src-tauri/cli/tests/). Chaque test a sa ligne (pas « … 2 autres ») ; 8 en parallèle par défaut, comme l'application (--parallele pour changer) ; un dossier qui ne range que des requêtes est un test, nommé par son dossier ; la cible d'une assertion d'en-tête est écrite en minuscules (headers.location)."
           aligner: maquette
+  "4.10":
+    nom: "Agent"
+    version: V9
+    liees: ["3.1", "6.2", "5.2", "1.6"]
+    journal:
+      - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b, c, d, e."
+      - "2026-12-09 : a à e livrés (V9 lot A) : génération depuis un contrat ou une exigence, propositions à cocher puis créées, analyse d'un échec du run et correction de l'assertion, clé et réglages dans les préférences."
+    ecrans:
+      a: { etat: livré, version: V9, pr: [155], captures: [v9-agent-generer] }
+      b: { etat: livré, version: V9, pr: [155], captures: [v9-agent-propositions] }
+      c: { etat: livré, version: V9, pr: [155], captures: [v9-agent-exigence] }
+      d: { etat: livré, version: V9, pr: [155], captures: [v9-agent-analyse] }
+      e: { etat: livré, version: V9, pr: [155], captures: [v9-agent-preferences] }
+  "4.11":
+    nom: "Note de qualité"
+    version: V9
+    liees: ["4.2", "4.1"]
+    journal:
+      - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
+    ecrans:
+      a: { etat: à faire, version: V9 }
+      b: { etat: à faire, version: V9 }
   "5.1":
     nom: "Envoi et réponse"
     version: [MVP, V1]
@@ -1586,6 +1617,15 @@ pages:
         ecart:
           texte: "L'écran montre l'image Docker arnod/arnod et des exemples GitHub Actions et Jenkins : l'intégration continue est retirée de la V2 (plan-v2, Q4) et Docker refusé, parce qu'il demande une installation sur le poste ; l'écran est à redécider."
           aligner: maquette
+  "5.4":
+    nom: "Tests de charge"
+    version: V9
+    liees: ["4.2", "5.2"]
+    journal:
+      - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
+    ecrans:
+      a: { etat: à faire, version: V9 }
+      b: { etat: à faire, version: V9 }
   "6.1":
     nom: "Produits et versions"
     version: V7
@@ -2228,23 +2268,19 @@ feuille_de_route:
       fonctions:
         - nom: "Agent"
           texte: "Génération de tests depuis un contrat ou une exigence, analyse des échecs."
-          etat: à faire
+          ecrans: ["4.10"]
         - nom: "Note de qualité des tests"
           texte: "Une note selon les assertions de chaque test."
-          etat: à faire
+          ecrans: ["4.11"]
         - nom: "Tests de sécurité"
           texte: "Contrôles de base tirés des contrats : accès sans jeton, en-têtes, injections."
-          etat: à faire
-          note: "à décider · sans écran"
+          ecrans: ["3.6"]
         - nom: "Tests de charge"
           texte: "Mesurer la tenue en charge d'un service."
-          etat: à faire
-          note: "à décider · sans écran"
+          ecrans: ["5.4"]
   suite:
     titre: "Remplacer Bruno partout, puis SoapUI, puis piloter la recette"
     progression: "Chaque version s'appuie sur les précédentes. L'équipe et la ligne de commande (V2) puis tous les appels HTTP (V3) achèvent de remplacer Bruno. Les scénarios et les jeux de données (V4) rendent possibles SoapUI (V5) et les autres natures de test (V6). La recette (V7, V8) s'appuie sur des tests complets ; l'assistance (V9), sur leur historique."
   a_decider:
     - sujet: "macOS et Linux"
       texte: "l'application est annoncée pour Windows seulement ; Bruno et SoapUI tournent sur les trois systèmes. La commande arnod tourne sous Linux dès la V2 (exécutable autonome, sans Docker). L'application : pour quelle version ?"
-    - sujet: "Tests de sécurité et de charge"
-      texte: "rangés en V9, sans écran dessiné. Les dessiner, ou les sortir du périmètre ?"

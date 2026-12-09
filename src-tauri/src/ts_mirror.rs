@@ -363,6 +363,11 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::anomalies::AnomalyDraft>();
     v.visit::<crate::recette::anomalies::Resolution>();
     v.visit::<crate::commands::tracker::TrackerView>();
+    v.visit::<crate::commands::agent::AgentView>();
+    v.visit::<crate::commands::agent::AgentCreated>();
+    v.visit::<crate::agent::prefs::AgentPrefs>();
+    v.visit::<crate::agent::generate::Generation>();
+    v.visit::<crate::agent::analyze::Analysis>();
     v.visit::<crate::recette::tracker::TrackerConfig>();
     v.visit::<crate::commands::decision::CriteriaSettings>();
     v.visit::<crate::recette::decision::ExitView>();

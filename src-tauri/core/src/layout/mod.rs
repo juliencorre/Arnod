@@ -116,6 +116,14 @@ pub enum Content {
     /// V8 lot C : les tests à revoir du projet (6.6-e).
     #[serde(rename_all = "camelCase")]
     Review { project_id: Uuid },
+    /// V9 lot A : propositions de l'agent (4.10-b, 4.10-c), gardées par le cœur jusqu'à
+    /// « Créer » ; `title` : « API Commandes », « EX-PAI-012 ».
+    #[serde(rename_all = "camelCase")]
+    Agent {
+        project_id: Uuid,
+        generation: Uuid,
+        title: String,
+    },
 }
 
 impl Content {
@@ -140,7 +148,8 @@ impl Content {
             | Self::Anomaly { project_id, .. }
             | Self::Pv { project_id, .. }
             | Self::Dashboard { project_id }
-            | Self::Review { project_id } => Some(*project_id),
+            | Self::Review { project_id }
+            | Self::Agent { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -856,7 +865,8 @@ impl Layout {
                 | Content::Anomaly { .. }
                 | Content::Pv { .. }
                 | Content::Dashboard { .. }
-                | Content::Review { .. } => false,
+                | Content::Review { .. }
+                | Content::Agent { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

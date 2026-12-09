@@ -46,6 +46,7 @@ import type { FakeSteps } from "./fakeSteps";
 import { createFakeImports, handleImports, type FakeImports } from "./fakeImports";
 import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
 import { createFakeRecette, handleRecette, type FakeRecette } from "./fakeRecette";
+import { createFakeAgent, handleAgent, type FakeAgent } from "./fakeAgent";
 import { createFakeAnomalies, handleAnomalies, type FakeAnomalies } from "./fakeAnomalies";
 import { createFakeCampaigns, handleCampaigns, type FakeCampaigns } from "./fakeCampaigns";
 import { createFakeDashboard, handleDashboard, type FakeDashboard } from "./fakeDashboard";
@@ -133,6 +134,8 @@ export interface FakeCore {
   dashboard: FakeDashboard;
   /** Version 8, lot C : tests à revoir. */
   review: FakeReview;
+  /** Version 9, lot A : agent. */
+  agent: FakeAgent;
   /** V6 lot A : catalogue des étapes (épinglage, nouveautés). */
   steps: FakeSteps;
 }
@@ -200,6 +203,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     decisions: createFakeDecisions(),
     dashboard: createFakeDashboard(),
     review: createFakeReview(),
+    agent: createFakeAgent(),
     steps: createFakeSteps(),
   };
 
@@ -621,6 +625,37 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           const env = args.environment;
           return `arnod run "${path}"${typeof env === "string" ? ` --env "${env}"` : ""}`;
         }
+        // Version 9, lot A : agent (propositions et analyses écrites d'avance).
+        const agented = handleAgent(
+          core.agent,
+          core.workbench,
+          cmd,
+          args,
+          (_project, path) => {
+            const c = core.contracts.files.get(path);
+            return c ? { title: c.name, operations: c.operations } : null;
+          },
+          (project, id) => {
+            try {
+              const d = handleRequirements(
+                core.requirements,
+                core.recette,
+                "recette_requirement",
+                { project, id },
+                core.workbench,
+              ) as RequirementDetail;
+              const first = d.tests[0]?.path ?? "";
+              return {
+                title: d.requirement.title,
+                criteria: d.requirement.criteria,
+                folder: first.includes("/") ? first.slice(0, first.lastIndexOf("/")) : "",
+              };
+            } catch {
+              return null;
+            }
+          },
+        );
+        if (agented !== undefined) return agented;
         // Version 3, lot B : fichiers des corps.
         const v3 = handleV3(core.uploads, cmd, args);
         if (v3 !== undefined) return v3;

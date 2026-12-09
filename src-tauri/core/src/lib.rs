@@ -6,6 +6,7 @@
 //! (Tauri) et la ligne de commande s'en servent ; rien ici ne connaît une fenêtre ni l'IPC. Le seul
 //! lien de l'établi au runtime de l'application passe par [`workbench::Spawner`].
 
+pub mod agent;
 pub mod bruno;
 pub mod catalog;
 pub mod command;

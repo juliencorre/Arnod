@@ -80,6 +80,9 @@ du fabricant »).
 d'impact ; lots en `claude/v8-<lot>`). Lots A, B et C livrés (sections « Critères de sortie et PV »,
 « Tableau de bord » et « Analyse d'impact »).
 
+**Version 9** (en cours) : `docs/plan-v9.md` (agent, note de qualité, tests de sécurité, tests de
+charge ; lots en `claude/v9-<lot>`). Lot A livré (section « Agent »).
+
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
 fichiers », « GraphQL » et « WebSocket » ; lot D livré (sections « Certificat client » et
@@ -2037,3 +2040,27 @@ Référence : `docs/plan-v8.md`, lot C (cas IM1 à IM4, règles R7, R8 ; décisi
   test (`TreeRow`), `ReviewBanner` dans `TestTab` et `RequestEditor` (6.6-b), comparaison dans
   `ContractTab` (6.6-c), bandeau, ancienne version et anomalies dans `RequirementTab` (6.6-a).
   Faux cœur : `tests/fakeReview.ts`.
+
+## Agent
+
+Référence : `docs/plan-v9.md`, lot A (cas AG1 à AG4, règles R1 à R3), écrans 4.10-a à 4.10-e.
+
+- `core/src/agent/` : l'API Messages d'Anthropic appelée par `Network::raw` (proxy et autorités du
+  poste ; `client.rs` : `anthropic-version`, repli `fallbacks`, sortie structurée
+  `output_config.format` au schéma de `prompt.rs`, `stop_reason` `refusal` et `max_tokens` dits en
+  clair). Adresse remplacée par `ARNOD_AGENT_URL` (faux service des e2e : `e2e/fakeClaude.ts`).
+  Modèle et effort dans `agent.json` du poste (`prefs.rs`) ; la clé au coffre
+  (`arnod-agent:anthropic`), sinon gardée pour la session (`AgentState.key`), jamais dans le projet.
+- Génération (`generate.rs`, AG1, AG2) : contexte = opérations choisies (paramètres, exemple de
+  corps, réponses), noms des variables de l'environnement (jamais leurs valeurs) et, pour une
+  exigence, ses critères. Les propositions (`Generation`, gardées en mémoire) sont relues et
+  groupées par opération ou par critère ; rien n'est écrit avant « Créer » (`agent_create` :
+  `tree::create_test_from`, adresse `{{baseUrl}}`, étiquettes `version:` et `exig:<ID>#Cn`,
+  « Annuler » par `agent_create_undo`). Contenu `agent` (`AgentTab`, 4.10-b et c).
+- Analyse (`analyze.rs`, AG3, R1) : la dernière exécution d'une ligne en échec, sans en-têtes
+  d'authentification ni cookies, avec l'opération du contrat et l'historique ; catégorie,
+  confiance et actions (`fixAssertion` écrit par `agent_fix_assertion`, `anomaly` ouvre la création
+  d'une anomalie, `rerun`). `AgentAnalysis` dans le côté droit du run (`RunPanel`).
+- Interface : store `agent`, affichage dans `lib/agent.ts` (pur), `AgentGenerateDialog`
+  (`SharedDialogs`, depuis l'onglet d'un contrat), « Générer des tests » de `RequirementTab`,
+  section « Agent » des préférences (`AgentSection`). Faux cœur : `tests/fakeAgent.ts`.

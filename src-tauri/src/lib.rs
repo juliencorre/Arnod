@@ -12,10 +12,10 @@
 #[cfg(test)]
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
-    bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql, history,
-    http, import, input, layout, local, manifest, mock, network, opencollection, recette, report,
-    request, response, results, script, search, secrets, soap, startup, state, statuses, steps,
-    storage, sync, template, tree, trial, ui, websocket, workbench, xml,
+    agent, bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql,
+    history, http, import, input, layout, local, manifest, mock, network, opencollection, recette,
+    report, request, response, results, script, search, secrets, soap, startup, state, statuses,
+    steps, storage, sync, template, tree, trial, ui, websocket, workbench, xml,
 };
 
 pub mod commands;
@@ -70,6 +70,7 @@ pub fn run() {
         .manage(commands::review::ReviewUndo::default())
         .manage(commands::campaigns::CampaignUndo::default())
         .manage(commands::tracker::TrackerTokens::default())
+        .manage(commands::agent::AgentState::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .setup(|app| {
@@ -367,6 +368,17 @@ pub fn run() {
             commands::tracker::recette_anomaly_ticket,
             commands::tracker::recette_anomaly_sync,
             commands::tracker::recette_anomaly_ticket_open,
+            commands::agent::agent_load,
+            commands::agent::agent_save,
+            commands::agent::agent_forget_key,
+            commands::agent::agent_check,
+            commands::agent::agent_generate_contract,
+            commands::agent::agent_generate_requirement,
+            commands::agent::agent_generation,
+            commands::agent::agent_create,
+            commands::agent::agent_create_undo,
+            commands::agent::agent_analyze,
+            commands::agent::agent_fix_assertion,
             commands::decision::recette_criteria,
             commands::decision::recette_criteria_save,
             commands::decision::recette_exit,

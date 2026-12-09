@@ -28,6 +28,7 @@ import {
 } from "@/lib/requirements";
 import { SEVERITY_LABELS, STATUS_LABELS as ANOMALY_STATUS_LABELS } from "@/lib/anomalies";
 import { whenInSentence } from "@/lib/review";
+import { useAgentStore } from "@/stores/agent";
 import { useAnomaliesStore } from "@/stores/anomalies";
 import { useRecetteStore } from "@/stores/recette";
 import { useRequirementsStore } from "@/stores/requirements";
@@ -42,6 +43,13 @@ const recette = useRecetteStore();
 const windows = useWindowsStore();
 const toasts = useToastStore();
 const guard = useGuard();
+const agent = useAgentStore();
+
+/** AG2 (4.10-c) : propositions de l'agent pour les critères de l'exigence. */
+function generateTests(): void {
+  const id = props.requirementId;
+  if (id !== null) guard(() => agent.generateRequirement(props.projectId, id));
+}
 const ids = {
   id: useId(),
   idHint: useId(),
@@ -532,6 +540,14 @@ function openOther(id: string): void {
           {{ STATUS_LABELS[detail.status].text }}
         </span>
         <span class="req__spacer" />
+        <!-- V9 lot A (4.10-c) : l'agent propose des tests par critère d'acceptation. -->
+        <BaseButton
+          v-if="detail.requirement.criteria.length > 0 && detail.status !== 'ended'"
+          :disabled="agent.generating"
+          @click="generateTests"
+        >
+          {{ agent.generating ? "Génération…" : "Générer des tests" }}
+        </BaseButton>
         <BaseButton @click="startEdit">Modifier</BaseButton>
         <BaseMenu
           :items="menuItems"

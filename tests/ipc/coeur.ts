@@ -11,6 +11,28 @@ export type AddedHeader = { name: string, value: string, origin: AddedOrigin, so
 
 export type AddedOrigin = "auth" | "body" | "client";
 
+export type AgentCreated = { tests: Array<string>, folder: string, token: string, };
+
+export type AgentEffort = "low" | "medium" | "high" | "max";
+
+export type AgentKeyPlace = "vault" | "session" | "missing";
+
+export type AgentModel = { id: string, label: string, };
+
+export type AgentPrefs = { model: string, effort: AgentEffort, };
+
+export type AgentView = { prefs: AgentPrefs, models: Array<AgentModel>, modelLabel: string, key: AgentKeyPlace, keyHint: string, };
+
+export type Analysis = { path: string, category: AnalysisCategory, confidence: AnalysisConfidence, title: string, explanation: string, expected: string, obtained: string, history: string, suggestions: Array<AnalysisSuggestion>, sent: string, model: string, };
+
+export type AnalysisCategory = "product" | "test" | "environment";
+
+export type AnalysisConfidence = "high" | "medium" | "low";
+
+export type AnalysisSuggestion = { kind: AnalysisSuggestionKind, label: string, assertion: ProposedAssertion | null, };
+
+export type AnalysisSuggestionKind = "anomaly" | "fixAssertion" | "rerun";
+
 export type AnomaliesView = { products: Array<AnomalyProduct>, anomalies: Array<AnomalySummary>, environments: Array<string>, problems: Array<string>, };
 
 export type Anomaly = { id: string, title: string, status: AnomalyStatus, severity: AnomalySeverity, assignee: string, product: string, version: string, environment: string, origin: AnomalyOrigin, expected: Array<string>, obtained: Array<string>, attachments: Array<string>, history: Array<AnomalyEvent>, replay: AnomalyReplay | null, resolution: AnomalyResolution | null, ticket?: AnomalyTicket, };
@@ -155,7 +177,7 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, } | { "kind": "agent", projectId: string, generation: string, title: string, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
 
@@ -362,6 +384,10 @@ export type FolderTransferKind = "folder" | "toTemplate" | "fromTemplate";
 export type FormPart = { name: string, value: string, file: boolean, contentType: string, enabled: boolean, description: string, };
 
 export type GenerateReport = { folder: string, created: Array<string>, skipped: Array<SkippedOperation>, baseUrl: BaseUrlSet | null, };
+
+export type Generation = { id: string, project: string, source: GenerationSource, folder: string, proposals: Array<Proposal>, groups: Array<ProposalGroup>, model: string, };
+
+export type GenerationSource = { "kind": "contract", path: string, title: string, } | { "kind": "requirement", id: string, title: string, };
 
 export type GhAsset = { name: string, browser_download_url: string, };
 
@@ -599,9 +625,19 @@ export type ProjectView = { id: string, name: string, path: string, status: Proj
 
 export type PropertyOrigin = { "kind": "here" } | { "kind": "folder", folder: string, } | { "kind": "project" } | { "kind": "environment", name: string, };
 
+export type Proposal = { id: string, name: string, intent: string, kind: string, criterion: string, steps: Array<ProposedStep>, route: string, checks: string, problem?: string, };
+
+export type ProposalGroup = { key: string, label: string, proposals: Array<string>, };
+
 export type ProposalRow = { kind: string, cells: Array<string>, note?: string, };
 
 export type ProposeInput = { status: number, durationMs: number, headers: Array<[string, string]>, body: string, };
+
+export type ProposedAssertion = { target: string, operator: string, value: string, };
+
+export type ProposedExtraction = { name: string, source: string, };
+
+export type ProposedStep = { name: string, method: string, path: string, body: string, assertions: Array<ProposedAssertion>, extractions: Array<ProposedExtraction>, };
 
 export type Protocol = "http" | "graphql" | "websocket" | "soap";
 
@@ -1498,6 +1534,24 @@ export type CheckReviewTest = Check<Same<Ipc.ReviewTest, ReviewTest>>;
 export type CheckReviewCause = Check<Same<Ipc.ReviewCause, ReviewCause>>;
 export type CheckReviewView = Check<Same<Ipc.ReviewView, ReviewView>>;
 export type CheckReviewChange = Check<Same<Ipc.ReviewChange, ReviewChange>>;
+export type CheckAgentEffort = Check<Same<Ipc.AgentEffort, AgentEffort>>;
+export type CheckAgentKeyPlace = Check<Same<Ipc.AgentKeyPlace, AgentKeyPlace>>;
+export type CheckAgentModel = Check<Same<Ipc.AgentModel, AgentModel>>;
+export type CheckAgentPrefs = Check<Same<Ipc.AgentPrefs, AgentPrefs>>;
+export type CheckAgentView = Check<Same<Ipc.AgentView, AgentView>>;
+export type CheckProposedAssertion = Check<Same<Ipc.ProposedAssertion, ProposedAssertion>>;
+export type CheckProposedExtraction = Check<Same<Ipc.ProposedExtraction, ProposedExtraction>>;
+export type CheckProposedStep = Check<Same<Ipc.ProposedStep, ProposedStep>>;
+export type CheckProposal = Check<Same<Ipc.Proposal, Proposal>>;
+export type CheckProposalGroup = Check<Same<Ipc.ProposalGroup, ProposalGroup>>;
+export type CheckGenerationSource = Check<Same<Ipc.GenerationSource, GenerationSource>>;
+export type CheckGeneration = Check<Same<Ipc.Generation, Generation>>;
+export type CheckAgentCreated = Check<Same<Ipc.AgentCreated, AgentCreated>>;
+export type CheckAnalysisCategory = Check<Same<Ipc.AnalysisCategory, AnalysisCategory>>;
+export type CheckAnalysisConfidence = Check<Same<Ipc.AnalysisConfidence, AnalysisConfidence>>;
+export type CheckAnalysisSuggestionKind = Check<Same<Ipc.AnalysisSuggestionKind, AnalysisSuggestionKind>>;
+export type CheckAnalysisSuggestion = Check<Same<Ipc.AnalysisSuggestion, AnalysisSuggestion>>;
+export type CheckAnalysis = Check<Same<Ipc.Analysis, Analysis>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

@@ -227,6 +227,17 @@ export type CommandName =
   | "recette_anomaly_ticket"
   | "recette_anomaly_sync"
   | "recette_anomaly_ticket_open"
+  | "agent_load"
+  | "agent_save"
+  | "agent_forget_key"
+  | "agent_check"
+  | "agent_generate_contract"
+  | "agent_generate_requirement"
+  | "agent_generation"
+  | "agent_create"
+  | "agent_create_undo"
+  | "agent_analyze"
+  | "agent_fix_assertion"
   | "recette_criteria"
   | "recette_criteria_save"
   | "recette_exit"
@@ -1328,7 +1339,8 @@ export type ContentRef =
   | { kind: "anomaly"; projectId: string; id: string }
   | { kind: "pv"; projectId: string; version: string; number: number }
   | { kind: "dashboard"; projectId: string }
-  | { kind: "review"; projectId: string };
+  | { kind: "review"; projectId: string }
+  | { kind: "agent"; projectId: string; generation: string; title: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -4767,3 +4779,111 @@ export interface ReviewChange {
   lifted: number;
   undo: string | null;
 }
+
+// --- V9 lot A : agent (4.10-a à 4.10-e) ---------------------------------------------------------
+
+/** Effort demandé au modèle. */
+export type AgentEffort = "low" | "medium" | "high" | "max";
+
+/** Où est la clé de l'API : au coffre, pour la session (coffre indisponible), ou nulle part. */
+export type AgentKeyPlace = "vault" | "session" | "missing";
+
+export type AgentModel = { id: string; label: string };
+
+/** Préférences de l'agent sur le poste (`agent.json`) ; la clé n'y est jamais. */
+export type AgentPrefs = { model: string; effort: AgentEffort };
+
+/** Préférences › Agent (4.10-e). */
+export type AgentView = {
+  prefs: AgentPrefs;
+  models: AgentModel[];
+  modelLabel: string;
+  key: AgentKeyPlace;
+  /** « sk-ant-…a1b2 », jamais la clé. */
+  keyHint: string;
+};
+
+export type ProposedAssertion = { target: string; operator: string; value: string };
+
+export type ProposedExtraction = { name: string; source: string };
+
+export type ProposedStep = {
+  name: string;
+  method: string;
+  /** Relatif à `{{baseUrl}}`. */
+  path: string;
+  body: string;
+  assertions: ProposedAssertion[];
+  extractions: ProposedExtraction[];
+};
+
+/** Un test proposé par l'agent (4.10-b). */
+export type Proposal = {
+  /** `P1`, `P2`… */
+  id: string;
+  name: string;
+  intent: string;
+  /** « nominal », « erreur », « enchaînement ». */
+  kind: string;
+  /** Critère couvert (`C1`), vide hors exigence. */
+  criterion: string;
+  steps: ProposedStep[];
+  /** « POST /orders → GET /orders/{id} ». */
+  route: string;
+  /** « status = 201 · body.id existe ». */
+  checks: string;
+  /** Pourquoi elle ne peut pas être créée (R2). */
+  problem?: string;
+};
+
+/** Propositions d'une opération (`POST /orders`) ou d'un critère (`C1`). */
+export type ProposalGroup = { key: string; label: string; proposals: string[] };
+
+export type GenerationSource =
+  | { kind: "contract"; path: string; title: string }
+  | { kind: "requirement"; id: string; title: string };
+
+/** Une génération, gardée par le cœur jusqu'à « Créer » (Q3). */
+export type Generation = {
+  id: string;
+  project: string;
+  source: GenerationSource;
+  /** Dossier du référentiel où les tests sont créés. */
+  folder: string;
+  proposals: Proposal[];
+  groups: ProposalGroup[];
+  model: string;
+};
+
+/** Tests créés et jeton de « Annuler ». */
+export type AgentCreated = { tests: string[]; folder: string; token: string };
+
+export type AnalysisCategory = "product" | "test" | "environment";
+
+export type AnalysisConfidence = "high" | "medium" | "low";
+
+export type AnalysisSuggestionKind = "anomaly" | "fixAssertion" | "rerun";
+
+export type AnalysisSuggestion = {
+  kind: AnalysisSuggestionKind;
+  label: string;
+  /** Pour `fixAssertion` : l'assertion corrigée. */
+  assertion: ProposedAssertion | null;
+};
+
+/** Analyse d'un échec par l'agent (4.10-d). */
+export type Analysis = {
+  path: string;
+  category: AnalysisCategory;
+  confidence: AnalysisConfidence;
+  title: string;
+  explanation: string;
+  expected: string;
+  obtained: string;
+  /** Compté par le cœur : « réussi aux 6 envois précédents ». */
+  history: string;
+  suggestions: AnalysisSuggestion[];
+  /** Ce qui est parti chez Claude (R1). */
+  sent: string;
+  model: string;
+};
