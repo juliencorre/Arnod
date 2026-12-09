@@ -110,7 +110,6 @@ function eventQuote(e: AnomalyEvent): string | null {
   if (e.text === "" || e.kind === "created" || e.kind === "replay") return null;
   if (e.kind === "status" && e.status === "closed") return null;
   return `« ${e.text} »`;
-  return null;
 }
 
 function setStatus(status: string): void {
