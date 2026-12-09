@@ -2,15 +2,18 @@
 /**
  * Définition d'une étape IHM (V6 lot C, 4.3-h) : le navigateur du poste, avec ou sans fenêtre,
  * puis les actions dans l'ordre (ouvrir, saisir, cliquer, vérifier, lire, attendre), ajoutées,
- * réordonnées, retirées ; enfin la dernière exécution. Le cœur joue les actions ; ici, on ne fait
- * qu'écrire le brouillon de l'étape.
+ * réordonnées, retirées, ou enregistrées dans le navigateur (lot D1, IH3) ; enfin la dernière
+ * exécution. Le cœur joue et enregistre ; ici, on ne fait qu'écrire le brouillon de l'étape.
  */
-import { computed } from "vue";
+import { computed, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
-import { formatMs } from "@/lib/flow";
-import type { FlowStep, RunItem, UiAction, UiActionKind, UiBy } from "@/types/ipc";
+import { useGuard } from "@/composables/useGuard";
+import { formatMs, mergeRecorded, recordingStart } from "@/lib/flow";
+import { useStepsStore } from "@/stores/steps";
+import { useToastStore } from "@/stores/toasts";
+import type { FlowStep, RunItem, UiAction, UiActionKind, UiBy, UiRecording } from "@/types/ipc";
 
 type UiStep = Extract<FlowStep, { kind: "ui" }>;
 
@@ -118,6 +121,60 @@ const headless = computed({
     emit("change", copy);
   },
 });
+
+const steps = useStepsStore();
+const toasts = useToastStore();
+const guard = useGuard();
+
+/** Enregistrement de cette étape en cours ; un autre bloque le bouton. */
+const recordingHere = computed(() => steps.recording?.stepId === props.step.id);
+const recordingElsewhere = computed(() => steps.recording !== null && !recordingHere.value);
+/** « 3 gestes » enregistrés jusqu'ici (l'ouverture de départ n'en est pas un). */
+const gestures = computed(() => {
+  const count = Math.max(0, (steps.recording?.live.actions.length ?? 1) - 1);
+  return `${String(count)} geste${count > 1 ? "s" : ""}`;
+});
+
+async function record(): Promise<void> {
+  const start = recordingStart(props.step.actions);
+  if ("problem" in start) {
+    toasts.show(start.problem, { tone: "error" });
+    return;
+  }
+  await steps.startRecording(props.step.id, start.url);
+}
+
+function apply(result: UiRecording): void {
+  const actions = mergeRecorded(props.step.actions, result.actions);
+  const added = actions.length - props.step.actions.length;
+  if (added > 0) {
+    const copy = JSON.parse(JSON.stringify(props.step)) as UiStep;
+    copy.actions = JSON.parse(JSON.stringify(actions)) as UiAction[];
+    emit("change", copy);
+  }
+  const secrets = result.secrets.map((name) => `{{${name}}}`).join(", ");
+  const text =
+    added === 0
+      ? "Aucun geste enregistré."
+      : `${String(added)} action${added > 1 ? "s ajoutées" : " ajoutée"} à l'étape.`;
+  toasts.show(
+    secrets === ""
+      ? text
+      : `${text} Déclarez la variable secrète ${secrets} dans l'environnement : sa valeur n'a pas été lue.`,
+  );
+}
+
+async function stop(): Promise<void> {
+  apply(await steps.stopRecording());
+}
+
+// Fenêtre du navigateur fermée : l'enregistrement s'arrête de lui-même.
+watch(
+  () => (recordingHere.value ? steps.recording?.live.closed : false),
+  (closed) => {
+    if (closed) guard(stop);
+  },
+);
 
 /** « ✓ 4/4 · 2,3 s » de la dernière exécution. */
 const last = computed(() => {
@@ -236,7 +293,22 @@ const last = computed(() => {
         </div>
       </li>
     </ol>
-    <BaseButton class="ui-step__add" @click="add">+ Action</BaseButton>
+    <div class="ui-step__buttons">
+      <BaseButton class="ui-step__add" @click="add">+ Action</BaseButton>
+      <BaseButton v-if="!recordingHere" :disabled="recordingElsewhere" @click="guard(record)"
+        ><span class="ui-step__dot" aria-hidden="true">●</span> Enregistrer dans le
+        navigateur</BaseButton
+      >
+      <template v-else>
+        <span class="ui-step__live" role="status"
+          ><span class="ui-step__dot" aria-hidden="true">●</span> Enregistrement{{
+            steps.recording?.browser ? ` dans ${steps.recording.browser}` : ""
+          }}
+          · {{ gestures }}</span
+        >
+        <BaseButton @click="guard(stop)">Arrêter</BaseButton>
+      </template>
+    </div>
 
     <template v-if="last">
       <p class="ui-step__label">Dernière exécution</p>
@@ -381,8 +453,20 @@ const last = computed(() => {
   cursor: default;
 }
 
-.ui-step__add {
-  justify-self: start;
+.ui-step__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.ui-step__dot {
+  color: var(--color-danger);
+}
+
+.ui-step__live {
+  font-size: var(--text-small);
+  color: var(--color-muted);
 }
 
 .ui-step__last {

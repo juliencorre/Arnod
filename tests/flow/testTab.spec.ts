@@ -148,8 +148,8 @@ describe("onglet du test (4.2-a ; T5, T9, T10, X8)", () => {
   it("onglets Étapes et Propriétés au clavier, « Liste · Schéma » au bout", async () => {
     await openTest();
     const tabs = page().findAll('.test__tabs [role="tab"]');
-    expect(tabs.map((t) => t.text())).toEqual(["Étapes", "Propriétés"]);
-    expect(tabs.map((t) => t.attributes("tabindex"))).toEqual(["0", "-1"]);
+    expect(tabs.map((t) => t.text())).toEqual(["Étapes", "Propriétés", "Qualité"]);
+    expect(tabs.map((t) => t.attributes("tabindex"))).toEqual(["0", "-1", "-1"]);
     expect(page().get('.test__bar [aria-label="Affichage des étapes"]').text()).toContain(
       "ListeSchéma",
     );

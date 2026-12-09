@@ -20,6 +20,7 @@ pub struct Undo {
     created_dirs: Vec<PathBuf>,
     moved: Vec<(PathBuf, PathBuf)>,
     restored: Vec<(PathBuf, String)>,
+    removed_dirs: Vec<PathBuf>,
 }
 
 impl Undo {
@@ -31,6 +32,11 @@ impl Undo {
     /// Retient un dossier créé (retiré avec son contenu).
     pub fn created_dir(&mut self, path: PathBuf) {
         self.created_dirs.push(path);
+    }
+
+    /// Retient un dossier retiré, recréé (vide) avant de remettre les éléments déplacés.
+    pub fn removed_dir(&mut self, path: PathBuf) {
+        self.removed_dirs.push(path);
     }
 
     /// Retient un élément déplacé de `from` vers `to`.
@@ -49,6 +55,10 @@ impl Undo {
     /// Remet les fichiers : les déplacés reviennent, les créés sont retirés, les autres
     /// retrouvent leur texte.
     pub fn apply(&self) -> Result<(), CommandError> {
+        for path in &self.removed_dirs {
+            fs::create_dir_all(path)
+                .map_err(|e| CommandError::io("Annulation impossible", path, &e))?;
+        }
         for (from, to) in self.moved.iter().rev() {
             if to.exists() && !from.exists() {
                 fs::rename(to, from)

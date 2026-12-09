@@ -185,6 +185,11 @@ pub struct Definition {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(as = "Option<Vec<NetworkAccess>>", optional))]
     pub network: Vec<NetworkAccess>,
+    /// Champs dont la valeur est un fichier du projet (`.proto`…) : le cœur le lit, avec ses
+    /// imports, et le donne au moteur (V6 lot F).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<String>>", optional))]
+    pub files: Vec<String>,
 }
 
 /// Adresse permise au moteur : la valeur du champ `field` (`hôte[:port][/…]`), port `port` par
@@ -319,6 +324,15 @@ pub fn validate(definition: &Definition) -> Result<(), String> {
                 ));
             }
         }
+    }
+    if let Some(key) = definition
+        .files
+        .iter()
+        .find(|k| definition.field(k).is_none())
+    {
+        return Err(format!(
+            "fichier lu par le champ « {key} », absent du formulaire"
+        ));
     }
     for rule in &definition.detect {
         match rule {

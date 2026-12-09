@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
-import { ipc } from "@/lib/ipc";
+import { events, ipc } from "@/lib/ipc";
 import type {
   Detection,
   StepCatalog,
@@ -9,6 +9,7 @@ import type {
   StepNature,
   StepRunResult,
   TrialResult,
+  UiRecording,
 } from "@/types/ipc";
 
 /**
@@ -128,8 +129,57 @@ export const useStepsStore = defineStore("steps", () => {
     return url;
   }
 
+  /**
+   * Enregistrement IHM en cours (V6 lot D1, IH3) : l'étape visée, le navigateur et les gestes
+   * reçus jusqu'ici. Le cœur ouvre le navigateur et relève les gestes ; ici, on ne fait que
+   * suivre.
+   */
+  const recording = ref<{ stepId: string; browser: string; live: UiRecording } | null>(null);
+  let stopListening: (() => void) | null = null;
+
+  function currentRecording(): typeof recording.value {
+    return recording.value;
+  }
+
+  async function startRecording(stepId: string, url: string): Promise<void> {
+    if (recording.value !== null) await stopRecording();
+    recording.value = {
+      stepId,
+      browser: "",
+      live: { actions: [{ kind: "open", value: url }], secrets: [], closed: false },
+    };
+    const off = await events.onUiRecording((live) => {
+      if (recording.value) recording.value.live = live;
+    });
+    try {
+      const browser = await ipc.uiRecordStart(url);
+      // Relu après l'attente : un arrêt a pu passer entre-temps.
+      const now = currentRecording();
+      if (now?.stepId === stepId) now.browser = browser;
+      stopListening = off;
+    } catch (error) {
+      off();
+      recording.value = null;
+      throw error;
+    }
+  }
+
+  /** Ferme le navigateur et rend les gestes enregistrés. */
+  async function stopRecording(): Promise<UiRecording> {
+    try {
+      return await ipc.uiRecordStop();
+    } finally {
+      stopListening?.();
+      stopListening = null;
+      recording.value = null;
+    }
+  }
+
   return {
     capture,
+    recording,
+    startRecording,
+    stopRecording,
     catalog,
     byProject,
     seen,

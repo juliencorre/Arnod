@@ -14,6 +14,7 @@ import type {
   StepNature,
   StepRule,
   StepRunResult,
+  UiRecording,
 } from "@/types/ipc";
 
 import INDEX from "../src-tauri/steps/index.json";
@@ -91,9 +92,9 @@ export const REST: StepNature = {
 /** Natures toujours dans un projet (`index::ALWAYS`). */
 const ALWAYS = ["rest", "soap", "script"];
 /** Moteurs déjà livrés (`READY_ENGINES`). */
-const READY = ["http", "soap", "script", "batch", "ui"];
+const READY = ["http", "soap", "script", "batch", "ui", "ssh"];
 /** Modules WebAssembly embarqués dans le cœur (`steps::run::MODULES`, V6 lot B). */
-const MODULES = ["sql.wasm"];
+const MODULES = ["sql.wasm", "kafka.wasm", "grpc.wasm"];
 
 /** Version tenue pour vue sur un poste neuf (`FIRST_SEEN`). */
 const FIRST_SEEN = "2026.11.01";
@@ -137,6 +138,13 @@ export interface FakeSteps {
   origin: "embedded" | "downloaded";
   /** Réponse de « Vérifier maintenant ». */
   check: StepCheck;
+  /**
+   * Enregistrement IHM en cours (V6 lot D1) : un test y ajoute les gestes « faits » dans le
+   * navigateur, puis les diffuse par `arnod://ihm-enregistrement`.
+   */
+  recording: UiRecording | null;
+  /** Natures dont le moteur n'est pas livré (« à venir ») : toutes le sont depuis le lot G. */
+  notReady: string[];
 }
 
 export function createFakeSteps(): FakeSteps {
@@ -150,6 +158,8 @@ export function createFakeSteps(): FakeSteps {
       message:
         "La source du catalogue n'est pas configurée dans cette version d'Arnod : les définitions intégrées servent.",
     },
+    recording: null,
+    notReady: [],
   };
 }
 
@@ -179,10 +189,13 @@ export function stepCatalog(fs: FakeSteps, project: string | null): StepCatalog 
       detect: ("detect" in entry ? (entry.detect as StepRule[]) : []).map(rule),
       form: ("form" in entry ? (entry.form as object[]) : []).map(field),
       ...("network" in entry ? { network: entry.network } : {}),
+      ...("files" in entry ? { files: entry.files } : {}),
       origin: always ? "builtin" : "catalog",
-      runnable: engine.kind === "builtin" ? READY.includes(engine.id) : embedded,
-      // Batch s'essaie sur ce poste (V6 lot B2), comme une nature dont le module est embarqué.
-      trial: embedded || (engine.kind === "builtin" && engine.id === "batch"),
+      runnable:
+        !fs.notReady.includes(entry.id) &&
+        (engine.kind === "builtin" ? READY.includes(engine.id) : embedded),
+      // Batch (V6 lot B2) et SFTP (lot G) s'essaient, comme une nature dont le module est embarqué.
+      trial: embedded || (engine.kind === "builtin" && ["batch", "ssh"].includes(engine.id)),
       inProject: always || pinned !== null,
       pinned,
       update: pinned !== null && older(pinned, entry.version),
@@ -209,6 +222,83 @@ export function stepCatalog(fs: FakeSteps, project: string | null): StepCatalog 
 export const STEP_CATALOG: StepCatalog = stepCatalog(createFakeSteps(), null);
 
 /**
+ * Nature Kafka (V6 lot E, NA3) : « Publier » rend la partition et la position du message ;
+ * « Attendre » rend le message qui correspond, sauf une condition sur « CANCELLED », qu'aucun
+ * message ne remplit (le cœur joue le vrai protocole, testé côté Rust).
+ */
+function runKafka(topic: string, values: Record<string, string>): StepRunResult {
+  const key = values.key ?? "";
+  if (values.mode === "Publier") {
+    return {
+      ok: true,
+      summary: "Publié · partition 0 · offset 41 · 9 ms",
+      table: {
+        columns: ["Topic", "Partition", "Offset", "Clé"],
+        rows: [[topic, "0", "41", key]],
+        total: 1,
+        truncated: false,
+      },
+      durationMs: 9,
+    };
+  }
+  const condition = values.match ?? "";
+  if (/CANCELLED/.test(condition)) {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: `Aucun message où ${condition} sur « ${topic} » en 30,0 s (3 messages lus). Dernier lu : {"id":"ord_8812","status":"PAID"}`,
+      durationMs: 30_000,
+    };
+  }
+  return {
+    ok: true,
+    summary: "Message reçu · partition 0 · offset 41 · 1,2 s · 3 lus",
+    table: {
+      columns: ["Partition", "Offset", "Clé", "Contenu"],
+      rows: [["0", "41", key || "ord_8812", '{"id":"ord_8812","status":"PAID","total":129.9}']],
+      total: 1,
+      truncated: false,
+    },
+    durationMs: 1200,
+  };
+}
+
+/**
+ * Nature gRPC (V6 lot F, NA4) : la réponse de `boutique.Stock/Reserve` en JSON ; une méthode
+ * « Annuler » rend NOT_FOUND, un fichier .proto vide est refusé (le cœur joue le vrai protocole,
+ * testé côté Rust).
+ */
+function runGrpc(values: Record<string, string>): StepRunResult {
+  if ((values.proto ?? "").trim() === "") {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: "Aucun fichier .proto : écrivez le chemin du contrat dans « Fichier .proto ».",
+      durationMs: 0,
+    };
+  }
+  if (/Annuler/.test(values.method ?? "")) {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: "NOT_FOUND (5) : réservation absente.",
+      code: "NOT_FOUND (5)",
+      durationMs: 7,
+    };
+  }
+  return {
+    ok: true,
+    summary: "OK · ReserveReply · 14 ms",
+    output: JSON.stringify(
+      { reservationId: "R-42", state: "RESERVED", totalCents: "12990", slots: [1, 2] },
+      null,
+      2,
+    ),
+    durationMs: 14,
+  };
+}
+
+/**
  * « Exécuter » une nature du catalogue (`steps_run`, V6 lot B) : lignes d'exemple de la table
  * `orders` ; une table « absente » donne l'erreur SQLSTATE 42P01, une variable `{{…}}` est
  * refusée comme dans le cœur.
@@ -228,6 +318,9 @@ export function runStep(
     };
   }
   if (nature === "batch") return runBatch(subject, values);
+  if (nature === "kafka") return runKafka(subject, values);
+  if (nature === "grpc") return runGrpc(values);
+  if (nature === "sftp") return runSftp(subject, values);
   if (/absente/i.test(subject)) {
     return {
       ok: false,
@@ -254,16 +347,58 @@ export function runStep(
 }
 
 /**
- * Batch sur ce poste (V6 lot B2) : `exit N` rend ce code, tout autre commande réussit et rend
- * son texte en sortie ; « Un serveur SSH » est refusé comme dans le cœur.
+ * SFTP (V6 lot G) : « Lire » rend le contenu de `/sortant/factures.csv`, un autre chemin
+ * n'existe pas ; « Déposer » réussit si « Fichier du projet » est rempli.
  */
-function runBatch(subject: string, values: Record<string, string>): StepRunResult {
-  if (values.where === "Un serveur SSH") {
+function runSftp(subject: string, values: Record<string, string>): StepRunResult {
+  const path = subject.trim().replace(/^sftp:\/\/[^/]*/i, "");
+  const fromSubject = /^sftp:\/\//i.test(subject.trim());
+  if (!fromSubject && (values.host ?? "").trim() === "") {
     return {
       ok: false,
       summary: "Échec",
-      message:
-        "Un serveur SSH : pas encore livré avec cette version d'Arnod. Choisissez « Ce poste ».",
+      message: "Serveur vide : écrivez hôte ou hôte:port.",
+      durationMs: 0,
+    };
+  }
+  if (values.mode === "Déposer") {
+    if ((values.file ?? "").trim() === "") {
+      return {
+        ok: false,
+        summary: "Échec",
+        message: "Fichier du projet vide : écrivez le chemin du fichier à déposer.",
+        durationMs: 0,
+      };
+    }
+    return { ok: true, summary: "Déposé · 14 octets · 38 ms", durationMs: 38 };
+  }
+  if (path !== "/sortant/factures.csv") {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: `« ${path} » n'existe pas sur le serveur.`,
+      durationMs: 31,
+    };
+  }
+  return {
+    ok: true,
+    summary: "Lu · 33 octets · 31 ms",
+    message: "Première connexion à sftp.recette.local : clé ssh-ed25519 SHA256:q8Yd… retenue.",
+    output: "numero;montant\nF-2026-001;120,00\n",
+    durationMs: 31,
+  };
+}
+
+/**
+ * Batch (V6 lot B2) : `exit N` rend ce code, tout autre commande réussit et rend son texte en
+ * sortie ; « Un serveur SSH » (lot G) demande un serveur, comme dans le cœur.
+ */
+function runBatch(subject: string, values: Record<string, string>): StepRunResult {
+  if (values.where === "Un serveur SSH" && (values.host ?? "").trim() === "") {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: "Serveur vide : écrivez hôte ou hôte:port.",
       durationMs: 0,
     };
   }
@@ -319,6 +454,23 @@ export function handleSteps(fs: FakeSteps, cmd: string, args: Record<string, unk
       if (typeof args.version === "string") pins.push([nature, args.version]);
       fs.pins[project] = Object.fromEntries(pins);
       return stepCatalog(fs, project);
+    }
+    case "ui_record_start": {
+      const url = String(args.url).trim();
+      const refuse = (message: string): never => {
+        const error: CommandError = { kind: "invalidRequest", message };
+        throw error;
+      };
+      if (fs.recording !== null)
+        refuse("Un enregistrement est déjà en cours : arrêtez-le d'abord.");
+      if (url === "") refuse("Écrivez d'abord l'adresse de la page à ouvrir.");
+      fs.recording = { actions: [{ kind: "open", value: url }], secrets: [], closed: false };
+      return "Chrome 131";
+    }
+    case "ui_record_stop": {
+      const done = fs.recording ?? { actions: [], secrets: [], closed: true };
+      fs.recording = null;
+      return structuredClone(done);
     }
     case "steps_run":
       return runStep(
@@ -381,9 +533,13 @@ function detectCurl(input: string): Detection | null {
   return { nature: "rest", subject: url, values, curl: { secrets, ignored } };
 }
 
-/** `[MÉTHODE ]http(s)://hôte…` : REST ; SQL d'après son premier mot ; autre texte : aucune nature. */
+/** `[MÉTHODE ]http(s)://hôte…` : REST ; `grpc://` : gRPC ; `sftp://` : SFTP ; SQL d'après son premier mot ; autre texte : aucune nature. */
 export function detect(input: string): Detection | null {
   if (input.trim().startsWith("curl ")) return detectCurl(input.trim());
+  if (/^grpc:\/\//i.test(input.trim()))
+    return { nature: "grpc", subject: input.trim(), values: {} };
+  if (/^sftp:\/\//i.test(input.trim()))
+    return { nature: "sftp", subject: input.trim(), values: {} };
   if (/^(select|insert|update|delete|with)\b/i.test(input.trim())) {
     return { nature: "sql", subject: input.trim(), values: {} };
   }
