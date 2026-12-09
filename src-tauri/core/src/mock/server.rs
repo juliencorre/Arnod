@@ -67,12 +67,13 @@ async fn connection(
                 _ = stop.changed() => return,
             }
         }
+        // Journal tenu avant la réponse : qui la reçoit trouve déjà l'appel au journal.
+        let duration = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        mocks.record(&running, &incoming, &outcome, duration);
         let bytes = encode(&outcome.reply, close);
         if stream.write_all(&bytes).await.is_err() {
             return;
         }
-        let duration = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        mocks.record(&running, &incoming, &outcome, duration);
         if close {
             return;
         }
