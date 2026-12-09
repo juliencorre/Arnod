@@ -171,6 +171,10 @@ pub enum ProjectScope {
     Contracts,
     /// V5 lot D : mocks déclarés du projet (création, règles, suppression).
     Mocks,
+    /// V6 lot A : natures du catalogue épinglées dans le projet.
+    Steps,
+    /// V7 : recette du projet (`recette/` : produits et versions…).
+    Recette,
 }
 
 /// Modification d'un projet, diffusée aux autres fenêtres (F11).
@@ -663,6 +667,8 @@ mod tests {
             ProjectScope::Environments,
             ProjectScope::Contracts,
             ProjectScope::Mocks,
+            ProjectScope::Steps,
+            ProjectScope::Recette,
         ]
         .into_iter()
         .map(serialized_name)

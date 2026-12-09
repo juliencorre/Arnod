@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * Onglet « Données » d'une requête (4.7-a, 4.7-a bis) : un tableau, une colonne par variable, une
- * ligne par cas ; ou un fichier CSV du projet, en lecture seule, relu à chaque envoi. Le tableau
+ * ligne par cas ; ou un fichier CSV ou un classeur (première feuille) du projet, en lecture seule,
+ * relu à chaque envoi. Le tableau
  * s'enregistre seul (`data_save`) ; coller des cellules d'un tableur ajoute des lignes (JD2).
  *
- * Étude des parcours (T11, X3, X4) : « Tableau | Fichier CSV » est un choix ; « + Cas » met le
+ * Étude des parcours (T11, X3, X4) : « Tableau | Fichier » est un choix ; « + Cas » met le
  * curseur dans la ligne ajoutée ; Tab et Entrée vont de cellule en cellule comme dans un tableur
  * (Entrée sur la dernière ligne remplie en ajoute une) ; l'aide est derrière « ? ». Le cas choisi
  * s'affiche dans la zone du résultat (`CaseView`, monté par l'onglet de la requête), ici
@@ -218,6 +219,13 @@ async function removeSet(): Promise<void> {
   autosave.reset();
 }
 
+/** Nature du fichier lié, d'après son extension : CSV, XLSX, ODS… */
+const fileKind = computed(() => {
+  const file = set.value?.link.file ?? "";
+  const ext = /\.([a-z]+)$/i.exec(file)?.[1]?.toUpperCase();
+  return ext && ext !== "TSV" && ext !== "TXT" ? ext : "CSV";
+});
+
 /** Source choisie : un tableau d'Arnod, ou un fichier CSV relu à chaque envoi (4.7-a bis). */
 const source = computed<"table" | "file" | null>(() =>
   table.value === null ? null : editable.value ? "table" : "file",
@@ -245,7 +253,7 @@ async function useTable(): Promise<void> {
   await load();
 }
 
-/** « Fichier CSV » : choisi dans le sélecteur du système, il remplace le tableau. */
+/** « Fichier » (CSV ou classeur) : choisi dans le sélecteur du système, il remplace le tableau. */
 async function useFile(): Promise<void> {
   if (source.value !== "file") await importFile();
 }
@@ -275,7 +283,7 @@ async function openFile(): Promise<void> {
           :aria-pressed="source === 'file'"
           @click="guard(useFile)"
         >
-          Fichier CSV
+          Fichier
         </button>
       </div>
       <!-- X3 : l'aide derrière un « ? », à droite du titre, ouverte au clavier. -->
@@ -304,12 +312,13 @@ async function openFile(): Promise<void> {
       Jouez cette requête une fois par cas : chaque colonne est une variable, à écrire
       <code v-text="'{{nom}}'" /> dans l'adresse, le corps ou une assertion ; la requête compte une
       fois et échoue dès qu'un cas échoue. Coller des cellules depuis un tableur ajoute des lignes.
-      Un fichier CSV choisi est rangé dans le projet (dossier données), partagé avec l'équipe et
-      relu à chaque envoi.
+      Un fichier CSV ou un classeur Excel (sa première feuille) choisi est rangé tel quel dans le
+      projet (dossier données), partagé avec l'équipe et relu à chaque envoi.
     </p>
     <template v-if="table">
       <p v-if="!editable && set" class="data__file">
-        <span class="data__badge">CSV</span> <b>{{ set.link.file }}</b> · {{ caseCount }} lignes
+        <span class="data__badge">{{ fileKind }}</span> <b>{{ set.link.file }}</b> ·
+        {{ caseCount }} lignes
         <BaseButton variant="link" @click="guard(openFile)">Ouvrir</BaseButton>
       </p>
       <p v-if="set?.error" class="data__error" role="alert">{{ set.error }}</p>
@@ -423,7 +432,7 @@ async function openFile(): Promise<void> {
   color: var(--color-muted);
 }
 
-/* « Tableau | Fichier CSV » : un choix en deux boutons (T11). */
+/* « Tableau | Fichier » : un choix en deux boutons (T11). */
 .data__sources {
   display: inline-flex;
   gap: 0.125rem;
