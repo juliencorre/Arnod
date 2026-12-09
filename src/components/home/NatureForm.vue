@@ -74,8 +74,19 @@ const origin = computed(() => {
   if (n.engine.kind === "wasm") {
     return `Vient du catalogue des étapes (${n.publisher}, ${n.version}, moteur WASM isolé). L'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.`;
   }
+  const kept = "l'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.";
+  // SSH (V6 lot G) : la clé du serveur est vérifiée, celle d'un serveur inconnu retenue.
+  const hostKey = "la clé du serveur est vérifiée, et retenue à la première connexion";
   if (n.engine.id === "batch") {
-    return `Vient du catalogue des étapes (${n.publisher}, ${n.version}). La commande est lancée sur ce poste ; l'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.`;
+    const field = n.form.find((f) => f.key === "where");
+    const remote = field !== undefined && fieldValue(field, values.value) === "Un serveur SSH";
+    const where = remote
+      ? `La commande part sur le serveur par SSH, ${hostKey}`
+      : "La commande est lancée sur ce poste";
+    return `Vient du catalogue des étapes (${n.publisher}, ${n.version}). ${where} ; ${kept}`;
+  }
+  if (n.engine.id === "ssh") {
+    return `Vient du catalogue des étapes (${n.publisher}, ${n.version}). Le fichier est lu ou déposé par SFTP, ${hostKey} ; ${kept}`;
   }
   const engine = `moteur ${engineLabel(n.engine)} ${n.engine.id}`;
   return `Intégrée à Arnod · ${engine} · version ${n.version}. Les assertions sont proposées d'après la réponse reçue.`;

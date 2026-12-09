@@ -69,6 +69,8 @@ pub fn run() {
         .on_menu_event(menu::handle_event)
         .setup(|app| {
             let data_dir = app.path().app_local_data_dir()?;
+            // V6 lot G : clé d'un serveur SSH vue la première fois, retenue sur le poste.
+            crate::steps::ssh::set_known_hosts(data_dir.join("ssh").join("known_hosts"));
             // Plan qualité, ES8 : une seule instance par poste. La seconde ne charge rien, le
             // dit et s'arrête.
             match instance::acquire(&data_dir, instance::WAIT) {

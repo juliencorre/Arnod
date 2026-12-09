@@ -483,7 +483,7 @@ pages:
       - "plan-mvp-b-saisie-curl (CU1–CU4)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
     liees: ["2.2", "4.4", "0.3"]
-    reste: "SASL/SCRAM et TLS de Kafka (a quater) ; TLS (grpcs://) et appels en flux de gRPC ; un essai SQL, Kafka, gRPC ou Batch gardé dans « Non classés »."
+    reste: "SASL/SCRAM et TLS de Kafka (a quater) ; TLS (grpcs://) et appels en flux de gRPC ; clé SSH protégée par une phrase de passe ; un essai SQL, Kafka, gRPC, Batch ou SFTP gardé dans « Non classés »."
     journal:
       - "2026-11-10 : Accueil « Essayer une étape », REST seule (PR #35)."
       - "2026-11-12 : Ancienne page « Premier usage » : démarrage et erreurs → 0.3, projet créé → 1.2, Non classés → 2.2."
@@ -496,6 +496,7 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : a : accroche réduite à ce qui existe, sans rangée REST, aides en « ? », « + Ouvrir un projet » dans la barre latérale vide, carte Importer alignée sur l'application ; a bis : formulaire sans « Rangement » (D1, X3)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : un seul « ? », celui de « Essayer une étape »."
       - "2026-12-02 : a, a bis : accroche et texte indicatif de la maquette, « Auto ▾ » choisit la nature, une seule aide « ? », plus de notes permanentes ni de rangée REST, barre latérale vide avec « + Ouvrir un projet » ; le formulaire du premier lancement n'a plus que Nom et Dossier, la notification qui suit propose le rangement (code aligné selon etude-parcours-utilisateurs, lot S)."
+      - "2026-12-09 : a quinquies : « Un serveur SSH » livré (commande dans son dossier de travail, délai, code de sortie) ; SFTP (sans écran propre, page 4.4) : « sftp://utilisateur@hôte/chemin » est reconnu, lit un fichier distant (contenu montré) ou y dépose un fichier du projet ; mot de passe ou clé privée OpenSSH ou PuTTY, clé du serveur vérifiée contre known_hosts et retenue à la première connexion ; client russh (plan-v6, lot G1, PR #144)."
       - "2026-12-09 : gRPC (sans écran propre, page 4.4) : « grpc://hôte:port » est reconnu, appel unaire d'une méthode d'un .proto du dossier personnel (essai) ou du projet (étape), message et réponse en JSON, métadonnées et délai ; HTTP/2 en clair écrit à la main dans le module WASM (plan-v6, lot F1)."
       - "2026-12-09 : a quater : Kafka publie un message (partition de la clé, comme le client Java) ou attend celui qui correspond (« Message attendu si », clé), à partir de maintenant ou du début du topic, par son module WASM ; protocole écrit à la main, serveurs de l'étape seulement (plan-v6, lot E1, PR #142)."
     ecrans:
@@ -525,10 +526,10 @@ pages:
       "a quinquies":
         etat: livré
         version: V6
-        pr: [35, 139]
-        captures: [v6-batch-essai, v6-batch-etape]
+        pr: [35, 139, 144]
+        captures: [v6-batch-essai, v6-batch-etape, v6-batch-ssh, v6-sftp-essai]
         ecart:
-          - texte: "Seul « Ce poste » est livré : « Un serveur SSH » est refusé à l'exécution jusqu'au lot G ; la sortie s'affiche sous le formulaire, sans vérifications proposées ; l'essai n'est pas gardé dans « Non classés »."
+          - texte: "La sortie s'affiche sous le formulaire, sans vérifications proposées ; l'essai n'est pas gardé dans « Non classés » ; sur « Un serveur SSH », une clé protégée par une phrase de passe n'est pas acceptée, et un délai dépassé ferme le canal (le serveur arrête ou non la commande)."
             aligner: maquette
       "a sexies":
         etat: livré
@@ -1180,6 +1181,7 @@ pages:
       - "2026-11-26 : Comparée à l'application (captures e2e et aperçu du 26 novembre) : 2 écarts ajoutés."
       - "2026-11-26 : d : les champs sous « Formulaire de l'étape » (plan-alignement-maquette, lot A, AM11)."
       - "2026-12-09 : Catalogue signé livré : index Ed25519 embarqué ou téléchargé et vérifié, nouveautés dans la barre d'état, onglets Toutes, Dans le projet, Mises à jour et Nouvelles, « Ajouter au projet » et « Mettre à jour » à version fixée dans le projet, « Vérifier maintenant », natures du catalogue dans « + Étape ▾ » (a à d, plan-v6 lot A, PR #137)."
+      - "2026-12-09 : SFTP livrée (moteur intégré ssh) : plus aucune nature « à venir » dans l'index embarqué (plan-v6, lot G1, PR #144)."
     ecrans:
       a:
         etat: livré
@@ -1196,7 +1198,7 @@ pages:
         ecart:
           - texte: "Les natures toujours disponibles restent groupées par famille (Appels, Logique, Données et code, Réutiliser) ; les natures du catalogue suivent (« Dans le projet · catalogue », « À ajouter depuis le catalogue »)."
             aligner: maquette
-          - texte: "Une nature du projet dont le moteur n'est pas encore livré est marquée « à venir » (SFTP jusqu'au lot G de plan-v6 ; IHM, Batch, Kafka, SQL et gRPC sont livrés)."
+          - texte: "Une nature du projet dont le moteur n'est pas encore livré serait marquée « à venir » ; depuis le lot G de plan-v6 (SSH : Batch sur un serveur, SFTP), toutes les natures de l'index embarqué sont livrées."
             aligner: maquette
       c:
         etat: livré

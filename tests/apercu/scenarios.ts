@@ -948,6 +948,32 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
   },
 
+  // V6 lot G - SSH : SFTP et Batch sur un serveur (docs/plan-v6.md, NA2, NA5).
+  "2.1-sftp": {
+    description: "SFTP reconnu dans « Essayer une étape », fichier distant lu (NA5)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.saisir(".try__input", "sftp://depot@sftp.recette.local/sortant/factures.csv");
+      await g.saisir('.nature-form input[type="password"]', "motdepasse-de-test");
+      await g.cliquer(".try__form .button--primary", "Exécuter");
+      await g.attendre(200);
+    },
+  },
+  "2.1-batch-ssh": {
+    description: "Batch sur « Un serveur SSH » dans « Essayer une étape » (NA2)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.cliquer(".try__nature");
+      await g.cliquer('[role="menuitemradio"]', "Batch");
+      await g.cliquer(".segmented__option", "Un serveur SSH");
+      await g.saisir(".try__input", "./facturation.sh --date 2026-12-08");
+      await g.saisir('.nature-form input[placeholder="{{batchHost}}"]', "batch.recette.local");
+      await g.saisir('.nature-form input[type="password"]', "motdepasse-de-test");
+      await g.cliquer(".try__form .button--primary", "Lancer");
+      await g.attendre(200);
+    },
+  },
+
   // V6 lot B2 - Nature Batch (docs/plan-v6.md, NA2).
   "2.1-a-quinquies": {
     description: "Batch choisi dans « Essayer une étape », commande lancée (2.1-a quinquies)",

@@ -36,6 +36,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BOUTIQUE_PROTO, type FakeGrpc, startFakeGrpc } from "./fakeGrpc";
 import { type FakeKafka, startFakeKafka } from "./fakeKafka";
+import { type FakeSsh, SSH_PASSWORD, SSH_USER, startFakeSsh } from "./fakeSsh";
 
 import {
   type Browser,
@@ -5687,6 +5688,129 @@ describe("Version 6, lot F - Nature gRPC (NA4)", () => {
         (await browser.$("main .run__message").isExisting()) &&
         (await browser.$("main .run__message").getText()).includes("introuvable"),
       { timeout: 15_000, timeoutMsg: "fichier .proto introuvable attendu" },
+    );
+    await browser.$("main .try__input").click();
+    await browser.keys("Escape");
+  });
+});
+
+describe("Version 6, lot G - SSH : Batch sur un serveur et SFTP (NA2, NA5)", () => {
+  let ssh: FakeSsh;
+
+  beforeAll(async () => {
+    ssh = await startFakeSsh();
+  });
+
+  afterAll(() => {
+    ssh.close();
+  });
+
+  async function setField(label: string, value: string): Promise<void> {
+    await browser.execute(
+      (name, text) => {
+        const tag = Array.from(document.querySelectorAll("main .nature-form__label")).find(
+          (l) => l.textContent.trim() === name,
+        );
+        const field = document.getElementById(tag?.getAttribute("for") ?? "");
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
+          throw new Error(`champ « ${name} » introuvable`);
+        }
+        field.value = text;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      label,
+      value,
+    );
+  }
+
+  async function setSubject(value: string): Promise<void> {
+    await browser.execute((text) => {
+      const input = document.querySelector<HTMLInputElement>("main .try__input");
+      if (!input) throw new Error("entrée « Essayer une étape » introuvable");
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, value);
+  }
+
+  async function closeToasts(): Promise<void> {
+    await browser.execute(() => {
+      document.querySelectorAll<HTMLElement>(".toast__close").forEach((b) => {
+        b.click();
+      });
+    });
+  }
+
+  async function waitSummary(pattern: RegExp, what: string): Promise<void> {
+    await browser.waitUntil(
+      async () => {
+        const el = browser.$("main .run__summary");
+        return (await el.isExisting()) && pattern.test(await el.getText());
+      },
+      { timeout: 20_000, timeoutMsg: what },
+    );
+  }
+
+  it("SFTP lit un fichier distant reconnu d'après sftp:// et retient la clé du serveur", async () => {
+    await chooseWorkspace("Tous les projets");
+    await setSubject(`sftp://${SSH_USER}@127.0.0.1:${String(ssh.port)}/sortant/factures.csv`);
+    await browser
+      .$('main [role="group"][aria-label="Formulaire de la nature SFTP"]')
+      .waitForDisplayed();
+    await setField("Clé ou mot de passe", SSH_PASSWORD);
+    await clickText("main .try__form button", "Exécuter");
+    await waitSummary(/^Lu · 33 octets · /, "lecture SFTP attendue");
+    expect(await browser.$("main .run__output").getText()).toContain("F-2026-001;120,00");
+    expect(await browser.$("main .run__message--note").getText()).toContain(
+      `Première connexion à 127.0.0.1:${String(ssh.port)}`,
+    );
+    const known = readFileSync(path.join(sandbox.dataDir, "ssh", "known_hosts"), "utf8");
+    expect(known).toContain(`[127.0.0.1]:${String(ssh.port)} ssh-ed25519 `);
+    await closeToasts();
+    await screenshot(browser, "v6-sftp-essai");
+    // Un fichier absent du serveur est dit.
+    await setSubject(`sftp://${SSH_USER}@127.0.0.1:${String(ssh.port)}/sortant/absent.csv`);
+    await clickText("main .try__form button", "Exécuter");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .run__message").isExisting()) &&
+        (await browser.$("main .run__message").getText()).includes("n'existe pas sur le serveur"),
+      { timeout: 20_000, timeoutMsg: "fichier absent attendu" },
+    );
+    await browser.$("main .try__input").click();
+    await browser.keys("Escape");
+  });
+
+  it("Batch sur « Un serveur SSH » lance la commande dans son dossier de travail", async () => {
+    await chooseWorkspace("Tous les projets");
+    await browser.$("main .try__nature").click();
+    await waitForAny('[role="menuitemradio"]', "natures attendues");
+    await clickText('[role="menuitemradio"]', "Batch");
+    await browser
+      .$('main [role="group"][aria-label="Formulaire de la nature Batch"]')
+      .waitForDisplayed();
+    await clickText("main .nature-form .segmented__option", "Un serveur SSH");
+    await setSubject("pwd");
+    await setField("Serveur", `127.0.0.1:${String(ssh.port)}`);
+    await setField("Utilisateur", SSH_USER);
+    await setField("Clé ou mot de passe", SSH_PASSWORD);
+    await setField("Dossier de travail", "/data/factures");
+    await clickText("main .try__form button", "Lancer");
+    await waitSummary(/^Code de sortie 0 · /, "commande SSH attendue");
+    expect(await browser.$("main .run__output").getText()).toBe("/data/factures");
+    // La clé a été retenue au premier essai : rien à dire cette fois.
+    expect(await browser.$("main .run__message").isExisting()).toBe(false);
+    await closeToasts();
+    await screenshot(browser, "v6-batch-ssh");
+    // Un mauvais mot de passe est refusé, en clair.
+    await setField("Clé ou mot de passe", "mauvais");
+    await clickText("main .try__form button", "Lancer");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .run__message").isExisting()) &&
+        (await browser.$("main .run__message").getText()).startsWith(
+          `Authentification refusée pour « ${SSH_USER} »`,
+        ),
+      { timeout: 20_000, timeoutMsg: "authentification refusée attendue" },
     );
     await browser.$("main .try__input").click();
     await browser.keys("Escape");

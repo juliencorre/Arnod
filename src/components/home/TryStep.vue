@@ -65,12 +65,15 @@ const result = ref<StepRunResult | null>(null);
 const imported = ref<CurlImport | null>(null);
 
 const nature = computed(() => steps.nature(chosen.value ?? detected.value?.nature ?? null));
+/** Titre de la sortie du résultat : ce qu'affiche un traitement, lit SFTP ou répond un service. */
+const outputLabel = computed(() => {
+  const id = nature.value?.id;
+  return id === "batch" ? "Sortie" : id === "sftp" ? "Contenu" : "Réponse";
+});
 /** La nature vient du catalogue et s'exécute par son module, sans être gardée. */
 // Nature jouée par le cœur hors d'une requête (module WASM, Batch) : résultat générique.
-const fromCatalog = computed(() => {
-  const engine = nature.value?.engine;
-  return engine?.kind === "wasm" || (engine?.kind === "builtin" && engine.id === "batch");
-});
+/** Nature du catalogue (module, Batch, SFTP) : jouée par `steps_run`, rien n'est gardé. */
+const fromCatalog = computed(() => nature.value?.origin === "catalog");
 
 const placeholder = computed(() =>
   nature.value ? nature.value.subject.placeholder : "Une adresse ou une commande cURL…",
@@ -324,11 +327,7 @@ async function send(): Promise<void> {
         {{ fromCatalog ? "Exécution en cours…" : "Envoi en cours…" }}
       </p>
       <p v-if="error" :id="ids.error" class="try__error" role="alert">{{ error }}</p>
-      <StepRunOutput
-        v-if="result && !sending"
-        :result="result"
-        :output-label="nature?.id === 'batch' ? 'Sortie' : 'Réponse'"
-      />
+      <StepRunOutput v-if="result && !sending" :result="result" :output-label="outputLabel" />
     </form>
   </section>
 </template>

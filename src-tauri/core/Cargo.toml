@@ -79,6 +79,10 @@ quick-xml = "0.42"
 # gestionnaires dans le code compilé et plantait les tests sous Windows (accès refusé en CI),
 # même en répartition « portable ».
 wasmi = { version = "1", default-features = false, features = ["std"] }
+# V6 lot G (Q2 révisée) : SSH écrit en Rust (Batch sur un serveur, SFTP), cryptographie par ring
+# comme rustls : ni libssh2 ni OpenSSL à lier, la ligne de commande musl comprise.
+russh = { version = "0.66", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "key-ecdsa", "key-rsa", "hash-sha1"] }
+russh-sftp = "4"
 
 # Lot H : proxy du système lu dans le registre (`Internet Settings`).
 [target.'cfg(windows)'.dependencies]

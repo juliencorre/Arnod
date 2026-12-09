@@ -66,9 +66,10 @@ projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue
 « Mocks »).
 
 **Version 6** (en cours) : `docs/plan-v6.md` (catalogue signé, moteur WASM, SQL, Batch, IHM,
-enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2, C1, D1, E1 et F1 livrés
+enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2, C1, D1, E1, F1 et G1 livrés
 (sections « Catalogue des étapes signé », « Moteur WASM et nature SQL », « Nature Batch et étapes
-du catalogue », « Étape IHM », « Nature Kafka » et « Nature gRPC »).
+du catalogue », « Étape IHM », « Nature Kafka », « Nature gRPC » et « SSH : Batch sur un serveur
+et SFTP »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -1587,9 +1588,8 @@ Référence : `docs/plan-v6.md`, lot A (cas CA1 à CA4, règles R1 à R4 ; déci
   l'interface : `origin`, `runnable` (moteur livré), `trial` (essai de l'accueil), `inProject`,
   `pinned`, `new` (arrivée depuis la dernière visite, `FIRST_SEEN` sur un poste neuf).
 - Moteurs connus de la validation : intégrés `http`, `soap`, `script`, `ui`, `batch`, `ssh`, et
-  WASM (module `.wasm`, empreinte SHA-256, `WASM_ABI`) ; `http`, `soap`, `script`, `batch` et
-  `ui` sont livrés (`READY_ENGINES`), `ssh` arrive avec le lot G. Champ `secret` : masqué,
-  gardé au coffre.
+  WASM (module `.wasm`, empreinte SHA-256, `WASM_ABI`) ; tous les moteurs intégrés sont livrés
+  (`READY_ENGINES`, `ssh` depuis le lot G). Champ `secret` : masqué, gardé au coffre.
 - Commandes `steps_catalog(project)`, `steps_check`, `steps_seen`, `steps_pin` (émet
   `arnod://projet` en portée `steps`). Interface : store `steps` (`loadFor`, `viewOf`, `pin`,
   `news`), « Catalogue · N nouveautés » de `StatusBar`, `StepsCatalog.vue` (vue pleine
@@ -1673,7 +1673,7 @@ Référence : `docs/plan-v6.md`, lot B2 (cas NA2, règles R3, R6), écrans 2.1-a
   (`/bin/sh -c`, `cmd.exe /d /s /c` par chemin absolu), dossier de travail relatif à la racine du
   projet (au dossier personnel pour un essai), réussie si le code de sortie est celui attendu ;
   le délai arrête tout le groupe de processus (`kill(-pid)`, `taskkill /T`) ; sortie coupée à
-  64 Ko (`StepRunResult.output`). « Un serveur SSH » est refusé jusqu'au lot G.
+  64 Ko (`StepRunResult.output`). « Un serveur SSH » passe par `ssh::run_command` (lot G).
 - Étape d'une nature du catalogue (`Action::Nature` : `nature`, `subject`, `values` ;
   `StepKind::Nature`) : insérée par `flow_add_step` (`nature`, `flow::edit::add_nature`) si la
   nature est dans le projet (R3, `steps::project_nature`) ; jouée par `Runner::nature`
@@ -1685,6 +1685,36 @@ Référence : `docs/plan-v6.md`, lot B2 (cas NA2, règles R3, R6), écrans 2.1-a
   du coffre arrête l'étape avant tout envoi.
 - Interface : palette (`nature:<id>`, `entryNature` de `lib/flow.ts`), `StepPanel` (champ
   principal et `NatureForm` `in-step`, secret gardé jamais montré), libellé `stepKindLabel`.
+
+## SSH : Batch sur un serveur et SFTP
+
+Référence : `docs/plan-v6.md`, lot G1 (cas NA2, NA5, règles R5, R6 ; Q2 révisée), écran
+2.1-a quinquies et page 4.4.
+
+- `core/src/steps/ssh.rs` : client `russh` (Rust, cryptographie par `ring`, sans libssh2 ni
+  OpenSSL : Windows et ligne de commande musl compris) et `russh-sftp`. Le travail tourne sur un
+  fil à lui avec son runtime (`execute_in` est appelé hors du fil du runtime). Seul le serveur
+  écrit dans l'étape est joint (R5) : `parse_server` lit `hôte`, `hôte:port`, `utilisateur@`,
+  `[v6]:port`, `ssh://`, `sftp://…/chemin`.
+- Clé du serveur : vérifiée contre `~/.ssh/known_hosts`, puis contre celui d'Arnod
+  (`ssh::set_known_hosts`, posé par `lib.rs` : `<données>/ssh/known_hosts`) ; une clé qui a
+  changé est refusée, un serveur inconnu accepté et retenu (comme `accept-new`), ce que dit
+  `StepRunResult.message` d'une réussite (affiché estompé, `run__message--note`). La ligne de
+  commande, en lecture seule, ne retient rien.
+- Champ secret (R6, au coffre dans un projet) : un texte qui commence par `-----BEGIN` ou
+  `PuTTY-User-Key-File-` est une clé privée sans phrase de passe, sinon un mot de passe.
+  L'utilisateur vient de « Utilisateur », sinon de `utilisateur@` dans l'adresse.
+- Batch distant (`run_command`) : `cd '<dossier>' && commande` (`remote_command`, `quote`),
+  délai de la nature (le canal est fermé), code de sortie attendu, sortie coupée à 64 Ko.
+  SFTP (`sftp`, moteur intégré `ssh`) : « Lire » (4 Mo au plus, contenu texte dans
+  `StepRunResult.output`, sinon « (contenu binaire, …) ») ou « Déposer » un fichier du projet
+  (relatif à la racine, jamais hors d'elle, 50 Mo au plus) ; « « chemin » n'existe pas sur le
+  serveur » et « Accès refusé » dits en clair.
+- Tests : `steps/ssh_tests.rs` contre `steps/ssh_testserver.rs` (serveur `russh` sur
+  127.0.0.1 : interprète factice, SFTP en mémoire, le même sous Windows) ; l'exemple
+  `core/examples/serveur_ssh.rs` le lance seul pour les e2e (`e2e/fakeSsh.ts`, construit par
+  `npm run build:e2e`). Interface : « sftp:// » reconnu, `TryStep` joue toute nature
+  `origin: catalog` par `steps_run`, sortie titrée « Contenu » pour SFTP.
 
 ## Étape IHM
 

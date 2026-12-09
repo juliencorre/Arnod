@@ -127,6 +127,7 @@ describe("accueil (A1 à A5)", () => {
       ["SQLUne requête sur une base de données", "false"],
       // V6 lot F : gRPC, du catalogue (module embarqué).
       ["gRPCUn appel unaire d'un service gRPC", "false"],
+      ["SFTPDéposer ou lire un fichier", "false"],
     ]);
     await app.get('[role="menu"]').trigger("keydown", { key: "Escape" });
     await flushPromises();
