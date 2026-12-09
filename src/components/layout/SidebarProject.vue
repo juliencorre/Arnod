@@ -20,6 +20,7 @@
 import { computed, nextTick, useTemplateRef, watch } from "vue";
 
 import ContractsSection from "@/components/contracts/ContractsSection.vue";
+import MocksSection from "@/components/mocks/MocksSection.vue";
 import MoreSections from "@/components/templates/MoreSections.vue";
 import TemplatesSection from "@/components/templates/TemplatesSection.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
@@ -32,6 +33,7 @@ import { vTitleIfCut } from "@/lib/truncate";
 import { startProjectDrag } from "@/lib/dnd";
 import { useCatalogStore } from "@/stores/catalog";
 import { useImportStore } from "@/stores/imports";
+import { useMocksStore } from "@/stores/mocks";
 import { useNavigationStore } from "@/stores/navigation";
 import { useNetworkStore } from "@/stores/network";
 import { useToastStore } from "@/stores/toasts";
@@ -60,6 +62,7 @@ const toasts = useToastStore();
 const actions = useProjectActions();
 const network = useNetworkStore();
 const imports = useImportStore();
+const mocks = useMocksStore();
 
 const tree = useTemplateRef<InstanceType<typeof TreePanel>>("tree");
 const contracts = useTemplateRef<InstanceType<typeof ContractsSection>>("contracts");
@@ -76,6 +79,8 @@ watch(
     if (open && imports.reports[projectId] === undefined) {
       imports.load(projectId).catch(() => undefined);
     }
+    // V5 lot D : la section « Mocks » s'affiche dès le premier mock (R21).
+    if (open && !(projectId in mocks.lists)) mocks.load(projectId).catch(() => undefined);
   },
   { immediate: true },
 );
@@ -97,6 +102,7 @@ const ADD_ITEMS: MenuItem[] = [
   { id: "soap", label: "Requête SOAP" },
   { id: "folder", label: "Nouveau dossier", shortcut: "Ctrl+Maj+N" },
   { id: "contract", label: "Ajouter un contrat…", separatorBefore: true },
+  { id: "mock", label: "Nouveau mock…" },
   { id: "import", label: "Importer…" },
   { id: "environment", label: "Nouvel environnement…" },
 ];
@@ -166,6 +172,7 @@ async function onAdd(item: string): Promise<void> {
     await tree.value?.newFolder(item === "folder-here");
   else if (item === "environment") environment.value?.manage(true);
   else if (item === "contract") contracts.value?.add("text");
+  else if (item === "mock") mocks.openDialog(id.value);
   else if (item === "import") imports.open(id.value, navigation.currentWorkspaceId);
 }
 
@@ -299,6 +306,11 @@ defineExpose({
         pages avant les arbres.
       -->
       <TemplatesSection v-if="templates.sectionShown(id, 'templates')" :project-id="id" />
+      <MocksSection
+        v-if="templates.sectionShown(id, 'mocks')"
+        :project-id="id"
+        :project-name="name"
+      />
       <ContractsSection ref="contracts" :project-id="id" />
       <TreePanel ref="tree" :project-id="id" :filterable="filterable" />
       <MoreSections :project-id="id" :name="name" />

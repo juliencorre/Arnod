@@ -581,6 +581,10 @@ impl Workbench {
         prepared.apply_security(crate::request::dynamic::now_ms())?;
         // V3 lot B : fichiers du corps lus avant tout envoi (R3).
         prepared.load_upload(&ctx.root)?;
+        // V5 lot D : un mock qui reçoit cet appel dira quelle requête l'a fait (3.5-c).
+        if let Some(mocks) = self.mocks() {
+            mocks.announce(&prepared.url, prepared.method.as_str(), &request.name);
+        }
         let session = Session {
             project: ctx.id,
             environment: variables.environment.clone(),

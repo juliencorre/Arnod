@@ -13,7 +13,7 @@
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
     bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql, history,
-    http, import, input, layout, local, manifest, network, opencollection, report, request,
+    http, import, input, layout, local, manifest, mock, network, opencollection, report, request,
     response, results, script, search, secrets, soap, startup, state, statuses, steps, storage,
     sync, template, tree, trial, websocket, workbench, xml,
 };
@@ -104,6 +104,13 @@ pub fn run() {
             bench.set_notifier(Arc::new(windows::EventNotifier::new(app.handle().clone())));
             // Les runs tournent sur le runtime de Tauri (lot C : le cœur ne le connaît pas).
             bench.set_spawner(Arc::new(TauriSpawner));
+            // V5 lot D : mocks du poste, démarrés aussi par un run sur leur environnement.
+            let mocks = crate::mock::Mocks::new();
+            mocks.set_listener(Arc::new(commands::mocks::AppMockListener::new(
+                app.handle().clone(),
+            )));
+            bench.set_mocks(mocks.clone());
+            app.manage(mocks);
             app.manage(bench);
             // V2, lots E et F : récupérations en attente d'un choix, connexions aux forges.
             app.manage(Arc::new(sync::SyncBook::default()));
@@ -259,6 +266,24 @@ pub fn run() {
             commands::flows::flow_add_step,
             commands::flows::flow_remove_step,
             commands::flows::flow_rewrite,
+            commands::mocks::mock_list,
+            commands::mocks::mock_running,
+            commands::mocks::mock_proposal,
+            commands::mocks::mock_port_free,
+            commands::mocks::mock_create,
+            commands::mocks::mock_start,
+            commands::mocks::mock_stop,
+            commands::mocks::mock_restart,
+            commands::mocks::mock_stop_all,
+            commands::mocks::mock_open,
+            commands::mocks::mock_save,
+            commands::mocks::mock_delete,
+            commands::mocks::mock_journal,
+            commands::mocks::mock_journal_clear,
+            commands::mocks::mock_rule_from_call,
+            commands::mocks::mock_curl,
+            commands::mocks::mock_endpoint_path,
+            commands::mocks::mock_add_endpoint,
             commands::flows::flow_step_operation,
             commands::flows::hooks_remove_step,
             commands::flows::hooks_read,
@@ -402,6 +427,10 @@ pub fn run() {
                 // Lot L : version mise de côté pour « Au prochain lancement » (R9), que la
                 // sortie vienne de la fenêtre principale fermée ou de Fichier > Quitter.
                 commands::updates::install_on_exit(app);
+                // V5 lot D (R10) : les mocks s'arrêtent avec Arnod.
+                if let Some(mocks) = app.try_state::<Arc<crate::mock::Mocks>>() {
+                    mocks.stop_all();
+                }
             }
         });
 }

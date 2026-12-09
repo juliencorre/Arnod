@@ -91,7 +91,7 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
 
@@ -142,6 +142,8 @@ export type DiffPart = "status" | "header" | "body" | "assertion";
 export type DrawnValue = { name: string, value: string, source: string | null, };
 
 export type DynamicValue = { name: string, description: string, example: string, };
+
+export type EndpointSpec = { delay: number, rules: Array<MockRule>, };
 
 export type EnvVariable = { name: string, value: string, };
 
@@ -309,6 +311,24 @@ export type MenuShortcut = "placement" | "sidebar";
 
 export type MissingSecrets = { environment: string, names: Array<string>, };
 
+export type MockCall = { id: number, at: number, method: string, path: string, endpoint?: string, rule?: number, hasRules: boolean, status: number, statusText: string, duration: number, requestHeaders: Array<ResponseHeader>, requestBody: string, responseHeaders: Array<ResponseHeader>, responseBody: string, origin?: string, };
+
+export type MockCallChange = { projectId: string, name: string, call: MockCall, };
+
+export type MockCreate = { name: string, contract: string, port: number, environment: string | null, variable: string | null, };
+
+export type MockEndpoint = { key: string, method: string, path: string, summary?: string, status: number, example: boolean, delay: number, rules: Array<MockRule>, calls: number, };
+
+export type MockProposal = { name: string, contract: string, contractTitle: string, contractVersion: string, port: number, endpoints: Array<MockEndpoint>, environment?: string, variable: string, url: string, };
+
+export type MockRule = { when: FlowCheck, status: number, body: string, note: string, };
+
+export type MockSpec = { contract: string, port: number, environment?: string, variable?: string, endpoints: { [key in string]: EndpointSpec }, };
+
+export type MockUse = { environment: string, variable: string, };
+
+export type MockView = { name: string, spec: MockSpec, contractTitle: string, contractVersion: string, error?: string, url: string, running: boolean, since?: number, endpoints: Array<MockEndpoint>, calls: number, usedBy: Array<MockUse>, };
+
 export type NetworkFailure = { cause: FailureCause, title: string, explanation: string, notSent: boolean, host: string, port: number, proxy: string | null, connectTimeoutMs: number, elapsedMs: number, certificate: CertificateFailure | null, dnsMs: number | null, connectMs: number | null, secure: boolean, sent: Sent | null, };
 
 export type NetworkPrefs = { format: number, proxy: ProxyPrefs, connectTimeoutMs: number, authorities: Array<StoredAuthority>, };
@@ -361,7 +381,7 @@ export type ProjectCreated = { snapshot: CatalogSnapshot, projectId: string, };
 
 export type ProjectLastRun = { projectId: string, startedAt: number, passed: number, total: number, };
 
-export type ProjectScope = "tree" | "request" | "environments" | "contracts";
+export type ProjectScope = "tree" | "request" | "environments" | "contracts" | "mocks";
 
 export type ProjectStatus = "ok" | "missing";
 
@@ -426,6 +446,8 @@ export type RunItemStatus = "pending" | "running" | "passed" | "failed" | "error
 export type RunTest = { path: string, name: string, status: RunItemStatus, steps: number, passed: number, failedStep: number | null, };
 
 export type RunView = { id: string, number: number, folder: string, environment: string, concurrency: number, startedAt: number, finishedAt: number | null, finished: boolean, cancelled: boolean, items: Array<RunItem>, contract: string | null, revision: number, groups: Array<RunGroup>, tests: Array<RunTest>, ends: Array<TestEnd>, };
+
+export type RunningMock = { project: string, name: string, port: number, url: string, since: number, calls: number, };
 
 export type Scalar = boolean | number | number | string;
 
@@ -975,6 +997,17 @@ export type CheckParamValue = Check<Same<Ipc.ParamValue, ParamValue>>;
 export type CheckInstanceView = Check<Same<Ipc.InstanceView, InstanceView>>;
 export type CheckTemplateCandidate = Check<Same<Ipc.TemplateCandidate, TemplateCandidate>>;
 export type CheckLiteral = Check<Same<Ipc.Literal, Literal>>;
+export type CheckMockRule = Check<Same<Ipc.MockRule, MockRule>>;
+export type CheckEndpointSpec = Check<Same<Ipc.EndpointSpec, EndpointSpec>>;
+export type CheckMockSpec = Check<Same<Ipc.MockSpec, MockSpec>>;
+export type CheckMockEndpoint = Check<Same<Ipc.MockEndpoint, MockEndpoint>>;
+export type CheckMockUse = Check<Same<Ipc.MockUse, MockUse>>;
+export type CheckMockView = Check<Same<Ipc.MockView, MockView>>;
+export type CheckRunningMock = Check<Same<Ipc.RunningMock, RunningMock>>;
+export type CheckMockCall = Check<Same<Ipc.MockCall, MockCall>>;
+export type CheckMockCallChange = Check<Same<Ipc.MockCallChange, MockCallChange>>;
+export type CheckMockProposal = Check<Same<Ipc.MockProposal, MockProposal>>;
+export type CheckMockCreate = Check<Same<Ipc.MockCreate, MockCreate>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

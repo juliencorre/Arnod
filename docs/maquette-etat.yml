@@ -868,12 +868,50 @@ pages:
     nom: "Mocks"
     version: V5
     liees: ["3.1", "1.4"]
+    plans:
+      - "plan-v5 (lot D : MK1 à MK3, R10)"
+    journal:
+      - "2026-12-09 : Mocks livrés : « Nouveau mock » d'après un contrat (OpenAPI ou WSDL), onglet du mock (endpoints, règles, délais, port), journal en direct avec ses filtres, « Ajouter cet endpoint au contrat… », barre d'état des mocks en cours ; un run sur l'environnement du mock le démarre (a à d, plan-v5 lot D, PR #136)."
     ecrans:
-      a: { etat: à faire }
-      b: { etat: à faire }
-      c: { etat: à faire }
-      "c bis": { etat: à faire }
-      d: { etat: à faire }
+      a:
+        etat: livré
+        version: V5
+        pr: [136]
+        captures: [v5-nouveau-mock]
+      b:
+        etat: livré
+        version: V5
+        pr: [136]
+        captures: [v5-mock]
+        ecart:
+          - texte: "« Mocks » est une section dépliable de la barre latérale (décision du 8 décembre : toutes les sections se déplient), pas une page ; le mock s'ouvre dans un onglet."
+            aligner: maquette
+          - texte: "Une condition « absent » s'écrit avec l'opérateur des assertions « n'existe pas » ; le corps d'une règle se déplie sous elle."
+            aligner: maquette
+      c:
+        etat: livré
+        version: V5
+        pr: [136]
+        captures: [v5-mock-journal]
+        ecart:
+          texte: "Le journal vit dans la vue « Journal » de l'onglet du mock, le dernier run du projet à sa gauche, plutôt que dans l'onglet du run ; l'explication de l'échec y est la même."
+          aligner: maquette
+      "c bis":
+        etat: livré
+        version: V5
+        pr: [136]
+        captures: [v5-mock-journal]
+        ecart:
+          texte: "« Ajouter cet endpoint au contrat… » s'ouvre en ligne sous l'appel (méthode, chemin généralisé, description), sans fenêtre."
+          aligner: maquette
+      d:
+        etat: livré
+        version: V5
+        pr: [136]
+        captures: [v5-mocks-actifs]
+        ecart:
+          texte: "Pas de case « garder actif » : un mock s'arrête à la fermeture d'Arnod, et redémarre avec un run sur son environnement."
+          aligner: maquette
   "4.1":
     nom: "Référentiel de tests"
     version: MVP

@@ -7,6 +7,7 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 
 import { ipc } from "@/lib/ipc";
+import { useMocksStore } from "@/stores/mocks";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type {
   InstanceView,
@@ -20,6 +21,8 @@ import type {
 /** Sections que « Plus » propose dans cette version (R21) et leur raison d'être (1.2-d bis). */
 export const MORE_SECTIONS: { id: string; title: string; hint: string }[] = [
   { id: "templates", title: "Templates", hint: "Des modèles de requêtes et de tests" },
+  // V5 lot D : un service simulé d'après son contrat.
+  { id: "mocks", title: "Mocks", hint: "Simuler un service d'après son contrat" },
 ];
 
 /** Dossier réservé aux templates, à la racine du projet (R20). */
@@ -49,6 +52,7 @@ export const useTemplatesStore = defineStore("templates", () => {
     const tree = workbench.trees[projectId];
     if (!tree) return false;
     if (section === "templates" && tree.templates.length > 0) return true;
+    if (section === "mocks" && useMocksStore().list(projectId).length > 0) return true;
     return tree.sections.includes(section);
   }
 

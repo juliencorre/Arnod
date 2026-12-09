@@ -322,6 +322,11 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::watch::conflict::RequestConflict>();
     v.visit::<crate::watch::Renamed>();
     v.visit::<crate::watch::FilesChange>();
+    v.visit::<crate::mock::MockView>();
+    v.visit::<crate::mock::MockProposal>();
+    v.visit::<crate::mock::MockCreate>();
+    v.visit::<crate::mock::RunningMock>();
+    v.visit::<crate::commands::mocks::MockCallChange>();
     v.visit::<crate::windows::StatusesChange>();
     v.visit::<crate::windows::RunChange>();
     v.visit::<crate::windows::ProjectScope>();

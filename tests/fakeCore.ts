@@ -34,6 +34,7 @@ import { createFakeUpdates, type FakeUpdates, handleUpdates } from "./fakeUpdate
 import { STEP_CATALOG, detect } from "./fakeSteps";
 // Lot C - Import Bruno.
 import { createFakeImports, handleImports, type FakeImports } from "./fakeImports";
+import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
 import {
   createFakeWorkbench,
   handleWorkbench,
@@ -91,6 +92,8 @@ export interface FakeCore {
   sync: FakeSync;
   /** V3 lot B : fichiers des corps. */
   uploads: FakeUploads;
+  /** V5 lot D : mocks. */
+  mocks: FakeMocks;
 }
 
 const COLORS: WorkspaceColor[] = [
@@ -148,6 +151,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     interface: createFakeInterface(),
     sync: createFakeSync(),
     uploads: newUploads(),
+    mocks: createFakeMocks(),
   };
 
   const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
@@ -459,6 +463,11 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         // Version 3, lot B : fichiers des corps.
         const v3 = handleV3(core.uploads, cmd, args);
         if (v3 !== undefined) return v3;
+        // Version 5, lot D : mocks.
+        const mocked = handleMocks(core.mocks, core.contracts, cmd, args, (event, payload) => {
+          void core.emit(event, payload);
+        });
+        if (mocked !== undefined) return mocked;
         // Version 4 : schémas, Avant / Après, jeux de données, templates, « Plus ».
         const v4 = handleV4(core.workbench, cmd, args);
         if (v4 !== undefined) return v4;

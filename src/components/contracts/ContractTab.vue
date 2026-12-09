@@ -21,10 +21,12 @@ import { onTablistKeydown } from "@/lib/tablist";
 import { fold, parseFilter } from "@/lib/treeFilter";
 import { contractKey, useContractsStore } from "@/stores/contracts";
 import { useInterfaceStore } from "@/stores/interface";
+import { useMocksStore } from "@/stores/mocks";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { OperationView } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; path: string }>();
+const mocks = useMocksStore();
 
 /** Au-delà de ce nombre d'opérations, un filtre les précède (S2). */
 const OPERATION_FILTER_MIN = 15;
@@ -188,6 +190,13 @@ function onSourceKeydown(event: KeyboardEvent): void {
           >
           <span v-if="kindLabel" class="contract__kind">{{ kindLabel }}</span>
           <span class="contract__spacer" />
+          <!-- V5 lot D (3.5-a) : simuler le service d'après ce contrat. -->
+          <BaseButton
+            v-if="!view.error"
+            aria-haspopup="dialog"
+            @click="mocks.openDialog(projectId, path)"
+            >Créer un mock</BaseButton
+          >
           <!-- X8, S4 : la pastille juste avant « ▶ Exécuter », secondaire (S3). -->
           <EnvironmentChip :project-id="projectId" />
           <BaseButton

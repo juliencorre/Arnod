@@ -84,6 +84,11 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
   if (a.kind === "environments" || b.kind === "environments") {
     return a.kind === b.kind && a.projectId === b.projectId;
   }
+  if (a.kind === "mock" || b.kind === "mock") {
+    return (
+      a.kind === "mock" && b.kind === "mock" && a.projectId === b.projectId && a.name === b.name
+    );
+  }
   return a.kind === b.kind && a.projectId === b.projectId && a.path === b.path;
 }
 
@@ -106,6 +111,8 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::dossier::${content.path}`;
     case "environments":
       return `${content.projectId}::environnements`;
+    case "mock":
+      return `${content.projectId}::mock::${content.name}`;
   }
 }
 

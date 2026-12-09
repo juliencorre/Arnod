@@ -4213,6 +4213,110 @@ describe("Version 5, lot C - Import SoapUI (2.3-e)", () => {
   });
 });
 
+describe("Version 5, lot D - Mocks (3.5-a à 3.5-d)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  let url = "";
+
+  beforeAll(() => {
+    // Contrat écrit hors d'Arnod, comme par Git.
+    mkdirSync(path.join(project(), "contracts"), { recursive: true });
+    cpSync(
+      path.join(
+        import.meta.dirname,
+        "..",
+        "src-tauri",
+        "core",
+        "src",
+        "mock",
+        "fixtures",
+        "api-paiements.yaml",
+      ),
+      path.join(project(), "contracts", "api-paiements.yaml"),
+    );
+  });
+
+  afterAll(async () => {
+    // Un mock oublié garderait son port jusqu'à la fin de la suite.
+    await browser.execute(() =>
+      (
+        window as unknown as {
+          __TAURI_INTERNALS__: { invoke: (cmd: string) => Promise<unknown> };
+        }
+      ).__TAURI_INTERNALS__.invoke("mock_stop_all"),
+    );
+  });
+
+  it("crée un mock d'après le contrat, le démarre et répond comme le service", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("aside .contract-row__main")).some((b) =>
+            b.textContent.includes("API Paiements"),
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "contrat « API Paiements » attendu" },
+    );
+    await clickText("aside .contract-row__main", "API Paiements");
+    await waitForAny("button[aria-haspopup='dialog']", "onglet du contrat attendu");
+    await clickText("button", "Créer un mock");
+    await browser.$("dialog[open] .new-mock").waitForDisplayed({ timeout: 10_000 });
+    await browser.waitUntil(
+      async () => (await browser.$$("dialog[open] .new-mock__endpoint").length) === 3,
+      { timeout: 10_000, timeoutMsg: "endpoints simulés attendus" },
+    );
+    await screenshot(browser, "v5-nouveau-mock");
+    await clickText("dialog[open] button", "Créer et démarrer");
+    await browser.$(".mock__state--on").waitForDisplayed({ timeout: 15_000 });
+    url = await browser.execute(
+      () => document.querySelector(".mock__url code")?.textContent.trim() ?? "",
+    );
+    expect(url).toMatch(/^http:\/\/localhost:\d+\/v1$/);
+    await screenshot(browser, "v5-mock");
+
+    // Le mock répond l'exemple du contrat, et 404 en listant ce qu'il simule.
+    const created = await fetch(`${url}/payments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId: "cmd_1", amount: 120, currency: "EUR" }),
+    });
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ id: "pay_9Xk1" });
+    const missing = await fetch(`${url}/payments/pay_9Xk1/capture`, { method: "POST" });
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toContain("Non simulé");
+
+    // L'environnement pointe sur le mock.
+    const envs = readdirSync(path.join(project(), "environments"));
+    expect(
+      envs.some((f) => readFileSync(path.join(project(), "environments", f), "utf8").includes(url)),
+    ).toBe(true);
+  });
+
+  it("montre les appels en direct dans le journal, et la barre d'état les mocks actifs", async () => {
+    await clickText(".mock__tab", "Journal");
+    await browser.waitUntil(async () => (await browser.$$(".journal__row").length) >= 2, {
+      timeout: 10_000,
+      timeoutMsg: "appels du journal attendus",
+    });
+    await clickText(".journal__chip", "Sans endpoint");
+    await browser.waitUntil(async () => (await browser.$$(".journal__row").length) === 1, {
+      timeout: 5_000,
+      timeoutMsg: "appel sans endpoint attendu",
+    });
+    await screenshot(browser, "v5-mock-journal");
+    expect(await browser.$(".mocks-status__toggle").getText()).toContain("1 mock actif");
+    await browser.$(".mocks-status__toggle").click();
+    await browser.$(".mocks-status__panel").waitForDisplayed({ timeout: 5_000 });
+    await screenshot(browser, "v5-mocks-actifs");
+    await clickText(".mocks-status__actions button", "Tout arrêter");
+    await browser.$(".mocks-status").waitForExist({ reverse: true, timeout: 10_000 });
+    await expect(fetch(`${url}/payments`, { method: "POST" })).rejects.toThrow();
+  });
+});
+
 describe("Version 5, lot A - Étape SOAP (4.3-f)", () => {
   let server: Server;
   let url = "";

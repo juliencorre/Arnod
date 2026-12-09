@@ -335,6 +335,9 @@ pub fn run(
         bench.set_run_concurrency(parallel);
     }
     bench.set_overrides(overrides(vars.iter().cloned()));
+    // V5 lot D : les mocks déclarés pour l'environnement démarrent avec le run, et
+    // s'arrêtent avec la commande.
+    bench.set_mocks(arnod_core::mock::Mocks::new());
 
     // Une variable locale sans valeur arrête tout avant le premier envoi (R6).
     let known: BTreeSet<String> = match bench.variables(&ctx, &environment.name) {

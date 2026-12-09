@@ -109,8 +109,8 @@ Source : maquette, pages 4.3 « Schéma de suite » (4.3-f), 3.4 « Authentifica
 - [x] **A4** Interface 4.3-f : marque, éditeur, étape SOAP, Vitest, aperçu, e2e.
 - [x] **B1** WS-Security : UsernameToken, horodatage, signature (R7, R8), interface 3.4-c.
 - [x] **C1** Import SoapUI (R9), rapport 2.3-e.
-- [ ] **D1** Mocks : serveur, réponses d'exemple, règles, journal (R10), 3.5-a à 3.5-c.
-- [ ] **D2** Barre d'état et tests joués contre le mock (3.5-d).
+- [x] **D1** Mocks : serveur, réponses d'exemple, règles, journal (R10), 3.5-a à 3.5-c.
+- [x] **D2** Barre d'état et tests joués contre le mock (3.5-d).
 
 ## 8. Décisions
 

@@ -169,6 +169,8 @@ pub enum ProjectScope {
     Environments,
     /// Contrats du projet (ajout, source, suppression).
     Contracts,
+    /// V5 lot D : mocks déclarés du projet (création, règles, suppression).
+    Mocks,
 }
 
 /// Modification d'un projet, diffusée aux autres fenêtres (F11).
@@ -660,6 +662,7 @@ mod tests {
             ProjectScope::Request,
             ProjectScope::Environments,
             ProjectScope::Contracts,
+            ProjectScope::Mocks,
         ]
         .into_iter()
         .map(serialized_name)

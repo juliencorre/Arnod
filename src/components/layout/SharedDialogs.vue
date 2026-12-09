@@ -11,6 +11,8 @@ import PreferencesDialog from "@/components/preferences/PreferencesDialog.vue";
 import ProjectSettingsDialog from "@/components/projects/ProjectSettingsDialog.vue";
 // Lot J - Copier et déplacer.
 import CopyMoveDialog from "@/components/workbench/CopyMoveDialog.vue";
+// V5 lot D : « Nouveau mock » (3.5-a).
+import NewMockDialog from "@/components/mocks/NewMockDialog.vue";
 // Sélection multiple (4.1-a quater).
 import SelectionBar from "@/components/workbench/SelectionBar.vue";
 </script>
@@ -24,5 +26,6 @@ import SelectionBar from "@/components/workbench/SelectionBar.vue";
   <PreferencesDialog />
   <ProjectSettingsDialog />
   <CopyMoveDialog />
+  <NewMockDialog />
   <SelectionBar />
 </template>

@@ -4,15 +4,19 @@
  * synchronisation du projet courant (« Pas encore partagé », « À jour avec l'équipe »,
  * « 3 à récupérer · 2 à envoyer », « 1 conflit à résoudre ») ; un clic récupère quand rien
  * n'attend d'être envoyé (S17), sinon ouvre le panneau, le dialogue « Relier » ou le conflit ;
- * l'infobulle dit ce que fera le clic. Les entrées « mocks » et « catalogue » viennent en V5 et V6.
+ * l'infobulle dit ce que fera le clic. À droite, « N mocks actifs » (V5 lot D, 3.5-d) ; l'entrée
+ * « catalogue » vient en V6.
  */
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 
+import MocksStatus from "@/components/mocks/MocksStatus.vue";
 import { useGuard } from "@/composables/useGuard";
 import { statusLabel, statusTitle } from "@/lib/sync";
+import { useMocksStore } from "@/stores/mocks";
 import { useSyncStore } from "@/stores/sync";
 
 const sync = useSyncStore();
+const mocks = useMocksStore();
 const guard = useGuard();
 
 const label = computed(() => statusLabel(sync.current));
@@ -44,8 +48,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <footer v-if="sync.projectId" class="statusbar">
+  <footer v-if="sync.projectId || mocks.activeCount > 0" class="statusbar">
     <button
+      v-if="sync.projectId"
       type="button"
       class="statusbar__sync"
       :class="`statusbar__sync--${tone}`"
@@ -57,6 +62,8 @@ onBeforeUnmount(() => {
       <span class="statusbar__icon" aria-hidden="true">⟳</span>
       <span role="status" class="statusbar__label">{{ label }}</span>
     </button>
+    <span class="statusbar__spacer" />
+    <MocksStatus />
   </footer>
 </template>
 
@@ -98,6 +105,10 @@ onBeforeUnmount(() => {
 
 .statusbar__sync--conflict {
   color: var(--color-danger);
+}
+
+.statusbar__spacer {
+  flex: 1;
 }
 
 .statusbar__icon {

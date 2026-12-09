@@ -20,6 +20,8 @@ import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "..
 import { emptyOAuth2 } from "@/lib/auth";
 import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
 import { brunoSource, postmanSource, soapuiSource } from "../fakeImports";
+// V5 lot D : mocks.
+import { seedPaiements } from "../fakeMocks";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -2647,6 +2649,105 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
       await g.cliquer(".result__tab", "Messages");
       await g.attendre(100);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V5 lot D - Mocks (3.5-a à 3.5-d, docs/plan-v5.md) ----------------------------------------
+
+/** Projet ouvert avec le contrat « API Paiements » ; `mock` : le mock « Paiements » déclaré. */
+function paiements(options: { running?: boolean; mock?: boolean } = {}): FakeCore {
+  const core = boutique();
+  seedPaiements(core.mocks, core.contracts, BOUTIQUE_TESTS, options);
+  if (options.running === true) {
+    // Le dossier « Paiements » joué sur « Local » contre le mock (3.5-c).
+    const wb = core.workbench;
+    wb.folders.add("Paiements");
+    const steps: [string, string, string, string][] = [
+      ["POST", "payer.yml", "Payer la commande", "/payments"],
+      ["GET", "lire.yml", "Lire le paiement", "/payments/pay_7Hq2"],
+      ["POST", "plafond.yml", "Paiement au-delà du plafond", "/payments"],
+      ["POST", "capturer.yml", "Capturer le paiement", "/payments/pay_7Hq2/capture"],
+    ];
+    steps.forEach(([method, file, name, path], index) => {
+      wb.requests.set(
+        `Paiements/${file}`,
+        newRequest(name, {
+          method: method as "GET",
+          url: `{{paiementsUrl}}${path}`,
+          seq: index + 1,
+        }),
+      );
+    });
+    const capture = "Paiements/capturer.yml";
+    wb.runStatus.set(capture, "failed");
+    wb.runCodes.set(capture, 404);
+    wb.runChecks.set(capture, [echec("c", "status", "attendu 200, reçu 404")]);
+  }
+  return core;
+}
+
+async function ouvrirMock(g: Gestes, vue?: string): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".mocks__row", "Paiements");
+  await g.attendre(150);
+  if (vue) {
+    await g.cliquer(".mock__tab", vue);
+    await g.attendre(150);
+  }
+}
+
+Object.assign(SCENARIOS, {
+  "3.5-a": {
+    description:
+      "« Nouveau mock » d'après le contrat API Paiements : port libre, endpoints (3.5-a)",
+    setup: () => paiements({ mock: false }),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".contract-row__main", "API Paiements");
+      await g.attendre(200);
+      await g.attendre(150);
+      await g.cliquer("button", "Créer un mock");
+      await g.attendre(200);
+    },
+  },
+  "3.5-b": {
+    description: "Mock Paiements en cours : endpoints, règles de POST /payments (3.5-b)",
+    setup: () => paiements({ running: true }),
+    play: (g: Gestes) => ouvrirMock(g),
+  },
+  "3.5-c": {
+    description: "Journal du mock à côté du run du dossier Paiements, échec expliqué (3.5-c)",
+    setup: () => paiements({ running: true }),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(150);
+      await g.cliquer("button", "Exécuter le test");
+      await g.attendre(300);
+      await g.cliquer(".mocks__row", "Paiements");
+      await g.attendre(150);
+      await g.cliquer(".mock__tab", "Journal");
+      await g.attendre(200);
+    },
+  },
+  "3.5-c-bis": {
+    description: "Journal filtré « Sans endpoint » : ajouter l'endpoint au contrat (3.5-c bis)",
+    setup: () => paiements({ running: true }),
+    play: async (g: Gestes) => {
+      await ouvrirMock(g, "Journal");
+      await g.cliquer(".journal__chip", "Sans endpoint");
+      await g.cliquer(".journal__actions button", "Ajouter cet endpoint au contrat");
+      await g.attendre(150);
+    },
+  },
+  "3.5-d": {
+    description: "Barre d'état : « 1 mock actif » et la liste des mocks en cours (3.5-d)",
+    setup: () => paiements({ running: true }),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".mocks-status__toggle");
+      await g.attendre(150);
     },
   },
 } satisfies Record<string, Scenario>);

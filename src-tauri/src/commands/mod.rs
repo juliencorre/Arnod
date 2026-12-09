@@ -13,6 +13,7 @@ pub mod contracts;
 pub mod environments;
 pub mod graphql;
 pub mod hello;
+pub mod mocks;
 pub mod projects;
 pub mod requests;
 pub mod runs;

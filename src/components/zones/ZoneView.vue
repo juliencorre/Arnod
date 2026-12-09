@@ -22,6 +22,7 @@ import ContractTab from "@/components/contracts/ContractTab.vue";
 import ImportReportTab from "@/components/import/ImportReportTab.vue";
 import RunPanel from "@/components/workbench/RunPanel.vue";
 import EnvironmentsTab from "@/components/workbench/EnvironmentsTab.vue";
+import MockTab from "@/components/mocks/MockTab.vue";
 import FolderTab from "@/components/zones/FolderTab.vue";
 import ProjectWelcome from "@/components/zones/ProjectWelcome.vue";
 import RequestTab from "@/components/zones/RequestTab.vue";
@@ -600,6 +601,12 @@ const welcome = computed(
           v-else-if="activeTab.content.kind === 'importReport'"
           :key="activeTab.id"
           :project-id="activeTab.content.projectId"
+        />
+        <MockTab
+          v-else-if="activeTab.content.kind === 'mock'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :name="activeTab.content.name"
         />
         <div v-else class="zone__run">
           <RunPanel :project-id="activeTab.content.projectId" />

@@ -39,6 +39,7 @@ fn names(layout: &Layout) -> Vec<Vec<String>> {
                     Content::Result => "résultat".to_owned(),
                     Content::ImportReport { .. } => "rapport".to_owned(),
                     Content::Environments { .. } => "environnements".to_owned(),
+                    Content::Mock { name, .. } => format!("mock:{name}"),
                     Content::Test { path, .. } => format!("test:{path}"),
                     Content::Folder { path, .. } => format!("dossier:{path}"),
                 })

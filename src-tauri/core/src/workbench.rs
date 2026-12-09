@@ -695,6 +695,8 @@ pub struct Workbench {
     runtime: Mutex<HashMap<Uuid, BTreeMap<String, String>>>,
     /// Lot H : client HTTP du poste (proxy, autorités), jetons OAuth 2 et cookies.
     network: Arc<Network>,
+    /// V5 lot D : mocks du poste, démarrés par un run sur leur environnement.
+    mocks: Mutex<Option<Arc<crate::mock::Mocks>>>,
 }
 
 fn now_ms() -> u64 {
@@ -746,7 +748,20 @@ impl Workbench {
             overrides: Mutex::new(BTreeMap::new()),
             runtime: Mutex::new(HashMap::new()),
             network,
+            mocks: Mutex::new(None),
         }
+    }
+
+    /// V5 lot D : registre des mocks, pour les démarrer avec un run et dire quel test a fait
+    /// chaque appel.
+    pub fn set_mocks(&self, mocks: Arc<crate::mock::Mocks>) {
+        if let Ok(mut slot) = self.mocks.lock() {
+            *slot = Some(mocks);
+        }
+    }
+
+    pub(crate) fn mocks(&self) -> Option<Arc<crate::mock::Mocks>> {
+        self.mocks.lock().ok().and_then(|m| m.clone())
     }
 
     /// Lot H : réseau du poste, partagé avec les commandes des préférences.
@@ -1580,6 +1595,10 @@ impl Workbench {
             .map(|i| i.method)
             .collect();
         Self::check_protected(&environment, &methods, confirmed)?;
+        // V5 lot D : les mocks déclarés pour cet environnement démarrent avec le run.
+        if let Some(mocks) = self.mocks() {
+            mocks.ensure_for(ctx.id, &ctx.root, &environment.name);
+        }
         let started_at = now_ms();
         let mut view = RunView {
             id: Uuid::new_v4(),

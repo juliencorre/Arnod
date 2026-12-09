@@ -135,6 +135,7 @@ describe("barre latérale du projet", () => {
       "Requête SOAP",
       "Nouveau dossierCtrl+Maj+N",
       "Ajouter un contrat…",
+      "Nouveau mock…",
       "Importer…",
       "Nouvel environnement…",
     ]);

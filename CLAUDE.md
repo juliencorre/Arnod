@@ -62,8 +62,8 @@ synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre l
 projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
-`claude/v5-<lot>`). Lots A, B et C livrés (sections « SOAP », « WS-Security » et « Import
-SoapUI »).
+`claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
+« Mocks »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -146,7 +146,8 @@ src/                    Frontend Vue
                         history (historique des envois), search (recherche Ctrl+K), sync
                         (synchronisation Git), flows (schémas, Avant / Après, propriétés),
                         datasets (jeux de données), templates (templates, « Plus »), runs
-                        (côté droit et export de l'onglet du run)
+                        (côté droit et export de l'onglet du run), mocks (mocks déclarés, en
+                        cours, journaux)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
@@ -163,6 +164,7 @@ src/                    Frontend Vue
   components/flow/      Test en liste (FlowList) et en schéma (FlowDiagram), choix de la nature
                         (StepPicker), panneau de l'étape (StepPanel)
   components/templates/ Section Templates, « Plus », template, utilisation, création
+  components/mocks/     Section Mocks, « Nouveau mock », onglet du mock, journal, barre d'état
   components/workspaces/ Vues des workspaces
   components/workbench/ Arborescence, éditeur, réponse, environnements, run, statuts (StatusMark,
                         StatusCount)
@@ -229,6 +231,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
     src/sync/           Synchronisation Git (feature sync) : dépôt (git.rs), transport HTTP sur le
                         réseau du poste, forges, fusion, descriptions en clair, sync.json
     src/command/        Commande `arnod run` d'un test ou d'un dossier, citée pour le terminal (pur)
+    src/mock/           Mocks (V5 lot D) : déclaration, simulation (respond.rs, pur), serveur HTTP
+                        local (server.rs), registre des mocks en cours et journaux
     src/network/, input/, curl/, bruno/, import.rs, response/, startup.rs : voir leurs sections
   cli/                  Ligne de commande (crate arnod-cli, binaire arnod-cli livré sous le nom
                         arnod) : arguments, cible, sortie, run en lecture seule ; tests/ de bout
@@ -330,7 +334,7 @@ Linux : installer d'abord les dépendances système
   les composants. Tout nouveau jeton est défini pour les deux thèmes, en `#rrggbb`, et reçoit sa
   note d'usage dans `scripts/design-system.mjs` ; `tests/theme.spec.ts` vérifie les contrastes.
 - Police système uniquement : la CSP interdit les polices distantes des maquettes.
-- Hors périmètre actuel : mocks (V5 lot D), étapes IHM, signature de code. Les requêtes HTTP
+- Hors périmètre actuel : étapes IHM, signature de code. Les mocks sont livrés (V5 lot D). Les requêtes HTTP
   sont livrées (premier usage), les contrats OpenAPI aussi, SOAP et WSDL depuis la V5 ; les secrets vont dans le
   coffre du système, jamais dans le projet. Un script (V4) ne s'exécute que dans QuickJS
   (`script/`), sans disque ni réseau : jamais par `eval` dans la WebView.
@@ -1553,3 +1557,35 @@ Référence : `docs/plan-v5.md`, lot C (cas SU1, règle R9), écran 2.3-e.
   (rapport, « Annuler ») ou `flow_rewrite` (onglet du test, `StepPanel`).
 - Interface : `ImportReportTab` pour `soapui` (« À réécrire · N », correspondances
   `SOAPUI_MAPPINGS`, proposition, « Ouvrir l'étape »), `ImportDialog` (résumé du projet).
+
+## Mocks
+
+Référence : `docs/plan-v5.md`, lot D (cas MK1 à MK3, règle R10), écrans 3.5-a à 3.5-d.
+
+- Un mock est déclaré dans `extensions.arnod.mocks.<nom>` de `opencollection.yml` (`MockSpec` :
+  contrat, port, environnement et variable qui pointent sur lui, réglages par endpoint : délai,
+  règles) ; `mock/store.rs` le lit et l'écrit. Ses endpoints viennent du contrat (OpenAPI : chaque
+  opération, sa réponse d'exemple ; WSDL : chaque opération, son enveloppe de réponse), jamais
+  d'une copie.
+- Le cœur simule (`mock/respond.rs`, pur) : rapprochement de l'appel (chemin du contrat sans son
+  préfixe, `{id}` vaut un segment ; SOAP par `SOAPAction` ou le premier élément du corps), règles
+  dans l'ordre (`flow::check::evaluate` sur l'en-tête et le corps reçus, XPath compris), sinon
+  l'exemple du contrat, dont les champs scalaires reprennent ceux de la requête ; un appel non
+  simulé reçoit une 404 qui liste ce que le mock simule.
+- Serveur (`mock/server.rs`) : HTTP/1.1 écrit à la main sur le runtime du cœur, `127.0.0.1`
+  seulement, `keep-alive`, délai, arrêt par un `watch`. `Mocks` (registre partagé, `app.manage`
+  et `Workbench::set_mocks`) démarre, arrête (`stop_all` à la sortie d'Arnod), garde le journal
+  (`MAX_CALLS`, `Authorization` masqué) et prévient un `MockListener` : `arnod://mocks` (mocks en
+  cours) et `arnod://mock-appel` (chaque appel). Un envoi d'Arnod vers un mock y est annoncé
+  (`Mocks::announce`) : l'appel porte la requête ou l'étape d'origine. Un run sur l'environnement
+  d'un mock le démarre (`Mocks::ensure_for`).
+- « Nouveau mock » (`mock_proposal`, `mock_create`) : nom sans « API », port libre à partir de
+  4010, variable de l'environnement lue dans les requêtes liées au contrat, sinon `baseUrl` ;
+  la variable partagée de l'environnement est réécrite vers le mock. « Ajouter cet endpoint au
+  contrat… » (`mock_add_endpoint`, OpenAPI seulement) ajoute l'opération au contrat avec le chemin
+  généralisé (`trial::generalize`).
+- Interface : `MocksSection` (barre latérale, section dépliable, « Plus » la propose), contenu
+  `mock` (`MockTab` : endpoints, règles enregistrées seules, port ; vue « Journal » avec le
+  dernier run du projet et `MockJournal`), `NewMockDialog` (aussi depuis l'onglet d'un contrat),
+  `MocksStatus` dans la barre d'état ; store `mocks`, affichage dans `lib/mocks.ts` (pur). Faux
+  cœur : `tests/fakeMocks.ts`.

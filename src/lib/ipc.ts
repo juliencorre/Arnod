@@ -9,6 +9,13 @@ import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  MockCall,
+  MockCallChange,
+  MockCreate,
+  MockProposal,
+  MockSpec,
+  MockView,
+  RunningMock,
   Appearance,
   CasePreview,
   CasesOutcome,
@@ -750,6 +757,57 @@ export const ipc = {
     choice: ScriptChoice,
   ): Promise<ImportReport | null> =>
     call<ImportReport | null>("flow_rewrite", { project, path, phase, step, choice }),
+  // V5 lot D : mocks (3.5-a à 3.5-d).
+  /** Mocks déclarés du projet, avec leur état. */
+  mockList: (project: string): Promise<MockView[]> => call<MockView[]>("mock_list", { project }),
+  /** Mocks en cours, tous projets (barre d'état). */
+  mockRunning: (): Promise<RunningMock[]> => call<RunningMock[]>("mock_running"),
+  /** Proposition de « Nouveau mock » pour un contrat. */
+  mockProposal: (project: string, contract: string): Promise<MockProposal> =>
+    call<MockProposal>("mock_proposal", { project, contract }),
+  /** Le port est-il libre sur le poste ? */
+  mockPortFree: (port: number): Promise<boolean> => call<boolean>("mock_port_free", { port }),
+  /** Crée un mock, et le démarre si `start`. */
+  mockCreate: (project: string, create: MockCreate, start: boolean): Promise<MockView> =>
+    call<MockView>("mock_create", { project, create, start }),
+  mockStart: (project: string, name: string): Promise<MockView> =>
+    call<MockView>("mock_start", { project, name }),
+  mockStop: (project: string, name: string): Promise<MockView> =>
+    call<MockView>("mock_stop", { project, name }),
+  mockRestart: (project: string, name: string): Promise<MockView> =>
+    call<MockView>("mock_restart", { project, name }),
+  mockStopAll: (): Promise<void> => call<undefined>("mock_stop_all"),
+  /** « Ouvrir ↗ » : l'adresse du mock dans le navigateur du système. */
+  mockOpen: (project: string, name: string): Promise<void> =>
+    call<undefined>("mock_open", { project, name }),
+  /** Enregistre un mock (règles, délais, port) ; remet aussi un mock supprimé. */
+  mockSave: (project: string, name: string, spec: MockSpec): Promise<MockView> =>
+    call<MockView>("mock_save", { project, name, spec }),
+  /** Supprime un mock ; rend sa déclaration pour « Annuler ». */
+  mockDelete: (project: string, name: string): Promise<MockSpec> =>
+    call<MockSpec>("mock_delete", { project, name }),
+  mockJournal: (project: string, name: string): Promise<MockCall[]> =>
+    call<MockCall[]>("mock_journal", { project, name }),
+  mockJournalClear: (project: string, name: string): Promise<void> =>
+    call<undefined>("mock_journal_clear", { project, name }),
+  /** « Créer une règle depuis cet appel ». */
+  mockRuleFromCall: (project: string, name: string, callId: number): Promise<MockView> =>
+    call<MockView>("mock_rule_from_call", { project, name, call: callId }),
+  /** « Copier en cURL » d'un appel du journal. */
+  mockCurl: (project: string, name: string, callId: number): Promise<string> =>
+    call<string>("mock_curl", { project, name, call: callId }),
+  /** Chemin proposé pour ajouter au contrat l'endpoint d'un appel non simulé. */
+  mockEndpointPath: (project: string, name: string, callId: number): Promise<string> =>
+    call<string>("mock_endpoint_path", { project, name, call: callId }),
+  /** « Ajouter cet endpoint au contrat… ». */
+  mockAddEndpoint: (
+    project: string,
+    name: string,
+    method: string,
+    path: string,
+    summary: string,
+  ): Promise<MockView> =>
+    call<MockView>("mock_add_endpoint", { project, name, method, path, summary }),
   /** Étape requête insérée : la requête d'une opération d'un contrat, sans lien (4.3-b quater). */
   flowStepOperation: (
     project: string,
@@ -1286,6 +1344,9 @@ export const EVENTS = {
   interface: "arnod://interface",
   // Version 2, lot E : état de la synchronisation d'un projet.
   sync: "arnod://synchro",
+  // V5 lot D : mocks en cours, et chaque appel reçu par un mock.
+  mocks: "arnod://mocks",
+  mockCall: "arnod://mock-appel",
 } as const;
 
 /** Abonnements aux événements du cœur ; chacun renvoie sa fonction de désabonnement. */
@@ -1381,6 +1442,18 @@ export const events = {
   /** Version 2, lot E : synchronisation vérifiée, récupérée ou envoyée (toutes les fenêtres). */
   onSync: (handler: (view: SyncView) => void): Promise<UnlistenFn> =>
     listen<SyncView>(EVENTS.sync, (event) => {
+      handler(event.payload);
+    }),
+
+  /** V5 lot D : mocks en cours (démarrage, arrêt, journal effacé). */
+  onMocks: (handler: (running: RunningMock[]) => void): Promise<UnlistenFn> =>
+    listen<RunningMock[]>(EVENTS.mocks, (event) => {
+      handler(event.payload);
+    }),
+
+  /** V5 lot D : appel reçu par un mock (journal en direct). */
+  onMockCall: (handler: (change: MockCallChange) => void): Promise<UnlistenFn> =>
+    listen<MockCallChange>(EVENTS.mockCall, (event) => {
       handler(event.payload);
     }),
 };

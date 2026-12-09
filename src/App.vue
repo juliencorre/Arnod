@@ -24,6 +24,7 @@ import { useInterfaceStore } from "@/stores/interface";
 import { useNavigationStore } from "@/stores/navigation";
 import { useStartupStore } from "@/stores/startup";
 import { useToastStore } from "@/stores/toasts";
+import { useMocksStore } from "@/stores/mocks";
 import { useUpdatesStore } from "@/stores/updates";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -59,6 +60,8 @@ async function boot(): Promise<void> {
       catalog.subscribe(),
       workbench.subscribe(),
       contracts.subscribe(),
+      // V5 lot D : mocks en cours et journaux en direct.
+      useMocksStore().subscribe(),
       // Lot L : progression d'une mise à jour, annoncée par la fenêtre principale.
       useUpdatesStore().subscribe(windows.kind === "main"),
     ]);

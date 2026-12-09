@@ -31,6 +31,7 @@ const crumbs = computed<string[]>(() => {
   if (content.kind === "run") return [project, "Run"];
   if (content.kind === "importReport") return [project, "Rapport d'import"];
   if (content.kind === "environments") return [project, "Environnements"];
+  if (content.kind === "mock") return [project, "Mocks", content.name];
   if (content.kind === "contract") {
     const name =
       contracts.open[contractKey(content.projectId, content.path)]?.view?.name ??

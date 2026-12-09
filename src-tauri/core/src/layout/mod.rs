@@ -54,6 +54,9 @@ pub enum Content {
     /// Environnements d'un projet (3.3-a, AM43) : la page qui remplace la fenêtre de gestion.
     #[serde(rename_all = "camelCase")]
     Environments { project_id: Uuid },
+    /// V5 lot D : un mock du projet, par son nom (3.5-b).
+    #[serde(rename_all = "camelCase")]
+    Mock { project_id: Uuid, name: String },
 }
 
 impl Content {
@@ -66,7 +69,8 @@ impl Content {
             | Self::ImportReport { project_id }
             | Self::Test { project_id, .. }
             | Self::Folder { project_id, .. }
-            | Self::Environments { project_id } => Some(*project_id),
+            | Self::Environments { project_id }
+            | Self::Mock { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -770,7 +774,8 @@ impl Layout {
                 Content::Run { .. }
                 | Content::Result
                 | Content::ImportReport { .. }
-                | Content::Environments { .. } => false,
+                | Content::Environments { .. }
+                | Content::Mock { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

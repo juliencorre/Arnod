@@ -134,6 +134,24 @@ export type CommandName =
   | "flow_add_step"
   | "flow_remove_step"
   | "flow_rewrite"
+  | "mock_list"
+  | "mock_running"
+  | "mock_proposal"
+  | "mock_port_free"
+  | "mock_create"
+  | "mock_start"
+  | "mock_stop"
+  | "mock_restart"
+  | "mock_stop_all"
+  | "mock_open"
+  | "mock_save"
+  | "mock_delete"
+  | "mock_journal"
+  | "mock_journal_clear"
+  | "mock_rule_from_call"
+  | "mock_curl"
+  | "mock_endpoint_path"
+  | "mock_add_endpoint"
   | "flow_step_operation"
   | "hooks_remove_step"
   | "hooks_read"
@@ -1185,7 +1203,9 @@ export type ContentRef =
   /** Vue d'un dossier du référentiel, son contenu dans l'ordre d'exécution (4.1-a bis, AM37). */
   | { kind: "folder"; projectId: string; path: string }
   /** Environnements d'un projet (3.3-a, AM43) : la page qui remplace la fenêtre de gestion. */
-  | { kind: "environments"; projectId: string };
+  | { kind: "environments"; projectId: string }
+  /** V5 lot D : un mock du projet, par son nom (3.5-b). */
+  | { kind: "mock"; projectId: string; name: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -1324,7 +1344,7 @@ export interface RunChange {
 }
 
 /** Partie d'un projet modifiée (`ProjectScope`). */
-export type ProjectScope = "tree" | "request" | "environments" | "contracts";
+export type ProjectScope = "tree" | "request" | "environments" | "contracts" | "mocks";
 
 /** Modification d'un projet diffusée par `arnod://projet` (`ProjectChange`). */
 export interface ProjectChange {
@@ -3161,4 +3181,135 @@ export interface Literal {
   value: string;
   /** `body.items[0].sku`, `query.limit`. */
   location: string;
+}
+
+// ---------------------------------------------------------------------------
+// Mocks (docs/plan-v5.md, lot D, MK1 à MK3, R10)
+// ---------------------------------------------------------------------------
+
+/** Règle de réponse d'un endpoint : si la condition tient sur l'appel reçu, cette réponse. */
+export interface MockRule {
+  /** Condition lue dans l'appel : `body.…`, `headers.…` ou un XPath. */
+  when: FlowCheck;
+  status: number;
+  body: string;
+  /** Libellé de la réponse (« Paiement refusé · plafond »). */
+  note: string;
+}
+
+/** Réglages d'un endpoint simulé. */
+export interface EndpointSpec {
+  /** Délai avant la réponse, en millisecondes. */
+  delay: number;
+  rules: MockRule[];
+}
+
+/** Mock déclaré dans le projet (`extensions.arnod.mocks`). */
+export interface MockSpec {
+  contract: string;
+  port: number;
+  /** Environnement qui démarre le mock au lancement d'un run. */
+  environment?: string;
+  /** Variable de cet environnement qui pointe sur le mock. */
+  variable?: string;
+  endpoints: Record<string, EndpointSpec>;
+}
+
+/** Endpoint d'un mock. */
+export interface MockEndpoint {
+  key: string;
+  method: string;
+  path: string;
+  summary?: string;
+  /** Statut de l'exemple du contrat. */
+  status: number;
+  /** Le contrat donne un exemple de réponse. */
+  example: boolean;
+  delay: number;
+  rules: MockRule[];
+  calls: number;
+}
+
+/** Variable d'un environnement qui pointe sur le mock. */
+export interface MockUse {
+  environment: string;
+  variable: string;
+}
+
+/** Mock du projet (3.5-b). */
+export interface MockView {
+  name: string;
+  spec: MockSpec;
+  contractTitle: string;
+  contractVersion: string;
+  /** Contrat illisible ou absent : le mock ne démarre pas. */
+  error?: string;
+  url: string;
+  running: boolean;
+  /** Démarré à (ms). */
+  since?: number;
+  endpoints: MockEndpoint[];
+  calls: number;
+  usedBy: MockUse[];
+}
+
+/** Mock en cours, tous projets (barre d'état, 3.5-d). */
+export interface RunningMock {
+  project: string;
+  name: string;
+  port: number;
+  url: string;
+  since: number;
+  calls: number;
+}
+
+/** Appel reçu par un mock (journal, 3.5-c). */
+export interface MockCall {
+  id: number;
+  at: number;
+  method: string;
+  path: string;
+  /** Endpoint rapproché ; absent : aucun (404). */
+  endpoint?: string;
+  /** Règle appliquée, à partir de 1. */
+  rule?: number;
+  hasRules: boolean;
+  status: number;
+  statusText: string;
+  duration: number;
+  requestHeaders: ResponseHeader[];
+  requestBody: string;
+  responseHeaders: ResponseHeader[];
+  responseBody: string;
+  /** Requête ou étape d'Arnod à l'origine de l'appel. */
+  origin?: string;
+}
+
+/** Appel reçu par un mock, diffusé par `arnod://mock-appel`. */
+export interface MockCallChange {
+  projectId: string;
+  name: string;
+  call: MockCall;
+}
+
+/** Proposition de « Nouveau mock » (3.5-a). */
+export interface MockProposal {
+  name: string;
+  contract: string;
+  contractTitle: string;
+  contractVersion: string;
+  port: number;
+  endpoints: MockEndpoint[];
+  environment?: string;
+  variable: string;
+  url: string;
+}
+
+/** Création d'un mock. */
+export interface MockCreate {
+  name: string;
+  contract: string;
+  port: number;
+  environment: string | null;
+  variable: string | null;
 }

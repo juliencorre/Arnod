@@ -23,6 +23,7 @@ pub mod input;
 pub mod layout;
 pub mod local;
 pub mod manifest;
+pub mod mock;
 pub mod network;
 pub mod opencollection;
 pub mod postman;
