@@ -64,6 +64,18 @@ pub enum Content {
         product: String,
         version: Option<String>,
     },
+    /// V7 lot B : le référentiel d'exigences (6.2-a) ou l'un de ses dossiers (6.2-a bis) ;
+    /// `folder` relatif à `recette/exigences/`, `""` : la racine.
+    #[serde(rename_all = "camelCase")]
+    Requirements { project_id: Uuid, folder: String },
+    /// V7 lot B : une exigence (6.2-b) ; `id` absent : « Nouvelle exigence » dans `folder`
+    /// (6.2-a ter).
+    #[serde(rename_all = "camelCase")]
+    Requirement {
+        project_id: Uuid,
+        id: Option<String>,
+        folder: String,
+    },
 }
 
 impl Content {
@@ -78,7 +90,9 @@ impl Content {
             | Self::Folder { project_id, .. }
             | Self::Environments { project_id }
             | Self::Mock { project_id, .. }
-            | Self::Product { project_id, .. } => Some(*project_id),
+            | Self::Product { project_id, .. }
+            | Self::Requirements { project_id, .. }
+            | Self::Requirement { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -784,7 +798,9 @@ impl Layout {
                 | Content::ImportReport { .. }
                 | Content::Environments { .. }
                 | Content::Mock { .. }
-                | Content::Product { .. } => false,
+                | Content::Product { .. }
+                | Content::Requirements { .. }
+                | Content::Requirement { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

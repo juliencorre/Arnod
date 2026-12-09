@@ -127,7 +127,10 @@ schéma OpenCollection ne décrit pas la recette) ; aucun champ n'est ajouté au
 
 - [x] **A1** Produits et versions : `recette/produits.yml`, CRUD, ordre, état ; 6.1-a à c ;
       version métier d'un test (étiquette `version:`) et test retenu pour une version.
-- [ ] **B1** Exigences : fichiers, dossiers, CRUD, cycle de vie ; 6.2-a à b quater.
+- [x] **B1** Exigences : fichiers, dossiers, CRUD, cycle de vie ; 6.2-a à b quater (PR #146).
+      Écarts reportés à B2 : import CSV, onglet « Couverture », « Créer un test », « + Test »,
+      « Lier un test », étiquettes `exig:` posées sur une requête (B1 ne lit que celles du
+      `folder.yml` d'un test). Un dossier d'exigences est un répertoire dont le nom est le libellé.
 - [ ] **B2** Liens et couverture : étiquettes `exig:`, « Couvre », test créé depuis un critère,
       couverture d'une version ; 6.2-b quinquies, 6.2-c, 6.2-d.
 - [ ] **C1** Validations et campagnes, exécutions par environnement, compte rendu, plans de test ;

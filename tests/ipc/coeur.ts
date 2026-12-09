@@ -95,7 +95,7 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
 
@@ -120,6 +120,14 @@ export type CookieView = { name: string, value: string, path: string, expiresAt:
 export type CreatedTest = { folder: string, step: string, };
 
 export type CredentialsPlacement = "basicAuthHeader" | "body";
+
+export type Criterion = { id: string, text: string, };
+
+export type CriterionCoverage = { id: string, text: string, tests: number, };
+
+export type CriterionDraft = { id: string | null, text: string, };
+
+export type Criticality = "critical" | "high" | "medium" | "low";
 
 export type CurlCopy = { command: string, environment: string, };
 
@@ -182,6 +190,8 @@ export type ExtractionScope = "runtime" | "environment" | "request" | "folder" |
 export type FailureCause = "certificate" | "proxy" | "proxyAuth" | "dns" | "unreachable" | "timeout" | "tls" | "other";
 
 export type FileConflict = { item: SharedItem, author: string, at: number, elements: Array<SyncConflictElement>, merged: Array<SyncMergedElement>, ours: string | null, theirs: string | null, };
+
+export type FileProblem = { path: string, message: string, };
 
 export type Filed = { moved: Array<[string, string]>, left: Array<string>, contract: string, contractName: string, };
 
@@ -301,6 +311,8 @@ export type LayoutNode = { "kind": "zone" } & ZoneView | { "kind": "split", id: 
 
 export type LayoutPreset = "one" | "twoColumns" | "twoRows" | "three" | "four";
 
+export type LinkedTest = { path: string, name: string, criteria: Array<string>, version: string | null, };
+
 export type LinkedView = { path: string, name: string, method: HttpMethod, examples: Array<ExampleRef>, };
 
 export type Literal = { name: string, value: string, location: string, };
@@ -344,6 +356,8 @@ export type NetworkPrefsInput = { proxy: ProxyPrefs, proxyPassword: string | nul
 export type NetworkView = { proxy: ProxyPrefs, hasProxyPassword: boolean, system: SystemProxy, connectTimeoutMs: number, systemAuthorities: number, authorities: Array<AuthorityView>, };
 
 export type NewEnvironment = { name: string, baseUrl: string, copyFrom: string | null, after: string | null, protected: boolean, useNow: boolean, };
+
+export type NewRequirement = { id: string, product: string, since: string, draft: RequirementDraft, };
 
 export type NewVersion = { number: string, label: string, after: string | null, due: string, contracts: VersionContracts, };
 
@@ -438,6 +452,26 @@ export type RequestResult = { projectId: string, path: string, sending: boolean,
 export type RequestSettings = { timeoutMs: number | null, followRedirects: boolean | null, maxRedirects: number | null, encodeUrl: boolean | null, };
 
 export type RequestStatus = { passed: boolean, at: number, httpStatus?: number, };
+
+export type Requirement = { format: number, id: string, title: string, description: string, product: string, type: RequirementKind, criticality: Criticality, criteria: Array<Criterion>, lastCriterion: number, since: string, until?: string, replaces?: string, replacedBy?: string, source: string, endpoints: Array<string>, };
+
+export type RequirementChangeLine = { what: string, before: string, after: string, };
+
+export type RequirementCheck = { changes: Array<RequirementChangeLine>, replacementId: string, until: string | null, from: string | null, };
+
+export type RequirementDetail = { requirement: Requirement, folder: string, file: string, status: RequirementStatus, criteria: Array<CriterionCoverage>, tests: Array<LinkedTest>, replaces: RequirementRow | null, replacedBy: RequirementRow | null, suggestedEnd: string | null, };
+
+export type RequirementDraft = { title: string, description: string, type: RequirementKind, criticality: Criticality, criteria: Array<CriterionDraft>, folder: string, source: string, endpoints: Array<string>, };
+
+export type RequirementKind = "business" | "security" | "operations" | "regulatory";
+
+export type RequirementRow = { id: string, title: string, folder: string, product: string, type: RequirementKind, criticality: Criticality, since: string, until: string | null, tests: number, status: RequirementStatus, };
+
+export type RequirementStatus = "ended" | "covered" | "partial" | "uncovered";
+
+export type RequirementsChange = { view: RequirementsView, id: string | null, undo: string | null, };
+
+export type RequirementsView = { folders: Array<string>, requirements: Array<RequirementRow>, problems: Array<FileProblem>, };
 
 export type ResolvedSettings = { timeoutMs: number, followRedirects: boolean, maxRedirects: number, encodeUrl: boolean, };
 
@@ -1087,6 +1121,23 @@ export type CheckVersionEdit = Check<Same<Ipc.VersionEdit, VersionEdit>>;
 export type CheckTestVersion = Check<Same<Ipc.TestVersion, TestVersion>>;
 export type CheckAppliedTest = Check<Same<Ipc.AppliedTest, AppliedTest>>;
 export type CheckApplied = Check<Same<Ipc.Applied, Applied>>;
+export type CheckRequirementKind = Check<Same<Ipc.RequirementKind, RequirementKind>>;
+export type CheckCriticality = Check<Same<Ipc.Criticality, Criticality>>;
+export type CheckCriterion = Check<Same<Ipc.Criterion, Criterion>>;
+export type CheckRequirement = Check<Same<Ipc.Requirement, Requirement>>;
+export type CheckCriterionDraft = Check<Same<Ipc.CriterionDraft, CriterionDraft>>;
+export type CheckRequirementDraft = Check<Same<Ipc.RequirementDraft, RequirementDraft>>;
+export type CheckNewRequirement = Check<Same<Ipc.NewRequirement, NewRequirement>>;
+export type CheckRequirementStatus = Check<Same<Ipc.RequirementStatus, RequirementStatus>>;
+export type CheckRequirementRow = Check<Same<Ipc.RequirementRow, RequirementRow>>;
+export type CheckFileProblem = Check<Same<Ipc.FileProblem, FileProblem>>;
+export type CheckRequirementsView = Check<Same<Ipc.RequirementsView, RequirementsView>>;
+export type CheckCriterionCoverage = Check<Same<Ipc.CriterionCoverage, CriterionCoverage>>;
+export type CheckLinkedTest = Check<Same<Ipc.LinkedTest, LinkedTest>>;
+export type CheckRequirementDetail = Check<Same<Ipc.RequirementDetail, RequirementDetail>>;
+export type CheckRequirementsChange = Check<Same<Ipc.RequirementsChange, RequirementsChange>>;
+export type CheckRequirementChangeLine = Check<Same<Ipc.RequirementChangeLine, RequirementChangeLine>>;
+export type CheckRequirementCheck = Check<Same<Ipc.RequirementCheck, RequirementCheck>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

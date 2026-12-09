@@ -10,6 +10,12 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
   Applied,
+  NewRequirement,
+  RequirementCheck,
+  RequirementDetail,
+  RequirementDraft,
+  RequirementsChange,
+  RequirementsView,
   NewVersion,
   ProductVersionState,
   ProductsChange,
@@ -895,6 +901,83 @@ export const ipc = {
   /** Nouvelle version d'un test : copie sœur « Nom (v3) » ; rend son chemin. */
   recetteTestNewVersion: (project: string, test: string, version: string): Promise<string> =>
     call<string>("recette_test_new_version", { project, test, version }),
+  // V7 lot B1 : exigences (6.2-a à 6.2-b quater).
+  recetteRequirements: (project: string): Promise<RequirementsView> =>
+    call<RequirementsView>("recette_requirements", { project }),
+  recetteRequirement: (project: string, id: string): Promise<RequirementDetail> =>
+    call<RequirementDetail>("recette_requirement", { project, id }),
+  /** Identifiant proposé pour une nouvelle exigence du dossier (6.2-a ter). */
+  recetteRequirementPropose: (project: string, folder: string): Promise<string> =>
+    call<string>("recette_requirement_propose", { project, folder }),
+  recetteRequirementCreate: (
+    project: string,
+    requirement: NewRequirement,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_create", { project, requirement }),
+  /** Ce que change la saisie, et la remplaçante proposée (6.2-b ter). */
+  recetteRequirementCheck: (
+    project: string,
+    id: string,
+    draft: RequirementDraft,
+  ): Promise<RequirementCheck> =>
+    call<RequirementCheck>("recette_requirement_check", { project, id, draft }),
+  /** « Modifier » : correction sans `until`, sinon fin en `until` et remplaçante. */
+  recetteRequirementEdit: (
+    project: string,
+    id: string,
+    draft: RequirementDraft,
+    until: string | null,
+    replacement: string | null,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_edit", {
+      project,
+      id,
+      draft,
+      until,
+      replacement,
+    }),
+  recetteRequirementTerminate: (
+    project: string,
+    id: string,
+    until: string | null,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_terminate", { project, id, until }),
+  recetteRequirementDuplicate: (project: string, id: string): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_duplicate", { project, id }),
+  recetteRequirementMove: (
+    project: string,
+    id: string,
+    folder: string,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_move", { project, id, folder }),
+  recetteRequirementDelete: (project: string, id: string): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_delete", { project, id }),
+  recetteRequirementFolderCreate: (
+    project: string,
+    parent: string,
+    name: string,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_folder_create", { project, parent, name }),
+  recetteRequirementFolderRename: (
+    project: string,
+    folder: string,
+    name: string,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_folder_rename", { project, folder, name }),
+  recetteRequirementFolderMove: (
+    project: string,
+    folder: string,
+    parent: string,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_folder_move", { project, folder, parent }),
+  recetteRequirementFolderDelete: (
+    project: string,
+    folder: string,
+    target: string | null,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_folder_delete", { project, folder, target }),
+  recetteRequirementUndo: (project: string, token: string): Promise<RequirementsView> =>
+    call<RequirementsView>("recette_requirement_undo", { project, token }),
   /** Étape requête insérée : la requête d'une opération d'un contrat, sans lien (4.3-b quater). */
   flowStepOperation: (
     project: string,

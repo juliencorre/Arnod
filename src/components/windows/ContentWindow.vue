@@ -14,6 +14,7 @@ import { ipc } from "@/lib/ipc";
 import { useCatalogStore } from "@/stores/catalog";
 import { contractKey, useContractsStore } from "@/stores/contracts";
 import { useRecetteStore } from "@/stores/recette";
+import { useRequirementsStore } from "@/stores/requirements";
 import { useWindowsStore } from "@/stores/windows";
 import { findRequest, requestKey, useWorkbenchStore } from "@/stores/workbench";
 
@@ -23,6 +24,7 @@ const drafts = useDrafts();
 const workbench = useWorkbenchStore();
 const contracts = useContractsStore();
 const recette = useRecetteStore();
+const requirements = useRequirementsStore();
 
 /** Projet, dossiers et nom de l'onglet actif. */
 const crumbs = computed<string[]>(() => {
@@ -36,6 +38,8 @@ const crumbs = computed<string[]>(() => {
   if (content.kind === "mock") return [project, "Mocks", content.name];
   if (content.kind === "product")
     return [project, "Produits et versions", recette.tabName(content)];
+  if (content.kind === "requirements" || content.kind === "requirement")
+    return [project, ...requirements.crumbs(content)];
   if (content.kind === "contract") {
     const name =
       contracts.open[contractKey(content.projectId, content.path)]?.view?.name ??

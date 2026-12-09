@@ -24,6 +24,8 @@ import RunPanel from "@/components/workbench/RunPanel.vue";
 import EnvironmentsTab from "@/components/workbench/EnvironmentsTab.vue";
 import MockTab from "@/components/mocks/MockTab.vue";
 import ProductTab from "@/components/recette/ProductTab.vue";
+import RequirementTab from "@/components/recette/RequirementTab.vue";
+import RequirementsTab from "@/components/recette/RequirementsTab.vue";
 import FolderTab from "@/components/zones/FolderTab.vue";
 import ProjectWelcome from "@/components/zones/ProjectWelcome.vue";
 import RequestTab from "@/components/zones/RequestTab.vue";
@@ -615,6 +617,19 @@ const welcome = computed(
           :project-id="activeTab.content.projectId"
           :product="activeTab.content.product"
           :version="activeTab.content.version"
+        />
+        <RequirementsTab
+          v-else-if="activeTab.content.kind === 'requirements'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :folder="activeTab.content.folder"
+        />
+        <RequirementTab
+          v-else-if="activeTab.content.kind === 'requirement'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :requirement-id="activeTab.content.id"
+          :folder="activeTab.content.folder"
         />
         <div v-else class="zone__run">
           <RunPanel :project-id="activeTab.content.projectId" />

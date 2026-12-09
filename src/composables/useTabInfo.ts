@@ -6,6 +6,7 @@ import { useCatalogStore } from "@/stores/catalog";
 import { contractKey, useContractsStore } from "@/stores/contracts";
 import { useImportStore } from "@/stores/imports";
 import { useRecetteStore } from "@/stores/recette";
+import { useRequirementsStore } from "@/stores/requirements";
 import { findRequest, requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type { ContentTab } from "@/types/ipc";
 
@@ -21,6 +22,7 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
   const contracts = useContractsStore();
   const imports = useImportStore();
   const recette = useRecetteStore();
+  const requirements = useRequirementsStore();
 
   /** Libellé, méthode et état d'un onglet. */
   return function info(tab: ContentTab): { name: string; badge: string; dirty: boolean } {
@@ -41,6 +43,9 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
     }
     if (content.kind === "product") {
       return { name: recette.tabName(content), badge: "PROD", dirty: false };
+    }
+    if (content.kind === "requirements" || content.kind === "requirement") {
+      return { name: requirements.tabName(content), badge: "EXIG", dirty: false };
     }
     if (content.kind === "importReport") {
       const report = imports.reports[content.projectId];

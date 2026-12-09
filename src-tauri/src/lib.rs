@@ -66,6 +66,7 @@ pub fn run() {
         .manage(commands::updates::UpdatesState::default())
         .manage(commands::search::SearchCache::default())
         .manage(commands::recette::RecetteUndo::default())
+        .manage(commands::requirements::RequirementUndo::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .setup(|app| {
@@ -308,6 +309,21 @@ pub fn run() {
             commands::recette::recette_applied,
             commands::recette::recette_test_version,
             commands::recette::recette_test_new_version,
+            commands::requirements::recette_requirements,
+            commands::requirements::recette_requirement,
+            commands::requirements::recette_requirement_propose,
+            commands::requirements::recette_requirement_create,
+            commands::requirements::recette_requirement_check,
+            commands::requirements::recette_requirement_edit,
+            commands::requirements::recette_requirement_terminate,
+            commands::requirements::recette_requirement_duplicate,
+            commands::requirements::recette_requirement_move,
+            commands::requirements::recette_requirement_delete,
+            commands::requirements::recette_requirement_folder_create,
+            commands::requirements::recette_requirement_folder_rename,
+            commands::requirements::recette_requirement_folder_move,
+            commands::requirements::recette_requirement_folder_delete,
+            commands::requirements::recette_requirement_undo,
             commands::flows::flow_step_operation,
             commands::flows::hooks_remove_step,
             commands::flows::hooks_read,

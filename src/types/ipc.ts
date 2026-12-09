@@ -172,6 +172,21 @@ export type CommandName =
   | "recette_applied"
   | "recette_test_version"
   | "recette_test_new_version"
+  | "recette_requirements"
+  | "recette_requirement"
+  | "recette_requirement_propose"
+  | "recette_requirement_create"
+  | "recette_requirement_check"
+  | "recette_requirement_edit"
+  | "recette_requirement_terminate"
+  | "recette_requirement_duplicate"
+  | "recette_requirement_move"
+  | "recette_requirement_delete"
+  | "recette_requirement_folder_create"
+  | "recette_requirement_folder_rename"
+  | "recette_requirement_folder_move"
+  | "recette_requirement_folder_delete"
+  | "recette_requirement_undo"
   | "flow_step_operation"
   | "hooks_remove_step"
   | "hooks_read"
@@ -1229,7 +1244,11 @@ export type ContentRef =
   /** V5 lot D : un mock du projet, par son nom (3.5-b). */
   | { kind: "mock"; projectId: string; name: string }
   /** V7 lot A : un produit (6.1-a), ou l'une de ses versions métier (6.1-b). */
-  | { kind: "product"; projectId: string; product: string; version: string | null };
+  | { kind: "product"; projectId: string; product: string; version: string | null }
+  /** V7 lot B : référentiel d'exigences (6.2-a) ou un dossier (6.2-a bis), `""` : la racine. */
+  | { kind: "requirements"; projectId: string; folder: string }
+  /** V7 lot B : une exigence (6.2-b) ; `id` nul : « Nouvelle exigence » (6.2-a ter). */
+  | { kind: "requirement"; projectId: string; id: string | null; folder: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -3578,4 +3597,148 @@ export interface AppliedTest {
 export interface Applied {
   version: string;
   tests: AppliedTest[];
+}
+
+// Exigences (docs/plan-v7.md, lot B1, 6.2-a à 6.2-b quater)
+
+/** Nature d'une exigence (6.2-a). */
+export type RequirementKind = "business" | "security" | "operations" | "regulatory";
+
+/** Criticité d'une exigence (6.2-a). */
+export type Criticality = "critical" | "high" | "medium" | "low";
+
+/** Critère d'acceptation : son identifiant (`C4`) ne change jamais. */
+export interface Criterion {
+  id: string;
+  text: string;
+}
+
+/** Une exigence, écrite dans `recette/exigences/<dossiers…>/<ID>.yml`. */
+export interface Requirement {
+  format: number;
+  /** `EX-PAI-012`. */
+  id: string;
+  title: string;
+  description: string;
+  /** Identifiant du produit. */
+  product: string;
+  type: RequirementKind;
+  criticality: Criticality;
+  criteria: Criterion[];
+  /** Dernier numéro de critère attribué (R5). */
+  lastCriterion: number;
+  /** Version métier de création. */
+  since: string;
+  /** Dernière version où elle s'applique ; absente : toujours en vigueur. */
+  until?: string;
+  replaces?: string;
+  replacedBy?: string;
+  source: string;
+  endpoints: string[];
+}
+
+/** Un critère saisi ; `id` nul pour un critère nouveau. */
+export interface CriterionDraft {
+  id: string | null;
+  text: string;
+}
+
+/** Ce qui se saisit dans la fiche (6.2-a ter, 6.2-b ter) ; `folder` relatif à `exigences/`. */
+export interface RequirementDraft {
+  title: string;
+  description: string;
+  type: RequirementKind;
+  criticality: Criticality;
+  criteria: CriterionDraft[];
+  folder: string;
+  source: string;
+  endpoints: string[];
+}
+
+/** « Nouvelle exigence » (6.2-a ter). */
+export interface NewRequirement {
+  id: string;
+  product: string;
+  since: string;
+  draft: RequirementDraft;
+}
+
+/** État d'une exigence dans le référentiel (6.2-a). */
+export type RequirementStatus = "ended" | "covered" | "partial" | "uncovered";
+
+/** Une ligne du référentiel (6.2-a, 6.2-a bis). */
+export interface RequirementRow {
+  id: string;
+  title: string;
+  folder: string;
+  product: string;
+  type: RequirementKind;
+  criticality: Criticality;
+  since: string;
+  until: string | null;
+  tests: number;
+  status: RequirementStatus;
+}
+
+/** Un fichier de la recette illisible (R1), jamais réécrit. */
+export interface FileProblem {
+  path: string;
+  message: string;
+}
+
+/** Le référentiel d'un projet. */
+export interface RequirementsView {
+  folders: string[];
+  requirements: RequirementRow[];
+  problems: FileProblem[];
+}
+
+/** Un critère et le nombre de tests qui le visent (6.2-b). */
+export interface CriterionCoverage {
+  id: string;
+  text: string;
+  tests: number;
+}
+
+/** Un test lié à l'exigence ; `criteria` vide : l'exigence entière. */
+export interface LinkedTest {
+  path: string;
+  name: string;
+  criteria: string[];
+  version: string | null;
+}
+
+/** Une exigence ouverte (6.2-b). */
+export interface RequirementDetail {
+  requirement: Requirement;
+  folder: string;
+  file: string;
+  status: RequirementStatus;
+  criteria: CriterionCoverage[];
+  tests: LinkedTest[];
+  replaces: RequirementRow | null;
+  replacedBy: RequirementRow | null;
+  suggestedEnd: string | null;
+}
+
+/** Référentiel après une modification ; `id` : exigence ou dossier touché ; `undo` : jeton. */
+export interface RequirementsChange {
+  view: RequirementsView;
+  id: string | null;
+  undo: string | null;
+}
+
+/** Une différence qui change le sens (6.2-b ter, « Ce qui change »). */
+export interface RequirementChangeLine {
+  what: string;
+  before: string;
+  after: string;
+}
+
+/** Ce que la fiche montre pendant une modification (6.2-b ter). */
+export interface RequirementCheck {
+  changes: RequirementChangeLine[];
+  replacementId: string;
+  until: string | null;
+  from: string | null;
 }

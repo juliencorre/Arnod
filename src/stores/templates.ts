@@ -9,6 +9,7 @@ import { ref } from "vue";
 import { ipc } from "@/lib/ipc";
 import { useMocksStore } from "@/stores/mocks";
 import { useRecetteStore } from "@/stores/recette";
+import { useRequirementsStore } from "@/stores/requirements";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type {
   InstanceView,
@@ -29,6 +30,12 @@ export const MORE_SECTIONS: { id: string; title: string; hint: string }[] = [
     id: "products",
     title: "Produits et versions",
     hint: "Ce que l'on valide, et dans quel ordre",
+  },
+  // V7 lot B : ce que le produit doit respecter, et les tests qui le vérifient (6.2).
+  {
+    id: "requirements",
+    title: "Exigences",
+    hint: "Ce que le produit doit respecter, critère par critère",
   },
 ];
 
@@ -61,6 +68,10 @@ export const useTemplatesStore = defineStore("templates", () => {
     if (section === "templates" && tree.templates.length > 0) return true;
     if (section === "mocks" && useMocksStore().list(projectId).length > 0) return true;
     if (section === "products" && useRecetteStore().products(projectId).length > 0) return true;
+    if (section === "requirements") {
+      const view = useRequirementsStore().lists[projectId];
+      if (view && (view.requirements.length > 0 || view.folders.length > 0)) return true;
+    }
     return tree.sections.includes(section);
   }
 

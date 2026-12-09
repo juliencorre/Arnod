@@ -15,6 +15,8 @@ import CopyMoveDialog from "@/components/workbench/CopyMoveDialog.vue";
 import NewMockDialog from "@/components/mocks/NewMockDialog.vue";
 // V7 lot A : « Nouvelle version » d'un produit (6.1-c).
 import NewVersionDialog from "@/components/recette/NewVersionDialog.vue";
+// V7 lot B : déplacer, terminer, supprimer une exigence ou un dossier (6.2-a bis à b quater).
+import RequirementDialogs from "@/components/recette/RequirementDialogs.vue";
 // Sélection multiple (4.1-a quater).
 import SelectionBar from "@/components/workbench/SelectionBar.vue";
 </script>
@@ -30,5 +32,6 @@ import SelectionBar from "@/components/workbench/SelectionBar.vue";
   <CopyMoveDialog />
   <NewMockDialog />
   <NewVersionDialog />
+  <RequirementDialogs />
   <SelectionBar />
 </template>

@@ -22,6 +22,7 @@ import { computed, nextTick, useTemplateRef, watch } from "vue";
 import ContractsSection from "@/components/contracts/ContractsSection.vue";
 import MocksSection from "@/components/mocks/MocksSection.vue";
 import ProductsSection from "@/components/recette/ProductsSection.vue";
+import RequirementsSection from "@/components/recette/RequirementsSection.vue";
 import MoreSections from "@/components/templates/MoreSections.vue";
 import TemplatesSection from "@/components/templates/TemplatesSection.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
@@ -36,6 +37,7 @@ import { useCatalogStore } from "@/stores/catalog";
 import { useImportStore } from "@/stores/imports";
 import { useMocksStore } from "@/stores/mocks";
 import { useRecetteStore } from "@/stores/recette";
+import { useRequirementsStore } from "@/stores/requirements";
 import { useNavigationStore } from "@/stores/navigation";
 import { useNetworkStore } from "@/stores/network";
 import { useToastStore } from "@/stores/toasts";
@@ -66,6 +68,7 @@ const network = useNetworkStore();
 const imports = useImportStore();
 const mocks = useMocksStore();
 const recette = useRecetteStore();
+const requirements = useRequirementsStore();
 
 const tree = useTemplateRef<InstanceType<typeof TreePanel>>("tree");
 const contracts = useTemplateRef<InstanceType<typeof ContractsSection>>("contracts");
@@ -86,6 +89,9 @@ watch(
     if (open && !(projectId in mocks.lists)) mocks.load(projectId).catch(() => undefined);
     // V7 lot A : la section « Produits et versions » s'affiche dès le premier produit.
     if (open && !(projectId in recette.lists)) recette.load(projectId).catch(() => undefined);
+    // V7 lot B : « Exigences » dès la première exigence ou le premier dossier.
+    if (open && !(projectId in requirements.lists))
+      requirements.load(projectId).catch(() => undefined);
   },
   { immediate: true },
 );
@@ -312,6 +318,11 @@ defineExpose({
       -->
       <ProductsSection
         v-if="templates.sectionShown(id, 'products')"
+        :project-id="id"
+        :project-name="name"
+      />
+      <RequirementsSection
+        v-if="templates.sectionShown(id, 'requirements')"
         :project-id="id"
         :project-name="name"
       />

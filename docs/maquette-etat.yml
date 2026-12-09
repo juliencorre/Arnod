@@ -1578,14 +1578,66 @@ pages:
     nom: "Exigences"
     version: V7
     liees: ["6.1", "6.6", "4.2"]
+    plans:
+      - "plan-v7 (lot B1 : EX1, EX2, R3 à R5)"
+    journal:
+      - "2026-12-09 : Exigences livrées : section « Exigences » de la barre latérale (dossiers à profondeur libre, glisser une exigence ou un dossier), référentiel filtrable, dossier ouvert, nouvelle exigence (identifiant proposé d'après le dossier), fiche, modifier (correction ou changement de sens : fin et remplaçante), terminer, dupliquer, déplacer, supprimer (un identifiant n'est jamais repris) ; fichiers recette/exigences/<dossiers>/<ID>.yml (a à b quater, plan-v7 lot B1, PR #146)."
     ecrans:
-      a: { etat: à faire }
-      "a bis": { etat: à faire }
-      "a ter": { etat: à faire }
-      b: { etat: à faire }
-      "b bis": { etat: à faire }
-      "b ter": { etat: à faire }
-      "b quater": { etat: à faire }
+      a:
+        etat: livré
+        version: V7
+        pr: [146]
+        captures: [v7-exigences]
+        ecart:
+          - texte: "« Importer un CSV » et l'onglet « Couverture » arrivent avec le lot B2 (plan-v7) ; un dossier est un répertoire de recette/exigences/ dont le nom est le libellé (accents permis)."
+            aligner: code
+          - texte: "« Exigences » est une section dépliable de la barre latérale (décision du 8 décembre), proposée par « Plus » jusqu'à la première exigence."
+            aligner: maquette
+      "a bis":
+        etat: livré
+        version: V7
+        pr: [146]
+        captures: [v7-exigences]
+        ecart:
+          texte: "Le dossier se renomme sur place (F2 ou menu ⋯) ; « + Sous-dossier » et « + Exigence » sont dans l'en-tête du dossier."
+          aligner: maquette
+      "a ter":
+        etat: livré
+        version: V7
+        pr: [146]
+        captures: [v7-exigence-nouvelle]
+        ecart:
+          texte: "« Créer un test » depuis un critère arrive avec le lot B2 (plan-v7)."
+          aligner: code
+      b:
+        etat: livré
+        version: V7
+        pr: [146]
+        captures: [v7-exigence]
+        ecart:
+          texte: "« + Test » et « Lier un test » arrivent avec le lot B2 ; en attendant, un test se lie par l'étiquette exig:<ID>[#Cn] de son folder.yml, lue par la fiche (Q2)."
+          aligner: code
+      "b bis":
+        etat: livré
+        version: V7
+        pr: [146]
+        captures: [v7-exigence]
+      "b ter":
+        etat: livré
+        version: V7
+        pr: [146]
+        captures: [v7-exigence-modifier]
+        ecart:
+          texte: "La fin proposée est la dernière version commencée (livrée ou en cours) ; la remplaçante prend la version suivante et garde les identifiants des critères."
+          aligner: maquette
+      "b quater":
+        etat: livré
+        version: V7
+        pr: [146]
+        captures: [v7-exigence-supprimer]
+        ecart:
+          texte: "La suppression se rattrape par « Annuler » dans la notification ; l'identifiant supprimé est retiré (recette/identifiants.yml) et jamais repris."
+          aligner: maquette
       "b quinquies": { etat: à faire }
       c: { etat: à faire }
       d: { etat: à faire }

@@ -211,7 +211,7 @@ pub fn template_from_request(
 }
 
 /// Sections de la barre latérale que « Plus » propose (R21) : nom affiché par l'interface.
-pub const SECTIONS: [&str; 3] = ["templates", "mocks", "products"];
+pub const SECTIONS: [&str; 4] = ["templates", "mocks", "products", "requirements"];
 
 /// « Afficher » ou masquer une section depuis « Plus » (1.2-d bis, R21) ; rend les sections
 /// affichées.

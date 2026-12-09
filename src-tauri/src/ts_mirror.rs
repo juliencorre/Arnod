@@ -332,6 +332,11 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::products::VersionEdit>();
     v.visit::<crate::recette::versions::Applied>();
     v.visit::<crate::commands::recette::ProductsChange>();
+    v.visit::<crate::recette::req_view::RequirementsView>();
+    v.visit::<crate::recette::req_view::RequirementDetail>();
+    v.visit::<crate::recette::requirements::NewRequirement>();
+    v.visit::<crate::commands::requirements::RequirementsChange>();
+    v.visit::<crate::commands::requirements::RequirementCheck>();
     v.visit::<crate::mock::MockView>();
     v.visit::<crate::mock::MockProposal>();
     v.visit::<crate::mock::MockCreate>();

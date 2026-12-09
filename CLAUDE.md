@@ -72,8 +72,8 @@ du catalogue », « Étape IHM », « Nature Kafka », « Nature gRPC » et « S
 et SFTP »).
 
 **Version 7** (en cours) : `docs/plan-v7.md` (produits et versions, exigences, campagnes, étapes
-manuelles, anomalies ; lots en `claude/v7-<lot>`). Lot A livré (section « Recette : produits et
-versions »).
+manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A et B1 livrés (sections « Recette :
+produits et versions » et « Exigences »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -157,7 +157,7 @@ src/                    Frontend Vue
                         (synchronisation Git), flows (schémas, Avant / Après, propriétés),
                         datasets (jeux de données), templates (templates, « Plus »), runs
                         (côté droit et export de l'onglet du run), mocks (mocks déclarés, en
-                        cours, journaux), recette (produits et versions, ce qui s'applique)
+                        cours, journaux), recette (produits et versions, ce qui s'applique), requirements (exigences)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
@@ -176,7 +176,8 @@ src/                    Frontend Vue
   components/templates/ Section Templates, « Plus », template, utilisation, création
   components/mocks/     Section Mocks, « Nouveau mock », onglet du mock, journal, barre d'état
   components/recette/   Recette (V7) : section « Produits et versions », onglet d'un produit ou
-                        d'une version, « Nouvelle version »
+                        d'une version, « Nouvelle version » ; section « Exigences », référentiel,
+                        fiche et formulaire d'une exigence, ses fenêtres
   components/workspaces/ Vues des workspaces
   components/workbench/ Arborescence, éditeur, réponse, environnements, run, statuts (StatusMark,
                         StatusCount)
@@ -250,7 +251,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
                         réseau du poste, forges, fusion, descriptions en clair, sync.json
     src/command/        Commande `arnod run` d'un test ou d'un dossier, citée pour le terminal (pur)
     src/recette/        Recette (V7) : produits et versions (products.rs, pur), version métier
-                        d'un test (versions.rs), recette/produits.yml (store.rs)
+                        d'un test (versions.rs), recette/produits.yml (store.rs) ; exigences
+                        (requirements.rs, pur), fichiers (req_files.rs), vue et liens (req_view.rs)
     src/mock/           Mocks (V5 lot D) : déclaration, simulation (respond.rs, pur), serveur HTTP
                         local (server.rs), registre des mocks en cours et journaux
     src/network/, input/, curl/, bruno/, import.rs, response/, startup.rs : voir leurs sections
@@ -1814,3 +1816,29 @@ Référence : `docs/plan-v7.md`, lot A (cas PV1 à PV3, règles R1, R2 ; décisi
   `NewVersionDialog` (6.1-c), store `recette` ; « Version métier » et « Nouvelle version du test »
   du menu ⋯ d'un test (`TreeRow`). Affichage dans `lib/recette.ts` (pur). Faux cœur :
   `tests/fakeRecette.ts`.
+
+## Exigences
+
+Référence : `docs/plan-v7.md`, lot B1 (cas EX1, EX2, règles R3 à R5), écrans 6.2-a à 6.2-b quater.
+
+- Une exigence est un fichier `recette/exigences/<dossiers…>/<ID>.yml` (le nom du fichier est
+  l'identifiant, vérifié à la lecture) ; un dossier est un répertoire dont le nom est le libellé.
+  `recette/requirements.rs` (pur) tient les règles : identifiant proposé d'après le dossier
+  (`prefix_for`, `next_id`), critères `C1…` jamais renumérotés (`lastCriterion`), en vigueur
+  (R3 : `since` ≤ V ≤ `until`, ordre de la liste des versions), modifications (`changes`) et
+  « le sens change » (`replace` : l'ancienne prend fin, la remplaçante commence à la version
+  suivante avec les mêmes critères, R4). `req_files.rs` lit et écrit (fichier illisible listé dans
+  `problems`, jamais réécrit) ; un identifiant supprimé rejoint `recette/identifiants.yml` et n'est
+  jamais repris (R5).
+- Lien d'un test (Q2) : étiquette `exig:<ID>[#Cn]` du `folder.yml` du test, jamais montrée ;
+  `req_view.rs` calcule l'état (`ended`, `covered`, `partial`, `uncovered`), la couverture des
+  critères et les tests qui couvrent. Supprimer une exigence retire ses étiquettes. Les liens posés
+  sur une requête, « Couvre » et la couverture d'une version viennent avec le lot B2.
+- Commandes `recette_requirement*` (`commands/requirements.rs`) ; une modification rend la vue et
+  un jeton pour « Annuler » (`recette_requirement_undo`, `tree::undo::Undo`, dossiers retirés
+  compris). Contenus `requirements` (référentiel ou dossier) et `requirement` (`id` nul : nouvelle).
+- Interface : `RequirementsSection` (dépliable, proposée par « Plus »), `RequirementsTab` (6.2-a et
+  a bis), `RequirementTab` et `RequirementForm` (a ter, b à b ter : vérification 250 ms après la
+  frappe), `RequirementDialogs` (déplacer, terminer, supprimer : « Terminer » recommandé pour une
+  exigence couverte) ; store `requirements`, affichage dans `lib/requirements.ts` (pur). Faux
+  cœur : `tests/fakeRequirements.ts`.

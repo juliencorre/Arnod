@@ -4,9 +4,14 @@
 //! (R1).
 
 pub mod products;
+pub mod req_files;
+pub mod req_view;
+pub mod requirements;
 pub mod store;
 pub mod versions;
 
+#[cfg(test)]
+mod req_tests;
 #[cfg(test)]
 mod tests;
 

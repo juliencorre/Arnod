@@ -41,6 +41,10 @@ fn names(layout: &Layout) -> Vec<Vec<String>> {
                     Content::Environments { .. } => "environnements".to_owned(),
                     Content::Mock { name, .. } => format!("mock:{name}"),
                     Content::Product { product, .. } => format!("produit:{product}"),
+                    Content::Requirements { folder, .. } => format!("exigences:{folder}"),
+                    Content::Requirement { id, .. } => {
+                        format!("exigence:{}", id.as_deref().unwrap_or_default())
+                    }
                     Content::Test { path, .. } => format!("test:{path}"),
                     Content::Folder { path, .. } => format!("dossier:{path}"),
                 })

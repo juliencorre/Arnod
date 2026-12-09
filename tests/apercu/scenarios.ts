@@ -25,6 +25,7 @@ import { brunoSource, postmanSource, soapuiSource } from "../fakeImports";
 // V5 lot D : mocks.
 import { seedPaiements } from "../fakeMocks";
 import { boutique as boutiqueProduit } from "../fakeRecette";
+import { boutiqueRequirements } from "../fakeRequirements";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -3862,6 +3863,112 @@ Object.assign(SCENARIOS, {
       await g.cliquer(".products__row--product", "Boutique");
       await g.attendre(150);
       await g.cliquer(".product__head button", "+ Version");
+      await g.attendre(200);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V7 lot B1 - Exigences (6.2-a à 6.2-b quater, docs/plan-v7.md) ------------------------
+
+/** Produits et exigences de démonstration : Paiement, Sécurité, Exploitation. */
+function exigences(): FakeCore {
+  const core = produits();
+  boutiqueRequirements(core.requirements, BOUTIQUE_TESTS);
+  return core;
+}
+
+async function ouvrirExigence(g: Gestes, id: string): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".reqs__row--all", "Toutes les exigences");
+  await g.attendre(150);
+  await g.cliquer(".reqtab__id", id);
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "6.2-a": {
+    description:
+      "Référentiel d'exigences : dossier, type, criticité, versions, tests, état (6.2-a)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--all", "Toutes les exigences");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__check input");
+      await g.attendre(150);
+    },
+  },
+  "6.2-a bis": {
+    description: "Dossier ouvert : sous-dossiers et exigences, menu ⋯ (6.2-a bis)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__chevron");
+      await g.attendre(100);
+      await g.cliquer(".reqs__row--folder", "Paiement");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__link--folder", "Fractionné");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__head button", "⋯");
+      await g.attendre(150);
+    },
+  },
+  "6.2-a ter": {
+    description:
+      "Nouvelle exigence : identifiant proposé, critères, version de création (6.2-a ter)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--folder", "Paiement");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__head button", "+ Exigence");
+      await g.attendre(200);
+      await g.saisir(".reqform__title", "Prévenir avant chaque prélèvement");
+      await g.saisir(".reqform__criterion input", "E-mail trois jours avant le prélèvement");
+      await g.attendre(150);
+    },
+  },
+  "6.2-b": {
+    description:
+      "Une exigence : critères et leurs tests, cycle de vie, tests qui la couvrent (6.2-b)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+    },
+  },
+  "6.2-b bis": {
+    description: "Menu ⋯ d'une exigence : modifier, dupliquer, déplacer, terminer… (6.2-b bis)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__head button", "⋯");
+      await g.attendre(150);
+    },
+  },
+  "6.2-b ter": {
+    description: "Modifier : un critère change, Arnod demande si le sens change (6.2-b ter)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__head button", "Modifier");
+      await g.attendre(150);
+      await g.saisir(
+        ".reqform__criterion:nth-child(2) input",
+        "Commande de 150 € minimum, sinon le paiement fractionné est refusé (422)",
+      );
+      await g.attendre(450);
+      await g.cliquer(".req__meaning input[value='replace']");
+      await g.attendre(150);
+    },
+  },
+  "6.2-b quater": {
+    description: "Supprimer une exigence couverte : la terminer est recommandé (6.2-b quater)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__head button", "⋯");
+      await g.attendre(150);
+      await g.cliquer("[role='menuitem']", "Supprimer");
       await g.attendre(200);
     },
   },

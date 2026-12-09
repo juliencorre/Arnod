@@ -5985,3 +5985,203 @@ describe("Version 7, lot A - Produits et versions (6.1-a à 6.1-c)", () => {
     expect(readFileSync(produits(), "utf8")).toContain("state: delivered");
   });
 });
+
+describe("Version 7, lot B1 - Exigences (6.2-a à 6.2-b quater)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const exigences = () => path.join(project(), "recette", "exigences");
+
+  async function fill(selector: string, value: string): Promise<void> {
+    await browser.execute(
+      (sel, text) => {
+        const input = document.querySelector<HTMLInputElement | HTMLSelectElement>(sel);
+        if (!input) throw new Error(`champ ${sel} introuvable`);
+        input.value = text;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      },
+      selector,
+      value,
+    );
+  }
+
+  async function menuItem(label: string): Promise<void> {
+    await browser.execute((text) => {
+      const item = Array.from(document.querySelectorAll<HTMLElement>("[role='menuitem']")).find(
+        (m) => m.textContent.trim().startsWith(text),
+      );
+      if (!item) throw new Error(`entrée « ${text} » introuvable`);
+      item.click();
+    }, label);
+  }
+
+  it("crée un dossier et une exigence : recette/exigences/ suit (EX1, 6.2-a, 6.2-a ter)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    // La section est proposée par « Plus » tant qu'il n'y a ni exigence ni dossier.
+    await clickHidden('aside button[aria-label^="Plus de sections pour boutique-tests"]');
+    await browser.execute(() => {
+      const item = Array.from(document.querySelectorAll("aside .more__item")).find((li) =>
+        li.textContent.includes("Exigences"),
+      );
+      const show = item?.querySelector<HTMLElement>("button");
+      if (!show) throw new Error("« Exigences » absent de « Plus »");
+      show.click();
+    });
+    await browser.$("aside section.reqs").waitForDisplayed({ timeout: 10_000 });
+    await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await browser.$("main .reqtab__title").waitForDisplayed({ timeout: 10_000 });
+    await clickText("main .reqtab__head button", "+ Dossier");
+    await browser.$("main .reqtab__new input").waitForDisplayed();
+    await browser.execute(() => {
+      const input = document.querySelector<HTMLInputElement>("main .reqtab__new input");
+      if (!input) throw new Error("champ du dossier introuvable");
+      input.value = "Paiement";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await browser.waitUntil(() => existsSync(path.join(exigences(), "Paiement")), {
+      timeout: 10_000,
+      timeoutMsg: "dossier Paiement attendu sur disque",
+    });
+    await clickText("aside .reqs__row--folder", "Paiement");
+    await browser.waitUntil(
+      async () => (await browser.$("main .reqtab__title").getText()) === "Paiement",
+      { timeout: 10_000, timeoutMsg: "dossier Paiement ouvert attendu" },
+    );
+    await clickText("main .reqtab__head button", "+ Exigence");
+    await browser.$("main .req__form").waitForDisplayed({ timeout: 10_000 });
+    await browser.waitUntil(
+      async () => (await browser.$("main .req__form input.req__mono").getValue()) === "EX-PAI-001",
+      { timeout: 10_000, timeoutMsg: "identifiant proposé attendu" },
+    );
+    await fill("main .reqform__title", "Paiement en plusieurs fois");
+    await fill("main .reqform__criterion input", "De 2 à 4 échéances");
+    await clickText("main .reqform button", "+ Critère");
+    await fill("main .reqform__criterion:nth-child(2) input", "Commande de 100 € minimum");
+    // Créée en v1 : v2 est livrée, la remplaçante pourra suivre.
+    await browser.execute(() => {
+      const selects = Array.from(
+        document.querySelectorAll<HTMLSelectElement>("main .req__field select"),
+      );
+      const since = selects.find((s) => [...s.options].some((o) => o.value === "boutique-v1"));
+      if (!since) throw new Error("version de création introuvable");
+      since.value = "boutique-v1";
+      since.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await screenshot(browser, "v7-exigence-nouvelle");
+    await clickText("main .req__head button", "Créer l'exigence");
+    const file = path.join(exigences(), "Paiement", "EX-PAI-001.yml");
+    await browser.waitUntil(() => existsSync(file), {
+      timeout: 10_000,
+      timeoutMsg: "fichier de l'exigence attendu",
+    });
+    const text = readFileSync(file, "utf8");
+    expect(text).toContain("since: boutique-v1");
+    expect(text).toContain("id: C2");
+    await browser.waitUntil(
+      async () => (await browser.$("main .req__title").getText()).includes("EX-PAI-001"),
+      { timeout: 10_000, timeoutMsg: "exigence créée ouverte attendue" },
+    );
+    // La recette n'est pas un dossier du référentiel de tests.
+    expect(
+      await browser.execute(() =>
+        Array.from(document.querySelectorAll('aside [role="treeitem"]')).some(
+          (i) => i.textContent.trim() === "exigences",
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it("une exigence liée à un test : critères, modifier (fin et remplaçante), supprimer (EX2)", async () => {
+    // Lien posé à la main (« Couvre » arrive au lot B2) : étiquette exig: du test.
+    writeFileSync(
+      path.join(project(), "Recette V7", "Payer", "folder.yml"),
+      "info:\n  name: Payer\n  type: folder\n  tags:\n    - version:boutique-v1\n    - exig:EX-PAI-001#C1\n",
+    );
+    await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("main .reqtab__row")).some(
+            (r) => r.textContent.includes("EX-PAI-001") && r.textContent.includes("Partielle"),
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "exigence partiellement couverte attendue" },
+    );
+    await screenshot(browser, "v7-exigences");
+    await clickText("main .reqtab__id", "EX-PAI-001");
+    await browser.waitUntil(
+      async () => (await browser.$("main .req__head").getText()).includes("Partielle"),
+      { timeout: 10_000, timeoutMsg: "exigence ouverte attendue" },
+    );
+    expect(await browser.$("main .req__table").getText()).toContain("Payer");
+    await screenshot(browser, "v7-exigence");
+
+    // 6.2-b ter : un critère change, la règle change : fin en v2, remplaçante en Lot remboursement.
+    await clickText("main .req__head button", "Modifier");
+    await browser.$("main .req__form").waitForDisplayed({ timeout: 10_000 });
+    await fill("main .reqform__criterion:nth-child(2) input", "Commande de 150 € minimum");
+    await browser.$("main .req__meaning").waitForDisplayed({ timeout: 10_000 });
+    await browser.$("main .req__meaning input[value='replace']").click();
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .req__replace").getText()).includes("à partir de Lot remboursement"),
+      { timeout: 10_000, timeoutMsg: "remplaçante proposée attendue" },
+    );
+    await screenshot(browser, "v7-exigence-modifier");
+    await clickText("main .req__head button", "Terminer et remplacer");
+    const next = path.join(exigences(), "Paiement", "EX-PAI-002.yml");
+    await browser.waitUntil(() => existsSync(next), {
+      timeout: 10_000,
+      timeoutMsg: "remplaçante attendue sur disque",
+    });
+    expect(readFileSync(next, "utf8")).toContain("replaces: EX-PAI-001");
+    expect(readFileSync(next, "utf8")).toContain("Commande de 150 € minimum");
+    const old = readFileSync(path.join(exigences(), "Paiement", "EX-PAI-001.yml"), "utf8");
+    expect(old).toContain("until: boutique-v2");
+    expect(old).toContain("replacedBy: EX-PAI-002");
+
+    // 6.2-b quater : une exigence couverte se termine plutôt que de disparaître.
+    writeFileSync(
+      path.join(project(), "Recette V7", "Payer", "folder.yml"),
+      "info:\n  name: Payer\n  type: folder\n  tags:\n    - version:boutique-v1\n    - exig:EX-PAI-002\n",
+    );
+    await browser.waitUntil(
+      async () => (await browser.$("main .req__head").getText()).includes("Couverte"),
+      { timeout: 15_000, timeoutMsg: "remplaçante couverte attendue" },
+    );
+    await clickText("main .req__head button", "⋯");
+    await menuItem("Supprimer");
+    await browser.$("dialog[open] .reqdlg").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("dialog[open]").getText()).toContain("couverte par 1 test");
+    await screenshot(browser, "v7-exigence-supprimer");
+    await browser.$("dialog[open] input[value='delete']").click();
+    await clickText("dialog[open] button", "Supprimer définitivement");
+    await browser.waitUntil(() => !existsSync(next), {
+      timeout: 10_000,
+      timeoutMsg: "remplaçante supprimée attendue",
+    });
+    expect(
+      readFileSync(path.join(project(), "Recette V7", "Payer", "folder.yml"), "utf8"),
+    ).not.toContain("exig:");
+    // R5 : l'identifiant est retiré, jamais repris.
+    expect(readFileSync(path.join(project(), "recette", "identifiants.yml"), "utf8")).toContain(
+      "EX-PAI-002",
+    );
+    await browser.waitUntil(
+      async () =>
+        (
+          await browser.execute(() =>
+            Array.from(document.querySelectorAll(".toast"), (t) => t.textContent).join("\n"),
+          )
+        ).includes("EX-PAI-002 supprimée"),
+      { timeout: 10_000, timeoutMsg: "notification de la suppression attendue" },
+    );
+    await clickText(".toast button", "Annuler");
+    await browser.waitUntil(() => existsSync(next), {
+      timeout: 10_000,
+      timeoutMsg: "remplaçante remise attendue",
+    });
+  });
+});

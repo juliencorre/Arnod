@@ -180,7 +180,7 @@ describe("« Plus » (1.2-d bis)", () => {
   it("propose Templates avec sa raison d'être ; « Afficher » garde la section affichée", async () => {
     let core;
     ({ app, core } = await openProject());
-    const toggle = app.get('[aria-label="Plus de sections pour boutique-tests : 3"]');
+    const toggle = app.get('[aria-label="Plus de sections pour boutique-tests : 4"]');
     await toggle.trigger("click");
     expect(app.get(".more__list").text()).toContain("Des modèles de requêtes et de tests");
     await click(app, ".more__list button", "Afficher");
@@ -190,6 +190,6 @@ describe("« Plus » (1.2-d bis)", () => {
     });
     expect(app.find(".templates").exists()).toBe(true);
     // « Mocks » (V5 lot D) et « Produits et versions » (V7) restent dans « Plus ».
-    expect(app.find('[aria-label="Plus de sections pour boutique-tests : 2"]').exists()).toBe(true);
+    expect(app.find('[aria-label="Plus de sections pour boutique-tests : 3"]').exists()).toBe(true);
   });
 });

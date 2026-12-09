@@ -98,6 +98,23 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
       a.version === b.version
     );
   }
+  if (a.kind === "requirements" || b.kind === "requirements") {
+    return (
+      a.kind === "requirements" &&
+      b.kind === "requirements" &&
+      a.projectId === b.projectId &&
+      a.folder === b.folder
+    );
+  }
+  if (a.kind === "requirement" || b.kind === "requirement") {
+    return (
+      a.kind === "requirement" &&
+      b.kind === "requirement" &&
+      a.projectId === b.projectId &&
+      a.id === b.id &&
+      (a.id !== null || a.folder === b.folder)
+    );
+  }
   return a.kind === b.kind && a.projectId === b.projectId && a.path === b.path;
 }
 
@@ -124,6 +141,10 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::mock::${content.name}`;
     case "product":
       return `${content.projectId}::produit::${content.product}::${content.version ?? ""}`;
+    case "requirements":
+      return `${content.projectId}::exigences::${content.folder}`;
+    case "requirement":
+      return `${content.projectId}::exigence::${content.id ?? `nouvelle::${content.folder}`}`;
   }
 }
 

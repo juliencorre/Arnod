@@ -38,6 +38,11 @@ import { createFakeImports, handleImports, type FakeImports } from "./fakeImport
 import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
 import { createFakeRecette, handleRecette, type FakeRecette } from "./fakeRecette";
 import {
+  createFakeRequirements,
+  handleRequirements,
+  type FakeRequirements,
+} from "./fakeRequirements";
+import {
   createFakeWorkbench,
   handleWorkbench,
   newRequest,
@@ -98,6 +103,7 @@ export interface FakeCore {
   mocks: FakeMocks;
   /** V7 lot A : produits et versions. */
   recette: FakeRecette;
+  requirements: FakeRequirements;
   /** V6 lot A : catalogue des étapes (épinglage, nouveautés). */
   steps: FakeSteps;
 }
@@ -159,6 +165,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     uploads: newUploads(),
     mocks: createFakeMocks(),
     recette: createFakeRecette(),
+    requirements: createFakeRequirements(),
     steps: createFakeSteps(),
   };
 
@@ -482,6 +489,9 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           void core.emit(event, payload);
         });
         if (mocked !== undefined) return mocked;
+        // Version 7, lot B : exigences.
+        const required = handleRequirements(core.requirements, core.recette, cmd, args);
+        if (required !== undefined) return required;
         // Version 7, lot A : produits et versions.
         const recette = handleRecette(core.recette, core.workbench, cmd, args);
         if (recette !== undefined) return recette;

@@ -26,6 +26,7 @@ import { useStartupStore } from "@/stores/startup";
 import { useToastStore } from "@/stores/toasts";
 import { useMocksStore } from "@/stores/mocks";
 import { useRecetteStore } from "@/stores/recette";
+import { useRequirementsStore } from "@/stores/requirements";
 import { useUpdatesStore } from "@/stores/updates";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -64,6 +65,7 @@ async function boot(): Promise<void> {
       // V5 lot D : mocks en cours et journaux en direct.
       useMocksStore().subscribe(),
       useRecetteStore().subscribe(),
+      useRequirementsStore().subscribe(),
       // Lot L : progression d'une mise à jour, annoncée par la fenêtre principale.
       useUpdatesStore().subscribe(windows.kind === "main"),
     ]);

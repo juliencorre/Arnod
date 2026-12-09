@@ -18,6 +18,8 @@ pub struct TestTag {
     pub name: String,
     /// Identifiant de la version (`version:<id>`) ; `None` sans étiquette.
     pub version: Option<String>,
+    /// Étiquettes écrites du test (`folder.yml`), internes comprises (`exig:`…).
+    pub tags: Vec<String>,
 }
 
 /// Une version d'un test (6.1-b, « Versions du test »).
@@ -68,13 +70,15 @@ pub fn test_tags(root: &Path) -> Result<Vec<TestTag>, CommandError> {
             } = node
             {
                 if *test {
-                    let version = tree::folder_tags_raw(&root.join(path))
-                        .into_iter()
+                    let tags = tree::folder_tags_raw(&root.join(path));
+                    let version = tags
+                        .iter()
                         .find_map(|t| t.strip_prefix(VERSION_TAG).map(str::to_owned));
                     out.push(TestTag {
                         path: path.clone(),
                         name: name.clone(),
                         version,
+                        tags,
                     });
                 }
                 visit(root, children, out);

@@ -17,6 +17,7 @@ pub mod mocks;
 pub mod projects;
 pub mod recette;
 pub mod requests;
+pub mod requirements;
 pub mod runs;
 pub mod steps;
 pub mod transfer;
