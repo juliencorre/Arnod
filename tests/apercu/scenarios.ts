@@ -12,7 +12,7 @@ import { PETSTORE_SOURCE } from "../fakeContracts";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import { emptyOAuth2 } from "@/lib/auth";
 import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
-import { brunoSource } from "../fakeImports";
+import { brunoSource, postmanSource } from "../fakeImports";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -713,6 +713,30 @@ export const SCENARIOS: Record<string, Scenario> = {
       await g.attendre(200);
     },
   },
+  "2.3-d": {
+    description: "Rapport d'import d'une collection Postman : à vérifier, avant · Postman (2.3-d)",
+    setup: () => {
+      const core = installFakeCore(firstRunSnapshot());
+      core.imports.sources[POSTMAN_FILE] = postmanSource(POSTMAN_FILE);
+      core.imports.picked = POSTMAN_FILE;
+      const wb = core.workbench;
+      for (const folder of ["Commandes", "Paiements", "Partenaires"]) wb.folders.add(folder);
+      wb.requests.set(
+        "Commandes/creer-une-commande.yml",
+        newRequest("Créer une commande", { method: "POST", url: "{{baseUrl}}/orders" }),
+      );
+      wb.requests.set(
+        "Paiements/payer-une-commande.yml",
+        newRequest("Payer une commande", { method: "POST", url: "{{baseUrl}}/payments" }),
+      );
+      return core;
+    },
+    play: async (g) => {
+      await g.cliquer(".first-run__import button", "ou un fichier…");
+      await g.cliquer("dialog[open] button", "Importer");
+      await g.attendre(200);
+    },
+  },
   ...LOT_E,
 };
 
@@ -919,6 +943,9 @@ async function ouvrirOngletsLotF(g: Gestes, noms: string[]): Promise<void> {
   await ouvrirProjet(g);
   for (const nom of noms) await g.doubleCliquer?.('[role="treeitem"]', nom);
 }
+
+/** Collection Postman du scénario 2.3-d. */
+const POSTMAN_FILE = "/home/utilisateur/postman/boutique.postman_collection.json";
 
 /** Collection Bruno des scénarios d'import. */
 const BRUNO_DIR = "/home/julien/bruno/boutique-api";

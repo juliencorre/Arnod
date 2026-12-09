@@ -1690,7 +1690,7 @@ export interface CurlImport {
 // ---------------------------------------------------------------------------
 
 /** Format reconnu par l'import (`SourceFormat`). */
-export type ImportFormat = "bruno" | "openCollection" | "openApi";
+export type ImportFormat = "bruno" | "openCollection" | "openApi" | "postman";
 
 /** Réponse de `import_detect` : ce que l'import a reconnu, avant toute écriture. */
 export interface ImportSource {
@@ -1756,10 +1756,11 @@ export type ImportItemKind =
 
 /**
  * Suite à donner à un élément du rapport (`ItemStatus`) ; `accepted` et `replaced` : script
- * retiré du fichier, sans lui ou remplacé par une assertion (AM42).
+ * retiré du fichier, sans lui ou remplacé par une assertion (AM42) ; `verified` : script Postman
+ * gardé et relu (« Marquer comme vérifié », 2.3-d).
  */
 export type ImportItemStatus =
-  "notRun" | "toFill" | "toCheck" | "skipped" | "stored" | "accepted" | "replaced";
+  "notRun" | "toFill" | "toCheck" | "skipped" | "stored" | "accepted" | "replaced" | "verified";
 
 /** Élément signalé par l'import, avec son fichier d'origine. */
 export interface ImportReportItem {
@@ -1824,8 +1825,11 @@ export interface ImportDone {
   contract: string | null;
 }
 
-/** Suite donnée à un script Bruno du rapport (2.3-f, AM42). Équivalent Rust : `ScriptChoice`. */
-export type ScriptChoice = "accept" | "replace";
+/**
+ * Suite donnée à un script du rapport (2.3-f, AM42 ; `verified` : « Marquer comme vérifié » d'un
+ * script Postman, 2.3-d). Équivalent Rust : `ScriptChoice`.
+ */
+export type ScriptChoice = "accept" | "replace" | "verified";
 
 /** Réponse de `import_script` : le rapport à jour et le jeton de « Annuler ». */
 export interface ScriptResolved {

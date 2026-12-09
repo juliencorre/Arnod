@@ -24,6 +24,7 @@ use crate::error::{CommandError, CommandErrorKind};
 use crate::opencollection::migrate::LEGACY_MANIFEST;
 use crate::opencollection::schema::{self, Part};
 use crate::opencollection::{FOLDER_FILE, collection, yaml};
+use crate::postman;
 use crate::state::AppState;
 use crate::tree::undo::Undo;
 use crate::tree::{ENVIRONMENTS_DIR, item_name, resolve, slug};
@@ -44,6 +45,8 @@ pub enum SourceFormat {
     OpenCollection,
     /// Contrat OpenAPI ou Swagger : rangé dans `contracts/`.
     OpenApi,
+    /// Collection Postman 2.0 ou 2.1 (`.json`) et ses environnements (V4-P).
+    Postman,
 }
 
 /// Ce que l'import a reconnu, avant toute écriture (R2).
@@ -167,7 +170,7 @@ fn unknown(path: &Path) -> CommandError {
     CommandError::new(
         CommandErrorKind::NotAProject,
         format!(
-            "Arnod ne reconnaît pas {} : choisissez une collection Bruno (dossier avec bruno.json), un projet Arnod ou OpenCollection, ou un contrat OpenAPI.",
+            "Arnod ne reconnaît pas {} : choisissez une collection Bruno (dossier avec bruno.json), une collection Postman (.json), un projet Arnod ou OpenCollection, ou un contrat OpenAPI.",
             path.display()
         ),
     )
@@ -204,6 +207,27 @@ pub fn detect(path: &Path) -> Result<ImportSource, CommandError> {
         }
         if file_name == crate::opencollection::ROOT_FILE || file_name == LEGACY_MANIFEST {
             return detect(parent);
+        }
+        if file_name.ends_with(postman::ENVIRONMENT_SUFFIX) {
+            return Err(CommandError::new(
+                CommandErrorKind::NotAProject,
+                format!(
+                    "{} est un environnement Postman : choisissez la collection (.postman_collection.json) ; ses environnements rangés à côté sont repris avec elle.",
+                    path.display()
+                ),
+            ));
+        }
+        if file_name.to_lowercase().ends_with(".json")
+            && let Some(read) = postman::read(path)?
+        {
+            let converted = postman::convert(&read);
+            return Ok(source_of(
+                path,
+                SourceFormat::Postman,
+                read.name,
+                converted.bru_files,
+                &converted,
+            ));
         }
         let text = fs::read_to_string(path)
             .map_err(|error| CommandError::io("Lecture du fichier impossible", path, &error))?;
@@ -245,27 +269,44 @@ pub fn detect(path: &Path) -> Result<ImportSource, CommandError> {
     if bruno::is_collection(path) {
         let read = bruno::read(path)?;
         let converted = convert::convert(&read);
-        return Ok(ImportSource {
-            path: path.display().to_string(),
-            format: SourceFormat::Bruno,
-            name: read.name,
-            counts: converted.counts,
-            files: read.bru_files,
-            environments: converted
-                .environments
-                .iter()
-                .map(|env| SourceEnvironment {
-                    name: env_name(env),
-                    variables: active_variables(env)
-                        .filter_map(|v| v.get("name").and_then(Value::as_str))
-                        .map(str::to_owned)
-                        .collect(),
-                })
-                .collect(),
-            secrets: secret_names(&converted),
-        });
+        return Ok(source_of(
+            path,
+            SourceFormat::Bruno,
+            read.name,
+            read.bru_files,
+            &converted,
+        ));
     }
     Err(unknown(path))
+}
+
+/// Source d'une collection convertie (Bruno ou Postman) : comptes, environnements, secrets.
+fn source_of(
+    path: &Path,
+    format: SourceFormat,
+    name: String,
+    files: usize,
+    converted: &Converted,
+) -> ImportSource {
+    ImportSource {
+        path: path.display().to_string(),
+        format,
+        name,
+        counts: converted.counts,
+        files,
+        environments: converted
+            .environments
+            .iter()
+            .map(|env| SourceEnvironment {
+                name: env_name(env),
+                variables: active_variables(env)
+                    .filter_map(|v| v.get("name").and_then(Value::as_str))
+                    .map(str::to_owned)
+                    .collect(),
+            })
+            .collect(),
+        secrets: secret_names(converted),
+    }
 }
 
 /// Nom d'un environnement converti (`$defs/Environment`).
@@ -633,6 +674,7 @@ fn store_secrets(
 }
 
 fn report_of(
+    format: SourceFormat,
     converted: &Converted,
     source: &Path,
     project_id: Uuid,
@@ -645,7 +687,7 @@ fn report_of(
     };
     ImportReport {
         collection: converted.name.clone(),
-        format: SourceFormat::Bruno,
+        format,
         source: source.display().to_string(),
         source_files: converted.bru_files,
         project_id,
@@ -730,9 +772,14 @@ pub fn run(
                 }
             }
         }
-        SourceFormat::Bruno => {
-            let read = bruno::read(&source)?;
-            let mut converted = convert::convert(&read);
+        SourceFormat::Bruno | SourceFormat::Postman => {
+            let mut converted = if detected.format == SourceFormat::Postman {
+                postman::read(&source)?
+                    .map(|read| postman::convert(&read))
+                    .ok_or_else(|| postman::not_a_collection(&source))?
+            } else {
+                convert::convert(&bruno::read(&source)?)
+            };
             apply_options(&mut converted, options);
             let (project_id, snapshot, folder) = match target {
                 ImportTarget::NewProject {
@@ -763,6 +810,7 @@ pub fn run(
                 .map(|p| p.name)
                 .unwrap_or_else(|| converted.name.clone());
             let mut report = report_of(
+                detected.format,
                 &converted,
                 &source,
                 project_id,
@@ -845,6 +893,9 @@ pub enum ScriptChoice {
     Accept,
     /// « Remplacer par une assertion… » : retiré du fichier, une assertion le remplace.
     Replace,
+    /// « Marquer comme vérifié » (Postman, 2.3-d) : le script reste et s'exécute, le repère
+    /// « à vérifier » est retiré.
+    Verified,
 }
 
 /// Réponse de `import_script` : le rapport à jour et le jeton de « Annuler ».
@@ -981,12 +1032,18 @@ pub fn resolve_script(
     };
     let item = report.items.get(index).ok_or_else(not_script)?;
     let kind = script_type(item.kind)
-        .filter(|_| item.status == ItemStatus::NotRun)
+        .filter(|_| matches!(item.status, ItemStatus::NotRun | ItemStatus::ToCheck))
         .ok_or_else(not_script)?;
     let code = item.code.clone().unwrap_or_default();
     let mut files = Undo::default();
-    let mut found = false;
-    for (path, part, key) in script_files(root, &report, item)? {
+    // « Marquer comme vérifié » ne touche à aucun fichier : le script reste et s'exécute.
+    let mut found = choice == ScriptChoice::Verified;
+    let candidates = if found {
+        Vec::new()
+    } else {
+        script_files(root, &report, item)?
+    };
+    for (path, part, key) in candidates {
         let (Ok(text), Ok(mut value)) = (fs::read_to_string(&path), yaml::read(&path)) else {
             continue;
         };
@@ -1028,6 +1085,10 @@ pub fn resolve_script(
             ScriptChoice::Replace => (
                 ItemStatus::Replaced,
                 "Retiré du fichier : une assertion de la requête le remplace.".to_owned(),
+            ),
+            ScriptChoice::Verified => (
+                ItemStatus::Verified,
+                "Vérifié : Arnod exécute ce script à chaque envoi.".to_owned(),
             ),
         };
     }

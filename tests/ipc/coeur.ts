@@ -247,11 +247,11 @@ export type ImportCounts = { folders: number, requests: number, environments: nu
 
 export type ImportDone = { projectId: string, snapshot: CatalogSnapshot | null, report: ImportReport | null, contract: string | null, };
 
-export type ImportFormat = "bruno" | "openCollection" | "openApi";
+export type ImportFormat = "bruno" | "openCollection" | "openApi" | "postman";
 
 export type ImportItemKind = "tests" | "preRequest" | "postResponse" | "env" | "auth" | "body" | "request" | "assertion" | "extraction" | "option";
 
-export type ImportItemStatus = "notRun" | "toFill" | "toCheck" | "skipped" | "stored" | "accepted" | "replaced";
+export type ImportItemStatus = "notRun" | "toFill" | "toCheck" | "skipped" | "stored" | "accepted" | "replaced" | "verified";
 
 export type ImportOptions = { environments: Array<EnvironmentChoice>, secretsLocal: boolean, };
 
@@ -421,7 +421,7 @@ export type RunView = { id: string, number: number, folder: string, environment:
 
 export type Scalar = boolean | number | number | string;
 
-export type ScriptChoice = "accept" | "replace";
+export type ScriptChoice = "accept" | "replace" | "verified";
 
 export type ScriptResolved = { report: ImportReport, undoToken: string, };
 

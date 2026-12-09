@@ -593,9 +593,10 @@ pages:
       - "plan-opencollection (S1–S8)"
       - "plan-projets-workspaces (P12)"
       - "plan-mvp-c-import-bruno (IM1–IM6)"
+      - "plan-v4-postman (PM1–PM7)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
     liees: ["3.1"]
-    reste: "Postman en V4 (d), SoapUI en V5 (e)."
+    reste: "SoapUI en V5 (e)."
     journal:
       - "2026-11-09 : Un projet Bruno au format OpenCollection s'ouvre (PR #29)."
       - "2026-11-13 : Collections Bruno .bru converties en OpenCollection, rapport d'import, « Reprendre l'existant » (PR #50)."
@@ -607,6 +608,7 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : b : workspace courant proposé pour un nouveau projet, « Changer… ▾ » pour un dossier ou un fichier (D9)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : b : le workspace courant dit dans le texte de l'option « Nouveau projet », plus de rangée « Rangement » sous une option non choisie ; cases et radios en orange."
       - "2026-12-02 : b : « Changer… ▾ » choisit un dossier ou un fichier ; un nouveau projet est rangé dans le workspace courant, dit dans la destination (code aligné selon etude-parcours-utilisateurs, lot S)."
+      - "2026-12-09 : d : collections Postman 2.0 et 2.1 importées (dossiers, requêtes, authentification, corps, environnements, secrets au coffre), tests simples en assertions et extractions sans code, autres scripts exécutés avec pm émulé et « Marquer comme vérifié » (plan-v4-postman)."
     ecrans:
       a:
         etat: livré
@@ -623,7 +625,15 @@ pages:
             aligner: maquette
           - texte: "Pied des fenêtres sans bande teintée ni trait au-dessus : le Dialog du design system n'en a pas."
             aligner: maquette
-      d: { etat: à faire, version: V4 }
+      d:
+        etat: livré
+        version: V4
+        captures: [pm1-rapport-postman]
+        ecart:
+          - texte: "« Après · dans Arnod » décrit le script gardé, tel qu'il s'exécute avec pm émulé, au lieu d'une étape Script réécrite (response.json(), assert) : un script Postman reste dans son fichier et s'exécute à chaque envoi, comme un script Bruno."
+            aligner: maquette
+          - texte: "« Ouvrir la requête » au lieu de « Ouvrir le test », et l'authentification de la collection héritée par chaque requête qui n'en a pas, au lieu d'être recopiée sur chaque test."
+            aligner: maquette
       e: { etat: à faire, version: V5 }
       f:
         etat: livré

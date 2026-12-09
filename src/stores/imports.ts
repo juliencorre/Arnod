@@ -116,7 +116,9 @@ export const useImportStore = defineStore("imports", () => {
     toasts.show(
       choice === "accept"
         ? "Script retiré du fichier : la requête s'exécute sans lui."
-        : "Script retiré du fichier : complétez l'assertion qui le remplace.",
+        : choice === "verified"
+          ? "Script marqué vérifié : il s'exécute à chaque envoi."
+          : "Script retiré du fichier : complétez l'assertion qui le remplace.",
       {
         action: {
           label: "Annuler",

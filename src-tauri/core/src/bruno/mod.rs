@@ -64,6 +64,8 @@ pub enum ItemStatus {
     /// Script retiré du fichier, remplacé par une assertion (« Remplacer par une
     /// assertion… », AM42).
     Replaced,
+    /// Script gardé et relu : « Marquer comme vérifié » (Postman, 2.3-d) retire le repère.
+    Verified,
 }
 
 /// Élément signalé par l'import, avec le fichier d'origine.

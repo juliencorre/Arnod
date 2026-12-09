@@ -40,7 +40,8 @@ reste Q2 : enregistrer les applications OAuth d'Arnod pour la connexion par le n
 
 Livré ensuite : version 4 selon `docs/plan-v4.md` (tests en schéma, étape script, jeux de données,
 Avant / Après et propriétés des dossiers, templates, « Plus » ; scripts Bruno exécutés ; sans
-l'import Postman, 2.3-d) : sections « Tests en schéma », « Scripts », « Jeux de données »,
+l'import Postman, 2.3-d, livré ensuite selon `docs/plan-v4-postman.md`, section « Import
+Postman ») : sections « Tests en schéma », « Scripts », « Jeux de données »,
 « Avant / Après et propriétés » et « Templates ».
 
 **Travail en cours** : qualité du MVP selon `docs/plan-qualite-mvp.md` (lots 0 et A à K en trois
@@ -1455,3 +1456,23 @@ Référence : `docs/plan-v3.md`, lot D (cas AU2, AU3), écrans 3.4-a et 3.4-d.
   envoie la négociation, lit le défi d'une 401 et renvoie la requête avec la réponse, sur la même
   connexion du client. Le message d'authentification est masqué (`Prepared.hidden`) ; cURL copie
   `--ntlm -u "DOMAINE\utilisateur:$PASSWORD"`. « DOMAINE\utilisateur » remplace le domaine saisi.
+
+## Import Postman
+
+Référence : `docs/plan-v4-postman.md` (cas PM1 à PM7, règles R1 à R9), écran 2.3-d.
+
+- `src-tauri/core/src/postman/` : `read` reconnaît un `.json` dont `info.schema` cite
+  `schema.getpostman.com` v2.0 ou v2.1 et lit les `*.postman_environment.json` du même dossier
+  (jamais écrits) ; `convert` (pur) produit le même `bruno::convert::Converted` que Bruno, chaque
+  fichier validé contre le schéma (un élément invalide est signalé). Tests sur
+  `postman/fixtures/`.
+- `postman/tests_code.rs` reconnaît les lignes de test simples (`pm.response.to.have.status`,
+  `pm.expect(…).to.eql/equal/below/above`, `pm.*.set("nom", <json>.chemin)`, alias
+  `var j = pm.response.json()`) : assertions et extractions sans code ; un `pm.test` entièrement
+  reconnu disparaît. Le reste reste dans `runtime.scripts` (ou `request.scripts`), exécuté à
+  chaque envoi par `script/postman.js` (`pm`, `postman.*`, `tests[…]` ; `pm.sendRequest` refusé),
+  chargé après `bruno.js`.
+- `import.rs` : `SourceFormat::Postman` (un environnement Postman choisi seul est refusé, la
+  collection est demandée) ; un script gardé est `toCheck` dans le rapport ;
+  `ScriptChoice::Verified` (« Marquer comme vérifié ») le passe `verified` sans toucher au
+  fichier. `ImportReportTab` lit le format : « À vérifier · N », « Avant · Postman ».

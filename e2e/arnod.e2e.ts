@@ -2376,6 +2376,79 @@ describe("Import d'une collection Bruno (2.3-a, 2.3-f)", () => {
   });
 });
 
+// V4-P - Import Postman (docs/plan-v4-postman.md).
+describe("Import d'une collection Postman (2.3-d)", () => {
+  const dir = () => path.join(sandbox.home, "postman");
+  const source = () => path.join(dir(), "boutique.postman_collection.json");
+  const project = () => path.join(sandbox.home, "arnod", "Boutique");
+
+  function invoke(cmd: string, args: unknown): Promise<unknown> {
+    return browser.execute(
+      (name, payload) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+          }
+        ).__TAURI_INTERNALS__.invoke(name, payload),
+      cmd,
+      args,
+    );
+  }
+
+  beforeAll(() => {
+    cpSync(
+      path.join(import.meta.dirname, "..", "src-tauri", "core", "src", "postman", "fixtures"),
+      dir(),
+      { recursive: true },
+    );
+  });
+
+  it("reconnaît la collection et son environnement, crée le projet et ouvre le rapport", async () => {
+    const detected = (await invoke("import_detect", { path: source() })) as {
+      format: string;
+      environments: unknown[];
+    };
+    expect(detected.format).toBe("postman");
+    expect(detected.environments).toHaveLength(1);
+    const before = readFileSync(source(), "utf8");
+    const done = (await invoke("import_run", {
+      path: source(),
+      target: { kind: "newProject", location: path.join(sandbox.home, "arnod"), workspaceId: null },
+      options: { environments: [], secretsLocal: true },
+    })) as { projectId: string };
+    await invoke("layout_open_selection", {
+      content: { kind: "importReport", projectId: done.projectId },
+    });
+    await browser.waitUntil(
+      async () => (await browser.$(".report h1").getText()).includes("Boutique importée"),
+      { timeout: 15_000, timeoutMsg: "rapport d'import Postman attendu" },
+    );
+    expect(await browser.$(".report__main h2").getText()).toContain("À vérifier");
+    await clickText(".report__item", "Lister les commandes");
+    await browser.waitUntil(async () => await browser.$(".report__actions").isExisting(), {
+      timeout: 5_000,
+      timeoutMsg: "« Marquer comme vérifié » attendu",
+    });
+    await screenshot(browser, "pm1-rapport-postman");
+
+    const file = path.join(project(), "Commandes", "lister-les-commandes.yml");
+    const request = readFileSync(file, "utf8");
+    expect(request).toContain("type: tests");
+    await clickText(".report__actions button", "Marquer comme vérifié");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$(".report__item[aria-pressed='true'] .report__status").getText()) ===
+        "vérifié",
+      { timeout: 5_000, timeoutMsg: "élément vérifié attendu" },
+    );
+    expect(readFileSync(file, "utf8")).toBe(request);
+    expect(readFileSync(source(), "utf8")).toBe(before);
+    expect(readFileSync(path.join(project(), "environments", "recette.yml"), "utf8")).not.toContain(
+      "secret-de-test",
+    );
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Lot E : tests et étapes (docs/plan-mvp-e-tests-etapes.md)
 // ---------------------------------------------------------------------------

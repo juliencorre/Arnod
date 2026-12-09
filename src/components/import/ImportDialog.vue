@@ -155,6 +155,8 @@ const badge = computed(() => {
   switch (source.value?.format) {
     case "bruno":
       return "BRU";
+    case "postman":
+      return "PM";
     case "openApi":
       return "API";
     default:
@@ -170,6 +172,12 @@ const summary = computed(() => {
     case "bruno":
       return [
         "✓ Collection Bruno",
+        `${countLabel(c.requests, "requête", "requêtes")} dans ${countLabel(c.folders, "dossier", "dossiers")}`,
+        countLabel(c.environments, "environnement", "environnements"),
+      ].join(" · ");
+    case "postman":
+      return [
+        "✓ Collection Postman",
         `${countLabel(c.requests, "requête", "requêtes")} dans ${countLabel(c.folders, "dossier", "dossiers")}`,
         countLabel(c.environments, "environnement", "environnements"),
       ].join(" · ");
@@ -291,7 +299,8 @@ async function submit(): Promise<void> {
       </div>
       <div v-else class="import__pick">
         <p class="import__text">
-          Une collection Bruno, un fichier OpenAPI ou un projet Arnod : Arnod reconnaît le format.
+          Une collection Bruno ou Postman, un fichier OpenAPI ou un projet Arnod : Arnod reconnaît
+          le format.
         </p>
         <div class="import__pick-actions">
           <BaseButton @click="pick(false)">Choisir un dossier…</BaseButton>
@@ -349,7 +358,7 @@ async function submit(): Promise<void> {
           </dd>
         </template>
 
-        <template v-if="source.format === 'bruno'">
+        <template v-if="source.format === 'bruno' || source.format === 'postman'">
           <dt :id="ids.environments">Environnements</dt>
           <dd>
             <span v-if="source.environments.length === 0">
@@ -405,7 +414,7 @@ async function submit(): Promise<void> {
               </label>
               <span v-if="source.counts.secrets > 0">
                 {{ countLabel(source.counts.secrets, "variable secrète", "variables secrètes") }}
-                de Bruno
+                de {{ source.format === "postman" ? "Postman" : "Bruno" }}
                 <span class="import__hint">
                   Variables locales, au coffre du système, jamais dans le projet.
                 </span>
@@ -425,7 +434,7 @@ async function submit(): Promise<void> {
             {{
               source.counts.scripts === 0
                 ? "aucun script."
-                : `${countLabel(source.counts.scripts, "script gardé", "scripts gardés")} dans les fichiers, exécutés à l'envoi.`
+                : `${countLabel(source.counts.scripts, "script gardé", "scripts gardés")} dans les fichiers, exécutés à l'envoi${source.format === "postman" ? " (à vérifier)" : ""}.`
             }}
           </dd>
         </template>

@@ -769,3 +769,136 @@ fn script_d_une_collection_importee_dans_un_projet() {
         .is_empty()
     );
 }
+
+// --- Postman (V4-P) -------------------------------------------------------------------------
+
+fn postman_source() -> PathBuf {
+    crate::postman::tests::fixture()
+}
+
+#[test]
+fn pm1_reconnait_une_collection_postman_et_refuse_un_environnement_seul() {
+    let detected = detect(&postman_source()).unwrap();
+    assert_eq!(detected.format, SourceFormat::Postman);
+    assert_eq!(detected.name, "Boutique");
+    assert_eq!(detected.files, 2);
+    assert_eq!(detected.environments.len(), 1);
+    assert_eq!(detected.environments[0].name, "Recette");
+    assert_eq!(
+        serde_json::to_value(&detected).unwrap()["format"],
+        "postman"
+    );
+    let env = postman_source().with_file_name("recette.postman_environment.json");
+    let error = detect(&env).unwrap_err();
+    assert_eq!(error.kind, CommandErrorKind::NotAProject);
+    assert!(
+        error.message.contains("environnement Postman"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn pm2_nouveau_projet_depuis_postman_sans_toucher_aux_fichiers_d_origine() {
+    let f = fixture();
+    let dir = postman_source().parent().unwrap().to_path_buf();
+    let before = snapshot(&dir);
+    let stored = RefCell::new(Vec::new());
+    let done = run(
+        &f.state,
+        &postman_source(),
+        &new_project(),
+        &ImportOptions::default(),
+        &|_, secret| {
+            stored.borrow_mut().push(secret.clone());
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        snapshot(&dir),
+        before,
+        "les fichiers Postman ne changent pas (R1)"
+    );
+    let root = f.state.project_ctx(done.project_id).unwrap().root;
+    assert!(root.ends_with("home/arnod/Boutique"));
+    let value = collection::read(&root).unwrap();
+    assert_eq!(value["request"]["auth"]["type"], "bearer");
+
+    // Arnod relit les requêtes produites.
+    let jeton =
+        crate::request::file::read(&root.join("Authentification/obtenir-un-jeton.yml")).unwrap();
+    assert_eq!(jeton.method, Method::Post);
+    assert_eq!(jeton.assertions.len(), 1);
+    assert_eq!(jeton.extractions.len(), 1);
+    let lister =
+        crate::request::file::read(&root.join("Commandes/lister-les-commandes.yml")).unwrap();
+    assert_eq!(lister.auth.kind, AuthKind::Inherit);
+    let inherited = crate::request::inherit::resolve(&root, "Commandes/lister-les-commandes.yml");
+    assert_eq!(inherited.auth.unwrap().auth.kind, AuthKind::Bearer);
+
+    // Secret de l'environnement : variable locale, valeur au coffre, jamais dans le projet.
+    let envs = environment::list(&root);
+    assert!(envs.iter().any(|e| e.name == "Recette"));
+    assert_eq!(stored.into_inner().len(), 1);
+    assert!(
+        super::tests::snapshot(&root)
+            .values()
+            .all(|bytes| !String::from_utf8_lossy(bytes).contains("secret-de-test")),
+        "aucun secret dans le projet"
+    );
+    let report = done.report.unwrap();
+    assert_eq!(report.format, SourceFormat::Postman);
+    assert_eq!(serde_json::to_value(&report).unwrap()["format"], "postman");
+}
+
+#[test]
+fn pm7_marquer_comme_verifie_garde_le_script() {
+    let f = fixture();
+    let done = run(
+        &f.state,
+        &postman_source(),
+        &new_project(),
+        &ImportOptions::default(),
+        &no_store,
+    )
+    .unwrap();
+    let project = done.project_id;
+    let root = f.state.project_ctx(project).unwrap().root;
+    let report = load_report(f.state.data_dir(), project).unwrap();
+    let index = report
+        .items
+        .iter()
+        .position(|i| i.kind == ItemKind::Tests && i.status == ItemStatus::ToCheck)
+        .unwrap();
+    let file = root.join("Commandes/lister-les-commandes.yml");
+    let before = fs::read_to_string(&file).unwrap();
+    let (report, undo) = resolve_script(
+        f.state.data_dir(),
+        &root,
+        project,
+        index,
+        ScriptChoice::Verified,
+    )
+    .unwrap();
+    assert_eq!(report.items[index].status, ItemStatus::Verified);
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        before,
+        "le script reste"
+    );
+    let back = undo_script(f.state.data_dir(), &undo).unwrap();
+    assert_eq!(back.items[index].status, ItemStatus::ToCheck);
+
+    // Un script Postman peut aussi être retiré, comme un script Bruno.
+    let (report, _) = resolve_script(
+        f.state.data_dir(),
+        &root,
+        project,
+        index,
+        ScriptChoice::Accept,
+    )
+    .unwrap();
+    assert_eq!(report.items[index].status, ItemStatus::Accepted);
+    assert!(!scripts_of(&yaml::read(&file).unwrap(), "runtime").contains(&"tests".to_owned()));
+}

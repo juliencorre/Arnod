@@ -8,6 +8,9 @@
  * AM42 : un script non repris se remplace par une assertion (retiré du fichier, la requête
  * s'ouvre sur une assertion ajoutée) ou s'accepte sans lui (retiré, marqué « repris ») ;
  * « Annuler » dans la notification.
+ *
+ * Postman (2.3-d, V4-P) : « À vérifier · N » ; un script gardé s'exécute déjà, « Marquer comme
+ * vérifié » retire le repère sans toucher au fichier.
  */
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 
@@ -19,6 +22,7 @@ import {
   KIND_TAGS,
   STATUS_HEADLINES,
   STATUS_LABELS,
+  isCollection,
   isScript,
   originalBlock,
 } from "@/lib/imports";
@@ -130,12 +134,30 @@ async function openRequest(path: string): Promise<void> {
   await windows.openSelection({ kind: "request", projectId: props.projectId, path });
 }
 
-const before = computed(() => (current.value ? originalBlock(current.value) : null));
+const postman = computed(() => report.value?.format === "postman");
+
+const before = computed(() =>
+  current.value && report.value ? originalBlock(current.value, report.value.format) : null,
+);
 
 /** Script à reprendre : remplacé par une assertion (s'il est d'une requête) ou accepté. */
 const pendingScript = computed(
   () => current.value !== null && isScript(current.value) && current.value.status === "notRun",
 );
+
+/** Script Postman gardé, à vérifier (2.3-d). */
+const toVerify = computed(
+  () => current.value !== null && isScript(current.value) && current.value.status === "toCheck",
+);
+
+/** « À vérifier · N » d'un rapport Postman : les éléments marqués à vérifier. */
+const toCheckCount = computed(() => items.value.filter((i) => i.status === "toCheck").length);
+
+/** « Marquer comme vérifié » : le script reste et s'exécute, le repère disparaît. */
+function verifyScript(): void {
+  const index = selected.value;
+  guard(() => imports.resolveScript(props.projectId, index, "verified"));
+}
 
 /** « Remplacer par une assertion… » : le script quitte le fichier, l'assertion s'ajoute. */
 function replaceScript(): void {
@@ -171,12 +193,12 @@ function acceptScript(): void {
     <template v-if="report">
       <header class="report__head">
         <h1 id="report-title" class="report__title">
-          {{ report.collection }} {{ report.format === "bruno" ? "importée" : "importé" }}
+          {{ report.collection }} {{ isCollection(report.format) ? "importée" : "importé" }}
           <span class="report__subtitle">{{ subtitle }}</span>
         </h1>
         <p class="report__note">
-          Les fichiers .bru d'origine ne sont pas modifiés : Arnod écrit le projet au format
-          OpenCollection.
+          Les fichiers {{ postman ? "Postman" : ".bru" }} d'origine ne sont pas modifiés : Arnod
+          écrit le projet au format OpenCollection.
         </p>
       </header>
 
@@ -189,7 +211,10 @@ function acceptScript(): void {
 
       <div class="report__columns">
         <div class="report__main">
-          <h2 class="report__heading">
+          <h2 v-if="postman" class="report__heading">
+            À vérifier <span class="report__count">· {{ toCheckCount }}</span>
+          </h2>
+          <h2 v-else class="report__heading">
             À reprendre <span class="report__count">· {{ items.length }}</span>
           </h2>
           <p v-if="items.length === 0" class="report__text">
@@ -237,6 +262,11 @@ function acceptScript(): void {
             deviennent ceux du projet ; vars:secret et .env vont en variables locales, au coffre du
             système, jamais dans Git.
           </p>
+          <p v-else-if="postman" class="report__text">
+            L'authentification de la collection est reprise par chaque requête qui n'en a pas. Les
+            dossiers restent des dossiers, dans le même ordre ; les environnements trouvés à côté de
+            la collection deviennent ceux du projet, leurs valeurs secrètes vont au coffre.
+          </p>
 
           <template v-if="report.examples.length > 0">
             <h3 class="report__label">Converti sans code · exemples</h3>
@@ -266,7 +296,7 @@ function acceptScript(): void {
           </div>
           <p class="report__file">{{ current.file }}</p>
           <template v-if="before">
-            <h3 class="report__label">Avant · Bruno</h3>
+            <h3 class="report__label">Avant · {{ postman ? "Postman" : "Bruno" }}</h3>
             <pre class="report__code">{{ before }}</pre>
           </template>
           <h3 class="report__label">Après · dans Arnod</h3>
@@ -278,6 +308,12 @@ function acceptScript(): void {
               Les assertions et extractions de la requête sont reprises sans code ; le script
               s'exécute à chaque envoi, avant la requête ou après la réponse.
             </p>
+          </div>
+          <div v-if="toVerify" class="report__actions">
+            <BaseButton @click="verifyScript">Marquer comme vérifié</BaseButton>
+            <span class="report__hint">
+              Le script s'exécute déjà ; le repère disparaît une fois vérifié.
+            </span>
           </div>
           <div v-if="pendingScript" class="report__actions">
             <BaseButton v-if="current.request" @click="replaceScript">
@@ -481,7 +517,8 @@ function acceptScript(): void {
 
 .report__status--stored,
 .report__status--accepted,
-.report__status--replaced {
+.report__status--replaced,
+.report__status--verified {
   color: var(--color-success);
 }
 
@@ -597,6 +634,7 @@ function acceptScript(): void {
 .report__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
 }
 </style>
