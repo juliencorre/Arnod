@@ -182,6 +182,7 @@ pub fn recette_requirement_check(
 /// règle change, elle prend fin en `until` et une remplaçante (`replacement`) est créée ; rend
 /// l'identifiant de l'exigence à ouvrir.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn recette_requirement_edit(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -190,6 +191,7 @@ pub fn recette_requirement_edit(
     draft: RequirementDraft,
     until: Option<String>,
     replacement: Option<String>,
+    review: bool,
 ) -> Result<RequirementsChange, CommandError> {
     let ctx = state.project_ctx(project)?;
     let entry = req_files::find(&ctx.root, &id)?;
@@ -209,11 +211,25 @@ pub fn recette_requirement_edit(
         req_files::write_file(&entry.file, &requirement)?;
         next.id
     } else {
+        let changes = if review {
+            requirement.changes(&draft)?
+        } else {
+            Vec::new()
+        };
         requirement.correct(&draft)?;
         req_files::write_file(&entry.file, &requirement)?;
         if draft.folder != entry.folder {
             req_files::move_requirement(&ctx.root, &id, &draft.folder)?;
         }
+        // V8 lot C (IM1) : la règle change mais reste la même exigence ; ses tests sont à revoir.
+        let at = crate::recette::campaigns::stamp(crate::workbench::now_ms());
+        crate::recette::review::mark_requirement(
+            &ctx.root,
+            &entry.requirement,
+            &requirement,
+            changes,
+            at,
+        )?;
         id
     };
     Ok(done(&window, project, &ctx.root, Some(opened)))
@@ -445,14 +461,22 @@ pub fn recette_coverage(
     let products = store::read(&ctx.root)?;
     let scan = req_files::scan(&ctx.root);
     let links = req_view::test_links(&ctx.root)?;
-    req_links::coverage(
+    let mut coverage = req_links::coverage(
         &scan,
         &links,
         &products,
         &product,
         &version,
         &bench.statuses(&ctx),
-    )
+    )?;
+    // V8 lot C (IM4) : l'anomalie ouverte d'un test lié, sur la ligne de l'exigence.
+    let open = crate::recette::ano_files::open_all(&ctx.root);
+    req_links::attach_anomalies(&mut coverage, &open, &links);
+    // 6.2-d : chaque exigence sur chaque environnement, d'après les campagnes de la version.
+    let executions = crate::recette::camp_files::version_executions(&ctx.root, &version);
+    let environments = crate::recette::camp_files::environments(&ctx.root);
+    req_links::attach_matrix(&mut coverage, environments, &executions, &links);
+    Ok(coverage)
 }
 
 fn dialog_path(

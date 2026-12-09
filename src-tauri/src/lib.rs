@@ -12,10 +12,11 @@
 #[cfg(test)]
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
-    bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql, history,
-    http, import, input, layout, local, manifest, mock, network, opencollection, recette, report,
-    request, response, results, script, search, secrets, soap, startup, state, statuses, steps,
-    storage, sync, template, tree, trial, ui, websocket, workbench, xml,
+    agent, bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql,
+    history, http, import, input, layout, load, local, manifest, mock, network, opencollection,
+    quality, recette, report, request, response, results, script, search, secrets, security, soap,
+    startup, state, statuses, steps, storage, sync, template, tree, trial, ui, websocket,
+    workbench, xml,
 };
 
 pub mod commands;
@@ -67,6 +68,11 @@ pub fn run() {
         .manage(commands::search::SearchCache::default())
         .manage(commands::recette::RecetteUndo::default())
         .manage(commands::requirements::RequirementUndo::default())
+        .manage(commands::review::ReviewUndo::default())
+        .manage(commands::campaigns::CampaignUndo::default())
+        .manage(commands::tracker::TrackerTokens::default())
+        .manage(commands::agent::AgentState::default())
+        .manage(Arc::new(crate::load::run::Loads::default()))
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .setup(|app| {
@@ -234,6 +240,7 @@ pub fn run() {
             commands::runs::run_start,
             commands::runs::run_status,
             commands::runs::run_cancel,
+            commands::runs::run_manual_answer,
             commands::runs::run_retry_failures,
             commands::runs::run_ignore_check,
             commands::runs::run_last,
@@ -315,6 +322,9 @@ pub fn run() {
             commands::requirements::recette_requirement_create,
             commands::requirements::recette_requirement_check,
             commands::requirements::recette_requirement_edit,
+            commands::review::recette_review,
+            commands::review::recette_review_valid,
+            commands::review::recette_review_undo,
             commands::requirements::recette_requirement_terminate,
             commands::requirements::recette_requirement_duplicate,
             commands::requirements::recette_requirement_move,
@@ -333,6 +343,72 @@ pub fn run() {
             commands::requirements::recette_requirement_import_pick,
             commands::requirements::recette_requirement_import_preview,
             commands::requirements::recette_requirement_import,
+            commands::campaigns::recette_validations,
+            commands::campaigns::recette_validation,
+            commands::campaigns::recette_validation_proposal,
+            commands::campaigns::recette_validation_create,
+            commands::campaigns::recette_validation_delete,
+            commands::campaigns::recette_campaign,
+            commands::campaigns::recette_campaign_create,
+            commands::campaigns::recette_campaign_edit,
+            commands::campaigns::recette_campaign_delete,
+            commands::campaigns::recette_campaign_undo,
+            commands::campaigns::recette_campaign_launch,
+            commands::anomalies::recette_anomalies,
+            commands::anomalies::recette_anomaly,
+            commands::anomalies::recette_anomaly_proposal,
+            commands::anomalies::recette_anomaly_create,
+            commands::anomalies::recette_anomaly_occurrence,
+            commands::anomalies::recette_anomaly_status,
+            commands::anomalies::recette_anomaly_comment,
+            commands::anomalies::recette_anomaly_close,
+            commands::anomalies::recette_anomaly_attachment,
+            commands::anomalies::recette_anomaly_replay,
+            commands::tracker::recette_tracker,
+            commands::tracker::recette_tracker_save,
+            commands::tracker::recette_tracker_unlink,
+            commands::tracker::recette_anomaly_ticket,
+            commands::tracker::recette_anomaly_sync,
+            commands::tracker::recette_anomaly_ticket_open,
+            commands::agent::agent_load,
+            commands::agent::agent_save,
+            commands::agent::agent_forget_key,
+            commands::agent::agent_check,
+            commands::agent::agent_generate_contract,
+            commands::agent::agent_generate_requirement,
+            commands::agent::agent_generation,
+            commands::agent::agent_create,
+            commands::agent::agent_create_undo,
+            commands::agent::agent_analyze,
+            commands::agent::agent_fix_assertion,
+            commands::quality::quality_test,
+            commands::quality::quality_folder,
+            commands::security::security_plan,
+            commands::security::security_run,
+            commands::security::security_export,
+            commands::security::security_anomaly_proposal,
+            commands::load::load_plan,
+            commands::load::load_start,
+            commands::load::load_stop,
+            commands::load::load_export,
+            commands::decision::recette_criteria,
+            commands::decision::recette_criteria_save,
+            commands::decision::recette_exit,
+            commands::decision::recette_exit_set,
+            commands::decision::recette_decide,
+            commands::decision::recette_pv_save,
+            commands::decision::recette_pv_open,
+            commands::decision::recette_pv_attach,
+            commands::dashboard::recette_dashboard,
+            commands::dashboard::recette_dashboard_product,
+            commands::dashboard::recette_dashboard_version,
+            commands::dashboard::recette_failure_category,
+            commands::dashboard::recette_dashboard_export,
+            commands::campaigns::recette_campaign_report,
+            commands::campaigns::recette_campaign_report_export,
+            commands::campaigns::recette_plan,
+            commands::campaigns::recette_plan_save,
+            commands::campaigns::recette_plan_delete,
             commands::flows::flow_step_operation,
             commands::flows::hooks_remove_step,
             commands::flows::hooks_read,
@@ -479,6 +555,10 @@ pub fn run() {
                 // V5 lot D (R10) : les mocks s'arrêtent avec Arnod.
                 if let Some(mocks) = app.try_state::<Arc<crate::mock::Mocks>>() {
                     mocks.stop_all();
+                }
+                // V9 lot D : une charge en cours s'arrête avec Arnod.
+                if let Some(loads) = app.try_state::<Arc<crate::load::run::Loads>>() {
+                    loads.stop_all();
                 }
             }
         });

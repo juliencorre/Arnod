@@ -7,6 +7,7 @@
 import type {
   CommandError,
   Coverage,
+  CoverageCell,
   ImportPreview,
   CoverageRow,
   CreatedTest,
@@ -543,6 +544,9 @@ function coverageRow(
     tests: tests.length,
     failed: failedTest !== null,
     failedTest,
+    anomalies: [],
+    cells: [],
+    validated: false,
   };
 }
 
@@ -601,6 +605,8 @@ function coverage(
     priorities,
     rows,
     excluded: excluded.sort((a, b) => a.localeCompare(b)),
+    environments: [],
+    validated: 0,
   };
 }
 
@@ -699,6 +705,7 @@ export function handleRequirements(
                 .filter((o) => o !== req.id && s.entries.get(o)?.requirement.until !== undefined),
             ),
           ],
+          review: false,
         })),
         replaces: related(req.replaces),
         replacedBy: related(req.replacedBy),
@@ -708,6 +715,8 @@ export function handleRequirements(
         ),
         passed: tests.filter(([path]) => testResult(wb, path) === true).length,
         failed: tests.some(([path]) => testResult(wb, path) === false),
+        review: null,
+        anomalies: [],
       } satisfies RequirementDetail;
     }
     case "recette_requirement_test_proposal": {
@@ -1018,4 +1027,42 @@ function importPlan(
     },
     planned,
   };
+}
+
+/** Matrice de couverture (6.2-d), comme `req_links::attach_matrix` : exécutions terminées. */
+export function attachMatrix(
+  coverage: Coverage,
+  environments: string[],
+  executions: {
+    environment: string;
+    started: string;
+    finished: string;
+    cancelled: boolean;
+    tests: { path: string; outcome: string }[];
+  }[],
+  testsOf: (id: string) => string[],
+): void {
+  const done = executions.filter((e) => e.finished !== "" && !e.cancelled);
+  const latest = (env: string) =>
+    done.filter((e) => e.environment === env).sort((a, b) => b.started.localeCompare(a.started))[0];
+  const cell = (e: (typeof done)[number], tests: string[]): CoverageCell => {
+    const played = e.tests.filter((t) => tests.includes(t.path)).map((t) => t.outcome);
+    if (played.includes("failed")) return "failed";
+    if (played.includes("passed")) return "passed";
+    return "notRun";
+  };
+  for (const row of [...coverage.rows, ...coverage.priorities]) {
+    const tests = testsOf(row.id);
+    row.cells = environments.map((env) => {
+      if (tests.length === 0) return "noTest";
+      const e = latest(env);
+      return e ? cell(e, tests) : "notRun";
+    });
+    const last = done
+      .filter((e) => e.tests.some((t) => tests.includes(t.path)))
+      .sort((a, b) => b.started.localeCompare(a.started))[0];
+    row.validated = last !== undefined && cell(last, tests) === "passed";
+  }
+  coverage.validated = coverage.rows.filter((r) => r.validated).length;
+  coverage.environments = environments;
 }

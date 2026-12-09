@@ -135,11 +135,14 @@ schéma OpenCollection ne décrit pas la recette) ; aucun champ n'est ajouté au
       couverture d'une version ; 6.2-b quinquies, 6.2-c, 6.2-d (PR #147). Import CSV (6.2-a).
       Écarts : les liens vivent sur le test seulement (une étape montre ceux de son test) ;
       exigences « validées » et matrice par environnement reportées au lot C1.
-- [ ] **C1** Validations et campagnes, exécutions par environnement, compte rendu, plans de test ;
-      6.3-0 à f, 4.9-c ; `arnod run --campagne`.
-- [ ] **D1** Étapes manuelles ; 4.6-a à c, 5.3-b.
-- [ ] **E1** Anomalies : créer, suivre, clôturer par rejeu ; 6.4-a à e.
-- [ ] **E2** Outil du fabricant (GitHub, GitLab, Jira) ; 6.4-f, 0.4-b.
+- [x] **C1** Validations et campagnes, exécutions par environnement, compte rendu, plans de test ;
+      6.3-0 à f, 4.9-c ; `arnod run --campagne` (PR #148). Écarts : « Exporter le suivi » et
+      l'export PDF restent à faire (Markdown seulement) ; `arnod run --campagne` est en lecture
+      seule et n'enregistre pas l'exécution (R5 de la V2) ; « Non validée » quand aucun test ne
+      réussit.
+- [x] **D1** Étapes manuelles ; 4.6-a à c, 5.3-b.
+- [x] **E1** Anomalies : créer, suivre, clôturer par rejeu ; 6.4-a à e.
+- [x] **E2** Outil du fabricant (GitHub, GitLab, Jira) ; 6.4-f, 0.4-b (PR #151).
 
 ## 8. Décisions
 

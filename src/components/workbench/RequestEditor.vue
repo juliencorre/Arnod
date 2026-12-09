@@ -29,6 +29,7 @@ import {
 } from "vue";
 
 import CoversField from "@/components/recette/CoversField.vue";
+import ReviewBanner from "@/components/review/ReviewBanner.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import EditableTitle from "@/components/ui/EditableTitle.vue";
@@ -827,6 +828,13 @@ watch(
         </template>
       </BaseMenu>
     </div>
+    <!-- V8 lot C (6.6-b) : l'étape d'un test à revoir. -->
+    <ReviewBanner
+      v-if="isStep && editor && stepTest"
+      :project-id="editor.projectId"
+      :path="stepTest"
+      class="editor__review"
+    />
     <CoversField
       v-if="isStep && editor && stepTest"
       :project-id="editor.projectId"
@@ -1324,7 +1332,8 @@ watch(
 }
 
 /* « Couvre » d'une étape : les exigences de son test (6.2-c). */
-.editor__covers {
+.editor__covers,
+.editor__review {
   margin: -0.5rem 0 0;
 }
 
