@@ -47,6 +47,7 @@ import { useSelectionStore } from "@/stores/selection";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toasts";
+import { useLoadStore } from "@/stores/load";
 import { useTransferStore } from "@/stores/transfer";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -65,6 +66,7 @@ const props = withDefaults(
 );
 
 const workbench = useWorkbenchStore();
+const loads = useLoadStore();
 /** Arborescence sans les requêtes liées à un contrat, calculée par le cœur (R5). */
 const nodes = computed(() => workbench.trees[props.projectId]?.tests ?? []);
 const projectName = computed(() => useCatalogStore().projectById(props.projectId)?.name ?? "");
@@ -429,6 +431,10 @@ async function onAction(id: string, node: TreeNode, target?: string): Promise<vo
       break;
     case "copy-command":
       await guard(() => workbench.copyCommand(props.projectId, node.path));
+      break;
+    case "load":
+      // V9 lot D (CH1) : la charge du test, dans un onglet.
+      await guard(() => loads.open(props.projectId, node.path));
       break;
     case "new-test":
       await create("test", node.path);

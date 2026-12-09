@@ -278,6 +278,12 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     dialog.value = { projectId, path, proposal };
   }
 
+  /** V9 lot C (3.6-b) : brouillon déjà prérempli (constat de sécurité), sans requête d'origine. */
+  async function startCreateFrom(projectId: string, proposal: AnomalyProposal): Promise<void> {
+    await loadTracker(projectId).catch(() => undefined);
+    dialog.value = { projectId, path: "", proposal };
+  }
+
   async function create(draft: AnomalyDraft, withTicket = false): Promise<string> {
     const d = dialog.value;
     if (!d) return "";
@@ -388,6 +394,7 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     lists,
     open,
     dialog,
+    startCreateFrom,
     attachment,
     replaying,
     confirm,

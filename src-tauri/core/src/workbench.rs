@@ -2019,7 +2019,10 @@ pub fn test_steps(nodes: &[tree::TreeNode]) -> HashMap<String, (String, usize)> 
 }
 
 mod client_cert;
+mod load;
 mod run;
+
+pub use load::Measured;
 
 #[cfg(test)]
 mod tests;

@@ -4788,4 +4788,165 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
     },
   },
+  "4.11-a": {
+    description: "Note de qualité d'un test : points gagnés et à reprendre (4.11-a)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".row__name", "Commandes");
+      await g.attendre(200);
+      await g.cliquer(".folder__view", "Qualité");
+      await g.attendre(200);
+      await g.cliquer(".fq__open", "Commander et payer");
+      await g.attendre(200);
+      await g.cliquer(".test__grade", "");
+      await g.attendre(200);
+    },
+  },
+  "4.11-b": {
+    description: "Vue d'un dossier : notes et répartition (4.11-b)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".row__name", "Commandes");
+      await g.attendre(200);
+      await g.cliquer(".folder__view", "Qualité");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+/** V9 lot B (4.11) : « Commandes » et ses tests notés, comme la maquette. */
+function qualite(): FakeCore {
+  const core = agent();
+  const wb = core.workbench;
+  const a = (target: string, value: string | number) => ({
+    id: target,
+    target,
+    operator: "equals" as const,
+    value,
+    origin: "manual" as const,
+    enabled: true,
+  });
+  const duree = {
+    id: "d",
+    target: "responseTime",
+    operator: "lessThan" as const,
+    value: 800,
+    origin: "manual" as const,
+    enabled: true,
+  };
+  const json = (content: string) => ({
+    kind: "json" as const,
+    variants: [{ title: "", content, form: [], parts: [], file: "", contentType: "" }],
+    selected: 0,
+    other: "",
+  });
+  const test = (name: string, steps: [string, Parameters<typeof newRequest>[1]][]) => {
+    const folder = `Commandes/${name}`;
+    wb.folders.add(folder);
+    steps.forEach(([step, o], i) => {
+      wb.requests.set(`${folder}/${String(i + 1)}.yml`, newRequest(step, { seq: i + 1, ...o }));
+    });
+  };
+  wb.folders.add("Commandes");
+  test("Commander et payer", [
+    [
+      "Créer une commande",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/orders",
+        body: json('{"sku":"SKU-42","price":"59.90"}'),
+        assertions: [a("status", 201), a("body.status", "pending"), a("body.total", "59.90")],
+        extractions: [{ name: "order.id", source: "body.id", enabled: true, scope: "runtime" }],
+      },
+    ],
+    [
+      "Payer la commande",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/payments/{{order.id}}",
+        assertions: [a("status", 200), a("body.paid", "true"), a("body.order", "{{order.id}}")],
+      },
+    ],
+  ]);
+  test("Créer une commande valide", [
+    [
+      "Créer",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/orders",
+        body: json('{"sku":"{{sku}}","qty":2}'),
+        assertions: [a("status", 201), a("body.status", "pending"), duree],
+      },
+    ],
+  ]);
+  test("Annuler une commande payée", [
+    [
+      "Annuler",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/orders/{{order.id}}/cancel",
+        assertions: [a("status", 409), a("body.error", "paid"), duree],
+      },
+    ],
+  ]);
+  test("Rembourser", [
+    ["Rembourser", { method: "POST", url: "{{baseUrl}}/refunds", assertions: [a("status", 201)] }],
+  ]);
+  test("Lister les commandes", [["Lister", { url: "{{baseUrl}}/orders?status=pending" }]]);
+  return core;
+}
+
+/** V9 lot C (3.6) : l'onglet « Sécurité » du contrat « API Commandes ». */
+async function securite(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".contract-row__main", "API Commandes");
+  await g.attendre(150);
+  await g.cliquer(".contract__head button", "Sécurité…");
+  await g.attendre(200);
+}
+
+Object.assign(SCENARIOS, {
+  "3.6-a": {
+    description: "Tests de sécurité : contrôles tirés du contrat, environnement (3.6-a)",
+    setup: () => agent(),
+    play: securite,
+  },
+  "3.6-b": {
+    description: "Tests de sécurité : résultats, constats et échange (3.6-b)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await securite(g);
+      await g.cliquer(".sec__head button", "Lancer");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+async function charge(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".row__name", "Commandes");
+  await g.attendre(200);
+  await g.cliquer('.row:has([data-path="Commandes/Commander et payer"]) .row__more');
+  await g.attendre(100);
+  await g.cliquer('[role="menuitem"]', "Charge…");
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "5.4-a": {
+    description: "Tests de charge : profil et seuils d'un test (5.4-a)",
+    setup: () => qualite(),
+    play: charge,
+  },
+  "5.4-b": {
+    description: "Tests de charge : chiffres, courbes, seuil dépassé, étapes (5.4-b)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await charge(g);
+      await g.cliquer(".chg__head button", "Lancer la charge");
+      await g.attendre(300);
+    },
+  },
 } satisfies Record<string, Scenario>);

@@ -177,7 +177,7 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, } | { "kind": "agent", projectId: string, generation: string, title: string, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, } | { "kind": "agent", projectId: string, generation: string, title: string, } | { "kind": "security", projectId: string, contract: string, } | { "kind": "load", projectId: string, test: string, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
 
@@ -375,6 +375,8 @@ export type FolderHooks = { beforeAll: Array<FlowStep>, beforeEach: Array<FlowSt
 
 export type FolderProperty = { name: string, value: string, origin: PropertyOrigin, };
 
+export type FolderQuality = { path: string, tests: Array<TestQuality>, average?: number, grade?: string, distribution: Array<number>, };
+
 export type FolderTarget = { path: string, current: boolean, };
 
 export type FolderTransferDone = { projectId: string, path: string, name: string, notes: Array<TransferChange>, undoToken: string, };
@@ -490,6 +492,26 @@ export type LinkedTest = { path: string, name: string, criteria: Array<string>, 
 export type LinkedView = { path: string, name: string, method: HttpMethod, examples: Array<ExampleRef>, };
 
 export type Literal = { name: string, value: string, location: string, };
+
+export type LoadPlan = { test: string, title: string, environment: string, protected: boolean, steps: Array<string>, settings: LoadSettings, refused?: string, last?: LoadReport, running?: LoadReport, };
+
+export type LoadProfile = { users: number, rampSecs: number, durationSecs: number, pauseMs: number, };
+
+export type LoadReport = { id: string, project: string, test: string, title: string, environment: string, settings: LoadSettings, state: LoadState, startedAt: number, elapsedMs: number, requests: number, throughput: number, medianMs: number, p95Ms: number, p99Ms: number, errorsPct: number, thresholds: Array<LoadThresholdResult>, passed: boolean, breach?: string, series: Array<LoadSecond>, steps: Array<LoadStepStats>, };
+
+export type LoadSecond = { t: number, requests: number, errors: number, p95Ms: number, users: number, };
+
+export type LoadSettings = { profile: LoadProfile, thresholds: LoadThresholds, };
+
+export type LoadState = "running" | "finished" | "stopped";
+
+export type LoadStepStats = { name: string, count: number, medianMs: number, p95Ms: number, errorsPct: number, };
+
+export type LoadThresholdKind = "p95" | "errors" | "throughput";
+
+export type LoadThresholdResult = { kind: LoadThresholdKind, limit: number, actual: number, passed: boolean, };
+
+export type LoadThresholds = { p95Ms: number | null, errorsPct: number | null, throughput: number | null, };
 
 export type LocalData = { lastEnvironment: string | null, collapsed: Array<string>, locals: { [key in string]: Array<LocalVar> }, sections: Array<string>, };
 
@@ -647,6 +669,14 @@ export type ProxyPrefs = { mode: ProxyMode, manual: ManualProxy, };
 
 export type ProxySource = "environment" | "windows";
 
+export type QualityAction = { label: string, step: string, assertion: boolean, contract?: string, };
+
+export type QualityCriterion = { id: QualityCriterionId, label: string, detail: string, points: number, max: number, mark: QualityMark, action?: QualityAction, };
+
+export type QualityCriterionId = "status" | "body" | "contract" | "data" | "literals" | "duration";
+
+export type QualityMark = "met" | "partial" | "missed";
+
 export type Release = { version: string, prerelease: boolean, highlights: Array<string>, url: string, published: string | null, };
 
 export type RenamedFile = { from: string, to: string, };
@@ -748,6 +778,22 @@ export type SearchHit = { kind: SearchKind, projectId: string, label: string, de
 export type SearchKind = "request" | "test" | "folder" | "operation" | "contract" | "environment" | "project";
 
 export type SearchResults = { text: string, address: boolean, groups: Array<SearchGroup>, };
+
+export type SecurityCheckKind = "noAuth" | "badToken" | "headers" | "injection" | "idor";
+
+export type SecurityExchange = { title: string, request: string, response: string, };
+
+export type SecurityKindPlan = { kind: SecurityCheckKind, label: string, rule: string, count: number, };
+
+export type SecurityMark = "passed" | "failed" | "error";
+
+export type SecurityPlan = { contract: string, title: string, environment: string, protected: boolean, kinds: Array<SecurityKindPlan>, total: number, refused?: string, last?: SecurityReport, };
+
+export type SecurityReport = { id: string, contract: string, title: string, environment: string, at: number, durationMs: number, results: Array<SecurityResult>, failed: number, total: number, cleaned: number, };
+
+export type SecurityResult = { kind: SecurityCheckKind, label: string, target: string, mark: SecurityMark, detail: string, severity?: SecuritySeverity, operation?: string, count: number, exchange?: SecurityExchange, };
+
+export type SecuritySeverity = "high" | "medium";
 
 export type SendOutcome = { response: HttpResponse, assertions: Array<AssertionResult>, passed: boolean, slow: boolean, sent: Sent | null, };
 
@@ -898,6 +944,8 @@ export type TestPlanDraft = { name: string, description: string, folders: Array<
 export type TestProposal = { requirement: string, title: string, name: string, criteria: Array<TestProposalCriterion>, checked: Array<string>, folder: string, folderTests: number, folders: Array<string>, version: string | null, versionNumber: string | null, endpoints: Array<string>, };
 
 export type TestProposalCriterion = { id: string, text: string, tests: number, };
+
+export type TestQuality = { path: string, name: string, score: number, grade: string, criteria: Array<QualityCriterion>, lost: string, };
 
 export type TestTarget = { path: string, name: string, steps: Array<string>, current: number | null, uses: boolean, };
 
@@ -1552,6 +1600,30 @@ export type CheckAnalysisConfidence = Check<Same<Ipc.AnalysisConfidence, Analysi
 export type CheckAnalysisSuggestionKind = Check<Same<Ipc.AnalysisSuggestionKind, AnalysisSuggestionKind>>;
 export type CheckAnalysisSuggestion = Check<Same<Ipc.AnalysisSuggestion, AnalysisSuggestion>>;
 export type CheckAnalysis = Check<Same<Ipc.Analysis, Analysis>>;
+export type CheckQualityCriterionId = Check<Same<Ipc.QualityCriterionId, QualityCriterionId>>;
+export type CheckQualityMark = Check<Same<Ipc.QualityMark, QualityMark>>;
+export type CheckQualityAction = Check<Same<Ipc.QualityAction, QualityAction>>;
+export type CheckQualityCriterion = Check<Same<Ipc.QualityCriterion, QualityCriterion>>;
+export type CheckTestQuality = Check<Same<Ipc.TestQuality, TestQuality>>;
+export type CheckFolderQuality = Check<Same<Ipc.FolderQuality, FolderQuality>>;
+export type CheckSecurityCheckKind = Check<Same<Ipc.SecurityCheckKind, SecurityCheckKind>>;
+export type CheckSecuritySeverity = Check<Same<Ipc.SecuritySeverity, SecuritySeverity>>;
+export type CheckSecurityMark = Check<Same<Ipc.SecurityMark, SecurityMark>>;
+export type CheckSecurityKindPlan = Check<Same<Ipc.SecurityKindPlan, SecurityKindPlan>>;
+export type CheckSecurityExchange = Check<Same<Ipc.SecurityExchange, SecurityExchange>>;
+export type CheckSecurityResult = Check<Same<Ipc.SecurityResult, SecurityResult>>;
+export type CheckSecurityReport = Check<Same<Ipc.SecurityReport, SecurityReport>>;
+export type CheckSecurityPlan = Check<Same<Ipc.SecurityPlan, SecurityPlan>>;
+export type CheckLoadProfile = Check<Same<Ipc.LoadProfile, LoadProfile>>;
+export type CheckLoadThresholds = Check<Same<Ipc.LoadThresholds, LoadThresholds>>;
+export type CheckLoadSettings = Check<Same<Ipc.LoadSettings, LoadSettings>>;
+export type CheckLoadState = Check<Same<Ipc.LoadState, LoadState>>;
+export type CheckLoadThresholdKind = Check<Same<Ipc.LoadThresholdKind, LoadThresholdKind>>;
+export type CheckLoadThresholdResult = Check<Same<Ipc.LoadThresholdResult, LoadThresholdResult>>;
+export type CheckLoadSecond = Check<Same<Ipc.LoadSecond, LoadSecond>>;
+export type CheckLoadStepStats = Check<Same<Ipc.LoadStepStats, LoadStepStats>>;
+export type CheckLoadReport = Check<Same<Ipc.LoadReport, LoadReport>>;
+export type CheckLoadPlan = Check<Same<Ipc.LoadPlan, LoadPlan>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName
