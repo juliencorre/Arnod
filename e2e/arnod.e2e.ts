@@ -4033,7 +4033,9 @@ describe("Version 3, lot C - WebSocket (4.5-c)", () => {
   it("la connexion envoie son message, attend order.paid et montre le fil", async () => {
     await openTreeRequest("Suivre le paiement");
     await browser.$(".request-tab .ws").waitForExist({ timeout: 10_000 });
-    await browser.$(".request-tab .ws__sentence .ws__check input[type='checkbox']").click();
+    // Première case de la phrase : « Attendre » (la dernière ferme la connexion).
+    const checks = await browser.$$(".request-tab .ws__sentence .ws__check input[type='checkbox']");
+    await checks[0]?.click();
     await browser.$(".request-tab [aria-label='Champ du message attendu']").setValue("event");
     await browser.$(".request-tab [aria-label='Valeur attendue']").setValue("order.paid");
     // L'attente s'enregistre dans extensions.arnod de la racine (Q3).
