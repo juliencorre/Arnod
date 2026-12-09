@@ -128,7 +128,7 @@ pub fn locate(root: &Path, path: &str) -> PathBuf {
 /// Le chemin écrit sort-il du projet (absolu ailleurs, ou `..`) ? (R2 : signalé.)
 pub fn outside(root: &Path, path: &str) -> bool {
     let written = Path::new(path.trim());
-    if written.is_absolute() {
+    if written.is_absolute() || written.has_root() {
         return !written.starts_with(root);
     }
     let mut depth: i32 = 0;
