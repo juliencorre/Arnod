@@ -134,10 +134,14 @@ fn c1_la_nature_ihm_du_projet_donne_une_etape_ihm() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[allow(
+    clippy::await_holding_lock,
+    reason = "le verrou réserve le navigateur au test entier ; aucune autre tâche de ce runtime ne le prend"
+)]
 async fn c1_ih2_l_etape_ihm_passe_ce_qu_elle_lit_aux_etapes_suivantes() {
-    if !ui::tests::browser_here() {
+    let Some(_seul) = ui::tests::browser_here() else {
         return;
-    }
+    };
     let (address, stop) = ui::tests::serve();
     let f = fixture();
     let mut read = action(ActionKind::Read, By::Css, "#ref", "");
@@ -210,10 +214,14 @@ async fn c1_ih2_l_etape_ihm_passe_ce_qu_elle_lit_aux_etapes_suivantes() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[allow(
+    clippy::await_holding_lock,
+    reason = "le verrou réserve le navigateur au test entier ; aucune autre tâche de ce runtime ne le prend"
+)]
 async fn c1_r8_une_action_en_echec_arrete_le_test_avec_sa_capture() {
-    if !ui::tests::browser_here() {
+    let Some(_seul) = ui::tests::browser_here() else {
         return;
-    }
+    };
     let (address, stop) = ui::tests::serve();
     let f = fixture();
     let mut missing = action(ActionKind::Click, By::Text, "Rembourser", "");
