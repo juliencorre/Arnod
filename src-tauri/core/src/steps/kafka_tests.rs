@@ -51,15 +51,14 @@ fn crc32c(data: &[u8]) -> u32 {
 fn murmur2(data: &[u8]) -> i32 {
     let m: u32 = 0x5bd1_e995;
     let mut h: u32 = 0x9747_b28c ^ data.len() as u32;
-    let mut chunks = data.chunks_exact(4);
-    for c in &mut chunks {
-        let mut k = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+    let (chunks, tail) = data.as_chunks::<4>();
+    for c in chunks {
+        let mut k = u32::from_le_bytes(*c);
         k = k.wrapping_mul(m);
         k ^= k >> 24;
         k = k.wrapping_mul(m);
         h = h.wrapping_mul(m) ^ k;
     }
-    let tail = chunks.remainder();
     match tail.len() {
         3 => {
             h ^= u32::from(tail[2]) << 16;
