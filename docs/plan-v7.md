@@ -142,7 +142,7 @@ schéma OpenCollection ne décrit pas la recette) ; aucun champ n'est ajouté au
       réussit.
 - [x] **D1** Étapes manuelles ; 4.6-a à c, 5.3-b.
 - [x] **E1** Anomalies : créer, suivre, clôturer par rejeu ; 6.4-a à e.
-- [ ] **E2** Outil du fabricant (GitHub, GitLab, Jira) ; 6.4-f, 0.4-b.
+- [x] **E2** Outil du fabricant (GitHub, GitLab, Jira) ; 6.4-f, 0.4-b (PR #151).
 
 ## 8. Décisions
 

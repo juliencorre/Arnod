@@ -319,6 +319,10 @@ pub struct FlowInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub manual: Option<crate::flow::ManualStep>,
+    /// L'erreur vient du réseau (délai, connexion, TLS, DNS) : catégorie « environnement » d'un
+    /// échec de campagne (`docs/plan-v8.md`, R5).
+    #[serde(default)]
+    pub network: bool,
 }
 
 /// Résultat d'un cas d'un jeu de données (4.7-b, R12).
@@ -2015,7 +2019,10 @@ pub fn test_steps(nodes: &[tree::TreeNode]) -> HashMap<String, (String, usize)> 
 }
 
 mod client_cert;
+mod load;
 mod run;
+
+pub use load::Measured;
 
 #[cfg(test)]
 mod tests;

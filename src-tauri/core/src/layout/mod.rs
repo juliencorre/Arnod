@@ -102,6 +102,35 @@ pub enum Content {
     /// V7 lot E1 : une anomalie (6.4-c à 6.4-e).
     #[serde(rename_all = "camelCase")]
     Anomaly { project_id: Uuid, id: String },
+    /// V8 lot A : le PV d'une décision de recette (6.5-d).
+    #[serde(rename_all = "camelCase")]
+    Pv {
+        project_id: Uuid,
+        version: String,
+        number: u32,
+    },
+    /// V8 lot B : le tableau de bord de la recette (6.7, 6.5-b bis) ; le niveau affiché est
+    /// gardé par la fenêtre.
+    #[serde(rename_all = "camelCase")]
+    Dashboard { project_id: Uuid },
+    /// V8 lot C : les tests à revoir du projet (6.6-e).
+    #[serde(rename_all = "camelCase")]
+    Review { project_id: Uuid },
+    /// V9 lot A : propositions de l'agent (4.10-b, 4.10-c), gardées par le cœur jusqu'à
+    /// « Créer » ; `title` : « API Commandes », « EX-PAI-012 ».
+    #[serde(rename_all = "camelCase")]
+    Agent {
+        project_id: Uuid,
+        generation: Uuid,
+        title: String,
+    },
+    /// V9 lot C : contrôles de sécurité d'un contrat (3.6-a, 3.6-b) ; `contract` : chemin du
+    /// contrat dans `contracts/`.
+    #[serde(rename_all = "camelCase")]
+    Security { project_id: Uuid, contract: String },
+    /// V9 lot D : charge d'un test (5.4-a, 5.4-b) ; `test` : chemin du test dans le projet.
+    #[serde(rename_all = "camelCase")]
+    Load { project_id: Uuid, test: String },
 }
 
 impl Content {
@@ -123,7 +152,13 @@ impl Content {
             | Self::Campaign { project_id, .. }
             | Self::TestPlan { project_id, .. }
             | Self::Anomalies { project_id, .. }
-            | Self::Anomaly { project_id, .. } => Some(*project_id),
+            | Self::Anomaly { project_id, .. }
+            | Self::Pv { project_id, .. }
+            | Self::Dashboard { project_id }
+            | Self::Review { project_id }
+            | Self::Agent { project_id, .. }
+            | Self::Security { project_id, .. }
+            | Self::Load { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -836,7 +871,13 @@ impl Layout {
                 | Content::Campaign { .. }
                 | Content::TestPlan { .. }
                 | Content::Anomalies { .. }
-                | Content::Anomaly { .. } => false,
+                | Content::Anomaly { .. }
+                | Content::Pv { .. }
+                | Content::Dashboard { .. }
+                | Content::Review { .. }
+                | Content::Agent { .. }
+                | Content::Security { .. }
+                | Content::Load { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

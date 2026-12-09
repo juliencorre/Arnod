@@ -22,6 +22,8 @@ import type {
   AnomalyView,
   ContentRef,
   ProjectChange,
+  TrackerConfig,
+  TrackerView,
 } from "@/types/ipc";
 
 type AnomalyContent = Extract<ContentRef, { kind: "anomalies" } | { kind: "anomaly" }>;
@@ -49,6 +51,12 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
   const replaying = ref<Record<string, string>>({});
   /** Rejeu à confirmer sur un environnement protégé. */
   const confirm = ref<{ projectId: string; id: string } | null>(null);
+  /** Outil de suivi du fabricant, par projet (6.4-f). */
+  const trackers = ref<Record<string, TrackerView>>({});
+  /** Fenêtre « Outil de suivi du fabricant » ouverte pour ce projet. */
+  const trackerDialog = ref<string | null>(null);
+  /** Synchronisation en cours, par anomalie. */
+  const syncing = ref<Record<string, boolean>>({});
   let subscribed = false;
 
   function viewOf(projectId: string, id: string): AnomalyView | null {
@@ -133,7 +141,108 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     return view;
   }
 
+  /** Après un changement fait ici : statut et commentaires partent vers le ticket (AN3). */
+  function putAndSync(projectId: string, view: AnomalyView): AnomalyView {
+    put(projectId, view);
+    if (view.anomaly.ticket) void sync(projectId, view.anomaly.id).catch(() => undefined);
+    return view;
+  }
+
+  // --- Outil du fabricant (6.4-f, AN3) -------------------------------------------------------
+
+  async function loadTracker(projectId: string): Promise<TrackerView> {
+    const view = await ipc.recetteTracker(projectId);
+    trackers.value[projectId] = view;
+    return view;
+  }
+
+  function trackerOf(projectId: string): TrackerView | null {
+    return trackers.value[projectId] ?? null;
+  }
+
+  /** Nom de l'outil relié (« Jira »), s'il y en a un et que son jeton est là. */
+  function trackerName(projectId: string): string | null {
+    const t = trackers.value[projectId];
+    if (!t?.config || t.token === "missing") return null;
+    const kind = t.config.kind;
+    return t.defaults.find((d) => d.kind === kind)?.label ?? kind;
+  }
+
+  async function openTracker(projectId: string): Promise<void> {
+    await loadTracker(projectId);
+    trackerDialog.value = projectId;
+  }
+
+  async function saveTracker(
+    projectId: string,
+    config: TrackerConfig,
+    token: string | null,
+  ): Promise<void> {
+    trackers.value[projectId] = await ipc.recetteTrackerSave(projectId, config, token);
+    trackerDialog.value = null;
+    toasts.show(`Outil du fabricant relié : ${trackers.value[projectId].label}`);
+  }
+
+  async function unlinkTracker(projectId: string): Promise<void> {
+    trackers.value[projectId] = await ipc.recetteTrackerUnlink(projectId);
+    trackerDialog.value = null;
+  }
+
+  /** « Créer le ticket » (6.4-c) ou « Créer aussi dans … » (6.4-a). */
+  async function createTicket(projectId: string, id: string): Promise<void> {
+    syncing.value[key(projectId, id)] = true;
+    try {
+      put(projectId, await ipc.recetteAnomalyTicket(projectId, id));
+    } finally {
+      syncing.value[key(projectId, id)] = false;
+    }
+  }
+
+  /** « Synchroniser » (6.4-c) : ce qui vient de l'outil, puis ce qui part d'Arnod. */
+  async function sync(projectId: string, id: string): Promise<void> {
+    const k = key(projectId, id);
+    if (syncing.value[k]) return;
+    syncing.value[k] = true;
+    try {
+      put(projectId, await ipc.recetteAnomalySync(projectId, id));
+    } catch (caught) {
+      toasts.show(caught instanceof IpcError ? caught.message : String(caught), {
+        tone: "error",
+        action: { label: "Réessayer", run: () => sync(projectId, id) },
+      });
+      await loadAnomaly(projectId, id).catch(() => undefined);
+      throw caught;
+    } finally {
+      syncing.value[k] = false;
+    }
+  }
+
+  async function openTicket(projectId: string, id: string): Promise<void> {
+    await ipc.recetteAnomalyTicketOpen(projectId, id);
+  }
+
+  function isSyncing(projectId: string, id: string): boolean {
+    return syncing.value[key(projectId, id)] === true;
+  }
+
+  /** Le rejeu écrit son issue à la fin du run : elle part ensuite vers le ticket. */
+  async function afterReplay(projectId: string, id: string): Promise<void> {
+    replaying.value = Object.fromEntries(
+      Object.entries(replaying.value).filter(([k]) => k !== key(projectId, id)),
+    );
+    const view = await loadAnomaly(projectId, id);
+    if (view.anomaly.ticket) await sync(projectId, id).catch(() => undefined);
+  }
+
   async function refresh(projectId: string): Promise<void> {
+    for (const [k, runId] of Object.entries(replaying.value)) {
+      if (!k.startsWith(`${projectId}::`)) continue;
+      const run = useWorkbenchStore().runs[projectId];
+      if (run?.id === runId && run.finished) {
+        void afterReplay(projectId, k.slice(projectId.length + 2)).catch(() => undefined);
+      }
+    }
+    if (trackers.value[projectId]) await loadTracker(projectId).catch(() => undefined);
     if (lists.value[projectId]) await load(projectId).catch(() => undefined);
     await Promise.all(
       Object.keys(open.value)
@@ -165,18 +274,38 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
 
   async function startCreate(projectId: string, path: string): Promise<void> {
     const proposal = await ipc.recetteAnomalyProposal(projectId, path);
+    await loadTracker(projectId).catch(() => undefined);
     dialog.value = { projectId, path, proposal };
   }
 
-  async function create(draft: AnomalyDraft): Promise<string> {
+  /** V9 lot C (3.6-b) : brouillon déjà prérempli (constat de sécurité), sans requête d'origine. */
+  async function startCreateFrom(projectId: string, proposal: AnomalyProposal): Promise<void> {
+    await loadTracker(projectId).catch(() => undefined);
+    dialog.value = { projectId, path: "", proposal };
+  }
+
+  async function create(draft: AnomalyDraft, withTicket = false): Promise<string> {
     const d = dialog.value;
     if (!d) return "";
     const id = await ipc.recetteAnomalyCreate(d.projectId, draft);
     dialog.value = null;
     await load(d.projectId);
-    toasts.show(`Anomalie ${id} créée`, {
-      action: { label: "Ouvrir", run: () => openAnomaly(d.projectId, id) },
-    });
+    const open = { label: "Ouvrir", run: () => openAnomaly(d.projectId, id) };
+    if (withTicket) {
+      try {
+        await createTicket(d.projectId, id);
+        const ticket = viewOf(d.projectId, id)?.anomaly.ticket;
+        toasts.show(`Anomalie ${id} créée · ticket ${ticket?.key ?? ""}`, { action: open });
+      } catch (caught) {
+        const why = caught instanceof IpcError ? caught.message : String(caught);
+        toasts.show(`Anomalie ${id} créée, mais pas son ticket : ${why}`, {
+          tone: "error",
+          action: open,
+        });
+      }
+      return id;
+    }
+    toasts.show(`Anomalie ${id} créée`, { action: open });
     return id;
   }
 
@@ -196,11 +325,11 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     status: AnomalyStatus,
     comment = "",
   ): Promise<void> {
-    put(projectId, await ipc.recetteAnomalyStatus(projectId, id, { status, comment }));
+    putAndSync(projectId, await ipc.recetteAnomalyStatus(projectId, id, { status, comment }));
   }
 
   async function comment(projectId: string, id: string, text: string): Promise<void> {
-    put(projectId, await ipc.recetteAnomalyComment(projectId, id, text));
+    putAndSync(projectId, await ipc.recetteAnomalyComment(projectId, id, text));
   }
 
   async function close(
@@ -208,7 +337,7 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     id: string,
     resolution: AnomalyResolution,
   ): Promise<void> {
-    put(projectId, await ipc.recetteAnomalyClose(projectId, id, resolution));
+    putAndSync(projectId, await ipc.recetteAnomalyClose(projectId, id, resolution));
     toasts.show(`${id} clôturée`);
   }
 
@@ -224,7 +353,7 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
       const run = await ipc.recetteAnomalyReplay(projectId, id, confirmed);
       replaying.value[key(projectId, id)] = run.id;
       workbench.follow(projectId, run);
-      if (run.finished) await loadAnomaly(projectId, id);
+      if (run.finished) await afterReplay(projectId, id);
     } catch (caught) {
       if (caught instanceof IpcError && caught.kind === "protectedEnvironment") {
         confirm.value = { projectId, id };
@@ -265,9 +394,12 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     lists,
     open,
     dialog,
+    startCreateFrom,
     attachment,
     replaying,
     confirm,
+    trackers,
+    trackerDialog,
     viewOf,
     summaryOf,
     tabName,
@@ -288,6 +420,16 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     replay,
     confirmReplay,
     isReplaying,
+    loadTracker,
+    trackerOf,
+    trackerName,
+    openTracker,
+    saveTracker,
+    unlinkTracker,
+    createTicket,
+    sync,
+    isSyncing,
+    openTicket,
     subscribe,
   };
 });

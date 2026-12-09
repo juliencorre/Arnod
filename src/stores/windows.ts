@@ -142,6 +142,37 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
       a.kind === "anomaly" && b.kind === "anomaly" && a.projectId === b.projectId && a.id === b.id
     );
   }
+  if (a.kind === "review" || b.kind === "review") {
+    return a.kind === "review" && b.kind === "review" && a.projectId === b.projectId;
+  }
+  if (a.kind === "security" || b.kind === "security") {
+    return (
+      a.kind === "security" &&
+      b.kind === "security" &&
+      a.projectId === b.projectId &&
+      a.contract === b.contract
+    );
+  }
+  if (a.kind === "load" || b.kind === "load") {
+    return (
+      a.kind === "load" && b.kind === "load" && a.projectId === b.projectId && a.test === b.test
+    );
+  }
+  if (a.kind === "agent" || b.kind === "agent") {
+    return a.kind === "agent" && b.kind === "agent" && a.generation === b.generation;
+  }
+  if (a.kind === "dashboard" || b.kind === "dashboard") {
+    return a.kind === "dashboard" && b.kind === "dashboard" && a.projectId === b.projectId;
+  }
+  if (a.kind === "pv" || b.kind === "pv") {
+    return (
+      a.kind === "pv" &&
+      b.kind === "pv" &&
+      a.projectId === b.projectId &&
+      a.version === b.version &&
+      a.number === b.number
+    );
+  }
   if (a.kind === "requirement" || b.kind === "requirement") {
     return (
       a.kind === "requirement" &&
@@ -189,6 +220,18 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::anomalies::${content.version ?? ""}::${content.environment ?? ""}`;
     case "anomaly":
       return `${content.projectId}::anomalie::${content.id}`;
+    case "pv":
+      return `${content.projectId}::pv::${content.version}::${String(content.number)}`;
+    case "dashboard":
+      return `${content.projectId}::tableau-de-bord`;
+    case "review":
+      return `${content.projectId}::a-revoir`;
+    case "agent":
+      return `${content.projectId}::agent::${content.generation}`;
+    case "security":
+      return `${content.projectId}::securite::${content.contract}`;
+    case "load":
+      return `${content.projectId}::charge::${content.test}`;
     case "requirement":
       return `${content.projectId}::exigence::${content.id ?? `nouvelle::${content.folder}`}`;
   }

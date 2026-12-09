@@ -911,3 +911,23 @@ export function boutiqueCampaigns(
     { started: "2026-11-03T17:20", finished: "2026-11-03T17:21" },
   );
 }
+
+/** Campagnes d'une validation et leurs exécutions (critères de sortie, V8 lot A). */
+export function campaignRuns(
+  c: FakeCampaigns,
+  project: string,
+  version: string,
+): { campaign: FakeCampaign; executions: FakeExecution[] }[] {
+  const v = validationOf(c, project, version);
+  return [...v.campaigns.entries()].map(([id, campaign]) => ({
+    campaign,
+    executions: v.executions.get(id) ?? [],
+  }));
+}
+
+/** Produit, version et contrats d'une version (critères de sortie, V8 lot A). */
+export function versionInfo(recette: FakeRecette, project: string, version: string) {
+  const products = productsOf(recette, project);
+  const found = versionOf(products, version);
+  return found ? { ...found, contracts: contractsOf(products, version) } : null;
+}

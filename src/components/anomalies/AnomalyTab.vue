@@ -53,7 +53,39 @@ const info = ref("");
 
 onMounted(() => {
   guard(() => anomalies.loadAnomaly(props.projectId, props.anomalyId));
+  void anomalies.loadTracker(props.projectId).catch(() => undefined);
 });
+
+/** Outil du fabricant relié (« Jira »), et le ticket de l'anomalie (6.4-c, lot E2). */
+const tracker = computed(() => anomalies.trackerName(props.projectId));
+const ticket = computed(() => a.value?.ticket ?? null);
+const syncing = computed(() => anomalies.isSyncing(props.projectId, props.anomalyId));
+const ticketState = computed(() => {
+  const t = ticket.value;
+  if (!t || !a.value) return "";
+  if (syncing.value) return "synchronisation…";
+  if (t.seen < a.value.history.length) return "à synchroniser";
+  return t.syncedAt ? "synchronisé" : "";
+});
+
+/** « Jira · En cours · synchronisé ». */
+const ticketLine = computed(() => {
+  const t = ticket.value;
+  if (!t) return "";
+  return [tracker.value ?? "Ticket", t.status, ticketState.value].filter(Boolean).join(" · ");
+});
+
+function createTicket(): void {
+  guard(() => anomalies.createTicket(props.projectId, props.anomalyId));
+}
+
+function syncTicket(): void {
+  void anomalies.sync(props.projectId, props.anomalyId).catch(() => undefined);
+}
+
+function openTicket(): void {
+  guard(() => anomalies.openTicket(props.projectId, props.anomalyId));
+}
 
 // Un nouveau rejeu réussi rouvre le panneau de clôture.
 watch(
@@ -163,6 +195,23 @@ function closeAnomaly(): void {
           <span>{{ view.productName }} {{ view.versionNumber }} · {{ a.environment }}</span>
           <span :class="`ano__severity--${a.severity}`">{{ SEVERITY_LABELS[a.severity] }}</span>
           <span v-if="a.assignee" class="ano__muted">→ {{ a.assignee }}</span>
+          <span v-if="ticket" class="ano__ticket">
+            <button
+              type="button"
+              class="ano__ticket-key"
+              :title="`Ouvrir ${ticket.key} dans le navigateur`"
+              @click="openTicket"
+            >
+              {{ ticket.key }}
+            </button>
+            <span class="ano__muted">{{ ticketLine }}</span>
+            <BaseButton v-if="tracker" :disabled="syncing" @click="syncTicket">
+              Synchroniser
+            </BaseButton>
+          </span>
+          <BaseButton v-else-if="tracker" :disabled="syncing" @click="createTicket">
+            Créer le ticket dans {{ tracker }}
+          </BaseButton>
         </p>
       </header>
 
@@ -374,6 +423,28 @@ function closeAnomaly(): void {
   font-size: var(--text-small);
   font-weight: 400;
   color: var(--color-muted);
+}
+
+.ano__ticket {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ano__ticket-key {
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  font: 600 var(--text-body) / 1.4 var(--font-mono);
+  color: var(--color-link);
+  text-decoration: underline;
+  background: none;
+  cursor: pointer;
+}
+
+.ano__ticket-key:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .ano__head {

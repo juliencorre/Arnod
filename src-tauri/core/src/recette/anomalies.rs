@@ -224,6 +224,33 @@ pub struct Anomaly {
     pub replay: Option<Replay>,
     #[serde(default)]
     pub resolution: Option<Resolution>,
+    /// Ticket chez le fabricant (6.4-f, lot E2), créé en même temps ou ensuite.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub ticket: Option<Ticket>,
+}
+
+/// Le ticket d'une anomalie dans l'outil du fabricant (GitHub, GitLab ou Jira, 6.4-f).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "AnomalyTicket"))]
+#[serde(rename_all = "camelCase")]
+pub struct Ticket {
+    /// « BOUT-1287 », « #12 ».
+    pub key: String,
+    pub url: String,
+    /// Dernier statut connu dans l'outil (« En cours », un libellé GitHub…).
+    #[serde(default)]
+    pub status: String,
+    /// Événements du suivi déjà échangés avec l'outil.
+    #[serde(default)]
+    pub seen: usize,
+    /// Commentaires de l'outil déjà connus (repris ou envoyés par Arnod).
+    #[serde(default)]
+    pub comments: Vec<String>,
+    /// Dernière synchronisation, `AAAA-MM-JJTHH:MM`.
+    #[serde(default)]
+    pub synced_at: String,
 }
 
 /// Ce que l'on saisit pour créer une anomalie (6.4-a) ; le reste vient de l'exécution.
@@ -318,6 +345,7 @@ pub fn create(
         history: vec![event(at, by, EventKind::Created, origin_text)],
         replay: None,
         resolution: None,
+        ticket: None,
     })
 }
 
