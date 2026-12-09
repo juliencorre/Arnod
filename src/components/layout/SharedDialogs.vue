@@ -11,6 +11,7 @@ import PreferencesDialog from "@/components/preferences/PreferencesDialog.vue";
 import ProjectSettingsDialog from "@/components/projects/ProjectSettingsDialog.vue";
 // Lot J - Copier et déplacer.
 import CopyMoveDialog from "@/components/workbench/CopyMoveDialog.vue";
+import FolderTransferDialog from "@/components/workbench/FolderTransferDialog.vue";
 // Sélection multiple (4.1-a quater).
 import SelectionBar from "@/components/workbench/SelectionBar.vue";
 </script>
@@ -24,5 +25,6 @@ import SelectionBar from "@/components/workbench/SelectionBar.vue";
   <PreferencesDialog />
   <ProjectSettingsDialog />
   <CopyMoveDialog />
+  <FolderTransferDialog />
   <SelectionBar />
 </template>

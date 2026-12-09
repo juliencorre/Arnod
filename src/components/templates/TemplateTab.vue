@@ -13,6 +13,7 @@ import { useGuard } from "@/composables/useGuard";
 import { onTablistKeydown } from "@/lib/tablist";
 import { countLabel } from "@/lib/format";
 import { useTemplatesStore } from "@/stores/templates";
+import { useTransferStore } from "@/stores/transfer";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { TemplateKind, TemplateParam, TreeNode } from "@/types/ipc";
 
@@ -20,6 +21,19 @@ const props = defineProps<{ projectId: string; path: string }>();
 
 const templates = useTemplatesStore();
 const workbench = useWorkbenchStore();
+const transfer = useTransferStore();
+
+/** Équivalent au clavier du glisser d'un template vers un référentiel (ce projet ou un autre). */
+function copyTo(): void {
+  const current = view.value;
+  if (!current) return;
+  transfer.openFolderDialog({
+    projectId: props.projectId,
+    path: props.path,
+    name: current.name,
+    template: true,
+  });
+}
 const guard = useGuard();
 const view = computed(() => templates.view(props.projectId, props.path));
 const error = ref<string | null>(null);
@@ -148,6 +162,7 @@ async function submitUse(): Promise<void> {
         {{ countLabel(view.assertions, "assertion", "assertions") }}
       </span>
       <span class="template__spacer" />
+      <BaseButton @click="copyTo">Copier vers…</BaseButton>
       <BaseButton variant="primary" @click="startUse">◇ Utiliser dans un dossier…</BaseButton>
     </header>
     <div class="template__tabs" role="tablist" aria-label="Template" @keydown="onTablistKeydown">

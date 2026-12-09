@@ -33,10 +33,18 @@ export function useFolderDrop(projectId: () => string, toTemplates: boolean) {
     const folder = draggedFolder(event);
     if (!folder || !accepts(event)) return;
     event.preventDefault();
-    // Déjà à la racine de ce projet : rien ne change.
-    if (!toTemplates && folder.projectId === projectId() && !folder.path.includes("/")) return;
+    const mode = dropMode(event);
+    // Déplacé à la racine où il est déjà : rien ne change (Ctrl+glisser le copie, lui).
+    if (
+      mode === "move" &&
+      !toTemplates &&
+      !folder.template &&
+      folder.projectId === projectId() &&
+      !folder.path.includes("/")
+    )
+      return;
     try {
-      await useTransferStore().moveFolder(folder, projectId(), "", dropMode(event), toTemplates);
+      await useTransferStore().moveFolder(folder, projectId(), "", mode, toTemplates);
     } catch (caught) {
       useToastStore().showError(caught);
     }

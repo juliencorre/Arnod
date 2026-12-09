@@ -52,8 +52,12 @@ export const useFlowsStore = defineStore("flows", () => {
     return contentKey({ kind: "test", projectId, path });
   }
 
+  /** Projet et chemin du test de chaque brouillon (la clé de contenu ne se relit pas). */
+  const owners = new Map<string, { projectId: string; path: string }>();
+
   /** Reprend le schéma du cœur (lecture, enregistrement, ajout). */
   function adopt(projectId: string, path: string, view: TestView): void {
+    owners.set(key(projectId, path), { projectId, path });
     workbench.tests[key(projectId, path)] = view;
     drafts.value[key(projectId, path)] = clone(view.flow);
   }
@@ -68,6 +72,7 @@ export const useFlowsStore = defineStore("flows", () => {
     const before = JSON.stringify(drafts.value[k] ?? null);
     const view = await workbench.loadTest(projectId, path);
     if (JSON.stringify(drafts.value[k] ?? null) !== before) return false;
+    owners.set(k, { projectId, path });
     drafts.value[k] = clone(view.flow);
     return true;
   }
@@ -108,6 +113,33 @@ export const useFlowsStore = defineStore("flows", () => {
     adopt(projectId, path, view);
     // La barre latérale de cette fenêtre suit (4.2-a) : l'événement du cœur n'y revient pas.
     await workbench.refreshTree(projectId);
+  }
+
+  /**
+   * Avant une action sur l'arborescence (transférer, glisser) : enregistre le schéma modifié de
+   * chaque test que l'action touche (`places` : projet, puis le test ou un dossier qui le
+   * contient ; `""` : tout le projet). Rend le chemin des tests restés non enregistrés.
+   */
+  async function saveTouching(places: { projectId: string; paths: string[] }[]): Promise<string[]> {
+    const failed: string[] = [];
+    for (const [k, owner] of owners) {
+      const touched = places.some(
+        (place) =>
+          place.projectId === owner.projectId &&
+          place.paths.some(
+            (path) => path === "" || owner.path === path || owner.path.startsWith(`${path}/`),
+          ),
+      );
+      const flow = drafts.value[k];
+      if (!touched || !flow) continue;
+      if (JSON.stringify(flow) === JSON.stringify(workbench.tests[k]?.flow ?? null)) continue;
+      try {
+        await save(owner.projectId, owner.path);
+      } catch {
+        failed.push(owner.path);
+      }
+    }
+    return failed;
   }
 
   /**
@@ -275,6 +307,7 @@ export const useFlowsStore = defineStore("flows", () => {
     setStep,
     move,
     save,
+    saveTouching,
     add,
     remove,
     undoInsert,
