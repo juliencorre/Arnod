@@ -119,8 +119,8 @@ sécurité » et 5.4 « Tests de charge ».
 - [x] **A** Agent : clé et réglages, génération depuis un contrat ou une exigence, analyse d'un
       échec ; 4.10-a à e.
 - [x] **B** Note de qualité : barème, note d'un test, vue d'un dossier ; 4.11-a, b.
-- [ ] **C** Tests de sécurité : contrôles d'un contrat, constats, anomalie ; 3.6-a, b.
-- [ ] **D** Tests de charge : profil, seuils, moteur, suivi en direct, export ; 5.4-a, b.
+- [x] **C** Tests de sécurité : contrôles d'un contrat, constats, anomalie ; 3.6-a, b.
+- [x] **D** Tests de charge : profil, seuils, moteur, suivi en direct, export ; 5.4-a, b.
 
 ## 8. Décisions
 

@@ -9,6 +9,12 @@ import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  SecurityCheckKind,
+  SecurityPlan,
+  LoadPlan,
+  LoadReport,
+  LoadSettings,
+  SecurityReport,
   ManualAnswer,
   CampaignEdit,
   CampaignReport,
@@ -1258,6 +1264,41 @@ export const ipc = {
     call<TestQuality | null>("quality_test", { project, path }),
   qualityFolder: (project: string, path: string): Promise<FolderQuality> =>
     call<FolderQuality>("quality_folder", { project, path }),
+
+  // ---- V9 lot C : tests de sécurité (3.6-a, 3.6-b) ----
+  securityPlan: (project: string, contract: string, environment: string): Promise<SecurityPlan> =>
+    call<SecurityPlan>("security_plan", { project, contract, environment }),
+  securityRun: (
+    project: string,
+    contract: string,
+    environment: string,
+    kinds: SecurityCheckKind[],
+    confirmed: boolean,
+  ): Promise<SecurityReport> =>
+    call<SecurityReport>("security_run", { project, contract, environment, kinds, confirmed }),
+  securityExport: (project: string, id: string, format: DashboardFormat): Promise<string | null> =>
+    call<string | null>("security_export", { project, id, format }),
+  securityAnomalyProposal: (
+    project: string,
+    id: string,
+    kind: SecurityCheckKind,
+  ): Promise<AnomalyProposal> =>
+    call<AnomalyProposal>("security_anomaly_proposal", { project, id, kind }),
+  /** V9 lot D : réglage d'une charge sur un test (5.4-a). */
+  loadPlan: (project: string, test: string, environment: string): Promise<LoadPlan> =>
+    call<LoadPlan>("load_plan", { project, test, environment }),
+  /** Lance la charge ; la suite arrive par `arnod://charge`. */
+  loadStart: (
+    project: string,
+    test: string,
+    environment: string,
+    settings: LoadSettings,
+    confirmed: boolean,
+  ): Promise<LoadReport> =>
+    call<LoadReport>("load_start", { project, test, environment, settings, confirmed }),
+  loadStop: (id: string): Promise<boolean> => call<boolean>("load_stop", { id }),
+  loadExport: (project: string, id: string, format: DashboardFormat): Promise<string | null> =>
+    call<string | null>("load_export", { project, id, format }),
   /** V8 lot A : critères de sortie du projet (6.5-a). */
   recetteCriteria: (project: string): Promise<CriteriaSettings> =>
     call<CriteriaSettings>("recette_criteria", { project }),
@@ -1904,6 +1945,8 @@ export const EVENTS = {
   mockCall: "arnod://mock-appel",
   // V6 lot D1 : gestes enregistrés dans le navigateur du poste.
   uiRecording: "arnod://ihm-enregistrement",
+  // V9 lot D : avancement d'une charge, chaque seconde puis à la fin.
+  load: "arnod://charge",
 } as const;
 
 /** Abonnements aux événements du cœur ; chacun renvoie sa fonction de désabonnement. */
@@ -2017,6 +2060,12 @@ export const events = {
   /** V6 lot D1 : gestes enregistrés jusqu'ici, et fermeture du navigateur. */
   onUiRecording: (handler: (recording: UiRecording) => void): Promise<UnlistenFn> =>
     listen<UiRecording>(EVENTS.uiRecording, (event) => {
+      handler(event.payload);
+    }),
+
+  /** V9 lot D : avancement d'une charge. */
+  onLoad: (handler: (report: LoadReport) => void): Promise<UnlistenFn> =>
+    listen<LoadReport>(EVENTS.load, (event) => {
       handler(event.payload);
     }),
 };

@@ -240,6 +240,14 @@ export type CommandName =
   | "agent_fix_assertion"
   | "quality_test"
   | "quality_folder"
+  | "security_plan"
+  | "security_run"
+  | "security_export"
+  | "security_anomaly_proposal"
+  | "load_plan"
+  | "load_start"
+  | "load_stop"
+  | "load_export"
   | "recette_criteria"
   | "recette_criteria_save"
   | "recette_exit"
@@ -1342,7 +1350,9 @@ export type ContentRef =
   | { kind: "pv"; projectId: string; version: string; number: number }
   | { kind: "dashboard"; projectId: string }
   | { kind: "review"; projectId: string }
-  | { kind: "agent"; projectId: string; generation: string; title: string };
+  | { kind: "agent"; projectId: string; generation: string; title: string }
+  | { kind: "security"; projectId: string; contract: string }
+  | { kind: "load"; projectId: string; test: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -4935,4 +4945,150 @@ export type FolderQuality = {
   grade?: string;
   /** Nombre de tests notés A, B, C, D et E. */
   distribution: number[];
+};
+
+/** V9 lot C : nature d'un contrôle de sécurité (3.6-a). */
+export type SecurityCheckKind = "noAuth" | "badToken" | "headers" | "injection" | "idor";
+
+/** Gravité d'un constat. */
+export type SecuritySeverity = "high" | "medium";
+
+/** Réussi, constat, ou non joué (erreur d'envoi). */
+export type SecurityMark = "passed" | "failed" | "error";
+
+/** Une nature de contrôles proposée, et leur nombre (3.6-a). */
+export type SecurityKindPlan = {
+  kind: SecurityCheckKind;
+  label: string;
+  rule: string;
+  count: number;
+};
+
+/** Échange d'un contrôle, en texte (3.6-b). */
+export type SecurityExchange = { title: string; request: string; response: string };
+
+/** Une ligne de résultat : la première en constat, sinon un résumé de ce qui a été lu. */
+export type SecurityResult = {
+  kind: SecurityCheckKind;
+  label: string;
+  /** `POST /orders`, « toutes », « 4 opérations », « 6 champs ». */
+  target: string;
+  mark: SecurityMark;
+  detail: string;
+  severity?: SecuritySeverity;
+  operation?: string;
+  count: number;
+  exchange?: SecurityExchange;
+};
+
+/** Résultat des contrôles d'un contrat, gardé sur le poste (3.6-b). */
+export type SecurityReport = {
+  id: string;
+  contract: string;
+  title: string;
+  environment: string;
+  /** Fin, en ms depuis l'époque Unix. */
+  at: number;
+  durationMs: number;
+  results: SecurityResult[];
+  failed: number;
+  total: number;
+  /** Données créées puis supprimées par les contrôles (R5). */
+  cleaned: number;
+};
+
+/** Contrôles proposés pour un contrat (3.6-a), avec le dernier résultat gardé. */
+export type SecurityPlan = {
+  contract: string;
+  title: string;
+  environment: string;
+  protected: boolean;
+  kinds: SecurityKindPlan[];
+  total: number;
+  refused?: string;
+  last?: SecurityReport;
+};
+
+// V9 lot D : tests de charge (5.4-a, 5.4-b).
+
+/** Profil d'une charge (5.4-a). */
+export type LoadProfile = {
+  users: number;
+  rampSecs: number;
+  durationSecs: number;
+  pauseMs: number;
+};
+
+/** Seuils, le verdict de la charge ; `null` : non jugé. */
+export type LoadThresholds = {
+  p95Ms: number | null;
+  errorsPct: number | null;
+  throughput: number | null;
+};
+
+export type LoadSettings = { profile: LoadProfile; thresholds: LoadThresholds };
+
+export type LoadState = "running" | "finished" | "stopped";
+
+export type LoadThresholdKind = "p95" | "errors" | "throughput";
+
+export type LoadThresholdResult = {
+  kind: LoadThresholdKind;
+  limit: number;
+  actual: number;
+  passed: boolean;
+};
+
+/** Une seconde de la charge (courbes). */
+export type LoadSecond = {
+  t: number;
+  requests: number;
+  errors: number;
+  p95Ms: number;
+  users: number;
+};
+
+export type LoadStepStats = {
+  name: string;
+  count: number;
+  medianMs: number;
+  p95Ms: number;
+  errorsPct: number;
+};
+
+/** Une charge, en cours ou finie (5.4-b), diffusée par `arnod://charge`. */
+export type LoadReport = {
+  id: string;
+  project: string;
+  test: string;
+  title: string;
+  environment: string;
+  settings: LoadSettings;
+  state: LoadState;
+  startedAt: number;
+  elapsedMs: number;
+  requests: number;
+  throughput: number;
+  medianMs: number;
+  p95Ms: number;
+  p99Ms: number;
+  errorsPct: number;
+  thresholds: LoadThresholdResult[];
+  passed: boolean;
+  breach?: string;
+  series: LoadSecond[];
+  steps: LoadStepStats[];
+};
+
+/** Réglage d'une charge sur un test (5.4-a). */
+export type LoadPlan = {
+  test: string;
+  title: string;
+  environment: string;
+  protected: boolean;
+  steps: string[];
+  settings: LoadSettings;
+  refused?: string;
+  last?: LoadReport;
+  running?: LoadReport;
 };

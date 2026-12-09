@@ -294,12 +294,12 @@ pages:
           texte: "L'accueil du projet n'est pas dans un onglet (maquette : onglet « boutique-tests × »)."
           aligner: à décider
       "d bis":
-        etat: en partie
+        etat: livré
         pr: [97]
         version: V4
         captures: [v4-plus]
         ecart:
-          texte: "« Plus » ne range que « Templates » (Q7 du plan V4) : les six autres sections viennent avec leur version (Mocks V3, Tableau de bord, Produits et versions, Exigences, Campagnes et Anomalies plus tard) ; il est la dernière ligne du projet, sous le référentiel de tests."
+          texte: "« Plus » range les sections pas encore utilisées (Templates, Mocks, Produits et versions, Exigences, Campagnes, Anomalies) ; il est la dernière ligne du projet, sous le référentiel de tests, et le tableau de bord paraît en tête dès le premier produit."
           aligner: maquette
       e:
         etat: livré
@@ -310,11 +310,11 @@ pages:
           texte: "Passage trouvé souligné et en gras (pas de fond) ; dossiers avec leur nombre de requêtes non filtré ; le filtre ne porte pas sur les requêtes rangées sous les contrats (la maquette ne le montre que sur le référentiel)."
           aligner: maquette
       h:
-        etat: en partie
+        etat: livré
         captures: [03-workspace-boutique, 21-filtre-referentiel]
         ecart:
-          - texte: "Pages sans chevron : « Templates » reste une section dépliable (en bande), en tête du projet, et « Plus » se déplie en dernière ligne ; la maquette en fait des pages (ligne marquée tant que la page est affichée), qui demandent une vue Templates absente de l'application. Les autres pages (tableau de bord, produits, exigences, mocks, campagnes, anomalies) viennent avec leurs versions."
-            aligner: code
+          - texte: "Pages sans chevron : toutes les sections d'un projet se déplient (chevron), Templates compris, sans trait entre elles, et « Plus » se déplie en dernière ligne ; la maquette suit le code (décision du 8 décembre 2026)."
+            aligner: maquette
           - texte: "Une opération qui a des réponses attendues ou d'autres requêtes se déplie (lot D, E2) : l'application lui garde la colonne de tête pour son chevron, la méthode commence donc 20 px plus loin que dans la maquette, qui ne dessine aucune opération dépliable."
             aligner: maquette
   "1.3":
@@ -778,12 +778,12 @@ pages:
           - texte: "Badge « API » devant le nom du contrat et version sans « v » ni pastille ; icône de dossier sur la ligne d'une ressource."
             aligner: à décider
       b:
-        etat: en partie
+        etat: livré
         pr: [28]
         captures: [11-requete-liee]
         ecart:
-          texte: "Le test sur un endpoint propose des assertions à cocher et « Transférer vers les templates » ; l'application ouvre l'éditeur de la requête liée, avec ses assertions et la conformité au contrat vérifiée à chaque envoi ; « Requête au point ? » est commun aux deux, avec « Transférer vers les templates » (V4)."
-          aligner: à décider
+          texte: "Le test sur un endpoint propose des assertions à cocher et « Transférer vers les templates » ; l'application ouvre l'éditeur de la requête liée, avec ses assertions et la conformité au contrat vérifiée à chaque envoi ; « Transférer vers les templates » est au menu ⋯ de l'endpoint (V4) ; la maquette suit le code (plan-maquette-complete, Q10)."
+          aligner: maquette
       c:
         etat: livré
         pr: [62]
@@ -953,9 +953,10 @@ pages:
     liees: ["3.1", "6.4"]
     journal:
       - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
+      - "2026-12-09 : a et b livrés (V9 lot C) : contrôles tirés d'un contrat OpenAPI par le cœur (sans jeton, jeton altéré, en-têtes, injections, ressource d'un autre), constats lus dans les réponses, échange, export, « Créer une anomalie »."
     ecrans:
-      a: { etat: à faire, version: V9 }
-      b: { etat: à faire, version: V9 }
+      a: { etat: livré, version: V9, pr: [157], captures: [v9-securite-controles] }
+      b: { etat: livré, version: V9, pr: [157], captures: [v9-securite-resultats] }
   "4.1":
     nom: "Référentiel de tests"
     version: MVP
@@ -1315,11 +1316,11 @@ pages:
         pr: [97]
         captures: [v4-donnees]
       "a bis":
-        etat: en partie
-        pr: [97]
+        etat: livré
+        pr: [97, 159]
         ecart:
-          texte: "Fichier CSV seulement : un classeur Excel (.xlsx) n'est pas lu (aucune bibliothèque ajoutée, hors périmètre du plan V4) ; un CSV se modifie dans Excel et un fichier lié par data-file: est relu à chaque envoi ; « Fichier CSV… » range une copie dans données/."
-          aligner: à décider
+          texte: "« Fichier » prend un CSV ou un classeur (xlsx, xls, ods) : il est rangé tel quel dans données/, lu par sa première feuille seulement et relu à chaque envoi (plan-maquette-complete, Q10)."
+          aligner: maquette
       b:
         etat: livré
         pr: [97]
@@ -1621,9 +1622,9 @@ pages:
           texte: "L'entrée est dans le menu ⋯ d'un test et d'un dossier du référentiel (les campagnes viennent en V7) ; la notification nomme l'environnement actif : « ✓ Commande copiée · elle utilise l'environnement « … » »."
           aligner: maquette
       d:
-        etat: à décider
+        etat: remplacé
         ecart:
-          texte: "L'écran montre l'image Docker arnod/arnod et des exemples GitHub Actions et Jenkins : l'intégration continue est retirée de la V2 (plan-v2, Q4) et Docker refusé, parce qu'il demande une installation sur le poste ; l'écran est à redécider."
+          texte: "L'écran montre l'image Docker arnod/arnod et des exemples GitHub Actions et Jenkins : l'intégration continue est retirée de la V2 (plan-v2, Q4) et Docker refusé, parce qu'il demande une installation sur le poste. La ligne de commande arnod run (5.3-a, 5.3-c) le remplace : un binaire sans installation, appelé depuis n'importe quelle chaîne d'intégration (plan-maquette-complete, Q10)."
           aligner: maquette
   "5.4":
     nom: "Tests de charge"
@@ -1631,9 +1632,10 @@ pages:
     liees: ["4.2", "5.2"]
     journal:
       - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
+      - "2026-12-09 : a et b livrés (V9 lot D) : « Charge… » du menu d'un test, profil et seuils, utilisateurs virtuels joués par le cœur, chiffres et courbes en direct, verdict des seuils, détail par étape, « Arrêter », export HTML ou PDF ; résultat gardé sur le poste."
     ecrans:
-      a: { etat: à faire, version: V9 }
-      b: { etat: à faire, version: V9 }
+      a: { etat: livré, version: V9, pr: [158], captures: [v9-charge-reglage] }
+      b: { etat: livré, version: V9, pr: [158], captures: [v9-charge-resultat] }
   "6.1":
     nom: "Produits et versions"
     version: V7

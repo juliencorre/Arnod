@@ -23,6 +23,7 @@ import { fold, parseFilter } from "@/lib/treeFilter";
 import { contractKey, useContractsStore } from "@/stores/contracts";
 import { useInterfaceStore } from "@/stores/interface";
 import { useMocksStore } from "@/stores/mocks";
+import { useSecurityStore } from "@/stores/security";
 import { useAgentStore } from "@/stores/agent";
 import { useReviewStore } from "@/stores/review";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -35,6 +36,7 @@ const review = useReviewStore();
 review.ensure(props.projectId);
 const comparison = computed(() => review.comparisonOf(props.projectId, props.path));
 const mocks = useMocksStore();
+const security = useSecurityStore();
 const agent = useAgentStore();
 
 /** Au-delà de ce nombre d'opérations, un filtre les précède (S2). */
@@ -212,6 +214,12 @@ function onSourceKeydown(event: KeyboardEvent): void {
             aria-haspopup="dialog"
             @click="mocks.openDialog(projectId, path)"
             >Créer un mock</BaseButton
+          >
+          <!-- V9 lot C (3.6-a) : contrôles de sécurité tirés du contrat (OpenAPI seulement). -->
+          <BaseButton
+            v-if="!view.error && view.kind !== 'wsdl' && view.operations.length > 0"
+            @click="security.open(projectId, path)"
+            >Sécurité…</BaseButton
           >
           <!-- X8, S4 : la pastille juste avant « ▶ Exécuter », secondaire (S3). -->
           <EnvironmentChip :project-id="projectId" />

@@ -48,6 +48,8 @@ import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
 import { createFakeRecette, handleRecette, type FakeRecette } from "./fakeRecette";
 import { createFakeAgent, handleAgent, type FakeAgent } from "./fakeAgent";
 import { handleQuality } from "./fakeQuality";
+import { createFakeSecurity, handleSecurity, type FakeSecurity } from "./fakeSecurity";
+import { createFakeLoad, handleLoad, type FakeLoad } from "./fakeLoad";
 import { createFakeAnomalies, handleAnomalies, type FakeAnomalies } from "./fakeAnomalies";
 import { createFakeCampaigns, handleCampaigns, type FakeCampaigns } from "./fakeCampaigns";
 import { createFakeDashboard, handleDashboard, type FakeDashboard } from "./fakeDashboard";
@@ -137,6 +139,9 @@ export interface FakeCore {
   review: FakeReview;
   /** Version 9, lot A : agent. */
   agent: FakeAgent;
+  /** Version 9, lot C : tests de sécurité. */
+  security: FakeSecurity;
+  load: FakeLoad;
   /** V6 lot A : catalogue des étapes (épinglage, nouveautés). */
   steps: FakeSteps;
 }
@@ -205,6 +210,8 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     dashboard: createFakeDashboard(),
     review: createFakeReview(),
     agent: createFakeAgent(),
+    security: createFakeSecurity(),
+    load: createFakeLoad(),
     steps: createFakeSteps(),
   };
 
@@ -667,6 +674,21 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           ),
         );
         if (graded !== undefined) return graded;
+        // Version 9, lot C : tests de sécurité tirés des faux contrats.
+        const secured = handleSecurity(
+          core.security,
+          core.contracts,
+          core.workbench,
+          core.recette,
+          cmd,
+          args,
+        );
+        if (secured !== undefined) return secured;
+        // Version 9, lot D : tests de charge.
+        const loaded = handleLoad(core.load, core.workbench, cmd, args, (event, payload) => {
+          void core.emit(event, payload);
+        });
+        if (loaded !== undefined) return loaded;
         // Version 3, lot B : fichiers des corps.
         const v3 = handleV3(core.uploads, cmd, args);
         if (v3 !== undefined) return v3;

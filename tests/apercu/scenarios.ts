@@ -4897,3 +4897,56 @@ function qualite(): FakeCore {
   test("Lister les commandes", [["Lister", { url: "{{baseUrl}}/orders?status=pending" }]]);
   return core;
 }
+
+/** V9 lot C (3.6) : l'onglet « Sécurité » du contrat « API Commandes ». */
+async function securite(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".contract-row__main", "API Commandes");
+  await g.attendre(150);
+  await g.cliquer(".contract__head button", "Sécurité…");
+  await g.attendre(200);
+}
+
+Object.assign(SCENARIOS, {
+  "3.6-a": {
+    description: "Tests de sécurité : contrôles tirés du contrat, environnement (3.6-a)",
+    setup: () => agent(),
+    play: securite,
+  },
+  "3.6-b": {
+    description: "Tests de sécurité : résultats, constats et échange (3.6-b)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await securite(g);
+      await g.cliquer(".sec__head button", "Lancer");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+async function charge(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".row__name", "Commandes");
+  await g.attendre(200);
+  await g.cliquer('.row:has([data-path="Commandes/Commander et payer"]) .row__more');
+  await g.attendre(100);
+  await g.cliquer('[role="menuitem"]', "Charge…");
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "5.4-a": {
+    description: "Tests de charge : profil et seuils d'un test (5.4-a)",
+    setup: () => qualite(),
+    play: charge,
+  },
+  "5.4-b": {
+    description: "Tests de charge : chiffres, courbes, seuil dépassé, étapes (5.4-b)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await charge(g);
+      await g.cliquer(".chg__head button", "Lancer la charge");
+      await g.attendre(300);
+    },
+  },
+} satisfies Record<string, Scenario>);
