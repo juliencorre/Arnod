@@ -6,6 +6,7 @@
  */
 import { computed, onMounted } from "vue";
 
+import ExitCriteriaPanel from "@/components/campaigns/ExitCriteriaPanel.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { useGuard } from "@/composables/useGuard";
 import {
@@ -16,13 +17,36 @@ import {
   resultLabel,
   resultPassed,
 } from "@/lib/campaigns";
+import { DECISION_LABELS, day, latestDecision } from "@/lib/decision";
 import { STATE_LABELS } from "@/lib/recette";
 import { useCampaignsStore } from "@/stores/campaigns";
+import { useDecisionsStore } from "@/stores/decisions";
 
 const props = defineProps<{ projectId: string; version: string }>();
 
 const campaigns = useCampaignsStore();
+const decisions = useDecisionsStore();
 const guard = useGuard();
+const exit = computed(() => decisions.exitOf(props.projectId, props.version));
+/** Décision rattachée (PV signé) : la validation passe à cette décision (6.5-e). */
+const decided = computed(() => {
+  const d = latestDecision(exit.value);
+  return d?.signed ? d : null;
+});
+
+function chooseEnvironment(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value;
+  guard(() =>
+    decisions.setExit(
+      props.projectId,
+      props.version,
+      value,
+      exit.value?.adjusted
+        ? exit.value.results.map((r) => ({ kind: r.kind, threshold: r.threshold }))
+        : null,
+    ),
+  );
+}
 const view = computed(() => campaigns.validationOf(props.projectId, props.version));
 const title = computed(() =>
   view.value ? `${view.value.productName} ${view.value.versionNumber}` : "",
@@ -30,6 +54,7 @@ const title = computed(() =>
 
 onMounted(() => {
   guard(() => campaigns.loadValidation(props.projectId, props.version));
+  guard(() => decisions.loadExit(props.projectId, props.version));
 });
 
 function newCampaign(): void {
@@ -49,11 +74,14 @@ function newCampaign(): void {
       <header class="val__head">
         <span class="val__mark" aria-hidden="true">◆</span>
         <h2 class="val__title">Validation de {{ view.productName }} {{ view.versionNumber }}</h2>
-        <span class="val__state" :class="`val__state--${view.state}`">
+        <span v-if="decided" class="val__state" :class="`val__state--${decided.decision}`">
+          {{ DECISION_LABELS[decided.decision].toLowerCase() }}
+        </span>
+        <span v-else class="val__state" :class="`val__state--${view.state}`">
           {{ STATE_LABELS[view.state] }}
         </span>
         <span class="val__spacer" />
-        <BaseButton variant="primary" @click="newCampaign">+ Campagne</BaseButton>
+        <BaseButton @click="newCampaign">+ Campagne</BaseButton>
         <BaseButton
           variant="link"
           @click="campaigns.dialog = { kind: 'deleteValidation', projectId, version }"
@@ -81,6 +109,23 @@ function newCampaign(): void {
         <div>
           <dt>Échéance</dt>
           <dd>{{ dueLabel(view.due) }}</dd>
+        </div>
+        <div v-if="decided">
+          <dt>Décision</dt>
+          <dd>{{ DECISION_LABELS[decided.decision] }} · {{ day(decided.signed!.date) }}</dd>
+        </div>
+        <div v-else-if="exit">
+          <dt><label :for="`decision-env-${version}`">Décision sur</label></dt>
+          <dd>
+            <select
+              :id="`decision-env-${version}`"
+              class="val__env"
+              :value="exit.environment ?? ''"
+              @change="chooseEnvironment"
+            >
+              <option v-for="env in exit.environments" :key="env" :value="env">{{ env }}</option>
+            </select>
+          </dd>
         </div>
       </dl>
 
@@ -132,6 +177,12 @@ function newCampaign(): void {
           </ul>
         </li>
       </ul>
+
+      <ExitCriteriaPanel
+        :project-id="projectId"
+        :version="version"
+        :version-number="view.versionNumber"
+      />
 
       <template v-if="view.matrix.length > 0">
         <h3 class="val__subtitle">
@@ -215,10 +266,21 @@ function newCampaign(): void {
 }
 
 .val__state--inProgress {
-  color: var(--color-accent-text);
+  color: var(--color-text);
   background-color: var(--color-accent-soft);
 }
 
+.val__state--withReserves {
+  color: var(--color-text);
+  background-color: var(--color-accent-soft);
+}
+
+.val__state--refused {
+  color: var(--color-danger);
+  background-color: var(--color-danger-soft);
+}
+
+.val__state--validated,
 .val__state--delivered {
   color: var(--color-success);
   background-color: var(--color-success-soft);
@@ -228,9 +290,13 @@ function newCampaign(): void {
   flex: 1;
 }
 
+.val__env {
+  min-height: var(--control-sm);
+}
+
 .val__facts {
   display: grid;
-  grid-template-columns: repeat(4, auto);
+  grid-template-columns: repeat(5, auto);
   justify-content: start;
   gap: 0.25rem 2rem;
   margin: 0;

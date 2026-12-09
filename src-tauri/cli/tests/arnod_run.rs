@@ -34,6 +34,30 @@ impl Fixture {
         self.project.path()
     }
 
+    /// Lance `arnod-cli` avec `input` sur son entrée standard (réponse d'une étape manuelle).
+    async fn arnod_input(&self, args: &[&str], input: &str) -> Output {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut command = Command::new(env!("CARGO_BIN_EXE_arnod-cli"));
+        command
+            .args(args)
+            .current_dir(self.root())
+            .env("ARNOD_DONNEES", self.data.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let input = input.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let mut child = command.spawn().expect("arnod-cli lancé");
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(input.as_bytes());
+            }
+            child.wait_with_output().expect("arnod-cli terminé")
+        })
+        .await
+        .expect("arnod-cli terminé")
+    }
+
     /// Lance `arnod-cli` dans le dossier du projet.
     async fn arnod(&self, args: &[&str], vars: &[(&str, &str)]) -> Output {
         let mut command = Command::new(env!("CARGO_BIN_EXE_arnod-cli"));
@@ -628,5 +652,60 @@ async fn v7_c1_campagne() {
         stderr(&output).contains("Vouliez-vous dire « v3/Smoke » ?"),
         "{}",
         stderr(&output)
+    );
+}
+
+/// V7 lot D1, 5.3-b : une étape manuelle affiche sa consigne au terminal et lit la réponse.
+#[tokio::test(flavor = "multi_thread")]
+async fn d1_etape_manuelle_au_terminal() {
+    use arnod_core::flow::{Action, END, Flow, OnFailure, Step, store};
+
+    let f = fixture().await;
+    let root = f.root();
+    tree::create_folder(root, "", "verif").unwrap();
+    let flow = Flow {
+        on_failure: OnFailure::Stop,
+        steps: vec![Step {
+            id: "m".into(),
+            name: "Vérifier le SMS".into(),
+            action: Action::Manual {
+                action: "Ouvrir le SMS reçu.".into(),
+                expected: "Le SMS cite {{baseUrl}}.".into(),
+            },
+            next: Some(END.into()),
+            on_failure: None,
+            rewrite: None,
+        }],
+    };
+    store::save_flow(root, "verif", Some(&flow)).unwrap();
+    let args = ["run", "verif", "-e", "Recette fonctionnelle"];
+
+    let output = f.arnod_input(&args, "é pas de SMS\n").await;
+    let text = stdout(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}\n{}", stderr(&output));
+    assert!(
+        text.contains("◐ 1  ÉTAPE MANUELLE · Vérifier le SMS"),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("Le SMS cite {}.", f.server.uri())),
+        "{text}"
+    );
+    assert!(
+        text.contains("Réponse ? [r]éussi [é]chec [b]loqué"),
+        "{text}"
+    );
+    assert!(text.contains("Échec : pas de SMS"), "{text}");
+
+    let output = f.arnod_input(&args, "r\n").await;
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+
+    // Sans réponse (entrée fermée) : « Bloqué », jamais d'attente sans fin.
+    let output = f.arnod_input(&args, "").await;
+    let text = stdout(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("Bloqué : Pas de réponse au terminal."),
+        "{text}"
     );
 }

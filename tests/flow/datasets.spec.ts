@@ -40,11 +40,11 @@ describe("onglet « Données » (4.7-a)", () => {
     // X1 : « Données » est rangé dans « Plus ▾ » ; choisi, il rejoint la rangée.
     await openEditorTab(app, "Données");
     expect(app.get(".editor__tab[aria-selected='true']").text()).toBe("Données");
-    // T11 : « Tableau | Fichier CSV » est un choix ; « Tableau » met le curseur dans le tableau.
+    // T11 : « Tableau | Fichier » est un choix ; « Tableau » met le curseur dans le tableau.
     const sources = app.findAll(".data__source");
     expect(sources.map((b) => [b.text(), b.attributes("aria-pressed")])).toEqual([
       ["Tableau", "false"],
-      ["Fichier CSV", "false"],
+      ["Fichier", "false"],
     ]);
     await click(app, ".data__source", "Tableau");
     expect(app.get(".data__source").attributes("aria-pressed")).toBe("true");

@@ -26,6 +26,10 @@ import {
   versionNumber,
   versionRange,
 } from "@/lib/requirements";
+import { SEVERITY_LABELS, STATUS_LABELS as ANOMALY_STATUS_LABELS } from "@/lib/anomalies";
+import { whenInSentence } from "@/lib/review";
+import { useAgentStore } from "@/stores/agent";
+import { useAnomaliesStore } from "@/stores/anomalies";
 import { useRecetteStore } from "@/stores/recette";
 import { useRequirementsStore } from "@/stores/requirements";
 import { useToastStore } from "@/stores/toasts";
@@ -39,6 +43,13 @@ const recette = useRecetteStore();
 const windows = useWindowsStore();
 const toasts = useToastStore();
 const guard = useGuard();
+const agent = useAgentStore();
+
+/** AG2 (4.10-c) : propositions de l'agent pour les critères de l'exigence. */
+function generateTests(): void {
+  const id = props.requirementId;
+  if (id !== null) guard(() => agent.generateRequirement(props.projectId, id));
+}
 const ids = {
   id: useId(),
   idHint: useId(),
@@ -154,7 +165,7 @@ async function create(): Promise<void> {
 const editing = ref(false);
 const check = ref<RequirementCheck | null>(null);
 /** « Le sens de l'exigence change-t-il ? » : `null` tant que l'on n'a pas répondu. */
-const meaning = ref<"correction" | "replace" | null>(null);
+const meaning = ref<"correction" | "review" | "replace" | null>(null);
 const until = ref("");
 const replacement = ref("");
 let checkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -192,6 +203,36 @@ watch(
 );
 
 const changesMeaning = computed(() => (check.value?.changes.length ?? 0) > 0);
+
+// --- Analyse d'impact (V8 lot C, 6.6-a) --------------------------------------------------
+
+const anomaliesStore = useAnomaliesStore();
+const showPrevious = ref(false);
+const reviewCount = computed(() => detail.value?.tests.filter((t) => t.review).length ?? 0);
+
+function testsLine(n: number): string {
+  if (n === 0) return "aucun test ne la couvre, rien n'est";
+  return n > 1 ? `les ${String(n)} tests qui la couvrent sont` : "le test qui la couvre est";
+}
+
+const reviewLine = computed(() => {
+  const n = reviewCount.value;
+  return n > 1
+    ? `Les ${String(n)} tests qui la couvrent sont à revoir`
+    : "Le test qui la couvre est à revoir";
+});
+
+/** Texte d'avant d'un critère changé, montré barré avec « Voir l'ancienne version ». */
+function previousText(id: string): string | null {
+  if (!showPrevious.value) return null;
+  const before = detail.value?.review?.previous?.criteria.find((c) => c.id === id);
+  const now = detail.value?.requirement.criteria.find((c) => c.id === id);
+  return before && before.text !== now?.text ? before.text : null;
+}
+
+function openAnomaly(id: string): void {
+  guard(() => anomaliesStore.openAnomaly(props.projectId, id));
+}
 const endVersions = computed(() => {
   const list = product.value?.versions ?? [];
   const since = list.findIndex((v) => v.id === requirement.value?.since);
@@ -224,6 +265,7 @@ async function save(): Promise<void> {
       draft.value,
       replace ? until.value : null,
       replace ? replacement.value : null,
+      changesMeaning.value && meaning.value === "review",
     );
     editing.value = false;
   } catch (caught) {
@@ -401,6 +443,17 @@ function openOther(id: string): void {
               </span>
             </label>
             <label class="req__option">
+              <input v-model="meaning" type="radio" value="review" />
+              <span>
+                <strong>Oui, ses tests sont à revoir</strong>
+                <span class="req__hint">
+                  {{ detail.requirement.id }} est mise à jour ;
+                  {{ testsLine(detail.tests.length) }} marqués ⟲ à revoir, et continuent de
+                  s'exécuter.
+                </span>
+              </span>
+            </label>
+            <label class="req__option">
               <input v-model="meaning" type="radio" value="replace" />
               <span>
                 <strong>Oui, la règle change</strong>
@@ -487,6 +540,14 @@ function openOther(id: string): void {
           {{ STATUS_LABELS[detail.status].text }}
         </span>
         <span class="req__spacer" />
+        <!-- V9 lot A (4.10-c) : l'agent propose des tests par critère d'acceptation. -->
+        <BaseButton
+          v-if="detail.requirement.criteria.length > 0 && detail.status !== 'ended'"
+          :disabled="agent.generating"
+          @click="generateTests"
+        >
+          {{ agent.generating ? "Génération…" : "Générer des tests" }}
+        </BaseButton>
         <BaseButton @click="startEdit">Modifier</BaseButton>
         <BaseMenu
           :items="menuItems"
@@ -501,6 +562,21 @@ function openOther(id: string): void {
           </template>
         </BaseMenu>
       </header>
+
+      <div v-if="detail.review" class="req__review" role="note">
+        <p class="req__review-text">
+          <span aria-hidden="true">⟲</span>
+          Modifiée {{ whenInSentence(detail.review.at) }} par {{ detail.review.by }} :
+          {{ detail.review.summary }}. {{ reviewLine }} ; ils continuent de s'exécuter.
+        </p>
+        <BaseButton
+          v-if="detail.review.previous"
+          :aria-pressed="showPrevious"
+          @click="showPrevious = !showPrevious"
+        >
+          {{ showPrevious ? "Masquer l'ancienne version" : "Voir l'ancienne version" }}
+        </BaseButton>
+      </div>
 
       <section class="req__section" aria-labelledby="req-description">
         <h3 id="req-description" class="req__subtitle">Description</h3>
@@ -517,7 +593,12 @@ function openOther(id: string): void {
         <ul v-if="detail.criteria.length > 0" class="req__criteria">
           <li v-for="c in detail.criteria" :key="c.id">
             <span class="req__mono req__cid">{{ c.id }}</span>
-            <span class="req__ctext">{{ c.text }}</span>
+            <span class="req__ctext">
+              <del v-if="previousText(c.id) !== null" class="req__old">{{
+                previousText(c.id)
+              }}</del>
+              {{ c.text }}
+            </span>
             <span class="req__hint">
               {{ c.tests === 0 ? "Aucun test" : `${c.tests} test${c.tests > 1 ? "s" : ""}` }}
             </span>
@@ -609,6 +690,7 @@ function openOther(id: string): void {
               {{ detail.passed }}/{{ detail.tests.length }} réussis
             </template>
             <template v-else>{{ detail.tests.length }}</template>
+            <template v-if="reviewCount > 0"> · {{ reviewCount }} à revoir</template>
           </span>
           <span class="req__spacer" />
           <button type="button" class="req__add" @click="newTest(null)">+ Créer un test</button>
@@ -633,6 +715,7 @@ function openOther(id: string): void {
                 <button type="button" class="req__link" @click="openTest(t.path)">
                   {{ t.name }}
                 </button>
+                <span v-if="t.review" class="req__revoir">⟲ à revoir</span>
                 <span class="req__hint req__path">{{
                   t.path.split("/").slice(0, -1).join(" / ")
                 }}</span>
@@ -673,6 +756,29 @@ function openOther(id: string): void {
           </button>
           .
         </p>
+      </section>
+
+      <section
+        v-if="detail.anomalies.length > 0"
+        class="req__section"
+        aria-labelledby="req-anomalies"
+      >
+        <h3 id="req-anomalies" class="req__subtitle">
+          Anomalies ouvertes
+          <span class="req__summary">{{ detail.anomalies.length }}</span>
+        </h3>
+        <ul class="req__anomalies">
+          <li v-for="a in detail.anomalies" :key="a.id">
+            <button type="button" class="req__link req__mono" @click="openAnomaly(a.id)">
+              {{ a.id }}
+            </button>
+            {{ a.title }}
+            <span class="req__hint">
+              · {{ SEVERITY_LABELS[a.severity] }} · {{ ANOMALY_STATUS_LABELS[a.status] }}
+              <template v-if="a.test"> · liée à « {{ a.test }} »</template>
+            </span>
+          </li>
+        </ul>
       </section>
 
       <section
@@ -813,6 +919,41 @@ function openOther(id: string): void {
   border-radius: var(--radius-md);
   background-color: var(--color-accent-soft);
   font-size: var(--text-small);
+}
+
+.req__review {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  background-color: var(--color-accent-soft);
+}
+
+.req__review-text {
+  flex: 1;
+  margin: 0;
+}
+
+.req__revoir {
+  margin-left: 0.375rem;
+  font-size: var(--text-small);
+  color: var(--color-text);
+}
+
+.req__old {
+  margin-right: 0.375rem;
+  color: var(--color-muted);
+}
+
+.req__anomalies {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .req__section {

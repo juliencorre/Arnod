@@ -13,6 +13,7 @@ import { CRITICALITY_LABELS, KIND_LABELS } from "@/lib/requirements";
 import { useRecetteStore } from "@/stores/recette";
 import { useRequirementsStore } from "@/stores/requirements";
 import { useWindowsStore } from "@/stores/windows";
+import type { CoverageCell } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; product: string | null }>();
 const emit = defineEmits<{ "update:product": [string] }>();
@@ -52,6 +53,19 @@ const coverage = computed(() => {
   const c = requirements.coverage(props.projectId);
   return c && c.product === productId.value && c.version === version.value ? c : null;
 });
+
+const CELL_MARKS: Record<CoverageCell, string> = {
+  passed: "✓",
+  failed: "✕",
+  notRun: "○",
+  noTest: "—",
+};
+const CELL_LABELS: Record<CoverageCell, string> = {
+  passed: "réussie",
+  failed: "en échec",
+  notRun: "pas jouée",
+  noTest: "sans test",
+};
 
 function percent(part: number, total: number): string {
   return total === 0 ? "—" : `${String(Math.round((part * 100) / total))} %`;
@@ -115,6 +129,11 @@ function exportCsv(): void {
             {{ coverage.versionNumber }}</span
           >
         </p>
+        <p class="cov__figure">
+          <strong>{{ percent(coverage.validated, coverage.inForce) }}</strong>
+          validées
+          <span class="cov__muted">· {{ coverage.validated }} / {{ coverage.inForce }}</span>
+        </p>
         <p class="cov__figure" :class="{ 'cov__figure--ko': coverage.failed > 0 }">
           <strong>{{ coverage.failed }}</strong> couvertes mais en échec
         </p>
@@ -170,6 +189,46 @@ function exportCsv(): void {
         </ul>
       </section>
 
+      <!-- 6.2-d, 6.6-d : chaque exigence sur chaque environnement, ses anomalies ouvertes. -->
+      <section
+        v-if="coverage.rows.length > 0 && coverage.environments.length > 0"
+        class="cov__section"
+        aria-labelledby="cov-matrix"
+      >
+        <h3 id="cov-matrix" class="cov__title">Par environnement</h3>
+        <table class="cov__matrix">
+          <thead>
+            <tr>
+              <th scope="col">Exigence</th>
+              <th v-for="e in coverage.environments" :key="e" scope="col" class="cov__env">
+                {{ e }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in coverage.rows" :key="r.id">
+              <th scope="row" class="cov__req">
+                <button type="button" class="cov__link cov__mono" @click="openRequirement(r.id)">
+                  {{ r.id }}
+                </button>
+                <span class="cov__name">{{ r.title }}</span>
+                <span v-for="a in r.anomalies" :key="a" class="cov__anomaly">{{ a }}</span>
+              </th>
+              <td
+                v-for="(c, i) in r.cells"
+                :key="coverage.environments[i]"
+                class="cov__cell"
+                :class="`cov__cell--${c}`"
+              >
+                <span aria-hidden="true">{{ CELL_MARKS[c] }}</span>
+                <span class="visually-hidden">{{ CELL_LABELS[c] }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="cov__legend">✓ réussie · ✕ en échec · ○ pas jouée · — sans test</p>
+      </section>
+
       <p class="cov__muted">
         Comptées : les exigences de {{ coverage.productName }} créées en
         {{ coverage.versionNumber }} ou avant, et sans fin avant {{ coverage.versionNumber }}.
@@ -183,6 +242,60 @@ function exportCsv(): void {
 </template>
 
 <style scoped>
+.cov__matrix {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cov__matrix th,
+.cov__matrix td {
+  padding: 0.25rem 0.5rem;
+  border-top: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.cov__matrix thead th {
+  border-top: 0;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.cov__req {
+  font-weight: 400;
+}
+
+.cov__req .cov__link {
+  margin-right: 0.5rem;
+}
+
+.cov__anomaly {
+  margin-left: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--color-danger);
+}
+
+.cov__matrix .cov__env,
+.cov__matrix .cov__cell {
+  width: 6rem;
+  text-align: center;
+}
+
+.cov__cell--passed {
+  color: var(--color-success);
+}
+
+.cov__cell--failed {
+  color: var(--color-danger);
+}
+
+.cov__cell--notRun,
+.cov__cell--noTest {
+  color: var(--color-muted);
+}
+
 .cov {
   display: flex;
   flex-direction: column;

@@ -87,6 +87,7 @@ export type CommandName =
   | "run_start"
   | "run_status"
   | "run_cancel"
+  | "run_manual_answer"
   | "run_retry_failures"
   | "run_last"
   | "run_export"
@@ -178,6 +179,9 @@ export type CommandName =
   | "recette_requirement_create"
   | "recette_requirement_check"
   | "recette_requirement_edit"
+  | "recette_review"
+  | "recette_review_valid"
+  | "recette_review_undo"
   | "recette_requirement_terminate"
   | "recette_requirement_duplicate"
   | "recette_requirement_move"
@@ -207,6 +211,56 @@ export type CommandName =
   | "recette_campaign_delete"
   | "recette_campaign_undo"
   | "recette_campaign_launch"
+  | "recette_anomalies"
+  | "recette_anomaly"
+  | "recette_anomaly_proposal"
+  | "recette_anomaly_create"
+  | "recette_anomaly_occurrence"
+  | "recette_anomaly_status"
+  | "recette_anomaly_comment"
+  | "recette_anomaly_close"
+  | "recette_anomaly_attachment"
+  | "recette_anomaly_replay"
+  | "recette_tracker"
+  | "recette_tracker_save"
+  | "recette_tracker_unlink"
+  | "recette_anomaly_ticket"
+  | "recette_anomaly_sync"
+  | "recette_anomaly_ticket_open"
+  | "agent_load"
+  | "agent_save"
+  | "agent_forget_key"
+  | "agent_check"
+  | "agent_generate_contract"
+  | "agent_generate_requirement"
+  | "agent_generation"
+  | "agent_create"
+  | "agent_create_undo"
+  | "agent_analyze"
+  | "agent_fix_assertion"
+  | "quality_test"
+  | "quality_folder"
+  | "security_plan"
+  | "security_run"
+  | "security_export"
+  | "security_anomaly_proposal"
+  | "load_plan"
+  | "load_start"
+  | "load_stop"
+  | "load_export"
+  | "recette_criteria"
+  | "recette_criteria_save"
+  | "recette_exit"
+  | "recette_exit_set"
+  | "recette_decide"
+  | "recette_pv_save"
+  | "recette_pv_open"
+  | "recette_pv_attach"
+  | "recette_dashboard"
+  | "recette_dashboard_product"
+  | "recette_dashboard_version"
+  | "recette_failure_category"
+  | "recette_dashboard_export"
   | "recette_campaign_report"
   | "recette_campaign_report_export"
   | "recette_plan"
@@ -1151,6 +1205,10 @@ export interface RunItem {
   cases: CaseResult[];
   /** Exécution d'une étape IHM : actions, captures, console, réseau (V6 lot C, 4.3-i). */
   ui?: UiRun;
+  /** Étape manuelle (V7 lot D1). */
+  manual?: ManualRun;
+  /** L'erreur vient du réseau : catégorie « environnement » d'un échec (V8, R5). */
+  network: boolean;
 }
 
 /** Résultat d'un cas d'un jeu de données dans un run (4.7-b bis, R12). */
@@ -1279,7 +1337,22 @@ export type ContentRef =
   /** V7 lot C1 : une campagne (6.3-c, 6.3-d, 6.3-f). */
   | { kind: "campaign"; projectId: string; version: string; id: string }
   /** V7 lot C1 : un plan de test (6.3-e) ; `id` nul : nouveau plan. */
-  | { kind: "testPlan"; projectId: string; id: string | null };
+  | { kind: "testPlan"; projectId: string; id: string | null }
+  /** V7 lot E1 : anomalies d'une version et d'un environnement (6.4-b) ; nuls : toutes. */
+  | {
+      kind: "anomalies";
+      projectId: string;
+      version: string | null;
+      environment: string | null;
+    }
+  /** V7 lot E1 : une anomalie (6.4-c à 6.4-e). */
+  | { kind: "anomaly"; projectId: string; id: string }
+  | { kind: "pv"; projectId: string; version: string; number: number }
+  | { kind: "dashboard"; projectId: string }
+  | { kind: "review"; projectId: string }
+  | { kind: "agent"; projectId: string; generation: string; title: string }
+  | { kind: "security"; projectId: string; contract: string }
+  | { kind: "load"; projectId: string; test: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -3108,7 +3181,8 @@ export type StepKind =
   | "test"
   | "template"
   | "nature"
-  | "ui";
+  | "ui"
+  | "manual";
 
 /** Condition d'une étape (R6) : cible (`status`, `body.…`, `vars.nom`), opérateur, valeur. */
 export interface FlowCheck {
@@ -3145,7 +3219,31 @@ export type FlowStep = {
   | { kind: "nature"; nature: string; subject: string; values: Record<string, string> }
   /** Actions dans une page web, jouées dans le navigateur du poste (V6 lot C, 4.3-h). */
   | { kind: "ui"; headless: boolean; actions: UiAction[] }
+  /** Intervention humaine (V7 lot D1, 4.6-a) : ce que la personne fait, le résultat attendu. */
+  | { kind: "manual"; action: string; expected: string }
 );
+
+/** Réponse à une étape manuelle (4.6-b). */
+export type ManualVerdict = "passed" | "failed" | "blocked";
+
+/** Réponse donnée à une étape manuelle, commentaire facultatif. */
+export interface ManualAnswer {
+  verdict: ManualVerdict;
+  comment: string;
+}
+
+/** Étape manuelle d'une ligne de run : consigne résolue, attente, réponse (4.6-b, 4.6-c). */
+export interface ManualRun {
+  name: string;
+  test: string;
+  /** Numéro de l'étape dans son test. */
+  step: number | null;
+  action: string;
+  expected: string;
+  waiting: boolean;
+  verdict: ManualVerdict | null;
+  comment: string;
+}
 
 /** Nature d'une action IHM (`ActionKind` du module `ui`). */
 export type UiActionKind = "open" | "fill" | "click" | "check" | "read" | "wait";
@@ -3741,6 +3839,18 @@ export interface LinkedTest {
   result: boolean | null;
   /** Exigences terminées qu'il couvre encore. */
   endedLinks: string[];
+  /** Marqué à revoir (6.6-a, IM1). */
+  review: boolean;
+}
+
+/** Une anomalie ouverte d'un test lié (6.6-a, IM4). */
+export interface LinkedAnomaly {
+  id: string;
+  title: string;
+  severity: AnomalySeverity;
+  status: AnomalyStatus;
+  /** Nom du test d'origine. */
+  test: string | null;
 }
 
 /** Une exigence ouverte (6.2-b). */
@@ -3757,6 +3867,10 @@ export interface RequirementDetail {
   /** Tests réussis à leur dernière exécution ; `failed` : au moins un en échec. */
   passed: number;
   failed: boolean;
+  /** Dernière modification qui a marqué ses tests à revoir, tant qu'il en reste (6.6-a). */
+  review: ReviewCause | null;
+  /** Anomalies ouvertes de ses tests, ou qui la citent (IM4). */
+  anomalies: LinkedAnomaly[];
 }
 
 /** Référentiel après une modification ; `id` : exigence ou dossier touché ; `undo` : jeton. */
@@ -3846,7 +3960,15 @@ export interface CoverageRow {
   tests: number;
   failed: boolean;
   failedTest: string | null;
+  /** Anomalies ouvertes de ses tests (6.6-d, IM4). */
+  anomalies: string[];
+  /** Résultat sur chaque environnement de `Coverage.environments`. */
+  cells: CoverageCell[];
+  validated: boolean;
 }
+
+/** Une case de la matrice de couverture (6.2-d). */
+export type CoverageCell = "passed" | "failed" | "notRun" | "noTest";
 
 export interface KindCoverage {
   type: RequirementKind;
@@ -3870,6 +3992,10 @@ export interface Coverage {
   priorities: CoverageRow[];
   rows: CoverageRow[];
   excluded: string[];
+  /** Environnements de la matrice, dans l'ordre de la chaîne (6.2-d). */
+  environments: string[];
+  /** Exigences validées : tous leurs tests réussis à la dernière exécution qui les a joués. */
+  validated: number;
 }
 
 /** Une ligne d'un CSV importé ; `problem` : raison du refus. */
@@ -4138,3 +4264,831 @@ export interface EnvConclusion {
 
 /** Section « Campagnes » après une modification ; `id` : élément créé ; `undo` : jeton. */
 export type CampaignsChange = { view: ValidationsView; id: string | null; undo: string | null };
+
+// --- Anomalies (V7 lot E1 : 6.4-a à 6.4-e) ----------------------------------------------------
+
+/** Statut d'une anomalie : Créée → Prise en compte → En correction → Corrigée · à vérifier →
+ * Clôturée, ou Rejetée. */
+export type AnomalyStatus =
+  "created" | "acknowledged" | "inProgress" | "toVerify" | "closed" | "rejected";
+
+export type AnomalySeverity = "blocking" | "major" | "minor";
+
+export type AnomalyCause = "code" | "specification" | "data" | "environment" | "other";
+
+export type AnomalyResolutionKind = "fixed" | "workaround";
+
+/** L'exécution qui a révélé l'anomalie (6.4-a). */
+export type AnomalyOrigin = {
+  request: string;
+  /** Test qui contient la requête : c'est lui que le rejeu joue. */
+  test: string | null;
+  name: string;
+  /** `AAAA-MM-JJTHH:MM:SS` (UTC). */
+  executedAt: string;
+  endpoint: string | null;
+  contract: string | null;
+  requirement: string | null;
+};
+
+export type AnomalyEventKind = "created" | "status" | "comment" | "occurrence" | "replay";
+
+/** Un événement daté et signé du suivi (6.4-c). */
+export type AnomalyEvent = {
+  at: string;
+  by: string;
+  kind: AnomalyEventKind;
+  status?: AnomalyStatus;
+  passed?: boolean;
+  text: string;
+};
+
+export type AnomalyReplay = { at: string; passed: boolean; checks: string[] };
+
+export type AnomalyResolution = {
+  kind: AnomalyResolutionKind;
+  fixedIn: string;
+  cause: AnomalyCause;
+  info: string;
+};
+
+/** Une anomalie : `recette/anomalies/<produit>/<version>/<environnement>/ANO-NNNN.yml`. */
+export type Anomaly = {
+  id: string;
+  title: string;
+  status: AnomalyStatus;
+  severity: AnomalySeverity;
+  assignee: string;
+  product: string;
+  version: string;
+  environment: string;
+  origin: AnomalyOrigin;
+  expected: string[];
+  obtained: string[];
+  attachments: string[];
+  history: AnomalyEvent[];
+  replay: AnomalyReplay | null;
+  resolution: AnomalyResolution | null;
+  /** Ticket chez le fabricant (lot E2), absent sans outil relié. */
+  ticket?: AnomalyTicket;
+};
+
+/** Ticket d'une anomalie chez le fabricant (6.4-c) : `seen` événements déjà échangés. */
+export type AnomalyTicket = {
+  key: string;
+  url: string;
+  status: string;
+  seen: number;
+  comments: string[];
+  syncedAt: string;
+};
+
+export type TrackerKind = "github" | "gitlab" | "jira";
+
+/** Un statut d'Arnod et son pendant dans l'outil (6.4-f). */
+export type StatusMapping = { arnod: AnomalyStatus; tracker: string };
+
+/** L'outil relié au projet (`recette/outil.yml`) ; le jeton n'y est jamais (R8). */
+export type TrackerConfig = {
+  kind: TrackerKind;
+  host: string;
+  project: string;
+  user: string;
+  mapping: StatusMapping[];
+};
+
+export type TrackerDefault = { kind: TrackerKind; label: string; mapping: StatusMapping[] };
+
+/** Où est le jeton : au coffre, pour la session (coffre indisponible), ou nulle part. */
+export type TokenPlace = "vault" | "session" | "missing";
+
+/** L'outil du projet et les correspondances proposées (6.4-f). */
+export type TrackerView = {
+  config: TrackerConfig | null;
+  label: string;
+  token: TokenPlace;
+  defaults: TrackerDefault[];
+};
+
+/** Ce que l'on saisit pour créer une anomalie (6.4-a). */
+export type AnomalyDraft = {
+  title: string;
+  severity: AnomalySeverity;
+  assignee: string;
+  product: string;
+  version: string;
+  environment: string;
+  origin: AnomalyOrigin;
+  expected: string[];
+  obtained: string[];
+};
+
+export type AnomalyVersionChoice = { product: string; version: string; label: string };
+
+export type OpenAnomaly = { id: string; title: string };
+
+/** Brouillon prérempli (6.4-a), ou l'anomalie ouverte qui signale déjà l'échec (6.4-a bis). */
+export type AnomalyProposal = {
+  draft: AnomalyDraft;
+  versions: AnomalyVersionChoice[];
+  attachments: string[];
+  existing: OpenAnomaly | null;
+};
+
+export type AnomalySummary = {
+  id: string;
+  title: string;
+  test: string;
+  executedAt: string;
+  createdAt: string;
+  severity: AnomalySeverity;
+  status: AnomalyStatus;
+  product: string;
+  version: string;
+  environment: string;
+  request: string;
+  testPath: string | null;
+};
+
+export type AnomalyEnvCount = { name: string; open: number };
+
+export type AnomalyVersionCount = {
+  id: string;
+  number: string;
+  open: number;
+  closed: number;
+  environments: AnomalyEnvCount[];
+};
+
+export type AnomalyProduct = { id: string; name: string; versions: AnomalyVersionCount[] };
+
+/** Section « Anomalies » et tableau par version (6.4-b). */
+export type AnomaliesView = {
+  products: AnomalyProduct[];
+  anomalies: AnomalySummary[];
+  environments: string[];
+  problems: string[];
+};
+
+/** Une anomalie et ses libellés (6.4-c) ; `canClose` : rejeu réussi (R7). */
+export type AnomalyView = {
+  anomaly: Anomaly;
+  productName: string;
+  versionNumber: string;
+  requirementTitle: string | null;
+  canClose: boolean;
+};
+
+export type AnomalyStatusChange = { status: AnomalyStatus; comment: string };
+
+// --- V8 lot A : critères de sortie, décision et PV de recette (6.5-a à e) ---------------------
+
+/** Nature d'un critère de sortie (6.5-a). */
+export type ExitCriterionKind =
+  "passRate" | "blocking" | "major" | "minor" | "criticalUncovered" | "executed";
+
+export type ExitCriterion = { kind: ExitCriterionKind; threshold: number };
+
+/** Modèle du projet (`recette/criteres.yml`). */
+export type ExitCriteriaModel = { criteria: ExitCriterion[]; environment: string | null };
+
+/** Onglet « Critères de sortie » des réglages du projet. */
+export type CriteriaSettings = { model: ExitCriteriaModel; environments: string[] };
+
+/** Un critère calculé (6.5-b) ; `value` absent : rien d'exécuté. */
+export type ExitCriterionResult = {
+  kind: ExitCriterionKind;
+  threshold: number;
+  adjusted: boolean;
+  met: boolean;
+  value: number | null;
+  detail: string;
+  anomalies: string[];
+};
+
+/** L'exécution sur laquelle se calculent les critères. */
+export type ExitExecution = {
+  campaign: string;
+  number: number;
+  started: string;
+  passed: number;
+  played: number;
+  planned: number;
+};
+
+export type DecisionKind = "validated" | "withReserves" | "refused";
+
+export type Reserve = { text: string; anomaly: string | null };
+
+export type ReserveView = { text: string; anomaly: string | null; status: AnomalyStatus | null };
+
+export type SignedPv = { file: string; original: string; date: string; author: string };
+
+/** Une décision prononcée et ce que son PV écrit (6.5-c, d). */
+export type DecisionRecord = {
+  number: number;
+  decision: DecisionKind;
+  reserves: Reserve[];
+  comment: string;
+  environment: string;
+  execution: ExitExecution | null;
+  criteria: ExitCriterionResult[];
+  author: string;
+  date: string;
+  reference: string;
+  file: string;
+  project: string;
+  productName: string;
+  versionNumber: string;
+  label: string;
+  contracts: string[];
+  signed: SignedPv | null;
+};
+
+export type DecisionDraft = { decision: DecisionKind; reserves: Reserve[]; comment: string };
+
+/** Critères de sortie et décisions d'une validation (6.5-b, c, e). */
+export type ExitView = {
+  version: string;
+  environment: string | null;
+  environments: string[];
+  execution: ExitExecution | null;
+  results: ExitCriterionResult[];
+  adjusted: boolean;
+  model: ExitCriterion[];
+  allowed: DecisionKind[];
+  proposed: Reserve[];
+  decisions: DecisionRecord[];
+  reserves: ReserveView[];
+  problems: string[];
+};
+
+// --- Tableau de bord (V8 lot B : 6.7-a, b, d, 6.5-b bis) --------------------------------------
+
+/** Catégorie d'un échec (R5). */
+export type FailureCategory = "product" | "test" | "environment";
+
+/** État d'une version vu du tableau de bord. */
+export type DashboardVersionState = "planned" | "inProgress" | "validated" | "delivered";
+
+export type VersionCard = {
+  id: string;
+  number: string;
+  state: DashboardVersionState;
+  /** Réussite de la dernière exécution, tous environnements ; `null` : rien d'exécuté. */
+  passRate: number | null;
+};
+
+/** Carte d'un produit (6.7-a). */
+export type ProductCard = {
+  id: string;
+  name: string;
+  requirements: number;
+  current: string | null;
+  currentNumber: string | null;
+  passRate: number | null;
+  coverage: number | null;
+  criticalUncovered: number;
+  /** La plus récente d'abord. */
+  versions: VersionCard[];
+};
+
+/** Une ligne de l'activité récente (6.7-a). */
+export type Activity = {
+  productId: string;
+  product: string;
+  version: string;
+  versionNumber: string;
+  text: string;
+  /** `AAAA-MM-JJTHH:MM` (UTC). */
+  at: string;
+  failed: boolean;
+};
+
+/** Tableau de bord des produits (TB1, 6.7-a). */
+export type DashboardView = {
+  products: ProductCard[];
+  activity: Activity[];
+  problems: string[];
+};
+
+export type EnvOutcome = "passed" | "failed" | "notRun";
+
+export type EnvState = { environment: string; outcome: EnvOutcome };
+
+/** Une version d'un produit (6.7-b). */
+export type VersionRow = {
+  id: string;
+  number: string;
+  label: string;
+  state: DashboardVersionState;
+  due: string;
+  validated: string;
+  environments: EnvState[];
+  passRate: number | null;
+  coverage: number | null;
+  requirements: number;
+  criticalUncovered: number;
+  /** Anomalies signalées sur la version. */
+  defects: number;
+};
+
+/** Un produit par version (TB2, 6.7-b). */
+export type ProductDashboard = {
+  id: string;
+  name: string;
+  requirements: number;
+  versions: VersionRow[];
+  environments: string[];
+};
+
+/** Exécution retenue pour une version sur un environnement (« Statut »). */
+export type DashboardExecution = {
+  campaign: string;
+  campaignId: string;
+  number: number;
+  started: string;
+  finished: string;
+  passed: number;
+  /** Défaut produit (ou sans catégorie). */
+  failed: number;
+  /** Défaut de test ou environnement. */
+  broken: number;
+  skipped: number;
+  total: number;
+  by: string;
+};
+
+export type TrendPoint = {
+  number: number;
+  started: string;
+  passed: number;
+  failed: number;
+  broken: number;
+  total: number;
+};
+
+export type CategoryCount = { category: FailureCategory; count: number };
+
+/** Test instable ou récurrent (R6). */
+export type Flaky = {
+  path: string;
+  name: string;
+  outcomes: (TestOutcome | null)[];
+  recurrent: boolean;
+  text: string;
+};
+
+export type KindShare = {
+  type: RequirementKind;
+  total: number;
+  covered: number;
+  failed: number;
+};
+
+export type RequirementsShare = {
+  inForce: number;
+  covered: number;
+  criticalUncovered: number;
+  byType: KindShare[];
+};
+
+export type ContextContract = { name: string; version: string };
+
+export type DashboardContext = {
+  contracts: ContextContract[];
+  tool: string;
+  by: string;
+};
+
+export type DashboardAnomaly = {
+  id: string;
+  severity: AnomalySeverity;
+  status: AnomalyStatus;
+  title: string;
+};
+
+export type HistoryPoint = {
+  number: number;
+  started: string;
+  outcome: TestOutcome | null;
+  durationMs: number | null;
+};
+
+/** Un test en échec de l'exécution retenue (TB4, 6.7-d). */
+export type FailureRow = {
+  path: string;
+  name: string;
+  category: FailureCategory;
+  recategorized: boolean;
+  cause: string;
+  step: string | null;
+  anomaly: string | null;
+  covers: string[];
+  endpoint: string | null;
+  /** Le plus récent d'abord. */
+  history: HistoryPoint[];
+  since: number | null;
+  flaky: boolean;
+};
+
+/** Une version sur un environnement (TB3, 6.5-b bis) et ses échecs (TB4). */
+export type VersionDashboard = {
+  product: string;
+  productName: string;
+  version: string;
+  versionNumber: string;
+  state: DashboardVersionState;
+  environment: string | null;
+  environments: string[];
+  execution: DashboardExecution | null;
+  trend: TrendPoint[];
+  categories: CategoryCount[];
+  requirements: RequirementsShare | null;
+  flaky: Flaky[];
+  exit: ExitView | null;
+  context: DashboardContext;
+  anomalies: DashboardAnomaly[];
+  failures: FailureRow[];
+  problems: string[];
+};
+
+/** Niveau affiché, pour l'export (TB5). */
+export type DashboardTarget =
+  | { level: "products" }
+  | { level: "product"; product: string }
+  | { level: "version"; version: string; environment: string | null; failures: boolean };
+
+export type DashboardFormat = "html" | "pdf";
+
+// --- Analyse d'impact (V8 lot C, 6.6-a à 6.6-e) ------------------------------------------------
+
+/** Ce qui arrive à un endpoint d'une version du contrat à l'autre. */
+export type EndpointChangeKind = "added" | "removed" | "modified";
+
+/** Un endpoint changé (6.6-c). */
+export interface EndpointChange {
+  key: string;
+  method: string;
+  path: string;
+  summary: string | null;
+  kind: EndpointChangeKind;
+  breaking: boolean;
+  /** Ce qui change, en clair. */
+  details: string[];
+}
+
+/** Deux versions d'un contrat comparées (R8). */
+export interface ContractComparison {
+  previous: string;
+  current: string;
+  endpoints: EndpointChange[];
+}
+
+/** D'où vient un repère « à revoir ». */
+export type ReviewCauseKind = "requirement" | "contract";
+
+/** Un test marqué, et pourquoi (6.6-e). */
+export interface ReviewTest {
+  path: string;
+  name: string;
+  reason: string;
+  /** Opération appelée, pour un contrat. */
+  endpoint?: string;
+}
+
+/** Une exigence modifiée ou un contrat comparé, et les tests qu'il marque. */
+export interface ReviewCause {
+  id: string;
+  kind: ReviewCauseKind;
+  /** Identifiant de l'exigence, ou fichier du contrat. */
+  subject: string;
+  title: string;
+  summary: string;
+  /** `AAAA-MM-JJTHH:MM` (UTC). */
+  at: string;
+  by: string;
+  changes: RequirementChangeLine[];
+  /** Le texte d'avant d'une exigence (« Voir l'ancienne version »). */
+  previous?: Requirement;
+  comparison?: ContractComparison;
+  tests: ReviewTest[];
+}
+
+/** Tests à revoir du projet (6.6-e, repères ⟲). */
+export interface ReviewView {
+  /** Causes qui marquent encore un test, la plus récente d'abord. */
+  causes: ReviewCause[];
+  /** Tests marqués, sans doublon. */
+  tests: string[];
+  /** Dernière comparaison de chaque contrat (6.6-c). */
+  contracts: ReviewCause[];
+}
+
+/** Après « Toujours valable ». */
+export interface ReviewChange {
+  view: ReviewView;
+  lifted: number;
+  undo: string | null;
+}
+
+// --- V9 lot A : agent (4.10-a à 4.10-e) ---------------------------------------------------------
+
+/** Effort demandé au modèle. */
+export type AgentEffort = "low" | "medium" | "high" | "max";
+
+/** Où est la clé de l'API : au coffre, pour la session (coffre indisponible), ou nulle part. */
+export type AgentKeyPlace = "vault" | "session" | "missing";
+
+export type AgentModel = { id: string; label: string };
+
+/** Préférences de l'agent sur le poste (`agent.json`) ; la clé n'y est jamais. */
+export type AgentPrefs = { model: string; effort: AgentEffort };
+
+/** Préférences › Agent (4.10-e). */
+export type AgentView = {
+  prefs: AgentPrefs;
+  models: AgentModel[];
+  modelLabel: string;
+  key: AgentKeyPlace;
+  /** « sk-ant-…a1b2 », jamais la clé. */
+  keyHint: string;
+};
+
+export type ProposedAssertion = { target: string; operator: string; value: string };
+
+export type ProposedExtraction = { name: string; source: string };
+
+export type ProposedStep = {
+  name: string;
+  method: string;
+  /** Relatif à `{{baseUrl}}`. */
+  path: string;
+  body: string;
+  assertions: ProposedAssertion[];
+  extractions: ProposedExtraction[];
+};
+
+/** Un test proposé par l'agent (4.10-b). */
+export type Proposal = {
+  /** `P1`, `P2`… */
+  id: string;
+  name: string;
+  intent: string;
+  /** « nominal », « erreur », « enchaînement ». */
+  kind: string;
+  /** Critère couvert (`C1`), vide hors exigence. */
+  criterion: string;
+  steps: ProposedStep[];
+  /** « POST /orders → GET /orders/{id} ». */
+  route: string;
+  /** « status = 201 · body.id existe ». */
+  checks: string;
+  /** Pourquoi elle ne peut pas être créée (R2). */
+  problem?: string;
+};
+
+/** Propositions d'une opération (`POST /orders`) ou d'un critère (`C1`). */
+export type ProposalGroup = { key: string; label: string; proposals: string[] };
+
+export type GenerationSource =
+  | { kind: "contract"; path: string; title: string }
+  | { kind: "requirement"; id: string; title: string };
+
+/** Une génération, gardée par le cœur jusqu'à « Créer » (Q3). */
+export type Generation = {
+  id: string;
+  project: string;
+  source: GenerationSource;
+  /** Dossier du référentiel où les tests sont créés. */
+  folder: string;
+  proposals: Proposal[];
+  groups: ProposalGroup[];
+  model: string;
+};
+
+/** Tests créés et jeton de « Annuler ». */
+export type AgentCreated = { tests: string[]; folder: string; token: string };
+
+export type AnalysisCategory = "product" | "test" | "environment";
+
+export type AnalysisConfidence = "high" | "medium" | "low";
+
+export type AnalysisSuggestionKind = "anomaly" | "fixAssertion" | "rerun";
+
+export type AnalysisSuggestion = {
+  kind: AnalysisSuggestionKind;
+  label: string;
+  /** Pour `fixAssertion` : l'assertion corrigée. */
+  assertion: ProposedAssertion | null;
+};
+
+/** Analyse d'un échec par l'agent (4.10-d). */
+export type Analysis = {
+  path: string;
+  category: AnalysisCategory;
+  confidence: AnalysisConfidence;
+  title: string;
+  explanation: string;
+  expected: string;
+  obtained: string;
+  /** Compté par le cœur : « réussi aux 6 envois précédents ». */
+  history: string;
+  suggestions: AnalysisSuggestion[];
+  /** Ce qui est parti chez Claude (R1). */
+  sent: string;
+  model: string;
+};
+
+/** Critère du barème de qualité (V9 lot B, 4.11-a). */
+export type QualityCriterionId = "status" | "body" | "contract" | "data" | "literals" | "duration";
+
+/** ✓ atteint, ○ en partie, ✕ manqué. */
+export type QualityMark = "met" | "partial" | "missed";
+
+/** Action qui reprend un critère (R4) : ouvrir l'étape, sur une assertion ajoutée, ou le contrat. */
+export type QualityAction = {
+  label: string;
+  step: string;
+  assertion: boolean;
+  contract?: string;
+};
+
+export type QualityCriterion = {
+  id: QualityCriterionId;
+  label: string;
+  /** Ce qui a été lu : « 2 / 2 étapes ». */
+  detail: string;
+  points: number;
+  max: number;
+  mark: QualityMark;
+  action?: QualityAction;
+};
+
+/** Note d'un test, calculée sans l'exécuter (4.11-a). */
+export type TestQuality = {
+  path: string;
+  name: string;
+  score: number;
+  /** A à E. */
+  grade: string;
+  criteria: QualityCriterion[];
+  /** Critères à reprendre en mots courts, vide si aucun. */
+  lost: string;
+};
+
+/** Notes des tests d'un dossier (4.11-b). */
+export type FolderQuality = {
+  path: string;
+  tests: TestQuality[];
+  average?: number;
+  grade?: string;
+  /** Nombre de tests notés A, B, C, D et E. */
+  distribution: number[];
+};
+
+/** V9 lot C : nature d'un contrôle de sécurité (3.6-a). */
+export type SecurityCheckKind = "noAuth" | "badToken" | "headers" | "injection" | "idor";
+
+/** Gravité d'un constat. */
+export type SecuritySeverity = "high" | "medium";
+
+/** Réussi, constat, ou non joué (erreur d'envoi). */
+export type SecurityMark = "passed" | "failed" | "error";
+
+/** Une nature de contrôles proposée, et leur nombre (3.6-a). */
+export type SecurityKindPlan = {
+  kind: SecurityCheckKind;
+  label: string;
+  rule: string;
+  count: number;
+};
+
+/** Échange d'un contrôle, en texte (3.6-b). */
+export type SecurityExchange = { title: string; request: string; response: string };
+
+/** Une ligne de résultat : la première en constat, sinon un résumé de ce qui a été lu. */
+export type SecurityResult = {
+  kind: SecurityCheckKind;
+  label: string;
+  /** `POST /orders`, « toutes », « 4 opérations », « 6 champs ». */
+  target: string;
+  mark: SecurityMark;
+  detail: string;
+  severity?: SecuritySeverity;
+  operation?: string;
+  count: number;
+  exchange?: SecurityExchange;
+};
+
+/** Résultat des contrôles d'un contrat, gardé sur le poste (3.6-b). */
+export type SecurityReport = {
+  id: string;
+  contract: string;
+  title: string;
+  environment: string;
+  /** Fin, en ms depuis l'époque Unix. */
+  at: number;
+  durationMs: number;
+  results: SecurityResult[];
+  failed: number;
+  total: number;
+  /** Données créées puis supprimées par les contrôles (R5). */
+  cleaned: number;
+};
+
+/** Contrôles proposés pour un contrat (3.6-a), avec le dernier résultat gardé. */
+export type SecurityPlan = {
+  contract: string;
+  title: string;
+  environment: string;
+  protected: boolean;
+  kinds: SecurityKindPlan[];
+  total: number;
+  refused?: string;
+  last?: SecurityReport;
+};
+
+// V9 lot D : tests de charge (5.4-a, 5.4-b).
+
+/** Profil d'une charge (5.4-a). */
+export type LoadProfile = {
+  users: number;
+  rampSecs: number;
+  durationSecs: number;
+  pauseMs: number;
+};
+
+/** Seuils, le verdict de la charge ; `null` : non jugé. */
+export type LoadThresholds = {
+  p95Ms: number | null;
+  errorsPct: number | null;
+  throughput: number | null;
+};
+
+export type LoadSettings = { profile: LoadProfile; thresholds: LoadThresholds };
+
+export type LoadState = "running" | "finished" | "stopped";
+
+export type LoadThresholdKind = "p95" | "errors" | "throughput";
+
+export type LoadThresholdResult = {
+  kind: LoadThresholdKind;
+  limit: number;
+  actual: number;
+  passed: boolean;
+};
+
+/** Une seconde de la charge (courbes). */
+export type LoadSecond = {
+  t: number;
+  requests: number;
+  errors: number;
+  p95Ms: number;
+  users: number;
+};
+
+export type LoadStepStats = {
+  name: string;
+  count: number;
+  medianMs: number;
+  p95Ms: number;
+  errorsPct: number;
+};
+
+/** Une charge, en cours ou finie (5.4-b), diffusée par `arnod://charge`. */
+export type LoadReport = {
+  id: string;
+  project: string;
+  test: string;
+  title: string;
+  environment: string;
+  settings: LoadSettings;
+  state: LoadState;
+  startedAt: number;
+  elapsedMs: number;
+  requests: number;
+  throughput: number;
+  medianMs: number;
+  p95Ms: number;
+  p99Ms: number;
+  errorsPct: number;
+  thresholds: LoadThresholdResult[];
+  passed: boolean;
+  breach?: string;
+  series: LoadSecond[];
+  steps: LoadStepStats[];
+};
+
+/** Réglage d'une charge sur un test (5.4-a). */
+export type LoadPlan = {
+  test: string;
+  title: string;
+  environment: string;
+  protected: boolean;
+  steps: string[];
+  settings: LoadSettings;
+  refused?: string;
+  last?: LoadReport;
+  running?: LoadReport;
+};

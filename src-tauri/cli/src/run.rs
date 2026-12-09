@@ -122,6 +122,52 @@ struct Progress {
     out: Arc<Mutex<Box<dyn Write + Send>>>,
 }
 
+/// Étapes manuelles au terminal (5.3-b) : la consigne s'affiche, la réponse se lit sur l'entrée
+/// standard, une étape à la fois. Sans réponse lisible (entrée fermée), l'étape est « Bloqué ».
+#[derive(Default)]
+struct TerminalAsker {
+    /// Une seule question à la fois, même quand plusieurs tests attendent.
+    turn: Arc<Mutex<()>>,
+}
+
+impl arnod_core::workbench::ManualAsker for TerminalAsker {
+    fn ask(
+        &self,
+        ask: arnod_core::flow::ManualStep,
+    ) -> arnod_core::flow::engine::BoxFuture<'static, arnod_core::flow::ManualAnswer> {
+        let turn = self.turn.clone();
+        arnod_core::workbench::manual_blocking(move || {
+            let _turn = turn.lock();
+            let stdin = std::io::stdin();
+            let mut out = std::io::stdout();
+            for _ in 0..3 {
+                let _ = write!(out, "{}", output::manual_prompt(&ask));
+                let _ = out.flush();
+                let mut line = String::new();
+                match stdin.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        // Entrée redirigée : la réponse lue s'écrit, comme au clavier.
+                        if !std::io::IsTerminal::is_terminal(&stdin) {
+                            let _ = writeln!(out, "{}", line.trim_end());
+                        }
+                        if let Some(answer) = output::parse_manual(&line) {
+                            return answer;
+                        }
+                        let _ =
+                            writeln!(out, "      Tapez r, é ou b, puis un commentaire si besoin.");
+                    }
+                }
+            }
+            let _ = writeln!(out);
+            arnod_core::flow::ManualAnswer {
+                verdict: arnod_core::flow::ManualVerdict::Blocked,
+                comment: "Pas de réponse au terminal.".to_owned(),
+            }
+        })
+    }
+}
+
 fn terminal(status: ItemStatus) -> bool {
     !matches!(status, ItemStatus::Pending | ItemStatus::Running)
 }
@@ -294,7 +340,10 @@ fn prepare(args: &RunArgs, cwd: &Path, data_dir: Option<PathBuf>) -> Result<Prep
     if let Some(only) = &plan.only {
         paths.retain(|p| only.contains(p));
     }
-    if paths.is_empty() {
+    // Un test sans requête (étape manuelle, Batch…) se joue par son schéma.
+    let flow_only = matches!(plan.kind, select::Kind::Test | select::Kind::Campaign)
+        && (plan.kind == select::Kind::Test || plan.only.as_ref().is_some_and(|o| !o.is_empty()));
+    if paths.is_empty() && !flow_only {
         return Err(format!(
             "{} ne contient aucune requête à jouer.",
             plan.title
@@ -406,6 +455,7 @@ pub fn run(
 
     let bench = Arc::new(Workbench::new(Arc::new(PosteSecrets(SystemSecretStore))));
     bench.set_read_only();
+    bench.set_manual_asker(Arc::new(TerminalAsker::default()));
     bench.network().read_prefs(&ctx.data_dir);
     if let Some(parallel) = args.parallel {
         bench.set_run_concurrency(parallel);

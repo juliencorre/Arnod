@@ -7,8 +7,11 @@
 //! rapport. Module pur : rien n'est lu ni écrit ici.
 
 pub mod allure;
+pub mod doc;
 pub mod html;
 pub mod junit;
+pub mod pdf;
+pub mod pv;
 
 #[cfg(test)]
 mod tests;
@@ -143,7 +146,8 @@ pub fn item_failure(item: &RunItem) -> Option<String> {
                 .iter()
                 .find(|c| !c.passed && !c.ignored)
                 .map_or_else(
-                    || "en échec".to_owned(),
+                    // Étape sans assertion (manuelle, Batch…) : sa raison, sinon « en échec ».
+                    || item.error.clone().unwrap_or_else(|| "en échec".to_owned()),
                     |c| {
                         format!(
                             "{} — {}",

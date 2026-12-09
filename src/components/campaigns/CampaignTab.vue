@@ -23,12 +23,14 @@ import {
   stampLabel,
 } from "@/lib/campaigns";
 import { useCampaignsStore } from "@/stores/campaigns";
+import { useManualStore } from "@/stores/manual";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { TestOutcome } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; version: string; campaignId: string }>();
 
 const campaigns = useCampaignsStore();
+const manual = useManualStore();
 const workbench = useWorkbenchStore();
 const guard = useGuard();
 const conclusionId = useId();
@@ -85,7 +87,7 @@ const live = computed(() => {
   return { ...l, run };
 });
 
-type LiveStatus = TestOutcome | "running" | "pending";
+type LiveStatus = TestOutcome | "running" | "pending" | "waiting";
 
 const liveRows = computed(() => {
   const l = live.value;
@@ -106,25 +108,41 @@ const liveRows = computed(() => {
             : verdict === "cancelled" || verdict === "skipped"
               ? "notRun"
               : "pending";
+    // 4.6-c : un test arrêté sur une étape manuelle attend son intervention, les autres continuent.
+    const waitingIndex = l.run.items.findIndex(
+      (i) => i.test === t.path && i.manual?.waiting === true,
+    );
+    const waiting = waitingIndex >= 0 ? waitingIndex : null;
     let evolution = "";
-    if (now === "running") evolution = "en cours…";
+    if (waiting !== null) {
+      const item = l.run.items[waiting];
+      evolution = `étape ${String(item?.step ?? "")} · ${item?.manual?.name ?? ""}`;
+    } else if (now === "running") evolution = "en cours…";
     else if (now === "passed" || now === "failed") {
       if (previous === "failed" && now === "passed") evolution = "Corrigé";
       else if (previous === "passed" && now === "failed") evolution = "Régression";
       else if (now === "passed") evolution = "Stable";
       else evolution = previous === "failed" ? "Toujours en échec" : "En échec";
     }
-    return { ...t, previous, now, evolution };
+    return {
+      ...t,
+      previous,
+      now: waiting === null ? now : ("waiting" as const),
+      evolution,
+      waiting,
+    };
   });
 });
 const liveDone = computed(
   () => liveRows.value.filter((r) => r.now === "passed" || r.now === "failed").length,
 );
 const liveFailed = computed(() => liveRows.value.filter((r) => r.now === "failed").length);
+const liveWaiting = computed(() => liveRows.value.filter((r) => r.waiting !== null).length);
 const liveNumber = computed(() => (live.value?.previous ?? 0) + 1);
 
 function liveMark(status: LiveStatus): { mark: string; text: string } {
   if (status === "running") return { mark: "◐", text: "en cours" };
+  if (status === "waiting") return { mark: "◐", text: "en attente d'intervention" };
   if (status === "pending") return { mark: "○", text: "en attente" };
   return outcomeMark(status);
 }
@@ -438,6 +456,9 @@ function showEnv(environment: string): void {
         <div class="camp__live-head">
           <strong>{{ liveDone }} / {{ liveRows.length }}</strong>
           <span class="camp__muted">· {{ liveFailed }} en échec pour l'instant</span>
+          <span v-if="liveWaiting > 0" class="camp__muted">
+            · {{ liveWaiting }} en attente d'intervention · les autres continuent
+          </span>
           <span class="camp__spacer" />
           <BaseButton @click="guard(() => workbench.cancelRun(projectId))">Arrêter</BaseButton>
         </div>
@@ -467,7 +488,15 @@ function showEnv(environment: string): void {
                 <span aria-hidden="true">{{ liveMark(r.now).mark }}</span>
                 <span class="visually-hidden">{{ liveMark(r.now).text }}</span>
               </td>
-              <td class="camp__muted">{{ r.evolution }}</td>
+              <td class="camp__muted">
+                {{ r.evolution }}
+                <template v-if="r.waiting !== null">
+                  · en attente d'intervention
+                  <BaseButton variant="link" @click="manual.open(live.run.id, r.waiting)">
+                    Répondre
+                  </BaseButton>
+                </template>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -701,7 +730,8 @@ function showEnv(environment: string): void {
   color: var(--color-muted);
 }
 
-.camp__cell--running {
+.camp__cell--running,
+.camp__cell--waiting {
   color: var(--color-accent);
 }
 
