@@ -40,6 +40,7 @@ async function openTrial(
       name: "api.boutique.dev",
       version: "0.0.0",
       deduced: true,
+      wsdl: false,
       source: "openapi: 3.1.0\n",
       operations: [
         {

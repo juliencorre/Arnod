@@ -276,6 +276,7 @@ fn r6_changements_en_camel_case() {
             "tree": true,
             "environments": false,
             "contracts": false,
+            "recette": false,
         })
     );
 }

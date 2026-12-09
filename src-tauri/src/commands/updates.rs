@@ -204,6 +204,7 @@ pub async fn updates_check<R: Runtime>(
         bytes: None,
         client_cert: None,
         ntlm: None,
+        wsse: None,
     };
     let response = bench
         .network()

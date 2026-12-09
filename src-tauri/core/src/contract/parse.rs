@@ -18,6 +18,8 @@ const MAX_HOPS: usize = 32;
 pub enum SpecKind {
     OpenApi3,
     Swagger2,
+    /// V5 lot A : WSDL 1.1, SOAP 1.1 ou 1.2 (`contract::wsdl`).
+    Wsdl,
 }
 
 /// Contrat lu : en-tête, serveurs, opérations, et document complet pour les références.
@@ -67,6 +69,9 @@ pub struct Parameter<'a> {
 
 /// Interprète un texte JSON ou YAML (R1). L'erreur est un message en français.
 pub fn load(text: &str) -> Result<Contract, String> {
+    if super::wsdl::looks_xml(text) {
+        return super::wsdl::load(text);
+    }
     let doc = read_document(text)?;
     let Some(root) = doc.as_object() else {
         return Err("le texte n'est pas un objet OpenAPI.".to_owned());
@@ -109,7 +114,7 @@ pub fn load(text: &str) -> Result<Contract, String> {
     let description = text_of("description");
     let servers = match kind {
         SpecKind::OpenApi3 => servers_v3(&doc),
-        SpecKind::Swagger2 => servers_v2(&doc),
+        SpecKind::Swagger2 | SpecKind::Wsdl => servers_v2(&doc),
     };
     let operations = operations(&doc);
     Ok(Contract {

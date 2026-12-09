@@ -168,7 +168,9 @@ fn sent_texts(request: &Request) -> Vec<&str> {
         _ => &request.auth,
     };
     match auth.kind {
-        AuthKind::Basic => texts.extend([auth.username.as_str(), auth.password.as_str()]),
+        AuthKind::Basic | AuthKind::Wsse => {
+            texts.extend([auth.username.as_str(), auth.password.as_str()]);
+        }
         AuthKind::Ntlm => texts.extend([
             auth.username.as_str(),
             auth.password.as_str(),

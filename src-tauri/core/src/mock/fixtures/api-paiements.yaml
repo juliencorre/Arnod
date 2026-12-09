@@ -1,0 +1,64 @@
+openapi: 3.0.3
+info:
+  title: API Paiements
+  version: 1.3.0
+servers:
+  - url: https://paiements.exemple.test/v1
+paths:
+  /payments:
+    post:
+      summary: Créer un paiement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderId: { type: string }
+                amount: { type: integer }
+                currency: { type: string }
+      responses:
+        "201":
+          description: Paiement autorisé
+          content:
+            application/json:
+              example:
+                id: pay_9Xk1
+                status: authorized
+                amount: 120
+        "402":
+          description: Paiement refusé
+  /payments/{id}:
+    get:
+      summary: Lire un paiement
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Le paiement
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  status: { type: string }
+  /payments/{id}/refund:
+    post:
+      summary: Rembourser
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Remboursement créé
+          content:
+            application/json:
+              example:
+                id: ref_1
+                status: refunded

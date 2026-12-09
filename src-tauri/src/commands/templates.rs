@@ -211,7 +211,14 @@ pub fn template_from_request(
 }
 
 /// Sections de la barre latérale que « Plus » propose (R21) : nom affiché par l'interface.
-pub const SECTIONS: [&str; 1] = ["templates"];
+pub const SECTIONS: [&str; 6] = [
+    "templates",
+    "mocks",
+    "products",
+    "requirements",
+    "campaigns",
+    "anomalies",
+];
 
 /// « Afficher » ou masquer une section depuis « Plus » (1.2-d bis, R21) ; rend les sections
 /// affichées.
@@ -236,4 +243,27 @@ pub fn sections_show(
     }
     local::save(&ctx.data_dir, ctx.id, &data)?;
     Ok(data.sections)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SECTIONS;
+
+    /// Chaque section que « Plus » propose dans l'interface (`MORE_SECTIONS`) est connue du cœur,
+    /// sinon « Afficher » est refusé (V7 C1 : « Campagnes » manquait).
+    #[test]
+    fn les_sections_de_plus_concordent_avec_l_interface() {
+        let ts = include_str!("../../../src/stores/templates.ts");
+        let start = ts.find("MORE_SECTIONS").expect("MORE_SECTIONS introuvable");
+        let end = start
+            + ts[start..]
+                .find("];")
+                .expect("fin de MORE_SECTIONS introuvable");
+        let ids: Vec<&str> = ts[start..end]
+            .split("id: \"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        assert_eq!(ids, SECTIONS.to_vec());
+    }
 }

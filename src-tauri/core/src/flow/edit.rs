@@ -12,6 +12,7 @@ use super::store::Extensions;
 use super::{Action, Check, END, Flow, FolderHooks, HookPhase, Step, StepKind};
 use crate::error::{CommandError, CommandErrorKind};
 use crate::request::file;
+use crate::request::model::Protocol;
 use crate::request::resolve::variable_names;
 use crate::template::used_names;
 use crate::tree::{self, TreeNode};
@@ -55,6 +56,10 @@ pub struct FlowStepInfo {
     /// Données disponibles à ce point (4.3-b quater) : extraites ou posées par les étapes
     /// d'avant, dans l'ordre des noms.
     pub available: Vec<StepInput>,
+    /// Étape à réécrire (V5 lot C, 2.3-e) : ce qu'Arnod en comprend, et sa proposition.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub rewrite: Option<super::rewrite::RewriteProposal>,
 }
 
 /// Fichiers de requête candidats d'un test, dans l'ordre du dossier (sans contrat).
@@ -138,6 +143,19 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
             template: String::new(),
             values: BTreeMap::new(),
         },
+        StepKind::Nature => Action::Nature {
+            nature: String::new(),
+            subject: String::new(),
+            values: BTreeMap::new(),
+        },
+        StepKind::Ui => Action::Ui {
+            headless: true,
+            actions: vec![crate::ui::Action::default()],
+        },
+        StepKind::Manual => Action::Manual {
+            action: String::new(),
+            expected: String::new(),
+        },
     };
     let name = match kind {
         StepKind::Request => String::new(),
@@ -148,6 +166,9 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
         StepKind::Script => "Nouveau script".to_owned(),
         StepKind::Test => "Test existant".to_owned(),
         StepKind::Template => "Template".to_owned(),
+        StepKind::Nature => "Étape du catalogue".to_owned(),
+        StepKind::Ui => "Parcours dans le navigateur".to_owned(),
+        StepKind::Manual => "Étape manuelle".to_owned(),
     };
     Step {
         id,
@@ -155,7 +176,110 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
         action,
         next: None,
         on_failure: None,
+        rewrite: None,
     }
+}
+
+/// Ajoute l'étape d'une nature du catalogue (V6 lot B2, 4.4-b) : la nature doit être dans le
+/// projet (R3) ; l'étape prend son nom et attend son champ principal.
+pub fn add_nature(
+    root: &Path,
+    path: &str,
+    nature: &str,
+    placement: &Placement,
+) -> Result<StepAdded, CommandError> {
+    let definition = crate::steps::project_nature(root, nature)
+        .map_err(|message| CommandError::new(CommandErrorKind::InvalidRequest, message))?;
+    let ext = Extensions::read(root);
+    let (_, children) = folder_files(root, &ext, path)?;
+    let mut flow = test_flow(root, &ext, path, &children);
+    let ui = matches!(&definition.engine, crate::steps::definition::Engine::Builtin { id, .. } if id == "ui");
+    let mut step = new_step(
+        &flow,
+        if ui { StepKind::Ui } else { StepKind::Nature },
+        None,
+    );
+    if !ui {
+        step.name = definition.name.clone();
+        step.action = Action::Nature {
+            nature: definition.id,
+            subject: String::new(),
+            values: BTreeMap::new(),
+        };
+    }
+    let id = step.id.clone();
+    insert(&mut flow, step, placement);
+    save(root, path, &flow)?;
+    Ok(StepAdded {
+        step: id,
+        request: None,
+    })
+}
+
+/// Valeur d'un champ secret d'une étape gardée au coffre du poste (V6, R6).
+pub const VAULT: &str = "coffre:";
+
+/// Clé du coffre du champ secret `field` de l'étape `step` du test (ou dossier) `path`.
+pub fn step_secret_key(
+    project: impl std::fmt::Display,
+    path: &str,
+    step: &str,
+    field: &str,
+) -> String {
+    crate::secrets::key(project, "étapes", &format!("{path}#{step}/{field}"))
+}
+
+/// Range au coffre chaque champ secret saisi d'une étape du catalogue (V6, R6) : le schéma
+/// n'en garde que `coffre:`. Une référence `{{…}}` reste écrite telle quelle ; un champ vidé
+/// retire la valeur du coffre.
+pub fn stash_secrets(
+    steps: &mut [Step],
+    project: impl std::fmt::Display + Copy,
+    path: &str,
+    store: &dyn crate::secrets::SecretStore,
+) -> Result<(), CommandError> {
+    for step in steps {
+        let Action::Nature { nature, values, .. } = &mut step.action else {
+            continue;
+        };
+        let Some(definition) = crate::steps::index::embedded()
+            .natures
+            .into_iter()
+            .map(|entry| entry.definition)
+            .find(|d| &d.id == nature)
+        else {
+            continue;
+        };
+        for field in definition
+            .form
+            .iter()
+            .filter(|f| f.kind == crate::steps::definition::FieldKind::Secret)
+        {
+            let key = step_secret_key(project, path, &step.id, &field.key);
+            match values.get(&field.key).map(String::as_str) {
+                None | Some("") => {
+                    // Rien à retirer sans valeur gardée : un poste sans coffre enregistre quand même.
+                    if matches!(store.get(&key), Ok(Some(_))) {
+                        store.delete(&key)?;
+                    }
+                    values.remove(&field.key);
+                }
+                Some(VAULT) => {}
+                Some(value) if is_reference(value) => {}
+                Some(value) => {
+                    store.set(&key, value)?;
+                    values.insert(field.key.clone(), VAULT.to_owned());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `{{nom}}` seul : une variable (secrète de l'environnement), pas une valeur.
+fn is_reference(value: &str) -> bool {
+    let value = value.trim();
+    value.starts_with("{{") && value.ends_with("}}") && value.matches("{{").count() == 1
 }
 
 /// Insère `step` dans `flow` (R3) : sur un lien, le lien est reconnecté (l'étape d'avant renvoie
@@ -318,6 +442,10 @@ pub fn info(root: &Path, folder: &str, flow: &Flow) -> Vec<FlowStepInfo> {
             inputs,
             extracts: extracts.into_iter().map(|(name, _)| name).collect(),
             available,
+            rewrite: step
+                .rewrite
+                .as_ref()
+                .map(|r| super::rewrite::analyze(&r.code).view),
         });
     }
     out
@@ -409,11 +537,16 @@ fn request_name(kind: StepKind, name: Option<&str>) -> String {
 }
 
 /// Requête neuve au nom libre dans `folder`.
-fn create_free_request(root: &Path, folder: &str, base: &str) -> Result<String, CommandError> {
+fn create_free_request(
+    root: &Path,
+    folder: &str,
+    base: &str,
+    protocol: Protocol,
+) -> Result<String, CommandError> {
     let mut name = base.to_owned();
     let mut n = 2;
     loop {
-        match tree::create_request(root, folder, Some(&name)) {
+        match tree::create_request_as(root, folder, Some(&name), protocol) {
             Ok(path) => return Ok(path),
             Err(error) if error.kind == CommandErrorKind::NameTaken && n < 100 => {
                 name = format!("{base} {n}");
@@ -433,12 +566,34 @@ pub fn add(
     placement: &Placement,
     name: Option<&str>,
 ) -> Result<StepAdded, CommandError> {
+    add_as(root, path, kind, placement, name, Protocol::Http)
+}
+
+/// [`add`] dont la requête neuve est du protocole `protocol` (V5 : « + Étape › SOAP », 4.3-f).
+pub fn add_as(
+    root: &Path,
+    path: &str,
+    kind: StepKind,
+    placement: &Placement,
+    name: Option<&str>,
+    protocol: Protocol,
+) -> Result<StepAdded, CommandError> {
     let ext = Extensions::read(root);
     let (_, children) = folder_files(root, &ext, path)?;
     let mut flow = test_flow(root, &ext, path, &children);
     let request = match kind {
         StepKind::Request | StepKind::Wait => {
-            Some(create_free_request(root, path, &request_name(kind, name))?)
+            let protocol = if kind == StepKind::Request {
+                protocol
+            } else {
+                Protocol::Http
+            };
+            Some(create_free_request(
+                root,
+                path,
+                &request_name(kind, name),
+                protocol,
+            )?)
         }
         _ => None,
     };
@@ -508,6 +663,8 @@ pub fn from_operation(
         }
     }
     file::write(&full, &request)?;
+    // V5 : une opération WSDL fait de l'étape une étape SOAP ; une opération REST la rend HTTP.
+    crate::soap::store::save(root, &format!("{path}/{file_name}"), &request)?;
     if let Some(name) = environment {
         crate::contract::file::fill_base_url(root, name, &parsed);
     }
@@ -647,9 +804,12 @@ pub fn add_hook(
 ) -> Result<HooksView, CommandError> {
     let mut hooks = Extensions::read(root).hooks(path);
     let request = match kind {
-        StepKind::Request | StepKind::Wait => {
-            Some(create_free_request(root, path, &request_name(kind, name))?)
-        }
+        StepKind::Request | StepKind::Wait => Some(create_free_request(
+            root,
+            path,
+            &request_name(kind, name),
+            Protocol::Http,
+        )?),
         _ => None,
     };
     let file = request

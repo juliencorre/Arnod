@@ -70,5 +70,7 @@ pub fn request_conflict_resolve(
     watch::acknowledge(&absolute);
     request.inherited = inherit::resolve(&root, &path);
     crate::websocket::store::merge(&root, &path, &mut request);
+    // V5 : opération, version, action et options d'une requête SOAP.
+    crate::soap::store::merge(&root, &path, &mut request);
     Ok(request)
 }

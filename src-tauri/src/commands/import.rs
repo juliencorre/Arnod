@@ -20,7 +20,7 @@ use crate::windows::{self, ProjectScope};
 use crate::workbench::Workbench;
 
 /// Ouvre le sélecteur natif : un dossier (collection Bruno, projet) ou, avec
-/// `file`, un fichier (contrat OpenAPI, `bruno.json`). `None` si l'utilisateur
+/// `file`, un fichier (contrat OpenAPI, `bruno.json`, projet SoapUI). `None` si l'utilisateur
 /// annule. Le plugin dialog n'est appelé que depuis Rust (aucune permission WebView).
 #[tauri::command]
 pub async fn import_pick(
@@ -39,8 +39,8 @@ pub async fn import_pick(
     let picked = if file {
         dialog
             .add_filter(
-                "Contrat OpenAPI, collection Bruno",
-                &["yaml", "yml", "json", "bru"],
+                "Contrat OpenAPI, collection Bruno ou Postman, projet SoapUI",
+                &["yaml", "yml", "json", "bru", "xml"],
             )
             .blocking_pick_file()
     } else {

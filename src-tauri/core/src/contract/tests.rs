@@ -991,7 +991,7 @@ fn unions_typescript_concordantes() {
     }
     assert_eq!(
         union_members("SpecKind"),
-        names([SpecKind::OpenApi3, SpecKind::Swagger2])
+        names([SpecKind::OpenApi3, SpecKind::Swagger2, SpecKind::Wsdl])
     );
     assert_eq!(
         union_members("AssertionOperator"),

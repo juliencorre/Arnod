@@ -138,7 +138,7 @@ fn steps_value(steps: &[Step]) -> Value {
     Value::Array(steps.iter().map(step_value).collect())
 }
 
-fn flow_value(flow: &Flow) -> Value {
+pub(crate) fn flow_value(flow: &Flow) -> Value {
     let mut map = Map::new();
     map.insert(
         "onFailure".to_owned(),
@@ -148,7 +148,7 @@ fn flow_value(flow: &Flow) -> Value {
     Value::Object(map)
 }
 
-fn hooks_value(hooks: &FolderHooks) -> Value {
+pub(crate) fn hooks_value(hooks: &FolderHooks) -> Value {
     let mut map = Map::new();
     for (key, steps) in [
         ("beforeAll", &hooks.before_all),
@@ -349,7 +349,12 @@ pub fn follow(root: &Path, from: &str, to: &str) -> Result<(), CommandError> {
     let (new_dir, new_file) = split(to);
     let same_dir = old_dir == new_dir && old_file != new_file;
     let mut changed = false;
-    for key in [TESTS, FOLDERS, crate::websocket::store::WEBSOCKETS] {
+    for key in [
+        TESTS,
+        FOLDERS,
+        crate::websocket::store::WEBSOCKETS,
+        crate::soap::store::SOAP,
+    ] {
         changed |= rewrite(&mut arnod, key, |path, mut value| {
             // Une requête renommée dans son dossier : les étapes qui la jouent suivent.
             if same_dir && path == old_dir {
@@ -378,7 +383,12 @@ pub fn forget(root: &Path, path: &str) -> Result<(), CommandError> {
     };
     let mut arnod = arnod.clone();
     let mut changed = false;
-    for key in [TESTS, FOLDERS, crate::websocket::store::WEBSOCKETS] {
+    for key in [
+        TESTS,
+        FOLDERS,
+        crate::websocket::store::WEBSOCKETS,
+        crate::soap::store::SOAP,
+    ] {
         changed |= rewrite(&mut arnod, key, |entry, value| {
             if moved(entry, path, path).is_some() {
                 Vec::new()
@@ -412,7 +422,12 @@ pub fn copy(root: &Path, from: &str, to: &str) -> Result<(), CommandError> {
     };
     let mut arnod = arnod.clone();
     let mut changed = false;
-    for key in [TESTS, FOLDERS, crate::websocket::store::WEBSOCKETS] {
+    for key in [
+        TESTS,
+        FOLDERS,
+        crate::websocket::store::WEBSOCKETS,
+        crate::soap::store::SOAP,
+    ] {
         changed |= rewrite(&mut arnod, key, |path, value| {
             let mut out = vec![(path.to_owned(), value.clone())];
             if let Some(new_path) = moved(path, from, to) {
@@ -444,7 +459,12 @@ fn entries_under(ext: &Extensions, from: &str, to: &str) -> Vec<(&'static str, S
     let Some(arnod) = ext.arnod.as_ref().and_then(Value::as_object) else {
         return out;
     };
-    for key in [TESTS, FOLDERS, crate::websocket::store::WEBSOCKETS] {
+    for key in [
+        TESTS,
+        FOLDERS,
+        crate::websocket::store::WEBSOCKETS,
+        crate::soap::store::SOAP,
+    ] {
         let Some(section) = arnod.get(key).and_then(Value::as_object) else {
             continue;
         };
