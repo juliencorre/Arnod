@@ -15,7 +15,7 @@ pub use arnod_core::{
     bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql, history,
     http, import, input, layout, local, manifest, mock, network, opencollection, report, request,
     response, results, script, search, secrets, soap, startup, state, statuses, steps, storage,
-    sync, template, tree, trial, websocket, workbench, xml,
+    sync, template, tree, trial, ui, websocket, workbench, xml,
 };
 
 pub mod commands;
@@ -240,6 +240,7 @@ pub fn run() {
             commands::steps::steps_seen,
             commands::steps::steps_pin,
             commands::steps::steps_run,
+            commands::steps::ui_capture,
             commands::trial::trial_send,
             commands::response::response_render,
             commands::response::response_preview,

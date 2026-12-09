@@ -137,3 +137,16 @@ pub async fn steps_run(
     .await
     .map_err(|error| invalid(format!("L'étape s'est arrêtée : {error}.")))
 }
+
+/// Capture d'une action IHM (V6 lot C, 4.3-i) en adresse `data:` : la CSP n'ouvre que `data:`
+/// aux images, et la capture reste sur le poste, hors du projet.
+#[tauri::command]
+pub fn ui_capture(
+    state: State<'_, AppState>,
+    project: Uuid,
+    file: String,
+) -> Result<String, CommandError> {
+    let root = crate::ui::captures_root(state.data_dir(), project);
+    crate::ui::capture_data_url(&root, &file)
+        .map_err(|message| CommandError::new(crate::error::CommandErrorKind::NotFound, message))
+}

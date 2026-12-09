@@ -115,7 +115,21 @@ export const useStepsStore = defineStore("steps", () => {
     if (sendingId.value !== null) await ipc.requestCancel(sendingId.value);
   }
 
+  /** Captures IHM déjà lues (`projet/fichier` → adresse `data:`), le temps de la session. */
+  const captures = new Map<string, string>();
+
+  /** Capture d'une action IHM (V6 lot C, 4.3-i), gardée sur le poste ; relue une fois. */
+  async function capture(project: string, file: string): Promise<string> {
+    const key = `${project}/${file}`;
+    const known = captures.get(key);
+    if (known !== undefined) return known;
+    const url = await ipc.uiCapture(project, file);
+    captures.set(key, url);
+    return url;
+  }
+
   return {
+    capture,
     catalog,
     byProject,
     seen,

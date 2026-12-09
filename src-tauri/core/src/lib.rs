@@ -48,6 +48,7 @@ pub mod tree;
 pub mod trial;
 #[cfg(any(test, feature = "ts"))]
 pub mod ts_contract;
+pub mod ui;
 pub mod wasm;
 pub mod watch;
 pub mod websocket;

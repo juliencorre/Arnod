@@ -37,6 +37,7 @@ import type {
   VariableUser,
   NewEnvironment,
 } from "@/types/ipc";
+import { BLANK_CAPTURE } from "./fakeSteps";
 
 /** V5 lot B : options WS-Security par défaut (`WsSecurity::default`). */
 export function defaultWsSecurity(): WsSecurity {
@@ -170,6 +171,13 @@ export interface FakeWorkbench {
   runBodies: Map<string, string>;
   /** Code HTTP reçu par une ligne de run, par chemin (sinon 200, ou 500 en échec). */
   runCodes: Map<string, number>;
+  /**
+   * V6 lot C : exécution d'une étape IHM jouée par un run, par `test#étape` (sinon chaque
+   * action réussit, sans capture).
+   */
+  uiRuns: Map<string, Partial<RunItem> & { ui: NonNullable<RunItem["ui"]> }>;
+  /** Captures IHM rendues par `ui_capture`, par fichier (sinon une image vide). */
+  uiCaptures: Map<string, string>;
   /** Rapports exportés (`run_export`) : chemin rendu, `null` pour un export annulé. */
   exportPath: string | null;
   /** Numéro du dernier run. */
@@ -220,6 +228,8 @@ export function createFakeWorkbench(): FakeWorkbench {
     runChecks: new Map(),
     runBodies: new Map(),
     runCodes: new Map(),
+    uiRuns: new Map(),
+    uiCaptures: new Map(),
     exportPath: "/home/julien/rapports/rapport",
     runNumber: 0,
     flows: new Map(),
@@ -592,6 +602,7 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[], projec
       request: structuredClone(wb.requests.get(item.path) ?? null),
     });
   }
+  items.push(...uiItems(wb, folder, stopped));
   return {
     id: `run-${String(entries.length)}-${Math.random().toString(36).slice(2, 7)}`,
     number: wb.runNumber,
@@ -609,6 +620,51 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[], projec
     tests: testsOf(items),
     ends: [],
   };
+}
+
+/** V6 lot C : lignes des étapes IHM des tests du dossier, comme `Runner::ui` du cœur. */
+function uiItems(wb: FakeWorkbench, folder: string, stopped: Set<string>): RunItem[] {
+  const lines: RunItem[] = [];
+  for (const [test, flow] of wb.flows) {
+    if (folder !== "" && test !== folder && !test.startsWith(`${folder}/`)) continue;
+    flow.steps.forEach((step, index) => {
+      if (step.kind !== "ui") return;
+      const given = wb.uiRuns.get(`${test}#${step.id}`);
+      const skipped = stopped.has(test);
+      const ui = given?.ui ?? {
+        browser: "Chrome 131",
+        headless: step.headless,
+        actions: step.actions.map(() => ({ ok: true, durationMs: 120 })),
+        console: [],
+        network: [],
+        url: "",
+        title: "",
+      };
+      const status = skipped ? "skipped" : (given?.status ?? "passed");
+      if (status === "failed" || status === "error") stopped.add(test);
+      const played = ui.actions.filter((a) => a.ok).length;
+      lines.push({
+        path: `${test}#${step.id}`,
+        name: step.name,
+        method: "GET",
+        status,
+        httpStatus: null,
+        durationMs: skipped ? null : (given?.durationMs ?? 2300),
+        slow: false,
+        assertions: [],
+        error: given?.error ?? null,
+        test,
+        step: index + 1,
+        extracted: given?.extracted ?? [],
+        ...runItemFlow(),
+        kind: "ui",
+        stepId: step.id,
+        detail: `${String(played)}/${String(step.actions.length)} actions`,
+        ...(skipped ? {} : { ui }),
+      });
+    });
+  }
+  return lines;
 }
 
 /** Cas d'une requête à jeu de données dans un run : réussis, sauf le premier si elle échoue. */
@@ -1168,6 +1224,11 @@ export function handleWorkbench(
     }
     case "run_last":
       return structuredClone(wb.lastRun);
+    case "ui_capture": {
+      const file = String(args.file);
+      if (file.includes("..")) return fail("notFound", "Capture introuvable.");
+      return wb.uiCaptures.get(file) ?? BLANK_CAPTURE;
+    }
     case "run_export":
       // E9 : le sélecteur natif choisit où écrire ; `null` si l'utilisateur annule.
       return wb.exportPath === null ? null : `${wb.exportPath}.${String(args.format)}`;

@@ -72,6 +72,8 @@ pub struct Report {
     /// Valeurs posées par l'étape (variable, script), non masquées : le [`Runner`] les masque.
     pub values: Vec<ExtractedValue>,
     pub duration_ms: Option<u64>,
+    /// Exécution d'une étape IHM : actions, captures, console et réseau (V6 lot C, 4.3-i).
+    pub ui: Option<crate::ui::Run>,
 }
 
 impl Report {
@@ -83,6 +85,7 @@ impl Report {
             branch: None,
             values: Vec::new(),
             duration_ms: None,
+            ui: None,
         }
     }
 
@@ -145,6 +148,22 @@ pub trait Runner: Send + Sync {
     ) -> BoxFuture<'a, StepRunResult> {
         let message = format!("La nature « {nature} » ne se joue pas ici.");
         Box::pin(async move { StepRunResult::failed(message, 0) })
+    }
+
+    /// V6 lot C : joue les actions d'une étape IHM, `{{…}}` déjà remplacées, dans le navigateur
+    /// du poste.
+    fn ui<'a>(
+        &'a self,
+        _step: &'a str,
+        _headless: bool,
+        _actions: &'a [crate::ui::Action],
+    ) -> BoxFuture<'a, crate::ui::Outcome> {
+        Box::pin(async move {
+            crate::ui::Outcome {
+                error: Some("Une étape IHM ne se joue pas ici.".to_owned()),
+                ..crate::ui::Outcome::default()
+            }
+        })
     }
 
     /// Remplace les `{{…}}` d'un texte ; rend la raison d'un échec (variable inconnue).
@@ -475,6 +494,49 @@ async fn run_steps<'a>(
                         report.duration_ms = Some(result.duration_ms);
                         runner.report(&step.id, report);
                         if result.ok {
+                            Outcome::Passed
+                        } else {
+                            Outcome::Failed
+                        }
+                    }
+                    Err(message) => {
+                        let mut report = Report::done(false);
+                        report.state = StepState::Error;
+                        report.error = Some(message);
+                        runner.report(&step.id, report);
+                        Outcome::Failed
+                    }
+                }
+            }
+            Action::Ui { headless, actions } => {
+                runner.report(&step.id, Report::running());
+                let readable = readable(runner, vars);
+                let resolved = actions
+                    .iter()
+                    .map(|action| {
+                        Ok(crate::ui::Action {
+                            target: runner.substitute(&action.target, &readable)?,
+                            value: runner.substitute(&action.value, &readable)?,
+                            ..action.clone()
+                        })
+                    })
+                    .collect::<Result<Vec<_>, String>>();
+                match resolved {
+                    Ok(actions) => {
+                        let outcome = runner.ui(&step.id, *headless, &actions).await;
+                        vars.extend(outcome.values.clone());
+                        let mut report = Report::done(outcome.passed);
+                        report.error = outcome.error.clone();
+                        report.values = outcome.values.iter().map(|(k, v)| value(k, v)).collect();
+                        report.duration_ms = Some(outcome.duration_ms);
+                        let played = outcome
+                            .run
+                            .as_ref()
+                            .map_or(0, |run| run.actions.iter().filter(|a| a.ok).count());
+                        report.detail = Some(format!("{played}/{} actions", actions.len()));
+                        report.ui = outcome.run;
+                        runner.report(&step.id, report);
+                        if outcome.passed {
                             Outcome::Passed
                         } else {
                             Outcome::Failed

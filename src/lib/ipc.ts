@@ -513,6 +513,10 @@ export const ipc = {
     values: Record<string, string>,
   ): Promise<StepRunResult> => call<StepRunResult>("steps_run", { nature, subject, values }),
 
+  /** Capture d'une action IHM en adresse `data:` (V6 lot C, 4.3-i). */
+  uiCapture: (project: string, file: string): Promise<string> =>
+    call<string>("ui_capture", { project, file }),
+
   stepsDetect: (input: string): Promise<Detection | null> =>
     call<Detection | null>("steps_detect", { input }),
 

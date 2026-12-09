@@ -265,6 +265,10 @@ pub fn incomplete(step: &Step) -> Option<&'static str> {
         Action::Nature { subject, .. } if subject.trim().is_empty() => {
             Some("remplissez le champ principal")
         }
+        Action::Ui { actions, .. } if actions.is_empty() => Some("ajoutez une action"),
+        Action::Ui { actions, .. } if actions.iter().any(|a| a.missing().is_some()) => {
+            Some("complétez chaque action")
+        }
         _ => None,
     }
 }

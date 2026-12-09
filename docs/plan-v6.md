@@ -123,7 +123,7 @@ embarqués sont comptés.
       (essai depuis l'accueil, `steps_run`).
 - [x] **B2** Nature Batch, sur ce poste ; 2.1-a quinquies ; étape d'une nature du catalogue dans
       un test (SQL, Batch), mot de passe au coffre.
-- [ ] **C1** Étape IHM : modèle, panneau, moteur CDP, capture ; 4.3-h, 4.3-i.
+- [x] **C1** Étape IHM : modèle, panneau, moteur CDP, capture ; 4.3-h, 4.3-i.
 - [ ] **D1** Enregistreur IHM.
 - [ ] **E1** Nature Kafka ; 2.1-a quater.
 - [ ] **F1** Nature gRPC unaire.

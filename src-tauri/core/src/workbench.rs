@@ -311,6 +311,10 @@ pub struct FlowInfo {
     /// Résultat de chaque cas d'un jeu de données (R12).
     #[serde(default)]
     pub cases: Vec<CaseResult>,
+    /// Exécution d'une étape IHM (V6 lot C, 4.3-i) : actions, captures, console, réseau.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub ui: Option<crate::ui::Run>,
 }
 
 /// Résultat d'un cas d'un jeu de données (4.7-b, R12).
@@ -1924,3 +1928,5 @@ mod v4_tests;
 mod v5_tests;
 #[cfg(test)]
 mod v6_tests;
+#[cfg(test)]
+mod v6c_tests;

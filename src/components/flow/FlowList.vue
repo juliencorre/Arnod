@@ -418,6 +418,12 @@ async function closePicker(): Promise<void> {
   background: var(--color-family-messages-bg);
 }
 
+.step__kind--interface {
+  border-color: var(--color-family-interface-border);
+  color: var(--color-family-interface-text);
+  background: var(--color-family-interface-bg);
+}
+
 .step__kind--files {
   border-color: var(--color-family-files-border);
   color: var(--color-family-files-text);

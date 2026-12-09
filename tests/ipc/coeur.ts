@@ -193,7 +193,7 @@ export type FlowCheck = { target: string, operator: AssertionOperator, value?: S
 
 export type FlowRewrite = { language: string, code: string, targets: { [key in string]: string }, };
 
-export type FlowStep = { id: string, name: string, next?: string, onFailure?: OnFailure, rewrite?: FlowRewrite, } & ({ "kind": "request", file: string, } | { "kind": "condition", check: FlowCheck, otherwise?: string, } | { "kind": "loop", count?: number, list?: string, item: string, until?: string, } | { "kind": "wait", file?: string, check: FlowCheck, intervalMs: number, attempts: number, } | { "kind": "variable", variable: string, value: string, } | { "kind": "script", code: string, } | { "kind": "test", test: string, } | { "kind": "template", template: string, values: { [key in string]: string }, } | { "kind": "nature", nature: string, subject: string, values: { [key in string]: string }, });
+export type FlowStep = { id: string, name: string, next?: string, onFailure?: OnFailure, rewrite?: FlowRewrite, } & ({ "kind": "request", file: string, } | { "kind": "condition", check: FlowCheck, otherwise?: string, } | { "kind": "loop", count?: number, list?: string, item: string, until?: string, } | { "kind": "wait", file?: string, check: FlowCheck, intervalMs: number, attempts: number, } | { "kind": "variable", variable: string, value: string, } | { "kind": "script", code: string, } | { "kind": "test", test: string, } | { "kind": "template", template: string, values: { [key in string]: string }, } | { "kind": "nature", nature: string, subject: string, values: { [key in string]: string }, } | { "kind": "ui", headless: boolean, actions: Array<UiAction>, });
 
 export type FlowStepInfo = { id: string, inputs: Array<StepInput>, extracts: Array<string>, available: Array<StepInput>, rewrite?: RewriteProposal, };
 
@@ -439,7 +439,7 @@ export type RunChange = { projectId: string, run: RunView, origin: string, };
 
 export type RunGroup = { name: string, path: string, passed: number, failed: number, total: number, };
 
-export type RunItem = { path: string, name: string, method: HttpMethod, status: RunItemStatus, httpStatus: number | null, durationMs: number | null, slow: boolean, assertions: Array<AssertionResult>, error: string | null, test: string | null, step: number | null, extracted: Array<ExtractedValue>, kind: StepKind, stepId: string | null, detail: string | null, branch: boolean | null, passes: number, hook: HookPhase | null, folder: string | null, cases: Array<CaseResult>, };
+export type RunItem = { path: string, name: string, method: HttpMethod, status: RunItemStatus, httpStatus: number | null, durationMs: number | null, slow: boolean, assertions: Array<AssertionResult>, error: string | null, test: string | null, step: number | null, extracted: Array<ExtractedValue>, kind: StepKind, stepId: string | null, detail: string | null, branch: boolean | null, passes: number, hook: HookPhase | null, folder: string | null, cases: Array<CaseResult>, ui?: UiRun, };
 
 export type RunItemStatus = "pending" | "running" | "passed" | "failed" | "error" | "cancelled" | "skipped";
 
@@ -531,7 +531,7 @@ export type StepIndexOrigin = "embedded" | "downloaded";
 
 export type StepInput = { name: string, from: string | null, source: string, };
 
-export type StepKind = "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template" | "nature";
+export type StepKind = "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template" | "nature" | "ui";
 
 export type StepNature = { origin: StepOrigin, runnable: boolean, trial: boolean, inProject: boolean, pinned: string | null, update: boolean, new: boolean, reviewed: boolean, projects: number, requires: Array<string>, repository: string | null, format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, };
 
@@ -636,6 +636,20 @@ export type TreeStep = { id: string, kind: StepKind, name: string, file: string 
 export type TreeView = { nodes: Array<TreeNode>, tests: Array<TreeNode>, collapsed: Array<string>, templates: Array<TemplateSummary>, sections: Array<string>, };
 
 export type TrialResult = { snapshot: CatalogSnapshot, projectId: string, path: string, contract: string, outcome: SendOutcome, };
+
+export type UiAction = { kind: UiActionKind, by?: UiBy, target?: string, value?: string, variable?: string, timeoutMs?: number, };
+
+export type UiActionKind = "open" | "fill" | "click" | "check" | "read" | "wait";
+
+export type UiActionResult = { ok: boolean, durationMs: number, message?: string, value?: string, capture?: string, };
+
+export type UiBy = "css" | "text" | "label";
+
+export type UiConsoleLine = { level: string, text: string, };
+
+export type UiRequest = { method: string, url: string, status?: number, };
+
+export type UiRun = { browser: string, headless: boolean, actions: Array<UiActionResult>, console: Array<UiConsoleLine>, network: Array<UiRequest>, url: string, title: string, };
 
 export type Undoable = { snapshot: CatalogSnapshot, undoToken: string, };
 
@@ -989,6 +1003,13 @@ export type CheckOnFailure = Check<Same<Ipc.OnFailure, OnFailure>>;
 export type CheckStepKind = Check<Same<Ipc.StepKind, StepKind>>;
 export type CheckFlowCheck = Check<Same<Ipc.FlowCheck, FlowCheck>>;
 export type CheckFlowStep = Check<Same<Ipc.FlowStep, FlowStep>>;
+export type CheckUiActionKind = Check<Same<Ipc.UiActionKind, UiActionKind>>;
+export type CheckUiBy = Check<Same<Ipc.UiBy, UiBy>>;
+export type CheckUiAction = Check<Same<Ipc.UiAction, UiAction>>;
+export type CheckUiActionResult = Check<Same<Ipc.UiActionResult, UiActionResult>>;
+export type CheckUiConsoleLine = Check<Same<Ipc.UiConsoleLine, UiConsoleLine>>;
+export type CheckUiRequest = Check<Same<Ipc.UiRequest, UiRequest>>;
+export type CheckUiRun = Check<Same<Ipc.UiRun, UiRun>>;
 export type CheckFlowRewrite = Check<Same<Ipc.FlowRewrite, FlowRewrite>>;
 export type CheckFlow = Check<Same<Ipc.Flow, Flow>>;
 export type CheckStepInput = Check<Same<Ipc.StepInput, StepInput>>;

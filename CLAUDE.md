@@ -66,9 +66,9 @@ projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue
 « Mocks »).
 
 **Version 6** (en cours) : `docs/plan-v6.md` (catalogue signé, moteur WASM, SQL, Batch, IHM,
-enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B et B2 livrés (sections
-« Catalogue des étapes signé », « Moteur WASM et nature SQL » et « Nature Batch et étapes du
-catalogue »).
+enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2 et C1 livrés (sections
+« Catalogue des étapes signé », « Moteur WASM et nature SQL », « Nature Batch et étapes du
+catalogue » et « Étape IHM »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -227,6 +227,7 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
                         index.rs : index signé du catalogue (V6), cache, épinglage ; run.rs :
                         modules embarqués, essai d'une nature du catalogue
     src/wasm.rs         Moteur WebAssembly (wasmi) : carburant, mémoire, réseau filtré (V6)
+    src/ui/             Étape IHM (V6) : navigateur du poste piloté par DevTools, actions, captures
     src/trial.rs        Essai sans projet : contrat déduit et « Essai N » dans « Non classés »
     src/opencollection/ Format OpenCollection 1.0.0 : schéma embarqué, YAML, requêtes, racine
                         (opencollection.yml, extensions.arnod), conversion de l'ancien format
@@ -345,7 +346,7 @@ Linux : installer d'abord les dépendances système
   les composants. Tout nouveau jeton est défini pour les deux thèmes, en `#rrggbb`, et reçoit sa
   note d'usage dans `scripts/design-system.mjs` ; `tests/theme.spec.ts` vérifie les contrastes.
 - Police système uniquement : la CSP interdit les polices distantes des maquettes.
-- Hors périmètre actuel : étapes IHM, signature de code. Les mocks sont livrés (V5 lot D). Les requêtes HTTP
+- Hors périmètre actuel : signature de code. Les étapes IHM sont livrées (V6 lot C1). Les mocks sont livrés (V5 lot D). Les requêtes HTTP
   sont livrées (premier usage), les contrats OpenAPI aussi, SOAP et WSDL depuis la V5 ; les secrets vont dans le
   coffre du système, jamais dans le projet. Un script (V4) ne s'exécute que dans QuickJS
   (`script/`), sans disque ni réseau : jamais par `eval` dans la WebView.
@@ -1280,7 +1281,7 @@ Référence : `docs/plan-v4.md`, lots A à C (cas SC1 à SC10 ; règles R1 à R8
   `flow/store.rs` le fait suivre aux renommages, déplacements et copies faits dans Arnod (R4 :
   `follow`, `copy`, appelés par `tree` et `tree_batch`).
 - Natures fermées (`StepKind`) : requête, condition, boucle, attente, variable, script, test
-  existant, template ; une étape SOAP est une étape requête (V5, Q3) ; IHM (V6) n'existe pas encore. Une requête d'attente ou
+  existant, template ; une étape SOAP est une étape requête (V5, Q3) ; IHM (V6) et les natures du catalogue s'y ajoutent (`Ui`, `Nature`). Une requête d'attente ou
   d'Avant / Après appartient à son étape (R14, `Extensions::owned_files`) : absente de
   l'arborescence, jamais jouée seule.
 - Le cœur joue (`flow/engine.rs`, trait `Runner`, branché par `workbench/run.rs`) : une étape à la
@@ -1586,8 +1587,8 @@ Référence : `docs/plan-v6.md`, lot A (cas CA1 à CA4, règles R1 à R4 ; déci
   l'interface : `origin`, `runnable` (moteur livré), `trial` (essai de l'accueil), `inProject`,
   `pinned`, `new` (arrivée depuis la dernière visite, `FIRST_SEEN` sur un poste neuf).
 - Moteurs connus de la validation : intégrés `http`, `soap`, `script`, `ui`, `batch`, `ssh`, et
-  WASM (module `.wasm`, empreinte SHA-256, `WASM_ABI`) ; seuls `http`, `soap` et `script` sont
-  livrés (`READY_ENGINES`), les autres arrivent avec les lots B à G. Champ `secret` : masqué,
+  WASM (module `.wasm`, empreinte SHA-256, `WASM_ABI`) ; `http`, `soap`, `script`, `batch` et
+  `ui` sont livrés (`READY_ENGINES`), `ssh` arrive avec le lot G. Champ `secret` : masqué,
   gardé au coffre.
 - Commandes `steps_catalog(project)`, `steps_check`, `steps_seen`, `steps_pin` (émet
   `arnod://projet` en portée `steps`). Interface : store `steps` (`loadFor`, `viewOf`, `pin`,
@@ -1641,6 +1642,28 @@ Référence : `docs/plan-v6.md`, lot B2 (cas NA2, règles R3, R6), écrans 2.1-a
   du coffre arrête l'étape avant tout envoi.
 - Interface : palette (`nature:<id>`, `entryNature` de `lib/flow.ts`), `StepPanel` (champ
   principal et `NatureForm` `in-step`, secret gardé jamais montré), libellé `stepKindLabel`.
+
+## Étape IHM
+
+Référence : `docs/plan-v6.md`, lot C1 (cas IH1, IH2, règles R7, R8), écrans 4.3-h et 4.3-i.
+
+- Une étape IHM (`Action::Ui` : `headless`, `actions` ; `StepKind::Ui`) est insérée par
+  `flow_add_step` quand la nature `ui` (moteur intégré `ui`) est dans le projet. Actions
+  (`ui::Action`) : ouvrir, saisir, cliquer, vérifier, lire, attendre ; cible par texte visible,
+  champ (libellé, `aria-label`, `placeholder`) ou CSS. Ce que lit une action « lire » passe aux
+  étapes suivantes.
+- `core/src/ui/` : le navigateur du poste (`browser.rs` : Edge, Chrome ou Chromium, ou
+  `ARNOD_NAVIGATEUR` ; profil temporaire, `--no-sandbox` sous root seulement), piloté par le
+  protocole DevTools sur un WebSocket écrit à la main (`cdp.rs`, trames de `websocket::frame` ;
+  `/json` en HTTP/1.1, lu jusqu'à `Content-Length`). `play.rs` joue les actions (recherche dans la
+  page en JavaScript, clic par `Input.dispatchMouseEvent`, attente au délai de l'action) ; une
+  action en échec arrête l'étape, sa capture comprise. Console et réseau sont relevés.
+- Captures : `ui::play_kept` les range dans `projects/<id>/ihm/` du poste (20 dernières
+  exécutions, `MAX_KEPT`), jamais dans le projet ; `RunItem.ui` (`ui::Run`) les cite par chemin
+  relatif, et `ui_capture` les rend en `data:` (la CSP n'accepte que ces images).
+- Interface : `UiStepEditor.vue` (définition, 4.3-h), `UiExecution.vue` (Résultat, Actions,
+  Console, Réseau, 4.3-i), capture lue par `steps.capture`. Tests du moteur sur une page locale
+  (`ui/tests.rs`, sautés sans navigateur).
 
 ## Mocks
 

@@ -4607,6 +4607,138 @@ describe("Version 6, lot B2 - Nature Batch et étape du catalogue (2.1-a quinqui
   });
 });
 
+describe("Version 6, lot C - Étape IHM (4.3-h, 4.3-i)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  let server: Server;
+  let url = "";
+
+  beforeAll(async () => {
+    // Page de paiement locale : « Payer » affiche « Paiement accepté » et une référence.
+    server = createServer((_request, response) => {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      response.end(`<!doctype html><html lang="fr"><head><title>Paiement</title></head><body>
+<label>Numéro de carte <input id="card"></label>
+<button onclick="document.getElementById('ok').hidden = false">Payer</button>
+<p id="ok" hidden>Paiement accepté · <span id="ref">PAY-9921</span></p>
+</body></html>`);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/pay`;
+  });
+
+  afterAll(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+    });
+  });
+
+  async function invoke(cmd: string, args: Record<string, unknown>): Promise<unknown> {
+    return browser.execute(
+      (name, payload) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+          }
+        ).__TAURI_INTERNALS__.invoke(name, payload),
+      cmd,
+      args,
+    );
+  }
+
+  /** Écrit dans le champ (ou la liste) nommé, comme une frappe. */
+  async function setField(label: string, value: string): Promise<void> {
+    await browser.$(`.panel [aria-label="${label}"]`).waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(
+      (name, text) => {
+        const field = document.querySelector<HTMLInputElement | HTMLSelectElement>(
+          `.panel [aria-label="${name}"]`,
+        );
+        if (!field) throw new Error(`champ « ${name} » introuvable`);
+        field.value = text;
+        field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? "change" : "input"));
+      },
+      label,
+      value,
+    );
+  }
+
+  it("une étape IHM se joue dans le navigateur du poste, capture comprise", async () => {
+    const projectId = readState(sandbox).projects.find((p) => p.path === project())?.id;
+    if (!projectId) throw new Error("projet boutique-tests introuvable");
+    await invoke("steps_pin", { project: projectId, nature: "ui", version: "0.9.0" });
+    const folder = (await invoke("tree_create_folder", {
+      project: projectId,
+      parent: "",
+      name: "Paiement en ligne",
+    })) as string;
+    await invoke("flow_add_step", {
+      project: projectId,
+      path: folder,
+      kind: "nature",
+      placement: { kind: "end" },
+      name: null,
+      protocol: null,
+      nature: "ui",
+    });
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await invoke("layout_open_selection", {
+      content: { kind: "test", projectId, path: folder },
+    });
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll(".step__name")).some((b) =>
+            b.textContent.includes("Parcours dans le navigateur"),
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "étape IHM du test attendue" },
+    );
+    await clickText(".step__name", "Parcours dans le navigateur");
+    await setField("Adresse de l'action 1", url);
+    await clickText(".panel button", "+ Action");
+    await setField("Cible de l'action 2", "Payer");
+    await clickText(".panel button", "+ Action");
+    await setField("Action 3", "check");
+    await setField("Texte attendu de l'action 3", "Paiement accepté");
+    await clickText(".panel button", "+ Action");
+    await setField("Action 4", "read");
+    await setField("Cible de l'action 4 par", "css");
+    await setField("Cible de l'action 4", "#ref");
+    await setField("Variable lue par l'action 4", "paymentRef");
+    // Enregistré seul : le schéma du test garde les actions, dans le projet.
+    await browser.waitUntil(
+      () => readFileSync(path.join(project(), "opencollection.yml"), "utf8").includes("paymentRef"),
+      { timeout: 10_000, timeoutMsg: "actions de l'étape IHM enregistrées attendues" },
+    );
+    await screenshot(browser, "v6-ihm-etape");
+    await clickText(".test button", "Exécuter le test");
+    const last = browser.$(".test__last");
+    await browser.waitUntil(async () => (await last.getText()).startsWith("✓ Réussi"), {
+      timeout: 40_000,
+      timeoutMsg: "test IHM réussi attendu",
+    });
+    // La capture de la dernière action arrive du poste, en image.
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Boolean(
+            document
+              .querySelector<HTMLImageElement>(".panel img")
+              ?.src.startsWith("data:image/png;base64,"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "capture de l'étape IHM attendue" },
+    );
+    expect(await browser.$(".panel").getText()).toContain("PAY-9921");
+    await screenshot(browser, "v6-ihm-execution");
+  });
+});
+
 describe("Version 5, lot D - Mocks (3.5-a à 3.5-d)", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
   let url = "";

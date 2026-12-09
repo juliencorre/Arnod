@@ -1059,10 +1059,11 @@ pages:
     plans:
       - "plan-v4 (SC1–SC10, JS1–JS3, lots A à C)"
     liees: ["4.2", "4.4"]
-    reste: "étape SOAP (f, V5) ; étapes IHM (h, i, V6) ; ajouter une nature depuis le catalogue (catalogue synchronisé)."
+    reste: "enregistreur des gestes de l'étape IHM (h, lot D1) ; trace Playwright de l'étape IHM (i)."
     journal:
       - "2026-11-27 : Tests en schéma (plan-v4, lots A à C) : un même test en liste ou en schéma, conditions, boucles, attentes, variables, script JavaScript isolé, test existant et template ; « + » sur un lien ou dépôt depuis la palette insère une étape « à configurer », annulable ; après exécution, chemin suivi et valeurs sur les liens ; schéma écrit dans extensions.arnod.tests (PR #97)."
       - "2026-12-08 : Étape exécutée choisie (4.3-d) : verdict et onglets Résultat, Envoyé, Réponse et Définition dans le panneau de l'étape (PR #124)."
+      - "2026-12-09 : Étape IHM (plan-v6, lot C1) : actions dans le navigateur du poste (h), capture après chaque action, console et réseau dans le panneau de l'étape exécutée (i) ; ce qu'elle lit passe aux étapes suivantes (PR #140)."
     ecrans:
       a:
         etat: livré
@@ -1140,8 +1141,22 @@ pages:
         pr: [97]
         version: V4
         captures: [v4-etape-script]
-      h: { etat: à faire, version: V6 }
-      i: { etat: à faire, version: V6 }
+      h:
+        etat: livré
+        version: V6
+        pr: [140]
+        captures: [v6-ihm-etape]
+        ecart:
+          texte: "Le code joue les actions dans le navigateur du poste (Edge, Chrome ou Chromium) par le protocole DevTools, sans Playwright ; « Enregistrer » arrive avec l'enregistreur (lot D1) : les actions s'écrivent à la main (ouvrir, saisir, cliquer, vérifier, lire, attendre)."
+          aligner: maquette
+      i:
+        etat: livré
+        version: V6
+        pr: [140]
+        captures: [v6-ihm-execution]
+        ecart:
+          texte: "Une capture après chaque action, gardée sur le poste (20 dernières exécutions), plutôt qu'une trace Playwright ; onglets Résultat, Actions, Console, Réseau et Définition."
+          aligner: maquette
   "4.4":
     nom: "Catalogue des étapes"
     version: V6

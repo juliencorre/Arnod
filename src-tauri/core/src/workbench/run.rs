@@ -1647,6 +1647,26 @@ impl Runner for StepRunner<'_> {
         })
     }
 
+    fn ui<'a>(
+        &'a self,
+        step: &'a str,
+        headless: bool,
+        actions: &'a [crate::ui::Action],
+    ) -> BoxFuture<'a, crate::ui::Outcome> {
+        Box::pin(async move {
+            let root = crate::ui::captures_root(&self.ctx.data_dir, self.ctx.id);
+            let (step, actions) = (step.to_owned(), actions.to_vec());
+            tokio::task::spawn_blocking(move || {
+                crate::ui::play_kept(&root, &step, headless, &actions)
+            })
+            .await
+            .unwrap_or_else(|_| crate::ui::Outcome {
+                error: Some("L'étape IHM s'est arrêtée sans résultat.".to_owned()),
+                ..crate::ui::Outcome::default()
+            })
+        })
+    }
+
     fn substitute(&self, text: &str, vars: &BTreeMap<String, String>) -> Result<String, String> {
         let mut variables = self.variables.clone();
         variables.values.extend(self.base.clone());
@@ -1681,6 +1701,13 @@ impl Runner for StepRunner<'_> {
             i.flow.passes += 1;
             i.flow.detail = report.detail.map(|d| variables.mask(&d));
             i.flow.branch = report.branch;
+            if let Some(mut ui) = report.ui {
+                for action in &mut ui.actions {
+                    action.value = action.value.take().map(|v| variables.mask(&v));
+                    action.message = action.message.take().map(|m| variables.mask(&m));
+                }
+                i.flow.ui = Some(ui);
+            }
             if report.duration_ms.is_some() {
                 i.duration_ms = report.duration_ms;
             }

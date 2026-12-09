@@ -26,7 +26,8 @@ import type {
 export type FlowMode = "list" | "diagram";
 
 /** Onglet du panneau d'une étape exécutée. */
-export type StepPanelTab = "result" | "sent" | "response" | "definition";
+export type StepPanelTab =
+  "result" | "sent" | "response" | "actions" | "console" | "network" | "definition";
 
 /** Copie profonde (le brouillon ne partage rien avec la vue du cœur). */
 function clone<T>(value: T): T {

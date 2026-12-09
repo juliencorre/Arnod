@@ -91,7 +91,7 @@ export const REST: StepNature = {
 /** Natures toujours dans un projet (`index::ALWAYS`). */
 const ALWAYS = ["rest", "soap", "script"];
 /** Moteurs déjà livrés (`READY_ENGINES`). */
-const READY = ["http", "soap", "script", "batch"];
+const READY = ["http", "soap", "script", "batch", "ui"];
 /** Modules WebAssembly embarqués dans le cœur (`steps::run::MODULES`, V6 lot B). */
 const MODULES = ["sql.wasm"];
 
@@ -288,6 +288,10 @@ function runBatch(subject: string, values: Record<string, string>): StepRunResul
     durationMs: 1240,
   };
 }
+
+/** Capture IHM de repli (PNG 1 × 1 transparent) quand le scénario n'en donne pas. */
+export const BLANK_CAPTURE =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
 /** Commandes `steps_catalog`, `steps_check`, `steps_seen`, `steps_pin`, `steps_run` ; `undefined` sinon. */
 export function handleSteps(fs: FakeSteps, cmd: string, args: Record<string, unknown>): unknown {

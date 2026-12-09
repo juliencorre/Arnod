@@ -17,6 +17,7 @@ import {
 } from "../fakeWorkbench";
 import { boutiqueSchema, paymentSocket, scoringCert, socketOutcome } from "../fakeV3";
 import { PETSTORE_SOURCE } from "../fakeContracts";
+import IHM_CAPTURE from "./ihm-paiement.png?inline";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import { emptyOAuth2 } from "@/lib/auth";
 import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
@@ -537,7 +538,81 @@ function boutiqueTestSql(): FakeCore {
   return core;
 }
 
+/** V6 lot C (4.3-h, 4.3-i) : l'étape IHM « Payer sur la page de paiement » après la création. */
+function boutiqueTestIhm(): FakeCore {
+  const core = boutiqueTests();
+  const path = "Clients/Créer puis lire un client";
+  core.steps.pins[BOUTIQUE_TESTS] = { ui: "0.9.0" };
+  const flow = testView(core.workbench, path).flow;
+  flow.steps.splice(1, 0, {
+    id: "u",
+    name: "Payer sur la page de paiement",
+    kind: "ui",
+    headless: true,
+    actions: [
+      { kind: "open", value: "{{tplBase}}/pay/{{order.id}}" },
+      { kind: "fill", by: "label", target: "Numéro de carte", value: "{{tplCard}}" },
+      { kind: "click", by: "text", target: "Payer" },
+      { kind: "check", value: "Paiement accepté" },
+      { kind: "read", target: "#ref", variable: "paymentRef" },
+    ],
+  });
+  core.workbench.flows.set(path, flow);
+  const captures = ["01", "02", "03", "04", "05"].map((n) => `1765262400000-u/${n}.png`);
+  core.workbench.uiRuns.set(`${path}#u`, {
+    status: "passed",
+    durationMs: 2310,
+    extracted: [{ name: "paymentRef", source: "#ref", value: "PAY-9921", message: null }],
+    ui: {
+      browser: "Chrome 131",
+      headless: true,
+      url: "https://recette.boutique.dev/pay/ord_8F2kQ",
+      title: "Boutique · Paiement",
+      actions: [
+        { ok: true, durationMs: 820, capture: captures[0] },
+        { ok: true, durationMs: 140, capture: captures[1] },
+        { ok: true, durationMs: 610, capture: captures[2] },
+        { ok: true, durationMs: 35, capture: captures[3] },
+        { ok: true, durationMs: 12, value: "PAY-9921", capture: captures[4] },
+      ],
+      console: [],
+      network: [
+        { method: "GET", url: "https://recette.boutique.dev/pay/ord_8F2kQ", status: 200 },
+        { method: "GET", url: "https://recette.boutique.dev/assets/pay.css", status: 200 },
+        { method: "GET", url: "https://recette.boutique.dev/assets/pay.js", status: 200 },
+        { method: "POST", url: "https://recette.boutique.dev/api/payments", status: 201 },
+        { method: "GET", url: "https://recette.boutique.dev/api/payments/PAY-9921", status: 200 },
+        { method: "GET", url: "https://recette.boutique.dev/favicon.ico", status: 404 },
+      ],
+    },
+  });
+  for (const file of captures) core.workbench.uiCaptures.set(file, IHM_CAPTURE);
+  return core;
+}
+
 const LOT_E: Record<string, Scenario> = {
+  "4.3-h": {
+    description: "Étape IHM d'un test : navigateur du poste, actions, dernière exécution (4.3-h)",
+    setup: boutiqueTestIhm,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".step__name", "Payer sur la page de paiement");
+      await g.attendre(150);
+    },
+  },
+  "4.3-i": {
+    description: "Étape IHM exécutée : capture, résultat de chaque action, extrait (4.3-i)",
+    setup: boutiqueTestIhm,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".test button", "Exécuter le test");
+      await g.cliquer(".zone__tab-button", "Créer puis lire un client");
+      await g.cliquer(".step__name", "Payer sur la page de paiement");
+      await g.attendre(250);
+    },
+  },
   "4.4-b-sql": {
     description: "Étape SQL du catalogue dans un test : requête, connexion, mot de passe au coffre",
     setup: boutiqueTestSql,

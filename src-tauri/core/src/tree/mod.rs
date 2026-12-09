@@ -208,9 +208,12 @@ fn number_steps(root: &Path, ext: &crate::flow::store::Extensions, nodes: &mut [
                 .iter()
                 .any(|c| matches!(c, TreeNode::Folder { .. }))
             && ext.flow(path).is_some_and(|flow| {
-                flow.steps
-                    .iter()
-                    .any(|s| matches!(s.action, crate::flow::Action::Nature { .. }))
+                flow.steps.iter().any(|s| {
+                    matches!(
+                        s.action,
+                        crate::flow::Action::Nature { .. } | crate::flow::Action::Ui { .. }
+                    )
+                })
             })
         {
             *test = true;

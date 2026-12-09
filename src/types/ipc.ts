@@ -107,6 +107,7 @@ export type CommandName =
   | "steps_seen"
   | "steps_pin"
   | "steps_run"
+  | "ui_capture"
   | "trial_send"
   | "response_render"
   | "response_preview"
@@ -1093,6 +1094,8 @@ export interface RunItem {
   folder: string | null;
   /** Résultat de chaque cas d'un jeu de données (R12). */
   cases: CaseResult[];
+  /** Exécution d'une étape IHM : actions, captures, console, réseau (V6 lot C, 4.3-i). */
+  ui?: UiRun;
 }
 
 /** Résultat d'un cas d'un jeu de données dans un run (4.7-b bis, R12). */
@@ -3032,7 +3035,8 @@ export type StepKind =
   | "script"
   | "test"
   | "template"
-  | "nature";
+  | "nature"
+  | "ui";
 
 /** Condition d'une étape (R6) : cible (`status`, `body.…`, `vars.nom`), opérateur, valeur. */
 export interface FlowCheck {
@@ -3067,7 +3071,62 @@ export type FlowStep = {
    * formulaire ; un champ secret vaut `coffre:`, sa valeur est au coffre du poste (R6).
    */
   | { kind: "nature"; nature: string; subject: string; values: Record<string, string> }
+  /** Actions dans une page web, jouées dans le navigateur du poste (V6 lot C, 4.3-h). */
+  | { kind: "ui"; headless: boolean; actions: UiAction[] }
 );
+
+/** Nature d'une action IHM (`ActionKind` du module `ui`). */
+export type UiActionKind = "open" | "fill" | "click" | "check" | "read" | "wait";
+
+/** Comment la cible désigne l'élément : sélecteur CSS, texte visible ou libellé d'un champ. */
+export type UiBy = "css" | "text" | "label";
+
+/** Action d'une étape IHM (4.3-h) ; `by` absent vaut `css`. */
+export interface UiAction {
+  kind: UiActionKind;
+  by?: UiBy;
+  target?: string;
+  /** Adresse (ouvrir), texte saisi ou vérifié. */
+  value?: string;
+  /** Variable remplie par « Lire ». */
+  variable?: string;
+  timeoutMs?: number;
+}
+
+/** Résultat d'une action jouée (4.3-i). */
+export interface UiActionResult {
+  ok: boolean;
+  durationMs: number;
+  message?: string;
+  value?: string;
+  /** Capture après l'action, à lire par `ui_capture`. */
+  capture?: string;
+}
+
+/** Message de la console de la page. */
+export interface UiConsoleLine {
+  level: string;
+  text: string;
+}
+
+/** Requête faite par la page. */
+export interface UiRequest {
+  method: string;
+  url: string;
+  status?: number;
+}
+
+/** Exécution d'une étape IHM (`Run` du module `ui`, 4.3-i). */
+export interface UiRun {
+  /** « Chrome 131 », « Edge 131 ». */
+  browser: string;
+  headless: boolean;
+  actions: UiActionResult[];
+  console: UiConsoleLine[];
+  network: UiRequest[];
+  url: string;
+  title: string;
+}
 
 /** Script importé à réécrire, joint à son étape (`Rewrite` en Rust, 2.3-e). */
 export interface FlowRewrite {

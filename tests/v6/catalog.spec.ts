@@ -189,7 +189,9 @@ describe("« + Étape ▾ » et le catalogue (4.4-b, CA4)", () => {
     expect(groups).toContain("Dans le projet · catalogue");
     expect(groups).toContain("À ajouter depuis le catalogue");
     const ihm = picker.findAll(".picker__option").find((o) => o.text().includes("IHM"));
-    expect(ihm?.text()).toContain("à venir");
+    expect(ihm?.text()).not.toContain("à venir");
+    const grpc = picker.findAll(".picker__option").find((o) => o.text().includes("gRPC"));
+    expect(grpc?.text()).toContain("à venir");
     const input = page().get(".picker__input");
     await input.setValue("kafka");
     await input.trigger("keydown", { key: "Enter" });
