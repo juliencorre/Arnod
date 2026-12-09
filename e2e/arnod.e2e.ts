@@ -3531,6 +3531,23 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
   });
 
   it("relie le projet à un dépôt, récupère la modification d'un collègue, règle un conflit", async () => {
+    // La barre d'état suit le projet de l'onglet actif : un parcours précédent (import) peut
+    // en avoir laissé un d'un autre projet. On rend actif boutique-tests.
+    const projectId = readState(sandbox).projects.find((p) => p.path === project())?.id;
+    if (!projectId) throw new Error("projet boutique-tests introuvable");
+    await browser.execute(
+      (id, file) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+          }
+        ).__TAURI_INTERNALS__.invoke("layout_open_selection", {
+          content: { kind: "request", projectId: id, path: file },
+        }),
+      projectId,
+      smoke,
+    );
+    await browser.$(".request-tab .editor__url").waitForExist({ timeout: 10_000 });
     await statusIs("Pas encore partagé");
     await clickHidden(".statusbar__sync");
     await browser.$("dialog[open] .link__forges").waitForDisplayed({ timeout: 10_000 });
@@ -4649,6 +4666,16 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
       timeout: 10_000,
       timeoutMsg: "Avant du dossier écrit dans opencollection.yml attendu",
     });
+    // Le fichier peut être écrit avant que la vue ne montre l'étape ajoutée.
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll(".hooks__name")).some((e) =>
+            e.textContent.includes("Nouvelle variable"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "étape « Nouvelle variable » attendue dans l'Avant" },
+    );
     await clickText(".hooks__name", "Nouvelle variable");
     await fill('.hooks__edit input[aria-label="Variable"]', "jeton", "change");
     await browser.waitUntil(() => rootFile().includes("jeton"), {
