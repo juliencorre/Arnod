@@ -741,6 +741,15 @@ export const ipc = {
   /** Retire une étape (« Supprimer l'étape », « Annuler l'insertion ») ; rend le test. */
   flowRemoveStep: (project: string, path: string, step: string): Promise<TestView> =>
     call<TestView>("flow_remove_step", { project, path, step }),
+  /** Réécrit une étape importée (Groovy de SoapUI, 2.3-e) ; rend le rapport d'import à jour. */
+  flowRewrite: (
+    project: string,
+    path: string,
+    phase: HookPhase | null,
+    step: string,
+    choice: ScriptChoice,
+  ): Promise<ImportReport | null> =>
+    call<ImportReport | null>("flow_rewrite", { project, path, phase, step, choice }),
   /** Étape requête insérée : la requête d'une opération d'un contrat, sans lien (4.3-b quater). */
   flowStepOperation: (
     project: string,

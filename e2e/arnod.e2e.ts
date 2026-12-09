@@ -4143,6 +4143,76 @@ describe("Version 3, lot D - Certificat client (3.4-d)", () => {
   });
 });
 
+// V5 lot C - Import SoapUI (docs/plan-v5.md, SU1, R9).
+describe("Version 5, lot C - Import SoapUI (2.3-e)", () => {
+  const dir = () => path.join(sandbox.home, "soapui");
+  const source = () => path.join(dir(), "paiements-soapui-project.xml");
+  const project = () => path.join(sandbox.home, "arnod", "Paiements partenaires");
+
+  function invoke(cmd: string, args: unknown): Promise<unknown> {
+    return browser.execute(
+      (name, payload) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+          }
+        ).__TAURI_INTERNALS__.invoke(name, payload),
+      cmd,
+      args,
+    );
+  }
+
+  beforeAll(() => {
+    cpSync(
+      path.join(import.meta.dirname, "..", "src-tauri", "core", "src", "soapui", "fixtures"),
+      dir(),
+      { recursive: true },
+    );
+  });
+
+  it("reprend le projet, montre les étapes Groovy à réécrire et accepte une proposition", async () => {
+    const detected = (await invoke("import_detect", { path: source() })) as { format: string };
+    expect(detected.format).toBe("soapui");
+    const before = readFileSync(source(), "utf8");
+    const done = (await invoke("import_run", {
+      path: source(),
+      target: { kind: "newProject", location: path.join(sandbox.home, "arnod"), workspaceId: null },
+      options: { environments: [], secretsLocal: true },
+    })) as { projectId: string };
+    await invoke("layout_open_selection", {
+      content: { kind: "importReport", projectId: done.projectId },
+    });
+    await browser.waitUntil(
+      async () =>
+        (await browser.$(".report h1").getText()).includes("Paiements partenaires importé"),
+      { timeout: 15_000, timeoutMsg: "rapport d'import SoapUI attendu" },
+    );
+    expect(await browser.$(".report__main h2").getText()).toContain("À réécrire · 4");
+    expect((await browser.$(".report__detail").getText()).toLowerCase()).toContain(
+      "proposition d'arnod",
+    );
+    await screenshot(browser, "v5-rapport-soapui");
+
+    expect(readFileSync(path.join(project(), "contracts", "paiementsoap.wsdl"), "utf8")).toContain(
+      "PaiementSoap",
+    );
+    const root = path.join(project(), "opencollection.yml");
+    const groovyBefore = readFileSync(root, "utf8").match(/language: groovy/g)?.length ?? 0;
+    expect(groovyBefore).toBe(4);
+    await clickText(".report__actions button", "Accepter la proposition");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$(".report__item[aria-pressed='true'] .report__status").getText()) ===
+        "repris",
+      { timeout: 5_000, timeoutMsg: "proposition acceptée attendue" },
+    );
+    const after = readFileSync(root, "utf8");
+    expect(after.match(/language: groovy/g)?.length ?? 0).toBe(3);
+    expect(after).toContain("vars.total");
+    expect(readFileSync(source(), "utf8")).toBe(before);
+  });
+});
+
 describe("Version 5, lot A - Étape SOAP (4.3-f)", () => {
   let server: Server;
   let url = "";

@@ -12,6 +12,8 @@ import type {
   Flow,
   FlowStep,
   FlowStepInfo,
+  ProposalRow,
+  RewriteProposal,
   FolderHooks,
   TemplateSummary,
   TemplateView,
@@ -747,8 +749,27 @@ export function infoOf(flow: Flow, steps: StepView[]): FlowStepInfo[] {
       .map(([name, { from, source }]) => ({ name, from, source }));
     for (const name of extracts)
       provided.set(name, { from: step.id, source: request ? "extraite" : "valeur" });
-    return { id: step.id, inputs: [], extracts, available };
+    const info: FlowStepInfo = { id: step.id, inputs: [], extracts, available };
+    if (step.rewrite) info.rewrite = fakeProposal(step.rewrite.code);
+    return info;
   });
+}
+
+/**
+ * Proposition sans code d'un script Groovy, comme `flow::rewrite::analyze` sur les scripts des
+ * tests : une assertion sur `total` (et un renvoi) ; tout autre script se réécrit à la main.
+ */
+export function fakeProposal(code: string): RewriteProposal {
+  if (code.includes("assert total > 0") && !code.includes("times")) {
+    const rows: ProposalRow[] = [
+      { kind: "Assertion", cells: ["total", "supérieur à", "0"], note: "variable du dossier" },
+    ];
+    const target = /gotoStepByName\("([^"]+)"\)/.exec(code)?.[1];
+    if (target !== undefined)
+      rows.push({ kind: "Enchaînement", cells: ["ensuite, aller à l'étape", target] });
+    return { covered: rows.length, total: rows.length, rows };
+  }
+  return { covered: 0, total: 1, rows: [] };
 }
 
 /** Écrit une étape « name » de rang `seq` dans le dossier `folder`. */

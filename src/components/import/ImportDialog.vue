@@ -157,6 +157,8 @@ const badge = computed(() => {
       return "BRU";
     case "postman":
       return "PM";
+    case "soapui":
+      return "SUI";
     case "openApi":
       return "API";
     default:
@@ -180,6 +182,12 @@ const summary = computed(() => {
         "✓ Collection Postman",
         `${countLabel(c.requests, "requête", "requêtes")} dans ${countLabel(c.folders, "dossier", "dossiers")}`,
         countLabel(c.environments, "environnement", "environnements"),
+      ].join(" · ");
+    case "soapui":
+      return [
+        "✓ Projet SoapUI",
+        countLabel(c.contracts, "contrat WSDL", "contrats WSDL"),
+        `${countLabel(c.requests, "étape SOAP", "étapes SOAP")} dans ${countLabel(c.folders, "dossier et test", "dossiers et tests")}`,
       ].join(" · ");
     case "openApi":
       return `✓ Contrat OpenAPI · ${countLabel(c.requests, "opération", "opérations")}`;
@@ -358,6 +366,26 @@ async function submit(): Promise<void> {
           </dd>
         </template>
 
+        <template v-if="source.format === 'soapui'">
+          <dt>Scripts</dt>
+          <dd>
+            {{
+              countLabel(
+                source.counts.assertions,
+                "assertion SoapUI deviendra une assertion",
+                "assertions SoapUI deviendront des assertions",
+              )
+            }}
+            sans code, {{ countLabel(source.counts.extractions, "transfert", "transferts") }} en
+            extractions ;
+            {{
+              source.counts.rewrites === 0
+                ? "aucun script Groovy."
+                : `${countLabel(source.counts.rewrites, "script Groovy à réécrire", "scripts Groovy à réécrire")}, dont ${String(source.counts.proposals)} avec une proposition sans code.`
+            }}
+            <span class="import__hint">Le fichier SoapUI d'origine n'est pas modifié.</span>
+          </dd>
+        </template>
         <template v-if="source.format === 'bruno' || source.format === 'postman'">
           <dt :id="ids.environments">Environnements</dt>
           <dd>

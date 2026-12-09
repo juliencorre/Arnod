@@ -62,7 +62,8 @@ synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre l
 projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
-`claude/v5-<lot>`). Lots A et B livrés (sections « SOAP » et « WS-Security »).
+`claude/v5-<lot>`). Lots A, B et C livrés (sections « SOAP », « WS-Security » et « Import
+SoapUI »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -1528,3 +1529,27 @@ Référence : `docs/plan-v5.md`, lot B (cas WS1, règles R7, R8), écran 3.4-c.
 - Interface : « WS-Security » du « Type » d'`AuthEditor` (`v-model:security`), panneau de l'étape
   SOAP en lecture (« Authentification · remplace celle du projet », « Ajouté à l'enveloppe »,
   `StepView.wsseUser`).
+
+## Import SoapUI
+
+Référence : `docs/plan-v5.md`, lot C (cas SU1, règle R9), écran 2.3-e.
+
+- `src-tauri/core/src/soapui/` : `read` reconnaît un `.xml` de racine `soapui-project` (jamais
+  écrit), `convert` (pur) produit le `Converted` de Bruno et Postman plus `Extras` (contrats
+  WSDL tirés du cache de définition, `extensions.arnod.soap`, schémas des tests, Avant / Après),
+  écrits par `import::write_extras` (contrat au nom libre, `service` suivi). TestSuite → dossier,
+  TestCase → test, propriétés → `request.variables`, `${#…#nom}` → `{{nom}}`, assertions XPath,
+  Contains, Not SOAP Fault, codes et SLA sans code, transfert → extraction XPath de la requête
+  source ; le reste est signalé (`ItemStatus::Skipped` ou `ToCheck`). Tests sur
+  `soapui/fixtures/`.
+- Script Groovy (étape, Setup et TearDown d'un TestCase ou d'une TestSuite) : étape script vide
+  portant `Step.rewrite` (`flow::Rewrite` : langage, code, étapes d'origine par nom). Tant qu'il en
+  reste une, `flow::engine` refuse de jouer le test (R9). `flow/rewrite.rs` (pur) analyse le
+  script : `def x = context.expand(…)`, `assert`, `setPropertyValue`, `gotoStepByName`,
+  `testRunner.fail`, `log.*` ; tout couvert → proposition (`RewriteProposal`, aussi dans
+  `FlowStepInfo.rewrite`), sinon rien n'est inventé. « Accepter la proposition »
+  (`ScriptChoice::Proposal` : conditions et variables, l'identifiant suit) ou « Réécrire en
+  JavaScript » (`Javascript` : étape script, code d'origine en commentaire) par `import_script`
+  (rapport, « Annuler ») ou `flow_rewrite` (onglet du test, `StepPanel`).
+- Interface : `ImportReportTab` pour `soapui` (« À réécrire · N », correspondances
+  `SOAPUI_MAPPINGS`, proposition, « Ouvrir l'étape »), `ImportDialog` (résumé du projet).

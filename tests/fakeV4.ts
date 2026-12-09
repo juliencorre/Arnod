@@ -37,6 +37,7 @@ import {
   stepViewOf,
   summaryOf,
   testView,
+  fakeProposal,
   type FakeWorkbench,
 } from "./fakeWorkbench";
 
@@ -351,6 +352,40 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
         wb.requests.delete(`${path}/${step.file}`);
       wb.flows.set(path, flow);
       return testView(wb, path);
+    }
+    case "flow_rewrite": {
+      // Comme `import::rewrite_from_test` : la proposition, ou une étape script.
+      const flow = clone(testView(wb, path).flow);
+      const at = flow.steps.findIndex((s) => s.id === args.step);
+      const step = flow.steps[at];
+      if (!step?.rewrite) return fail("invalidRequest", "Cette étape n'est pas à réécrire.");
+      const { rewrite } = step;
+      if (args.choice === "proposal") {
+        const proposal = fakeProposal(rewrite.code);
+        if (proposal.rows.length === 0)
+          return fail(
+            "invalidRequest",
+            "Ce script n'a pas d'équivalent sans code : réécrivez-le en JavaScript.",
+          );
+        const target = proposal.rows[1]?.cells[1];
+        const next = target === undefined ? step.next : rewrite.targets[target];
+        flow.steps[at] = {
+          id: step.id,
+          name: step.name,
+          kind: "condition",
+          check: { target: "vars.total", operator: "greaterThan", value: 0 },
+          otherwise: "fail",
+          ...(next === undefined ? {} : { next }),
+        };
+      } else {
+        const code = `// Script ${rewrite.language} d'origine, à réécrire en JavaScript :\n${rewrite.code
+          .split("\n")
+          .map((l) => `// ${l}`)
+          .join("\n")}\nthrow new Error("Étape à réécrire en JavaScript.");\n`;
+        flow.steps[at] = { id: step.id, name: step.name, kind: "script", code };
+      }
+      wb.flows.set(path, flow);
+      return null;
     }
     case "flow_step_operation": {
       // Comme `flow::edit::from_operation` : la requête de l'opération, sans lien au contrat.

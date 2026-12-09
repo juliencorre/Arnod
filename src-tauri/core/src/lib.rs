@@ -34,6 +34,7 @@ pub mod script;
 pub mod search;
 pub mod secrets;
 pub mod soap;
+pub mod soapui;
 pub mod startup;
 pub mod state;
 pub mod statuses;

@@ -189,9 +189,11 @@ export type Flow = { onFailure: OnFailure, steps: Array<FlowStep>, };
 
 export type FlowCheck = { target: string, operator: AssertionOperator, value?: Scalar | null, };
 
-export type FlowStep = { id: string, name: string, next?: string, onFailure?: OnFailure, } & ({ "kind": "request", file: string, } | { "kind": "condition", check: FlowCheck, otherwise?: string, } | { "kind": "loop", count?: number, list?: string, item: string, until?: string, } | { "kind": "wait", file?: string, check: FlowCheck, intervalMs: number, attempts: number, } | { "kind": "variable", variable: string, value: string, } | { "kind": "script", code: string, } | { "kind": "test", test: string, } | { "kind": "template", template: string, values: { [key in string]: string }, });
+export type FlowRewrite = { language: string, code: string, targets: { [key in string]: string }, };
 
-export type FlowStepInfo = { id: string, inputs: Array<StepInput>, extracts: Array<string>, available: Array<StepInput>, };
+export type FlowStep = { id: string, name: string, next?: string, onFailure?: OnFailure, rewrite?: FlowRewrite, } & ({ "kind": "request", file: string, } | { "kind": "condition", check: FlowCheck, otherwise?: string, } | { "kind": "loop", count?: number, list?: string, item: string, until?: string, } | { "kind": "wait", file?: string, check: FlowCheck, intervalMs: number, attempts: number, } | { "kind": "variable", variable: string, value: string, } | { "kind": "script", code: string, } | { "kind": "test", test: string, } | { "kind": "template", template: string, values: { [key in string]: string }, });
+
+export type FlowStepInfo = { id: string, inputs: Array<StepInput>, extracts: Array<string>, available: Array<StepInput>, rewrite?: RewriteProposal, };
 
 export type FolderHooks = { beforeAll: Array<FlowStep>, beforeEach: Array<FlowStep>, afterEach: Array<FlowStep>, afterAll: Array<FlowStep>, };
 
@@ -243,23 +245,25 @@ export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | 
 
 export type HttpResponse = { status: number, statusText: string, headers: Array<[string, string]>, body: string, truncated: boolean, sizeBytes: number, waitMs: number, receiveMs: number, totalMs: number, timeline: Timeline, websocket?: WsTranscript, };
 
-export type ImportCounts = { folders: number, requests: number, environments: number, assertions: number, extractions: number, secrets: number, dynamicValues: number, scripts: number, };
+export type ImportCounts = { folders: number, requests: number, environments: number, assertions: number, extractions: number, secrets: number, dynamicValues: number, scripts: number, contracts: number, rewrites: number, proposals: number, };
 
 export type ImportDone = { projectId: string, snapshot: CatalogSnapshot | null, report: ImportReport | null, contract: string | null, };
 
-export type ImportFormat = "bruno" | "openCollection" | "openApi" | "postman";
+export type ImportFormat = "bruno" | "openCollection" | "openApi" | "postman" | "soapui";
 
-export type ImportItemKind = "tests" | "preRequest" | "postResponse" | "env" | "auth" | "body" | "request" | "assertion" | "extraction" | "option";
+export type ImportItemKind = "tests" | "preRequest" | "postResponse" | "env" | "auth" | "body" | "request" | "assertion" | "extraction" | "option" | "groovy" | "contract";
 
-export type ImportItemStatus = "notRun" | "toFill" | "toCheck" | "skipped" | "stored" | "accepted" | "replaced" | "verified";
+export type ImportItemStatus = "notRun" | "toFill" | "toCheck" | "skipped" | "stored" | "accepted" | "replaced" | "verified" | "toRewrite";
 
 export type ImportOptions = { environments: Array<EnvironmentChoice>, secretsLocal: boolean, };
 
 export type ImportReport = { collection: string, format: ImportFormat, source: string, sourceFiles: number, projectId: string, projectName: string, folder: string | null, importedAt: number, counts: ImportCounts, items: Array<ImportReportItem>, examples: Array<ConversionExample>, };
 
-export type ImportReportItem = { kind: ImportItemKind, status: ImportItemStatus, name: string, place: string, file: string, block: string | null, request: string | null, detail: string, code: string | null, };
+export type ImportReportItem = { kind: ImportItemKind, status: ImportItemStatus, name: string, place: string, file: string, block: string | null, request: string | null, detail: string, code: string | null, step?: ImportStepRef, proposal?: RewriteProposal, };
 
 export type ImportSource = { path: string, format: ImportFormat, name: string, counts: ImportCounts, files: number, environments: Array<SourceEnvironment>, secrets: Array<string>, };
+
+export type ImportStepRef = { path: string, phase?: HookPhase, id: string, };
 
 export type ImportTarget = { "kind": "newProject", location: string | null, workspaceId: string | null, } | { "kind": "project", projectId: string, };
 
@@ -365,6 +369,8 @@ export type ProjectView = { id: string, name: string, path: string, status: Proj
 
 export type PropertyOrigin = { "kind": "here" } | { "kind": "folder", folder: string, } | { "kind": "project" } | { "kind": "environment", name: string, };
 
+export type ProposalRow = { kind: string, cells: Array<string>, note?: string, };
+
 export type ProposeInput = { status: number, durationMs: number, headers: Array<[string, string]>, body: string, };
 
 export type Protocol = "http" | "graphql" | "websocket" | "soap";
@@ -407,6 +413,8 @@ export type ResultChange = { result: RequestResult, origin: string, };
 
 export type RetryPlan = { attempt: number, maxAttempts: number, delaySeconds: number, };
 
+export type RewriteProposal = { covered: number, total: number, rows: Array<ProposalRow>, };
+
 export type RunChange = { projectId: string, run: RunView, origin: string, };
 
 export type RunGroup = { name: string, path: string, passed: number, failed: number, total: number, };
@@ -421,7 +429,7 @@ export type RunView = { id: string, number: number, folder: string, environment:
 
 export type Scalar = boolean | number | number | string;
 
-export type ScriptChoice = "accept" | "replace" | "verified";
+export type ScriptChoice = "accept" | "replace" | "verified" | "proposal" | "javascript";
 
 export type ScriptResolved = { report: ImportReport, undoToken: string, };
 
@@ -815,6 +823,9 @@ export type CheckEnvironmentChoice = Check<Same<Ipc.EnvironmentChoice, Environme
 export type CheckImportTarget = Check<Same<Ipc.ImportTarget, ImportTarget>>;
 export type CheckImportItemKind = Check<Same<Ipc.ImportItemKind, ImportItemKind>>;
 export type CheckImportItemStatus = Check<Same<Ipc.ImportItemStatus, ImportItemStatus>>;
+export type CheckImportStepRef = Check<Same<Ipc.ImportStepRef, ImportStepRef>>;
+export type CheckProposalRow = Check<Same<Ipc.ProposalRow, ProposalRow>>;
+export type CheckRewriteProposal = Check<Same<Ipc.RewriteProposal, RewriteProposal>>;
 export type CheckImportReportItem = Check<Same<Ipc.ImportReportItem, ImportReportItem>>;
 export type CheckConversionExample = Check<Same<Ipc.ConversionExample, ConversionExample>>;
 export type CheckImportCounts = Check<Same<Ipc.ImportCounts, ImportCounts>>;
@@ -937,6 +948,7 @@ export type CheckOnFailure = Check<Same<Ipc.OnFailure, OnFailure>>;
 export type CheckStepKind = Check<Same<Ipc.StepKind, StepKind>>;
 export type CheckFlowCheck = Check<Same<Ipc.FlowCheck, FlowCheck>>;
 export type CheckFlowStep = Check<Same<Ipc.FlowStep, FlowStep>>;
+export type CheckFlowRewrite = Check<Same<Ipc.FlowRewrite, FlowRewrite>>;
 export type CheckFlow = Check<Same<Ipc.Flow, Flow>>;
 export type CheckStepInput = Check<Same<Ipc.StepInput, StepInput>>;
 export type CheckFlowStepInfo = Check<Same<Ipc.FlowStepInfo, FlowStepInfo>>;

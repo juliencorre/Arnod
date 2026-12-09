@@ -18,6 +18,7 @@ pub mod check;
 pub mod edit;
 pub mod engine;
 pub mod reconcile;
+pub mod rewrite;
 pub mod store;
 
 #[cfg(test)]
@@ -226,6 +227,25 @@ pub struct Step {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub on_failure: Option<OnFailure>,
+    /// V5 lot C (2.3-e) : script d'un autre outil (Groovy de SoapUI) à réécrire ; tant qu'il
+    /// est là, le test ne s'exécute pas (R9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub rewrite: Option<Rewrite>,
+}
+
+/// Script importé à réécrire (V5 lot C, 2.3-e, R9) : gardé joint à l'étape, jamais exécuté.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "FlowRewrite"))]
+#[serde(rename_all = "camelCase")]
+pub struct Rewrite {
+    /// Langage d'origine (`groovy`).
+    pub language: String,
+    pub code: String,
+    /// Étapes du test d'origine, par nom, et leur identifiant dans Arnod (renvois du script).
+    #[serde(default)]
+    pub targets: BTreeMap<String, String>,
 }
 
 impl Step {
@@ -239,6 +259,7 @@ impl Step {
             },
             next: None,
             on_failure: None,
+            rewrite: None,
         }
     }
 

@@ -19,7 +19,7 @@ import { PETSTORE_SOURCE } from "../fakeContracts";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import { emptyOAuth2 } from "@/lib/auth";
 import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
-import { brunoSource, postmanSource } from "../fakeImports";
+import { brunoSource, postmanSource, soapuiSource } from "../fakeImports";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -837,6 +837,22 @@ export const SCENARIOS: Record<string, Scenario> = {
       await g.attendre(200);
     },
   },
+  "2.3-e": {
+    description:
+      "Rapport d'import d'un projet SoapUI : étapes Groovy à réécrire, correspondances, proposition sans code (2.3-e)",
+    setup: () => {
+      const core = installFakeCore(firstRunSnapshot());
+      core.imports.sources[SOAPUI_FILE] = soapuiSource(SOAPUI_FILE);
+      core.imports.picked = SOAPUI_FILE;
+      core.workbench.folders.add("Cartes");
+      return core;
+    },
+    play: async (g) => {
+      await g.cliquer(".first-run__import button", "ou un fichier…");
+      await g.cliquer("dialog[open] button", "Importer");
+      await g.attendre(200);
+    },
+  },
   ...LOT_E,
 };
 
@@ -1046,6 +1062,9 @@ async function ouvrirOngletsLotF(g: Gestes, noms: string[]): Promise<void> {
 
 /** Collection Postman du scénario 2.3-d. */
 const POSTMAN_FILE = "/home/utilisateur/postman/boutique.postman_collection.json";
+
+/** Projet SoapUI du scénario 2.3-e. */
+const SOAPUI_FILE = "/home/utilisateur/soapui/paiements-soapui-project.xml";
 
 /** Collection Bruno des scénarios d'import. */
 const BRUNO_DIR = "/home/julien/bruno/boutique-api";

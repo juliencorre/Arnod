@@ -302,6 +302,23 @@ async fn run_steps<'a>(
         ));
         return done;
     }
+    // Une étape à réécrire (script importé, V5 lot C, R9) : le test ne part pas.
+    if let Some(step) = super::rewrite::pending(&flow.steps) {
+        let mut report = Report::done(false);
+        report.state = StepState::Error;
+        report.error = Some(format!(
+            "Étape à réécrire : le script {} importé n'est pas exécuté par Arnod.",
+            step.rewrite.as_ref().map_or("", |r| r.language.as_str())
+        ));
+        runner.report(&step.id, report);
+        done.passed = false;
+        done.failed_step = Some(step.id.clone());
+        done.reason = Some(format!(
+            "Le test ne s'exécute pas tant qu'il reste une étape à réécrire : « {} ».",
+            step.name
+        ));
+        return done;
+    }
     let mut last: Option<ResponseData> = None;
     let mut loops: Vec<Looping> = Vec::new();
     let mut index = (!flow.steps.is_empty()).then_some(0);

@@ -232,3 +232,31 @@ pub fn folder_set_properties(
     tree_changed(&window, project);
     folder_properties(state, bench, project, path, environment)
 }
+
+/// Réécrit une étape importée (Groovy de SoapUI, 2.3-e) : « Accepter la proposition » ou
+/// « Réécrire en JavaScript » ; l'élément du rapport d'import suit.
+#[tauri::command]
+pub fn flow_rewrite(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    project: Uuid,
+    path: String,
+    phase: Option<HookPhase>,
+    step: String,
+    choice: crate::import::ScriptChoice,
+) -> Result<Option<crate::import::ImportReport>, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let report = crate::import::rewrite_from_test(
+        state.data_dir(),
+        &ctx.root,
+        project,
+        &crate::bruno::StepRef {
+            path,
+            phase,
+            id: step,
+        },
+        choice,
+    )?;
+    tree_changed(&window, project);
+    Ok(report)
+}

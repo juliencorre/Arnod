@@ -483,6 +483,7 @@ async fn v4_schema_et_jeu_de_donnees() {
         },
         next: Some("js".to_owned()),
         on_failure: None,
+        rewrite: None,
     };
     condition.next = Some("js".to_owned());
     let script = Step {
@@ -493,6 +494,7 @@ async fn v4_schema_et_jeu_de_donnees() {
         },
         next: Some(END.to_owned()),
         on_failure: None,
+        rewrite: None,
     };
     let first = tree::resolve(root, "commandes/parcours").unwrap();
     let mut created = file::read(&first.join("etape-1.yml")).unwrap();

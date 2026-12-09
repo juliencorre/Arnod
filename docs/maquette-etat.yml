@@ -596,7 +596,6 @@ pages:
       - "plan-v4-postman (PM1–PM7)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
     liees: ["3.1"]
-    reste: "SoapUI en V5 (e)."
     journal:
       - "2026-11-09 : Un projet Bruno au format OpenCollection s'ouvre (PR #29)."
       - "2026-11-13 : Collections Bruno .bru converties en OpenCollection, rapport d'import, « Reprendre l'existant » (PR #50)."
@@ -608,6 +607,7 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : b : workspace courant proposé pour un nouveau projet, « Changer… ▾ » pour un dossier ou un fichier (D9)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : b : le workspace courant dit dans le texte de l'option « Nouveau projet », plus de rangée « Rangement » sous une option non choisie ; cases et radios en orange."
       - "2026-12-02 : b : « Changer… ▾ » choisit un dossier ou un fichier ; un nouveau projet est rangé dans le workspace courant, dit dans la destination (code aligné selon etude-parcours-utilisateurs, lot S)."
+      - "2026-12-09 : e : projets SoapUI importés (interfaces WSDL en contrats, TestSuites et TestCases en dossiers et tests, étapes SOAP, assertions et transferts sans code, scripts Groovy en étapes à réécrire avec proposition sans code) (plan-v5, lot C)."
       - "2026-12-09 : d : collections Postman 2.0 et 2.1 importées (dossiers, requêtes, authentification, corps, environnements, secrets au coffre), tests simples en assertions et extractions sans code, autres scripts exécutés avec pm émulé et « Marquer comme vérifié » (plan-v4-postman)."
     ecrans:
       a:
@@ -634,7 +634,16 @@ pages:
             aligner: maquette
           - texte: "« Ouvrir la requête » au lieu de « Ouvrir le test », et l'authentification de la collection héritée par chaque requête qui n'en a pas, au lieu d'être recopiée sur chaque test."
             aligner: maquette
-      e: { etat: à faire, version: V5 }
+      e:
+        etat: livré
+        version: V5
+        pr: [135]
+        captures: [v5-rapport-soapui]
+        ecart:
+          - texte: "« Le script d'origine reste dans ce rapport » au lieu de « reste joint à l'étape » : une proposition acceptée remplace l'étape par des étapes sans code (condition, variable), le script Groovy n'est gardé que dans le rapport d'import. « Réécrire en JavaScript » fait une étape script dont le code d'origine est en commentaire."
+            aligner: maquette
+          - texte: "Les autres points signalés (service REST, attente fixe, assertion Groovy, mock) suivent les étapes à réécrire dans la même liste, avec leur repère (WSDL, REQUÊTE…)."
+            aligner: maquette
       f:
         etat: livré
         version: MVP

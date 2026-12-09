@@ -177,6 +177,7 @@ export function stepSummary(step: FlowStep, requests: StepView[]): string {
     case "variable":
       return step.variable === "" ? "à nommer" : `${step.variable} = ${step.value}`;
     case "script": {
+      if (step.rewrite) return `${capitalize(step.rewrite.language)} · à réécrire`;
       const lines = step.code.split("\n").filter((l) => l.trim() !== "").length;
       return `JavaScript · ${String(lines)} ligne${lines > 1 ? "s" : ""}`;
     }
@@ -191,6 +192,10 @@ export function stepSummary(step: FlowStep, requests: StepView[]): string {
           : `template · ${names.join(", ")}`;
     }
   }
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Position (à partir de 1) de l'étape `id`, ou la fin. */

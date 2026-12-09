@@ -56,6 +56,10 @@ pub struct FlowStepInfo {
     /// Données disponibles à ce point (4.3-b quater) : extraites ou posées par les étapes
     /// d'avant, dans l'ordre des noms.
     pub available: Vec<StepInput>,
+    /// Étape à réécrire (V5 lot C, 2.3-e) : ce qu'Arnod en comprend, et sa proposition.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub rewrite: Option<super::rewrite::RewriteProposal>,
 }
 
 /// Fichiers de requête candidats d'un test, dans l'ordre du dossier (sans contrat).
@@ -156,6 +160,7 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
         action,
         next: None,
         on_failure: None,
+        rewrite: None,
     }
 }
 
@@ -319,6 +324,10 @@ pub fn info(root: &Path, folder: &str, flow: &Flow) -> Vec<FlowStepInfo> {
             inputs,
             extracts: extracts.into_iter().map(|(name, _)| name).collect(),
             available,
+            rewrite: step
+                .rewrite
+                .as_ref()
+                .map(|r| super::rewrite::analyze(&r.code).view),
         });
     }
     out

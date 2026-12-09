@@ -14,6 +14,7 @@ import { OPERATORS } from "@/lib/assertions";
 import { KIND_LABELS, formatMs, following, stepName, stepRequest } from "@/lib/flow";
 import { onTablistKeydown } from "@/lib/tablist";
 import { useContractsStore } from "@/stores/contracts";
+import { useImportStore } from "@/stores/imports";
 import { type StepPanelTab, useFlowsStore } from "@/stores/flows";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toasts";
@@ -46,6 +47,7 @@ const props = withDefaults(
 );
 
 const flows = useFlowsStore();
+const imports = useImportStore();
 const contracts = useContractsStore();
 const workbench = useWorkbenchStore();
 const templates = useTemplatesStore();
@@ -54,6 +56,22 @@ const toasts = useToastStore();
 const index = computed(() => props.flow.steps.findIndex((s) => s.id === props.step.id));
 const request = computed(() => stepRequest(props.step, props.view.steps));
 const info = computed(() => props.view.info.find((i) => i.id === props.step.id) ?? null);
+
+/** Étape à réécrire (2.3-e) : la proposition couvre tout le script. */
+const rewriteProposed = computed(() => {
+  const r = info.value?.rewrite;
+  return r !== undefined && r.total > 0 && r.covered === r.total && r.rows.length > 0;
+});
+
+/** « Accepter la proposition » ou « Réécrire en JavaScript » : le brouillon est d'abord enregistré. */
+async function rewrite(choice: "proposal" | "javascript"): Promise<void> {
+  try {
+    await flows.save(props.projectId, props.path);
+    await imports.rewriteStep(props.projectId, { path: props.path, id: props.step.id }, choice);
+  } catch (error) {
+    toasts.showError(error);
+  }
+}
 const justInserted = computed(
   () => flows.inserted[flows.key(props.projectId, props.path)] === props.step.id,
 );
@@ -810,8 +828,37 @@ const linkedTo = computed(() => {
         </div>
       </template>
 
+      <!-- Étape à réécrire (Groovy de SoapUI, 2.3-e) -->
+      <template v-if="step.kind === 'script' && step.rewrite">
+        <p class="panel__warning">
+          À réécrire : le test ne s'exécute pas tant que cette étape reste en
+          {{ step.rewrite.language === "groovy" ? "Groovy" : step.rewrite.language }}.
+        </p>
+        <div class="panel__block">
+          <p class="panel__label">Avant · Groovy</p>
+          <pre class="panel__code panel__code--shown">{{ step.rewrite.code }}</pre>
+        </div>
+        <div v-if="rewriteProposed && info?.rewrite" class="panel__block">
+          <p class="panel__label">Proposition d'Arnod · sans code</p>
+          <p v-for="(row, i) in info.rewrite.rows" :key="i" class="panel__line">
+            <b>{{ row.kind }}</b> {{ row.cells.join(" · ") }}
+            <span v-if="row.note" class="panel__muted">{{ row.note }}</span>
+          </p>
+        </div>
+        <p v-else class="panel__muted">
+          Pas de proposition sans code : {{ info?.rewrite?.covered ?? 0 }} instruction(s) sur
+          {{ info?.rewrite?.total ?? 0 }} ont un équivalent.
+        </p>
+        <div class="panel__actions">
+          <BaseButton v-if="rewriteProposed" variant="primary" @click="rewrite('proposal')">
+            Accepter la proposition
+          </BaseButton>
+          <BaseButton @click="rewrite('javascript')">Réécrire en JavaScript</BaseButton>
+        </div>
+      </template>
+
       <!-- Script (4.3-g) -->
-      <template v-if="step.kind === 'script'">
+      <template v-else-if="step.kind === 'script'">
         <label class="panel__field">
           <span class="panel__label">JavaScript</span>
           <textarea
@@ -1110,6 +1157,18 @@ const linkedTo = computed(() => {
 
 .panel__wsse--off {
   color: var(--color-muted);
+}
+
+.panel__warning {
+  margin: 0;
+  font-size: var(--text-body);
+  color: var(--color-danger);
+}
+
+.panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .panel__muted {

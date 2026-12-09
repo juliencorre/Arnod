@@ -133,6 +133,7 @@ export type CommandName =
   | "flow_save"
   | "flow_add_step"
   | "flow_remove_step"
+  | "flow_rewrite"
   | "flow_step_operation"
   | "hooks_remove_step"
   | "hooks_read"
@@ -1738,7 +1739,8 @@ export interface CurlImport {
 // ---------------------------------------------------------------------------
 
 /** Format reconnu par l'import (`SourceFormat`). */
-export type ImportFormat = "bruno" | "openCollection" | "openApi" | "postman";
+/** `soapui` : projet SoapUI `*-soapui-project.xml` (V5 lot C, 2.3-e). */
+export type ImportFormat = "bruno" | "openCollection" | "openApi" | "postman" | "soapui";
 
 /** Réponse de `import_detect` : ce que l'import a reconnu, avant toute écriture. */
 export interface ImportSource {
@@ -1800,15 +1802,50 @@ export type ImportItemKind =
   | "request"
   | "assertion"
   | "extraction"
-  | "option";
+  | "option"
+  /** Script Groovy de SoapUI : une étape à réécrire (2.3-e). */
+  | "groovy"
+  /** Interface WSDL de SoapUI : un contrat de service. */
+  | "contract";
 
 /**
  * Suite à donner à un élément du rapport (`ItemStatus`) ; `accepted` et `replaced` : script
  * retiré du fichier, sans lui ou remplacé par une assertion (AM42) ; `verified` : script Postman
- * gardé et relu (« Marquer comme vérifié », 2.3-d).
+ * gardé et relu (« Marquer comme vérifié », 2.3-d) ; `toRewrite` : étape Groovy à réécrire (2.3-e).
  */
 export type ImportItemStatus =
-  "notRun" | "toFill" | "toCheck" | "skipped" | "stored" | "accepted" | "replaced" | "verified";
+  | "notRun"
+  | "toFill"
+  | "toCheck"
+  | "skipped"
+  | "stored"
+  | "accepted"
+  | "replaced"
+  | "verified"
+  | "toRewrite";
+
+/** Étape d'un test ou d'un Avant / Après désignée par le rapport (SoapUI, 2.3-e). */
+export interface ImportStepRef {
+  /** Test, ou dossier d'un Avant / Après, relatif à la racine du projet. */
+  path: string;
+  phase?: HookPhase;
+  id: string;
+}
+
+/** Ligne d'une proposition sans code (« Assertion · total · supérieur à · 0 »). */
+export interface ProposalRow {
+  kind: string;
+  cells: string[];
+  note?: string;
+}
+
+/** Ce qu'Arnod comprend d'un script à réécrire, et sa proposition quand tout est couvert. */
+export interface RewriteProposal {
+  covered: number;
+  total: number;
+  /** Vide : le script se réécrit à la main. */
+  rows: ProposalRow[];
+}
 
 /** Élément signalé par l'import, avec son fichier d'origine. */
 export interface ImportReportItem {
@@ -1826,6 +1863,10 @@ export interface ImportReportItem {
   detail: string;
   /** Contenu d'origine (script, valeur). */
   code: string | null;
+  /** Étape à réécrire (SoapUI, 2.3-e). */
+  step?: ImportStepRef;
+  /** Proposition sans code d'une étape à réécrire (SoapUI, 2.3-e). */
+  proposal?: RewriteProposal;
 }
 
 /** Exemple de conversion sans code. */
@@ -1844,6 +1885,12 @@ export interface ImportCounts {
   secrets: number;
   dynamicValues: number;
   scripts: number;
+  /** Contrats WSDL repris (SoapUI). */
+  contracts: number;
+  /** Étapes à réécrire (Groovy de SoapUI). */
+  rewrites: number;
+  /** Étapes à réécrire avec une proposition sans code. */
+  proposals: number;
 }
 
 /** Rapport d'import (2.3-f), gardé sur le poste. */
@@ -1875,9 +1922,10 @@ export interface ImportDone {
 
 /**
  * Suite donnée à un script du rapport (2.3-f, AM42 ; `verified` : « Marquer comme vérifié » d'un
- * script Postman, 2.3-d). Équivalent Rust : `ScriptChoice`.
+ * script Postman, 2.3-d ; `proposal` et `javascript` : « Accepter la proposition » et « Réécrire en
+ * JavaScript » d'une étape Groovy, 2.3-e). Équivalent Rust : `ScriptChoice`.
  */
-export type ScriptChoice = "accept" | "replace" | "verified";
+export type ScriptChoice = "accept" | "replace" | "verified" | "proposal" | "javascript";
 
 /** Réponse de `import_script` : le rapport à jour et le jeton de « Annuler ». */
 export interface ScriptResolved {
@@ -2898,6 +2946,8 @@ export type FlowStep = {
   name: string;
   next?: string;
   onFailure?: OnFailure;
+  /** Script importé à réécrire (Groovy de SoapUI, 2.3-e) : le test ne s'exécute pas avant. */
+  rewrite?: FlowRewrite;
 } & (
   | { kind: "request"; file: string }
   | { kind: "condition"; check: FlowCheck; otherwise?: string }
@@ -2908,6 +2958,15 @@ export type FlowStep = {
   | { kind: "test"; test: string }
   | { kind: "template"; template: string; values: Record<string, string> }
 );
+
+/** Script importé à réécrire, joint à son étape (`Rewrite` en Rust, 2.3-e). */
+export interface FlowRewrite {
+  /** Langage d'origine (`groovy`). */
+  language: string;
+  code: string;
+  /** Étapes du test d'origine, par nom, et leur identifiant dans Arnod. */
+  targets: Record<string, string>;
+}
 
 /** Schéma d'un test (`Flow`, R1). */
 export interface Flow {
@@ -2930,6 +2989,8 @@ export interface FlowStepInfo {
   extracts: string[];
   /** Données disponibles à ce point (4.3-b quater) : extraites ou posées par les étapes d'avant. */
   available: StepInput[];
+  /** Étape à réécrire (2.3-e) : ce qu'Arnod en comprend, et sa proposition. */
+  rewrite?: RewriteProposal;
 }
 
 /** Où insérer une étape (4.3-b bis) : fin de liste, libre, au départ, ou sur un lien. */
