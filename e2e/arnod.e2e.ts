@@ -7193,7 +7193,7 @@ describe("Version 9, lot A - Agent (4.10-a à 4.10-e)", () => {
     const produits = path.join(project(), "recette", "produits.yml");
     mkdirSync(path.dirname(produits), { recursive: true });
     const agent =
-      "  - id: agent\n    name: Agent\n    versions:\n      - id: agent-v1\n        number: v1\n        state: inProgress\n";
+      "- id: agent\n  name: Agent\n  versions:\n  - id: agent-v1\n    number: v1\n    state: inProgress\n";
     if (!existsSync(produits)) writeFileSync(produits, `format: 1\nproducts:\n${agent}`);
     else if (!readFileSync(produits, "utf8").includes("id: agent\n")) {
       const text = readFileSync(produits, "utf8");
@@ -7278,6 +7278,7 @@ describe("Version 9, lot A - Agent (4.10-a à 4.10-e)", () => {
   it("génère un test par critère d'une exigence, liés à leur critère (AG2, 4.10-c)", async () => {
     await browser.$("aside .reqs__row--all").waitForDisplayed({ timeout: 15_000 });
     await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await chooseRequirementProduct("Agent");
     await waitText("main .reqtab__id", "EX-AGT-001", "EX-AGT-001 attendue dans le référentiel");
     await clickText("main .reqtab__id", "EX-AGT-001");
     await waitText("main .req__title", "EX-AGT-001", "EX-AGT-001 ouverte attendue");
