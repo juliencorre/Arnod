@@ -50,6 +50,9 @@ const origin = computed(() => {
   if (n.engine.kind === "wasm") {
     return `Vient du catalogue des étapes (${n.publisher}, ${n.version}, moteur WASM isolé). L'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.`;
   }
+  if (n.engine.id === "batch") {
+    return `Vient du catalogue des étapes (${n.publisher}, ${n.version}). La commande est lancée sur ce poste ; l'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.`;
+  }
   const engine = `moteur ${engineLabel(n.engine)} ${n.engine.id}`;
   return `Intégrée à Arnod · ${engine} · version ${n.version}. Les assertions sont proposées d'après la réponse reçue.`;
 });

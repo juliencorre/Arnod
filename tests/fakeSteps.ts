@@ -91,7 +91,7 @@ export const REST: StepNature = {
 /** Natures toujours dans un projet (`index::ALWAYS`). */
 const ALWAYS = ["rest", "soap", "script"];
 /** Moteurs déjà livrés (`READY_ENGINES`). */
-const READY = ["http", "soap", "script"];
+const READY = ["http", "soap", "script", "batch"];
 /** Modules WebAssembly embarqués dans le cœur (`steps::run::MODULES`, V6 lot B). */
 const MODULES = ["sql.wasm"];
 
@@ -181,7 +181,8 @@ export function stepCatalog(fs: FakeSteps, project: string | null): StepCatalog 
       ...("network" in entry ? { network: entry.network } : {}),
       origin: always ? "builtin" : "catalog",
       runnable: engine.kind === "builtin" ? READY.includes(engine.id) : embedded,
-      trial: embedded,
+      // Batch s'essaie sur ce poste (V6 lot B2), comme une nature dont le module est embarqué.
+      trial: embedded || (engine.kind === "builtin" && engine.id === "batch"),
       inProject: always || pinned !== null,
       pinned,
       update: pinned !== null && older(pinned, entry.version),
@@ -212,7 +213,11 @@ export const STEP_CATALOG: StepCatalog = stepCatalog(createFakeSteps(), null);
  * `orders` ; une table « absente » donne l'erreur SQLSTATE 42P01, une variable `{{…}}` est
  * refusée comme dans le cœur.
  */
-export function runStep(subject: string, values: Record<string, string>): StepRunResult {
+export function runStep(
+  subject: string,
+  values: Record<string, string>,
+  nature = "sql",
+): StepRunResult {
   const variable = [subject, ...Object.values(values)].join(" ").match(/\{\{[^}]*\}\}/)?.[0];
   if (variable !== undefined) {
     return {
@@ -222,6 +227,7 @@ export function runStep(subject: string, values: Record<string, string>): StepRu
       durationMs: 0,
     };
   }
+  if (nature === "batch") return runBatch(subject, values);
   if (/absente/i.test(subject)) {
     return {
       ok: false,
@@ -244,6 +250,42 @@ export function runStep(subject: string, values: Record<string, string>): StepRu
       truncated: false,
     },
     durationMs: 12,
+  };
+}
+
+/**
+ * Batch sur ce poste (V6 lot B2) : `exit N` rend ce code, tout autre commande réussit et rend
+ * son texte en sortie ; « Un serveur SSH » est refusé comme dans le cœur.
+ */
+function runBatch(subject: string, values: Record<string, string>): StepRunResult {
+  if (values.where === "Un serveur SSH") {
+    return {
+      ok: false,
+      summary: "Échec",
+      message:
+        "Un serveur SSH : pas encore livré avec cette version d'Arnod. Choisissez « Ce poste ».",
+      durationMs: 0,
+    };
+  }
+  const code = Number(/^exit (\d+)$/.exec(subject.trim())?.[1] ?? "0");
+  const expected = Number(values.exitCode?.trim() || "0");
+  const output = `${subject.replace(/^echo /, "")}\n`;
+  if (code !== expected) {
+    return {
+      ok: false,
+      summary: "Échec",
+      message: `Code de sortie ${String(code)}, ${String(expected)} attendu.`,
+      code: String(code),
+      output: "",
+      durationMs: 40,
+    };
+  }
+  return {
+    ok: true,
+    summary: `Code de sortie ${String(code)} · 1,2 s`,
+    code: String(code),
+    output,
+    durationMs: 1240,
   };
 }
 
@@ -275,7 +317,11 @@ export function handleSteps(fs: FakeSteps, cmd: string, args: Record<string, unk
       return stepCatalog(fs, project);
     }
     case "steps_run":
-      return runStep(String(args.subject), (args.values ?? {}) as Record<string, string>);
+      return runStep(
+        String(args.subject),
+        (args.values ?? {}) as Record<string, string>,
+        String(args.nature),
+      );
     default:
       return undefined;
   }

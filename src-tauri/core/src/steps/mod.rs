@@ -5,6 +5,7 @@
 //! REST est intégrée ; les autres natures viennent de l'index signé du catalogue
 //! (`index.rs`, V6 lot A), embarqué ou téléchargé.
 
+pub mod batch;
 pub mod definition;
 pub mod detect;
 pub mod http;
@@ -186,7 +187,7 @@ pub fn build(
 
 /// Une nature du catalogue s'essaie depuis l'accueil quand son module est embarqué (V6 lot B).
 fn is_trial(definition: &Definition) -> bool {
-    matches!(definition.engine, definition::Engine::Wasm { .. }) && run::available(definition)
+    run::available(definition)
 }
 
 /// Natures qui s'essaient depuis l'accueil : les intégrées, puis celles de l'index embarqué

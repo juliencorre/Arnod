@@ -543,7 +543,7 @@ export type StepPlacement = { "kind": "end" } | { "kind": "free" } | { "kind": "
 
 export type StepRule = { "kind": "url", schemes: Array<string>, methodField: string | null, } | { "kind": "keywords", words: Array<string>, } | { "kind": "prefix", text: string, } | { "kind": "suffix", text: string, } | { "kind": "curl" };
 
-export type StepRunResult = { ok: boolean, summary: string, message?: string, code?: string, table?: StepTable, durationMs: number, };
+export type StepRunResult = { ok: boolean, summary: string, message?: string, code?: string, table?: StepTable, output?: string, durationMs: number, };
 
 export type StepSubject = { key: string, label: string, placeholder: string, };
 

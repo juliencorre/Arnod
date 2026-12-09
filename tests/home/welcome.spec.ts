@@ -119,6 +119,8 @@ describe("accueil (A1 à A5)", () => {
     expect((await openNatures(app)).map((i) => [i.text(), i.attributes("aria-checked")])).toEqual([
       ["✓AutoReconnue d'après la saisie", "true"],
       ["RESTUne requête HTTP", "false"],
+      // V6 lot B2 : Batch s'essaie sur ce poste.
+      ["BatchUn traitement lancé par une commande", "false"],
       // V6 lot B : SQL, du catalogue, s'essaie aussi (module embarqué).
       ["SQLUne requête sur une base de données", "false"],
     ]);

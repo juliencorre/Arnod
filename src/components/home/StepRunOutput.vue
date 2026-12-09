@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Résultat d'une nature du catalogue essayée depuis l'accueil (V6 lot B, 2.1-a ter) : verdict
- * et résumé (« 3 lignes · 12 ms »), message et code d'un échec, lignes reçues en tableau.
+ * et résumé (« 3 lignes · 12 ms »), message et code d'un échec, lignes reçues en tableau ; sortie
+ * d'un traitement Batch (V6 lot B2, 2.1-a quinquies).
  */
 import { computed } from "vue";
 
@@ -53,10 +54,40 @@ const more = computed(() => {
       </table>
     </div>
     <p v-if="more" class="run__more">{{ more }}</p>
+    <template v-if="result.output !== undefined">
+      <h3 class="run__label">Sortie</h3>
+      <pre
+        v-if="result.output"
+        class="run__output"
+        tabindex="0"
+        aria-label="Sortie du traitement"
+        >{{ result.output }}</pre>
+      <p v-else class="run__empty">Aucune sortie.</p>
+    </template>
   </section>
 </template>
 
 <style scoped>
+.run__label {
+  margin: 0.25rem 0 0;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.run__output {
+  margin: 0;
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg);
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  white-space: pre-wrap;
+}
+
 .run {
   display: flex;
   flex-direction: column;

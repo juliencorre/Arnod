@@ -38,7 +38,7 @@ pub fn available(definition: &Definition) -> bool {
             sha256,
             ..
         } => module(name).is_some_and(|bytes| wasm::sha256_hex(bytes).eq_ignore_ascii_case(sha256)),
-        Engine::Builtin { .. } => false,
+        Engine::Builtin { id, .. } => id == "batch",
     }
 }
 
@@ -76,19 +76,45 @@ pub struct StepRunResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub table: Option<Table>,
+    /// Sortie d'un traitement (Batch), coupée à 64 Ko.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub output: Option<String>,
     pub duration_ms: u64,
 }
 
 impl StepRunResult {
-    fn failed(message: impl Into<String>, duration_ms: u64) -> Self {
+    pub(crate) fn failed(message: impl Into<String>, duration_ms: u64) -> Self {
         Self {
             ok: false,
             summary: "Échec".to_owned(),
             message: Some(message.into()),
             code: None,
             table: None,
+            output: None,
             duration_ms,
         }
+    }
+}
+
+/// « 1,2 s », « 340 ms ».
+pub(crate) fn ms_label(ms: u64) -> String {
+    if ms < 1000 {
+        format!("{ms} ms")
+    } else {
+        format!("{},{} s", ms / 1000, (ms % 1000) / 100)
+    }
+}
+
+/// « 15 min », « 30 s », « 500 ms ».
+pub(crate) fn duration_label(duration: Duration) -> String {
+    let ms = duration.as_millis();
+    if ms.is_multiple_of(60_000) {
+        format!("{} min", ms / 60_000)
+    } else if ms.is_multiple_of(1000) {
+        format!("{} s", ms / 1000)
+    } else {
+        format!("{ms} ms")
     }
 }
 
@@ -207,6 +233,7 @@ pub fn result_of(output: &Value, duration_ms: u64) -> StepRunResult {
         message: None,
         code: None,
         table,
+        output: None,
         duration_ms,
     }
 }
@@ -226,6 +253,41 @@ pub fn execute(
     subject: &str,
     values: &BTreeMap<String, String>,
 ) -> StepRunResult {
+    if let Some(variable) = unresolved(subject, values) {
+        return StepRunResult::failed(
+            format!(
+                "« {variable} » : une variable ne se remplace que dans un projet. Écrivez la valeur pour l'essai."
+            ),
+            0,
+        );
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    execute_in(definition, subject, values, &home)
+}
+
+/// Joue la nature sur des valeurs déjà résolues (sans `{{…}}`) ; `base` est le dossier d'où
+/// partent les chemins relatifs (racine du projet, dossier personnel pour un essai).
+pub fn execute_in(
+    definition: &Definition,
+    subject: &str,
+    values: &BTreeMap<String, String>,
+    base: &std::path::Path,
+) -> StepRunResult {
+    if let Engine::Builtin { id, .. } = &definition.engine
+        && id == "batch"
+    {
+        let here = values
+            .get("where")
+            .is_none_or(|w| w.trim().is_empty() || w == super::batch::HERE);
+        if !here {
+            return StepRunResult::failed(
+                "Un serveur SSH : pas encore livré avec cette version d'Arnod. Choisissez « Ce poste ».",
+                0,
+            );
+        }
+        return super::batch::run_here(subject, values, base);
+    }
     let Engine::Wasm {
         module: name,
         sha256,
@@ -252,14 +314,6 @@ pub fn execute(
     if subject.trim().is_empty() {
         return StepRunResult::failed(format!("{} vide.", definition.subject.label), 0);
     }
-    if let Some(variable) = unresolved(subject, values) {
-        return StepRunResult::failed(
-            format!(
-                "« {variable} » : une variable ne se remplace que dans un projet. Écrivez la valeur pour l'essai."
-            ),
-            0,
-        );
-    }
     let timeout = match parse_timeout(values.get("timeout").map_or("", String::as_str)) {
         Ok(timeout) => timeout,
         Err(message) => return StepRunResult::failed(capitalize(&message), 0),
@@ -274,7 +328,7 @@ pub fn execute(
     }
 }
 
-fn capitalize(text: &str) -> String {
+pub(crate) fn capitalize(text: &str) -> String {
     let mut chars = text.chars();
     let sentence = match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),

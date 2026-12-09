@@ -66,7 +66,11 @@ const imported = ref<CurlImport | null>(null);
 
 const nature = computed(() => steps.nature(chosen.value ?? detected.value?.nature ?? null));
 /** La nature vient du catalogue et s'exécute par son module, sans être gardée. */
-const fromCatalog = computed(() => nature.value?.engine.kind === "wasm");
+// Nature jouée par le cœur hors d'une requête (module WASM, Batch) : résultat générique.
+const fromCatalog = computed(() => {
+  const engine = nature.value?.engine;
+  return engine?.kind === "wasm" || (engine?.kind === "builtin" && engine.id === "batch");
+});
 
 const placeholder = computed(() =>
   nature.value ? nature.value.subject.placeholder : "Une adresse ou une commande cURL…",

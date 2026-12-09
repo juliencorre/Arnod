@@ -1612,6 +1612,8 @@ export interface StepRunResult {
   /** Code d'erreur du service (SQLSTATE…). */
   code?: string;
   table?: StepTable;
+  /** Sortie d'un traitement (Batch), coupée à 64 Ko. */
+  output?: string;
   durationMs: number;
 }
 

@@ -84,6 +84,10 @@ wasmi = { version = "2", default-features = false, features = ["std", "validate"
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.101"
 
+# V6 lot B2 : arrêter tout le groupe de processus d'un traitement Batch à son délai.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 tempfile = "3"
 # Serveur HTTP simulé pour les tests des envois et des runs.

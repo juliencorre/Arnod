@@ -39,7 +39,7 @@ pub const FIRST_SEEN: &str = "2026.11.01";
 pub const ALWAYS: [&str; 3] = ["rest", "soap", "script"];
 
 /// Moteurs intégrés déjà livrés : leurs natures s'exécutent.
-const READY_ENGINES: [&str; 3] = ["http", "soap", "script"];
+const READY_ENGINES: [&str; 4] = ["http", "soap", "script", "batch"];
 
 /// Clé de l'épinglage dans `extensions.arnod`.
 pub const PINS: &str = "steps";

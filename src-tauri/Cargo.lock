@@ -145,6 +145,7 @@ dependencies = [
  "dunce",
  "git2",
  "keyring",
+ "libc",
  "notify",
  "p12-keystore",
  "percent-encoding",
