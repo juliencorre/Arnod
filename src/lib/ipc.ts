@@ -101,6 +101,7 @@ import type {
   StatusesChange,
   SendOutcome,
   StepCatalog,
+  StepCheck,
   Detection,
   TrialResult,
   CurlCopy,
@@ -497,7 +498,12 @@ export const ipc = {
 
   // --- Catalogue des étapes et essais (docs/plan-accueil-non-classes.md)
 
-  stepsCatalog: (): Promise<StepCatalog> => call<StepCatalog>("steps_catalog"),
+  stepsCatalog: (project: string | null = null): Promise<StepCatalog> =>
+    call<StepCatalog>("steps_catalog", { project }),
+  stepsCheck: (): Promise<StepCheck> => call<StepCheck>("steps_check"),
+  stepsSeen: (): Promise<void> => call<undefined>("steps_seen"),
+  stepsPin: (project: string, nature: string, version: string | null): Promise<StepCatalog> =>
+    call<StepCatalog>("steps_pin", { project, nature, version }),
 
   stepsDetect: (input: string): Promise<Detection | null> =>
     call<Detection | null>("steps_detect", { input }),

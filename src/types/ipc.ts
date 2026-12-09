@@ -103,6 +103,9 @@ export type CommandName =
   | "contract_run"
   | "steps_catalog"
   | "steps_detect"
+  | "steps_check"
+  | "steps_seen"
+  | "steps_pin"
   | "trial_send"
   | "response_render"
   | "response_preview"
@@ -1344,7 +1347,7 @@ export interface RunChange {
 }
 
 /** Partie d'un projet modifiée (`ProjectScope`). */
-export type ProjectScope = "tree" | "request" | "environments" | "contracts" | "mocks";
+export type ProjectScope = "tree" | "request" | "environments" | "contracts" | "mocks" | "steps";
 
 /** Modification d'un projet diffusée par `arnod://projet` (`ProjectChange`). */
 export interface ProjectChange {
@@ -1497,7 +1500,7 @@ export interface GenerateReport {
 export type StepFamily = "calls" | "data" | "messages" | "jobs" | "interface" | "code" | "files";
 
 /** Nature d'un champ de formulaire. Équivalent Rust : `FieldKind`. */
-export type StepFieldKind = "choice" | "text" | "multiline";
+export type StepFieldKind = "choice" | "text" | "multiline" | "secret";
 
 /** Moteur d'une nature (`Engine`). */
 export type StepEngine =
@@ -1555,17 +1558,56 @@ export interface StepNature {
   subject: StepSubject;
   detect: StepRule[];
   form: StepField[];
-  /** Livrée avec Arnod. */
-  origin: "builtin";
+  /** Livrée avec Arnod (toujours dans un projet) ou du catalogue (V6, R3). */
+  origin: StepOrigin;
+  /** Son moteur est livré : elle s'exécute dans un test. */
+  runnable: boolean;
+  /** Elle s'essaie depuis l'accueil (`trial_send`). */
+  trial: boolean;
+  /** Dans le projet demandé : toujours présente ou épinglée. */
+  inProject: boolean;
+  /** Version épinglée dans le projet. */
+  pinned: string | null;
+  /** Une version plus récente que l'épinglée est au catalogue (R4). */
+  update: boolean;
+  /** Arrivée depuis la dernière visite du catalogue (4.4-a). */
+  new: boolean;
+  /** Relue par l'équipe Arnod. */
+  reviewed: boolean;
+  /** Nombre de projets qui l'utilisent, selon la source. */
+  projects: number;
+  /** Ce qu'elle demande (4.4-d). */
+  requires: string[];
+  /** Dépôt de ses sources. */
+  repository: string | null;
 }
+
+/** Origine d'une nature (`Origin`). */
+export type StepOrigin = "builtin" | "catalog";
+
+/** Provenance de l'index en service (`IndexOrigin`). */
+export type StepIndexOrigin = "embedded" | "downloaded";
 
 /** Source des définitions (`CatalogSource`). */
 export interface StepCatalogSource {
   name: string;
-  /** Date des définitions, `AAAA-MM-JJ`. */
+  /** Version de l'index en service, `AAAA.MM.JJ`. */
   updated: string;
-  /** Synchronisation en place ; `false` : définitions intégrées seulement. */
-  synced: boolean;
+  /** Index embarqué ou téléchargé et vérifié. */
+  origin: StepIndexOrigin;
+  /** Une source et sa clé sont fournies à cette version d'Arnod. */
+  configured: boolean;
+  /** Dernière vérification (ms depuis l'époque Unix). */
+  checkedAt: number | null;
+}
+
+/** Issue de « Vérifier maintenant » (`CheckOutcome`). */
+export type StepCheckOutcome = "updated" | "current" | "notConfigured";
+
+/** Réponse de `steps_check`. */
+export interface StepCheck {
+  outcome: StepCheckOutcome;
+  message: string;
 }
 
 /** Réponse de `steps_catalog`. */

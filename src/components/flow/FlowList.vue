@@ -221,7 +221,12 @@ async function closePicker(): Promise<void> {
           +
         </button>
         <div v-if="inserting === step.id" class="steps__picker">
-          <StepPicker :label="insertLabel(index)" @pick="pick" @close="closePicker" />
+          <StepPicker
+            :label="insertLabel(index)"
+            :project="projectId"
+            @pick="pick"
+            @close="closePicker"
+          />
         </div>
       </li>
     </template>

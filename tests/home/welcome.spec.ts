@@ -277,22 +277,14 @@ describe("catalogue des étapes (K1, K2)", () => {
     await flushPromises();
 
     expect(app.get("main h1").text()).toBe("Catalogue des étapes");
-    expect(app.get(".catalog__source").text()).toBe(
-      "arnod-steps · 2026-11-10 · définitions intégrées",
-    );
+    expect(app.get(".catalog__source").text()).toBe("arnod-steps · 2026.11.07");
     const cells = app.findAll("tbody tr:first-child > *").map((cell) => cell.text());
-    expect(cells).toEqual([
-      "REST Une requête HTTP",
-      "Appels",
-      "intégré",
-      "Arnod",
-      "1.0.0",
-      "✓ Intégrée",
-    ]);
+    expect(cells).toEqual(["REST Une requête HTTP", "Appels", "intégré", "Arnod", "1.0.0", ""]);
     const detail = app.get(".detail");
-    expect(detail.get("h2").text()).toBe("REST");
+    expect(detail.get("h2").text()).toBe("REST · Une requête HTTP");
     // AM11 (4.4-d) : les champs sont sous « Formulaire de l'étape ».
     expect(detail.findAll(".detail__section").map((h) => h.text())).toEqual([
+      "Ce qu'elle demande",
       "Formulaire de l'étape",
       "Ce qu'Arnod reconnaît",
     ]);

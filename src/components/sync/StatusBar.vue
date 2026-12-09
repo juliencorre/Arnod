@@ -4,8 +4,8 @@
  * synchronisation du projet courant (« Pas encore partagé », « À jour avec l'équipe »,
  * « 3 à récupérer · 2 à envoyer », « 1 conflit à résoudre ») ; un clic récupère quand rien
  * n'attend d'être envoyé (S17), sinon ouvre le panneau, le dialogue « Relier » ou le conflit ;
- * l'infobulle dit ce que fera le clic. À droite, « N mocks actifs » (V5 lot D, 3.5-d) ; l'entrée
- * « catalogue » vient en V6.
+ * l'infobulle dit ce que fera le clic. À droite, « N mocks actifs » (V5 lot D, 3.5-d) et
+ * « Catalogue · N nouveautés » (V6 lot A, 4.4-a), qui ouvre le catalogue des étapes.
  */
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 
@@ -13,10 +13,14 @@ import MocksStatus from "@/components/mocks/MocksStatus.vue";
 import { useGuard } from "@/composables/useGuard";
 import { statusLabel, statusTitle } from "@/lib/sync";
 import { useMocksStore } from "@/stores/mocks";
+import { useNavigationStore } from "@/stores/navigation";
+import { useStepsStore } from "@/stores/steps";
 import { useSyncStore } from "@/stores/sync";
 
 const sync = useSyncStore();
 const mocks = useMocksStore();
+const steps = useStepsStore();
+const navigation = useNavigationStore();
 const guard = useGuard();
 
 const label = computed(() => statusLabel(sync.current));
@@ -41,14 +45,17 @@ watch(
   { immediate: true },
 );
 
-onMounted(() => void sync.start());
+onMounted(() => {
+  void sync.start();
+  steps.load().catch(() => undefined);
+});
 onBeforeUnmount(() => {
   sync.stop();
 });
 </script>
 
 <template>
-  <footer v-if="sync.projectId || mocks.activeCount > 0" class="statusbar">
+  <footer v-if="sync.projectId || mocks.activeCount > 0 || steps.news > 0" class="statusbar">
     <button
       v-if="sync.projectId"
       type="button"
@@ -64,6 +71,15 @@ onBeforeUnmount(() => {
     </button>
     <span class="statusbar__spacer" />
     <MocksStatus />
+    <button
+      v-if="steps.news > 0"
+      type="button"
+      class="statusbar__sync statusbar__sync--changes"
+      title="Ouvrir le catalogue des étapes"
+      @click="navigation.showSteps(sync.projectId)"
+    >
+      Catalogue · {{ steps.news }} nouveauté{{ steps.news > 1 ? "s" : "" }}
+    </button>
   </footer>
 </template>
 

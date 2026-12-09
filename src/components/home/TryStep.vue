@@ -79,7 +79,7 @@ const natureItems = computed<MenuItem[]>(() => [
     checked: chosen.value === null,
     radio: true,
   },
-  ...steps.natures.map((item) => ({
+  ...steps.trialNatures.map((item) => ({
     id: item.id,
     label: item.name,
     hint: item.title,

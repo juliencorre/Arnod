@@ -65,6 +65,10 @@ projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
 « Mocks »).
 
+**Version 6** (en cours) : `docs/plan-v6.md` (catalogue signé, moteur WASM, SQL, Batch, IHM,
+enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lot A livré (section « Catalogue des
+étapes signé »).
+
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
 fichiers », « GraphQL » et « WebSocket » ; lot D livré (sections « Certificat client » et
@@ -216,7 +220,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
                         file.rs range les contrats dans contracts/ du projet ; deduce.rs déduit
                         un contrat des essais
     src/steps/          Catalogue des étapes (pur) : définitions (REST dans ../steps/rest.json),
-                        validation, reconnaissance, valeurs du formulaire, requête HTTP d'un essai
+                        validation, reconnaissance, valeurs du formulaire, requête HTTP d'un essai ;
+                        index.rs : index signé du catalogue (V6), cache, épinglage
     src/trial.rs        Essai sans projet : contrat déduit et « Essai N » dans « Non classés »
     src/opencollection/ Format OpenCollection 1.0.0 : schéma embarqué, YAML, requêtes, racine
                         (opencollection.yml, extensions.arnod), conversion de l'ancien format
@@ -604,8 +609,8 @@ l'étude `docs/etude-catalogue-etapes.md` (catalogue synchronisé, non implémen
   validée (`steps::definition::validate`) : format, moteur connu, champs uniques, `visibleWhen`
   vers un choix placé avant. Pour une nouvelle nature : une définition, un moteur, les familles et
   natures de champ restent fermées (miroirs `StepFamily`, `StepFieldKind` testés).
-- La source du catalogue (`arnod-steps`, `synced: false`) prépare la synchronisation décrite dans
-  l'étude (index signé, cache local, épinglage par projet) : ne pas l'implémenter sans un plan.
+- La source du catalogue est l'index signé de la V6 (section « Catalogue des étapes signé ») :
+  seule REST reste une définition intégrée hors index (`steps/rest.json`).
 - Accueil (`FirstRun.vue`) et « Tous les projets » : une entrée « Essayer une étape » (`TryStep`,
   « Auto ▾ » ou la nature choisie, « Essayer » en bouton secondaire, aide derrière « ? ») ; le
   cœur reconnaît la nature (`steps_detect`, une méthode en tête passe dans le formulaire) ; la
@@ -1557,6 +1562,32 @@ Référence : `docs/plan-v5.md`, lot C (cas SU1, règle R9), écran 2.3-e.
   (rapport, « Annuler ») ou `flow_rewrite` (onglet du test, `StepPanel`).
 - Interface : `ImportReportTab` pour `soapui` (« À réécrire · N », correspondances
   `SOAPUI_MAPPINGS`, proposition, « Ouvrir l'étape »), `ImportDialog` (résumé du projet).
+
+## Catalogue des étapes signé
+
+Référence : `docs/plan-v6.md`, lot A (cas CA1 à CA4, règles R1 à R4 ; décision Q1), écrans 4.4-a
+à 4.4-d.
+
+- `core/src/steps/index.rs` : index du catalogue (`src-tauri/steps/index.json` embarqué, format 1,
+  version `AAAA.MM.JJ`, natures = définitions plus `since`, `reviewed`, `projects`, `requires`,
+  `repository`). Un index téléchargé n'est cru que signé (Ed25519, `ring`) par la clé fournie à
+  la construction (`ARNOD_STEPS_PUBKEY`, source `ARNOD_STEPS_URL`) et plus récent (R1) ; il est
+  gardé dans `<données>/steps/` avec `catalogue.json` (dernière version vue, dernière
+  vérification). Sans clé ni source, « Vérifier maintenant » le dit et l'index embarqué sert.
+- Épinglage (R3, R4) : `extensions.arnod.steps` de `opencollection.yml` (`nature: version`) ;
+  REST, SOAP et Script (`index::ALWAYS`) sont toujours dans le projet. Une nouvelle version est
+  proposée (`StepNature.update`), jamais imposée. `steps::build` (pur) calcule ce que voit
+  l'interface : `origin`, `runnable` (moteur livré), `trial` (essai de l'accueil), `inProject`,
+  `pinned`, `new` (arrivée depuis la dernière visite, `FIRST_SEEN` sur un poste neuf).
+- Moteurs connus de la validation : intégrés `http`, `soap`, `script`, `ui`, `batch`, `ssh`, et
+  WASM (module `.wasm`, empreinte SHA-256, `WASM_ABI`) ; seuls `http`, `soap` et `script` sont
+  livrés (`READY_ENGINES`), les autres arrivent avec les lots B à G. Champ `secret` : masqué,
+  gardé au coffre.
+- Commandes `steps_catalog(project)`, `steps_check`, `steps_seen`, `steps_pin` (émet
+  `arnod://projet` en portée `steps`). Interface : store `steps` (`loadFor`, `viewOf`, `pin`,
+  `news`), « Catalogue · N nouveautés » de `StatusBar`, `StepsCatalog.vue` (vue pleine
+  `navigation.showSteps(projet)`, onglets, fiche, « Annuler »), `StepPicker` avec `project`
+  (bandeau, natures du catalogue). Faux cœur : `tests/fakeSteps.ts` lit l'index embarqué.
 
 ## Mocks
 

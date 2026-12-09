@@ -2,23 +2,67 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
 import { ipc } from "@/lib/ipc";
-import type { Detection, StepCatalog, StepNature, TrialResult } from "@/types/ipc";
+import type { Detection, StepCatalog, StepCheck, StepNature, TrialResult } from "@/types/ipc";
 
 /**
  * Catalogue des natures d'étape et essais sans projet
  * (docs/plan-accueil-non-classes.md). Le cœur lit les définitions, reconnaît ce
  * que l'on colle, vérifie les valeurs et enregistre l'essai dans « Non classés » ;
- * ce store ne fait que relayer.
+ * ce store ne fait que relayer. V6 lot A (`docs/plan-v6.md`) : le catalogue vu depuis un
+ * projet (`byProject` : épinglage, mises à jour), nouveautés, « Vérifier maintenant ».
  */
 export const useStepsStore = defineStore("steps", () => {
   const catalog = ref<StepCatalog | null>(null);
+  /** Catalogue vu depuis chaque projet (natures du projet, épinglage). */
+  const byProject = ref<Record<string, StepCatalog>>({});
+  /** Nouveautés vues pendant cette session (la barre d'état ne les annonce plus). */
+  const seen = ref(false);
   const natures = computed<StepNature[]>(() => catalog.value?.natures ?? []);
+  /** Natures qui s'essaient depuis l'accueil. */
+  const trialNatures = computed<StepNature[]>(() => natures.value.filter((n) => n.trial));
+  /** Nombre de nouveautés annoncées par la barre d'état (4.4-a). */
+  const news = computed(() => (seen.value ? 0 : natures.value.filter((n) => n.new).length));
   /** Envoi d'essai en cours, pour l'annuler. */
   const sendingId = ref<string | null>(null);
 
   /** Charge le catalogue une seule fois. */
   async function load(): Promise<void> {
     catalog.value ??= await ipc.stepsCatalog();
+  }
+
+  /** Catalogue vu depuis `project` (relu à chaque appel) ; sans projet, le catalogue du poste. */
+  async function loadFor(project: string | null): Promise<StepCatalog> {
+    const result = await ipc.stepsCatalog(project);
+    if (project === null) catalog.value = result;
+    else byProject.value = { ...byProject.value, [project]: result };
+    catalog.value ??= result;
+    return result;
+  }
+
+  /** Catalogue vu depuis `project`, déjà chargé ; sinon celui du poste. */
+  function viewOf(project: string | null): StepCatalog | null {
+    return (project === null ? null : byProject.value[project]) ?? catalog.value;
+  }
+
+  /** Épingle `nature` dans le projet à `version`, ou la retire (`null`) (CA2). */
+  async function pin(project: string, natureId: string, version: string | null): Promise<void> {
+    const result = await ipc.stepsPin(project, natureId, version);
+    byProject.value = { ...byProject.value, [project]: result };
+  }
+
+  /** « Vérifier maintenant » (CA3) : relit le catalogue si un index plus récent est en service. */
+  async function check(project: string | null): Promise<StepCheck> {
+    const result = await ipc.stepsCheck();
+    await loadFor(null);
+    if (project !== null) await loadFor(project);
+    return result;
+  }
+
+  /** Les nouveautés sont vues : la barre d'état ne les annonce plus (4.4-a). */
+  async function markSeen(): Promise<void> {
+    if (seen.value || natures.value.every((n) => !n.new)) return;
+    seen.value = true;
+    await ipc.stepsSeen();
   }
 
   function nature(id: string | null): StepNature | null {
@@ -52,5 +96,23 @@ export const useStepsStore = defineStore("steps", () => {
     if (sendingId.value !== null) await ipc.requestCancel(sendingId.value);
   }
 
-  return { catalog, natures, sendingId, load, nature, detect, send, cancel };
+  return {
+    catalog,
+    byProject,
+    seen,
+    natures,
+    trialNatures,
+    news,
+    sendingId,
+    load,
+    loadFor,
+    viewOf,
+    pin,
+    check,
+    markSeen,
+    nature,
+    detect,
+    send,
+    cancel,
+  };
 });

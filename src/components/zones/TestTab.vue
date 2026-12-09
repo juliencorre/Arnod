@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
           <div ref="addMenu" class="test__add-menu">
             <BaseButton :aria-expanded="picking" @click="picking = !picking">+ Étape ▾</BaseButton>
             <div v-if="picking" class="test__picker">
-              <StepPicker @pick="addKind" @close="closePicker" />
+              <StepPicker :project="projectId" @pick="addKind" @close="closePicker" />
             </div>
           </div>
           <div class="test__failure">

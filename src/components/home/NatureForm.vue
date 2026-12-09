@@ -106,7 +106,8 @@ const origin = computed(() => {
             v-else
             :id="fieldId(field)"
             class="nature-form__input"
-            type="text"
+            :type="field.kind === 'secret' ? 'password' : 'text'"
+            :autocomplete="field.kind === 'secret' ? 'off' : undefined"
             spellcheck="false"
             :placeholder="field.placeholder ?? ''"
             :value="fieldValue(field, values)"

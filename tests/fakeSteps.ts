@@ -1,9 +1,21 @@
 /**
  * Faux catalogue des étapes (docs/plan-accueil-non-classes.md) : la définition
  * REST intégrée, telle que `steps_catalog` la renvoie, et une reconnaissance
- * simplifiée (le vrai comportement est testé côté Rust).
+ * simplifiée (le vrai comportement est testé côté Rust). V6 lot A : les natures de
+ * l'index embarqué (`src-tauri/steps/index.json`, lu tel quel), l'épinglage par projet, les
+ * nouveautés et « Vérifier maintenant ».
  */
-import type { Detection, StepCatalog, StepNature } from "@/types/ipc";
+import type {
+  CommandError,
+  Detection,
+  StepCatalog,
+  StepCheck,
+  StepField,
+  StepNature,
+  StepRule,
+} from "@/types/ipc";
+
+import INDEX from "../src-tauri/steps/index.json";
 
 export const REST: StepNature = {
   format: 1,
@@ -63,12 +75,163 @@ export const REST: StepNature = {
     },
   ],
   origin: "builtin",
+  runnable: true,
+  trial: true,
+  inProject: true,
+  pinned: null,
+  update: false,
+  new: false,
+  reviewed: true,
+  projects: 0,
+  requires: ["Réseau : l'adresse de la requête"],
+  repository: null,
 };
 
-export const STEP_CATALOG: StepCatalog = {
-  source: { name: "arnod-steps", updated: "2026-11-10", synced: false },
-  natures: [REST],
-};
+/** Natures toujours dans un projet (`index::ALWAYS`). */
+const ALWAYS = ["rest", "soap", "script"];
+/** Moteurs déjà livrés (`READY_ENGINES`). */
+const READY = ["http", "soap", "script"];
+/** Version tenue pour vue sur un poste neuf (`FIRST_SEEN`). */
+const FIRST_SEEN = "2026.11.01";
+
+/** Champ de l'index, complété des valeurs par défaut du cœur (serde `default`). */
+function field(raw: object): StepField {
+  const f = raw as Partial<StepField> & Pick<StepField, "key" | "label" | "kind">;
+  return {
+    key: f.key,
+    label: f.label,
+    kind: f.kind,
+    default: f.default ?? null,
+    placeholder: f.placeholder ?? null,
+    hint: f.hint ?? null,
+    options: f.options ?? [],
+    visibleWhen: f.visibleWhen ?? null,
+  };
+}
+
+function rule(raw: StepRule | { kind: "url"; schemes: string[] }): StepRule {
+  return raw.kind === "url" && !("methodField" in raw) ? { ...raw, methodField: null } : raw;
+}
+
+/** Version `x.y.z` plus ancienne (`index::older`). */
+function older(a: string, b: string): boolean {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    const x = pa[i] ?? 0;
+    const y = pb[i] ?? 0;
+    if (x !== y) return x < y;
+  }
+  return false;
+}
+
+/** État du faux catalogue : épinglage par projet, nouveautés vues, provenance de l'index. */
+export interface FakeSteps {
+  pins: Record<string, Record<string, string>>;
+  seen: string | null;
+  checkedAt: number | null;
+  origin: "embedded" | "downloaded";
+  /** Réponse de « Vérifier maintenant ». */
+  check: StepCheck;
+}
+
+export function createFakeSteps(): FakeSteps {
+  return {
+    pins: {},
+    seen: null,
+    checkedAt: null,
+    origin: "embedded",
+    check: {
+      outcome: "notConfigured",
+      message:
+        "La source du catalogue n'est pas configurée dans cette version d'Arnod : les définitions intégrées servent.",
+    },
+  };
+}
+
+/** Catalogue vu depuis `project` (`steps::build`). */
+export function stepCatalog(fs: FakeSteps, project: string | null): StepCatalog {
+  const seen = fs.seen ?? FIRST_SEEN;
+  const pins = project === null ? {} : (fs.pins[project] ?? {});
+  const natures: StepNature[] = [structuredClone(REST)];
+  for (const entry of INDEX.natures) {
+    const always = ALWAYS.includes(entry.id);
+    const pinned = always ? null : (pins[entry.id] ?? null);
+    const engine = entry.engine as StepNature["engine"];
+    natures.push({
+      format: entry.format,
+      id: entry.id,
+      version: entry.version,
+      name: entry.name,
+      title: entry.title,
+      noun: entry.noun,
+      description: entry.description,
+      family: entry.family as StepNature["family"],
+      publisher: entry.publisher,
+      engine,
+      action: entry.action,
+      subject: { ...entry.subject },
+      detect: ("detect" in entry ? (entry.detect as StepRule[]) : []).map(rule),
+      form: ("form" in entry ? (entry.form as object[]) : []).map(field),
+      origin: always ? "builtin" : "catalog",
+      runnable: engine.kind === "builtin" && READY.includes(engine.id),
+      trial: false,
+      inProject: always || pinned !== null,
+      pinned,
+      update: pinned !== null && older(pinned, entry.version),
+      new: entry.since > seen,
+      reviewed: entry.reviewed,
+      projects: entry.projects,
+      requires: entry.requires,
+      repository: "repository" in entry ? (entry.repository ?? null) : null,
+    });
+  }
+  return {
+    source: {
+      name: INDEX.source,
+      updated: INDEX.version,
+      origin: fs.origin,
+      configured: fs.check.outcome !== "notConfigured",
+      checkedAt: fs.checkedAt,
+    },
+    natures,
+  };
+}
+
+/** Catalogue du poste, sans projet. */
+export const STEP_CATALOG: StepCatalog = stepCatalog(createFakeSteps(), null);
+
+/** Commandes `steps_catalog`, `steps_check`, `steps_seen`, `steps_pin` ; `undefined` sinon. */
+export function handleSteps(fs: FakeSteps, cmd: string, args: Record<string, unknown>): unknown {
+  const project = typeof args.project === "string" ? args.project : null;
+  switch (cmd) {
+    case "steps_catalog":
+      return stepCatalog(fs, project);
+    case "steps_check":
+      if (fs.check.outcome !== "notConfigured") fs.checkedAt = Date.parse("2026-12-09T08:12:00Z");
+      return structuredClone(fs.check);
+    case "steps_seen":
+      fs.seen = INDEX.version;
+      return null;
+    case "steps_pin": {
+      if (project === null) throw new Error("projet attendu");
+      const nature = String(args.nature);
+      if (ALWAYS.includes(nature)) {
+        const error: CommandError = {
+          kind: "invalidRequest",
+          message: `La nature « ${nature} » est toujours dans le projet.`,
+        };
+        throw error;
+      }
+      const pins = Object.entries(fs.pins[project] ?? {}).filter(([id]) => id !== nature);
+      if (typeof args.version === "string") pins.push([nature, args.version]);
+      fs.pins[project] = Object.fromEntries(pins);
+      return stepCatalog(fs, project);
+    }
+    default:
+      return undefined;
+  }
+}
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 

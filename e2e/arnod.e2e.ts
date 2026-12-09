@@ -4213,6 +4213,73 @@ describe("Version 5, lot C - Import SoapUI (2.3-e)", () => {
   });
 });
 
+describe("Version 6, lot A - Catalogue des étapes (4.4-a à 4.4-d)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+
+  it("annonce les nouveautés, ajoute une nature au projet à une version fixée", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll(".statusbar button")).some((b) =>
+            b.textContent.includes("Catalogue · 3 nouveautés"),
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "« Catalogue · 3 nouveautés » attendu" },
+    );
+    // Un onglet du projet ouvert : le catalogue se voit depuis ce projet.
+    await clickText("aside .project__name", "boutique-tests");
+    await browser.waitUntil(
+      async () => (await browser.$("main h1").getText()) !== "Tous les projets",
+      { timeout: 10_000, timeoutMsg: "projet ouvert attendu" },
+    );
+    await screenshot(browser, "v6-catalogue-nouveautes");
+    await clickText(".statusbar button", "Catalogue ·");
+    await browser.$(".catalog__table").waitForDisplayed({ timeout: 10_000 });
+    const tabs = await browser.execute(() =>
+      Array.from(document.querySelectorAll('.catalog [role="tab"]')).map((t) =>
+        t.textContent.replace(/\s+/g, " ").trim(),
+      ),
+    );
+    expect(tabs).toEqual(["Toutes 9", "Dans le projet 3", "Mises à jour 0", "Nouvelles 3"]);
+    expect(existsSync(path.join(sandbox.dataDir, "steps", "catalogue.json"))).toBe(true);
+    await screenshot(browser, "v6-catalogue");
+
+    // Fiche de Kafka, puis « Ajouter au projet » : la version est écrite dans le projet.
+    await clickText(".catalog__name", "Kafka");
+    await browser.waitUntil(
+      async () => (await browser.$(".detail h2").getText()).startsWith("Kafka"),
+      { timeout: 5_000, timeoutMsg: "fiche de Kafka attendue" },
+    );
+    await screenshot(browser, "v6-catalogue-fiche");
+    await clickText(".detail button", "Ajouter au projet");
+    await browser.waitUntil(
+      () =>
+        /kafka: ['"]?1\.0\.2/.test(
+          readFileSync(path.join(project(), "opencollection.yml"), "utf8"),
+        ),
+      { timeout: 10_000, timeoutMsg: "épinglage de Kafka attendu dans opencollection.yml" },
+    );
+    await clickText(".toast button", "Annuler");
+    await browser.waitUntil(
+      () =>
+        !/kafka: ['"]?1\.0\.2/.test(
+          readFileSync(path.join(project(), "opencollection.yml"), "utf8"),
+        ),
+      { timeout: 10_000, timeoutMsg: "épinglage retiré attendu" },
+    );
+    // « Vérifier maintenant » sans source configurée : l'index embarqué reste.
+    await clickText(".catalog button", "Vérifier maintenant");
+    await browser.waitUntil(
+      async () => (await browser.$(".toast").getText()).includes("pas configurée"),
+      { timeout: 10_000, timeoutMsg: "réponse de « Vérifier maintenant » attendue" },
+    );
+    await clickText(".catalog button", "← Retour");
+  });
+});
+
 describe("Version 5, lot D - Mocks (3.5-a à 3.5-d)", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
   let url = "";

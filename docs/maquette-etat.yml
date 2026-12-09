@@ -1138,33 +1138,51 @@ pages:
     plans:
       - "plan-accueil-non-classes (K1, K2)"
       - "etude-catalogue-etapes"
+      - "plan-v6 (lot A : CA1 à CA4, R1 à R4)"
     liees: ["2.1", "4.3"]
-    reste: "accès par la barre d'état et le sélecteur d'étape (a, b), ajout d'une nature à version fixée (d) ; en c, ce qui dépend du catalogue synchronisé : « Vérifier maintenant », « ✓ signé », onglets Toutes, Dans le projet, Mises à jour et Nouvelles, « Mettre à jour » et « Ajouter au projet »."
     journal:
       - "2026-11-10 : Catalogue en lecture seule, REST intégrée (PR #35)."
       - "2026-11-26 : Comparée à l'application (captures e2e et aperçu du 26 novembre) : 2 écarts ajoutés."
       - "2026-11-26 : d : les champs sous « Formulaire de l'étape » (plan-alignement-maquette, lot A, AM11)."
+      - "2026-12-09 : Catalogue signé livré : index Ed25519 embarqué ou téléchargé et vérifié, nouveautés dans la barre d'état, onglets Toutes, Dans le projet, Mises à jour et Nouvelles, « Ajouter au projet » et « Mettre à jour » à version fixée dans le projet, « Vérifier maintenant », natures du catalogue dans « + Étape ▾ » (a à d, plan-v6 lot A, PR #137)."
     ecrans:
-      a: { etat: à faire }
-      b: { etat: à faire }
-      c:
-        {
-          etat: en partie,
-          pr: [35],
-          captures: [16-catalogue-etapes],
-          ecart:
-            {
-              texte: "Catalogue en page pleine (« ← Retour ») avec la fiche de la nature à droite ; l'écran le dessine en onglet du projet.",
-              aligner: à décider,
-            },
-        }
-      d:
-        etat: en partie
-        pr: [35]
-        captures: [16-catalogue-etapes]
+      a:
+        etat: livré
+        version: V6
+        pr: [137]
+        captures: [v6-catalogue-nouveautes]
         ecart:
-          texte: "Section « Ce qu'Arnod reconnaît » en plus des règles de reconnaissance de la définition."
-          aligner: à décider
+          texte: "L'entrée « Catalogue · N nouveautés » est seulement dans la barre d'état ; le menu du logo n'existe pas dans l'application."
+          aligner: maquette
+      b:
+        etat: livré
+        version: V6
+        pr: [137]
+        ecart:
+          - texte: "Les natures toujours disponibles restent groupées par famille (Appels, Logique, Données et code, Réutiliser) ; les natures du catalogue suivent (« Dans le projet · catalogue », « À ajouter depuis le catalogue »)."
+            aligner: maquette
+          - texte: "Une nature du projet dont le moteur n'est pas encore livré est marquée « à venir » (IHM, Batch, Kafka, SQL, gRPC, SFTP jusqu'aux lots B à G de plan-v6)."
+            aligner: maquette
+      c:
+        etat: livré
+        version: V6
+        pr: [35, 137]
+        captures: [16-catalogue-etapes, v6-catalogue]
+        ecart:
+          - texte: "Catalogue en page pleine (« ← Retour ») avec la fiche de la nature à droite ; l'écran le dessine en onglet du projet."
+            aligner: à décider
+          - texte: "Sans source configurée (dépôt arnod-steps et clé, Q1 de plan-v6), l'index embarqué sert : « intégré à Arnod » au lieu de « ✓ signé »."
+            aligner: maquette
+      d:
+        etat: livré
+        version: V6
+        pr: [35, 137]
+        captures: [16-catalogue-etapes, v6-catalogue-fiche]
+        ecart:
+          - texte: "Section « Ce qu'Arnod reconnaît » en plus des règles de reconnaissance de la définition."
+            aligner: à décider
+          - texte: "« Voir le dépôt » est remplacé par l'adresse du dépôt en texte ; « Retirer du projet » s'ajoute pour une nature épinglée."
+            aligner: maquette
   "4.5":
     nom: "Protocoles"
     version: V3

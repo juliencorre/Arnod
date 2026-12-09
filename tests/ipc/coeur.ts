@@ -381,7 +381,7 @@ export type ProjectCreated = { snapshot: CatalogSnapshot, projectId: string, };
 
 export type ProjectLastRun = { projectId: string, startedAt: number, passed: number, total: number, };
 
-export type ProjectScope = "tree" | "request" | "environments" | "contracts" | "mocks";
+export type ProjectScope = "tree" | "request" | "environments" | "contracts" | "mocks" | "steps";
 
 export type ProjectStatus = "ok" | "missing";
 
@@ -513,7 +513,11 @@ export type StepAdded = { step: string, request: string | null, };
 
 export type StepCatalog = { source: StepCatalogSource, natures: Array<StepNature>, };
 
-export type StepCatalogSource = { name: string, updated: string, synced: boolean, };
+export type StepCatalogSource = { name: string, updated: string, origin: StepIndexOrigin, configured: boolean, checkedAt: number | null, };
+
+export type StepCheck = { outcome: StepCheckOutcome, message: string, };
+
+export type StepCheckOutcome = "updated" | "current" | "notConfigured";
 
 export type StepEngine = { "kind": "builtin", id: string, abi: number, } | { "kind": "wasm", module: string, sha256: string, abi: number, };
 
@@ -521,15 +525,17 @@ export type StepFamily = "calls" | "data" | "messages" | "jobs" | "interface" | 
 
 export type StepField = { key: string, label: string, kind: StepFieldKind, default: string | null, placeholder: string | null, hint: string | null, options: Array<string>, visibleWhen: StepVisibleWhen | null, };
 
-export type StepFieldKind = "choice" | "text" | "multiline";
+export type StepFieldKind = "choice" | "text" | "multiline" | "secret";
+
+export type StepIndexOrigin = "embedded" | "downloaded";
 
 export type StepInput = { name: string, from: string | null, source: string, };
 
 export type StepKind = "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template";
 
-export type StepNature = { origin: StepOrigin, format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, };
+export type StepNature = { origin: StepOrigin, runnable: boolean, trial: boolean, inProject: boolean, pinned: string | null, update: boolean, new: boolean, reviewed: boolean, projects: number, requires: Array<string>, repository: string | null, format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, };
 
-export type StepOrigin = "builtin";
+export type StepOrigin = "builtin" | "catalog";
 
 export type StepPlacement = { "kind": "end" } | { "kind": "free" } | { "kind": "start" } | { "kind": "link", after: string, otherwise: boolean, };
 
@@ -813,7 +819,11 @@ export type CheckStepVisibleWhen = Check<Same<Ipc.StepVisibleWhen, StepVisibleWh
 export type CheckStepField = Check<Same<Ipc.StepField, StepField>>;
 export type CheckStepRule = Check<Same<Ipc.StepRule, StepRule>>;
 export type CheckStepNature = Check<Same<Ipc.StepNature, StepNature>>;
+export type CheckStepOrigin = Check<Same<Ipc.StepOrigin, StepOrigin>>;
+export type CheckStepIndexOrigin = Check<Same<Ipc.StepIndexOrigin, StepIndexOrigin>>;
 export type CheckStepCatalogSource = Check<Same<Ipc.StepCatalogSource, StepCatalogSource>>;
+export type CheckStepCheckOutcome = Check<Same<Ipc.StepCheckOutcome, StepCheckOutcome>>;
+export type CheckStepCheck = Check<Same<Ipc.StepCheck, StepCheck>>;
 export type CheckStepCatalog = Check<Same<Ipc.StepCatalog, StepCatalog>>;
 export type CheckDetection = Check<Same<Ipc.Detection, Detection>>;
 export type CheckTrialResult = Check<Same<Ipc.TrialResult, TrialResult>>;

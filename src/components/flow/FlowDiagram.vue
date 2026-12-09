@@ -220,7 +220,7 @@ function opener(id: string): { label: string; run: () => void } | null {
         </button>
       </div>
       <!-- Le catalogue des étapes, en lecture seule (plan V4, hors périmètre : synchronisation). -->
-      <BaseButton variant="link" @click="navigation.showSteps()"
+      <BaseButton variant="link" @click="navigation.showSteps(projectId)"
         >Parcourir le catalogue…</BaseButton
       >
       <p class="palette__hint">
@@ -358,6 +358,7 @@ function opener(id: string): { label: string; run: () => void } | null {
         >
           <StepPicker
             :label="picker.label"
+            :project="projectId"
             @pick="(kind) => picker && add(kind, picker.placement)"
             @close="picker = null"
           />

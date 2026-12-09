@@ -2,21 +2,28 @@
 //! `docs/plan-accueil-non-classes.md`) : définitions déclaratives, leur
 //! reconnaissance et les valeurs d'un essai.
 //!
-//! Module pur : les définitions viennent aujourd'hui du binaire (intégrées),
-//! demain d'un cache synchronisé, sans changer ce qui suit.
+//! REST est intégrée ; les autres natures viennent de l'index signé du catalogue
+//! (`index.rs`, V6 lot A), embarqué ou téléchargé.
 
 pub mod definition;
 pub mod detect;
 pub mod http;
+pub mod index;
 pub mod values;
 
 #[cfg(test)]
+mod index_tests;
+#[cfg(test)]
 mod tests;
+
+use std::collections::BTreeMap;
+use std::path::Path;
 
 use serde::Serialize;
 
 pub use definition::{Definition, Family};
 pub use detect::Detection;
+pub use index::{Index, IndexOrigin, LocalState};
 
 /// Date des définitions intégrées à cette version d'Arnod.
 pub const BUILTIN_DATE: &str = "2026-11-10";
@@ -30,8 +37,10 @@ const BUILTIN: [(&str, &str); 1] = [("rest.json", include_str!("../../../steps/r
 #[cfg_attr(feature = "ts", ts(rename = "StepOrigin"))]
 #[serde(rename_all = "camelCase")]
 pub enum Origin {
-    /// Livrée avec Arnod.
+    /// Livrée avec Arnod, toujours dans un projet.
     Builtin,
+    /// Du catalogue : entre dans un projet quand on l'y ajoute (V6, R3).
+    Catalog,
 }
 
 /// Nature telle que l'interface l'affiche et en rend le formulaire.
@@ -42,6 +51,26 @@ pub struct StepNature {
     #[serde(flatten)]
     pub definition: Definition,
     pub origin: Origin,
+    /// Son moteur est livré : elle s'exécute dans un test.
+    pub runnable: bool,
+    /// Elle s'essaie depuis l'accueil (`trial_send`).
+    pub trial: bool,
+    /// Dans le projet demandé : toujours présente ou épinglée (R3).
+    pub in_project: bool,
+    /// Version épinglée dans le projet.
+    pub pinned: Option<String>,
+    /// Une version plus récente que l'épinglée est au catalogue (R4).
+    pub update: bool,
+    /// Arrivée depuis la dernière visite du catalogue (4.4-a).
+    pub new: bool,
+    /// Relue par l'équipe Arnod.
+    pub reviewed: bool,
+    /// Nombre de projets qui l'utilisent, selon la source.
+    pub projects: u32,
+    /// Ce qu'elle demande (4.4-d).
+    pub requires: Vec<String>,
+    /// Dépôt de ses sources.
+    pub repository: Option<String>,
 }
 
 /// Source des définitions.
@@ -52,10 +81,14 @@ pub struct StepNature {
 pub struct CatalogSource {
     /// Nom du catalogue (`arnod-steps`).
     pub name: String,
-    /// Date des définitions, `AAAA-MM-JJ`.
+    /// Version de l'index en service, `AAAA.MM.JJ`.
     pub updated: String,
-    /// Synchronisation en place ; `false` : définitions intégrées seulement.
-    pub synced: bool,
+    /// Index embarqué ou téléchargé et vérifié.
+    pub origin: IndexOrigin,
+    /// Une source et sa clé sont fournies à cette version d'Arnod (Q1).
+    pub configured: bool,
+    /// Dernière vérification (ms depuis l'époque Unix).
+    pub checked_at: Option<u64>,
 }
 
 /// Catalogue des natures disponibles sur ce poste.
@@ -75,21 +108,76 @@ pub fn builtin() -> Vec<Definition> {
         .collect()
 }
 
-/// Catalogue de ce poste.
-pub fn catalog() -> StepCatalog {
+/// Catalogue de ce poste, vu depuis le projet `root` (sans projet : rien d'épinglé).
+pub fn catalog(data_dir: &Path, root: Option<&Path>) -> StepCatalog {
+    let key = index::PUBLIC_KEY;
+    let (current, origin) = index::current(data_dir, key);
+    let state = index::local_state(data_dir);
+    let configured = key.is_some() && index::SOURCE_URL.is_some();
+    build(&current, origin, configured, &state, root.map(index::pins))
+}
+
+/// Catalogue d'après un index, l'état du poste et l'épinglage d'un projet (pur).
+pub fn build(
+    current: &Index,
+    origin: IndexOrigin,
+    configured: bool,
+    state: &LocalState,
+    pins: Option<BTreeMap<String, String>>,
+) -> StepCatalog {
+    let seen = state.seen.as_deref().unwrap_or(index::FIRST_SEEN);
+    let pins = pins.unwrap_or_default();
+    let mut natures: Vec<StepNature> = builtin()
+        .into_iter()
+        .map(|definition| StepNature {
+            runnable: index::runnable(&definition),
+            trial: true,
+            definition,
+            origin: Origin::Builtin,
+            in_project: true,
+            pinned: None,
+            update: false,
+            new: false,
+            reviewed: true,
+            projects: 0,
+            requires: vec!["Réseau : l'adresse de la requête".to_owned()],
+            repository: None,
+        })
+        .collect();
+    for entry in &current.natures {
+        let id = entry.definition.id.as_str();
+        let always = index::ALWAYS.contains(&id);
+        let pinned = if always { None } else { pins.get(id).cloned() };
+        natures.push(StepNature {
+            runnable: index::runnable(&entry.definition),
+            trial: false,
+            origin: if always {
+                Origin::Builtin
+            } else {
+                Origin::Catalog
+            },
+            in_project: always || pinned.is_some(),
+            update: pinned
+                .as_deref()
+                .is_some_and(|v| index::older(v, &entry.definition.version)),
+            pinned,
+            new: entry.since.as_str() > seen,
+            reviewed: entry.reviewed,
+            projects: entry.projects,
+            requires: entry.requires.clone(),
+            repository: entry.repository.clone(),
+            definition: entry.definition.clone(),
+        });
+    }
     StepCatalog {
         source: CatalogSource {
-            name: "arnod-steps".to_owned(),
-            updated: BUILTIN_DATE.to_owned(),
-            synced: false,
+            name: current.source.clone(),
+            updated: current.version.clone(),
+            origin,
+            configured,
+            checked_at: state.checked_at,
         },
-        natures: builtin()
-            .into_iter()
-            .map(|definition| StepNature {
-                definition,
-                origin: Origin::Builtin,
-            })
-            .collect(),
+        natures,
     }
 }
 

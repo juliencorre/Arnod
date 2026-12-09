@@ -289,6 +289,9 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::steps::StepNature>();
     v.visit::<crate::steps::CatalogSource>();
     v.visit::<crate::steps::StepCatalog>();
+    v.visit::<crate::steps::index::IndexOrigin>();
+    v.visit::<crate::steps::index::CheckOutcome>();
+    v.visit::<crate::steps::index::Check>();
     v.visit::<crate::tree::batch::BatchAction>();
     v.visit::<crate::tree::batch::BatchDone>();
     v.visit::<crate::tree::TreeNode>();

@@ -9,7 +9,17 @@ use serde::{Deserialize, Serialize};
 pub const FORMAT: u32 = 1;
 
 /// Moteurs intégrés connus de ce cœur : identifiant et version d'interface.
-const BUILTIN_ENGINES: [(&str, u32); 1] = [("http", 1)];
+const BUILTIN_ENGINES: [(&str, u32); 6] = [
+    ("http", 1),
+    ("soap", 1),
+    ("script", 1),
+    ("ui", 1),
+    ("batch", 1),
+    ("ssh", 1),
+];
+
+/// Version d'interface des modules WebAssembly lue par ce cœur (V6, `docs/plan-v6.md`).
+pub const WASM_ABI: u32 = 1;
 
 /// Famille d'une nature : fermée, elle donne la couleur de ses pastilles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,7 +56,7 @@ impl Family {
 pub enum Engine {
     /// Moteur du cœur Rust, mis à jour avec Arnod.
     Builtin { id: String, abi: u32 },
-    /// Module WebAssembly isolé, livré avec la définition (pas encore pris en charge).
+    /// Module WebAssembly isolé, livré avec la définition ; `sha256` : empreinte attendue (R2).
     Wasm {
         module: String,
         sha256: String,
@@ -112,6 +122,8 @@ pub enum FieldKind {
     Text,
     /// Plusieurs lignes (corps, requête).
     Multiline,
+    /// Mot de passe ou clé : masqué, gardé au coffre, jamais dans le projet (V6, R6).
+    Secret,
 }
 
 /// Condition d'affichage : le champ `key` vaut l'une des valeurs `values`.
@@ -232,8 +244,22 @@ pub fn validate(definition: &Definition) -> Result<(), String> {
                 return Err(format!("moteur intégré « {id} » (version {abi}) inconnu"));
             }
         }
-        Engine::Wasm { .. } => {
-            return Err("moteur WebAssembly pas encore pris en charge".to_owned());
+        Engine::Wasm {
+            module,
+            sha256,
+            abi,
+        } => {
+            if module.trim().is_empty() || !module.ends_with(".wasm") {
+                return Err(format!("module WebAssembly « {module} » invalide"));
+            }
+            if sha256.len() != 64 || !sha256.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Err("empreinte SHA-256 du module invalide".to_owned());
+            }
+            if *abi != WASM_ABI {
+                return Err(format!(
+                    "module WebAssembly en version {abi} (version {WASM_ABI} attendue)"
+                ));
+            }
         }
     }
     let mut keys = BTreeSet::new();

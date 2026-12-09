@@ -1039,6 +1039,47 @@ Object.assign(SCENARIOS, {
       await g.attendre(100);
     },
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 
 /** Lot F : référentiel « commandes/v2 », et un envoi de « Santé » en cours (◐). */
@@ -1436,6 +1477,47 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
     },
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 // --- Lot I - Fichiers modifiés hors d'Arnod (docs/plan-mvp-i-fichiers-externes.md) ------------
 
@@ -1554,6 +1636,47 @@ Object.assign(SCENARIOS, {
       await g.attendre(200);
     },
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 /** Lot G : erreur bloquante servie par le faux cœur au démarrage. */
 function erreurLotG(problem: StartupProblem): FakeCore {
@@ -1581,6 +1704,47 @@ Object.assign(SCENARIOS, {
       );
       // Les variables connues viennent du cœur, 250 ms après la frappe.
       await g.attendre(400);
+    },
+  },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
     },
   },
 } satisfies Record<string, Scenario>);
@@ -1617,6 +1781,47 @@ Object.assign(SCENARIOS, {
       await g.cliquer('[role="treeitem"]', "Créer une commande");
       await g.cliquer(".tag__add");
       await g.saisir(".tag__input", "no");
+      await g.attendre(150);
+    },
+  },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
       await g.attendre(150);
     },
   },
@@ -1686,6 +1891,47 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
     },
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 
 Object.assign(SCENARIOS, {
@@ -1696,6 +1942,47 @@ Object.assign(SCENARIOS, {
       await ouvrirEssai3(g);
       await g.cliquer(".trial-filing");
       await g.cliquer('[role="menuitem"]', "Dans un projet…");
+      await g.attendre(150);
+    },
+  },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
       await g.attendre(150);
     },
   },
@@ -1774,6 +2061,47 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
     },
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 
 // --- Lot L allégé : mises à jour (1.6-g) -------------------------------------------
@@ -1801,6 +2129,47 @@ Object.assign(SCENARIOS, {
     play: async (g: Gestes) => {
       await g.touche(",", { ctrlKey: true });
       await g.cliquer(".preferences__section", "Mises à jour");
+      await g.attendre(150);
+    },
+  },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
       await g.attendre(150);
     },
   },
@@ -1854,6 +2223,47 @@ Object.assign(SCENARIOS, {
       await ouvrirProjet(g);
       await g.cliquer('[aria-label="Ajouter au projet boutique-tests"]');
       await g.attendre(100);
+    },
+  },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
     },
   },
 } satisfies Record<string, Scenario>);
@@ -1913,6 +2323,47 @@ Object.assign(SCENARIOS, {
       await g.touche(",", { ctrlKey: true });
       await g.cliquer(".preferences__section", "Mises à jour");
       await g.cliquer(".updates__card button", "Installer");
+      await g.attendre(150);
+    },
+  },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
       await g.attendre(150);
     },
   },
@@ -2046,6 +2497,47 @@ Object.assign(SCENARIOS, {
     setup: dossierV2,
     play: ouvrirV2,
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 
 /** Étude des parcours (4.7-a) : onglet « Données » choisi, le cas choisi dans la zone du résultat. */
@@ -2103,6 +2595,47 @@ Object.assign(SCENARIOS, {
       await g.cliquer('[aria-label="Choisir le cas 4"]');
       await g.cliquer('[aria-label="Choisir le cas 4"]');
       await g.attendre(200);
+    },
+  },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
     },
   },
 } satisfies Record<string, Scenario>);
@@ -2203,6 +2736,47 @@ Object.assign(SCENARIOS, {
       await g.attendre(200);
     },
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 
 // --- Lot N - Barre latérale et palette (1.2-a, 1.5-a ; étude des parcours, X10, O13) -----
@@ -2228,6 +2802,47 @@ Object.assign(SCENARIOS, {
       await g.touche("k", { code: "KeyK", ctrlKey: true });
       await g.saisir(".palette__input", ">");
       await g.attendre(100);
+    },
+  },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
     },
   },
 } satisfies Record<string, Scenario>);
@@ -2424,6 +3039,47 @@ Object.assign(SCENARIOS, {
       await g.attendre(200);
     },
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 
 // --- V3, lot B : envoi de fichiers (docs/plan-v3.md) ---------------------------
@@ -2520,6 +3176,47 @@ Object.assign(SCENARIOS, {
       await g.attendre(100);
     },
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 
 // --- V3, lot A : GraphQL (docs/plan-v3.md) -------------------------------------
@@ -2609,6 +3306,47 @@ Object.assign(SCENARIOS, {
       await g.attendre(300);
     },
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 
 // --- V3, lot C : WebSocket (docs/plan-v3.md) -----------------------------------
@@ -2651,11 +3389,64 @@ Object.assign(SCENARIOS, {
       await g.attendre(100);
     },
   },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
+      await g.attendre(150);
+    },
+  },
 } satisfies Record<string, Scenario>);
 
 // --- V5 lot D - Mocks (3.5-a à 3.5-d, docs/plan-v5.md) ----------------------------------------
 
 /** Projet ouvert avec le contrat « API Paiements » ; `mock` : le mock « Paiements » déclaré. */
+/**
+ * V6 lot A : index téléchargé et signé, IHM épinglée, Batch épinglé en 0.9.0 (mise à jour), le
+ * test « Paiements » du mock pour « + Étape ▾ » (4.4-a à 4.4-d).
+ */
+function catalogue(): FakeCore {
+  const core = paiements({ running: true });
+  core.steps.origin = "downloaded";
+  core.steps.checkedAt = Date.parse("2026-12-09T07:40:00Z");
+  core.steps.pins[BOUTIQUE_TESTS] = { ui: "0.9.0", batch: "0.9.0" };
+  return core;
+}
+
 function paiements(options: { running?: boolean; mock?: boolean } = {}): FakeCore {
   const core = boutique();
   seedPaiements(core.mocks, core.contracts, BOUTIQUE_TESTS, options);
@@ -2747,6 +3538,47 @@ Object.assign(SCENARIOS, {
     play: async (g: Gestes) => {
       await ouvrirProjet(g);
       await g.cliquer(".mocks-status__toggle");
+      await g.attendre(150);
+    },
+  },
+  "4.4-a": {
+    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.attendre(150);
+    },
+  },
+  "4.4-b": {
+    description:
+      "« + Étape ▾ » : natures du projet, à ajouter depuis le catalogue, bandeau (4.4-b)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Paiements");
+      await g.attendre(200);
+      await g.cliquer(".test button", "+ Étape ▾");
+      await g.attendre(200);
+    },
+  },
+  "4.4-c": {
+    description: "Catalogue des étapes vu depuis le projet : onglets, versions, actions (4.4-c)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(200);
+    },
+  },
+  "4.4-d": {
+    description:
+      "Fiche de la nature Kafka : ce qu'elle demande, formulaire, une fois ajoutée (4.4-d)",
+    setup: () => catalogue(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".statusbar button", "Catalogue ·");
+      await g.attendre(150);
+      await g.cliquer(".catalog__name", "Kafka");
       await g.attendre(150);
     },
   },

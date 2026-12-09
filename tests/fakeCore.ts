@@ -31,7 +31,8 @@ import {
 import { fakeSearch } from "./fakeSearch";
 import { createFakeSync, handleSync, type FakeSync } from "./fakeSync";
 import { createFakeUpdates, type FakeUpdates, handleUpdates } from "./fakeUpdates";
-import { STEP_CATALOG, detect } from "./fakeSteps";
+import { createFakeSteps, detect, handleSteps } from "./fakeSteps";
+import type { FakeSteps } from "./fakeSteps";
 // Lot C - Import Bruno.
 import { createFakeImports, handleImports, type FakeImports } from "./fakeImports";
 import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
@@ -94,6 +95,8 @@ export interface FakeCore {
   uploads: FakeUploads;
   /** V5 lot D : mocks. */
   mocks: FakeMocks;
+  /** V6 lot A : catalogue des étapes (épinglage, nouveautés). */
+  steps: FakeSteps;
 }
 
 const COLORS: WorkspaceColor[] = [
@@ -152,6 +155,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     sync: createFakeSync(),
     uploads: newUploads(),
     mocks: createFakeMocks(),
+    steps: createFakeSteps(),
   };
 
   const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
@@ -330,7 +334,10 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         return undoable(before);
       }
       case "steps_catalog":
-        return structuredClone(STEP_CATALOG);
+      case "steps_check":
+      case "steps_seen":
+      case "steps_pin":
+        return handleSteps(core.steps, cmd, args);
       case "steps_detect":
         return detect(String(args.input));
       case "trial_send": {
