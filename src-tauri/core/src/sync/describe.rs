@@ -294,6 +294,14 @@ pub fn describe(
             status_word(old, new, "contrat", false),
         );
     }
+    if path == "recette/produits.yml" {
+        return item(
+            ItemKind::Project,
+            "Produits et versions".to_owned(),
+            String::new(),
+            "produits et versions modifiés".to_owned(),
+        );
+    }
     if is_request(path) {
         let old_req = request_of(path, old);
         let new_req = request_of(path, new);

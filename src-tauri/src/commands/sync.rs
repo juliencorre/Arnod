@@ -124,6 +124,7 @@ fn files_changed(app: &AppHandle, project: Uuid, pulled: &Pulled) {
             .clone()
             .any(|p| p.starts_with("environments/") || p == "opencollection.yml"),
         contracts: all.clone().any(|p| p.starts_with("contracts/")),
+        recette: all.clone().any(|p| p.starts_with("recette/")),
     };
     crate::watch::app::AppSink::new(app.clone()).changed(change);
 }
