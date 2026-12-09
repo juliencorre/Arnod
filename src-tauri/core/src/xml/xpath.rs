@@ -326,7 +326,9 @@ fn parse_path(expression: &str) -> Result<Path, String> {
         }
         if rest.is_empty() {
             if deep {
-                return Err(format!("XPath « {expression} » : étape attendue après « // »"));
+                return Err(format!(
+                    "XPath « {expression} » : étape attendue après « // »"
+                ));
             }
             if steps.is_empty() {
                 // `/` seul : la racine.
@@ -350,7 +352,9 @@ fn parse_path(expression: &str) -> Result<Path, String> {
             return Err(unsupported(expression, rest));
         }
         if rest == "/" || rest == "//" {
-            return Err(format!("XPath « {expression} » : étape attendue après « / »"));
+            return Err(format!(
+                "XPath « {expression} » : étape attendue après « / »"
+            ));
         }
     }
     Ok(Path { absolute, steps })
@@ -419,13 +423,11 @@ fn closing_bracket(text: &str) -> Option<usize> {
 fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.split(':').count() <= 2
-        && name
-            .split(':')
-            .all(|part| {
-                part == "*"
-                    || (part.starts_with(|c: char| c.is_alphabetic() || c == '_')
-                        && part.chars().all(name_char))
-            })
+        && name.split(':').all(|part| {
+            part == "*"
+                || (part.starts_with(|c: char| c.is_alphabetic() || c == '_')
+                    && part.chars().all(name_char))
+        })
 }
 
 fn name_char(c: char) -> bool {
@@ -449,7 +451,9 @@ fn parse_predicate(expression: &str, text: &str) -> Result<Predicate, String> {
     }
     if let Ok(position) = text.parse::<usize>() {
         if position == 0 {
-            return Err(format!("XPath « {expression} » : les positions commencent à 1"));
+            return Err(format!(
+                "XPath « {expression} » : les positions commencent à 1"
+            ));
         }
         return Ok(Predicate::Position(position));
     }

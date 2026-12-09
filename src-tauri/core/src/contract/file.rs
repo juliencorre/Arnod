@@ -32,6 +32,8 @@ const BASE_URL: &str = "baseUrl";
 pub struct ContractSummary {
     /// Contrat déduit des échanges réels (`x-arnod-deduced`) : version non affichée.
     pub deduced: bool,
+    /// V5 : contrat WSDL (service SOAP) ; ses opérations font des requêtes SOAP.
+    pub wsdl: bool,
     /// Chemin relatif au projet : `contracts/petstore.yaml`.
     pub path: String,
     pub name: String,
@@ -274,6 +276,7 @@ pub fn list(root: &Path) -> Vec<ContractSummary> {
                     let (resources, unplaced) = resources(&contract, &mine);
                     ContractSummary {
                         deduced: deduce::is_deduced(&contract.doc),
+                        wsdl: contract.kind == super::parse::SpecKind::Wsdl,
                         path: relative,
                         name: contract.title,
                         version: contract.version,
@@ -285,6 +288,7 @@ pub fn list(root: &Path) -> Vec<ContractSummary> {
                 }
                 Err(reason) => ContractSummary {
                     deduced: false,
+                    wsdl: false,
                     path: relative,
                     name: stem(&path),
                     version: String::new(),

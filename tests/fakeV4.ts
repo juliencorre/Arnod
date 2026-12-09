@@ -31,6 +31,7 @@ import type {
 import {
   buildTree,
   newRequest,
+  soapRequest,
   okOutcome,
   stepViewOf,
   summaryOf,
@@ -56,12 +57,12 @@ function slug(name: string): string {
 }
 
 /** Requête neuve au nom libre dans `folder`, comme `tree::create_request`. */
-function createRequest(wb: FakeWorkbench, folder: string, base: string): string {
+function createRequest(wb: FakeWorkbench, folder: string, base: string, soap = false): string {
   let name = base;
   for (let n = 2; [...wb.requests.keys()].includes(`${folder}/${slug(name)}.yml`); n += 1)
     name = `${base} ${String(n)}`;
   const path = `${folder}/${slug(name)}.yml`;
-  wb.requests.set(path, newRequest(name, { assertions: [] }));
+  wb.requests.set(path, soap ? soapRequest(name) : newRequest(name, { assertions: [] }));
   return path;
 }
 
@@ -320,6 +321,7 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
               wb,
               path,
               name ?? (kind === "wait" ? "Requête de l'attente" : "Nouvelle requête"),
+              kind === "request" && args.protocol === "soap",
             )
           : null;
       const file = request === null ? null : (request.split("/").at(-1) ?? request);
@@ -359,6 +361,24 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
       const [method = "GET", route = "/"] = key.split(" ");
       const file = `${path}/${step.file}`;
       const current = wb.requests.get(file) ?? fail("notFound", "Cette requête n'existe plus.");
+      // V5 : une opération d'un contrat WSDL fait une étape SOAP (`contract::wsdl::request_for`).
+      if (String(args.contract).endsWith(".wsdl")) {
+        wb.requests.set(
+          file,
+          soapRequest(key, {
+            url: "{{baseUrl}}/ws/scoring",
+            soap: {
+              service: String(args.contract),
+              operation: key,
+              version: "1.1",
+              action: `urn:exemple:scoring#${key}`,
+              addressing: false,
+              attachments: [],
+            },
+          }),
+        );
+        return testView(wb, path);
+      }
       wb.requests.set(file, {
         ...current,
         name: key,

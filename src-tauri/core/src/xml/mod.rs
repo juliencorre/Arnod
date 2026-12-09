@@ -9,8 +9,8 @@ pub mod xpath;
 #[cfg(test)]
 mod tests;
 
-use quick_xml::events::Event;
 use quick_xml::Reader;
+use quick_xml::events::Event;
 
 /// Nœud d'un élément : élément enfant ou texte (CDATA compris, entités remplacées).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,7 +74,8 @@ impl Element {
 
     /// Premier enfant de ce nom local.
     pub fn child(&self, local_name: &str) -> Option<&Element> {
-        self.elements().find(|element| element.local_name() == local_name)
+        self.elements()
+            .find(|element| element.local_name() == local_name)
     }
 
     /// Premier enfant de ce nom local, modifiable.

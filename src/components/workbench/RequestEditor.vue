@@ -40,6 +40,7 @@ import AuthEditor from "@/components/workbench/AuthEditor.vue";
 import SecretNotice from "@/components/workbench/SecretNotice.vue";
 import BodyEditor from "@/components/workbench/BodyEditor.vue";
 import GraphqlEditor from "@/components/workbench/GraphqlEditor.vue";
+import SoapEditor from "@/components/workbench/SoapEditor.vue";
 import WebsocketEditor from "@/components/workbench/WebsocketEditor.vue";
 import DynamicValuesMenu from "@/components/workbench/DynamicValuesMenu.vue";
 import EnvironmentChip from "@/components/workbench/EnvironmentChip.vue";
@@ -530,6 +531,8 @@ function onKeydown(event: KeyboardEvent): void {
 const isGraphql = computed(() => request.value?.protocol === "graphql");
 /** V3 lot C : connexion WebSocket (4.5-c). */
 const isWebsocket = computed(() => request.value?.protocol === "websocket");
+/** V5 lot A : requête SOAP (4.3-f), toujours en POST. */
+const isSoap = computed(() => request.value?.protocol === "soap");
 const protocol = computed(() => request.value?.protocol ?? "http");
 const tabSet = computed(() => editorTabs(nature.value, linked.value, protocol.value));
 /** L'onglet ouvert est gardé pour la requête (X9). */
@@ -601,6 +604,8 @@ function isEmpty(id: EditorTab): boolean {
       return r.graphql.query.trim() === "";
     case "connection":
       return r.websocket.message.trim() === "" && r.websocket.wait === undefined;
+    case "envelope":
+      return r.body.kind === "none";
     case "auth":
       return r.auth.type === "none";
     case "assertions":
@@ -846,9 +851,15 @@ watch(
           title="Connexion WebSocket"
           >WS</span
         >
-        <label v-if="!isGraphql && !isWebsocket" :for="ids.method" class="sr-only">Méthode</label>
+        <!-- V5 lot A (4.3-f) : une requête SOAP part toujours en POST (R3), marquée SOAP. -->
+        <span v-else-if="isSoap" class="editor__method editor__method--gql" title="Requête SOAP"
+          >SOAP</span
+        >
+        <label v-if="!isGraphql && !isWebsocket && !isSoap" :for="ids.method" class="sr-only"
+          >Méthode</label
+        >
         <select
-          v-if="!isGraphql && !isWebsocket"
+          v-if="!isGraphql && !isWebsocket && !isSoap"
           :id="ids.method"
           v-model="request.method"
           class="editor__method"
@@ -1043,6 +1054,15 @@ watch(
         v-else-if="tab === 'connection'"
         v-model="request.websocket"
         v-model:extractions="request.extractions"
+      />
+
+      <SoapEditor
+        v-else-if="tab === 'envelope'"
+        v-model="request.soap"
+        v-model:body="request.body"
+        v-model:extractions="request.extractions"
+        :project-id="editor?.projectId"
+        @auth="tab = 'auth'"
       />
 
       <GraphqlEditor

@@ -6,11 +6,11 @@
  */
 import { computed, nextTick, onMounted, ref, useId } from "vue";
 
-import { KIND_FAMILY, KIND_HINTS, PALETTE, paletteLabel } from "@/lib/flow";
-import type { StepKind } from "@/types/ipc";
+import { PALETTE, paletteFamily, paletteHint, paletteLabel } from "@/lib/flow";
+import type { PaletteEntry } from "@/lib/flow";
 
 defineProps<{ label?: string }>();
-const emit = defineEmits<{ pick: [kind: StepKind]; close: [] }>();
+const emit = defineEmits<{ pick: [kind: PaletteEntry]; close: [] }>();
 
 const id = useId();
 const input = ref<HTMLInputElement | null>(null);
@@ -33,7 +33,7 @@ const groups = computed(() => {
       (kind) =>
         wanted === "" ||
         plain(paletteLabel(kind)).includes(wanted) ||
-        plain(KIND_HINTS[kind]).includes(wanted),
+        plain(paletteHint(kind)).includes(wanted),
     ),
   })).filter((group) => group.kinds.length > 0);
 });
@@ -43,7 +43,7 @@ const activeId = computed(() => {
   return kind === undefined ? undefined : optionId(kind);
 });
 
-function optionId(kind: StepKind): string {
+function optionId(kind: PaletteEntry): string {
   return `${id}-${kind}`;
 }
 
@@ -107,10 +107,10 @@ onMounted(() => {
           @mousedown.prevent="emit('pick', kind)"
           @mouseenter="active = options.indexOf(kind)"
         >
-          <span class="picker__kind" :class="`picker__kind--${KIND_FAMILY[kind]}`">{{
+          <span class="picker__kind" :class="`picker__kind--${paletteFamily(kind)}`">{{
             paletteLabel(kind)
           }}</span>
-          <span class="picker__hint">{{ KIND_HINTS[kind] }}</span>
+          <span class="picker__hint">{{ paletteHint(kind) }}</span>
           <span v-if="options[active] === kind" class="picker__enter" aria-hidden="true"
             >Entrée</span
           >

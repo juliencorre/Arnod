@@ -61,6 +61,9 @@ arborescence et tests, environnements, navigation, démarrage et essais, contrat
 synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre latérale du
 projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
 
+**Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
+`claude/v5-<lot>`). Lot A livré (section « SOAP »).
+
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
 fichiers », « GraphQL » et « WebSocket » ; lot D livré (sections « Certificat client » et
@@ -326,8 +329,8 @@ Linux : installer d'abord les dépendances système
   les composants. Tout nouveau jeton est défini pour les deux thèmes, en `#rrggbb`, et reçoit sa
   note d'usage dans `scripts/design-system.mjs` ; `tests/theme.spec.ts` vérifie les contrastes.
 - Police système uniquement : la CSP interdit les polices distantes des maquettes.
-- Hors périmètre actuel : SOAP (et donc WSDL), mocks, étapes IHM, signature de code. Les
-  requêtes HTTP sont livrées (premier usage), les contrats OpenAPI aussi ; les secrets vont dans le
+- Hors périmètre actuel : mocks (V5 lot D), étapes IHM, signature de code. Les requêtes HTTP
+  sont livrées (premier usage), les contrats OpenAPI aussi, SOAP et WSDL depuis la V5 ; les secrets vont dans le
   coffre du système, jamais dans le projet. Un script (V4) ne s'exécute que dans QuickJS
   (`script/`), sans disque ni réseau : jamais par `eval` dans la WebView.
 - Un test Rust qui construit une application Tauri, même simulée (`tauri::test`), vit dans
@@ -1261,7 +1264,7 @@ Référence : `docs/plan-v4.md`, lots A à C (cas SC1 à SC10 ; règles R1 à R8
   `flow/store.rs` le fait suivre aux renommages, déplacements et copies faits dans Arnod (R4 :
   `follow`, `copy`, appelés par `tree` et `tree_batch`).
 - Natures fermées (`StepKind`) : requête, condition, boucle, attente, variable, script, test
-  existant, template ; SOAP (V5) et IHM (V6) n'existent pas encore. Une requête d'attente ou
+  existant, template ; une étape SOAP est une étape requête (V5, Q3) ; IHM (V6) n'existe pas encore. Une requête d'attente ou
   d'Avant / Après appartient à son étape (R14, `Extensions::owned_files`) : absente de
   l'arborescence, jamais jouée seule.
 - Le cœur joue (`flow/engine.rs`, trait `Runner`, branché par `workbench/run.rs`) : une étape à la
@@ -1476,3 +1479,31 @@ Référence : `docs/plan-v4-postman.md` (cas PM1 à PM7, règles R1 à R9), écr
   collection est demandée) ; un script gardé est `toCheck` dans le rapport ;
   `ScriptChoice::Verified` (« Marquer comme vérifié ») le passe `verified` sans toucher au
   fichier. `ImportReportTab` lit le format : « À vérifier · N », « Avant · Postman ».
+
+## SOAP
+
+Référence : `docs/plan-v5.md`, lot A (cas SO1 à SO5, règles R1 à R6 ; décision Q3), écran 4.3-f.
+
+- `core/src/xml/` (pur, crate `quick-xml`) : arbre XML (`parse`, `Document`, `Element`) et un
+  sous-ensemble de XPath 1.0 (`xpath::evaluate` : `/`, `//`, noms comparés sans préfixe, `*`,
+  `@attr`, `text()`, prédicats `[n]`, `[last()]`, `[nom]`, `[@a]`, `[x='v']`,
+  `[local-name()='v']`, fonctions `count`, `local-name`, `string`, `boolean` ; refus expliqué du
+  reste). Une cible d'assertion ou une source d'extraction qui commence par `/` (ou une de ces
+  fonctions) est un XPath lu dans le corps (`xpath::is_xpath`).
+- Contrat WSDL 1.1 (`contract/wsdl.rs`) : rangé dans `contracts/` en `.wsdl`, opérations des
+  liaisons soap et soap12 (clé = nom de l'opération, POST au chemin de l'adresse), enveloppe
+  d'exemple tirée des XSD ; `ContractSummary.wsdl`. Une requête créée depuis une opération est une
+  requête SOAP (`wsdl::request_for`, adresse `{{baseUrl}}` + chemin).
+- Requête SOAP : `Request.protocol` `soap`, `Request.soap` (`SoapSpec` : service, opération,
+  version 1.1 ou 1.2, action, WS-Addressing, pièces jointes MTOM). Le fichier reste une requête
+  `type: http` au corps XML ; `SoapSpec` va dans `extensions.arnod.soap.<chemin>`
+  (`soap/store.rs`, `merge` à chaque lecture, `save` après `request_save`), et suit renommages,
+  copies et suppressions comme le schéma d'un test (`flow/store.rs`). Créée avec l'assertion
+  « SOAP Fault absent » (`//Fault` n'existe pas).
+- Envoi (`soap/envelope.rs`, appelé par `resolve::prepare_with`) : `Content-Type` et `SOAPAction`
+  selon la version, en-têtes WS-Addressing ajoutés à l'enveloppe, pièces jointes en
+  `multipart/related` XOP (`Upload::Related`).
+- Interface : marque `SOAP`, onglet « Enveloppe » (`SoapEditor.vue` : enveloppe, extractions XPath,
+  options) ; « Requête SOAP » des menus « + » ; « + Étape › SOAP » (`PaletteEntry` de
+  `lib/flow.ts`, famille Appels), panneau de l'étape : service (contrats WSDL), opération
+  (`flows.fromOperation`), enveloppe, options.

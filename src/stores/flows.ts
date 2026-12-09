@@ -6,6 +6,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
+import { entryKind, entryProtocol, type PaletteEntry } from "@/lib/flow";
 import { ipc } from "@/lib/ipc";
 import { useToastStore } from "@/stores/toasts";
 import { contentKey } from "@/stores/windows";
@@ -117,12 +118,19 @@ export const useFlowsStore = defineStore("flows", () => {
   async function add(
     projectId: string,
     path: string,
-    kind: StepKind,
+    kind: PaletteEntry,
     placement: StepPlacement,
     name: string | null = null,
   ): Promise<string> {
     await save(projectId, path);
-    const added = await ipc.flowAddStep(projectId, path, kind, placement, name);
+    const added = await ipc.flowAddStep(
+      projectId,
+      path,
+      entryKind(kind),
+      placement,
+      name,
+      entryProtocol(kind),
+    );
     const view = await workbench.loadTest(projectId, path);
     adopt(projectId, path, view);
     await workbench.refreshTree(projectId);

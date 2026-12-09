@@ -10,11 +10,14 @@ import { computed, ref } from "vue";
 
 import StepPicker from "@/components/flow/StepPicker.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import type { PaletteEntry } from "@/lib/flow";
 import {
   KIND_FAMILY,
   KIND_LABELS,
   PALETTE,
+  paletteFamily,
   paletteLabel,
+  soapNature,
   runMark,
   stepItem,
   stepName,
@@ -25,7 +28,7 @@ import { useFlowsStore } from "@/stores/flows";
 import { useNavigationStore } from "@/stores/navigation";
 import { useWorkbenchStore } from "@/stores/workbench";
 import { useToastStore } from "@/stores/toasts";
-import type { Flow, RunItem, StepKind, StepPlacement, TestEnd, TestView } from "@/types/ipc";
+import type { Flow, RunItem, StepPlacement, TestEnd, TestView } from "@/types/ipc";
 
 const props = defineProps<{
   projectId: string;
@@ -128,7 +131,7 @@ function openPicker(edge: LayoutEdge): void {
   };
 }
 
-async function add(kind: StepKind, placement: StepPlacement): Promise<void> {
+async function add(kind: PaletteEntry, placement: StepPlacement): Promise<void> {
   picker.value = null;
   try {
     // Le store choisit l'étape insérée (« à configurer ») : la choisir encore la quitterait.
@@ -138,9 +141,9 @@ async function add(kind: StepKind, placement: StepPlacement): Promise<void> {
   }
 }
 
-const dragKind = ref<StepKind | null>(null);
+const dragKind = ref<PaletteEntry | null>(null);
 
-function onDragStart(event: DragEvent, kind: StepKind): void {
+function onDragStart(event: DragEvent, kind: PaletteEntry): void {
   dragKind.value = kind;
   event.dataTransfer?.setData("text/plain", kind);
 }
@@ -206,7 +209,7 @@ function opener(id: string): { label: string; run: () => void } | null {
           :key="kind"
           type="button"
           class="palette__item"
-          :class="`palette__item--${KIND_FAMILY[kind]}`"
+          :class="`palette__item--${paletteFamily(kind)}`"
           draggable="true"
           :aria-label="`Ajouter une étape ${paletteLabel(kind)} à la fin`"
           @dragstart="onDragStart($event, kind)"
@@ -297,7 +300,10 @@ function opener(id: string): { label: string; run: () => void } | null {
             @click="emit('select', node.id)"
           >
             <span class="node__head">
-              <span class="node__kind">{{ KIND_LABELS[flow.steps[node.index ?? 0]!.kind] }}</span>
+              <span class="node__kind">{{
+                soapNature(flow.steps[node.index ?? 0]!, view.steps) ??
+                KIND_LABELS[flow.steps[node.index ?? 0]!.kind]
+              }}</span>
               <span
                 v-if="runMark(nodeItem(node.id))"
                 class="node__mark"

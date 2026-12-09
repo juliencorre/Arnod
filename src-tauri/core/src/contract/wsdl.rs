@@ -21,7 +21,9 @@ const MAX_DEPTH: usize = 8;
 
 /// Le texte ressemble-t-il à du XML (et donc peut-être à un WSDL) ?
 pub fn looks_xml(text: &str) -> bool {
-    text.trim_start_matches('\u{feff}').trim_start().starts_with('<')
+    text.trim_start_matches('\u{feff}')
+        .trim_start()
+        .starts_with('<')
 }
 
 /// Espaces de noms déclarés sur un élément, ajoutés à ceux de ses ancêtres.
@@ -182,9 +184,7 @@ impl<'a> Schemas<'a> {
 /// Groupe imbriqué présenté comme un type complexe d'un seul groupe.
 fn wrap_group(group: &Element) -> Element {
     let mut complex = Element::new("complexType");
-    complex
-        .children
-        .push(xml::Node::Element(group.clone()));
+    complex.children.push(xml::Node::Element(group.clone()));
     complex
 }
 
@@ -222,7 +222,9 @@ pub fn load(text: &str) -> Result<Contract, String> {
         if definitions.local_name() == "description" {
             return Err("WSDL 2.0 n'est pas pris en charge (WSDL 1.1 attendu).".to_owned());
         }
-        return Err("ce n'est pas un contrat WSDL 1.1 : élément « definitions » attendu.".to_owned());
+        return Err(
+            "ce n'est pas un contrat WSDL 1.1 : élément « definitions » attendu.".to_owned(),
+        );
     }
     let schemas = Schemas::read(definitions);
     let external_refs = definitions.elements().any(|e| e.local_name() == "import")
@@ -231,7 +233,10 @@ pub fn load(text: &str) -> Result<Contract, String> {
     // Adresse de chaque binding, par les ports des services.
     let mut addresses: BTreeMap<String, String> = BTreeMap::new();
     let mut service_name = None;
-    for service in definitions.elements().filter(|e| e.local_name() == "service") {
+    for service in definitions
+        .elements()
+        .filter(|e| e.local_name() == "service")
+    {
         service_name = service_name.or(service.attribute("name"));
         for port in service.elements().filter(|e| e.local_name() == "port") {
             if let (Some(binding), Some(address)) = (
@@ -247,7 +252,10 @@ pub fn load(text: &str) -> Result<Contract, String> {
 
     let mut operations: Vec<SoapOperation> = Vec::new();
     let mut address = None;
-    for binding in definitions.elements().filter(|e| e.local_name() == "binding") {
+    for binding in definitions
+        .elements()
+        .filter(|e| e.local_name() == "binding")
+    {
         let binding_scope = scope(&root_scope, binding);
         let Some(soap) = binding.elements().find(|e| e.local_name() == "binding") else {
             continue;
@@ -408,11 +416,7 @@ fn body_sample(
             continue;
         };
         let name = element.attribute("name").unwrap_or_default();
-        let (namespace, qualified) = schemas
-            .namespaces
-            .get(name)
-            .cloned()
-            .unwrap_or_default();
+        let (namespace, qualified) = schemas.namespaces.get(name).cloned().unwrap_or_default();
         let prefix = if qualified { "" } else { "ns:" };
         let mut sample = schemas.sample(element, prefix, 4, 0);
         // Déclaration de l'espace de noms sur l'élément racine du corps.
@@ -428,7 +432,11 @@ fn body_sample(
         out.push_str(&sample);
     }
     if out.is_empty() {
-        out = format!("    <ns:{0} xmlns:ns=\"{1}\"/>\n", operation.name, xml::escape_attribute(target));
+        out = format!(
+            "    <ns:{0} xmlns:ns=\"{1}\"/>\n",
+            operation.name,
+            xml::escape_attribute(target)
+        );
     }
     out
 }
@@ -474,10 +482,11 @@ pub fn request_for(contract: &Contract, operation: &Operation, file: &str) -> Re
     };
     let mut request = Request::soap(super::generate::request_name(operation));
     request.url = format!("{{{{baseUrl}}}}{}", operation.path);
-    request.body.variants[0].content = sample_envelope(contract, operation)
-        .unwrap_or_else(|| envelope::empty(version));
+    request.body.variants[0].content =
+        sample_envelope(contract, operation).unwrap_or_else(|| envelope::empty(version));
     request.description = text("description");
     request.soap = SoapSpec {
+        service: file.to_owned(),
         operation: operation.key.clone(),
         version,
         action: text("action"),
@@ -544,9 +553,17 @@ mod tests {
         assert_eq!(request.soap.action, "urn:exemple:scoring#CheckCredit");
         assert_eq!(request.soap.operation, "CheckCredit");
         assert_eq!(request.soap.version, SoapVersion::V11);
-        assert!(request.body.content().contains("<customerId>?</customerId>"));
+        assert!(
+            request
+                .body
+                .content()
+                .contains("<customerId>?</customerId>")
+        );
         let fault = &request.assertions[0];
-        assert_eq!((fault.target.as_str(), fault.operator), ("//Fault", Operator::IsUndefined));
+        assert_eq!(
+            (fault.target.as_str(), fault.operator),
+            ("//Fault", Operator::IsUndefined)
+        );
         assert_eq!(
             request.contract.as_ref().map(|c| c.operation.as_str()),
             Some("CheckCredit")
@@ -558,9 +575,11 @@ mod tests {
         let load = super::super::parse::load;
         assert!(load("<a><b></a>").unwrap_err().contains("XML illisible"));
         assert!(load("<note/>").unwrap_err().contains("WSDL 1.1"));
-        assert!(load("<description xmlns=\"http://www.w3.org/ns/wsdl\"/>")
-            .unwrap_err()
-            .contains("WSDL 2.0"));
+        assert!(
+            load("<description xmlns=\"http://www.w3.org/ns/wsdl\"/>")
+                .unwrap_err()
+                .contains("WSDL 2.0")
+        );
         let no_binding = "<definitions xmlns=\"http://schemas.xmlsoap.org/wsdl/\"/>";
         assert!(load(no_binding).unwrap_err().contains("binding SOAP"));
     }
@@ -571,18 +590,18 @@ mod tests {
         crate::environment::init(dir.path()).unwrap();
         let path = super::super::file::add(dir.path(), SCORING).unwrap();
         assert_eq!(path, "contracts/scoring.wsdl");
-        let report = super::super::file::generate(
-            dir.path(),
-            &path,
-            &["CheckCredit".to_owned()],
-            None,
-        )
-        .unwrap();
+        let report =
+            super::super::file::generate(dir.path(), &path, &["CheckCredit".to_owned()], None)
+                .unwrap();
         assert_eq!(report.created.len(), 1, "{report:?}");
         let created = &report.created[0];
         let absolute = crate::tree::resolve(dir.path(), created).unwrap();
         let mut request = crate::request::file::read(&absolute).unwrap();
-        assert_eq!(request.protocol, Protocol::Http, "le fichier reste une requête HTTP");
+        assert_eq!(
+            request.protocol,
+            Protocol::Http,
+            "le fichier reste une requête HTTP"
+        );
         crate::soap::store::merge(dir.path(), created, &mut request);
         assert_eq!(request.protocol, Protocol::Soap);
         assert_eq!(request.soap.action, "urn:exemple:scoring#CheckCredit");

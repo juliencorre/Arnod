@@ -4,7 +4,7 @@
  * le joue ; ce module ne fait que nommer et compter pour l'affichage.
  */
 import { OPERATORS } from "@/lib/assertions";
-import type { Flow, FlowCheck, FlowStep, RunItem, StepKind, StepView } from "@/types/ipc";
+import type { Flow, FlowCheck, FlowStep, Protocol, RunItem, StepKind, StepView } from "@/types/ipc";
 
 /** Libellé d'une nature, en capitales sur la ligne (4.3-a « REQUÊTE », « CONDITION »). */
 export const KIND_LABELS: Record<StepKind, string> = {
@@ -42,17 +42,63 @@ export const KIND_FAMILY: Record<StepKind, string> = {
   template: "files",
 };
 
-/** Groupes de la palette et du sélecteur (4.3-b, 4.3-e). */
-export const PALETTE: { title: string; kinds: StepKind[] }[] = [
-  { title: "Appels", kinds: ["request"] },
+/**
+ * Entrée de la palette : une nature, ou « SOAP » (V5, 4.3-f), étape requête dont la requête est
+ * SOAP (`docs/plan-v5.md`, Q3).
+ */
+export type PaletteEntry = StepKind | "soap";
+
+/** Nature de l'étape d'une entrée de la palette. */
+export function entryKind(entry: PaletteEntry): StepKind {
+  return entry === "soap" ? "request" : entry;
+}
+
+/** Protocole de la requête neuve d'une entrée ; `null` : celui par défaut. */
+export function entryProtocol(entry: PaletteEntry): Protocol | null {
+  return entry === "soap" ? "soap" : null;
+}
+
+/** Raison d'être d'une entrée de la palette. */
+export function paletteHint(entry: PaletteEntry): string {
+  return entry === "soap" ? "Une opération d'un contrat WSDL, enveloppe XML" : KIND_HINTS[entry];
+}
+
+/** Famille de couleur d'une entrée de la palette. */
+export function paletteFamily(entry: PaletteEntry): string {
+  return KIND_FAMILY[entryKind(entry)];
+}
+
+/** Groupes de la palette et du sélecteur (4.3-b, 4.3-e, 4.3-f). */
+export const PALETTE: { title: string; kinds: PaletteEntry[] }[] = [
+  { title: "Appels", kinds: ["request", "soap"] },
   { title: "Logique", kinds: ["condition", "loop", "wait"] },
   { title: "Données et code", kinds: ["variable", "script"] },
   { title: "Réutiliser", kinds: ["test", "template"] },
 ];
 
-/** Libellé d'une nature dans la palette : « REST » pour une requête (4.3-e). */
-export function paletteLabel(kind: StepKind): string {
+/** Libellé d'une nature dans la palette : « REST » pour une requête (4.3-e), « SOAP » (4.3-f). */
+export function paletteLabel(kind: PaletteEntry): string {
+  if (kind === "soap") return "SOAP";
   return kind === "request" ? "REST" : KIND_LABELS[kind];
+}
+
+/** Nature écrite sur la ligne d'une étape requête SOAP (4.3-f) ; `null` pour une autre. */
+export function soapNature(step: FlowStep, requests: StepView[]): "SOAP" | null {
+  return step.kind === "request" && stepRequest(step, requests)?.protocol === "soap"
+    ? "SOAP"
+    : null;
+}
+
+/**
+ * Service et opération d'une étape SOAP : « Scoring · CheckCredit » (4.3-f). `services` donne
+ * le nom de chaque contrat d'après son chemin.
+ */
+export function soapDetail(request: StepView, services: Record<string, string>): string {
+  const soap = request.soap;
+  if (!soap) return requestPath(request);
+  const service = services[soap.service] ?? "";
+  const parts = [service, soap.operation].filter((part) => part !== "");
+  return parts.length > 0 ? parts.join(" · ") : "opération à choisir";
 }
 
 /** Fichier de requête que joue une étape (requête, attente). */
@@ -117,6 +163,7 @@ export function stepSummary(step: FlowStep, requests: StepView[]): string {
     case "request": {
       const request = stepRequest(step, requests);
       if (!request) return step.file;
+      if (request.soap) return request.soap.operation || "opération à choisir";
       return `${request.method ?? "?"} ${requestPath(request)}`;
     }
     case "condition":

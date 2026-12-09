@@ -6,7 +6,13 @@
  * aides de `Gestes`. Ajouter un scénario par écran livré, nommé d'après son repère si possible.
  */
 import { installFakeCore, type FakeCore } from "../fakeCore";
-import { graphqlRequest, newRequest, okOutcome, websocketRequest } from "../fakeWorkbench";
+import {
+  graphqlRequest,
+  newRequest,
+  okOutcome,
+  soapRequest,
+  websocketRequest,
+} from "../fakeWorkbench";
 import { boutiqueSchema, paymentSocket, scoringCert, socketOutcome } from "../fakeV3";
 import { PETSTORE_SOURCE } from "../fakeContracts";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
@@ -442,7 +448,62 @@ async function etapeExecutee(g: Gestes, onglet: string): Promise<void> {
   await g.attendre(100);
 }
 
+/** V5 (4.3-f) : « Créer puis lire un client » avec l'étape SOAP « Vérifier la solvabilité ». */
+function boutiqueTestSoap(): FakeCore {
+  const core = boutiqueTests();
+  core.contracts.files.set("contracts/scoring.wsdl", {
+    name: "Scoring",
+    version: "1.2",
+    wsdl: true,
+    source: '<wsdl:definitions name="Scoring" xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"/>',
+    operations: [
+      { key: "CheckCredit", method: "POST", path: "/ws/scoring", summary: null, tag: null },
+      { key: "GetScore", method: "POST", path: "/ws/scoring", summary: null, tag: null },
+    ],
+  });
+  const envelope =
+    '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">\n  <soap:Body>\n    <CheckCredit>\n      <customerId>{{client.id}}</customerId>\n    </CheckCredit>\n  </soap:Body>\n</soap:Envelope>';
+  const request = soapRequest("Vérifier la solvabilité", {
+    url: "{{baseUrl}}/ws/scoring",
+    seq: 1.5,
+    extractions: [{ name: "creditOk", source: "//creditOk", enabled: true, scope: "runtime" }],
+    soap: {
+      service: "contracts/scoring.wsdl",
+      operation: "CheckCredit",
+      version: "1.1",
+      action: "urn:exemple:scoring#CheckCredit",
+      addressing: true,
+      attachments: ["fichiers/releve.pdf"],
+    },
+  });
+  const variant = request.body.variants[0];
+  if (variant) variant.content = envelope;
+  request.assertions = [
+    ...request.assertions.slice(0, 1),
+    {
+      id: "ok",
+      target: "//creditOk",
+      operator: "exists",
+      origin: "manual",
+      enabled: true,
+    },
+  ];
+  core.workbench.requests.set("Clients/Créer puis lire un client/verifier.yml", request);
+  return core;
+}
+
 const LOT_E: Record<string, Scenario> = {
+  "4.3-f": {
+    description:
+      "Étape SOAP d'un test : service WSDL, opération, enveloppe, XPath, options (4.3-f)",
+    setup: boutiqueTestSoap,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".step__name", "Vérifier la solvabilité");
+      await g.attendre(150);
+    },
+  },
   "4.3-d-resultat": {
     description: "Étape exécutée en échec : verdict, assertions et valeurs reçues (4.3-d)",
     setup: boutiqueTestEnEchec,
@@ -1519,6 +1580,7 @@ function essaisNonClasses(): FakeCore {
     name: "api.boutique.dev",
     version: "0.0.0",
     deduced: true,
+    wsdl: false,
     source: "openapi: 3.1.0\n",
     operations: [op("/products"), op("/orders"), op("/orders/42/tracking")],
   });

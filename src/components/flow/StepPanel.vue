@@ -276,6 +276,47 @@ function chooseOperation(key: string): void {
   );
 }
 
+// --- Étape SOAP (V5, 4.3-f) : service WSDL et opération ------------------------------------
+
+const soap = computed(() => (request.value?.protocol === "soap" ? request.value.soap : undefined));
+watch(
+  () => soap.value !== undefined,
+  (shown) => {
+    if (shown && !contracts.lists[props.projectId])
+      void contracts.loadList(props.projectId).catch(() => undefined);
+  },
+  { immediate: true },
+);
+/** Contrats WSDL lisibles du projet. */
+const soapServices = computed(() => services.value.filter((c) => c.wsdl));
+/** Service choisi : celui de l'étape, ou celui qu'on vient de choisir (avant l'opération). */
+const pickedService = ref<string | null>(null);
+const soapService = computed(() => pickedService.value ?? soap.value?.service ?? "");
+watch(
+  () => props.step.id,
+  () => {
+    pickedService.value = null;
+  },
+);
+const soapOperations = computed(
+  () =>
+    soapServices.value
+      .find((c) => c.path === soapService.value)
+      ?.resources.flatMap((r) => r.operations) ?? [],
+);
+
+function chooseSoapService(path: string): void {
+  pickedService.value = path;
+}
+
+function chooseSoapOperation(key: string): void {
+  const contract = soapService.value;
+  if (key === "" || contract === "") return;
+  void attempt(() =>
+    flows.fromOperation(props.projectId, props.path, props.step.id, contract, key),
+  );
+}
+
 const available = computed(() => info.value?.available ?? []);
 
 /** « Après « … », puis vers « … ». » : l'étape qui mène ici et la suite. */
@@ -300,8 +341,8 @@ const linkedTo = computed(() => {
 <template>
   <section class="panel" :aria-label="`Étape ${index + 1}`">
     <header class="panel__head">
-      <span class="panel__kind">Étape · {{ KIND_LABELS[step.kind] }}</span>
-      <span v-if="justInserted" class="panel__new">à configurer</span>
+      <span class="panel__kind">Étape · {{ soap ? "SOAP" : KIND_LABELS[step.kind] }}</span>
+      <span v-if="justInserted && !soap?.operation" class="panel__new">à configurer</span>
     </header>
     <label v-if="step.kind !== 'request'" class="panel__field">
       <span class="panel__label">Nom</span>
@@ -372,11 +413,49 @@ const linkedTo = computed(() => {
     >
       <!-- Requête (4.3-c) -->
       <template v-if="step.kind === 'request' && request">
-        <p class="panel__url">
+        <!-- V5 (4.3-f) : étape SOAP, service et opération d'un contrat WSDL, puis l'enveloppe. -->
+        <template v-if="soap">
+          <label class="panel__field">
+            <span class="panel__label">Service</span>
+            <select
+              class="panel__select"
+              :value="soap.service"
+              @change="chooseSoapService(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">Choisir un contrat WSDL…</option>
+              <option v-for="c in soapServices" :key="c.path" :value="c.path">
+                {{ c.version === "" ? c.name : `${c.name} v${c.version}` }} · contrat WSDL
+              </option>
+            </select>
+          </label>
+          <p v-if="soapServices.length === 0" class="panel__muted">
+            Aucun contrat WSDL dans le projet : ajoutez-en un depuis la barre latérale, ou écrivez
+            l'enveloppe dans l'éditeur.
+          </p>
+          <label class="panel__field">
+            <span class="panel__label">Opération</span>
+            <select
+              class="panel__select"
+              :value="soap.operation"
+              :disabled="soapService === ''"
+              @change="chooseSoapOperation(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">
+                {{ soapService === "" ? "après le choix du service" : "Choisir une opération…" }}
+              </option>
+              <option v-for="o in soapOperations" :key="o.key" :value="o.key">{{ o.key }}</option>
+            </select>
+          </label>
+          <div class="panel__block">
+            <p class="panel__label">Enveloppe</p>
+            <pre class="panel__code panel__code--shown">{{ request.envelope }}</pre>
+          </div>
+        </template>
+        <p v-else class="panel__url">
           <b>{{ request.method }}</b> <code>{{ request.url }}</code>
         </p>
         <!-- Requête insérée (4.3-b quater) : service, opération et données déjà disponibles. -->
-        <template v-if="justInserted">
+        <template v-if="justInserted && !soap">
           <label class="panel__field">
             <span class="panel__label">Service</span>
             <select v-model="service" class="panel__select">
@@ -436,8 +515,34 @@ const linkedTo = computed(() => {
         <div class="panel__block">
           <p class="panel__label">Assertions · {{ request.assertions.length }}</p>
           <p v-for="a in request.assertions" :key="a.id" class="panel__line">
-            <code>{{ a.target }}</code> {{ operatorLabel(a.operator) }}
-            {{ a.value === undefined || a.value === null ? "" : String(a.value) }}
+            <template v-if="soap && a.target === '//Fault' && a.operator === 'isUndefined'"
+              >SOAP Fault absent</template
+            >
+            <template v-else>
+              <code>{{ a.target }}</code> {{ operatorLabel(a.operator) }}
+              {{ a.value === undefined || a.value === null ? "" : String(a.value) }}
+            </template>
+          </p>
+        </div>
+        <div v-if="soap" class="panel__block">
+          <p class="panel__label">Options SOAP</p>
+          <p class="panel__line panel__line--row">
+            <span>WS-Addressing</span>
+            <span class="panel__muted">{{
+              soap.addressing ? "Action et MessageID ajoutés" : "non"
+            }}</span>
+          </p>
+          <p class="panel__line panel__line--row">
+            <span>Pièces jointes</span>
+            <span class="panel__muted">{{
+              soap.attachments.length === 0
+                ? "aucune"
+                : `MTOM · ${String(soap.attachments.length)} fichier${soap.attachments.length > 1 ? "s" : ""}`
+            }}</span>
+          </p>
+          <p class="panel__line panel__line--row">
+            <span>WS-Security</span>
+            <span class="panel__muted">réglée dans Authentification</span>
           </p>
         </div>
         <BaseButton variant="link" @click="openRequest">Ouvrir dans l'éditeur</BaseButton>
@@ -1002,6 +1107,13 @@ const linkedTo = computed(() => {
   color: var(--color-text);
   background-color: var(--color-bg);
   resize: vertical;
+}
+
+.panel__code--shown {
+  min-height: 0;
+  margin: 0;
+  overflow-x: auto;
+  resize: none;
 }
 
 .panel__input:focus-visible,

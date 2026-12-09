@@ -268,7 +268,7 @@ async function finishNaming(name: string, end: NamingEnd): Promise<void> {
 
 /** Crée dans `folder` ce que `kind` désigne, puis met sa ligne en saisie (X6). */
 async function create(
-  kind: "test" | "folder" | "request" | "graphql" | "websocket",
+  kind: "test" | "folder" | "request" | "graphql" | "websocket" | "soap",
   folder: string,
 ): Promise<void> {
   reveal();
@@ -277,7 +277,12 @@ async function create(
       const step = await workbench.createTest(props.projectId, folder, null, false);
       const path = parentPath(step);
       await startNaming({ path, name: nameAt(path), kind, step: step.slice(path.length) });
-    } else if (kind === "request" || kind === "graphql" || kind === "websocket") {
+    } else if (
+      kind === "request" ||
+      kind === "graphql" ||
+      kind === "websocket" ||
+      kind === "soap"
+    ) {
       const protocol = kind === "request" ? "http" : kind;
       const path = await workbench.createRequest(props.projectId, folder, null, false, protocol);
       await startNaming({ path, name: nameAt(path), kind: "request" });
@@ -350,6 +355,8 @@ const ADD_ITEMS: MenuItem[] = [
   { id: "graphql", label: "Requête GraphQL" },
   // V3 lot C (WS1) : une connexion WebSocket, à la racine.
   { id: "websocket", label: "Connexion WebSocket" },
+  // V5 lot A (4.3-f) : une requête SOAP, à la racine.
+  { id: "soap", label: "Requête SOAP" },
   { id: "folder", label: "Nouveau dossier", shortcut: "Ctrl+Maj+N" },
 ];
 
@@ -357,6 +364,7 @@ function onAdd(id: string): void {
   if (id === "request") void newRequest();
   else if (id === "graphql") void newGraphql();
   else if (id === "websocket") void newWebsocket();
+  else if (id === "soap") void newSoap();
   else if (id === "test") void newTest();
   else void newFolder();
 }
@@ -453,6 +461,11 @@ async function newWebsocket(): Promise<void> {
   await create("websocket", "");
 }
 
+/** V5 lot A (4.3-f) : requête SOAP à la racine du projet, nommée sur place. */
+async function newSoap(): Promise<void> {
+  await create("soap", "");
+}
+
 /**
  * Nouveau dossier (X6, T4) : à la racine depuis un menu du projet ; `here` (Ctrl+Maj+N) : dans le
  * dossier de la ligne focalisée ou de l'onglet actif (à côté d'un test, jamais dedans).
@@ -478,7 +491,7 @@ async function newTest(here = false): Promise<void> {
   await create("test", place?.folder ?? "");
 }
 
-defineExpose({ newTest, newRequest, newGraphql, newWebsocket, newFolder, focusFilter });
+defineExpose({ newTest, newRequest, newGraphql, newWebsocket, newSoap, newFolder, focusFilter });
 </script>
 
 <template>

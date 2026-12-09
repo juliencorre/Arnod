@@ -31,9 +31,9 @@ pub mod request;
 pub mod response;
 pub mod results;
 pub mod script;
-pub mod soap;
 pub mod search;
 pub mod secrets;
+pub mod soap;
 pub mod startup;
 pub mod state;
 pub mod statuses;
@@ -48,8 +48,8 @@ pub mod trial;
 pub mod ts_contract;
 pub mod watch;
 pub mod websocket;
-pub mod xml;
 pub mod workbench;
+pub mod xml;
 
 #[cfg(test)]
 mod tests {

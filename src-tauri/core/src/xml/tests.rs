@@ -1,4 +1,4 @@
-use super::xpath::{evaluate, is_xpath, XValue};
+use super::xpath::{XValue, evaluate, is_xpath};
 use super::*;
 
 const RESPONSE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -41,7 +41,9 @@ fn lecture_en_arbre() {
         Some("Client & garant A")
     );
     assert_eq!(
-        document.root.prefix_for("http://schemas.xmlsoap.org/soap/envelope/"),
+        document
+            .root
+            .prefix_for("http://schemas.xmlsoap.org/soap/envelope/"),
         Some("soap")
     );
 }
@@ -57,7 +59,11 @@ fn ecriture_relue_a_l_identique() {
 
 #[test]
 fn xml_illisible_explique() {
-    assert!(parse("<a><b></a>").unwrap_err().starts_with("XML illisible"));
+    assert!(
+        parse("<a><b></a>")
+            .unwrap_err()
+            .starts_with("XML illisible")
+    );
     assert!(parse("<a>").unwrap_err().contains("jamais fermé"));
     assert!(parse("pas du xml").unwrap_err().contains("aucun élément"));
     assert!(parse("<a/><b/>").unwrap_err().contains("plusieurs"));
@@ -115,7 +121,13 @@ fn r4_fonctions() {
 #[test]
 fn r4_expression_hors_sous_ensemble_refusee() {
     let document = doc();
-    for expression in ["//a | //b", "//a[position()>1]", "//a/..", "sum(//a)/x", "//"] {
+    for expression in [
+        "//a | //b",
+        "//a[position()>1]",
+        "//a/..",
+        "sum(//a)/x",
+        "//",
+    ] {
         assert!(
             evaluate(expression, &document).is_err(),
             "« {expression} » devait être refusée"

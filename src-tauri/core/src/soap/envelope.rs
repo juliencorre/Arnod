@@ -75,7 +75,9 @@ pub fn header_of(envelope: &mut Element) -> &mut Element {
             .iter()
             .position(|node| matches!(node, Node::Element(_)))
             .unwrap_or(envelope.children.len());
-        envelope.children.insert(at, Node::Element(Element::new(name)));
+        envelope
+            .children
+            .insert(at, Node::Element(Element::new(name)));
         at
     });
     match &mut envelope.children[index] {
@@ -219,7 +221,10 @@ mod tests {
         assert_eq!(
             headers,
             [
-                ("Content-Type".to_owned(), "text/xml; charset=utf-8".to_owned()),
+                (
+                    "Content-Type".to_owned(),
+                    "text/xml; charset=utf-8".to_owned()
+                ),
                 ("SOAPAction".to_owned(), "\"urn:CheckCredit\"".to_owned()),
             ]
         );
@@ -247,7 +252,15 @@ mod tests {
         assert_eq!(header.child("To").unwrap().text(), "https://h/ws");
         assert!(out.upload.is_none());
         // Relu : rien n'est doublé.
-        let again = prepare(&spec, &out.body, "urn:Up", &[], "https://h/ws", "urn:uuid:2").unwrap();
+        let again = prepare(
+            &spec,
+            &out.body,
+            "urn:Up",
+            &[],
+            "https://h/ws",
+            "urn:uuid:2",
+        )
+        .unwrap();
         let doc = xml::parse(&again.body).unwrap();
         assert_eq!(doc.root.child("Header").unwrap().elements().count(), 3);
     }
@@ -268,7 +281,9 @@ mod tests {
         assert!(out.body.contains("<note>cid:autre</note>"));
         let content_type = out.content_type.unwrap();
         assert!(content_type.starts_with("multipart/related; type=\"application/xop+xml\""));
-        assert!(matches!(out.upload, Some(Upload::Related { ref files, .. }) if files == &["fichiers/releve.pdf".to_owned()]));
+        assert!(
+            matches!(out.upload, Some(Upload::Related { ref files, .. }) if files == &["fichiers/releve.pdf".to_owned()])
+        );
     }
 
     #[test]
@@ -279,8 +294,10 @@ mod tests {
             addressing: true,
             ..SoapSpec::default()
         };
-        assert!(prepare(&spec, "pas <du xml", "", &[], "", "")
-            .unwrap_err()
-            .contains("pas du XML lisible"));
+        assert!(
+            prepare(&spec, "pas <du xml", "", &[], "", "")
+                .unwrap_err()
+                .contains("pas du XML lisible")
+        );
     }
 }

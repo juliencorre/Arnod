@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::error::CommandError;
 use crate::flow::edit::{self, FolderProperty, HooksView, Placement, StepAdded};
 use crate::flow::{Flow, FolderHooks, HookPhase, StepKind};
+use crate::request::model::Protocol;
 use crate::state::AppState;
 use crate::tree::{self, TestView};
 use crate::windows::{self, ProjectScope};
@@ -41,6 +42,7 @@ pub fn flow_save(
 
 /// Ajoute une étape de nature `kind` au test `path`, sur un lien ou en fin de liste (4.3-e,
 /// 4.3-b bis) ; une requête ou une attente reçoit sa requête neuve.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub fn flow_add_step(
     window: WebviewWindow,
@@ -50,9 +52,17 @@ pub fn flow_add_step(
     kind: StepKind,
     placement: Placement,
     name: Option<String>,
+    protocol: Option<Protocol>,
 ) -> Result<StepAdded, CommandError> {
     let ctx = state.project_ctx(project)?;
-    let added = edit::add(&ctx.root, &path, kind, &placement, name.as_deref())?;
+    let added = edit::add_as(
+        &ctx.root,
+        &path,
+        kind,
+        &placement,
+        name.as_deref(),
+        protocol.unwrap_or_default(),
+    )?;
     tree_changed(&window, project);
     Ok(added)
 }

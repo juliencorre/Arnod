@@ -358,6 +358,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           name: host,
           version: "0.0.0",
           deduced: true,
+          wsdl: false,
           source: `openapi: 3.1.0\ninfo:\n  title: ${host}\n  version: 0.0.0\n`,
           operations: [],
         };

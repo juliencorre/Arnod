@@ -20,6 +20,7 @@ const requests: StepView[] = [
     assertions: [],
     extracts: [],
     invalid: false,
+    protocol: "http",
   },
   {
     path: "t/refus.yml",
@@ -32,6 +33,7 @@ const requests: StepView[] = [
     assertions: [],
     extracts: [],
     invalid: false,
+    protocol: "http",
   },
 ];
 

@@ -19,7 +19,15 @@ import { type ChildProcess, execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { createHash } from "node:crypto";
 import type { AddressInfo, Socket } from "node:net";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -4132,6 +4140,151 @@ describe("Version 3, lot D - Certificat client (3.4-d)", () => {
     await choose(previous);
     await clickText("dialog[open] button", "Fermer");
     await browser.$("dialog[open]").waitForExist({ reverse: true, timeout: 10_000 });
+  });
+});
+
+describe("Version 5, lot A - Étape SOAP (4.3-f)", () => {
+  let server: Server;
+  let url = "";
+  const actions: string[] = [];
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const folder = () => path.join(project(), "Crédit V5");
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      if (request.method === "POST" && request.url === "/ws/scoring") {
+        actions.push(String(request.headers.soapaction ?? ""));
+        request.resume();
+        request.on("end", () => {
+          response.writeHead(200, { "Content-Type": "text/xml; charset=utf-8" });
+          response.end(
+            '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><CheckCreditResponse xmlns="urn:exemple:scoring"><creditOk>true</creditOk><score>712</score></CheckCreditResponse></soap:Body></soap:Envelope>',
+          );
+        });
+      } else {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end('{"ok":true}');
+      }
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    // Contrat WSDL et test d'une étape, écrits hors d'Arnod comme par Git.
+    const wsdl = readFileSync(
+      path.join(
+        import.meta.dirname,
+        "..",
+        "src-tauri",
+        "core",
+        "src",
+        "contract",
+        "fixtures",
+        "scoring.wsdl",
+      ),
+      "utf8",
+    ).replace("https://scoring.exemple.test", url);
+    mkdirSync(path.join(project(), "contracts"), { recursive: true });
+    writeFileSync(path.join(project(), "contracts", "scoring.wsdl"), wsdl);
+    mkdirSync(folder(), { recursive: true });
+    writeFileSync(
+      path.join(folder(), "ping.yml"),
+      `info:\n  name: Ping\n  type: http\n  seq: 1\nhttp:\n  method: GET\n  url: ${url}/ping\n`,
+    );
+  });
+
+  afterAll(() => closeServer(server));
+
+  it("une étape SOAP prend son service et son opération du WSDL, puis se joue", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () => document.querySelector('aside [role="treeitem"][data-path="Crédit V5"]') !== null,
+        ),
+      { timeout: 15_000, timeoutMsg: "test « Crédit V5 » attendu dans l'arborescence" },
+    );
+    await clickHidden('aside [role="treeitem"][data-path="Crédit V5"]');
+    await browser.$(".test").waitForDisplayed({ timeout: 10_000 });
+
+    // Q3 : la nature SOAP est une étape requête, choisie dans la famille Appels.
+    await clickText(".test button", "+ Étape");
+    await browser.$(".picker__input").waitForDisplayed();
+    await browser.$(".picker__input").setValue("soap");
+    await browser.keys("Enter");
+    await browser.$(".panel").waitForExist({ timeout: 10_000 });
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll(".panel select option")).some((o) =>
+            o.textContent.includes("contrat WSDL"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "contrat WSDL proposé dans « Service »" },
+    );
+    /** Choisit une valeur d'une liste du panneau, repérée par son libellé. */
+    const choose = (label: string, value: string) =>
+      browser.execute(
+        (l, v) => {
+          const field = Array.from(document.querySelectorAll(".panel .panel__field")).find(
+            (f) => f.querySelector(".panel__label")?.textContent.trim() === l,
+          );
+          const select = field?.querySelector("select");
+          if (!select) throw new Error(`liste « ${l} » introuvable`);
+          select.value = v;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        },
+        label,
+        value,
+      );
+    await choose("Service", "contracts/scoring.wsdl");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll(".panel select option")).some(
+            (o) => o.textContent.trim() === "CheckCredit",
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "opérations du WSDL attendues" },
+    );
+    await choose("Opération", "CheckCredit");
+    await browser.waitUntil(
+      async () => (await browser.$(".panel").getText()).includes("CheckCredit"),
+      { timeout: 10_000, timeoutMsg: "enveloppe de CheckCredit attendue" },
+    );
+
+    // Le fichier reste une requête OpenCollection http ; la partie SOAP va dans extensions.arnod.
+    const soapFile = (): string | undefined =>
+      readdirSync(folder()).find(
+        (f) =>
+          f.endsWith(".yml") &&
+          f !== "ping.yml" &&
+          readFileSync(path.join(folder(), f), "utf8").includes("CheckCredit"),
+      );
+    await browser.waitUntil(() => soapFile() !== undefined, {
+      timeout: 10_000,
+      timeoutMsg: "requête SOAP écrite attendue",
+    });
+    const file = path.join(folder(), soapFile() ?? "");
+    expect(readFileSync(file, "utf8")).toContain("type: http");
+    await browser.waitUntil(
+      () =>
+        readFileSync(path.join(project(), "opencollection.yml"), "utf8").includes(
+          "urn:exemple:scoring#CheckCredit",
+        ),
+      { timeout: 10_000, timeoutMsg: "spécification SOAP dans extensions.arnod attendue" },
+    );
+    await screenshot(browser, "v5-etape-soap");
+
+    // Adresse du WSDL écrite en dur (l'environnement du bac à sable vise un autre serveur).
+    writeFileSync(file, readFileSync(file, "utf8").replace("{{baseUrl}}", url));
+    await browser.pause(1_000);
+    await clickText(".test button", "Exécuter le test");
+    await browser.waitUntil(
+      async () => (await browser.$(".test__last").getText()).startsWith("✓ Réussi"),
+      { timeout: 15_000, timeoutMsg: "test SOAP réussi attendu" },
+    );
+    expect(actions).toContain('"urn:exemple:scoring#CheckCredit"');
   });
 });
 

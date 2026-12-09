@@ -60,7 +60,14 @@ export function newRequest(name: string, overrides: Partial<RequestDoc> = {}): R
     body: { kind: "none", variants: [], selected: 0, other: "" },
     graphql: { query: "", variables: "" },
     websocket: { message: "", timeoutMs: 5000, close: true },
-    soap: { operation: "", version: "1.1", action: "", addressing: false, attachments: [] },
+    soap: {
+      service: "",
+      operation: "",
+      version: "1.1",
+      action: "",
+      addressing: false,
+      attachments: [],
+    },
     settings: { timeoutMs: null, followRedirects: null, maxRedirects: null, encodeUrl: null },
     docs: "",
     assertions: [
@@ -690,6 +697,13 @@ export function stepViewOf(path: string, request: RequestDoc): StepView {
     assertions: request.assertions.filter((a) => a.enabled),
     extracts: request.extractions,
     invalid: false,
+    protocol: request.protocol,
+    ...(request.protocol === "soap"
+      ? {
+          soap: request.soap,
+          envelope: request.body.variants[request.body.selected]?.content ?? "",
+        }
+      : {}),
   };
 }
 
@@ -783,6 +797,40 @@ export function websocketRequest(name: string, overrides: Partial<RequestDoc> = 
   return request;
 }
 
+/** V5 lot A : requête SOAP neuve, comme `Request::soap` (POST, enveloppe 1.1, « SOAP Fault absent »). */
+export function soapRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
+  const request = createdRequest(name, {
+    protocol: "soap",
+    method: "POST",
+    url: "{{baseUrl}}",
+    body: {
+      kind: "xml",
+      selected: 0,
+      other: "",
+      variants: [
+        {
+          title: "",
+          content:
+            '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">\n  <soap:Header/>\n  <soap:Body>\n    \n  </soap:Body>\n</soap:Envelope>\n',
+          form: [],
+          parts: [],
+          file: "",
+          contentType: "",
+        },
+      ],
+    },
+    ...overrides,
+  });
+  request.assertions.unshift({
+    id: "soap-fault",
+    target: "//Fault",
+    operator: "isUndefined",
+    origin: "manual",
+    enabled: true,
+  });
+  return request;
+}
+
 /** Nom qui ressemble à un secret, comme `import::looks_secret` (S9) : portée locale proposée. */
 function proposedScope(name: string): "shared" | "local" {
   const key = name.replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -843,19 +891,28 @@ export function handleWorkbench(
       const folder = String(args.folder);
       const graphql = args.protocol === "graphql";
       const websocket = args.protocol === "websocket";
+      const soap = args.protocol === "soap";
       const name =
         (args.name as string | null) ??
         (graphql
           ? "Nouvelle requête GraphQL"
           : websocket
             ? "Nouvelle connexion WebSocket"
-            : "Nouvelle requête");
+            : soap
+              ? "Nouvelle requête SOAP"
+              : "Nouvelle requête");
       const path = `${folder === "" ? "" : `${folder}/`}${name.toLowerCase().replaceAll(" ", "-")}.yml`;
       if ([...wb.requests.values()].some((r) => r.name.toLowerCase() === name.toLowerCase()))
         fail("nameTaken", `Une requête « ${name} » existe déjà dans ce dossier.`);
       wb.requests.set(
         path,
-        graphql ? graphqlRequest(name) : websocket ? websocketRequest(name) : createdRequest(name),
+        graphql
+          ? graphqlRequest(name)
+          : websocket
+            ? websocketRequest(name)
+            : soap
+              ? soapRequest(name)
+              : createdRequest(name),
       );
       return path;
     }

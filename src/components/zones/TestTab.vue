@@ -41,7 +41,8 @@ import { useFlowsStore, type FlowMode } from "@/stores/flows";
 import { useRunsStore } from "@/stores/runs";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { OnFailure, StepKind } from "@/types/ipc";
+import type { PaletteEntry } from "@/lib/flow";
+import type { OnFailure } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; path: string }>();
 
@@ -228,7 +229,7 @@ async function closePicker(): Promise<void> {
 }
 
 /** Une requête reprend « + Étape » : nouvelle requête ouverte, curseur dans l'adresse (NT2). */
-async function addKind(kind: StepKind): Promise<void> {
+async function addKind(kind: PaletteEntry): Promise<void> {
   picking.value = false;
   await guard(async () => {
     await autosave.flush();
@@ -242,7 +243,7 @@ async function addKind(kind: StepKind): Promise<void> {
 }
 
 /** « + » entre deux étapes (T10) : la nature choisie s'insère après `after`, liens reconnectés. */
-async function insert(kind: StepKind, after: string): Promise<void> {
+async function insert(kind: PaletteEntry, after: string): Promise<void> {
   await guard(async () => {
     await autosave.flush();
     // Le store choisit l'étape insérée (« à configurer ») et garde de quoi l'annuler.

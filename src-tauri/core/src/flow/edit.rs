@@ -12,6 +12,7 @@ use super::store::Extensions;
 use super::{Action, Check, END, Flow, FolderHooks, HookPhase, Step, StepKind};
 use crate::error::{CommandError, CommandErrorKind};
 use crate::request::file;
+use crate::request::model::Protocol;
 use crate::request::resolve::variable_names;
 use crate::template::used_names;
 use crate::tree::{self, TreeNode};
@@ -409,11 +410,16 @@ fn request_name(kind: StepKind, name: Option<&str>) -> String {
 }
 
 /// Requête neuve au nom libre dans `folder`.
-fn create_free_request(root: &Path, folder: &str, base: &str) -> Result<String, CommandError> {
+fn create_free_request(
+    root: &Path,
+    folder: &str,
+    base: &str,
+    protocol: Protocol,
+) -> Result<String, CommandError> {
     let mut name = base.to_owned();
     let mut n = 2;
     loop {
-        match tree::create_request(root, folder, Some(&name)) {
+        match tree::create_request_as(root, folder, Some(&name), protocol) {
             Ok(path) => return Ok(path),
             Err(error) if error.kind == CommandErrorKind::NameTaken && n < 100 => {
                 name = format!("{base} {n}");
@@ -433,12 +439,34 @@ pub fn add(
     placement: &Placement,
     name: Option<&str>,
 ) -> Result<StepAdded, CommandError> {
+    add_as(root, path, kind, placement, name, Protocol::Http)
+}
+
+/// [`add`] dont la requête neuve est du protocole `protocol` (V5 : « + Étape › SOAP », 4.3-f).
+pub fn add_as(
+    root: &Path,
+    path: &str,
+    kind: StepKind,
+    placement: &Placement,
+    name: Option<&str>,
+    protocol: Protocol,
+) -> Result<StepAdded, CommandError> {
     let ext = Extensions::read(root);
     let (_, children) = folder_files(root, &ext, path)?;
     let mut flow = test_flow(root, &ext, path, &children);
     let request = match kind {
         StepKind::Request | StepKind::Wait => {
-            Some(create_free_request(root, path, &request_name(kind, name))?)
+            let protocol = if kind == StepKind::Request {
+                protocol
+            } else {
+                Protocol::Http
+            };
+            Some(create_free_request(
+                root,
+                path,
+                &request_name(kind, name),
+                protocol,
+            )?)
         }
         _ => None,
     };
@@ -508,6 +536,8 @@ pub fn from_operation(
         }
     }
     file::write(&full, &request)?;
+    // V5 : une opération WSDL fait de l'étape une étape SOAP ; une opération REST la rend HTTP.
+    crate::soap::store::save(root, &format!("{path}/{file_name}"), &request)?;
     if let Some(name) = environment {
         crate::contract::file::fill_base_url(root, name, &parsed);
     }
@@ -647,9 +677,12 @@ pub fn add_hook(
 ) -> Result<HooksView, CommandError> {
     let mut hooks = Extensions::read(root).hooks(path);
     let request = match kind {
-        StepKind::Request | StepKind::Wait => {
-            Some(create_free_request(root, path, &request_name(kind, name))?)
-        }
+        StepKind::Request | StepKind::Wait => Some(create_free_request(
+            root,
+            path,
+            &request_name(kind, name),
+            Protocol::Http,
+        )?),
         _ => None,
     };
     let file = request

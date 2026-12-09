@@ -131,7 +131,10 @@ mod tests {
             "<Envelope><Body><R><creditOk>true</creditOk></R></Body></Envelope>",
         );
         let values = apply(
-            &[extraction("creditOk", "//creditOk"), extraction("n", "count(//R)")],
+            &[
+                extraction("creditOk", "//creditOk"),
+                extraction("n", "count(//R)"),
+            ],
             &response,
             &data(0, &[], ""),
         );

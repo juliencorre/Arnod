@@ -18,7 +18,7 @@ use crate::flow::edit::{FlowStepInfo, info as flow_info, test_flow};
 use crate::flow::store::Extensions;
 use crate::flow::{Action, Flow};
 use crate::request::file;
-use crate::request::model::{Assertion, BodyKind, Extraction, Method, Request};
+use crate::request::model::{Assertion, BodyKind, Extraction, Method, Protocol, Request, SoapSpec};
 use crate::request::resolve::variable_names;
 
 /// Nom d'un test créé par « Nouveau test » (R11).
@@ -64,6 +64,16 @@ pub struct StepView {
     pub extracts: Vec<Extraction>,
     /// Fichier illisible.
     pub invalid: bool,
+    /// V5 : protocole de la requête (« SOAP » sur la ligne de l'étape, 4.3-f).
+    pub protocol: Protocol,
+    /// V5 : service, opération et options d'une étape SOAP.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub soap: Option<SoapSpec>,
+    /// V5 : enveloppe d'une étape SOAP, montrée par le panneau de l'étape (4.3-f).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub envelope: Option<String>,
 }
 
 /// Test ouvert dans un onglet (4.2-a, 4.3-a).
@@ -115,7 +125,13 @@ fn find<'a>(nodes: &'a [TreeNode], folder: &str) -> Option<&'a TreeNode> {
 
 /// Étape d'un fichier de requête.
 pub fn step_view(root: &Path, path: &str, fallback: &str) -> StepView {
-    let request = resolve(root, path).and_then(|p| file::read(&p)).ok();
+    let request = resolve(root, path)
+        .and_then(|p| file::read(&p))
+        .ok()
+        .map(|mut request| {
+            crate::soap::store::merge(root, path, &mut request);
+            request
+        });
     let file = path.rsplit('/').next().unwrap_or(path).to_owned();
     match request {
         Some(request) => StepView {
@@ -139,6 +155,10 @@ pub fn step_view(root: &Path, path: &str, fallback: &str) -> StepView {
                 .collect(),
             extracts: request.extractions.clone(),
             invalid: false,
+            protocol: request.protocol,
+            soap: (request.protocol == Protocol::Soap).then(|| request.soap.clone()),
+            envelope: (request.protocol == Protocol::Soap)
+                .then(|| request.body.content().to_owned()),
         },
         None => StepView {
             path: path.to_owned(),
@@ -151,6 +171,9 @@ pub fn step_view(root: &Path, path: &str, fallback: &str) -> StepView {
             assertions: Vec::new(),
             extracts: Vec::new(),
             invalid: true,
+            protocol: Protocol::Http,
+            soap: None,
+            envelope: None,
         },
     }
 }

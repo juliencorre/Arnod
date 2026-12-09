@@ -99,7 +99,7 @@ export type ContractLink = { file: string, operation: string, };
 
 export type ContractSource = { "kind": "text", text: string, } | { "kind": "url", url: string, } | { "kind": "template", name: string, };
 
-export type ContractSummary = { deduced: boolean, path: string, name: string, version: string, operationCount: number, error: string | null, resources: Array<ResourceView>, unplaced: Array<LinkedView>, };
+export type ContractSummary = { deduced: boolean, wsdl: boolean, path: string, name: string, version: string, operationCount: number, error: string | null, resources: Array<ResourceView>, unplaced: Array<LinkedView>, };
 
 export type ContractView = { deduced: boolean, path: string, name: string, version: string, kind: SpecKind | null, specVersion: string, description: string | null, servers: Array<string>, source: string, error: string | null, operations: Array<OperationView>, orphans: Array<OrphanView>, };
 
@@ -461,7 +461,7 @@ export type Side = "right" | "bottom";
 
 export type SkippedOperation = { operation: string, reason: string, };
 
-export type SoapSpec = { operation: string, version: SoapVersion, action: string, addressing: boolean, attachments: Array<string>, };
+export type SoapSpec = { service: string, operation: string, version: SoapVersion, action: string, addressing: boolean, attachments: Array<string>, };
 
 export type SoapVersion = "1.1" | "1.2";
 
@@ -507,7 +507,7 @@ export type StepRule = { "kind": "url", schemes: Array<string>, methodField: str
 
 export type StepSubject = { key: string, label: string, placeholder: string, };
 
-export type StepView = { path: string, file: string, name: string, method: HttpMethod | null, url: string, assertionCount: number, extractions: Array<string>, assertions: Array<Assertion>, extracts: Array<Extraction>, invalid: boolean, };
+export type StepView = { path: string, file: string, name: string, method: HttpMethod | null, url: string, assertionCount: number, extractions: Array<string>, assertions: Array<Assertion>, extracts: Array<Extraction>, invalid: boolean, protocol: Protocol, soap?: SoapSpec, envelope?: string, };
 
 export type StepVisibleWhen = { key: string, in: Array<string>, };
 
@@ -703,6 +703,8 @@ export type CheckScalar = Check<Same<Ipc.Scalar, Scalar>>;
 export type CheckAssertion = Check<Same<Ipc.Assertion, Assertion>>;
 export type CheckRequestDoc = Check<Same<Ipc.RequestDoc, RequestDoc>>;
 export type CheckProtocol = Check<Same<Ipc.Protocol, Protocol>>;
+export type CheckSoapVersion = Check<Same<Ipc.SoapVersion, SoapVersion>>;
+export type CheckSoapSpec = Check<Same<Ipc.SoapSpec, SoapSpec>>;
 export type CheckWebsocketSpec = Check<Same<Ipc.WebsocketSpec, WebsocketSpec>>;
 export type CheckWsMessage = Check<Same<Ipc.WsMessage, WsMessage>>;
 export type CheckWsTranscript = Check<Same<Ipc.WsTranscript, WsTranscript>>;

@@ -84,6 +84,7 @@ mod tests {
         let dir = project();
         let mut request = Request::soap("Vérifier la solvabilité");
         request.soap = SoapSpec {
+            service: "contracts/scoring.wsdl".to_owned(),
             operation: "CheckCredit".to_owned(),
             version: SoapVersion::V12,
             action: "urn:scoring#CheckCredit".to_owned(),

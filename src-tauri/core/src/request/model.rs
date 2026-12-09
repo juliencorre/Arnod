@@ -862,6 +862,10 @@ pub enum SoapVersion {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SoapSpec {
+    /// Contrat WSDL du projet dont vient l'opération (`contracts/scoring.wsdl`), gardé aussi
+    /// pour une étape d'un test, qui n'est jamais liée au contrat ; vide : écrite à la main.
+    #[serde(default)]
+    pub service: String,
     /// Opération du contrat WSDL (`CheckCredit`) ; vide : écrite à la main.
     #[serde(default)]
     pub operation: String,
@@ -1005,7 +1009,10 @@ impl Request {
         request.protocol = Protocol::Soap;
         request.method = Method::Post;
         request.url = "{{baseUrl}}".to_owned();
-        request.body = Body::raw(BodyKind::Xml, crate::soap::envelope::empty(SoapVersion::V11));
+        request.body = Body::raw(
+            BodyKind::Xml,
+            crate::soap::envelope::empty(SoapVersion::V11),
+        );
         request.assertions.insert(0, crate::soap::fault_absent());
         request
     }

@@ -735,8 +735,9 @@ export const ipc = {
     kind: StepKind,
     placement: StepPlacement,
     name: string | null = null,
+    protocol: Protocol | null = null,
   ): Promise<StepAdded> =>
-    call<StepAdded>("flow_add_step", { project, path, kind, placement, name }),
+    call<StepAdded>("flow_add_step", { project, path, kind, placement, name, protocol }),
   /** Retire une étape (« Supprimer l'étape », « Annuler l'insertion ») ; rend le test. */
   flowRemoveStep: (project: string, path: string, step: string): Promise<TestView> =>
     call<TestView>("flow_remove_step", { project, path, step }),

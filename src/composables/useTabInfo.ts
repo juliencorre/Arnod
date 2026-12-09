@@ -80,7 +80,9 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
           ? "GQL"
           : draft?.protocol === "websocket"
             ? "WS"
-            : (draft?.method ?? (node?.kind === "request" ? node.method : null) ?? "GET"),
+            : draft?.protocol === "soap"
+              ? "SOAP"
+              : (draft?.method ?? (node?.kind === "request" ? node.method : null) ?? "GET"),
       dirty: workbench.isDirty(key),
     };
   };

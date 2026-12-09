@@ -756,6 +756,8 @@ export type SoapVersion = "1.1" | "1.2";
 
 /** V5 lot A : requête SOAP (4.3-f). L'enveloppe est le corps `xml`. */
 export interface SoapSpec {
+  /** Contrat WSDL du projet dont vient l'opération ; vide : écrite à la main. */
+  service: string;
   /** Opération du contrat WSDL ; vide : écrite à la main. */
   operation: string;
   version: SoapVersion;
@@ -1320,6 +1322,8 @@ export type SpecKind = "openApi3" | "swagger2" | "wsdl";
 export interface ContractSummary {
   /** Contrat déduit des échanges réels (`x-arnod-deduced`) : version non affichée. */
   deduced: boolean;
+  /** V5 : contrat WSDL (service SOAP). */
+  wsdl: boolean;
   /** Chemin relatif au projet : `contracts/petstore.yaml`. */
   path: string;
   name: string;
@@ -1956,6 +1960,12 @@ export interface StepView {
   assertions: Assertion[];
   extracts: Extraction[];
   invalid: boolean;
+  /** V5 : protocole de la requête (« SOAP » sur la ligne de l'étape, 4.3-f). */
+  protocol: Protocol;
+  /** V5 : service, opération et options d'une étape SOAP. */
+  soap?: SoapSpec;
+  /** V5 : enveloppe d'une étape SOAP (4.3-f). */
+  envelope?: string;
 }
 
 /** Test ouvert dans un onglet (`TestView`, TE2). */

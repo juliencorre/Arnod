@@ -7,7 +7,7 @@
  * deux étapes qui se suivent, « + » (au survol et au focus) insère une étape choisie dans
  * `StepPicker` (T10). Affichage seulement : le cœur insère et reconnecte.
  */
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
 import StepPicker from "@/components/flow/StepPicker.vue";
 import {
@@ -20,11 +20,15 @@ import {
   stepItem,
   stepName,
   stepRequest,
+  soapDetail,
+  soapNature,
   stepSummary,
 } from "@/lib/flow";
+import { useContractsStore } from "@/stores/contracts";
 import { useFlowsStore } from "@/stores/flows";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { Flow, FlowStep, RunItem, StepKind, TestView } from "@/types/ipc";
+import type { PaletteEntry } from "@/lib/flow";
+import type { Flow, FlowStep, RunItem, TestView } from "@/types/ipc";
 
 const props = defineProps<{
   projectId: string;
@@ -34,9 +38,10 @@ const props = defineProps<{
   items: RunItem[] | undefined;
   selected: string | null;
 }>();
-const emit = defineEmits<{ select: [id: string]; insert: [kind: StepKind, after: string] }>();
+const emit = defineEmits<{ select: [id: string]; insert: [kind: PaletteEntry, after: string] }>();
 
 const flows = useFlowsStore();
+const contracts = useContractsStore();
 const workbench = useWorkbenchStore();
 const statuses = computed(() => workbench.statuses[props.projectId] ?? {});
 
@@ -44,9 +49,26 @@ function info(step: FlowStep) {
   return props.view.info.find((i) => i.id === step.id) ?? null;
 }
 
-/** Données d'une étape : le chemin d'une requête (sa méthode est déjà en tête), sinon son résumé. */
+/** Nom de chaque contrat du projet d'après son chemin (service d'une étape SOAP, 4.3-f). */
+const services = computed<Record<string, string>>(() =>
+  Object.fromEntries((contracts.lists[props.projectId] ?? []).map((c) => [c.path, c.name])),
+);
+watch(
+  () => props.view.steps.some((s) => s.protocol === "soap"),
+  (soap) => {
+    if (soap && !contracts.lists[props.projectId])
+      void contracts.loadList(props.projectId).catch(() => undefined);
+  },
+  { immediate: true },
+);
+
+/**
+ * Données d'une étape : le chemin d'une requête (sa méthode est déjà en tête), le service et
+ * l'opération d'une étape SOAP, sinon son résumé.
+ */
 function detail(step: FlowStep): string {
   const request = step.kind === "request" ? stepRequest(step, props.view.steps) : null;
+  if (request?.protocol === "soap") return soapDetail(request, services.value);
   return request ? requestPath(request) : stepSummary(step, props.view.steps);
 }
 
@@ -96,7 +118,7 @@ function insertLabel(index: number): string {
   return `Insérer une étape entre l'étape ${String(index + 1)} et l'étape ${String(index + 2)}`;
 }
 
-function pick(kind: StepKind): void {
+function pick(kind: PaletteEntry): void {
   const after = inserting.value;
   inserting.value = null;
   if (after !== null) emit("insert", kind, after);
@@ -135,13 +157,13 @@ async function closePicker(): Promise<void> {
         </button>
         <span class="step__number" aria-hidden="true">{{ index + 1 }}</span>
         <span
-          v-if="step.kind === 'request'"
+          v-if="step.kind === 'request' && soapNature(step, view.steps) === null"
           class="step__method"
           :class="`step__method--${(stepRequest(step, view.steps)?.method ?? 'get').toLowerCase()}`"
           >{{ stepRequest(step, view.steps)?.method ?? "?" }}</span
         >
         <span v-else class="step__kind" :class="`step__kind--${KIND_FAMILY[step.kind]}`">{{
-          KIND_LABELS[step.kind]
+          soapNature(step, view.steps) ?? KIND_LABELS[step.kind]
         }}</span>
         <button
           type="button"
@@ -359,6 +381,12 @@ async function closePicker(): Promise<void> {
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.step__kind--calls {
+  border-color: var(--color-family-calls-border);
+  color: var(--color-family-calls-text);
+  background: var(--color-family-calls-bg);
 }
 
 .step__kind--jobs {

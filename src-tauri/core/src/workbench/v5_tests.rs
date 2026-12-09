@@ -180,12 +180,19 @@ async fn so3_so4_envoi_soap_en_tetes_assertions_et_extraction_xpath() {
             .find(|(n, _)| n == name)
             .map(|(_, v)| v.clone())
     };
-    assert_eq!(header("content-type").as_deref(), Some("text/xml; charset=utf-8"));
+    assert_eq!(
+        header("content-type").as_deref(),
+        Some("text/xml; charset=utf-8")
+    );
     assert_eq!(
         header("soapaction").as_deref(),
         Some("\"urn:exemple:scoring#CheckCredit\"")
     );
-    assert!(seen.body.contains("<customerId>c-42</customerId>"), "{}", seen.body);
+    assert!(
+        seen.body.contains("<customerId>c-42</customerId>"),
+        "{}",
+        seen.body
+    );
     assert!(
         seen.body
             .contains("<wsa:Action xmlns:wsa=\"http://www.w3.org/2005/08/addressing\">urn:exemple:scoring#CheckCredit</wsa:Action>"),
@@ -193,7 +200,10 @@ async fn so3_so4_envoi_soap_en_tetes_assertions_et_extraction_xpath() {
         seen.body
     );
     assert!(seen.body.contains("<wsa:MessageID"));
-    assert!(seen.body.contains(&format!("http://127.0.0.1:{port}/ws/scoring</wsa:To>")));
+    assert!(
+        seen.body
+            .contains(&format!("http://127.0.0.1:{port}/ws/scoring</wsa:To>"))
+    );
 }
 
 #[tokio::test]
@@ -220,7 +230,12 @@ async fn so5_etape_soap_d_un_test_jouee_par_le_run() {
     }
     let view = view.expect("run terminé");
     assert_eq!(view.items.len(), 1);
-    assert_eq!(view.items[0].status, ItemStatus::Passed, "{:?}", view.items[0]);
+    assert_eq!(
+        view.items[0].status,
+        ItemStatus::Passed,
+        "{:?}",
+        view.items[0]
+    );
     let seen = seen.lock().unwrap();
     assert!(seen.headers.iter().any(|(n, _)| n == "soapaction"));
 }

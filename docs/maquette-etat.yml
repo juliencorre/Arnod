@@ -1064,9 +1064,13 @@ pages:
         pr: [97]
         version: V4
         ecart:
-          texte: "Le choix ne propose que les natures livrées : REST, Script, Condition, Boucle, Attente, Variable, Test existant, Template (SOAP en V5, IHM en V6) ; la saisie filtre, Entrée choisit."
+          texte: "Le choix ne propose que les natures livrées : REST, Script, Condition, Boucle, Attente, Variable, Test existant, Template, SOAP (IHM en V6) ; la saisie filtre, Entrée choisit."
           aligner: maquette
-      f: { etat: à faire, version: V5 }
+      f:
+        etat: livré
+        pr: [133]
+        version: V5
+        captures: [v5-etape-soap]
       g:
         etat: livré
         pr: [97]
