@@ -41,6 +41,10 @@ pub struct RunArgs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "lue une fois au lancement : la taille de la commande ne compte pas"
+)]
 pub enum Command {
     Help,
     RunHelp,
