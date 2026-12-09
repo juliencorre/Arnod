@@ -14,6 +14,7 @@ import type {
   StepNature,
   StepRule,
   StepRunResult,
+  UiRecording,
 } from "@/types/ipc";
 
 import INDEX from "../src-tauri/steps/index.json";
@@ -137,6 +138,11 @@ export interface FakeSteps {
   origin: "embedded" | "downloaded";
   /** Réponse de « Vérifier maintenant ». */
   check: StepCheck;
+  /**
+   * Enregistrement IHM en cours (V6 lot D1) : un test y ajoute les gestes « faits » dans le
+   * navigateur, puis les diffuse par `arnod://ihm-enregistrement`.
+   */
+  recording: UiRecording | null;
 }
 
 export function createFakeSteps(): FakeSteps {
@@ -150,6 +156,7 @@ export function createFakeSteps(): FakeSteps {
       message:
         "La source du catalogue n'est pas configurée dans cette version d'Arnod : les définitions intégrées servent.",
     },
+    recording: null,
   };
 }
 
@@ -319,6 +326,23 @@ export function handleSteps(fs: FakeSteps, cmd: string, args: Record<string, unk
       if (typeof args.version === "string") pins.push([nature, args.version]);
       fs.pins[project] = Object.fromEntries(pins);
       return stepCatalog(fs, project);
+    }
+    case "ui_record_start": {
+      const url = String(args.url).trim();
+      const refuse = (message: string): never => {
+        const error: CommandError = { kind: "invalidRequest", message };
+        throw error;
+      };
+      if (fs.recording !== null)
+        refuse("Un enregistrement est déjà en cours : arrêtez-le d'abord.");
+      if (url === "") refuse("Écrivez d'abord l'adresse de la page à ouvrir.");
+      fs.recording = { actions: [{ kind: "open", value: url }], secrets: [], closed: false };
+      return "Chrome 131";
+    }
+    case "ui_record_stop": {
+      const done = fs.recording ?? { actions: [], secrets: [], closed: true };
+      fs.recording = null;
+      return structuredClone(done);
     }
     case "steps_run":
       return runStep(

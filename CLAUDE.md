@@ -66,9 +66,9 @@ projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue
 « Mocks »).
 
 **Version 6** (en cours) : `docs/plan-v6.md` (catalogue signé, moteur WASM, SQL, Batch, IHM,
-enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2 et C1 livrés (sections
-« Catalogue des étapes signé », « Moteur WASM et nature SQL », « Nature Batch et étapes du
-catalogue » et « Étape IHM »).
+enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2, C1 et D1 livrés
+(sections « Catalogue des étapes signé », « Moteur WASM et nature SQL », « Nature Batch et étapes
+du catalogue » et « Étape IHM »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -1645,7 +1645,8 @@ Référence : `docs/plan-v6.md`, lot B2 (cas NA2, règles R3, R6), écrans 2.1-a
 
 ## Étape IHM
 
-Référence : `docs/plan-v6.md`, lot C1 (cas IH1, IH2, règles R7, R8), écrans 4.3-h et 4.3-i.
+Référence : `docs/plan-v6.md`, lots C1 et D1 (cas IH1 à IH3, règles R7 à R9), écrans 4.3-h et
+4.3-i.
 
 - Une étape IHM (`Action::Ui` : `headless`, `actions` ; `StepKind::Ui`) est insérée par
   `flow_add_step` quand la nature `ui` (moteur intégré `ui`) est dans le projet. Actions
@@ -1664,6 +1665,16 @@ Référence : `docs/plan-v6.md`, lot C1 (cas IH1, IH2, règles R7, R8), écrans 
 - Interface : `UiStepEditor.vue` (définition, 4.3-h), `UiExecution.vue` (Résultat, Actions,
   Console, Réseau, 4.3-i), capture lue par `steps.capture`. Tests du moteur sur une page locale
   (`ui/tests.rs`, sautés sans navigateur).
+- Enregistreur (D1, R9) : `ui/record.rs`. `Recorder::start` ouvre le navigateur avec sa fenêtre,
+  pose un script dans chaque page (`Page.addScriptToEvaluateOnNewDocument`) qui relève clics et
+  saisies (`change`) et les remet par une liaison (`Runtime.addBinding`) ; un fil à lui lit les
+  événements. `Recording::add` (pur) en fait des actions : clic par texte court, sinon libellé,
+  sinon CSS ; saisie par libellé, la suivante du même champ la remplace ; un champ mot de passe
+  n'est jamais lu, il devient `{{variable}}` tirée du libellé (`variable_name`), listée dans
+  `secrets`. Une navigation hors geste devient « Ouvrir ». Commandes `ui_record_start` (un seul
+  à la fois, rend la version du navigateur) et `ui_record_stop` ; chaque geste et la fermeture
+  du navigateur passent par `arnod://ihm-enregistrement`. Interface : store `steps`
+  (`startRecording`, `stopRecording`), `recordingStart` et `mergeRecorded` de `lib/flow.ts`.
 
 ## Mocks
 

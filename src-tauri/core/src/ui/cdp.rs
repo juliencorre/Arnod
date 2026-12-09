@@ -88,6 +88,28 @@ impl Cdp {
 
     /// Prochain message texte, avant `deadline`.
     fn receive(&mut self, deadline: Instant) -> Result<Value, String> {
+        self.receive_until(deadline)?
+            .ok_or_else(|| "Le navigateur ne répond plus.".to_owned())
+    }
+
+    /// Prochain événement (`method`, `params`) : un gardé, sinon le prochain reçu avant
+    /// `timeout` ; `None` si rien n'est arrivé.
+    pub fn next_event(&mut self, timeout: Duration) -> Result<Option<Value>, String> {
+        if !self.events.is_empty() {
+            return Ok(Some(self.events.remove(0)));
+        }
+        let deadline = Instant::now() + timeout;
+        loop {
+            match self.receive_until(deadline)? {
+                Some(message) if message.get("method").is_some() => return Ok(Some(message)),
+                Some(_) => {}
+                None => return Ok(None),
+            }
+        }
+    }
+
+    /// Prochain message texte, ou `None` à `deadline`.
+    fn receive_until(&mut self, deadline: Instant) -> Result<Option<Value>, String> {
         let mut chunk = vec![0u8; 64 * 1024];
         loop {
             if let Some((frame, used)) = frame::decode(&self.buffer)? {
@@ -98,6 +120,7 @@ impl Cdp {
                         if frame.fin {
                             let message = std::mem::take(&mut self.partial);
                             return serde_json::from_slice(&message)
+                                .map(Some)
                                 .map_err(|e| format!("Message DevTools illisible : {e}."));
                         }
                     }
@@ -112,7 +135,7 @@ impl Cdp {
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Err("Le navigateur ne répond plus.".to_owned());
+                return Ok(None);
             }
             self.stream
                 .set_read_timeout(Some(left.max(Duration::from_millis(10))))

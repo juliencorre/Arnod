@@ -647,6 +647,8 @@ export type UiBy = "css" | "text" | "label";
 
 export type UiConsoleLine = { level: string, text: string, };
 
+export type UiRecording = { actions: Array<UiAction>, secrets: Array<string>, closed: boolean, };
+
 export type UiRequest = { method: string, url: string, status?: number, };
 
 export type UiRun = { browser: string, headless: boolean, actions: Array<UiActionResult>, console: Array<UiConsoleLine>, network: Array<UiRequest>, url: string, title: string, };
@@ -1010,6 +1012,7 @@ export type CheckUiActionResult = Check<Same<Ipc.UiActionResult, UiActionResult>
 export type CheckUiConsoleLine = Check<Same<Ipc.UiConsoleLine, UiConsoleLine>>;
 export type CheckUiRequest = Check<Same<Ipc.UiRequest, UiRequest>>;
 export type CheckUiRun = Check<Same<Ipc.UiRun, UiRun>>;
+export type CheckUiRecording = Check<Same<Ipc.UiRecording, UiRecording>>;
 export type CheckFlowRewrite = Check<Same<Ipc.FlowRewrite, FlowRewrite>>;
 export type CheckFlow = Check<Same<Ipc.Flow, Flow>>;
 export type CheckStepInput = Check<Same<Ipc.StepInput, StepInput>>;

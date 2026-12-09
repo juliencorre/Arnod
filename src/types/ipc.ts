@@ -108,6 +108,8 @@ export type CommandName =
   | "steps_pin"
   | "steps_run"
   | "ui_capture"
+  | "ui_record_start"
+  | "ui_record_stop"
   | "trial_send"
   | "response_render"
   | "response_preview"
@@ -3126,6 +3128,15 @@ export interface UiRun {
   network: UiRequest[];
   url: string;
   title: string;
+}
+
+/** Gestes enregistrés dans le navigateur (`Recording` du module `ui::record`, V6 lot D1). */
+export interface UiRecording {
+  actions: UiAction[];
+  /** Variables secrètes à déclarer (saisies dans un champ mot de passe), sans leur valeur. */
+  secrets: string[];
+  /** Le navigateur a été fermé : l'enregistrement est fini. */
+  closed: boolean;
 }
 
 /** Script importé à réécrire, joint à son étape (`Rewrite` en Rust, 2.3-e). */

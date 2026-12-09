@@ -9,9 +9,15 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { paletteLabel, stepKindLabel, stepSummary } from "@/lib/flow";
+import {
+  mergeRecorded,
+  paletteLabel,
+  recordingStart,
+  stepKindLabel,
+  stepSummary,
+} from "@/lib/flow";
 import { AUTOSAVE_MS } from "@/stores/workbench";
-import type { Flow, FlowStep } from "@/types/ipc";
+import type { Flow, FlowStep, UiRecording } from "@/types/ipc";
 
 import type { FakeCore } from "../fakeCore";
 import { BOUTIQUE_TESTS } from "../fixtures";
@@ -153,6 +159,84 @@ describe("écrire une étape IHM (4.3-h, IH1)", () => {
     await page().get(".panel .ui-step__select").setValue("window");
     await saved();
     expect(uiOf(core).headless).toBe(false);
+  });
+});
+
+describe("enregistrer dans le navigateur (4.3-h, IH3, R9)", () => {
+  const PAGE = "https://recette.boutique.dev/pay/ord_8F2kQ";
+
+  it("part de la première ouverture écrite en entier ; les gestes s'ajoutent à la suite", () => {
+    expect(recordingStart([{ kind: "open", value: ` ${PAGE} ` }])).toEqual({ url: PAGE });
+    expect(recordingStart([{ kind: "click", target: "Payer" }])).toHaveProperty("problem");
+    expect(recordingStart(UI_STEP.actions)).toEqual({
+      problem: "L'adresse contient des variables : écrivez une adresse complète pour enregistrer.",
+    });
+    const current = [{ kind: "open" as const, value: PAGE }];
+    const recorded = [
+      { kind: "open" as const, value: PAGE },
+      { kind: "click" as const, by: "text" as const, target: "Payer" },
+    ];
+    expect(mergeRecorded(current, recorded)).toEqual(recorded);
+    const other = [{ kind: "open" as const, value: "https://ailleurs.test/" }];
+    expect(mergeRecorded(other, recorded)).toEqual([...other, ...recorded]);
+    expect(mergeRecorded(current, [])).toEqual(current);
+  });
+
+  it("une adresse avec des variables est refusée sans ouvrir le navigateur", async () => {
+    const core = await open();
+    await click(page(), ".step__name", "Payer sur la page de paiement");
+    await click(page(), ".panel button", "Enregistrer dans le navigateur");
+    expect(core.steps.recording).toBeNull();
+    expect(page().get(".toast").text()).toContain("L'adresse contient des variables");
+  });
+
+  async function recordFrom(core: FakeCore): Promise<UiRecording> {
+    await click(page(), ".step__name", "Payer sur la page de paiement");
+    await page().get('.panel input[aria-label="Adresse de l\'action 1"]').setValue(PAGE);
+    await saved();
+    await click(page(), ".panel button", "Enregistrer dans le navigateur");
+    await flushPromises();
+    const recording = core.steps.recording;
+    if (!recording) throw new Error("enregistrement attendu");
+    expect(page().get(".panel .ui-step__live").text()).toBe(
+      "● Enregistrement dans Chrome 131 · 0 geste",
+    );
+    // Gestes « faits » dans le navigateur : une saisie de mot de passe, puis un clic.
+    recording.actions.push(
+      { kind: "fill", by: "label", target: "Mot de passe", value: "{{motDePasse}}" },
+      { kind: "click", by: "text", target: "Payer" },
+    );
+    recording.secrets.push("motDePasse");
+    await core.emit("arnod://ihm-enregistrement", structuredClone(recording));
+    await flushPromises();
+    expect(page().get(".panel .ui-step__live").text()).toContain("· 2 gestes");
+    return recording;
+  }
+
+  it("les gestes deviennent des actions ; un mot de passe, une variable secrète", async () => {
+    const core = await open();
+    await recordFrom(core);
+    await click(page(), ".panel button", "Arrêter");
+    await saved();
+    expect(core.steps.recording).toBeNull();
+    expect(uiOf(core).actions.slice(5)).toEqual([
+      { kind: "fill", by: "label", target: "Mot de passe", value: "{{motDePasse}}" },
+      { kind: "click", by: "text", target: "Payer" },
+    ]);
+    expect(page().get(".toast").text()).toBe(
+      "2 actions ajoutées à l'étape. Déclarez la variable secrète {{motDePasse}} dans l'environnement : sa valeur n'a pas été lue.",
+    );
+    expect(page().find(".panel .ui-step__live").exists()).toBe(false);
+  });
+
+  it("fermer le navigateur arrête l'enregistrement et garde les gestes", async () => {
+    const core = await open();
+    const recording = await recordFrom(core);
+    await core.emit("arnod://ihm-enregistrement", { ...structuredClone(recording), closed: true });
+    await flushPromises();
+    await saved();
+    expect(core.steps.recording).toBeNull();
+    expect(uiOf(core).actions).toHaveLength(7);
   });
 });
 

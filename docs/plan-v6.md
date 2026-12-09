@@ -124,7 +124,7 @@ embarqués sont comptés.
 - [x] **B2** Nature Batch, sur ce poste ; 2.1-a quinquies ; étape d'une nature du catalogue dans
       un test (SQL, Batch), mot de passe au coffre.
 - [x] **C1** Étape IHM : modèle, panneau, moteur CDP, capture ; 4.3-h, 4.3-i.
-- [ ] **D1** Enregistreur IHM.
+- [x] **D1** Enregistreur IHM.
 - [ ] **E1** Nature Kafka ; 2.1-a quater.
 - [ ] **F1** Nature gRPC unaire.
 - [ ] **G1** SSH : Batch sur un serveur, nature SFTP.

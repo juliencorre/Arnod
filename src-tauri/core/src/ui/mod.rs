@@ -3,11 +3,13 @@
 //!
 //! - [`browser`] cherche et lance le navigateur, profil temporaire effacé ensuite (R7) ;
 //! - [`cdp`] parle DevTools sur un WebSocket écrit à la main (`websocket::frame`) ;
-//! - [`play`] joue les actions, garde une capture par action (R8), la console et le réseau.
+//! - [`play`] joue les actions, garde une capture par action (R8), la console et le réseau ;
+//! - [`record`] fait des gestes faits dans le navigateur des actions (lot D1, R9).
 
 pub mod browser;
 pub mod cdp;
 pub mod play;
+pub mod record;
 
 #[cfg(test)]
 pub(crate) mod tests;

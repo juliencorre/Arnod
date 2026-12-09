@@ -27,8 +27,10 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -4607,7 +4609,7 @@ describe("Version 6, lot B2 - Nature Batch et étape du catalogue (2.1-a quinqui
   });
 });
 
-describe("Version 6, lot C - Étape IHM (4.3-h, 4.3-i)", () => {
+describe("Version 6, lots C et D - Étape IHM et enregistreur (4.3-h, 4.3-i)", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
   let server: Server;
   let url = "";
@@ -4618,6 +4620,7 @@ describe("Version 6, lot C - Étape IHM (4.3-h, 4.3-i)", () => {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       response.end(`<!doctype html><html lang="fr"><head><title>Paiement</title></head><body>
 <label>Numéro de carte <input id="card"></label>
+<label>Code <input id="code" type="password"></label>
 <button onclick="document.getElementById('ok').hidden = false">Payer</button>
 <p id="ok" hidden>Paiement accepté · <span id="ref">PAY-9921</span></p>
 </body></html>`);
@@ -4736,6 +4739,85 @@ describe("Version 6, lot C - Étape IHM (4.3-h, 4.3-i)", () => {
     );
     expect(await browser.$(".panel").getText()).toContain("PAY-9921");
     await screenshot(browser, "v6-ihm-execution");
+  });
+
+  /** Adresse DevTools de la page ouverte par l'enregistreur (profil temporaire le plus récent). */
+  async function recorderPage(): Promise<string> {
+    const profiles = readdirSync(tmpdir())
+      .filter((name) => name.startsWith("arnod-ihm-"))
+      .map((name) => path.join(tmpdir(), name))
+      .filter((dir) => existsSync(path.join(dir, "DevToolsActivePort")))
+      .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+    const profile = profiles[0];
+    if (!profile) throw new Error("navigateur de l'enregistreur introuvable");
+    const port = readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
+    const pages = (await (await fetch(`http://127.0.0.1:${String(port)}/json/list`)).json()) as {
+      type: string;
+      url: string;
+      webSocketDebuggerUrl: string;
+    }[];
+    const target = pages.find((p) => p.type === "page" && p.url.startsWith(url));
+    if (!target) throw new Error(`page enregistrée introuvable : ${JSON.stringify(pages)}`);
+    return target.webSocketDebuggerUrl;
+  }
+
+  /** Gestes « faits » dans la page enregistrée, par son protocole DevTools. */
+  async function gesturesIn(socketUrl: string, expression: string): Promise<void> {
+    const socket = new WebSocket(socketUrl);
+    await new Promise<void>((resolve, reject) => {
+      socket.addEventListener("open", () => {
+        resolve();
+      });
+      socket.addEventListener("error", () => {
+        reject(new Error("DevTools injoignable"));
+      });
+    });
+    const answered = new Promise<void>((resolve) => {
+      socket.addEventListener("message", (event) => {
+        if ((JSON.parse(String(event.data)) as { id?: number }).id === 1) resolve();
+      });
+    });
+    socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression } }));
+    await answered;
+    socket.close();
+  }
+
+  it("les gestes faits dans le navigateur deviennent des actions (IH3, R9)", async () => {
+    await clickText(".panel button", "Définition").catch(() => undefined);
+    await clickText(".panel button", "Enregistrer dans le navigateur");
+    const live = browser.$(".panel .ui-step__live");
+    await browser.waitUntil(async () => (await live.getText()).includes(" dans "), {
+      timeout: 30_000,
+      timeoutMsg: "enregistrement en cours attendu",
+    });
+    await gesturesIn(
+      await recorderPage(),
+      `(() => {
+        const set = (id, value) => {
+          const field = document.getElementById(id);
+          field.value = value;
+          field.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        set('card', '4242 4242');
+        set('code', '0000');
+        document.querySelector('button').click();
+      })()`,
+    );
+    await browser.waitUntil(async () => (await live.getText()).endsWith("3 gestes"), {
+      timeout: 10_000,
+      timeoutMsg: "trois gestes enregistrés attendus",
+    });
+    await screenshot(browser, "v6-ihm-enregistrement");
+    await clickText(".panel button", "Arrêter");
+    await browser.waitUntil(
+      () => readFileSync(path.join(project(), "opencollection.yml"), "utf8").includes("{{code}}"),
+      { timeout: 10_000, timeoutMsg: "gestes enregistrés dans le schéma attendus" },
+    );
+    const yml = readFileSync(path.join(project(), "opencollection.yml"), "utf8");
+    // Le mot de passe n'est jamais lu : seule la variable est écrite.
+    expect(yml).not.toContain("0000");
+    expect(yml).toContain("4242 4242");
+    expect(await browser.$(".toast").getText()).toContain("{{code}}");
   });
 });
 

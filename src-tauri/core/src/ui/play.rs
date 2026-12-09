@@ -79,13 +79,13 @@ fn describe(action: &Action) -> String {
 }
 
 /// Une page en cours : le navigateur et son client DevTools.
-struct Page {
+pub(super) struct Page {
     _browser: Browser,
-    cdp: Cdp,
+    pub(super) cdp: Cdp,
 }
 
 impl Page {
-    fn open(headless: bool) -> Result<(Self, String), String> {
+    pub(super) fn open(headless: bool) -> Result<(Self, String), String> {
         let program = browser::find()?;
         let browser = browser::launch(&program, headless)?;
         let label = browser.version.clone();
@@ -121,12 +121,12 @@ impl Page {
     }
 
     /// Attend que le document soit chargé (une navigation lancée par un clic comprise).
-    fn settle(&mut self, deadline: Instant) -> Result<(), String> {
+    pub(super) fn settle(&mut self, deadline: Instant) -> Result<(), String> {
         let _ = self.poll("document.readyState === 'complete'", deadline)?;
         Ok(())
     }
 
-    fn play(
+    pub(super) fn play(
         &mut self,
         action: &Action,
         values: &mut BTreeMap<String, String>,

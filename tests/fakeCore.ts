@@ -338,6 +338,8 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
       case "steps_seen":
       case "steps_pin":
       case "steps_run":
+      case "ui_record_start":
+      case "ui_record_stop":
         return handleSteps(core.steps, cmd, args);
       case "steps_detect":
         return detect(String(args.input));

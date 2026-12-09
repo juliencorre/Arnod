@@ -4,7 +4,16 @@
  * le joue ; ce module ne fait que nommer et compter pour l'affichage.
  */
 import { OPERATORS } from "@/lib/assertions";
-import type { Flow, FlowCheck, FlowStep, Protocol, RunItem, StepKind, StepView } from "@/types/ipc";
+import type {
+  Flow,
+  FlowCheck,
+  FlowStep,
+  Protocol,
+  RunItem,
+  StepKind,
+  StepView,
+  UiAction,
+} from "@/types/ipc";
 
 /** Libellé d'une nature, en capitales sur la ligne (4.3-a « REQUÊTE », « CONDITION »). */
 export const KIND_LABELS: Record<StepKind, string> = {
@@ -230,6 +239,33 @@ export function stepSummary(step: FlowStep, requests: StepView[]): string {
 /** « 4 actions », « 1 action ». */
 export function uiCount(count: number): string {
   return `${String(count)} action${count > 1 ? "s" : ""}`;
+}
+
+/**
+ * Adresse d'où partir pour enregistrer (V6 lot D1) : la première ouverture de l'étape, si elle
+ * est écrite en entier. Une adresse qui garde des variables `{{…}}` ne s'ouvre pas telle quelle.
+ */
+export function recordingStart(actions: UiAction[]): { url: string } | { problem: string } {
+  const url = actions.find((a) => a.kind === "open")?.value?.trim() ?? "";
+  if (url === "") return { problem: "Écrivez d'abord l'adresse de la page à ouvrir (action 1)." };
+  if (url.includes("{{"))
+    return {
+      problem: "L'adresse contient des variables : écrivez une adresse complète pour enregistrer.",
+    };
+  return { url };
+}
+
+/**
+ * Actions de l'étape après un enregistrement : les gestes s'ajoutent à la suite ; l'ouverture
+ * d'où l'enregistrement est parti n'est pas répétée.
+ */
+export function mergeRecorded(current: UiAction[], recorded: UiAction[]): UiAction[] {
+  const [first, ...rest] = recorded;
+  if (!first) return current;
+  const opened =
+    first.kind === "open" &&
+    current.some((a) => a.kind === "open" && a.value?.trim() === first.value?.trim());
+  return [...current, ...(opened ? rest : recorded)];
 }
 
 function capitalize(text: string): string {

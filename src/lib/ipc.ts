@@ -16,6 +16,7 @@ import type {
   MockSpec,
   MockView,
   RunningMock,
+  UiRecording,
   Appearance,
   CasePreview,
   CasesOutcome,
@@ -516,6 +517,12 @@ export const ipc = {
   /** Capture d'une action IHM en adresse `data:` (V6 lot C, 4.3-i). */
   uiCapture: (project: string, file: string): Promise<string> =>
     call<string>("ui_capture", { project, file }),
+
+  /** Ouvre le navigateur du poste sur `url` et enregistre les gestes (V6 lot D1) ; rend sa version. */
+  uiRecordStart: (url: string): Promise<string> => call<string>("ui_record_start", { url }),
+
+  /** Ferme le navigateur et rend les gestes enregistrés. */
+  uiRecordStop: (): Promise<UiRecording> => call<UiRecording>("ui_record_stop"),
 
   stepsDetect: (input: string): Promise<Detection | null> =>
     call<Detection | null>("steps_detect", { input }),
@@ -1366,6 +1373,8 @@ export const EVENTS = {
   // V5 lot D : mocks en cours, et chaque appel reçu par un mock.
   mocks: "arnod://mocks",
   mockCall: "arnod://mock-appel",
+  // V6 lot D1 : gestes enregistrés dans le navigateur du poste.
+  uiRecording: "arnod://ihm-enregistrement",
 } as const;
 
 /** Abonnements aux événements du cœur ; chacun renvoie sa fonction de désabonnement. */
@@ -1473,6 +1482,12 @@ export const events = {
   /** V5 lot D : appel reçu par un mock (journal en direct). */
   onMockCall: (handler: (change: MockCallChange) => void): Promise<UnlistenFn> =>
     listen<MockCallChange>(EVENTS.mockCall, (event) => {
+      handler(event.payload);
+    }),
+
+  /** V6 lot D1 : gestes enregistrés jusqu'ici, et fermeture du navigateur. */
+  onUiRecording: (handler: (recording: UiRecording) => void): Promise<UnlistenFn> =>
+    listen<UiRecording>(EVENTS.uiRecording, (event) => {
       handler(event.payload);
     }),
 };

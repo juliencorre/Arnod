@@ -116,6 +116,7 @@ pub fn run() {
             app.manage(Arc::new(sync::SyncBook::default()));
             app.manage(commands::sync::SyncLogins::default());
             app.manage(WindowsState::load(data_dir));
+            app.manage(commands::steps::UiRecorder::default());
             app.manage(Mutex::new(ResultBook::default()));
             app.manage(Mutex::new(quit::QuitGate::default()));
             // Dossiers des projets ouverts surveillés : changements faits hors d'Arnod diffusés
@@ -241,6 +242,8 @@ pub fn run() {
             commands::steps::steps_pin,
             commands::steps::steps_run,
             commands::steps::ui_capture,
+            commands::steps::ui_record_start,
+            commands::steps::ui_record_stop,
             commands::trial::trial_send,
             commands::response::response_render,
             commands::response::response_preview,

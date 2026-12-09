@@ -601,6 +601,24 @@ const LOT_E: Record<string, Scenario> = {
       await g.attendre(150);
     },
   },
+  "4.3-h-enregistrement": {
+    description: "Étape IHM : enregistrement des gestes dans le navigateur du poste (4.3-h, IH3)",
+    setup: () => {
+      const core = boutiqueTestIhm();
+      const flow = core.workbench.flows.get("Clients/Créer puis lire un client");
+      const step = flow?.steps.find((s) => s.kind === "ui");
+      if (step?.kind === "ui" && step.actions[0])
+        step.actions[0].value = "https://recette.boutique.dev/pay/ord_8F2kQ";
+      return core;
+    },
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".step__name", "Payer sur la page de paiement");
+      await g.cliquer(".panel button", "Enregistrer dans le navigateur");
+      await g.attendre(150);
+    },
+  },
   "4.3-i": {
     description: "Étape IHM exécutée : capture, résultat de chaque action, extrait (4.3-i)",
     setup: boutiqueTestIhm,
