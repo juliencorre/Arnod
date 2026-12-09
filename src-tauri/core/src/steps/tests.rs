@@ -223,7 +223,6 @@ fn r2_autre_texte_sans_nature() {
         "   ",
         "api.boutique.dev/products",
         "ftp://serveur/fichier",
-        "SELECT * FROM orders",
         "https://",
         "https:///chemin",
         "TRACE https://api.boutique.dev",

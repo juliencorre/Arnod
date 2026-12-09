@@ -12,16 +12,25 @@ import {
   newRequest,
   okOutcome,
   soapRequest,
+  testView,
   websocketRequest,
 } from "../fakeWorkbench";
 import { boutiqueSchema, paymentSocket, scoringCert, socketOutcome } from "../fakeV3";
 import { PETSTORE_SOURCE } from "../fakeContracts";
+import IHM_CAPTURE from "./ihm-paiement.png?inline";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import { emptyOAuth2 } from "@/lib/auth";
 import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
 import { brunoSource, postmanSource, soapuiSource } from "../fakeImports";
 // V5 lot D : mocks.
 import { seedPaiements } from "../fakeMocks";
+import { boutique as boutiqueProduit } from "../fakeRecette";
+import { boutiqueRequirements, boutiqueRequirementTests } from "../fakeRequirements";
+import { boutiqueAnomalies } from "../fakeAnomalies";
+import { boutiqueCampaigns } from "../fakeCampaigns";
+import { DEFAULT_MODEL } from "../fakeDecisions";
+import { boutiqueDashboard } from "../fakeDashboard";
+import { boutiqueReview } from "../fakeReview";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -513,7 +522,132 @@ function boutiqueTestSoapWsse(): FakeCore {
   return core;
 }
 
+/** V6 lot B2 (4.4-b) : une étape SQL du catalogue dans « Créer puis lire un client ». */
+function boutiqueTestSql(): FakeCore {
+  const core = boutiqueTests();
+  const path = "Clients/Créer puis lire un client";
+  core.steps.pins[BOUTIQUE_TESTS] = { sql: "1.0.0" };
+  const flow = testView(core.workbench, path).flow;
+  flow.steps.push({
+    id: "q",
+    name: "Lire la commande en base",
+    kind: "nature",
+    nature: "sql",
+    subject: "SELECT status, total FROM orders WHERE customer = :id",
+    values: {
+      connection: "{{dbHost}}:5432/boutique",
+      user: "recette",
+      password: "coffre:",
+      parameters: ":id = {{client.id}}",
+    },
+  });
+  core.workbench.flows.set(path, flow);
+  return core;
+}
+
+/** V6 lot C (4.3-h, 4.3-i) : l'étape IHM « Payer sur la page de paiement » après la création. */
+function boutiqueTestIhm(): FakeCore {
+  const core = boutiqueTests();
+  const path = "Clients/Créer puis lire un client";
+  core.steps.pins[BOUTIQUE_TESTS] = { ui: "0.9.0" };
+  const flow = testView(core.workbench, path).flow;
+  flow.steps.splice(1, 0, {
+    id: "u",
+    name: "Payer sur la page de paiement",
+    kind: "ui",
+    headless: true,
+    actions: [
+      { kind: "open", value: "{{tplBase}}/pay/{{order.id}}" },
+      { kind: "fill", by: "label", target: "Numéro de carte", value: "{{tplCard}}" },
+      { kind: "click", by: "text", target: "Payer" },
+      { kind: "check", value: "Paiement accepté" },
+      { kind: "read", target: "#ref", variable: "paymentRef" },
+    ],
+  });
+  core.workbench.flows.set(path, flow);
+  const captures = ["01", "02", "03", "04", "05"].map((n) => `1765262400000-u/${n}.png`);
+  core.workbench.uiRuns.set(`${path}#u`, {
+    status: "passed",
+    durationMs: 2310,
+    extracted: [{ name: "paymentRef", source: "#ref", value: "PAY-9921", message: null }],
+    ui: {
+      browser: "Chrome 131",
+      headless: true,
+      url: "https://recette.boutique.dev/pay/ord_8F2kQ",
+      title: "Boutique · Paiement",
+      actions: [
+        { ok: true, durationMs: 820, capture: captures[0] },
+        { ok: true, durationMs: 140, capture: captures[1] },
+        { ok: true, durationMs: 610, capture: captures[2] },
+        { ok: true, durationMs: 35, capture: captures[3] },
+        { ok: true, durationMs: 12, value: "PAY-9921", capture: captures[4] },
+      ],
+      console: [],
+      network: [
+        { method: "GET", url: "https://recette.boutique.dev/pay/ord_8F2kQ", status: 200 },
+        { method: "GET", url: "https://recette.boutique.dev/assets/pay.css", status: 200 },
+        { method: "GET", url: "https://recette.boutique.dev/assets/pay.js", status: 200 },
+        { method: "POST", url: "https://recette.boutique.dev/api/payments", status: 201 },
+        { method: "GET", url: "https://recette.boutique.dev/api/payments/PAY-9921", status: 200 },
+        { method: "GET", url: "https://recette.boutique.dev/favicon.ico", status: 404 },
+      ],
+    },
+  });
+  for (const file of captures) core.workbench.uiCaptures.set(file, IHM_CAPTURE);
+  return core;
+}
+
 const LOT_E: Record<string, Scenario> = {
+  "4.3-h": {
+    description: "Étape IHM d'un test : navigateur du poste, actions, dernière exécution (4.3-h)",
+    setup: boutiqueTestIhm,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".step__name", "Payer sur la page de paiement");
+      await g.attendre(150);
+    },
+  },
+  "4.3-h-enregistrement": {
+    description: "Étape IHM : enregistrement des gestes dans le navigateur du poste (4.3-h, IH3)",
+    setup: () => {
+      const core = boutiqueTestIhm();
+      const flow = core.workbench.flows.get("Clients/Créer puis lire un client");
+      const step = flow?.steps.find((s) => s.kind === "ui");
+      if (step?.kind === "ui" && step.actions[0])
+        step.actions[0].value = "https://recette.boutique.dev/pay/ord_8F2kQ";
+      return core;
+    },
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".step__name", "Payer sur la page de paiement");
+      await g.cliquer(".panel button", "Enregistrer dans le navigateur");
+      await g.attendre(150);
+    },
+  },
+  "4.3-i": {
+    description: "Étape IHM exécutée : capture, résultat de chaque action, extrait (4.3-i)",
+    setup: boutiqueTestIhm,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".test button", "Exécuter le test");
+      await g.cliquer(".zone__tab-button", "Créer puis lire un client");
+      await g.cliquer(".step__name", "Payer sur la page de paiement");
+      await g.attendre(250);
+    },
+  },
+  "4.4-b-sql": {
+    description: "Étape SQL du catalogue dans un test : requête, connexion, mot de passe au coffre",
+    setup: boutiqueTestSql,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".step__name", "Lire la commande en base");
+      await g.attendre(150);
+    },
+  },
   "4.3-f": {
     description:
       "Étape SOAP d'un test : service WSDL, opération, enveloppe, XPath, options (4.3-f)",
@@ -756,6 +890,106 @@ export const SCENARIOS: Record<string, Scenario> = {
     setup: () => installFakeCore(firstRunSnapshot()),
     play: async (g) => {
       await g.saisir(".try__input", CURL_COLLEE);
+      await g.attendre(200);
+    },
+  },
+
+  // V6 lot B - Moteur WASM et nature SQL (docs/plan-v6.md, NA1).
+  "2.1-a-ter": {
+    description: "Une requête SQL collée dans « Essayer une étape », exécutée (2.1-a ter)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.saisir(".try__input", "SELECT status, total FROM orders WHERE id = :id");
+      await g.attendre(200);
+      await g.saisir(
+        '.nature-form input[placeholder="{{dbHost}}:5432/boutique"]',
+        "recette-db:5432/boutique",
+      );
+      await g.saisir(".nature-form__field:nth-child(3) input", "recette");
+      await g.saisir('.nature-form input[type="password"]', "motdepasse");
+      await g.saisir(".nature-form textarea", ":id = 42");
+      await g.cliquer(".try__form .button--primary", "Exécuter");
+      await g.attendre(200);
+    },
+  },
+
+  // V6 lot E - Nature Kafka (docs/plan-v6.md, NA3).
+  "2.1-a-quater": {
+    description: "Kafka choisi dans « Essayer une étape », message attendu reçu (2.1-a quater)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.cliquer(".try__nature");
+      await g.cliquer('[role="menuitemradio"]', "Kafka");
+      await g.saisir(".try__input", "orders.paid");
+      await g.cliquer(".segmented__option", "Début du topic");
+      await g.saisir('.nature-form input[placeholder="{{kafkaBrokers}}"]', "kafka-recette:9092");
+      await g.saisir(
+        '.nature-form input[placeholder="value.status = PAID"]',
+        "value.status = PAID",
+      );
+      await g.cliquer(".try__form .button--primary", "Exécuter");
+      await g.attendre(200);
+    },
+  },
+
+  // V6 lot F - Nature gRPC (docs/plan-v6.md, NA4).
+  "2.1-grpc": {
+    description: "gRPC reconnu dans « Essayer une étape », réponse en JSON (NA4)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.saisir(".try__input", "grpc://stock-recette:50051");
+      await g.saisir(
+        '.nature-form input[placeholder="protos/boutique.proto"]',
+        "protos/boutique.proto",
+      );
+      await g.saisir(
+        '.nature-form input[placeholder="boutique.Stock/Reserve"]',
+        "boutique.Stock/Reserve",
+      );
+      await g.saisir(
+        '.nature-form textarea[placeholder="{ … }"]',
+        '{ "sku": "A-1", "quantity": 2 }',
+      );
+      await g.cliquer(".try__form .button--primary", "Appeler");
+      await g.attendre(200);
+    },
+  },
+
+  // V6 lot G - SSH : SFTP et Batch sur un serveur (docs/plan-v6.md, NA2, NA5).
+  "2.1-sftp": {
+    description: "SFTP reconnu dans « Essayer une étape », fichier distant lu (NA5)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.saisir(".try__input", "sftp://depot@sftp.recette.local/sortant/factures.csv");
+      await g.saisir('.nature-form input[type="password"]', "motdepasse-de-test");
+      await g.cliquer(".try__form .button--primary", "Exécuter");
+      await g.attendre(200);
+    },
+  },
+  "2.1-batch-ssh": {
+    description: "Batch sur « Un serveur SSH » dans « Essayer une étape » (NA2)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.cliquer(".try__nature");
+      await g.cliquer('[role="menuitemradio"]', "Batch");
+      await g.cliquer(".segmented__option", "Un serveur SSH");
+      await g.saisir(".try__input", "./facturation.sh --date 2026-12-08");
+      await g.saisir('.nature-form input[placeholder="{{batchHost}}"]', "batch.recette.local");
+      await g.saisir('.nature-form input[type="password"]', "motdepasse-de-test");
+      await g.cliquer(".try__form .button--primary", "Lancer");
+      await g.attendre(200);
+    },
+  },
+
+  // V6 lot B2 - Nature Batch (docs/plan-v6.md, NA2).
+  "2.1-a-quinquies": {
+    description: "Batch choisi dans « Essayer une étape », commande lancée (2.1-a quinquies)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.cliquer(".try__nature");
+      await g.cliquer('[role="menuitemradio"]', "Batch");
+      await g.saisir(".try__input", "./facturation.sh --date 2026-12-08");
+      await g.cliquer(".try__form .button--primary", "Lancer");
       await g.attendre(200);
     },
   },
@@ -1632,6 +1866,7 @@ Object.assign(SCENARIOS, {
         tree: true,
         environments: false,
         contracts: false,
+        recette: false,
       } satisfies FilesChange);
       await g.attendre(200);
     },
@@ -3580,6 +3815,1138 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
       await g.cliquer(".catalog__name", "Kafka");
       await g.attendre(150);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V7 lot A - Produits et versions (6.1-a à 6.1-c, docs/plan-v7.md) ---------------------
+
+/** Projet ouvert avec le produit « Boutique » et ses cinq versions ; tests en plusieurs versions. */
+function produits(): FakeCore {
+  const core = paiements({ running: true });
+  core.recette.products[BOUTIQUE_TESTS] = [boutiqueProduit()];
+  const wb = core.workbench;
+  const copy = (from: string, to: string, version: string): void => {
+    wb.folders.add(to);
+    for (const [file, request] of [...wb.requests]) {
+      if (file.startsWith(`${from}/`))
+        wb.requests.set(`${to}/${file.slice(from.length + 1)}`, request);
+    }
+    core.recette.testVersions.set(to, version);
+  };
+  core.recette.testVersions.set("Paiements", "boutique-v2");
+  copy("Paiements", "Paiements (v3)", "boutique-v3");
+  copy("Paiements", "Rembourser", "boutique-lot-remboursement");
+  copy("Paiements", "Payer en 4 fois", "boutique-v3-1");
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "6.1-a": {
+    description: "Un produit : ses versions métier dans l'ordre de la liste (6.1-a)",
+    setup: () => produits(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".products__row--product", "Boutique");
+      await g.attendre(200);
+    },
+  },
+  "6.1-b": {
+    description: "Une version : position, contrats, ce qui s'applique en v3 (6.1-b)",
+    setup: () => produits(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".products__row--version", "v3en cours");
+      await g.attendre(250);
+    },
+  },
+  "6.1-c": {
+    description: "Nouvelle version : un numéro ou un libellé, et sa place dans la liste (6.1-c)",
+    setup: () => produits(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".products__row--product", "Boutique");
+      await g.attendre(150);
+      await g.cliquer(".product__head button", "+ Version");
+      await g.attendre(200);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V7 lot B1 - Exigences (6.2-a à 6.2-b quater, docs/plan-v7.md) ------------------------
+
+/** Produits et exigences de démonstration : Paiement, Sécurité, Exploitation. */
+function exigences(): FakeCore {
+  const core = produits();
+  boutiqueRequirements(core.requirements, BOUTIQUE_TESTS);
+  return core;
+}
+
+async function ouvrirExigence(g: Gestes, id: string): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".reqs__row--all", "Toutes les exigences");
+  await g.attendre(150);
+  await g.cliquer(".reqtab__id", id);
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "6.2-a": {
+    description:
+      "Référentiel d'exigences : dossier, type, criticité, versions, tests, état (6.2-a)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--all", "Toutes les exigences");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__check input");
+      await g.attendre(150);
+    },
+  },
+  "6.2-a bis": {
+    description: "Dossier ouvert : sous-dossiers et exigences, menu ⋯ (6.2-a bis)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__chevron");
+      await g.attendre(100);
+      await g.cliquer(".reqs__row--folder", "Paiement");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__link--folder", "Fractionné");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__head button", "⋯");
+      await g.attendre(150);
+    },
+  },
+  "6.2-a ter": {
+    description:
+      "Nouvelle exigence : identifiant proposé, critères, version de création (6.2-a ter)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--folder", "Paiement");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__head button", "+ Exigence");
+      await g.attendre(200);
+      await g.saisir(".reqform__title", "Prévenir avant chaque prélèvement");
+      await g.saisir(".reqform__criterion input", "E-mail trois jours avant le prélèvement");
+      await g.attendre(150);
+    },
+  },
+  "6.2-b": {
+    description:
+      "Une exigence : critères et leurs tests, cycle de vie, tests qui la couvrent (6.2-b)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+    },
+  },
+  "6.2-b bis": {
+    description: "Menu ⋯ d'une exigence : modifier, dupliquer, déplacer, terminer… (6.2-b bis)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__head button", "⋯");
+      await g.attendre(150);
+    },
+  },
+  "6.2-b ter": {
+    description: "Modifier : un critère change, Arnod demande si le sens change (6.2-b ter)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__head button", "Modifier");
+      await g.attendre(150);
+      await g.saisir(
+        ".reqform__criterion:nth-child(2) input",
+        "Commande de 150 € minimum, sinon le paiement fractionné est refusé (422)",
+      );
+      await g.attendre(450);
+      await g.cliquer(".req__meaning input[value='replace']");
+      await g.attendre(150);
+    },
+  },
+  "6.2-b quater": {
+    description: "Supprimer une exigence couverte : la terminer est recommandé (6.2-b quater)",
+    setup: () => exigences(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__head button", "⋯");
+      await g.attendre(150);
+      await g.cliquer("[role='menuitem']", "Supprimer");
+      await g.attendre(200);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V7 lot B2 - Liens, « Couvre », couverture, import (6.2-b quinquies à 6.2-d) ------------
+
+/** Exigences et les tests que citent leurs liens ; un fichier CSV prêt pour « Importer ». */
+function couverture(): FakeCore {
+  const core = exigences();
+  boutiqueRequirementTests(core.workbench);
+  core.requirements.csv = {
+    file: "exigences-paiement.csv",
+    rows: [
+      { id: "EX-PAI-020", title: "Payer par virement", folder: "Paiement" },
+      { title: "Reçu envoyé par courriel après paiement", folder: "Paiement" },
+      {
+        id: "EX-SEC-020",
+        title: "Mot de passe de 12 caractères au moins",
+        folder: "Sécurité",
+        type: "security",
+      },
+      { id: "EX-PAI-010", title: "Payer par carte bancaire" },
+    ],
+  };
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "6.2-b quinquies": {
+    description:
+      "Créer un test depuis un critère : nom, critères, dossier, version (6.2-b quinquies)",
+    setup: () => couverture(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__add", "+ Créer un test");
+      await g.attendre(250);
+    },
+  },
+  "6.2-c": {
+    description: "« Couvre » d'un test : exigences liées, recherche par identifiant (6.2-c)",
+    setup: () => couverture(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__add", "+ Test");
+      await g.attendre(250);
+      await g.saisir("#requirement-link-dialog input[type='text']", "Paiement 4 fois");
+      await g.cliquer("dialog[open] button", "Créer et ouvrir");
+      await g.attendre(300);
+      await g.cliquer(".covers__add", "+ Exigence");
+      await g.attendre(100);
+      await g.saisir(".covers input[role='combobox']", "EX-SEC");
+      await g.attendre(150);
+    },
+  },
+  "6.2-d": {
+    description: "Couverture d'une version : chiffres, par type, priorités, export (6.2-d)",
+    setup: () => couverture(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--all", "Toutes les exigences");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__mode", "Couverture");
+      await g.attendre(250);
+    },
+  },
+  "6.2-a import": {
+    description: "Importer (CSV) : aperçu des lignes, refus expliqués (6.2-a)",
+    setup: () => couverture(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--all", "Toutes les exigences");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__head button", "Importer (CSV)");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V7 lot C1 : validations, campagnes et plans de test (docs/plan-v7.md, 6.3) ------------
+
+/** Boutique v3 en validation : « Complète » jouée trois fois sur Recette fonctionnelle. */
+function campagnes(options: { seed?: boolean; hold?: number } = {}): FakeCore {
+  const core = couverture();
+  const wb = core.workbench;
+  wb.envs.push({
+    name: "Recette fonctionnelle",
+    color: "orange",
+    protected: false,
+    variables: [{ name: "baseUrl", value: "https://recette.boutique.dev" }],
+    locals: [],
+  });
+  wb.active = "Recette fonctionnelle";
+  wb.folderTags.set("commandes/Créer une commande", ["smoke"]);
+  wb.folderTags.set("paiements/Échéancier", ["smoke"]);
+  if (options.seed !== false) boutiqueCampaigns(core.campaigns, wb, core.recette, BOUTIQUE_TESTS);
+  if (options.hold !== undefined) core.campaigns.hold = options.hold;
+  return core;
+}
+
+async function ouvrirCampagne(g: Gestes, nom: string): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".camps__row--campaign", nom);
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "6.3-0": {
+    description: "Nouvelle validation : produit, version, ce que couvrira la validation (6.3-0)",
+    setup: () => campagnes({ seed: false }),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('button[aria-label^="Plus de sections pour boutique-tests"]');
+      await g.attendre(100);
+      await g.cliquer('button[aria-label="Afficher Campagnes"]');
+      await g.attendre(150);
+      await g.cliquer(".camps__add", "+ Nouvelle validation");
+      await g.attendre(300);
+    },
+  },
+  "6.3-a": {
+    description: "Validation de Boutique v3 : campagnes, résultats, tests réalisés (6.3-a)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".camps__row--validation", "Boutique v3");
+      await g.attendre(250);
+    },
+  },
+  "6.3-b": {
+    description: "Nouvelle campagne : nom, plan, autre campagne ou à la main (6.3-b)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".camps__row--validation", "Boutique v3");
+      await g.attendre(200);
+      await g.cliquer(".val button", "+ Campagne");
+      await g.attendre(200);
+      await g.saisir("#campaign-dialog input[placeholder='Smoke']", "Smoke");
+      await g.attendre(150);
+    },
+  },
+  "4.9-c": {
+    description: "Campagne par étiquettes : #smoke (4.9-c)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".camps__row--validation", "Boutique v3");
+      await g.attendre(200);
+      await g.cliquer(".val button", "+ Campagne");
+      await g.attendre(200);
+      await g.saisir("#campaign-dialog input[placeholder='Smoke']", "Smoke étiquetée");
+      await g.cliquer("#campaign-dialog input[value='tags']");
+      await g.attendre(100);
+      await g.saisir("#campaign-dialog input[aria-label='Étiquettes']", "#smoke");
+      await g.attendre(150);
+    },
+  },
+  "6.3-c": {
+    description: "Campagne Complète : 3 exécutions, évolution test par test (6.3-c)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirCampagne(g, "Complète");
+    },
+  },
+  "6.3-d": {
+    description: "Compte rendu de la campagne, généré depuis les exécutions (6.3-d)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirCampagne(g, "Complète");
+      await g.cliquer(".camp__head button", "Compte rendu");
+      await g.attendre(250);
+      await g.saisir(
+        ".camp__conclusion",
+        "Passage en pré-production possible si la régression sur le remboursement est corrigée.",
+      );
+      await g.attendre(100);
+    },
+  },
+  "6.3-e": {
+    description: "Plan de test : dossiers entiers, tests choisis, utilisé par (6.3-e)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".camps__row--plan", "Non-régression paiements");
+      await g.attendre(250);
+    },
+  },
+  "6.3-f": {
+    description: "Lancer sur Recette fonctionnelle : E4 en cours, comparée à E3 (6.3-f)",
+    setup: () => campagnes({ hold: 4 }),
+    play: async (g: Gestes) => {
+      await ouvrirCampagne(g, "Complète");
+      await g.cliquer(".camp__head button", "▶ Lancer sur");
+      await g.attendre(300);
+    },
+  },
+});
+
+/** V7 lot D1 : « Créer puis lire un client » porte une étape manuelle après la première. */
+function boutiqueTestManuel(): FakeCore {
+  const core = boutiqueTests();
+  const path = "Clients/Créer puis lire un client";
+  const flow = testView(core.workbench, path).flow;
+  flow.steps.splice(1, 0, {
+    id: "m",
+    name: "Vérifier le SMS de confirmation",
+    kind: "manual",
+    action: "Sur le téléphone de test, ouvrir le SMS reçu après le paiement.",
+    expected: "Le SMS cite la commande {{orderId}} et le montant {{total}} €.",
+  });
+  core.workbench.flows.set(path, flow);
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "4.6-a": {
+    description: "Étape manuelle dans un test : ce que la personne fait, l'attendu (4.6-a)",
+    setup: boutiqueTestManuel,
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".step__name", "Vérifier le SMS de confirmation");
+      await g.attendre(150);
+    },
+  },
+  "4.6-b": {
+    description:
+      "Pendant l'exécution : le test s'arrête sur l'étape manuelle et demande la réponse (4.6-b)",
+    setup: boutiqueTestManuel,
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".test button", "Exécuter le test");
+      await g.attendre(150);
+      await g.cliquer(".zone__tab-button", "Créer puis lire un client");
+      await g.attendre(200);
+    },
+  },
+  "4.6-c": {
+    description:
+      "Dans une campagne : ce test attend son intervention, les autres continuent (4.6-c)",
+    setup: () => {
+      const core = campagnes({ hold: 4 });
+      const path = "commandes/Créer une commande";
+      const flow = testView(core.workbench, path).flow;
+      flow.steps.push({
+        id: "m",
+        name: "Vérifier le SMS de confirmation",
+        kind: "manual",
+        action: "Sur le téléphone de test, ouvrir le SMS reçu après le paiement.",
+        expected: "Le SMS cite la commande {{orderId}}.",
+      });
+      core.workbench.flows.set(path, flow);
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirCampagne(g, "Complète");
+      await g.cliquer(".camp__head button", "▶ Lancer sur");
+      await g.attendre(300);
+    },
+  },
+});
+
+// --- V7 lot E1 : anomalies (docs/plan-v7.md, 6.4-a à 6.4-e) ---------------------------------
+
+/**
+ * « Créer une commande » de Boutique v3 sur Recette fonctionnelle : la réponse n'a pas l'en-tête
+ * `Location` attendu. `seed` : les anomalies de 6.4-b, ANO-0042 sur cette requête, avec `status`.
+ */
+function anomalies(
+  options: {
+    seed?: boolean;
+    status?: "created" | "inProgress" | "toVerify";
+    replay?: boolean;
+    /** Jira relié au projet (lot E2), et ANO-0042 avec son ticket. */
+    jira?: boolean;
+  } = {},
+): FakeCore {
+  const core = commandesLotE();
+  if (options.jira) {
+    core.anomalies.trackers[BOUTIQUE_TESTS] = {
+      kind: "jira",
+      host: "acme.atlassian.net",
+      project: "BOUT",
+      user: "recette@acme.fr",
+      mapping: [
+        { arnod: "created", tracker: "À faire" },
+        { arnod: "acknowledged", tracker: "À faire" },
+        { arnod: "inProgress", tracker: "En cours" },
+        { arnod: "toVerify", tracker: "Résolu" },
+        { arnod: "closed", tracker: "Fermé" },
+        { arnod: "rejected", tracker: "Ne sera pas corrigé" },
+      ],
+    };
+    core.anomalies.tokens["arnod-outil:jira:acme.atlassian.net"] = "jeton";
+  }
+  const wb = core.workbench;
+  core.recette.products[BOUTIQUE_TESTS] = [boutiqueProduit()];
+  wb.envs.push({
+    name: "Recette fonctionnelle",
+    color: "orange",
+    protected: false,
+    variables: [{ name: "baseUrl", value: "https://recette.boutique.dev" }],
+    locals: [],
+  });
+  wb.active = "Recette fonctionnelle";
+  const creer = wb.requests.get("commandes/creer.yml");
+  if (creer)
+    creer.assertions.push({
+      id: "location",
+      target: "headers.Location",
+      operator: "exists",
+      value: null,
+      origin: "manual",
+      enabled: true,
+    });
+  const sent = wb.nextSend;
+  if (!("kind" in sent))
+    wb.nextSend = {
+      ...sent,
+      passed: false,
+      assertions: [
+        ...sent.assertions,
+        {
+          id: "location",
+          target: "headers.Location",
+          passed: false,
+          message: "En-tête Location absent à la création d'une commande.",
+          actual: null,
+          ignored: false,
+        },
+      ],
+    };
+  if (options.seed !== false) {
+    boutiqueAnomalies(core.anomalies, BOUTIQUE_TESTS, "boutique-v3");
+    const a = core.anomalies.projects[BOUTIQUE_TESTS]?.get("ANO-0042");
+    if (a) {
+      a.origin.request = "commandes/creer.yml";
+      a.origin.test = "commandes";
+      const steps: ["acknowledged" | "inProgress" | "toVerify", string, string][] = [
+        [
+          "acknowledged",
+          "2026-11-06T14:02",
+          "Reproduit, l'en-tête n'est pas ajouté par le contrôleur.",
+        ],
+        ["inProgress", "2026-11-07T09:30", "livraison prévue en 3.0.4"],
+        ["toVerify", "2026-11-07T17:10", ""],
+      ];
+      const until = options.status ?? "created";
+      const last = steps.findIndex(([s]) => s === until);
+      for (const [status, at, text] of steps.slice(0, last + 1)) {
+        a.history.push({ at, by: "Équipe fabricant", kind: "status", status, text });
+        a.status = status;
+      }
+    }
+    if (options.replay !== undefined) core.anomalies.replayPasses = options.replay;
+    core.anomalies.now = "2026-11-08T09:15";
+    if (options.jira && a) {
+      a.history.push({
+        at: "2026-11-07T11:20",
+        by: "Léa (fabricant)",
+        kind: "comment",
+        text: "Correctif en revue, livré avec la 3.0.4.",
+      });
+      a.ticket = {
+        key: "BOUT-1287",
+        url: "https://acme.atlassian.net/browse/BOUT-1287",
+        status: "En cours",
+        seen: a.history.length,
+        comments: ["10001"],
+        syncedAt: "2026-11-08T09:10",
+      };
+    }
+  }
+  return core;
+}
+
+async function envoyerCreation(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer('[role="treeitem"]', "Créer une commande");
+  await g.cliquer(".editor__line button[type='submit']");
+  await g.attendre(150);
+}
+
+async function ouvrirAnomalie(g: Gestes, id: string): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".anoms__row", "Boutique v3");
+  await g.attendre(150);
+  await g.cliquer(".anl__open", id);
+  await g.attendre(200);
+}
+
+Object.assign(SCENARIOS, {
+  "6.4-a": {
+    description: "Créer une anomalie depuis l'assertion en échec, préremplie (6.4-a)",
+    setup: () => anomalies({ seed: false }),
+    play: async (g: Gestes) => {
+      await envoyerCreation(g);
+      await g.cliquer(".check__link", "Créer une anomalie");
+      await g.attendre(250);
+    },
+  },
+  "6.4-a-bis": {
+    description: "Déjà signalé : « Ajouter à ANO-0042 » remplace la création (6.4-a bis)",
+    setup: () => anomalies(),
+    play: async (g: Gestes) => {
+      await envoyerCreation(g);
+    },
+  },
+  "6.4-b": {
+    description: "Boutique v3 sur Recette fonctionnelle : ouvertes, par statut et gravité (6.4-b)",
+    setup: () => anomalies(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".anoms__row", "Boutique v3");
+      await g.attendre(150);
+      await g.cliquer(".anl__env", "Recette fonctionnelle");
+      await g.attendre(200);
+    },
+  },
+  "6.4-c": {
+    description: "Suivi : exécution d'origine, historique, « Rejouer le test » (6.4-c)",
+    setup: () => anomalies({ status: "inProgress" }),
+    play: async (g: Gestes) => {
+      await ouvrirAnomalie(g, "ANO-0042");
+    },
+  },
+  "6.4-d": {
+    description: "Clôturer après un rejeu réussi : résolution, version, cause (6.4-d)",
+    setup: () => anomalies({ status: "toVerify", replay: true }),
+    play: async (g: Gestes) => {
+      await ouvrirAnomalie(g, "ANO-0042");
+      await g.cliquer(".ano__actions button", "▶ Rejouer le test");
+      await g.attendre(250);
+      await g.saisir(".ano__close input[type='text']", "Boutique v3 · livraison 3.0.4");
+      await g.saisir(
+        ".ano__close textarea",
+        "Le contrôleur de création ajoute maintenant l'en-tête Location.",
+      );
+      await g.attendre(100);
+    },
+  },
+  "6.4-f": {
+    description: "Relier l'outil du fabricant : Jira, correspondance des statuts (6.4-f)",
+    setup: () => anomalies(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".anoms__row", "Boutique v3");
+      await g.attendre(150);
+      await g.cliquer(".anl__tracker button", "Relier l'outil du fabricant");
+      await g.attendre(200);
+      await g.saisir("#tracker-dialog .trk__grid > input:nth-of-type(1)", "acme.atlassian.net");
+      await g.saisir("#tracker-dialog .trk__grid > input:nth-of-type(2)", "BOUT");
+      await g.saisir("#tracker-dialog .trk__grid > input:nth-of-type(3)", "recette@acme.fr");
+      await g.saisir("#tracker-dialog .trk__token input", "jeton-de-demonstration");
+      await g.attendre(100);
+    },
+  },
+  "6.4-a-ticket": {
+    description: "Créer une anomalie : « Créer aussi dans Jira · BOUT » (6.4-a, lot E2)",
+    setup: () => anomalies({ seed: false, jira: true }),
+    play: async (g: Gestes) => {
+      await envoyerCreation(g);
+      await g.cliquer(".check__link", "Créer une anomalie");
+      await g.attendre(250);
+    },
+  },
+  "6.4-c-ticket": {
+    description: "Suivi avec le ticket Jira synchronisé, commentaire du fabricant (6.4-c, lot E2)",
+    setup: () => anomalies({ status: "inProgress", jira: true }),
+    play: async (g: Gestes) => {
+      await ouvrirAnomalie(g, "ANO-0042");
+    },
+  },
+  "6.4-e": {
+    description: "Rejeu en échec : la clôture est refusée, réouverture proposée (6.4-e)",
+    setup: () => anomalies({ status: "toVerify", replay: false }),
+    play: async (g: Gestes) => {
+      await ouvrirAnomalie(g, "ANO-0042");
+      await g.cliquer(".ano__actions button", "▶ Rejouer le test");
+      await g.attendre(250);
+    },
+  },
+});
+
+// --- V8 lot A : critères de sortie, décision et PV de recette (docs/plan-v8.md, 6.5) ---------
+
+/** Boutique v3 en validation, avec ses anomalies ouvertes sur Recette fonctionnelle. */
+function sortie(): FakeCore {
+  const core = campagnes();
+  boutiqueAnomalies(core.anomalies, BOUTIQUE_TESTS, "boutique-v3");
+  const model = structuredClone(DEFAULT_MODEL);
+  model.criteria.push({ kind: "minor", threshold: 5 });
+  model.environment = "Recette fonctionnelle";
+  core.decisions.models[BOUTIQUE_TESTS] = model;
+  core.decisions.validations[`${BOUTIQUE_TESTS}::boutique-v3`] = {
+    environment: null,
+    criteria: model.criteria.map((c) =>
+      c.kind === "criticalUncovered" ? { ...c, threshold: 3 } : { ...c },
+    ),
+    decisions: [],
+  };
+  return core;
+}
+
+async function ouvrirValidation(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".camps__row--validation", "Boutique v3");
+  await g.attendre(250);
+}
+
+async function prononcer(g: Gestes): Promise<void> {
+  await ouvrirValidation(g);
+  await g.cliquer(".exit button", "Prononcer la décision");
+  await g.attendre(200);
+  await g.saisir(
+    "#decision-dialog textarea",
+    "Mise en production possible après correction d'ANO-0042 et d'ANO-0040, vérifiée sur une nouvelle exécution.",
+  );
+  await g.attendre(100);
+}
+
+Object.assign(SCENARIOS, {
+  "6.5-a": {
+    description: "Réglages du projet → Critères de sortie, environnement de décision (6.5-a)",
+    setup: () => sortie(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[aria-label="Plus d\'actions sur boutique-tests"]');
+      await g.cliquer('[role="menuitem"]', "Réglages du projet…");
+      await g.attendre(150);
+      await g.cliquer('[role="tab"]', "Critères de sortie");
+      await g.attendre(200);
+    },
+  },
+  "6.5-b": {
+    description: "Validation de Boutique v3 : critères calculés sur E3, un seuil ajusté (6.5-b)",
+    setup: () => sortie(),
+    play: async (g: Gestes) => {
+      await ouvrirValidation(g);
+    },
+  },
+  "6.5-c": {
+    description: "Prononcer la décision : « Validée » indisponible, réserves reprises (6.5-c)",
+    setup: () => sortie(),
+    play: prononcer,
+  },
+  "6.5-d": {
+    description: "Le PV produit : aperçu, enregistrer, ouvrir, rattacher le PV signé (6.5-d)",
+    setup: () => sortie(),
+    play: async (g: Gestes) => {
+      await prononcer(g);
+      await g.cliquer("dialog[open] button", "Produire le PV de recette");
+      await g.attendre(300);
+    },
+  },
+  "6.5-e": {
+    description: "Après le rattachement : décision, PV signé, réserves suivies (6.5-e)",
+    setup: () => sortie(),
+    play: async (g: Gestes) => {
+      await prononcer(g);
+      await g.cliquer("dialog[open] button", "Produire le PV de recette");
+      await g.attendre(250);
+      await g.cliquer(".pv button", "Rattacher le PV signé");
+      await g.attendre(200);
+      await g.cliquer(".camps__row--validation", "Boutique v3");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V8 lot B : tableau de bord de la recette (docs/plan-v8.md, 6.7, 6.5-b bis) -------------
+
+/** Boutique v3 en validation, et les vues du tableau de bord de la maquette. */
+function tableauDeBord(): FakeCore {
+  const core = sortie();
+  boutiqueDashboard(core.dashboard, BOUTIQUE_TESTS, null);
+  return core;
+}
+
+async function ouvrirTableau(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".board-entry", "Tableau de bord");
+  await g.attendre(250);
+}
+
+async function ouvrirVersion(g: Gestes): Promise<void> {
+  await ouvrirTableau(g);
+  await g.cliquer(".prods__version", "v3");
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "6.7-a": {
+    description: "Tableau de bord des produits et activité récente (6.7-a)",
+    setup: () => tableauDeBord(),
+    play: ouvrirTableau,
+  },
+  "6.7-b": {
+    description: "Un produit par version : réussite, couverture, défauts (6.7-b)",
+    setup: () => tableauDeBord(),
+    play: async (g: Gestes) => {
+      await ouvrirTableau(g);
+      await g.cliquer(".prods__link", "Voir ›");
+      await g.attendre(250);
+    },
+  },
+  "6.5-b bis": {
+    description: "Boutique v3 sur Recette fonctionnelle : statut, tendance, critères (6.5-b bis)",
+    setup: () => tableauDeBord(),
+    play: ouvrirVersion,
+  },
+  "6.7-d": {
+    description: "Échecs de l'exécution E3, détail et historique (6.7-d)",
+    setup: () => tableauDeBord(),
+    play: async (g: Gestes) => {
+      await ouvrirVersion(g);
+      await g.cliquer(".ver__link", "Voir les échecs");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V8 lot C : analyse d'impact (6.6-a à 6.6-e) ------------------------------------------------
+
+/** La recette de la maquette, EX-PAI-012 modifiée et l'API Commandes passée en v2.5.0. */
+function impact(): FakeCore {
+  const core = sortie();
+  ajouterContratCommandes(core);
+  const contract = core.contracts.files.get("contracts/commandes.yaml");
+  if (contract) contract.version = "2.5.0";
+  const anomalies = core.anomalies.projects[BOUTIQUE_TESTS];
+  const tie = (id: string, test: string): void => {
+    const a = anomalies?.get(id);
+    if (!a) return;
+    a.origin.test = test;
+    a.origin.name = test.split("/").at(-1) ?? test;
+  };
+  tie("ANO-0040", "paiements/plusieurs-fois/Paiement en 3 fois");
+  tie("ANO-0038", "commandes/Créer une commande");
+  boutiqueReview(core.review, core.requirements, BOUTIQUE_TESTS);
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "6.6-a": {
+    description: "Exigence modifiée : bandeau, ancienne version, tests à revoir, anomalies (6.6-a)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__review button", "Voir l'ancienne version");
+      await g.attendre(150);
+    },
+  },
+  "6.6-b": {
+    description: "Test à revoir : bandeau « Toujours valable · Comparer » et ⟲ (6.6-b)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".row__name", "Créer une commande");
+      await g.attendre(250);
+    },
+  },
+  "6.6-c": {
+    description: "Contrat comparé à sa version précédente (6.6-c)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".contract-row__main", "API Commandes");
+      await g.attendre(250);
+    },
+  },
+  "6.6-d": {
+    description: "Couverture par environnement, anomalies ouvertes sur leurs exigences (6.6-d)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--all", "Toutes les exigences");
+      await g.attendre(150);
+      await g.cliquer("[role='tab']", "Couverture");
+      await g.attendre(250);
+    },
+  },
+  "6.6-e": {
+    description: "Tests à revoir, par cause (6.6-e)",
+    setup: () => impact(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".tree__review", "⟲");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V9 lot A : agent (4.10-a à 4.10-e) ------------------------------------------------------
+
+/** L'API Commandes de la maquette (v2.5.0, 4 opérations) et une clé au coffre. */
+function agent(): FakeCore {
+  const core = sortie();
+  ajouterContratCommandes(core);
+  const contract = core.contracts.files.get("contracts/commandes.yaml");
+  if (contract) {
+    contract.version = "2.5.0";
+    const op = (method: string, path: string, summary: string) => ({
+      key: `${method} ${path}`,
+      method,
+      path,
+      summary,
+      tag: "commandes",
+    });
+    contract.operations = [
+      op("POST", "/orders", "Créer une commande"),
+      op("GET", "/orders/{id}", "Lire une commande"),
+      op("POST", "/orders/{id}/cancel", "Annuler une commande"),
+      op("GET", "/orders", "Lister les commandes"),
+    ];
+  }
+  core.agent.key = "sk-ant-api03-maquette-7f3c";
+  return core;
+}
+
+async function genererContrat(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".contract-row__main", "API Commandes");
+  await g.attendre(150);
+  await g.cliquer(".contract__head button", "Générer des tests…");
+  await g.attendre(150);
+}
+
+Object.assign(SCENARIOS, {
+  "4.10-a": {
+    description:
+      "Générer des tests depuis un contrat : opérations, ce qui part chez Claude (4.10-a)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await genererContrat(g);
+      document.querySelectorAll<HTMLInputElement>("dialog[open] .gen__op input")[3]?.click();
+      await g.attendre(100);
+    },
+  },
+  "4.10-b": {
+    description: "Propositions de l'agent : cocher, aperçu, « Créer 3 tests » (4.10-b)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await genererContrat(g);
+      document.querySelectorAll<HTMLInputElement>("dialog[open] .gen__op input")[3]?.click();
+      await g.cliquer("dialog[open] button", "Générer");
+      await g.attendre(250);
+      const rows = document.querySelectorAll<HTMLInputElement>(".agt__row input");
+      rows[3]?.click();
+      await g.attendre(150);
+    },
+  },
+  "4.10-c": {
+    description: "Depuis une exigence : propositions par critère d'acceptation (4.10-c)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__head button", "Générer des tests");
+      await g.attendre(250);
+    },
+  },
+  "4.10-d": {
+    description: "Analyse d'un échec dans le run : cause, attendu et obtenu, actions (4.10-d)",
+    setup: () => {
+      const core = runCommandesV2();
+      core.agent.key = "sk-ant-api03-maquette-7f3c";
+      core.agent.analysis = {
+        category: "product",
+        confidence: "high",
+        title: "La transition vers « expédiée » est refusée",
+        explanation:
+          "Le contrat permet de passer une commande payée à « expédiée » (200). Le service a répondu 409 : il attend encore la préparation, une étape que le contrat ne décrit pas.",
+        expected: "status = 200",
+        obtained: "409 · « transition refusée »",
+        history: "réussi aux 6 envois précédents",
+        suggestions: [
+          { kind: "anomaly", label: "Créer une anomalie", assertion: null },
+          {
+            kind: "fixAssertion",
+            label: "C'est le test : attendre 409",
+            assertion: { target: "status", operator: "equals", value: "409" },
+          },
+          { kind: "rerun", label: "Relancer", assertion: null },
+        ],
+        sent: "Envoyé à Claude : l'étape, la requête et la réponse masquées, l'historique de l'étape.",
+        model: "Claude Opus 5.5",
+      };
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "commandes");
+      await g.cliquer(".folder__name", "v2");
+      await g.cliquer(".folder button", "Exécuter le dossier");
+      await g.attendre(200);
+      await g.cliquer(".run__name", "Changer le statut");
+      await g.attendre(200);
+      await g.cliquer(".run__side button", "Analyser avec l'agent");
+      await g.attendre(250);
+    },
+  },
+  "4.10-e": {
+    description: "Préférences › Agent : clé au coffre, modèle, effort (4.10-e)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await g.touche(",", { ctrlKey: true });
+      await g.cliquer(".preferences__section", "Agent");
+      await g.attendre(150);
+      await g.cliquer(".agent button", "Vérifier la clé");
+      await g.attendre(150);
+    },
+  },
+  "4.11-a": {
+    description: "Note de qualité d'un test : points gagnés et à reprendre (4.11-a)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".row__name", "Commandes");
+      await g.attendre(200);
+      await g.cliquer(".folder__view", "Qualité");
+      await g.attendre(200);
+      await g.cliquer(".fq__open", "Commander et payer");
+      await g.attendre(200);
+      await g.cliquer(".test__grade", "");
+      await g.attendre(200);
+    },
+  },
+  "4.11-b": {
+    description: "Vue d'un dossier : notes et répartition (4.11-b)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".row__name", "Commandes");
+      await g.attendre(200);
+      await g.cliquer(".folder__view", "Qualité");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+/** V9 lot B (4.11) : « Commandes » et ses tests notés, comme la maquette. */
+function qualite(): FakeCore {
+  const core = agent();
+  const wb = core.workbench;
+  const a = (target: string, value: string | number) => ({
+    id: target,
+    target,
+    operator: "equals" as const,
+    value,
+    origin: "manual" as const,
+    enabled: true,
+  });
+  const duree = {
+    id: "d",
+    target: "responseTime",
+    operator: "lessThan" as const,
+    value: 800,
+    origin: "manual" as const,
+    enabled: true,
+  };
+  const json = (content: string) => ({
+    kind: "json" as const,
+    variants: [{ title: "", content, form: [], parts: [], file: "", contentType: "" }],
+    selected: 0,
+    other: "",
+  });
+  const test = (name: string, steps: [string, Parameters<typeof newRequest>[1]][]) => {
+    const folder = `Commandes/${name}`;
+    wb.folders.add(folder);
+    steps.forEach(([step, o], i) => {
+      wb.requests.set(`${folder}/${String(i + 1)}.yml`, newRequest(step, { seq: i + 1, ...o }));
+    });
+  };
+  wb.folders.add("Commandes");
+  test("Commander et payer", [
+    [
+      "Créer une commande",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/orders",
+        body: json('{"sku":"SKU-42","price":"59.90"}'),
+        assertions: [a("status", 201), a("body.status", "pending"), a("body.total", "59.90")],
+        extractions: [{ name: "order.id", source: "body.id", enabled: true, scope: "runtime" }],
+      },
+    ],
+    [
+      "Payer la commande",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/payments/{{order.id}}",
+        assertions: [a("status", 200), a("body.paid", "true"), a("body.order", "{{order.id}}")],
+      },
+    ],
+  ]);
+  test("Créer une commande valide", [
+    [
+      "Créer",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/orders",
+        body: json('{"sku":"{{sku}}","qty":2}'),
+        assertions: [a("status", 201), a("body.status", "pending"), duree],
+      },
+    ],
+  ]);
+  test("Annuler une commande payée", [
+    [
+      "Annuler",
+      {
+        method: "POST",
+        url: "{{baseUrl}}/orders/{{order.id}}/cancel",
+        assertions: [a("status", 409), a("body.error", "paid"), duree],
+      },
+    ],
+  ]);
+  test("Rembourser", [
+    ["Rembourser", { method: "POST", url: "{{baseUrl}}/refunds", assertions: [a("status", 201)] }],
+  ]);
+  test("Lister les commandes", [["Lister", { url: "{{baseUrl}}/orders?status=pending" }]]);
+  return core;
+}
+
+/** V9 lot C (3.6) : l'onglet « Sécurité » du contrat « API Commandes ». */
+async function securite(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".contract-row__main", "API Commandes");
+  await g.attendre(150);
+  await g.cliquer(".contract__head button", "Sécurité…");
+  await g.attendre(200);
+}
+
+Object.assign(SCENARIOS, {
+  "3.6-a": {
+    description: "Tests de sécurité : contrôles tirés du contrat, environnement (3.6-a)",
+    setup: () => agent(),
+    play: securite,
+  },
+  "3.6-b": {
+    description: "Tests de sécurité : résultats, constats et échange (3.6-b)",
+    setup: () => agent(),
+    play: async (g: Gestes) => {
+      await securite(g);
+      await g.cliquer(".sec__head button", "Lancer");
+      await g.attendre(250);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+async function charge(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".row__name", "Commandes");
+  await g.attendre(200);
+  await g.cliquer('.row:has([data-path="Commandes/Commander et payer"]) .row__more');
+  await g.attendre(100);
+  await g.cliquer('[role="menuitem"]', "Charge…");
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "5.4-a": {
+    description: "Tests de charge : profil et seuils d'un test (5.4-a)",
+    setup: () => qualite(),
+    play: charge,
+  },
+  "5.4-b": {
+    description: "Tests de charge : chiffres, courbes, seuil dépassé, étapes (5.4-b)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await charge(g);
+      await g.cliquer(".chg__head button", "Lancer la charge");
+      await g.attendre(300);
     },
   },
 } satisfies Record<string, Scenario>);

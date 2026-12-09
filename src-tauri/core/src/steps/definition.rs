@@ -181,6 +181,26 @@ pub struct Definition {
     pub detect: Vec<Rule>,
     #[serde(default)]
     pub form: Vec<Field>,
+    /// Adresses que le moteur peut joindre, tirées des champs (V6, R5) : rien d'autre.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<NetworkAccess>>", optional))]
+    pub network: Vec<NetworkAccess>,
+    /// Champs dont la valeur est un fichier du projet (`.proto`…) : le cœur le lit, avec ses
+    /// imports, et le donne au moteur (V6 lot F).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<String>>", optional))]
+    pub files: Vec<String>,
+}
+
+/// Adresse permise au moteur : la valeur du champ `field` (`hôte[:port][/…]`), port `port` par
+/// défaut.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "StepNetworkAccess"))]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkAccess {
+    pub field: String,
+    pub port: u16,
 }
 
 impl Definition {
@@ -304,6 +324,15 @@ pub fn validate(definition: &Definition) -> Result<(), String> {
                 ));
             }
         }
+    }
+    if let Some(key) = definition
+        .files
+        .iter()
+        .find(|k| definition.field(k).is_none())
+    {
+        return Err(format!(
+            "fichier lu par le champ « {key} », absent du formulaire"
+        ));
     }
     for rule in &definition.detect {
         match rule {

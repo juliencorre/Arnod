@@ -1,6 +1,7 @@
 //! Sortie de `arnod run` (écrans 5.3-a et 4.9-d) : en-tête, une ligne par test (ou par étape
 //! pour un test lancé seul), résumé, rapports, code de sortie. Mise en forme pure.
 
+use arnod_core::flow::{ManualAnswer, ManualStep, ManualVerdict};
 use arnod_core::report::{Case, Summary, Verdict, duration_fr, item_failure};
 use arnod_core::workbench::{ItemStatus, RunItem};
 
@@ -24,7 +25,7 @@ pub fn scope(plan: &Plan, cases: usize, steps: usize, folders: usize, parallel: 
     match plan.kind {
         Kind::Test => format!("{} · {}", plan.title, plural(steps, "étape", "étapes")),
         Kind::Request => plan.title.clone(),
-        Kind::Tags => format!(
+        Kind::Tags | Kind::Campaign => format!(
             "{} · {} dans {} · {parallel} en parallèle",
             plan.title,
             plural(cases, "test", "tests"),
@@ -101,6 +102,44 @@ pub fn step_line(item: &RunItem, index: usize) -> String {
     line
 }
 
+/// Demande d'une étape manuelle au terminal (5.3-b) : consigne, attendu, puis la question.
+pub fn manual_prompt(ask: &ManualStep) -> String {
+    let number = ask.step.map(|n| format!("{n}  ")).unwrap_or_default();
+    let mut text = format!("  ◐ {number}ÉTAPE MANUELLE · {}\n", ask.name);
+    for (title, body) in [("À faire", &ask.action), ("Attendu", &ask.expected)] {
+        text.push_str(&format!("      {title}\n"));
+        for line in body.lines() {
+            text.push_str(&format!("      {line}\n"));
+        }
+    }
+    text.push_str("      Réponse ? [r]éussi [é]chec [b]loqué (+ commentaire) : ");
+    text
+}
+
+/// Lit la réponse tapée : première lettre (r, é ou e, b), puis un commentaire facultatif.
+pub fn parse_manual(line: &str) -> Option<ManualAnswer> {
+    let line = line.trim();
+    let mut chars = line.chars();
+    let first = chars.next()?.to_lowercase().next()?;
+    let verdict = match first {
+        'r' => ManualVerdict::Passed,
+        'é' | 'e' => ManualVerdict::Failed,
+        'b' => ManualVerdict::Blocked,
+        _ => return None,
+    };
+    // « réussi », « échec », « bloqué » écrits en entier ne font pas partie du commentaire.
+    let rest = chars.as_str();
+    let word = ["éussi", "chec", "loqué", "eussi", "loque"]
+        .iter()
+        .find_map(|w| rest.strip_prefix(w))
+        .unwrap_or(rest);
+    let comment = word
+        .trim_start_matches([' ', ':', '-', ','])
+        .trim()
+        .to_owned();
+    Some(ManualAnswer { verdict, comment })
+}
+
 /// « 25 réussis · 3 en échec · 3,4 s ».
 pub fn summary(summary: &Summary) -> String {
     let mut parts = vec![plural(summary.passed, "réussi", "réussis")];
@@ -119,6 +158,54 @@ pub fn summary(summary: &Summary) -> String {
 /// « Rapports : rapports\junit.xml · rapports\allure-results\ ».
 pub fn reports(paths: &[String]) -> String {
     format!("Rapports : {}", paths.join(" · "))
+}
+
+#[cfg(test)]
+mod manual_tests {
+    use super::*;
+
+    /// 5.3-b : la consigne et l'attendu, puis la question.
+    #[test]
+    fn d1_demande_au_terminal() {
+        let ask = ManualStep {
+            name: "Vérifier le SMS de confirmation".into(),
+            test: "commandes/parcours-achat".into(),
+            step: Some(4),
+            action: "Ouvrir le SMS reçu.".into(),
+            expected: "Le SMS cite ord_8F2kQ.".into(),
+            waiting: true,
+            verdict: None,
+            comment: String::new(),
+        };
+        assert_eq!(
+            manual_prompt(&ask),
+            "  ◐ 4  ÉTAPE MANUELLE · Vérifier le SMS de confirmation\n      À faire\n      Ouvrir le SMS reçu.\n      Attendu\n      Le SMS cite ord_8F2kQ.\n      Réponse ? [r]éussi [é]chec [b]loqué (+ commentaire) : "
+        );
+    }
+
+    #[test]
+    fn d1_reponse_tapee() {
+        let read = |l: &str| parse_manual(l).map(|a| (a.verdict, a.comment));
+        assert_eq!(read("r"), Some((ManualVerdict::Passed, String::new())));
+        assert_eq!(
+            read("R reçu en 3 s"),
+            Some((ManualVerdict::Passed, "reçu en 3 s".into()))
+        );
+        assert_eq!(
+            read("é pas de SMS"),
+            Some((ManualVerdict::Failed, "pas de SMS".into()))
+        );
+        assert_eq!(
+            read("echec : pas de SMS"),
+            Some((ManualVerdict::Failed, "pas de SMS".into()))
+        );
+        assert_eq!(
+            read("bloqué téléphone absent"),
+            Some((ManualVerdict::Blocked, "téléphone absent".into()))
+        );
+        assert_eq!(read("  "), None);
+        assert_eq!(read("x"), None);
+    }
 }
 
 #[cfg(test)]

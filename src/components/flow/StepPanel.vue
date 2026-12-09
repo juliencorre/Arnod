@@ -9,11 +9,15 @@
 import { computed, ref, useId, watch } from "vue";
 
 import StepExecution from "@/components/flow/StepExecution.vue";
+import UiExecution from "@/components/flow/UiExecution.vue";
+import UiStepEditor from "@/components/flow/UiStepEditor.vue";
+import NatureForm from "@/components/home/NatureForm.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { OPERATORS } from "@/lib/assertions";
-import { KIND_LABELS, formatMs, following, stepName, stepRequest } from "@/lib/flow";
+import { formatMs, following, stepName, stepRequest, stepKindLabel } from "@/lib/flow";
 import { onTablistKeydown } from "@/lib/tablist";
 import { useContractsStore } from "@/stores/contracts";
+import { useStepsStore } from "@/stores/steps";
 import { useImportStore } from "@/stores/imports";
 import { type StepPanelTab, useFlowsStore } from "@/stores/flows";
 import { useTemplatesStore } from "@/stores/templates";
@@ -52,6 +56,37 @@ const contracts = useContractsStore();
 const workbench = useWorkbenchStore();
 const templates = useTemplatesStore();
 const toasts = useToastStore();
+const steps = useStepsStore();
+
+// --- Étape d'une nature du catalogue (V6 lot B2 : SQL, Batch…) ----------------------------------
+
+/** Définition de la nature de l'étape, d'après le catalogue du projet. */
+const natureDef = computed(() => {
+  const step = props.step;
+  if (step.kind !== "nature") return null;
+  return steps.viewOf(props.projectId)?.natures.find((n) => n.id === step.nature) ?? null;
+});
+
+watch(
+  () => (props.step.kind === "nature" ? props.projectId : null),
+  (project) => {
+    if (project !== null && steps.viewOf(project) === null)
+      void steps.loadFor(project).catch(() => undefined);
+  },
+  { immediate: true },
+);
+
+/** Marque d'une variable, écrite dans l'aide (une interpolation ne peut pas la contenir). */
+const VARIABLE_MARK = "{{variables}}";
+
+const natureValues = computed({
+  get: () => (props.step.kind === "nature" ? props.step.values : {}),
+  set: (values: Record<string, string>) => {
+    update((s) => {
+      if (s.kind === "nature") s.values = values;
+    });
+  },
+});
 
 const index = computed(() => props.flow.steps.findIndex((s) => s.id === props.step.id));
 const request = computed(() => stepRequest(props.step, props.view.steps));
@@ -90,14 +125,35 @@ const TAB_LABELS: Record<StepPanelTab, string> = {
   result: "Résultat",
   sent: "Envoyé",
   response: "Réponse",
+  actions: "Actions",
+  console: "Console",
+  network: "Réseau",
   definition: "Définition",
 };
 
-/** Onglets montrés : seulement pour une étape exécutée ; Envoyé et Réponse pour une requête. */
+/** Libellé d'un onglet ; console et réseau d'une étape IHM avec leur nombre (4.3-i). */
+function tabLabel(tab: StepPanelTab): string {
+  const ui = props.item?.ui;
+  if (ui && tab === "console") return `Console ${String(ui.console.length)}`;
+  if (ui && tab === "network") return `Réseau ${String(ui.network.length)}`;
+  return TAB_LABELS[tab];
+}
+
+/** Onglets montrés : seulement pour une étape exécutée ; Envoyé et Réponse pour une requête ;
+ * Actions, Console et Réseau pour une étape IHM (4.3-i). */
 const tabs = computed<StepPanelTab[]>(() => {
   if (props.item === null || justInserted.value) return [];
+  if (props.item.ui) return ["result", "actions", "console", "network", "definition"];
   return exchanged.value ? ["result", "sent", "response", "definition"] : ["result", "definition"];
 });
+
+/** Étape IHM du brouillon, pour son exécution et sa définition. */
+const uiStep = computed(() => (props.step.kind === "ui" ? props.step : null));
+const UI_TABS = ["result", "actions", "console", "network"] as const;
+type UiTab = (typeof UI_TABS)[number];
+function isUiTab(tab: StepPanelTab): tab is UiTab {
+  return (UI_TABS as readonly string[]).includes(tab);
+}
 
 /** Onglet choisi, gardé d'une étape à l'autre ; la définition seule sans exécution. */
 const shownTab = computed<StepPanelTab>(() =>
@@ -392,7 +448,7 @@ const linkedTo = computed(() => {
 <template>
   <section class="panel" :aria-label="`Étape ${index + 1}`">
     <header class="panel__head">
-      <span class="panel__kind">Étape · {{ soap ? "SOAP" : KIND_LABELS[step.kind] }}</span>
+      <span class="panel__kind">Étape · {{ soap ? "SOAP" : stepKindLabel(step) }}</span>
       <span v-if="justInserted && !soap?.operation" class="panel__new">à configurer</span>
     </header>
     <label v-if="step.kind !== 'request'" class="panel__field">
@@ -431,7 +487,7 @@ const linkedTo = computed(() => {
           :tabindex="shownTab === t ? 0 : -1"
           @click="flows.panelTab = t"
         >
-          {{ TAB_LABELS[t] }}
+          {{ tabLabel(t) }}
         </button>
       </div>
       <div
@@ -442,7 +498,15 @@ const linkedTo = computed(() => {
         :aria-labelledby="`${tabsId}-${shownTab}`"
         tabindex="0"
       >
+        <UiExecution
+          v-if="item.ui && uiStep && isUiTab(shownTab)"
+          :project-id="projectId"
+          :item="item"
+          :actions="uiStep.actions"
+          :tab="shownTab"
+        />
         <StepExecution
+          v-else-if="shownTab === 'result' || shownTab === 'sent' || shownTab === 'response'"
           :project-id="projectId"
           :item="item"
           :tab="shownTab"
@@ -886,6 +950,84 @@ const linkedTo = computed(() => {
           utilisez une étape REST.
         </p>
       </template>
+
+      <!-- Étape manuelle (V7 lot D1, 4.6-a) -->
+      <template v-if="step.kind === 'manual'">
+        <label class="panel__field">
+          <span class="panel__label">Ce que la personne fait</span>
+          <textarea
+            class="panel__input"
+            rows="3"
+            placeholder="Sur le téléphone de test, ouvrir le SMS reçu après le paiement."
+            :value="step.action"
+            @input="
+              update((s) => {
+                if (s.kind === 'manual') s.action = ($event.target as HTMLTextAreaElement).value;
+              })
+            "
+          />
+        </label>
+        <label class="panel__field">
+          <span class="panel__label">Résultat attendu</span>
+          <textarea
+            class="panel__input"
+            rows="3"
+            placeholder="Le SMS cite la commande {{orderId}}."
+            :value="step.expected"
+            @input="
+              update((s) => {
+                if (s.kind === 'manual') s.expected = ($event.target as HTMLTextAreaElement).value;
+              })
+            "
+          />
+        </label>
+        <div class="panel__block">
+          <p class="panel__label">Réponse demandée</p>
+          <p class="panel__line">Réussi · Échec · Bloqué</p>
+          <p class="panel__muted">
+            avec un commentaire si besoin. Le test s'arrête sur cette étape le temps de la réponse ;
+            les <code>{{ VARIABLE_MARK }}</code> des étapes précédentes sont remplacées.
+          </p>
+        </div>
+      </template>
+
+      <!-- Nature du catalogue (V6 lot B2) -->
+      <template v-if="step.kind === 'nature'">
+        <template v-if="natureDef">
+          <label class="panel__field">
+            <span class="panel__label">{{ natureDef.subject.label }}</span>
+            <textarea
+              class="panel__code"
+              spellcheck="false"
+              rows="3"
+              :placeholder="natureDef.subject.placeholder"
+              :value="step.subject"
+              @input="
+                update((s) => {
+                  if (s.kind === 'nature') s.subject = ($event.target as HTMLTextAreaElement).value;
+                })
+              "
+            />
+          </label>
+          <NatureForm v-model="natureValues" :nature="natureDef" in-step />
+          <p class="panel__muted">
+            Les <code>{{ VARIABLE_MARK }}</code> du test et de l'environnement sont remplacées avant
+            l'exécution.
+          </p>
+        </template>
+        <p v-else class="panel__muted">
+          La nature « {{ step.nature }} » n'est pas dans le catalogue de ce projet : ajoutez-la
+          depuis le catalogue des étapes.
+        </p>
+      </template>
+
+      <!-- Étape IHM (V6 lot C, 4.3-h) -->
+      <UiStepEditor
+        v-if="uiStep"
+        :step="uiStep"
+        :item="item"
+        @change="(changed) => flows.setStep(projectId, path, changed)"
+      />
 
       <!-- Test existant -->
       <template v-if="step.kind === 'test'">

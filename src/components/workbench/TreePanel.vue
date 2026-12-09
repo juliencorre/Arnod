@@ -42,10 +42,12 @@ import { filterTree, parseFilter } from "@/lib/treeFilter";
 import { onTreeKeydown, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { namingTexts, TREE_NAMING, type NamingEnd, type NamingKind } from "@/lib/treeNaming";
 import { useCatalogStore } from "@/stores/catalog";
+import { useReviewStore } from "@/stores/review";
 import { useSelectionStore } from "@/stores/selection";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toasts";
+import { useLoadStore } from "@/stores/load";
 import { useTransferStore } from "@/stores/transfer";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -64,6 +66,7 @@ const props = withDefaults(
 );
 
 const workbench = useWorkbenchStore();
+const loads = useLoadStore();
 /** Arborescence sans les requêtes liées à un contrat, calculée par le cœur (R5). */
 const nodes = computed(() => workbench.trees[props.projectId]?.tests ?? []);
 const projectName = computed(() => useCatalogStore().projectById(props.projectId)?.name ?? "");
@@ -76,6 +79,11 @@ const transfer = useTransferStore();
 const selection = useSelectionStore();
 
 // --- Section repliable et filtre (lot D) ---------------------------------------
+
+// V8 lot C (6.6-e) : « ⟲ N À revoir » en tête du référentiel, tant qu'un test est marqué.
+const review = useReviewStore();
+review.ensure(props.projectId);
+const reviewCount = computed(() => review.count(props.projectId));
 
 const open = computed(() =>
   sidebar.isSectionOpen(props.projectId, "tests", nodes.value.length === 0),
@@ -424,6 +432,10 @@ async function onAction(id: string, node: TreeNode, target?: string): Promise<vo
     case "copy-command":
       await guard(() => workbench.copyCommand(props.projectId, node.path));
       break;
+    case "load":
+      // V9 lot D (CH1) : la charge du test, dans un onglet.
+      await guard(() => loads.open(props.projectId, node.path));
+      break;
     case "new-test":
       await create("test", node.path);
       break;
@@ -530,6 +542,17 @@ defineExpose({ newTest, newRequest, newGraphql, newWebsocket, newSoap, newFolder
     </SectionHeading>
     <!-- 1.2-h : le contenu de la bande, rattaché à l'icône de la section par un trait. -->
     <div v-if="open" class="tree__body">
+      <button
+        v-if="reviewCount > 0"
+        type="button"
+        class="tree__ghost tree__review"
+        @click="review.open(projectId, true)"
+        @dblclick="review.open(projectId)"
+      >
+        <span class="tree__lead tree__mark" aria-hidden="true">⟲</span>
+        <span class="tree__review-count">{{ reviewCount }}</span>
+        À revoir
+      </button>
       <TreeFilter
         v-if="filterShown"
         ref="filterField"
@@ -663,6 +686,18 @@ defineExpose({ newTest, newRequest, newGraphql, newWebsocket, newSoap, newFolder
   color: var(--color-link);
   background: none;
   cursor: pointer;
+}
+
+.tree__review {
+  color: var(--color-text);
+}
+
+.tree__mark {
+  color: var(--color-text);
+}
+
+.tree__review-count {
+  font-weight: 600;
 }
 
 .tree__ghost:hover {

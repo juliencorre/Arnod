@@ -1,8 +1,16 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
-import { ipc } from "@/lib/ipc";
-import type { Detection, StepCatalog, StepCheck, StepNature, TrialResult } from "@/types/ipc";
+import { events, ipc } from "@/lib/ipc";
+import type {
+  Detection,
+  StepCatalog,
+  StepCheck,
+  StepNature,
+  StepRunResult,
+  TrialResult,
+  UiRecording,
+} from "@/types/ipc";
 
 /**
  * Catalogue des natures d'étape et essais sans projet
@@ -92,11 +100,86 @@ export const useStepsStore = defineStore("steps", () => {
     }
   }
 
+  /**
+   * « Exécuter » une nature du catalogue (V6 lot B, 2.1-a ter) : son module joue l'étape, le
+   * résultat revient tel quel (rien n'est gardé ; le délai de la nature borne l'attente).
+   */
+  function run(
+    natureId: string,
+    subject: string,
+    values: Record<string, string>,
+  ): Promise<StepRunResult> {
+    return ipc.stepsRun(natureId, subject, values);
+  }
+
   async function cancel(): Promise<void> {
     if (sendingId.value !== null) await ipc.requestCancel(sendingId.value);
   }
 
+  /** Captures IHM déjà lues (`projet/fichier` → adresse `data:`), le temps de la session. */
+  const captures = new Map<string, string>();
+
+  /** Capture d'une action IHM (V6 lot C, 4.3-i), gardée sur le poste ; relue une fois. */
+  async function capture(project: string, file: string): Promise<string> {
+    const key = `${project}/${file}`;
+    const known = captures.get(key);
+    if (known !== undefined) return known;
+    const url = await ipc.uiCapture(project, file);
+    captures.set(key, url);
+    return url;
+  }
+
+  /**
+   * Enregistrement IHM en cours (V6 lot D1, IH3) : l'étape visée, le navigateur et les gestes
+   * reçus jusqu'ici. Le cœur ouvre le navigateur et relève les gestes ; ici, on ne fait que
+   * suivre.
+   */
+  const recording = ref<{ stepId: string; browser: string; live: UiRecording } | null>(null);
+  let stopListening: (() => void) | null = null;
+
+  function currentRecording(): typeof recording.value {
+    return recording.value;
+  }
+
+  async function startRecording(stepId: string, url: string): Promise<void> {
+    if (recording.value !== null) await stopRecording();
+    recording.value = {
+      stepId,
+      browser: "",
+      live: { actions: [{ kind: "open", value: url }], secrets: [], closed: false },
+    };
+    const off = await events.onUiRecording((live) => {
+      if (recording.value) recording.value.live = live;
+    });
+    try {
+      const browser = await ipc.uiRecordStart(url);
+      // Relu après l'attente : un arrêt a pu passer entre-temps.
+      const now = currentRecording();
+      if (now?.stepId === stepId) now.browser = browser;
+      stopListening = off;
+    } catch (error) {
+      off();
+      recording.value = null;
+      throw error;
+    }
+  }
+
+  /** Ferme le navigateur et rend les gestes enregistrés. */
+  async function stopRecording(): Promise<UiRecording> {
+    try {
+      return await ipc.uiRecordStop();
+    } finally {
+      stopListening?.();
+      stopListening = null;
+      recording.value = null;
+    }
+  }
+
   return {
+    capture,
+    recording,
+    startRecording,
+    stopRecording,
     catalog,
     byProject,
     seen,
@@ -113,6 +196,7 @@ export const useStepsStore = defineStore("steps", () => {
     nature,
     detect,
     send,
+    run,
     cancel,
   };
 });

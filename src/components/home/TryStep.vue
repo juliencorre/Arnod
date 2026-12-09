@@ -16,6 +16,7 @@
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
 import NatureForm from "@/components/home/NatureForm.vue";
+import StepRunOutput from "@/components/home/StepRunOutput.vue";
 import NaturePill from "@/components/steps/NaturePill.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
@@ -28,7 +29,7 @@ import { useNavigationStore } from "@/stores/navigation";
 import { useStepsStore } from "@/stores/steps";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { CurlImport, Detection } from "@/types/ipc";
+import type { CurlImport, Detection, StepRunResult } from "@/types/ipc";
 
 /**
  * `autofocus` : l'entrée a le focus au chargement, en tête de l'accueil (ER5). `primary` :
@@ -58,10 +59,22 @@ const detected = ref<Detection | null>(null);
 const values = ref<Record<string, string>>({});
 const sending = ref(false);
 const error = ref<string | null>(null);
+/** Résultat d'une nature du catalogue (module WASM), montré sous le formulaire (2.1-a ter). */
+const result = ref<StepRunResult | null>(null);
 /** Commande cURL collée : secrets retirés et options signalées, jusqu'à la fin de l'essai. */
 const imported = ref<CurlImport | null>(null);
 
 const nature = computed(() => steps.nature(chosen.value ?? detected.value?.nature ?? null));
+/** Titre de la sortie du résultat : ce qu'affiche un traitement, lit SFTP ou répond un service. */
+const outputLabel = computed(() => {
+  const id = nature.value?.id;
+  return id === "batch" ? "Sortie" : id === "sftp" ? "Contenu" : "Réponse";
+});
+/** La nature vient du catalogue et s'exécute par son module, sans être gardée. */
+// Nature jouée par le cœur hors d'une requête (module WASM, Batch) : résultat générique.
+/** Nature du catalogue (module, Batch, SFTP) : jouée par `steps_run`, rien n'est gardé. */
+const fromCatalog = computed(() => nature.value?.origin === "catalog");
+
 const placeholder = computed(() =>
   nature.value ? nature.value.subject.placeholder : "Une adresse ou une commande cURL…",
 );
@@ -153,6 +166,7 @@ const importNote = computed(() => {
 function choose(id: string): void {
   chosen.value = id === "" ? null : id;
   error.value = null;
+  result.value = null;
   void nextTick(() => input.value?.focus());
 }
 
@@ -162,6 +176,7 @@ function reset(): void {
   detected.value = null;
   values.value = {};
   error.value = null;
+  result.value = null;
   imported.value = null;
 }
 
@@ -186,6 +201,17 @@ async function send(): Promise<void> {
   }
   sending.value = true;
   error.value = null;
+  if (fromCatalog.value) {
+    try {
+      result.value = await steps.run(current.id, text.value.trim(), values.value);
+    } catch (cause) {
+      result.value = null;
+      error.value = cause instanceof IpcError ? cause.message : String(cause);
+    } finally {
+      sending.value = false;
+    }
+    return;
+  }
   try {
     const secrets = Object.fromEntries(
       (imported.value?.secrets ?? []).map((secret) => [secret.name, secret.value]),
@@ -282,7 +308,8 @@ async function send(): Promise<void> {
             ×
           </button>
         </div>
-        <BaseButton v-if="sending" @click="guard(() => steps.cancel())">Annuler</BaseButton>
+        <BaseButton v-if="sending && fromCatalog" disabled>{{ nature?.action }}</BaseButton>
+        <BaseButton v-else-if="sending" @click="guard(() => steps.cancel())">Annuler</BaseButton>
         <BaseButton v-else type="submit" :variant="primary ? 'primary' : 'secondary'">
           {{ nature?.action ?? "Essayer" }}
         </BaseButton>
@@ -296,8 +323,11 @@ async function send(): Promise<void> {
         </p>
         <p v-for="line in importNote.ignored" :key="line" class="try__ignored">{{ line }}</p>
       </div>
-      <p v-if="sending" class="try__sending" role="status">Envoi en cours…</p>
+      <p v-if="sending" class="try__sending" role="status">
+        {{ fromCatalog ? "Exécution en cours…" : "Envoi en cours…" }}
+      </p>
       <p v-if="error" :id="ids.error" class="try__error" role="alert">{{ error }}</p>
+      <StepRunOutput v-if="result && !sending" :result="result" :output-label="outputLabel" />
     </form>
   </section>
 </template>

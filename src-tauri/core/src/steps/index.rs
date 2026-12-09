@@ -39,7 +39,7 @@ pub const FIRST_SEEN: &str = "2026.11.01";
 pub const ALWAYS: [&str; 3] = ["rest", "soap", "script"];
 
 /// Moteurs intégrés déjà livrés : leurs natures s'exécutent.
-const READY_ENGINES: [&str; 3] = ["http", "soap", "script"];
+const READY_ENGINES: [&str; 6] = ["http", "soap", "script", "batch", "ui", "ssh"];
 
 /// Clé de l'épinglage dans `extensions.arnod`.
 pub const PINS: &str = "steps";
@@ -363,5 +363,8 @@ pub fn older(a: &str, b: &str) -> bool {
 
 /// Le moteur de la nature est livré : elle s'exécute dans un test.
 pub fn runnable(definition: &Definition) -> bool {
-    matches!(&definition.engine, Engine::Builtin { id, .. } if READY_ENGINES.contains(&id.as_str()))
+    match &definition.engine {
+        Engine::Builtin { id, .. } => READY_ENGINES.contains(&id.as_str()),
+        Engine::Wasm { .. } => super::run::available(definition),
+    }
 }
