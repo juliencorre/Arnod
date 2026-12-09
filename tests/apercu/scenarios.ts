@@ -12,6 +12,7 @@ import {
   newRequest,
   okOutcome,
   soapRequest,
+  testView,
   websocketRequest,
 } from "../fakeWorkbench";
 import { boutiqueSchema, paymentSocket, scoringCert, socketOutcome } from "../fakeV3";
@@ -513,7 +514,40 @@ function boutiqueTestSoapWsse(): FakeCore {
   return core;
 }
 
+/** V6 lot B2 (4.4-b) : une étape SQL du catalogue dans « Créer puis lire un client ». */
+function boutiqueTestSql(): FakeCore {
+  const core = boutiqueTests();
+  const path = "Clients/Créer puis lire un client";
+  core.steps.pins[BOUTIQUE_TESTS] = { sql: "1.0.0" };
+  const flow = testView(core.workbench, path).flow;
+  flow.steps.push({
+    id: "q",
+    name: "Lire la commande en base",
+    kind: "nature",
+    nature: "sql",
+    subject: "SELECT status, total FROM orders WHERE customer = :id",
+    values: {
+      connection: "{{dbHost}}:5432/boutique",
+      user: "recette",
+      password: "coffre:",
+      parameters: ":id = {{client.id}}",
+    },
+  });
+  core.workbench.flows.set(path, flow);
+  return core;
+}
+
 const LOT_E: Record<string, Scenario> = {
+  "4.4-b-sql": {
+    description: "Étape SQL du catalogue dans un test : requête, connexion, mot de passe au coffre",
+    setup: boutiqueTestSql,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer puis lire un client");
+      await g.cliquer(".step__name", "Lire la commande en base");
+      await g.attendre(150);
+    },
+  },
   "4.3-f": {
     description:
       "Étape SOAP d'un test : service WSDL, opération, enveloppe, XPath, options (4.3-f)",
@@ -775,6 +809,19 @@ export const SCENARIOS: Record<string, Scenario> = {
       await g.saisir('.nature-form input[type="password"]', "motdepasse");
       await g.saisir(".nature-form textarea", ":id = 42");
       await g.cliquer(".try__form .button--primary", "Exécuter");
+      await g.attendre(200);
+    },
+  },
+
+  // V6 lot B2 - Nature Batch (docs/plan-v6.md, NA2).
+  "2.1-a-quinquies": {
+    description: "Batch choisi dans « Essayer une étape », commande lancée (2.1-a quinquies)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    play: async (g) => {
+      await g.cliquer(".try__nature");
+      await g.cliquer('[role="menuitemradio"]', "Batch");
+      await g.saisir(".try__input", "./facturation.sh --date 2026-12-08");
+      await g.cliquer(".try__form .button--primary", "Lancer");
       await g.attendre(200);
     },
   },

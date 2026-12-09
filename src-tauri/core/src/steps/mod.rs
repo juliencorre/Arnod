@@ -209,6 +209,30 @@ pub fn find(id: &str) -> Option<Definition> {
     trial_natures().into_iter().find(|d| d.id == id)
 }
 
+/// Définition d'une nature du catalogue jouable dans un test du projet `root` (V6 lot B2) :
+/// épinglée dans le projet (R3), moteur livré et module embarqué.
+pub fn project_nature(root: &std::path::Path, id: &str) -> Result<Definition, String> {
+    let definition = index::embedded()
+        .natures
+        .into_iter()
+        .map(|entry| entry.definition)
+        .find(|d| d.id == id)
+        .ok_or_else(|| format!("La nature « {id} » n'est pas dans le catalogue des étapes."))?;
+    if !index::ALWAYS.contains(&id) && !index::pins(root).contains_key(id) {
+        return Err(format!(
+            "La nature {} n'est pas dans le projet : ajoutez-la depuis le catalogue des étapes.",
+            definition.name
+        ));
+    }
+    if !index::runnable(&definition) {
+        return Err(format!(
+            "Les étapes {} arrivent avec une prochaine version d'Arnod.",
+            definition.name
+        ));
+    }
+    Ok(definition)
+}
+
 /// Nature reconnue de `input` (R2).
 pub fn detect(input: &str) -> Option<Detection> {
     detect::detect(&trial_natures(), input)

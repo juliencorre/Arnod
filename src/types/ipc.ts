@@ -3024,7 +3024,15 @@ export type OnFailure = "stop" | "continue";
 
 /** Nature d'une étape (`StepKind`). */
 export type StepKind =
-  "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template";
+  | "request"
+  | "condition"
+  | "loop"
+  | "wait"
+  | "variable"
+  | "script"
+  | "test"
+  | "template"
+  | "nature";
 
 /** Condition d'une étape (R6) : cible (`status`, `body.…`, `vars.nom`), opérateur, valeur. */
 export interface FlowCheck {
@@ -3054,6 +3062,11 @@ export type FlowStep = {
   | { kind: "script"; code: string }
   | { kind: "test"; test: string }
   | { kind: "template"; template: string; values: Record<string, string> }
+  /**
+   * Nature du catalogue des étapes (V6 lot B2 : SQL, Batch…) : champ principal et valeurs du
+   * formulaire ; un champ secret vaut `coffre:`, sa valeur est au coffre du poste (R6).
+   */
+  | { kind: "nature"; nature: string; subject: string; values: Record<string, string> }
 );
 
 /** Script importé à réécrire, joint à son étape (`Rewrite` en Rust, 2.3-e). */

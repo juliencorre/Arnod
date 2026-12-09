@@ -143,6 +143,11 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
             template: String::new(),
             values: BTreeMap::new(),
         },
+        StepKind::Nature => Action::Nature {
+            nature: String::new(),
+            subject: String::new(),
+            values: BTreeMap::new(),
+        },
     };
     let name = match kind {
         StepKind::Request => String::new(),
@@ -153,6 +158,7 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
         StepKind::Script => "Nouveau script".to_owned(),
         StepKind::Test => "Test existant".to_owned(),
         StepKind::Template => "Template".to_owned(),
+        StepKind::Nature => "Étape du catalogue".to_owned(),
     };
     Step {
         id,
@@ -162,6 +168,101 @@ pub fn new_step(flow: &Flow, kind: StepKind, file: Option<String>) -> Step {
         on_failure: None,
         rewrite: None,
     }
+}
+
+/// Ajoute l'étape d'une nature du catalogue (V6 lot B2, 4.4-b) : la nature doit être dans le
+/// projet (R3) ; l'étape prend son nom et attend son champ principal.
+pub fn add_nature(
+    root: &Path,
+    path: &str,
+    nature: &str,
+    placement: &Placement,
+) -> Result<StepAdded, CommandError> {
+    let definition = crate::steps::project_nature(root, nature)
+        .map_err(|message| CommandError::new(CommandErrorKind::InvalidRequest, message))?;
+    let ext = Extensions::read(root);
+    let (_, children) = folder_files(root, &ext, path)?;
+    let mut flow = test_flow(root, &ext, path, &children);
+    let mut step = new_step(&flow, StepKind::Nature, None);
+    step.name = definition.name.clone();
+    step.action = Action::Nature {
+        nature: definition.id,
+        subject: String::new(),
+        values: BTreeMap::new(),
+    };
+    let id = step.id.clone();
+    insert(&mut flow, step, placement);
+    save(root, path, &flow)?;
+    Ok(StepAdded {
+        step: id,
+        request: None,
+    })
+}
+
+/// Valeur d'un champ secret d'une étape gardée au coffre du poste (V6, R6).
+pub const VAULT: &str = "coffre:";
+
+/// Clé du coffre du champ secret `field` de l'étape `step` du test (ou dossier) `path`.
+pub fn step_secret_key(
+    project: impl std::fmt::Display,
+    path: &str,
+    step: &str,
+    field: &str,
+) -> String {
+    crate::secrets::key(project, "étapes", &format!("{path}#{step}/{field}"))
+}
+
+/// Range au coffre chaque champ secret saisi d'une étape du catalogue (V6, R6) : le schéma
+/// n'en garde que `coffre:`. Une référence `{{…}}` reste écrite telle quelle ; un champ vidé
+/// retire la valeur du coffre.
+pub fn stash_secrets(
+    steps: &mut [Step],
+    project: impl std::fmt::Display + Copy,
+    path: &str,
+    store: &dyn crate::secrets::SecretStore,
+) -> Result<(), CommandError> {
+    for step in steps {
+        let Action::Nature { nature, values, .. } = &mut step.action else {
+            continue;
+        };
+        let Some(definition) = crate::steps::index::embedded()
+            .natures
+            .into_iter()
+            .map(|entry| entry.definition)
+            .find(|d| &d.id == nature)
+        else {
+            continue;
+        };
+        for field in definition
+            .form
+            .iter()
+            .filter(|f| f.kind == crate::steps::definition::FieldKind::Secret)
+        {
+            let key = step_secret_key(project, path, &step.id, &field.key);
+            match values.get(&field.key).map(String::as_str) {
+                None | Some("") => {
+                    // Rien à retirer sans valeur gardée : un poste sans coffre enregistre quand même.
+                    if matches!(store.get(&key), Ok(Some(_))) {
+                        store.delete(&key)?;
+                    }
+                    values.remove(&field.key);
+                }
+                Some(VAULT) => {}
+                Some(value) if is_reference(value) => {}
+                Some(value) => {
+                    store.set(&key, value)?;
+                    values.insert(field.key.clone(), VAULT.to_owned());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `{{nom}}` seul : une variable (secrète de l'environnement), pas une valeur.
+fn is_reference(value: &str) -> bool {
+    let value = value.trim();
+    value.starts_with("{{") && value.ends_with("}}") && value.matches("{{").count() == 1
 }
 
 /// Insère `step` dans `flow` (R3) : sur un lien, le lien est reconnecté (l'étape d'avant renvoie

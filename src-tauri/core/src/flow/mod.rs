@@ -142,6 +142,16 @@ pub enum Action {
         #[serde(default)]
         values: BTreeMap<String, String>,
     },
+    /// Une nature du catalogue des étapes (V6 lot B2 : SQL, Batch…), jouée par son moteur avec
+    /// `subject` (champ principal) et les valeurs de son formulaire, `{{…}}` résolues. Un champ
+    /// secret vaut `coffre:` : sa valeur est au coffre du poste, jamais dans le projet (R6).
+    Nature {
+        nature: String,
+        #[serde(default)]
+        subject: String,
+        #[serde(default)]
+        values: BTreeMap<String, String>,
+    },
 }
 
 /// Nature d'une étape, sans ce qu'elle porte (lignes d'un run, palette).
@@ -158,6 +168,8 @@ pub enum StepKind {
     Script,
     Test,
     Template,
+    /// Nature du catalogue des étapes (V6 lot B2).
+    Nature,
 }
 
 impl StepKind {
@@ -172,6 +184,7 @@ impl StepKind {
             Self::Script => "Script",
             Self::Test => "Test existant",
             Self::Template => "Template",
+            Self::Nature => "Étape du catalogue",
         }
     }
 }
@@ -188,6 +201,7 @@ impl Action {
             Self::Script { .. } => StepKind::Script,
             Self::Test { .. } => StepKind::Test,
             Self::Template { .. } => StepKind::Template,
+            Self::Nature { .. } => StepKind::Nature,
         }
     }
 
@@ -202,6 +216,7 @@ impl Action {
             Self::Script { .. } => "script",
             Self::Test { .. } => "test",
             Self::Template { .. } => "template",
+            Self::Nature { .. } => "nature",
         }
     }
 }

@@ -84,6 +84,11 @@ function choose(option: Option): void {
   const project = props.project ?? null;
   if (project === null) return;
   if (nature.inProject) {
+    // V6 lot B2 : une nature du projet dont le moteur est livré s'insère comme les autres.
+    if (nature.runnable) {
+      emit("pick", `nature:${nature.id}`);
+      return;
+    }
     toasts.show(`Les étapes ${nature.name} arrivent avec une prochaine version d'Arnod.`);
     emit("close");
     return;

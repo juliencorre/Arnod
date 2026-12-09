@@ -259,6 +259,12 @@ pub fn incomplete(step: &Step) -> Option<&'static str> {
         Action::Template { template, .. } if template.trim().is_empty() => {
             Some("choisissez le template à jouer")
         }
+        Action::Nature { nature, .. } if nature.trim().is_empty() => {
+            Some("choisissez la nature de l'étape")
+        }
+        Action::Nature { subject, .. } if subject.trim().is_empty() => {
+            Some("remplissez le champ principal")
+        }
         _ => None,
     }
 }

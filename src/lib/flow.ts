@@ -16,7 +16,15 @@ export const KIND_LABELS: Record<StepKind, string> = {
   script: "Script",
   test: "Test existant",
   template: "Template",
+  nature: "Étape du catalogue",
 };
+
+/** Libellé de la nature d'une étape : celui de sa nature du catalogue (« SQL »), sinon le sien. */
+export function stepKindLabel(step: FlowStep): string {
+  return step.kind === "nature" && step.nature !== ""
+    ? step.nature.toUpperCase()
+    : KIND_LABELS[step.kind];
+}
 
 /** Raison d'être de chaque nature (4.3-e). */
 export const KIND_HINTS: Record<StepKind, string> = {
@@ -28,6 +36,7 @@ export const KIND_HINTS: Record<StepKind, string> = {
   script: "Quelques lignes de JavaScript, isolées",
   test: "Un test du référentiel, appelé tel quel",
   template: "Avec ses paramètres",
+  nature: "Une nature du catalogue des étapes, ajoutée au projet",
 };
 
 /** Famille de couleur d'une nature (jetons `--color-family-*`). */
@@ -40,17 +49,24 @@ export const KIND_FAMILY: Record<StepKind, string> = {
   script: "code",
   test: "messages",
   template: "files",
+  nature: "jobs",
 };
 
 /**
- * Entrée de la palette : une nature, ou « SOAP » (V5, 4.3-f), étape requête dont la requête est
- * SOAP (`docs/plan-v5.md`, Q3).
+ * Entrée de la palette : une nature, « SOAP » (V5, 4.3-f), étape requête dont la requête est
+ * SOAP (`docs/plan-v5.md`, Q3), ou une nature du catalogue du projet (`nature:<id>`, V6 B2).
  */
-export type PaletteEntry = StepKind | "soap";
+export type PaletteEntry = Exclude<StepKind, "nature"> | "soap" | `nature:${string}`;
+
+/** Nature du catalogue d'une entrée de la palette (`nature:sql` → `sql`), sinon `null`. */
+export function entryNature(entry: PaletteEntry): string | null {
+  return entry.startsWith("nature:") ? entry.slice("nature:".length) : null;
+}
 
 /** Nature de l'étape d'une entrée de la palette. */
 export function entryKind(entry: PaletteEntry): StepKind {
-  return entry === "soap" ? "request" : entry;
+  if (entry === "soap") return "request";
+  return entry.startsWith("nature:") ? "nature" : (entry as StepKind);
 }
 
 /** Protocole de la requête neuve d'une entrée ; `null` : celui par défaut. */
@@ -60,7 +76,9 @@ export function entryProtocol(entry: PaletteEntry): Protocol | null {
 
 /** Raison d'être d'une entrée de la palette. */
 export function paletteHint(entry: PaletteEntry): string {
-  return entry === "soap" ? "Une opération d'un contrat WSDL, enveloppe XML" : KIND_HINTS[entry];
+  return entry === "soap"
+    ? "Une opération d'un contrat WSDL, enveloppe XML"
+    : KIND_HINTS[entryKind(entry)];
 }
 
 /** Famille de couleur d'une entrée de la palette. */
@@ -79,7 +97,9 @@ export const PALETTE: { title: string; kinds: PaletteEntry[] }[] = [
 /** Libellé d'une nature dans la palette : « REST » pour une requête (4.3-e), « SOAP » (4.3-f). */
 export function paletteLabel(kind: PaletteEntry): string {
   if (kind === "soap") return "SOAP";
-  return kind === "request" ? "REST" : KIND_LABELS[kind];
+  const nature = entryNature(kind);
+  if (nature !== null) return nature.toUpperCase();
+  return kind === "request" ? "REST" : KIND_LABELS[entryKind(kind)];
 }
 
 /** Nature écrite sur la ligne d'une étape requête SOAP (4.3-f) ; `null` pour une autre. */
@@ -190,6 +210,14 @@ export function stepSummary(step: FlowStep, requests: StepView[]): string {
         : names.length === 0
           ? "template"
           : `template · ${names.join(", ")}`;
+    }
+    case "nature": {
+      const first =
+        step.subject
+          .split("\n")
+          .find((l) => l.trim() !== "")
+          ?.trim() ?? "";
+      return first === "" ? "à configurer" : first;
     }
   }
 }

@@ -193,7 +193,7 @@ export type FlowCheck = { target: string, operator: AssertionOperator, value?: S
 
 export type FlowRewrite = { language: string, code: string, targets: { [key in string]: string }, };
 
-export type FlowStep = { id: string, name: string, next?: string, onFailure?: OnFailure, rewrite?: FlowRewrite, } & ({ "kind": "request", file: string, } | { "kind": "condition", check: FlowCheck, otherwise?: string, } | { "kind": "loop", count?: number, list?: string, item: string, until?: string, } | { "kind": "wait", file?: string, check: FlowCheck, intervalMs: number, attempts: number, } | { "kind": "variable", variable: string, value: string, } | { "kind": "script", code: string, } | { "kind": "test", test: string, } | { "kind": "template", template: string, values: { [key in string]: string }, });
+export type FlowStep = { id: string, name: string, next?: string, onFailure?: OnFailure, rewrite?: FlowRewrite, } & ({ "kind": "request", file: string, } | { "kind": "condition", check: FlowCheck, otherwise?: string, } | { "kind": "loop", count?: number, list?: string, item: string, until?: string, } | { "kind": "wait", file?: string, check: FlowCheck, intervalMs: number, attempts: number, } | { "kind": "variable", variable: string, value: string, } | { "kind": "script", code: string, } | { "kind": "test", test: string, } | { "kind": "template", template: string, values: { [key in string]: string }, } | { "kind": "nature", nature: string, subject: string, values: { [key in string]: string }, });
 
 export type FlowStepInfo = { id: string, inputs: Array<StepInput>, extracts: Array<string>, available: Array<StepInput>, rewrite?: RewriteProposal, };
 
@@ -531,7 +531,7 @@ export type StepIndexOrigin = "embedded" | "downloaded";
 
 export type StepInput = { name: string, from: string | null, source: string, };
 
-export type StepKind = "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template";
+export type StepKind = "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template" | "nature";
 
 export type StepNature = { origin: StepOrigin, runnable: boolean, trial: boolean, inProject: boolean, pinned: string | null, update: boolean, new: boolean, reviewed: boolean, projects: number, requires: Array<string>, repository: string | null, format: number, id: string, version: string, name: string, title: string, noun: string, description: string, family: StepFamily, publisher: string, engine: StepEngine, action: string, subject: StepSubject, detect: Array<StepRule>, form: Array<StepField>, network?: Array<StepNetworkAccess>, };
 

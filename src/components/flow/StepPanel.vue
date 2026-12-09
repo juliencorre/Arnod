@@ -9,11 +9,13 @@
 import { computed, ref, useId, watch } from "vue";
 
 import StepExecution from "@/components/flow/StepExecution.vue";
+import NatureForm from "@/components/home/NatureForm.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { OPERATORS } from "@/lib/assertions";
-import { KIND_LABELS, formatMs, following, stepName, stepRequest } from "@/lib/flow";
+import { formatMs, following, stepName, stepRequest, stepKindLabel } from "@/lib/flow";
 import { onTablistKeydown } from "@/lib/tablist";
 import { useContractsStore } from "@/stores/contracts";
+import { useStepsStore } from "@/stores/steps";
 import { useImportStore } from "@/stores/imports";
 import { type StepPanelTab, useFlowsStore } from "@/stores/flows";
 import { useTemplatesStore } from "@/stores/templates";
@@ -52,6 +54,37 @@ const contracts = useContractsStore();
 const workbench = useWorkbenchStore();
 const templates = useTemplatesStore();
 const toasts = useToastStore();
+const steps = useStepsStore();
+
+// --- Étape d'une nature du catalogue (V6 lot B2 : SQL, Batch…) ----------------------------------
+
+/** Définition de la nature de l'étape, d'après le catalogue du projet. */
+const natureDef = computed(() => {
+  const step = props.step;
+  if (step.kind !== "nature") return null;
+  return steps.viewOf(props.projectId)?.natures.find((n) => n.id === step.nature) ?? null;
+});
+
+watch(
+  () => (props.step.kind === "nature" ? props.projectId : null),
+  (project) => {
+    if (project !== null && steps.viewOf(project) === null)
+      void steps.loadFor(project).catch(() => undefined);
+  },
+  { immediate: true },
+);
+
+/** Marque d'une variable, écrite dans l'aide (une interpolation ne peut pas la contenir). */
+const VARIABLE_MARK = "{{variables}}";
+
+const natureValues = computed({
+  get: () => (props.step.kind === "nature" ? props.step.values : {}),
+  set: (values: Record<string, string>) => {
+    update((s) => {
+      if (s.kind === "nature") s.values = values;
+    });
+  },
+});
 
 const index = computed(() => props.flow.steps.findIndex((s) => s.id === props.step.id));
 const request = computed(() => stepRequest(props.step, props.view.steps));
@@ -392,7 +425,7 @@ const linkedTo = computed(() => {
 <template>
   <section class="panel" :aria-label="`Étape ${index + 1}`">
     <header class="panel__head">
-      <span class="panel__kind">Étape · {{ soap ? "SOAP" : KIND_LABELS[step.kind] }}</span>
+      <span class="panel__kind">Étape · {{ soap ? "SOAP" : stepKindLabel(step) }}</span>
       <span v-if="justInserted && !soap?.operation" class="panel__new">à configurer</span>
     </header>
     <label v-if="step.kind !== 'request'" class="panel__field">
@@ -884,6 +917,36 @@ const linkedTo = computed(() => {
         <p class="panel__muted">
           Exécution isolée : pas d'accès au disque ni au réseau, 2 s maximum. Pour un appel,
           utilisez une étape REST.
+        </p>
+      </template>
+
+      <!-- Nature du catalogue (V6 lot B2) -->
+      <template v-if="step.kind === 'nature'">
+        <template v-if="natureDef">
+          <label class="panel__field">
+            <span class="panel__label">{{ natureDef.subject.label }}</span>
+            <textarea
+              class="panel__code"
+              spellcheck="false"
+              rows="3"
+              :placeholder="natureDef.subject.placeholder"
+              :value="step.subject"
+              @input="
+                update((s) => {
+                  if (s.kind === 'nature') s.subject = ($event.target as HTMLTextAreaElement).value;
+                })
+              "
+            />
+          </label>
+          <NatureForm v-model="natureValues" :nature="natureDef" in-step />
+          <p class="panel__muted">
+            Les <code>{{ VARIABLE_MARK }}</code> du test et de l'environnement sont remplacées avant
+            l'exécution.
+          </p>
+        </template>
+        <p v-else class="panel__muted">
+          La nature « {{ step.nature }} » n'est pas dans le catalogue de ce projet : ajoutez-la
+          depuis le catalogue des étapes.
         </p>
       </template>
 

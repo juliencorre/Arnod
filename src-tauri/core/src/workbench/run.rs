@@ -28,6 +28,7 @@ use crate::request::model::{Method, Pair, Protocol, Request, Scalar, ScriptSourc
 use crate::request::resolve::{self, Variables};
 use crate::request::{file, inherit};
 use crate::script::{self, Phase, ScriptRequest};
+use crate::steps::run::StepRunResult;
 use crate::template;
 use crate::tree::{self, TreeNode};
 
@@ -1595,6 +1596,57 @@ impl Runner for StepRunner<'_> {
         })
     }
 
+    fn nature<'a>(
+        &'a self,
+        step: &'a str,
+        nature: &'a str,
+        subject: &'a str,
+        values: &'a BTreeMap<String, String>,
+    ) -> BoxFuture<'a, StepRunResult> {
+        Box::pin(async move {
+            let definition = match crate::steps::project_nature(&self.ctx.root, nature) {
+                Ok(definition) => definition,
+                Err(message) => return StepRunResult::failed(message, 0),
+            };
+            // Champs secrets : la valeur est au coffre du poste (R6), jamais dans le projet.
+            let mut given = values.clone();
+            for (key, value) in &mut given {
+                if value != crate::flow::edit::VAULT {
+                    continue;
+                }
+                let vault =
+                    crate::flow::edit::step_secret_key(self.ctx.id, &self.folder, step, key);
+                match self.bench.secret_store().get(&vault) {
+                    Ok(Some(secret)) => *value = secret,
+                    Ok(None) => {
+                        let label = definition
+                            .field(key)
+                            .map_or(key.as_str(), |f| f.label.as_str());
+                        return StepRunResult::failed(
+                            format!(
+                                "« {label} » n'est pas dans le coffre de ce poste : saisissez-le dans l'étape."
+                            ),
+                            0,
+                        );
+                    }
+                    Err(error) => return StepRunResult::failed(error.message, 0),
+                }
+            }
+            let values = match crate::steps::values::normalize(&definition, &given) {
+                Ok(values) => values,
+                Err(message) => {
+                    return StepRunResult::failed(crate::steps::run::capitalize(&message), 0);
+                }
+            };
+            let (subject, root) = (subject.to_owned(), self.ctx.root.clone());
+            tokio::task::spawn_blocking(move || {
+                crate::steps::run::execute_in(&definition, &subject, &values, &root)
+            })
+            .await
+            .unwrap_or_else(|_| StepRunResult::failed("L'étape s'est arrêtée sans résultat.", 0))
+        })
+    }
+
     fn substitute(&self, text: &str, vars: &BTreeMap<String, String>) -> Result<String, String> {
         let mut variables = self.variables.clone();
         variables.values.extend(self.base.clone());
@@ -1627,7 +1679,7 @@ impl Runner for StepRunner<'_> {
                 StepState::Error => i.status = ItemStatus::Error,
             }
             i.flow.passes += 1;
-            i.flow.detail = report.detail;
+            i.flow.detail = report.detail.map(|d| variables.mask(&d));
             i.flow.branch = report.branch;
             if report.duration_ms.is_some() {
                 i.duration_ms = report.duration_ms;

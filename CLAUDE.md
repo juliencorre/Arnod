@@ -66,8 +66,9 @@ projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue
 « Mocks »).
 
 **Version 6** (en cours) : `docs/plan-v6.md` (catalogue signé, moteur WASM, SQL, Batch, IHM,
-enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A et B livrés (sections
-« Catalogue des étapes signé » et « Moteur WASM et nature SQL »).
+enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B et B2 livrés (sections
+« Catalogue des étapes signé », « Moteur WASM et nature SQL » et « Nature Batch et étapes du
+catalogue »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -1619,8 +1620,28 @@ Référence : `docs/plan-v6.md`, lot B (cas NA1, règles R2, R5, R6), écran 2.1
   (`steps::trial_natures`) ; `steps_run` la joue hors du fil du runtime et rend `StepRunResult`
   (résumé, message et code, tableau). Rien n'est gardé ; une variable `{{…}}` est refusée.
   Interface : `TryStep` (bouton de la nature, « Exécution en cours… »), `StepRunOutput.vue` ; faux
-  cœur : `runStep` de `tests/fakeSteps.ts`. Une étape d'une nature du catalogue dans un test
-  arrive avec le lot B2.
+  cœur : `runStep` de `tests/fakeSteps.ts`.
+
+## Nature Batch et étapes du catalogue
+
+Référence : `docs/plan-v6.md`, lot B2 (cas NA2, règles R3, R6), écrans 2.1-a quinquies et 4.4-b.
+
+- Nature Batch (moteur intégré `batch`, `steps/batch.rs`) : commande lancée par le shell du poste
+  (`/bin/sh -c`, `cmd.exe /d /s /c` par chemin absolu), dossier de travail relatif à la racine du
+  projet (au dossier personnel pour un essai), réussie si le code de sortie est celui attendu ;
+  le délai arrête tout le groupe de processus (`kill(-pid)`, `taskkill /T`) ; sortie coupée à
+  64 Ko (`StepRunResult.output`). « Un serveur SSH » est refusé jusqu'au lot G.
+- Étape d'une nature du catalogue (`Action::Nature` : `nature`, `subject`, `values` ;
+  `StepKind::Nature`) : insérée par `flow_add_step` (`nature`, `flow::edit::add_nature`) si la
+  nature est dans le projet (R3, `steps::project_nature`) ; jouée par `Runner::nature`
+  (`workbench/run.rs`, hors du fil du runtime) après le remplacement des `{{…}}`. Un dossier sans
+  sous-dossier dont le schéma porte une telle étape est un test (`tree::number_steps`).
+- Champ secret (R6) : `flow_save` et `hooks_save` le rangent au coffre
+  (`flow::edit::stash_secrets`, clé `step_secret_key` : projet, test, étape, champ) et n'écrivent
+  que `coffre:` ; une référence `{{…}}` reste écrite ; vidé, il quitte le coffre. Un secret absent
+  du coffre arrête l'étape avant tout envoi.
+- Interface : palette (`nature:<id>`, `entryNature` de `lib/flow.ts`), `StepPanel` (champ
+  principal et `NatureForm` `in-step`, secret gardé jamais montré), libellé `stepKindLabel`.
 
 ## Mocks
 

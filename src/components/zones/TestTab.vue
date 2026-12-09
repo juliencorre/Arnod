@@ -33,7 +33,7 @@ import SaveState from "@/components/ui/SaveState.vue";
 import FolderProperties from "@/components/zones/FolderProperties.vue";
 import ViewHeader from "@/components/zones/ViewHeader.vue";
 import { useAutosave } from "@/composables/useAutosave";
-import { KIND_LABELS, stepItem } from "@/lib/flow";
+import { stepItem, stepKindLabel } from "@/lib/flow";
 import { formatAgo } from "@/lib/format";
 import { onTablistKeydown } from "@/lib/tablist";
 import { findFolder, parentPath } from "@/lib/tree";
@@ -494,7 +494,7 @@ onBeforeUnmount(() => {
         <span class="test__hint">une nouvelle requête, ouverte aussitôt</span>
       </p>
       <p v-if="selectedStep" class="test__sr" aria-live="polite">
-        Étape choisie : {{ KIND_LABELS[selectedStep.kind] }}
+        Étape choisie : {{ stepKindLabel(selectedStep) }}
       </p>
     </template>
     <p v-else class="test__loading">Chargement…</p>

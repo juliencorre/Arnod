@@ -510,10 +510,17 @@ pages:
         pr: [35, 138]
         captures: [01b-accueil-rest, v6-sql-essai]
         ecart:
-          - texte: "Seule PostgreSQL est proposée (Oracle, SQL Server et MySQL ne sont pas livrés, plan-v6 § 4) ; l'essai n'est pas gardé dans « Non classés » (une étape SQL dans un test arrive avec le lot B2) ; le mot de passe n'est jamais écrit mais l'essai ne le range pas au coffre (« Jamais écrit dans le projet ») ; les lignes reçues s'affichent sous le formulaire, sans vérifications proposées."
+          - texte: "Seule PostgreSQL est proposée (Oracle, SQL Server et MySQL ne sont pas livrés, plan-v6 § 4) ; l'essai n'est pas gardé dans « Non classés » (une étape SQL dans un test se règle dans le test, lot B2) ; le mot de passe n'est jamais écrit mais l'essai ne le range pas au coffre (« Jamais écrit dans le projet ») ; les lignes reçues s'affichent sous le formulaire, sans vérifications proposées."
             aligner: maquette
       "a quater": { etat: en partie, version: V6, pr: [35] }
-      "a quinquies": { etat: en partie, version: V6, pr: [35] }
+      "a quinquies":
+        etat: livré
+        version: V6
+        pr: [35, 139]
+        captures: [v6-batch-essai, v6-batch-etape]
+        ecart:
+          - texte: "Seul « Ce poste » est livré : « Un serveur SSH » est refusé à l'exécution jusqu'au lot G ; la sortie s'affiche sous le formulaire, sans vérifications proposées ; l'essai n'est pas gardé dans « Non classés »."
+            aligner: maquette
       "a sexies":
         etat: livré
         version: MVP

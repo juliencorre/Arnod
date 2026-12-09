@@ -4500,6 +4500,113 @@ describe("Version 6, lot B - Nature SQL (2.1-a ter)", () => {
   });
 });
 
+describe("Version 6, lot B2 - Nature Batch et étape du catalogue (2.1-a quinquies, 4.4-b)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+
+  async function invoke(cmd: string, args: Record<string, unknown>): Promise<unknown> {
+    return browser.execute(
+      (name, payload) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+          }
+        ).__TAURI_INTERNALS__.invoke(name, payload),
+      cmd,
+      args,
+    );
+  }
+
+  it("une commande lancée depuis l'accueil montre son code de sortie et sa sortie", async () => {
+    await chooseWorkspace("Tous les projets");
+    await browser.$("main .try__nature").click();
+    await waitForAny('[role="menuitemradio"]', "natures attendues");
+    await clickText('[role="menuitemradio"]', "Batch");
+    await browser
+      .$('main [role="group"][aria-label="Formulaire de la nature Batch"]')
+      .waitForDisplayed();
+    await browser.execute((value) => {
+      const input = document.querySelector<HTMLInputElement>("main .try__input");
+      if (!input) throw new Error("entrée « Essayer une étape » introuvable");
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, "echo facturation terminée");
+    await clickText("main .try__form button", "Lancer");
+    await browser.$("main .run__output").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .run__summary").getText()).toMatch(/^Code de sortie 0 · /);
+    expect(await browser.$("main .run__output").getText()).toContain("facturation terminée");
+    await browser.execute(() => {
+      document.querySelectorAll<HTMLElement>(".toast__close").forEach((b) => {
+        b.click();
+      });
+    });
+    await screenshot(browser, "v6-batch-essai");
+    await browser.$("main .try__input").click();
+    await browser.keys("Escape");
+  });
+
+  it("une étape Batch d'un test se joue avec le test, sa sortie dans le résultat", async () => {
+    const projectId = readState(sandbox).projects.find((p) => p.path === project())?.id;
+    if (!projectId) throw new Error("projet boutique-tests introuvable");
+    await invoke("steps_pin", { project: projectId, nature: "batch", version: "1.0.0" });
+    const folder = (await invoke("tree_create_folder", {
+      project: projectId,
+      parent: "",
+      name: "Traitements de nuit",
+    })) as string;
+    await invoke("flow_add_step", {
+      project: projectId,
+      path: folder,
+      kind: "nature",
+      placement: { kind: "end" },
+      name: null,
+      protocol: null,
+      nature: "batch",
+    });
+    // Sortie de « Tous les projets » (essai précédent) : l'onglet du test se montre.
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await invoke("layout_open_selection", {
+      content: { kind: "test", projectId, path: folder },
+    });
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll(".step__name")).some((b) =>
+            b.textContent.includes("Batch"),
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "étape Batch du test attendue" },
+    );
+    await clickText(".step__name", "Batch");
+    await browser.$(".panel textarea.panel__code").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const area = document.querySelector<HTMLTextAreaElement>(".panel textarea.panel__code");
+      if (!area) throw new Error("commande de l'étape introuvable");
+      area.value = "echo lot de nuit traité";
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // Enregistré seul : le schéma du test garde la commande, dans le projet.
+    await browser.waitUntil(
+      () =>
+        readFileSync(path.join(project(), "opencollection.yml"), "utf8").includes(
+          "echo lot de nuit traité",
+        ),
+      {
+        timeout: 10_000,
+        timeoutMsg: `commande de l'étape enregistrée attendue : ${readFileSync(path.join(project(), "opencollection.yml"), "utf8").slice(-1500)}`,
+      },
+    );
+    await clickText(".test button", "Exécuter le test");
+    const last = browser.$(".test__last");
+    await browser.waitUntil(async () => (await last.getText()).startsWith("✓ Réussi"), {
+      timeout: 20_000,
+      timeoutMsg: "test Batch réussi attendu",
+    });
+    await screenshot(browser, "v6-batch-etape");
+  });
+});
+
 describe("Version 5, lot D - Mocks (3.5-a à 3.5-d)", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
   let url = "";

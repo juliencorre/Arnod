@@ -752,6 +752,11 @@ impl Workbench {
         }
     }
 
+    /// Coffre du poste (V6 lot B2 : champs secrets des étapes du catalogue).
+    pub fn secret_store(&self) -> &dyn SecretStore {
+        self.secrets.as_ref()
+    }
+
     /// V5 lot D : registre des mocks, pour les démarrer avec un run et dire quel test a fait
     /// chaque appel.
     pub fn set_mocks(&self, mocks: Arc<crate::mock::Mocks>) {
@@ -1917,3 +1922,5 @@ mod v3_tests;
 mod v4_tests;
 #[cfg(test)]
 mod v5_tests;
+#[cfg(test)]
+mod v6_tests;

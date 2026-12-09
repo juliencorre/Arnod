@@ -15,6 +15,7 @@ use super::{Action, END, FAIL, Flow, MAX_ATTEMPTS, MAX_DEPTH, MAX_LOOP, MAX_STEP
 use crate::request::assertions::ResponseData;
 use crate::request::extract::ExtractedValue;
 use crate::script::ScriptOutcome;
+use crate::steps::run::StepRunResult;
 
 /// Tâche asynchrone rendue par un [`Runner`].
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -132,6 +133,19 @@ pub trait Runner: Send + Sync {
         vars: &'a BTreeMap<String, String>,
         response: Option<&'a ResponseData>,
     ) -> BoxFuture<'a, ScriptOutcome>;
+
+    /// V6 lot B2 : joue l'étape d'une nature du catalogue (`nature`) sur son champ principal et
+    /// ses valeurs, `{{…}}` déjà remplacées ; un champ secret vaut encore `coffre:`.
+    fn nature<'a>(
+        &'a self,
+        _step: &'a str,
+        nature: &'a str,
+        _subject: &'a str,
+        _values: &'a BTreeMap<String, String>,
+    ) -> BoxFuture<'a, StepRunResult> {
+        let message = format!("La nature « {nature} » ne se joue pas ici.");
+        Box::pin(async move { StepRunResult::failed(message, 0) })
+    }
 
     /// Remplace les `{{…}}` d'un texte ; rend la raison d'un échec (variable inconnue).
     fn substitute(&self, text: &str, vars: &BTreeMap<String, String>) -> Result<String, String>;
@@ -425,6 +439,54 @@ async fn run_steps<'a>(
                     Outcome::Passed
                 } else {
                     Outcome::Failed
+                }
+            }
+            Action::Nature {
+                nature,
+                subject,
+                values,
+            } => {
+                runner.report(&step.id, Report::running());
+                let readable = readable(runner, vars);
+                let resolved = runner.substitute(subject, &readable).and_then(|subject| {
+                    values
+                        .iter()
+                        .map(|(k, v)| Ok((k.clone(), runner.substitute(v, &readable)?)))
+                        .collect::<Result<BTreeMap<_, _>, String>>()
+                        .map(|values| (subject, values))
+                });
+                match resolved {
+                    Ok((subject, values)) => {
+                        let result = runner.nature(&step.id, nature, &subject, &values).await;
+                        let mut report = Report::done(result.ok);
+                        report.error = (!result.ok).then(|| {
+                            let message = result.message.clone().unwrap_or_default();
+                            match &result.code {
+                                Some(code) if !message.contains(code.as_str()) => {
+                                    format!("{message} ({code})")
+                                }
+                                _ => message,
+                            }
+                        });
+                        report.detail = Some(result.output.clone().map_or_else(
+                            || result.summary.clone(),
+                            |output| format!("{}\n{output}", result.summary),
+                        ));
+                        report.duration_ms = Some(result.duration_ms);
+                        runner.report(&step.id, report);
+                        if result.ok {
+                            Outcome::Passed
+                        } else {
+                            Outcome::Failed
+                        }
+                    }
+                    Err(message) => {
+                        let mut report = Report::done(false);
+                        report.state = StepState::Error;
+                        report.error = Some(message);
+                        runner.report(&step.id, report);
+                        Outcome::Failed
+                    }
                 }
             }
             Action::Wait {

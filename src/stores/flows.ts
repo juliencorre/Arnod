@@ -6,7 +6,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
-import { entryKind, entryProtocol, type PaletteEntry } from "@/lib/flow";
+import { entryKind, entryNature, entryProtocol, type PaletteEntry } from "@/lib/flow";
 import { ipc } from "@/lib/ipc";
 import { useToastStore } from "@/stores/toasts";
 import { contentKey } from "@/stores/windows";
@@ -130,6 +130,7 @@ export const useFlowsStore = defineStore("flows", () => {
       placement,
       name,
       entryProtocol(kind),
+      entryNature(kind),
     );
     const view = await workbench.loadTest(projectId, path);
     adopt(projectId, path, view);

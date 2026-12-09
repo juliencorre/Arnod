@@ -13,7 +13,6 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import type { PaletteEntry } from "@/lib/flow";
 import {
   KIND_FAMILY,
-  KIND_LABELS,
   PALETTE,
   paletteFamily,
   paletteLabel,
@@ -22,6 +21,7 @@ import {
   stepItem,
   stepName,
   stepSummary,
+  stepKindLabel,
 } from "@/lib/flow";
 import { edgePath, layoutFlow, type LayoutEdge } from "@/lib/flowLayout";
 import { useFlowsStore } from "@/stores/flows";
@@ -302,7 +302,7 @@ function opener(id: string): { label: string; run: () => void } | null {
             <span class="node__head">
               <span class="node__kind">{{
                 soapNature(flow.steps[node.index ?? 0]!, view.steps) ??
-                KIND_LABELS[flow.steps[node.index ?? 0]!.kind]
+                stepKindLabel(flow.steps[node.index ?? 0]!)
               }}</span>
               <span
                 v-if="runMark(nodeItem(node.id))"

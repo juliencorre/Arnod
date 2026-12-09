@@ -84,7 +84,7 @@ pub struct StepRunResult {
 }
 
 impl StepRunResult {
-    pub(crate) fn failed(message: impl Into<String>, duration_ms: u64) -> Self {
+    pub fn failed(message: impl Into<String>, duration_ms: u64) -> Self {
         Self {
             ok: false,
             summary: "Échec".to_owned(),

@@ -201,6 +201,20 @@ fn number_steps(root: &Path, ext: &crate::flow::store::Extensions, nodes: &mut [
         else {
             continue;
         };
+        // V6 lot B2 : un dossier sans sous-dossier dont le schéma porte des étapes (Batch, SQL…
+        // sans requête) est aussi un test.
+        if !*test
+            && !children
+                .iter()
+                .any(|c| matches!(c, TreeNode::Folder { .. }))
+            && ext.flow(path).is_some_and(|flow| {
+                flow.steps
+                    .iter()
+                    .any(|s| matches!(s.action, crate::flow::Action::Nature { .. }))
+            })
+        {
+            *test = true;
+        }
         if !*test {
             number_steps(root, ext, children);
             continue;
