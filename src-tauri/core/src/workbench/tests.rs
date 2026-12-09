@@ -1486,6 +1486,44 @@ async fn v3_r3_fichier_absent_rien_n_est_envoye() {
     assert!(error.message.contains("fichiers/absent.csv"));
 }
 
+/// R9 : un chemin de fichier tiré d'une variable secrète ne paraît jamais dans l'erreur.
+#[tokio::test]
+async fn v3_r3_fichier_absent_chemin_secret_masque() {
+    use crate::request::model::{Body, BodyKind, BodyVariant};
+    let f = fixture();
+    set_base_url(&f, "http://127.0.0.1:9");
+    let mut env = environment::list(&f.ctx.root).remove(0);
+    env.locals = vec!["dossierSecret".into()];
+    f.bench
+        .save_environment(&f.ctx, &env, Some("Local"))
+        .unwrap();
+    f.bench
+        .set_local(&f.ctx, "Local", "dossierSecret", "cache-testeur", true)
+        .unwrap();
+    let mut request = Request::new("Charger");
+    request.method = Method::Put;
+    request.url = "{{baseUrl}}/x".into();
+    request.body = Body {
+        kind: BodyKind::File,
+        variants: vec![BodyVariant {
+            file: "{{dossierSecret}}/absent.csv".into(),
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    let error = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap_err();
+    assert!(
+        !error.message.contains("cache-testeur"),
+        "{}",
+        error.message
+    );
+    assert!(error.message.contains("absent.csv"), "{}", error.message);
+}
+
 #[tokio::test]
 async fn v3_fi4_corps_fichier_envoye_tel_quel() {
     use crate::request::model::{Body, BodyKind, BodyVariant};
@@ -1521,6 +1559,53 @@ async fn v3_fi4_corps_fichier_envoye_tel_quel() {
         outcome.sent.unwrap().body.as_deref(),
         Some("[donnees.csv · 8 o]")
     );
+}
+
+/// Le type d'un corps `file` se déduit du chemin résolu : `{{piece}}` qui vaut `donnees.csv`
+/// part en `text/csv`.
+#[tokio::test]
+async fn v3_fi4_type_deduit_du_chemin_resolu() {
+    use crate::request::model::{Body, BodyKind, BodyVariant};
+    use wiremock::matchers::header;
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(header("content-type", "text/csv"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    let f = fixture();
+    let mut env = environment::list(&f.ctx.root).remove(0);
+    env.variables = vec![
+        Variable {
+            name: "baseUrl".into(),
+            value: server.uri(),
+        },
+        Variable {
+            name: "piece".into(),
+            value: "donnees.csv".into(),
+        },
+    ];
+    f.bench
+        .save_environment(&f.ctx, &env, Some("Local"))
+        .unwrap();
+    std::fs::write(f.ctx.root.join("donnees.csv"), b"a;b\n").unwrap();
+    let mut request = Request::new("Charger");
+    request.method = Method::Put;
+    request.url = "{{baseUrl}}/x".into();
+    request.body = Body {
+        kind: BodyKind::File,
+        variants: vec![BodyVariant {
+            file: "{{piece}}".into(),
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    let outcome = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap();
+    assert_eq!(outcome.response.status, 204);
 }
 
 #[tokio::test]

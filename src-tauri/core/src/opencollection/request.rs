@@ -1305,11 +1305,8 @@ fn file_value(body: &Body) -> Value {
         .map(|(index, variant)| {
             json!({
                 "filePath": variant.file,
-                "contentType": if variant.content_type.trim().is_empty() {
-                    "application/octet-stream"
-                } else {
-                    variant.content_type.trim()
-                },
+                // Vide : le type reste déduit de l'extension à chaque envoi (`upload`).
+                "contentType": variant.content_type.trim(),
                 "selected": index == selected,
             })
         })

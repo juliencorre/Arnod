@@ -99,6 +99,28 @@ fn r2_utilisees_dans_tout_ce_qui_part() {
     assert!(!used_names(&request).contains(&"montant".to_owned()));
 }
 
+/// V3 lot B : le type d'une partie multipart (`{{mime}}`) est lu comme le reste de la partie.
+#[test]
+fn v3_type_d_une_partie_multipart_est_lu() {
+    let mut request = Request::new("Déposer");
+    request.body = Body {
+        kind: BodyKind::Multipart,
+        variants: vec![BodyVariant {
+            parts: vec![FormPart {
+                name: "piece".to_owned(),
+                value: "fichiers/a.csv".to_owned(),
+                file: true,
+                content_type: "{{mime}}".to_owned(),
+                enabled: true,
+                description: String::new(),
+            }],
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    assert!(used_names(&request).contains(&"mime".to_owned()));
+}
+
 #[test]
 fn r2_inconnues_avec_les_environnements_qui_les_definissent() {
     let all = [

@@ -1423,13 +1423,18 @@ fn v3_fi1_corps_fichier_lu_ecrit_valide() {
         read(&path).pointer("/http/body"),
         Some(&json!({ "type": "file", "data": [
             { "filePath": "fichiers/a.csv", "contentType": "text/csv", "selected": false },
-            { "filePath": "fichiers/b.bin", "contentType": "application/octet-stream", "selected": true }
+            { "filePath": "fichiers/b.bin", "contentType": "", "selected": true }
         ]}))
     );
     let back = file::read(&path).unwrap();
     assert_eq!(back.body.kind, BodyKind::File);
     assert_eq!(back.body.selected, 1);
     assert_eq!(back.body.current().unwrap().file, "fichiers/b.bin");
+    assert_eq!(
+        back.body.current().unwrap().content_type,
+        "",
+        "type vide relu vide : déduit de l'extension à l'envoi"
+    );
 }
 
 #[test]

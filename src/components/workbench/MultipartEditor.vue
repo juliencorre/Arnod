@@ -4,7 +4,7 @@
  * Valeur ; « + Champ » met le curseur dans le nom de la ligne ajoutée (X4). Un fichier glissé
  * sur le formulaire ajoute une partie fichier ; il est copié dans `fichiers/` du projet (R2).
  */
-import { nextTick, ref, useTemplateRef } from "vue";
+import { nextTick, onBeforeUnmount, ref, toRaw, useTemplateRef } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
@@ -22,6 +22,26 @@ const uploads = useUploadsStore();
 const guard = useGuard();
 const root = useTemplateRef<HTMLElement>("root");
 const over = ref(false);
+/** Un dépôt fini après la disparition du formulaire n'est posé nulle part. */
+let alive = true;
+onBeforeUnmount(() => {
+  alive = false;
+});
+
+/** Identité de chaque ligne, propre à l'interface (jamais écrite) : supprimer une ligne ne
+ * fait pas passer sa cellule, ni un dépôt en cours, à la suivante. */
+const ids = new WeakMap<FormPart, number>();
+let nextId = 0;
+function keyOf(row: FormPart): number {
+  const raw = toRaw(row);
+  let id = ids.get(raw);
+  if (id === undefined) {
+    nextId += 1;
+    id = nextId;
+    ids.set(raw, id);
+  }
+  return id;
+}
 
 function part(file: boolean, name = "", value = ""): FormPart {
   return { name, value, file, contentType: "", enabled: true, description: "" };
@@ -65,6 +85,7 @@ function onDrop(event: DragEvent): void {
   guard(async () => {
     for (const file of dropped) {
       const stored = await uploads.drop(props.projectId, file);
+      if (!alive) return;
       const base = file.name.replace(/\.[^.]*$/, "");
       parts.value = [...parts.value, part(true, base, stored.path)];
     }
@@ -92,7 +113,7 @@ function onDrop(event: DragEvent): void {
     </div>
     <div
       v-for="(row, index) in parts"
-      :key="index"
+      :key="keyOf(row)"
       class="multipart__row"
       :class="{ 'multipart__row--off': !row.enabled }"
     >

@@ -106,7 +106,8 @@ pub struct Prepared {
     /// (`upload::load`) ; `body` montre alors ce qui part, fichiers remplacés par leur taille.
     pub upload: Option<Upload>,
     /// V3 lot B : octets du corps quand ils ne sont pas `body` (multipart, fichier).
-    pub bytes: Option<Vec<u8>>,
+    /// Partagés (`Bytes`) : l'envoi les passe à reqwest sans copie.
+    pub bytes: Option<bytes::Bytes>,
     /// V3 lot D (R10) : certificat client présenté au serveur, choisi par l'établi d'après
     /// l'environnement et l'hôte de l'adresse.
     pub client_cert: Option<std::sync::Arc<crate::network::client_cert::ClientIdentity>>,
@@ -122,7 +123,7 @@ impl Prepared {
     pub fn load_upload(&mut self, root: &std::path::Path) -> Result<(), CommandError> {
         if let Some(upload) = &self.upload {
             let loaded = super::upload::load(upload, root)?;
-            self.bytes = Some(loaded.bytes);
+            self.bytes = Some(loaded.bytes.into());
             self.body = Some(loaded.shown);
         }
         Ok(())
@@ -644,8 +645,14 @@ pub fn prepare_with(
             upload = Some(Upload::Multipart { boundary, parts });
         }
         BodyKind::File => {
-            upload_type = super::upload::file_content_type(body);
+            // Chemin et type résolus d'abord : le type se déduit du chemin envoyé.
             let path = sub(body.current().map_or("", |v| v.file.as_str()));
+            let written = sub(body.current().map_or("", |v| v.content_type.as_str()));
+            upload_type = if written.trim().is_empty() {
+                super::upload::guess_type(&path).to_owned()
+            } else {
+                written.trim().to_owned()
+            };
             upload = Some(Upload::File {
                 path,
                 content_type: upload_type.clone(),
