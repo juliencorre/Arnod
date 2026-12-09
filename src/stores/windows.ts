@@ -89,6 +89,15 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
       a.kind === "mock" && b.kind === "mock" && a.projectId === b.projectId && a.name === b.name
     );
   }
+  if (a.kind === "product" || b.kind === "product") {
+    return (
+      a.kind === "product" &&
+      b.kind === "product" &&
+      a.projectId === b.projectId &&
+      a.product === b.product &&
+      a.version === b.version
+    );
+  }
   return a.kind === b.kind && a.projectId === b.projectId && a.path === b.path;
 }
 
@@ -113,6 +122,8 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::environnements`;
     case "mock":
       return `${content.projectId}::mock::${content.name}`;
+    case "product":
+      return `${content.projectId}::produit::${content.product}::${content.version ?? ""}`;
   }
 }
 

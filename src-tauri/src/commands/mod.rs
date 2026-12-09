@@ -15,6 +15,7 @@ pub mod graphql;
 pub mod hello;
 pub mod mocks;
 pub mod projects;
+pub mod recette;
 pub mod requests;
 pub mod runs;
 pub mod steps;

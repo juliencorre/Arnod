@@ -5816,3 +5816,172 @@ describe("Version 6, lot G - SSH : Batch sur un serveur et SFTP (NA2, NA5)", () 
     await browser.keys("Escape");
   });
 });
+
+describe("Version 7, lot A - Produits et versions (6.1-a à 6.1-c)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const produits = () => path.join(project(), "recette", "produits.yml");
+
+  function invoke(cmd: string, args: Record<string, unknown>): Promise<unknown> {
+    return browser.execute(
+      (name, payload) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__.invoke(name, payload),
+      cmd,
+      args,
+    );
+  }
+
+  async function projectId(): Promise<string> {
+    const { snapshot } = (await invoke("catalog_load", {})) as {
+      snapshot: { projects: { id: string; name: string }[] };
+    };
+    const found = snapshot.projects.find((p) => p.name === "boutique-tests");
+    if (!found) throw new Error("projet boutique-tests introuvable");
+    return found.id;
+  }
+
+  async function versionRows(): Promise<string[]> {
+    return browser.execute(() =>
+      Array.from(document.querySelectorAll("main .product__table tbody .product__number")).map(
+        (b) => b.textContent.trim(),
+      ),
+    );
+  }
+
+  async function newVersion(number: string): Promise<void> {
+    await clickText("main .product__head button", "+ Version");
+    await browser.$("dialog[open] .new-version").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute((text) => {
+      const input = document.querySelector<HTMLInputElement>(
+        "dialog[open] .new-version input[type='text']",
+      );
+      if (!input) throw new Error("champ « Version » introuvable");
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, number);
+    await clickText("dialog[open] button", "Créer");
+    await browser.$("dialog[open] .new-version").waitForExist({ reverse: true, timeout: 10_000 });
+  }
+
+  it("crée un produit et ses versions, les réordonne : recette/produits.yml suit (PV1, PV2)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    // La section est proposée par « Plus » tant qu'aucun produit n'existe.
+    await clickHidden('aside button[aria-label^="Plus de sections pour boutique-tests"]');
+    await browser.execute(() => {
+      const item = Array.from(document.querySelectorAll("aside .more__item")).find((li) =>
+        li.textContent.includes("Produits et versions"),
+      );
+      const show = item?.querySelector<HTMLElement>("button");
+      if (!show) throw new Error("« Produits et versions » absent de « Plus »");
+      show.click();
+    });
+    await browser.$("aside section.products").waitForDisplayed({ timeout: 10_000 });
+    await clickHidden("aside .products__tool");
+    await browser.$("aside .products__new input").waitForDisplayed();
+    await browser.execute(() => {
+      const input = document.querySelector<HTMLInputElement>("aside .products__new input");
+      if (!input) throw new Error("champ du produit introuvable");
+      input.value = "Boutique";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await browser.$("main .product__title").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .product__title").getText()).toBe("Boutique");
+
+    await newVersion("v1");
+    await newVersion("Lot remboursement");
+    await clickText("main .product__head button", "+ Version");
+    await browser.$("dialog[open] .new-version").waitForDisplayed({ timeout: 10_000 });
+    await screenshot(browser, "v7-nouvelle-version");
+    await clickText("dialog[open] button", "Annuler");
+    await newVersion("v2");
+    await browser.waitUntil(
+      async () => JSON.stringify(await versionRows()) === '["v1","Lot remboursement","v2"]',
+      { timeout: 10_000, timeoutMsg: "trois versions attendues" },
+    );
+    // ⋮⋮ au clavier : v2 passe avant « Lot remboursement » (R2).
+    await browser.$('main .product__handle[data-id="boutique-v2"]').click();
+    await browser.keys("ArrowUp");
+    await browser.waitUntil(
+      async () => JSON.stringify(await versionRows()) === '["v1","v2","Lot remboursement"]',
+      { timeout: 10_000, timeoutMsg: "nouvel ordre attendu" },
+    );
+    await screenshot(browser, "v7-produit");
+    const text = readFileSync(produits(), "utf8");
+    expect(text.indexOf("number: v2")).toBeLessThan(text.indexOf("number: Lot remboursement"));
+    // La recette n'est pas un dossier du référentiel.
+    expect(
+      await browser.execute(() =>
+        Array.from(document.querySelectorAll('aside [role="treeitem"]')).some(
+          (i) => i.textContent.trim() === "recette",
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it("une version dit ce qui s'applique et se marque livrée (PV3, 6.1-b)", async () => {
+    const test = path.join(project(), "Recette V7", "Payer");
+    mkdirSync(test, { recursive: true });
+    writeFileSync(
+      path.join(test, "payer.yml"),
+      "info:\n  name: Payer la commande\n  type: http\n  seq: 1\nhttp:\n  method: POST\n  url: http://localhost/payments\n",
+    );
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll('aside [role="treeitem"]')).some((i) =>
+            i.textContent.includes("Payer la commande"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "test écrit sur disque attendu" },
+    );
+    const id = await projectId();
+    await invoke("recette_test_version", {
+      project: id,
+      test: "Recette V7/Payer",
+      version: "boutique-v1",
+    });
+    const copy = await invoke("recette_test_new_version", {
+      project: id,
+      test: "Recette V7/Payer",
+      version: "boutique-lot-remboursement",
+    });
+    expect(copy).toBe("Recette V7/Payer (Lot remboursement)");
+    expect(readFileSync(path.join(project(), String(copy), "folder.yml"), "utf8")).toContain(
+      "version:boutique-lot-remboursement",
+    );
+
+    await clickText("aside .products__row--version", "v2");
+    await browser.$("main .product__facts").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .product__title").getText()).toBe("Boutique v2");
+    await browser.waitUntil(
+      () =>
+        browser
+          .execute(() =>
+            Array.from(document.querySelectorAll("main .product__applied tbody td")).map((td) =>
+              td.textContent.trim(),
+            ),
+          )
+          .then(
+            (cells) =>
+              cells.map((c) => c.replace(/\s+/g, "")).join("|") ===
+              "Payer|v1Lotremboursement|✓v1|placéavantv2",
+          ),
+      { timeout: 10_000, timeoutMsg: "version retenue de « Payer » attendue" },
+    );
+    await clickText("main .product__head button", "Marquer livrée");
+    await browser.waitUntil(
+      async () => (await browser.$("main .product__head").getText()).includes("Remettre en cours"),
+      { timeout: 10_000, timeoutMsg: "version livrée attendue" },
+    );
+    await screenshot(browser, "v7-version");
+    expect(readFileSync(produits(), "utf8")).toContain("state: delivered");
+  });
+});

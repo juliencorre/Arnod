@@ -1541,10 +1541,39 @@ pages:
     nom: "Produits et versions"
     version: V7
     liees: ["6.2", "6.3"]
+    plans:
+      - "plan-v7 (lot A : PV1 à PV3, R1, R2)"
+    journal:
+      - "2026-12-09 : Produits et versions livrés : section « Produits et versions » de la barre latérale, onglet d'un produit (versions dans l'ordre de la liste, ⋮⋮, Renommer), « Nouvelle version », onglet d'une version (position, contrats, « Marquer livrée », version retenue de chaque test) ; tout est écrit dans recette/produits.yml (a à c, plan-v7 lot A, PR #145)."
     ecrans:
-      a: { etat: à faire }
-      b: { etat: à faire }
-      c: { etat: à faire }
+      a:
+        etat: livré
+        version: V7
+        pr: [145]
+        captures: [v7-produit]
+        ecart:
+          - texte: "« Produits et versions » est une section dépliable de la barre latérale (décision du 8 décembre : toutes les sections se déplient), proposée par « Plus » jusqu'au premier produit ; le produit s'ouvre dans un onglet."
+            aligner: maquette
+          - texte: "La colonne « Exigences » (exigences en vigueur) arrive avec le référentiel d'exigences (plan-v7, lot B)."
+            aligner: code
+      b:
+        etat: livré
+        version: V7
+        pr: [145]
+        captures: [v7-version]
+        ecart:
+          - texte: "« Ce qui s'applique » liste les tests qui existent en plusieurs versions métier (copies sœurs « Nom (v3) », étiquette version:) ; les exigences en vigueur qui proposent les tests et la ligne « Validation » arrivent avec les lots B et C du plan V7."
+            aligner: code
+          - texte: "La version métier d'un test se pose par « Version métier » et « Nouvelle version du test » du menu ⋯ du test, que la maquette ne dessine pas."
+            aligner: maquette
+      c:
+        etat: livré
+        version: V7
+        pr: [145]
+        captures: [v7-nouvelle-version]
+        ecart:
+          texte: "L'échéance se saisit dans un champ date du système ; « Contrats » propose aussi « Versions actuelles des contrats du projet » et « Aucun »."
+          aligner: maquette
   "6.2":
     nom: "Exigences"
     version: V7

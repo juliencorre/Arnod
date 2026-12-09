@@ -45,6 +45,7 @@ import {
 import { firstChildItem, parentItem, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { TREE_NAMING } from "@/lib/treeNaming";
 import { vTitleIfCut } from "@/lib/truncate";
+import { useRecetteStore } from "@/stores/recette";
 import { useToastStore } from "@/stores/toasts";
 import { useSelectionStore } from "@/stores/selection";
 import { useTemplatesStore } from "@/stores/templates";
@@ -221,6 +222,7 @@ const items = computed<MenuItem[]>(() => {
       { id: "copy-command", label: "Copier la commande" },
       // T14 : un test devient un template comme un dossier.
       { id: "create-template", label: "Créer un template…" },
+      ...businessVersionItems.value,
       { id: "rename", label: "Renommer", separatorBefore: true },
       move,
       remove,
@@ -261,7 +263,61 @@ const items = computed<MenuItem[]>(() => {
   ];
 });
 
+const recette = useRecetteStore();
+
+/**
+ * V7 lot A (Q3) : version métier d'un test. « Version métier » la pose (ou la retire),
+ * « Nouvelle version du test » en fait une copie sœur « Nom (v3) » pour la version choisie.
+ */
+const businessVersionItems = computed<MenuItem[]>(() => {
+  const versions = recette
+    .products(props.projectId)
+    .flatMap((p) => p.versions.map((v) => ({ id: v.id, label: `${p.name} ${v.number}` })));
+  if (versions.length === 0) return [];
+  return [
+    {
+      id: "business-version",
+      label: "Version métier",
+      separatorBefore: true,
+      children: [
+        ...versions.map((v) => ({ id: `business-version:${v.id}`, label: v.label })),
+        { id: "business-version:", label: "Aucune (première version)" },
+      ],
+    },
+    {
+      id: "business-copy",
+      label: "Nouvelle version du test",
+      children: versions.map((v) => ({ id: `business-copy:${v.id}`, label: v.label })),
+    },
+  ];
+});
+
 function onSelect(id: string): void {
+  if (id.startsWith("business-version:")) {
+    const version = id.slice("business-version:".length);
+    const path = props.node.path;
+    recette
+      .setTestVersion(props.projectId, path, version === "" ? null : version)
+      .then(() => {
+        toasts.show(
+          version === ""
+            ? `« ${props.node.name} » vaut pour la première version.`
+            : `« ${props.node.name} » est marqué pour cette version métier.`,
+        );
+      })
+      .catch((error: unknown) => {
+        toasts.showError(error);
+      });
+    return;
+  }
+  if (id.startsWith("business-copy:")) {
+    recette
+      .newTestVersion(props.projectId, props.node.path, id.slice("business-copy:".length))
+      .catch((error: unknown) => {
+        toasts.showError(error);
+      });
+    return;
+  }
   if (id.startsWith("move:")) emit("action", "move", props.node, id.slice(5));
   else if (id.startsWith("duplicate-test:"))
     emit("action", "duplicate-test", props.node, id.slice(15));

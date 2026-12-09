@@ -9,6 +9,12 @@ import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  Applied,
+  NewVersion,
+  ProductVersionState,
+  ProductsChange,
+  ProductsView,
+  VersionEdit,
   MockCall,
   MockCallChange,
   MockCreate,
@@ -834,6 +840,61 @@ export const ipc = {
     summary: string,
   ): Promise<MockView> =>
     call<MockView>("mock_add_endpoint", { project, name, method, path, summary }),
+  // V7 lot A : produits et versions métier (6.1-a à c).
+  recetteProducts: (project: string): Promise<ProductsView> =>
+    call<ProductsView>("recette_products", { project }),
+  recetteProductCreate: (project: string, name: string): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_product_create", { project, name }),
+  recetteProductRename: (project: string, product: string, name: string): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_product_rename", { project, product, name }),
+  /** Retire un produit ; `undo` donne le jeton de « Annuler ». */
+  recetteProductDelete: (project: string, product: string): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_product_delete", { project, product }),
+  recetteVersionCreate: (
+    project: string,
+    product: string,
+    version: NewVersion,
+  ): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_version_create", { project, product, version }),
+  recetteVersionEdit: (
+    project: string,
+    product: string,
+    version: string,
+    edit: VersionEdit,
+  ): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_version_edit", { project, product, version, edit }),
+  /** État d'une version (« Marquer livrée ») ; le cœur pose la date du jour. */
+  recetteVersionState: (
+    project: string,
+    product: string,
+    version: string,
+    value: ProductVersionState,
+  ): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_version_state", { project, product, version, value }),
+  recetteVersionReorder: (
+    project: string,
+    product: string,
+    ids: string[],
+  ): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_version_reorder", { project, product, ids }),
+  recetteVersionDelete: (
+    project: string,
+    product: string,
+    version: string,
+  ): Promise<ProductsChange> =>
+    call<ProductsChange>("recette_version_delete", { project, product, version }),
+  /** « Annuler » une suppression de produit ou de version. */
+  recetteUndo: (project: string, token: string): Promise<ProductsView> =>
+    call<ProductsView>("recette_undo", { project, token }),
+  /** Ce qui s'applique à une version (6.1-b). */
+  recetteApplied: (project: string, product: string, version: string): Promise<Applied> =>
+    call<Applied>("recette_applied", { project, product, version }),
+  /** Version métier d'un test ; `null` la retire. */
+  recetteTestVersion: (project: string, test: string, version: string | null): Promise<void> =>
+    call<undefined>("recette_test_version", { project, test, version }),
+  /** Nouvelle version d'un test : copie sœur « Nom (v3) » ; rend son chemin. */
+  recetteTestNewVersion: (project: string, test: string, version: string): Promise<string> =>
+    call<string>("recette_test_new_version", { project, test, version }),
   /** Étape requête insérée : la requête d'une opération d'un contrat, sans lien (4.3-b quater). */
   flowStepOperation: (
     project: string,

@@ -13,6 +13,10 @@ export type ApiKeyLocation = "header" | "query";
 
 export type Appearance = { theme: InterfaceTheme, zoom: number, editorFont: string | null, editorFontSize: number, };
 
+export type Applied = { version: string, tests: Array<AppliedTest>, };
+
+export type AppliedTest = { name: string, versions: Array<TestVersion>, retained: string | null, retainedVersion: string | null, reason: string, };
+
 export type Assertion = { id: string, target: string, operator: AssertionOperator, value?: Scalar | null, origin: AssertionOrigin, enabled: boolean, };
 
 export type AssertionOperator = "equals" | "notEquals" | "exists" | "contains" | "notContains" | "lessThan" | "lessOrEqual" | "greaterThan" | "greaterOrEqual" | "in" | "notIn" | "between" | "startsWith" | "endsWith" | "length" | "matches" | "notMatches" | "isNull" | "isUndefined" | "isEmpty" | "isNotEmpty" | "isTruthy" | "isFalsy" | "isJson" | "isNumber" | "isText" | "isBoolean" | "isArray";
@@ -91,11 +95,13 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, };
+export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
 
 export type ContractLink = { file: string, operation: string, };
+
+export type ContractPin = { file: string, version: string, };
 
 export type ContractSource = { "kind": "text", text: string, } | { "kind": "url", url: string, } | { "kind": "template", name: string, };
 
@@ -181,7 +187,7 @@ export type Filed = { moved: Array<[string, string]>, left: Array<string>, contr
 
 export type FiledTrials = { undoToken: string, moved: Array<[string, string]>, left: Array<string>, contract: string, contractName: string, };
 
-export type FilesChange = { projectId: string, added: Array<string>, modified: Array<string>, removed: Array<string>, renamed: Array<RenamedFile>, tree: boolean, environments: boolean, contracts: boolean, };
+export type FilesChange = { projectId: string, added: Array<string>, modified: Array<string>, removed: Array<string>, renamed: Array<RenamedFile>, tree: boolean, environments: boolean, contracts: boolean, recette: boolean, };
 
 export type FilterMatch = { path: string, value: string, assertion: Assertion | null, };
 
@@ -339,6 +345,8 @@ export type NetworkView = { proxy: ProxyPrefs, hasProxyPassword: boolean, system
 
 export type NewEnvironment = { name: string, baseUrl: string, copyFrom: string | null, after: string | null, protected: boolean, useNow: boolean, };
 
+export type NewVersion = { number: string, label: string, after: string | null, due: string, contracts: VersionContracts, };
+
 export type OAuth2 = { flow: OAuth2Flow, authorizationUrl: string, callbackUrl: string, pkceDisabled: boolean, accessTokenUrl: string, clientId: string, clientSecret: string, scope: string, credentials: CredentialsPlacement, tokenPlacement: TokenPlacement, tokenName: string, };
 
 export type OAuth2Flow = "clientCredentials" | "authorizationCode";
@@ -371,6 +379,16 @@ export type Placement = "auto" | "right" | "below";
 
 export type ProblemNature = "newerVersion" | "corruptState" | "locked" | "inaccessible";
 
+export type Product = { id: string, name: string, versions: Array<ProductVersion>, };
+
+export type ProductVersion = { id: string, number: string, label: string, state: ProductVersionState, due: string, delivered: string, validated: string, contracts: Array<ContractPin>, };
+
+export type ProductVersionState = "planned" | "inProgress" | "delivered";
+
+export type ProductsChange = { view: ProductsView, id: string | null, undo: string | null, };
+
+export type ProductsView = { products: Array<Product>, error: string | null, };
+
 export type Project = { id: string, name: string, path: string, };
 
 export type ProjectAuthView = { auth: Auth, environment: string, token: TokenStatus | null, hasClientSecret: boolean, usage: AuthUsage, };
@@ -381,7 +399,7 @@ export type ProjectCreated = { snapshot: CatalogSnapshot, projectId: string, };
 
 export type ProjectLastRun = { projectId: string, startedAt: number, passed: number, total: number, };
 
-export type ProjectScope = "tree" | "request" | "environments" | "contracts" | "mocks" | "steps";
+export type ProjectScope = "tree" | "request" | "environments" | "contracts" | "mocks" | "steps" | "recette";
 
 export type ProjectStatus = "ok" | "missing";
 
@@ -601,6 +619,8 @@ export type TestEnd = { test: string, passed: boolean, reason: string | null, fa
 
 export type TestTarget = { path: string, name: string, steps: Array<string>, current: number | null, uses: boolean, };
 
+export type TestVersion = { path: string, version: string, };
+
 export type TestView = { path: string, name: string, test: boolean, steps: Array<StepView>, flow: Flow, info: Array<FlowStepInfo>, };
 
 export type TextError = { line: number, message: string, };
@@ -674,6 +694,10 @@ export type VariableScope = "shared" | "local";
 export type VariableSource = { environment: string, value: string | null, };
 
 export type VariableUser = { path: string, name: string, method: HttpMethod, url: string, variables: Array<string>, };
+
+export type VersionContracts = { "kind": "version", id: string, } | { "kind": "project" } | { "kind": "none" };
+
+export type VersionEdit = { number: string, label: string, due: string, };
 
 export type WebsocketSpec = { message: string, wait?: Assertion, timeoutMs: number, close: boolean, };
 
@@ -1051,6 +1075,18 @@ export type CheckMockCall = Check<Same<Ipc.MockCall, MockCall>>;
 export type CheckMockCallChange = Check<Same<Ipc.MockCallChange, MockCallChange>>;
 export type CheckMockProposal = Check<Same<Ipc.MockProposal, MockProposal>>;
 export type CheckMockCreate = Check<Same<Ipc.MockCreate, MockCreate>>;
+export type CheckProductVersionState = Check<Same<Ipc.ProductVersionState, ProductVersionState>>;
+export type CheckContractPin = Check<Same<Ipc.ContractPin, ContractPin>>;
+export type CheckProductVersion = Check<Same<Ipc.ProductVersion, ProductVersion>>;
+export type CheckProduct = Check<Same<Ipc.Product, Product>>;
+export type CheckProductsView = Check<Same<Ipc.ProductsView, ProductsView>>;
+export type CheckProductsChange = Check<Same<Ipc.ProductsChange, ProductsChange>>;
+export type CheckVersionContracts = Check<Same<Ipc.VersionContracts, VersionContracts>>;
+export type CheckNewVersion = Check<Same<Ipc.NewVersion, NewVersion>>;
+export type CheckVersionEdit = Check<Same<Ipc.VersionEdit, VersionEdit>>;
+export type CheckTestVersion = Check<Same<Ipc.TestVersion, TestVersion>>;
+export type CheckAppliedTest = Check<Same<Ipc.AppliedTest, AppliedTest>>;
+export type CheckApplied = Check<Same<Ipc.Applied, Applied>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

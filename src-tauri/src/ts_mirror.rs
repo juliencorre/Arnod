@@ -327,6 +327,11 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::watch::conflict::RequestConflict>();
     v.visit::<crate::watch::Renamed>();
     v.visit::<crate::watch::FilesChange>();
+    v.visit::<crate::recette::store::ProductsView>();
+    v.visit::<crate::recette::products::NewVersion>();
+    v.visit::<crate::recette::products::VersionEdit>();
+    v.visit::<crate::recette::versions::Applied>();
+    v.visit::<crate::commands::recette::ProductsChange>();
     v.visit::<crate::mock::MockView>();
     v.visit::<crate::mock::MockProposal>();
     v.visit::<crate::mock::MockCreate>();

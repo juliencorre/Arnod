@@ -36,6 +36,7 @@ import type { FakeSteps } from "./fakeSteps";
 // Lot C - Import Bruno.
 import { createFakeImports, handleImports, type FakeImports } from "./fakeImports";
 import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
+import { createFakeRecette, handleRecette, type FakeRecette } from "./fakeRecette";
 import {
   createFakeWorkbench,
   handleWorkbench,
@@ -95,6 +96,8 @@ export interface FakeCore {
   uploads: FakeUploads;
   /** V5 lot D : mocks. */
   mocks: FakeMocks;
+  /** V7 lot A : produits et versions. */
+  recette: FakeRecette;
   /** V6 lot A : catalogue des étapes (épinglage, nouveautés). */
   steps: FakeSteps;
 }
@@ -155,6 +158,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     sync: createFakeSync(),
     uploads: newUploads(),
     mocks: createFakeMocks(),
+    recette: createFakeRecette(),
     steps: createFakeSteps(),
   };
 
@@ -478,6 +482,9 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           void core.emit(event, payload);
         });
         if (mocked !== undefined) return mocked;
+        // Version 7, lot A : produits et versions.
+        const recette = handleRecette(core.recette, core.workbench, cmd, args);
+        if (recette !== undefined) return recette;
         // Version 4 : schémas, Avant / Après, jeux de données, templates, « Plus ».
         const v4 = handleV4(core.workbench, cmd, args);
         if (v4 !== undefined) return v4;

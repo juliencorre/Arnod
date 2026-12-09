@@ -159,6 +159,19 @@ export type CommandName =
   | "mock_curl"
   | "mock_endpoint_path"
   | "mock_add_endpoint"
+  | "recette_products"
+  | "recette_product_create"
+  | "recette_product_rename"
+  | "recette_product_delete"
+  | "recette_version_create"
+  | "recette_version_edit"
+  | "recette_version_state"
+  | "recette_version_reorder"
+  | "recette_version_delete"
+  | "recette_undo"
+  | "recette_applied"
+  | "recette_test_version"
+  | "recette_test_new_version"
   | "flow_step_operation"
   | "hooks_remove_step"
   | "hooks_read"
@@ -1214,7 +1227,9 @@ export type ContentRef =
   /** Environnements d'un projet (3.3-a, AM43) : la page qui remplace la fenêtre de gestion. */
   | { kind: "environments"; projectId: string }
   /** V5 lot D : un mock du projet, par son nom (3.5-b). */
-  | { kind: "mock"; projectId: string; name: string };
+  | { kind: "mock"; projectId: string; name: string }
+  /** V7 lot A : un produit (6.1-a), ou l'une de ses versions métier (6.1-b). */
+  | { kind: "product"; projectId: string; product: string; version: string | null };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -1353,7 +1368,8 @@ export interface RunChange {
 }
 
 /** Partie d'un projet modifiée (`ProjectScope`). */
-export type ProjectScope = "tree" | "request" | "environments" | "contracts" | "mocks" | "steps";
+export type ProjectScope =
+  "tree" | "request" | "environments" | "contracts" | "mocks" | "steps" | "recette";
 
 /** Modification d'un projet diffusée par `arnod://projet` (`ProjectChange`). */
 export interface ProjectChange {
@@ -2445,6 +2461,8 @@ export interface FilesChange {
   tree: boolean;
   environments: boolean;
   contracts: boolean;
+  /** V7 : la recette a changé (`recette/`). */
+  recette: boolean;
 }
 
 /** Version gardée pour un élément en conflit (`ConflictSide`). */
@@ -3474,4 +3492,90 @@ export interface MockCreate {
   port: number;
   environment: string | null;
   variable: string | null;
+}
+
+// Recette (docs/plan-v7.md) : produits et versions métier (lot A, 6.1-a à c)
+
+/** État d'une version métier (6.1-a). */
+export type ProductVersionState = "planned" | "inProgress" | "delivered";
+
+/** Contrat d'une version : son fichier et la version qu'elle en attend. */
+export interface ContractPin {
+  file: string;
+  version: string;
+}
+
+/** Version métier d'un produit ; dates `AAAA-MM-JJ`, vides si absentes. */
+export interface ProductVersion {
+  /** Identifiant stable, unique dans le projet (étiquette `version:` d'un test). */
+  id: string;
+  /** Numéro ou libellé court : « v3.1 », « Lot remboursement ». */
+  number: string;
+  label: string;
+  state: ProductVersionState;
+  due: string;
+  delivered: string;
+  validated: string;
+  contracts: ContractPin[];
+}
+
+/** Ce que l'on valide : un nom et ses versions métier, dans l'ordre (R2). */
+export interface Product {
+  id: string;
+  name: string;
+  versions: ProductVersion[];
+}
+
+/** Produits du projet ; `error` : `recette/produits.yml` illisible (R1). */
+export interface ProductsView {
+  products: Product[];
+  error: string | null;
+}
+
+/** Produits après une modification ; `id` : créé ; `undo` : jeton d'une suppression. */
+export interface ProductsChange {
+  view: ProductsView;
+  id: string | null;
+  undo: string | null;
+}
+
+/** Contrats d'une nouvelle version (6.1-c). */
+export type VersionContracts =
+  { kind: "version"; id: string } | { kind: "project" } | { kind: "none" };
+
+/** « Nouvelle version » (6.1-c) ; `after` : version après laquelle elle se place. */
+export interface NewVersion {
+  number: string;
+  label: string;
+  after: string | null;
+  due: string;
+  contracts: VersionContracts;
+}
+
+/** Numéro, libellé et échéance d'une version (6.1-b). */
+export interface VersionEdit {
+  number: string;
+  label: string;
+  due: string;
+}
+
+/** Une version d'un test (6.1-b). */
+export interface TestVersion {
+  path: string;
+  version: string;
+}
+
+/** Une ligne de « Ce qui s'applique » (6.1-b). */
+export interface AppliedTest {
+  name: string;
+  versions: TestVersion[];
+  retained: string | null;
+  retainedVersion: string | null;
+  reason: string;
+}
+
+/** « Ce qui s'applique » à une version (6.1-b). */
+export interface Applied {
+  version: string;
+  tests: AppliedTest[];
 }

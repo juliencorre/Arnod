@@ -1,0 +1,29 @@
+//! Recette (`docs/plan-v7.md`) : produits et versions métier (lot A), puis exigences,
+//! campagnes et anomalies. Tout ce que l'équipe partage vit dans le dossier `recette/` du projet,
+//! réservé comme `contracts/` (Q1) : des YAML propres à Arnod, lus, validés et écrits par le cœur
+//! (R1).
+
+pub mod products;
+pub mod store;
+pub mod versions;
+
+#[cfg(test)]
+mod tests;
+
+/// Dossier réservé à la recette, à la racine du projet (Q1).
+pub const RECETTE_DIR: &str = "recette";
+
+/// Étiquette de la version métier d'un test (`version:<identifiant>`, Q3).
+pub const VERSION_TAG: &str = "version:";
+/// Étiquette du lien d'un test à une exigence (`exig:<ID>[#Cn]`, Q2, lot B).
+pub const REQUIREMENT_TAG: &str = "exig:";
+
+/// Date du jour, `AAAA-MM-JJ` (UTC), pour « Marquer livrée ».
+pub fn today() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let days = i64::try_from(secs / 86_400).unwrap_or(0);
+    let (y, m, d) = crate::startup::civil(days);
+    format!("{y:04}-{m:02}-{d:02}")
+}

@@ -21,6 +21,7 @@ import { computed, nextTick, useTemplateRef, watch } from "vue";
 
 import ContractsSection from "@/components/contracts/ContractsSection.vue";
 import MocksSection from "@/components/mocks/MocksSection.vue";
+import ProductsSection from "@/components/recette/ProductsSection.vue";
 import MoreSections from "@/components/templates/MoreSections.vue";
 import TemplatesSection from "@/components/templates/TemplatesSection.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
@@ -34,6 +35,7 @@ import { startProjectDrag } from "@/lib/dnd";
 import { useCatalogStore } from "@/stores/catalog";
 import { useImportStore } from "@/stores/imports";
 import { useMocksStore } from "@/stores/mocks";
+import { useRecetteStore } from "@/stores/recette";
 import { useNavigationStore } from "@/stores/navigation";
 import { useNetworkStore } from "@/stores/network";
 import { useToastStore } from "@/stores/toasts";
@@ -63,6 +65,7 @@ const actions = useProjectActions();
 const network = useNetworkStore();
 const imports = useImportStore();
 const mocks = useMocksStore();
+const recette = useRecetteStore();
 
 const tree = useTemplateRef<InstanceType<typeof TreePanel>>("tree");
 const contracts = useTemplateRef<InstanceType<typeof ContractsSection>>("contracts");
@@ -81,6 +84,8 @@ watch(
     }
     // V5 lot D : la section « Mocks » s'affiche dès le premier mock (R21).
     if (open && !(projectId in mocks.lists)) mocks.load(projectId).catch(() => undefined);
+    // V7 lot A : la section « Produits et versions » s'affiche dès le premier produit.
+    if (open && !(projectId in recette.lists)) recette.load(projectId).catch(() => undefined);
   },
   { immediate: true },
 );
@@ -305,6 +310,11 @@ defineExpose({
         V4 (4.8, R21) : « Templates » dès le premier template, ou depuis « Plus » ; 1.2-h : les
         pages avant les arbres.
       -->
+      <ProductsSection
+        v-if="templates.sectionShown(id, 'products')"
+        :project-id="id"
+        :project-name="name"
+      />
       <TemplatesSection v-if="templates.sectionShown(id, 'templates')" :project-id="id" />
       <MocksSection
         v-if="templates.sectionShown(id, 'mocks')"

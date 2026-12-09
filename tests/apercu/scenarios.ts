@@ -24,6 +24,7 @@ import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
 import { brunoSource, postmanSource, soapuiSource } from "../fakeImports";
 // V5 lot D : mocks.
 import { seedPaiements } from "../fakeMocks";
+import { boutique as boutiqueProduit } from "../fakeRecette";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -1859,6 +1860,7 @@ Object.assign(SCENARIOS, {
         tree: true,
         environments: false,
         contracts: false,
+        recette: false,
       } satisfies FilesChange);
       await g.attendre(200);
     },
@@ -3807,6 +3809,60 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
       await g.cliquer(".catalog__name", "Kafka");
       await g.attendre(150);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V7 lot A - Produits et versions (6.1-a à 6.1-c, docs/plan-v7.md) ---------------------
+
+/** Projet ouvert avec le produit « Boutique » et ses cinq versions ; tests en plusieurs versions. */
+function produits(): FakeCore {
+  const core = paiements({ running: true });
+  core.recette.products[BOUTIQUE_TESTS] = [boutiqueProduit()];
+  const wb = core.workbench;
+  const copy = (from: string, to: string, version: string): void => {
+    wb.folders.add(to);
+    for (const [file, request] of [...wb.requests]) {
+      if (file.startsWith(`${from}/`))
+        wb.requests.set(`${to}/${file.slice(from.length + 1)}`, request);
+    }
+    core.recette.testVersions.set(to, version);
+  };
+  core.recette.testVersions.set("Paiements", "boutique-v2");
+  copy("Paiements", "Paiements (v3)", "boutique-v3");
+  copy("Paiements", "Rembourser", "boutique-lot-remboursement");
+  copy("Paiements", "Payer en 4 fois", "boutique-v3-1");
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "6.1-a": {
+    description: "Un produit : ses versions métier dans l'ordre de la liste (6.1-a)",
+    setup: () => produits(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".products__row--product", "Boutique");
+      await g.attendre(200);
+    },
+  },
+  "6.1-b": {
+    description: "Une version : position, contrats, ce qui s'applique en v3 (6.1-b)",
+    setup: () => produits(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".products__row--version", "v3en cours");
+      await g.attendre(250);
+    },
+  },
+  "6.1-c": {
+    description: "Nouvelle version : un numéro ou un libellé, et sa place dans la liste (6.1-c)",
+    setup: () => produits(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".products__row--product", "Boutique");
+      await g.attendre(150);
+      await g.cliquer(".product__head button", "+ Version");
+      await g.attendre(200);
     },
   },
 } satisfies Record<string, Scenario>);

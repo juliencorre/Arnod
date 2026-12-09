@@ -26,12 +26,13 @@ pub const TEMPLATES_DIR: &str = "templates";
 pub const DATA_DIR: &str = "données";
 
 /// Dossiers réservés à la racine du projet : absents de l'arborescence, refusés comme nom.
-pub const RESERVED_DIRS: [&str; 5] = [
+pub const RESERVED_DIRS: [&str; 6] = [
     ENVIRONMENTS_DIR,
     CONTRACTS_DIR,
     TEMPLATES_DIR,
     DATA_DIR,
     crate::request::upload::FILES_DIR,
+    crate::recette::RECETTE_DIR,
 ];
 
 /// Nœud de l'arborescence affichée dans la barre latérale (A1).
@@ -763,7 +764,7 @@ pub fn tests_view(nodes: &[TreeNode], contracts: &HashSet<String>) -> Vec<TreeNo
         .collect()
 }
 
-fn relative_path(root: &Path, path: &Path) -> String {
+pub(crate) fn relative_path(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
         .components()
@@ -832,7 +833,7 @@ pub fn item_name(raw: &str) -> Result<String, CommandError> {
     })
 }
 
-fn exists_ignoring_case(dir: &Path, name: &str) -> bool {
+pub(crate) fn exists_ignoring_case(dir: &Path, name: &str) -> bool {
     fs::read_dir(dir).is_ok_and(|entries| {
         entries
             .flatten()
@@ -1148,6 +1149,14 @@ pub fn duplicate(root: &Path, path: &str) -> Result<String, CommandError> {
     let target = dir.join(free_file_name(&dir, &slug(&name)));
     file::copy_as(&source, &target, &name)?;
     Ok(relative_path(root, &target))
+}
+
+/// Copie un dossier sous un autre nom (V7, version d'un test) : le nom de son `folder.yml`
+/// suit.
+pub(crate) fn copy_folder_as(source: &Path, target: &Path, name: &str) -> Result<(), CommandError> {
+    batch::copy_dir(source, target)?;
+    rename_folder_settings(target, name);
+    Ok(())
 }
 
 /// Le nom d'un dossier dans son `folder.yml`, s'il en a un, suit le renommage

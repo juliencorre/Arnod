@@ -13,9 +13,9 @@
 pub(crate) use arnod_core::ts_contract;
 pub use arnod_core::{
     bruno, catalog, command, contract, curl, dataset, environment, error, flow, graphql, history,
-    http, import, input, layout, local, manifest, mock, network, opencollection, report, request,
-    response, results, script, search, secrets, soap, startup, state, statuses, steps, storage,
-    sync, template, tree, trial, ui, websocket, workbench, xml,
+    http, import, input, layout, local, manifest, mock, network, opencollection, recette, report,
+    request, response, results, script, search, secrets, soap, startup, state, statuses, steps,
+    storage, sync, template, tree, trial, ui, websocket, workbench, xml,
 };
 
 pub mod commands;
@@ -65,6 +65,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::updates::UpdatesState::default())
         .manage(commands::search::SearchCache::default())
+        .manage(commands::recette::RecetteUndo::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .setup(|app| {
@@ -294,6 +295,19 @@ pub fn run() {
             commands::mocks::mock_curl,
             commands::mocks::mock_endpoint_path,
             commands::mocks::mock_add_endpoint,
+            commands::recette::recette_products,
+            commands::recette::recette_product_create,
+            commands::recette::recette_product_rename,
+            commands::recette::recette_product_delete,
+            commands::recette::recette_version_create,
+            commands::recette::recette_version_edit,
+            commands::recette::recette_version_state,
+            commands::recette::recette_version_reorder,
+            commands::recette::recette_version_delete,
+            commands::recette::recette_undo,
+            commands::recette::recette_applied,
+            commands::recette::recette_test_version,
+            commands::recette::recette_test_new_version,
             commands::flows::flow_step_operation,
             commands::flows::hooks_remove_step,
             commands::flows::hooks_read,

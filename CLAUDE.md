@@ -71,6 +71,10 @@ enregistreur, Kafka, gRPC, SSH ; lots en `claude/v6-<lot>`). Lots A, B, B2, C1, 
 du catalogue », « Étape IHM », « Nature Kafka », « Nature gRPC » et « SSH : Batch sur un serveur
 et SFTP »).
 
+**Version 7** (en cours) : `docs/plan-v7.md` (produits et versions, exigences, campagnes, étapes
+manuelles, anomalies ; lots en `claude/v7-<lot>`). Lot A livré (section « Recette : produits et
+versions »).
+
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
 fichiers », « GraphQL » et « WebSocket » ; lot D livré (sections « Certificat client » et
@@ -153,7 +157,7 @@ src/                    Frontend Vue
                         (synchronisation Git), flows (schémas, Avant / Après, propriétés),
                         datasets (jeux de données), templates (templates, « Plus »), runs
                         (côté droit et export de l'onglet du run), mocks (mocks déclarés, en
-                        cours, journaux)
+                        cours, journaux), recette (produits et versions, ce qui s'applique)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
@@ -171,6 +175,8 @@ src/                    Frontend Vue
                         (StepPicker), panneau de l'étape (StepPanel)
   components/templates/ Section Templates, « Plus », template, utilisation, création
   components/mocks/     Section Mocks, « Nouveau mock », onglet du mock, journal, barre d'état
+  components/recette/   Recette (V7) : section « Produits et versions », onglet d'un produit ou
+                        d'une version, « Nouvelle version »
   components/workspaces/ Vues des workspaces
   components/workbench/ Arborescence, éditeur, réponse, environnements, run, statuts (StatusMark,
                         StatusCount)
@@ -243,6 +249,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
     src/sync/           Synchronisation Git (feature sync) : dépôt (git.rs), transport HTTP sur le
                         réseau du poste, forges, fusion, descriptions en clair, sync.json
     src/command/        Commande `arnod run` d'un test ou d'un dossier, citée pour le terminal (pur)
+    src/recette/        Recette (V7) : produits et versions (products.rs, pur), version métier
+                        d'un test (versions.rs), recette/produits.yml (store.rs)
     src/mock/           Mocks (V5 lot D) : déclaration, simulation (respond.rs, pur), serveur HTTP
                         local (server.rs), registre des mocks en cours et journaux
     src/network/, input/, curl/, bruno/, import.rs, response/, startup.rs : voir leurs sections
@@ -1780,3 +1788,29 @@ Référence : `docs/plan-v5.md`, lot D (cas MK1 à MK3, règle R10), écrans 3.5
   dernier run du projet et `MockJournal`), `NewMockDialog` (aussi depuis l'onglet d'un contrat),
   `MocksStatus` dans la barre d'état ; store `mocks`, affichage dans `lib/mocks.ts` (pur). Faux
   cœur : `tests/fakeMocks.ts`.
+
+## Recette : produits et versions
+
+Référence : `docs/plan-v7.md`, lot A (cas PV1 à PV3, règles R1, R2 ; décisions Q1, Q3), écrans
+6.1-a à 6.1-c.
+
+- La recette vit dans `recette/` du projet (dossier réservé, `tree::RESERVED_DIRS`), en YAML propres
+  à Arnod (le schéma OpenCollection ne la décrit pas), lus et écrits par `core/src/recette/` ; un
+  fichier illisible ou d'un format plus récent est signalé et jamais réécrit (R1, `store::update`).
+  Le surveillant classe `recette/` à part (`FilesChange.recette`, portée `recette` de
+  `arnod://projet`) ; la synchronisation ne le prend pas pour des requêtes.
+- Produits (`recette/produits.yml`, `products.rs`, pur) : noms uniques sans casse, identifiants
+  stables tirés du nom (une version : `<produit>-<numéro>`, unique dans le projet) ; l'ordre des
+  versions est celui de la liste (R2) : « antérieure ou égale » se lit sur la liste, jamais sur le
+  texte du numéro. « Marquer livrée » pose la date du jour (`recette::today`). Une suppression rend
+  un jeton pour « Annuler » (`recette_undo`).
+- Version métier d'un test (Q3, `versions.rs`) : étiquette interne `version:<id>` du `folder.yml` du
+  test (`is_internal_tag` : jamais montrée, comme `exig:`) ; sans elle, la première version du
+  produit. Les versions d'un test sont des copies sœurs `Nom` et `Nom (v3)`
+  (`recette_test_new_version`, schéma copié) ; `versions::applied` retient pour une version la plus
+  récente antérieure ou égale et dit pourquoi.
+- Interface : section `ProductsSection` (dépliable, proposée par « Plus » jusqu'au premier
+  produit), contenu `product` (`ProductTab` : produit en 6.1-a, version en 6.1-b),
+  `NewVersionDialog` (6.1-c), store `recette` ; « Version métier » et « Nouvelle version du test »
+  du menu ⋯ d'un test (`TreeRow`). Affichage dans `lib/recette.ts` (pur). Faux cœur :
+  `tests/fakeRecette.ts`.

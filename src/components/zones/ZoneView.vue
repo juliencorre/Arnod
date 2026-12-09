@@ -23,6 +23,7 @@ import ImportReportTab from "@/components/import/ImportReportTab.vue";
 import RunPanel from "@/components/workbench/RunPanel.vue";
 import EnvironmentsTab from "@/components/workbench/EnvironmentsTab.vue";
 import MockTab from "@/components/mocks/MockTab.vue";
+import ProductTab from "@/components/recette/ProductTab.vue";
 import FolderTab from "@/components/zones/FolderTab.vue";
 import ProjectWelcome from "@/components/zones/ProjectWelcome.vue";
 import RequestTab from "@/components/zones/RequestTab.vue";
@@ -607,6 +608,13 @@ const welcome = computed(
           :key="activeTab.id"
           :project-id="activeTab.content.projectId"
           :name="activeTab.content.name"
+        />
+        <ProductTab
+          v-else-if="activeTab.content.kind === 'product'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :product="activeTab.content.product"
+          :version="activeTab.content.version"
         />
         <div v-else class="zone__run">
           <RunPanel :project-id="activeTab.content.projectId" />

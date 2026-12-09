@@ -57,6 +57,13 @@ pub enum Content {
     /// V5 lot D : un mock du projet, par son nom (3.5-b).
     #[serde(rename_all = "camelCase")]
     Mock { project_id: Uuid, name: String },
+    /// V7 lot A : un produit (6.1-a), ou l'une de ses versions métier (6.1-b).
+    #[serde(rename_all = "camelCase")]
+    Product {
+        project_id: Uuid,
+        product: String,
+        version: Option<String>,
+    },
 }
 
 impl Content {
@@ -70,7 +77,8 @@ impl Content {
             | Self::Test { project_id, .. }
             | Self::Folder { project_id, .. }
             | Self::Environments { project_id }
-            | Self::Mock { project_id, .. } => Some(*project_id),
+            | Self::Mock { project_id, .. }
+            | Self::Product { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -775,7 +783,8 @@ impl Layout {
                 | Content::Result
                 | Content::ImportReport { .. }
                 | Content::Environments { .. }
-                | Content::Mock { .. } => false,
+                | Content::Mock { .. }
+                | Content::Product { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

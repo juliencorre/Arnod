@@ -27,6 +27,7 @@ pub mod mock;
 pub mod network;
 pub mod opencollection;
 pub mod postman;
+pub mod recette;
 pub mod report;
 pub mod request;
 pub mod response;

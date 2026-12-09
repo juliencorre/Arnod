@@ -67,6 +67,9 @@ impl<R: Runtime> Sink for AppSink<R> {
         if change.environments {
             self.scope(&change, ProjectScope::Environments, None);
         }
+        if change.recette {
+            self.scope(&change, ProjectScope::Recette, None);
+        }
         if change.tree {
             self.scope(&change, ProjectScope::Tree, None);
         }

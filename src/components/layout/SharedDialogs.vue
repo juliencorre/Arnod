@@ -13,6 +13,8 @@ import ProjectSettingsDialog from "@/components/projects/ProjectSettingsDialog.v
 import CopyMoveDialog from "@/components/workbench/CopyMoveDialog.vue";
 // V5 lot D : « Nouveau mock » (3.5-a).
 import NewMockDialog from "@/components/mocks/NewMockDialog.vue";
+// V7 lot A : « Nouvelle version » d'un produit (6.1-c).
+import NewVersionDialog from "@/components/recette/NewVersionDialog.vue";
 // Sélection multiple (4.1-a quater).
 import SelectionBar from "@/components/workbench/SelectionBar.vue";
 </script>
@@ -27,5 +29,6 @@ import SelectionBar from "@/components/workbench/SelectionBar.vue";
   <ProjectSettingsDialog />
   <CopyMoveDialog />
   <NewMockDialog />
+  <NewVersionDialog />
   <SelectionBar />
 </template>
