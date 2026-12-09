@@ -54,6 +54,83 @@ pub enum Content {
     /// Environnements d'un projet (3.3-a, AM43) : la page qui remplace la fenêtre de gestion.
     #[serde(rename_all = "camelCase")]
     Environments { project_id: Uuid },
+    /// V5 lot D : un mock du projet, par son nom (3.5-b).
+    #[serde(rename_all = "camelCase")]
+    Mock { project_id: Uuid, name: String },
+    /// V7 lot A : un produit (6.1-a), ou l'une de ses versions métier (6.1-b).
+    #[serde(rename_all = "camelCase")]
+    Product {
+        project_id: Uuid,
+        product: String,
+        version: Option<String>,
+    },
+    /// V7 lot B : le référentiel d'exigences (6.2-a) ou l'un de ses dossiers (6.2-a bis) ;
+    /// `folder` relatif à `recette/exigences/`, `""` : la racine.
+    #[serde(rename_all = "camelCase")]
+    Requirements { project_id: Uuid, folder: String },
+    /// V7 lot B : une exigence (6.2-b) ; `id` absent : « Nouvelle exigence » dans `folder`
+    /// (6.2-a ter).
+    #[serde(rename_all = "camelCase")]
+    Requirement {
+        project_id: Uuid,
+        id: Option<String>,
+        folder: String,
+    },
+    /// V7 lot C1 : la validation d'une version métier (6.3-a), identifiée par la version.
+    #[serde(rename_all = "camelCase")]
+    Validation { project_id: Uuid, version: String },
+    /// V7 lot C1 : une campagne d'une validation (6.3-c, 6.3-d, 6.3-f).
+    #[serde(rename_all = "camelCase")]
+    Campaign {
+        project_id: Uuid,
+        version: String,
+        id: String,
+    },
+    /// V7 lot C1 : un plan de test (6.3-e) ; `id` absent : nouveau plan.
+    #[serde(rename_all = "camelCase")]
+    TestPlan {
+        project_id: Uuid,
+        id: Option<String>,
+    },
+    /// V7 lot E1 : anomalies d'une version (6.4-b), d'un environnement ; tout absent : toutes.
+    #[serde(rename_all = "camelCase")]
+    Anomalies {
+        project_id: Uuid,
+        version: Option<String>,
+        environment: Option<String>,
+    },
+    /// V7 lot E1 : une anomalie (6.4-c à 6.4-e).
+    #[serde(rename_all = "camelCase")]
+    Anomaly { project_id: Uuid, id: String },
+    /// V8 lot A : le PV d'une décision de recette (6.5-d).
+    #[serde(rename_all = "camelCase")]
+    Pv {
+        project_id: Uuid,
+        version: String,
+        number: u32,
+    },
+    /// V8 lot B : le tableau de bord de la recette (6.7, 6.5-b bis) ; le niveau affiché est
+    /// gardé par la fenêtre.
+    #[serde(rename_all = "camelCase")]
+    Dashboard { project_id: Uuid },
+    /// V8 lot C : les tests à revoir du projet (6.6-e).
+    #[serde(rename_all = "camelCase")]
+    Review { project_id: Uuid },
+    /// V9 lot A : propositions de l'agent (4.10-b, 4.10-c), gardées par le cœur jusqu'à
+    /// « Créer » ; `title` : « API Commandes », « EX-PAI-012 ».
+    #[serde(rename_all = "camelCase")]
+    Agent {
+        project_id: Uuid,
+        generation: Uuid,
+        title: String,
+    },
+    /// V9 lot C : contrôles de sécurité d'un contrat (3.6-a, 3.6-b) ; `contract` : chemin du
+    /// contrat dans `contracts/`.
+    #[serde(rename_all = "camelCase")]
+    Security { project_id: Uuid, contract: String },
+    /// V9 lot D : charge d'un test (5.4-a, 5.4-b) ; `test` : chemin du test dans le projet.
+    #[serde(rename_all = "camelCase")]
+    Load { project_id: Uuid, test: String },
 }
 
 impl Content {
@@ -66,7 +143,22 @@ impl Content {
             | Self::ImportReport { project_id }
             | Self::Test { project_id, .. }
             | Self::Folder { project_id, .. }
-            | Self::Environments { project_id } => Some(*project_id),
+            | Self::Environments { project_id }
+            | Self::Mock { project_id, .. }
+            | Self::Product { project_id, .. }
+            | Self::Requirements { project_id, .. }
+            | Self::Requirement { project_id, .. }
+            | Self::Validation { project_id, .. }
+            | Self::Campaign { project_id, .. }
+            | Self::TestPlan { project_id, .. }
+            | Self::Anomalies { project_id, .. }
+            | Self::Anomaly { project_id, .. }
+            | Self::Pv { project_id, .. }
+            | Self::Dashboard { project_id }
+            | Self::Review { project_id }
+            | Self::Agent { project_id, .. }
+            | Self::Security { project_id, .. }
+            | Self::Load { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -770,7 +862,22 @@ impl Layout {
                 Content::Run { .. }
                 | Content::Result
                 | Content::ImportReport { .. }
-                | Content::Environments { .. } => false,
+                | Content::Environments { .. }
+                | Content::Mock { .. }
+                | Content::Product { .. }
+                | Content::Requirements { .. }
+                | Content::Requirement { .. }
+                | Content::Validation { .. }
+                | Content::Campaign { .. }
+                | Content::TestPlan { .. }
+                | Content::Anomalies { .. }
+                | Content::Anomaly { .. }
+                | Content::Pv { .. }
+                | Content::Dashboard { .. }
+                | Content::Review { .. }
+                | Content::Agent { .. }
+                | Content::Security { .. }
+                | Content::Load { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

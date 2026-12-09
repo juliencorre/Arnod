@@ -719,6 +719,7 @@ fn unions_typescript_concordantes() {
             AuthKind::Other,
             AuthKind::OAuth2,
             AuthKind::Ntlm,
+            AuthKind::Wsse,
         ])
     );
     assert_eq!(

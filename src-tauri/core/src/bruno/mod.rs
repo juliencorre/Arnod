@@ -40,6 +40,10 @@ pub enum ItemKind {
     Extraction,
     /// Réglage ou bloc sans équivalent.
     Option,
+    /// Script Groovy de SoapUI : une étape à réécrire (V5 lot C, 2.3-e).
+    Groovy,
+    /// Interface WSDL de SoapUI : un contrat de service (V5 lot C).
+    Contract,
 }
 
 /// Suite à donner à un élément du rapport.
@@ -64,6 +68,25 @@ pub enum ItemStatus {
     /// Script retiré du fichier, remplacé par une assertion (« Remplacer par une
     /// assertion… », AM42).
     Replaced,
+    /// Script gardé et relu : « Marquer comme vérifié » (Postman, 2.3-d) retire le repère.
+    Verified,
+    /// Étape à réécrire (Groovy de SoapUI, 2.3-e) : le test ne s'exécute pas avant.
+    ToRewrite,
+}
+
+/// Étape d'un test ou d'un Avant / Après, désignée par le rapport (V5 lot C, 2.3-e).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "ImportStepRef"))]
+#[serde(rename_all = "camelCase")]
+pub struct StepRef {
+    /// Test, ou dossier d'un Avant / Après, relatif à la racine du projet.
+    pub path: String,
+    /// Phase d'un Avant / Après ; absente pour une étape de test.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub phase: Option<crate::flow::HookPhase>,
+    pub id: String,
 }
 
 /// Élément signalé par l'import, avec le fichier d'origine.
@@ -88,6 +111,14 @@ pub struct ReportItem {
     pub detail: String,
     /// Contenu d'origine (script, valeur), pour « Avant · Bruno ».
     pub code: Option<String>,
+    /// Étape à réécrire (SoapUI, 2.3-e).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub step: Option<StepRef>,
+    /// Proposition sans code d'une étape à réécrire (SoapUI, 2.3-e).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub proposal: Option<crate::flow::rewrite::RewriteProposal>,
 }
 
 /// Exemple de conversion sans code : avant (Bruno), après (Arnod).
@@ -115,4 +146,13 @@ pub struct ImportCounts {
     pub dynamic_values: usize,
     /// Scripts et tests gardés sans exécution.
     pub scripts: usize,
+    /// Contrats WSDL repris (SoapUI, V5 lot C).
+    #[serde(default)]
+    pub contracts: usize,
+    /// Étapes à réécrire (Groovy de SoapUI).
+    #[serde(default)]
+    pub rewrites: usize,
+    /// Étapes à réécrire avec une proposition sans code.
+    #[serde(default)]
+    pub proposals: usize,
 }

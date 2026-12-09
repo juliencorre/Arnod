@@ -87,6 +87,7 @@ export type CommandName =
   | "run_start"
   | "run_status"
   | "run_cancel"
+  | "run_manual_answer"
   | "run_retry_failures"
   | "run_last"
   | "run_export"
@@ -103,6 +104,13 @@ export type CommandName =
   | "contract_run"
   | "steps_catalog"
   | "steps_detect"
+  | "steps_check"
+  | "steps_seen"
+  | "steps_pin"
+  | "steps_run"
+  | "ui_capture"
+  | "ui_record_start"
+  | "ui_record_stop"
   | "trial_send"
   | "response_render"
   | "response_preview"
@@ -133,6 +141,131 @@ export type CommandName =
   | "flow_save"
   | "flow_add_step"
   | "flow_remove_step"
+  | "flow_rewrite"
+  | "mock_list"
+  | "mock_running"
+  | "mock_proposal"
+  | "mock_port_free"
+  | "mock_create"
+  | "mock_start"
+  | "mock_stop"
+  | "mock_restart"
+  | "mock_stop_all"
+  | "mock_open"
+  | "mock_save"
+  | "mock_delete"
+  | "mock_journal"
+  | "mock_journal_clear"
+  | "mock_rule_from_call"
+  | "mock_curl"
+  | "mock_endpoint_path"
+  | "mock_add_endpoint"
+  | "recette_products"
+  | "recette_product_create"
+  | "recette_product_rename"
+  | "recette_product_delete"
+  | "recette_version_create"
+  | "recette_version_edit"
+  | "recette_version_state"
+  | "recette_version_reorder"
+  | "recette_version_delete"
+  | "recette_undo"
+  | "recette_applied"
+  | "recette_test_version"
+  | "recette_test_new_version"
+  | "recette_requirements"
+  | "recette_requirement"
+  | "recette_requirement_propose"
+  | "recette_requirement_create"
+  | "recette_requirement_check"
+  | "recette_requirement_edit"
+  | "recette_review"
+  | "recette_review_valid"
+  | "recette_review_undo"
+  | "recette_requirement_terminate"
+  | "recette_requirement_duplicate"
+  | "recette_requirement_move"
+  | "recette_requirement_delete"
+  | "recette_requirement_folder_create"
+  | "recette_requirement_folder_rename"
+  | "recette_requirement_folder_move"
+  | "recette_requirement_folder_delete"
+  | "recette_requirement_undo"
+  | "recette_test_coverage"
+  | "recette_test_link"
+  | "recette_requirement_test_proposal"
+  | "recette_requirement_test_create"
+  | "recette_coverage"
+  | "recette_coverage_export"
+  | "recette_requirement_import_pick"
+  | "recette_requirement_import_preview"
+  | "recette_requirement_import"
+  | "recette_validations"
+  | "recette_validation"
+  | "recette_validation_proposal"
+  | "recette_validation_create"
+  | "recette_validation_delete"
+  | "recette_campaign"
+  | "recette_campaign_create"
+  | "recette_campaign_edit"
+  | "recette_campaign_delete"
+  | "recette_campaign_undo"
+  | "recette_campaign_launch"
+  | "recette_anomalies"
+  | "recette_anomaly"
+  | "recette_anomaly_proposal"
+  | "recette_anomaly_create"
+  | "recette_anomaly_occurrence"
+  | "recette_anomaly_status"
+  | "recette_anomaly_comment"
+  | "recette_anomaly_close"
+  | "recette_anomaly_attachment"
+  | "recette_anomaly_replay"
+  | "recette_tracker"
+  | "recette_tracker_save"
+  | "recette_tracker_unlink"
+  | "recette_anomaly_ticket"
+  | "recette_anomaly_sync"
+  | "recette_anomaly_ticket_open"
+  | "agent_load"
+  | "agent_save"
+  | "agent_forget_key"
+  | "agent_check"
+  | "agent_generate_contract"
+  | "agent_generate_requirement"
+  | "agent_generation"
+  | "agent_create"
+  | "agent_create_undo"
+  | "agent_analyze"
+  | "agent_fix_assertion"
+  | "quality_test"
+  | "quality_folder"
+  | "security_plan"
+  | "security_run"
+  | "security_export"
+  | "security_anomaly_proposal"
+  | "load_plan"
+  | "load_start"
+  | "load_stop"
+  | "load_export"
+  | "recette_criteria"
+  | "recette_criteria_save"
+  | "recette_exit"
+  | "recette_exit_set"
+  | "recette_decide"
+  | "recette_pv_save"
+  | "recette_pv_open"
+  | "recette_pv_attach"
+  | "recette_dashboard"
+  | "recette_dashboard_product"
+  | "recette_dashboard_version"
+  | "recette_failure_category"
+  | "recette_dashboard_export"
+  | "recette_campaign_report"
+  | "recette_campaign_report_export"
+  | "recette_plan"
+  | "recette_plan_save"
+  | "recette_plan_delete"
   | "flow_step_operation"
   | "hooks_remove_step"
   | "hooks_read"
@@ -505,7 +638,16 @@ export interface Pair {
  * sont conservés dans le fichier mais rien n'est envoyé.
  */
 export type AuthKind =
-  "none" | "basic" | "bearer" | "apiKey" | "inherit" | "other" | "oauth2" | "ntlm";
+  | "none"
+  | "basic"
+  | "bearer"
+  | "apiKey"
+  | "inherit"
+  | "other"
+  | "oauth2"
+  | "ntlm"
+  /** V5 lot B : WS-Security d'une requête SOAP (`type: wsse`). */
+  | "wsse";
 export type ApiKeyLocation = "header" | "query";
 
 /** Authentification (`Auth` en Rust, structure plate). */
@@ -725,6 +867,8 @@ export interface RequestDoc {
   graphql: GraphqlBody;
   /** V3 lot C : message, attente et fermeture d'une connexion WebSocket (4.5-c). */
   websocket: WebsocketSpec;
+  /** V5 lot A : opération, version, action et options d'une requête SOAP (4.3-f). */
+  soap: SoapSpec;
   settings: RequestSettings;
   /** Documentation en Markdown (EP6). */
   docs: string;
@@ -745,8 +889,43 @@ export interface RequestDoc {
   inherited: Inherited;
 }
 
-/** V3 : protocole d'une requête. */
-export type Protocol = "http" | "graphql" | "websocket";
+/** V3 : protocole d'une requête ; `soap` en V5 (écrite en HTTP, le reste dans
+ * `extensions.arnod.soap`). */
+export type Protocol = "http" | "graphql" | "websocket" | "soap";
+
+/** V5 : version de SOAP (R3). */
+export type SoapVersion = "1.1" | "1.2";
+
+/** V5 lot A : requête SOAP (4.3-f). L'enveloppe est le corps `xml`. */
+export interface SoapSpec {
+  /** Contrat WSDL du projet dont vient l'opération ; vide : écrite à la main. */
+  service: string;
+  /** Opération du contrat WSDL ; vide : écrite à la main. */
+  operation: string;
+  version: SoapVersion;
+  /** `SOAPAction` (1.1) ou `action` du type de contenu (1.2). */
+  action: string;
+  /** WS-Addressing : Action, MessageID et To ajoutés à l'envoi (R5). */
+  addressing: boolean;
+  /** Pièces jointes MTOM, chemins relatifs au projet (R6). */
+  attachments: string[];
+  /** V5 lot B (3.4-c) : ce que WS-Security ajoute à l'enveloppe (authentification `wsse`). */
+  security: WsSecurity;
+}
+
+/** V5 lot B (3.4-c, R7, R8) : en-tête `wsse:Security` ajouté à l'enveloppe à chaque envoi. */
+export interface WsSecurity {
+  /** Jeton d'identité (UsernameToken). */
+  usernameToken: boolean;
+  /** Mot de passe condensé plutôt qu'en clair. */
+  digest: boolean;
+  /** Horodatage (`wsu:Timestamp`). */
+  timestamp: boolean;
+  /** Validité de l'horodatage, en secondes. */
+  ttl: number;
+  /** Signature du corps et de l'horodatage avec le certificat client de l'environnement. */
+  sign: boolean;
+}
 
 /** V3 lot C : connexion WebSocket (4.5-c, R7) : le message est écrit dans le fichier, le reste
  * dans `extensions.arnod.websockets` du projet. */
@@ -1024,6 +1203,12 @@ export interface RunItem {
   folder: string | null;
   /** Résultat de chaque cas d'un jeu de données (R12). */
   cases: CaseResult[];
+  /** Exécution d'une étape IHM : actions, captures, console, réseau (V6 lot C, 4.3-i). */
+  ui?: UiRun;
+  /** Étape manuelle (V7 lot D1). */
+  manual?: ManualRun;
+  /** L'erreur vient du réseau : catégorie « environnement » d'un échec (V8, R5). */
+  network: boolean;
 }
 
 /** Résultat d'un cas d'un jeu de données dans un run (4.7-b bis, R12). */
@@ -1138,7 +1323,36 @@ export type ContentRef =
   /** Vue d'un dossier du référentiel, son contenu dans l'ordre d'exécution (4.1-a bis, AM37). */
   | { kind: "folder"; projectId: string; path: string }
   /** Environnements d'un projet (3.3-a, AM43) : la page qui remplace la fenêtre de gestion. */
-  | { kind: "environments"; projectId: string };
+  | { kind: "environments"; projectId: string }
+  /** V5 lot D : un mock du projet, par son nom (3.5-b). */
+  | { kind: "mock"; projectId: string; name: string }
+  /** V7 lot A : un produit (6.1-a), ou l'une de ses versions métier (6.1-b). */
+  | { kind: "product"; projectId: string; product: string; version: string | null }
+  /** V7 lot B : référentiel d'exigences (6.2-a) ou un dossier (6.2-a bis), `""` : la racine. */
+  | { kind: "requirements"; projectId: string; folder: string }
+  /** V7 lot B : une exigence (6.2-b) ; `id` nul : « Nouvelle exigence » (6.2-a ter). */
+  | { kind: "requirement"; projectId: string; id: string | null; folder: string }
+  /** V7 lot C1 : validation d'une version métier (6.3-a). */
+  | { kind: "validation"; projectId: string; version: string }
+  /** V7 lot C1 : une campagne (6.3-c, 6.3-d, 6.3-f). */
+  | { kind: "campaign"; projectId: string; version: string; id: string }
+  /** V7 lot C1 : un plan de test (6.3-e) ; `id` nul : nouveau plan. */
+  | { kind: "testPlan"; projectId: string; id: string | null }
+  /** V7 lot E1 : anomalies d'une version et d'un environnement (6.4-b) ; nuls : toutes. */
+  | {
+      kind: "anomalies";
+      projectId: string;
+      version: string | null;
+      environment: string | null;
+    }
+  /** V7 lot E1 : une anomalie (6.4-c à 6.4-e). */
+  | { kind: "anomaly"; projectId: string; id: string }
+  | { kind: "pv"; projectId: string; version: string; number: number }
+  | { kind: "dashboard"; projectId: string }
+  | { kind: "review"; projectId: string }
+  | { kind: "agent"; projectId: string; generation: string; title: string }
+  | { kind: "security"; projectId: string; contract: string }
+  | { kind: "load"; projectId: string; test: string };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -1277,7 +1491,8 @@ export interface RunChange {
 }
 
 /** Partie d'un projet modifiée (`ProjectScope`). */
-export type ProjectScope = "tree" | "request" | "environments" | "contracts";
+export type ProjectScope =
+  "tree" | "request" | "environments" | "contracts" | "mocks" | "steps" | "recette";
 
 /** Modification d'un projet diffusée par `arnod://projet` (`ProjectChange`). */
 export interface ProjectChange {
@@ -1295,12 +1510,14 @@ export interface ProjectChange {
 // --- Contrats de services (docs/plan-contrats-services.md) ---
 
 /** Famille de spécification d'un contrat (`SpecKind`). */
-export type SpecKind = "openApi3" | "swagger2";
+export type SpecKind = "openApi3" | "swagger2" | "wsdl";
 
 /** Contrat de la barre latérale (`ContractSummary`). */
 export interface ContractSummary {
   /** Contrat déduit des échanges réels (`x-arnod-deduced`) : version non affichée. */
   deduced: boolean;
+  /** V5 : contrat WSDL (service SOAP). */
+  wsdl: boolean;
   /** Chemin relatif au projet : `contracts/petstore.yaml`. */
   path: string;
   name: string;
@@ -1428,7 +1645,7 @@ export interface GenerateReport {
 export type StepFamily = "calls" | "data" | "messages" | "jobs" | "interface" | "code" | "files";
 
 /** Nature d'un champ de formulaire. Équivalent Rust : `FieldKind`. */
-export type StepFieldKind = "choice" | "text" | "multiline";
+export type StepFieldKind = "choice" | "text" | "multiline" | "secret";
 
 /** Moteur d'une nature (`Engine`). */
 export type StepEngine =
@@ -1486,17 +1703,92 @@ export interface StepNature {
   subject: StepSubject;
   detect: StepRule[];
   form: StepField[];
-  /** Livrée avec Arnod. */
-  origin: "builtin";
+  /** Adresses que le moteur peut joindre, tirées des champs (V6, R5). */
+  network?: StepNetworkAccess[];
+  /** Champs dont la valeur est un fichier du projet (`.proto`), lu par le cœur (V6 lot F). */
+  files?: string[];
+  /** Livrée avec Arnod (toujours dans un projet) ou du catalogue (V6, R3). */
+  origin: StepOrigin;
+  /** Son moteur est livré : elle s'exécute dans un test. */
+  runnable: boolean;
+  /** Elle s'essaie depuis l'accueil (`trial_send`). */
+  trial: boolean;
+  /** Dans le projet demandé : toujours présente ou épinglée. */
+  inProject: boolean;
+  /** Version épinglée dans le projet. */
+  pinned: string | null;
+  /** Une version plus récente que l'épinglée est au catalogue (R4). */
+  update: boolean;
+  /** Arrivée depuis la dernière visite du catalogue (4.4-a). */
+  new: boolean;
+  /** Relue par l'équipe Arnod. */
+  reviewed: boolean;
+  /** Nombre de projets qui l'utilisent, selon la source. */
+  projects: number;
+  /** Ce qu'elle demande (4.4-d). */
+  requires: string[];
+  /** Dépôt de ses sources. */
+  repository: string | null;
 }
+
+/** Adresse permise au moteur : la valeur du champ `field`, port `port` par défaut. */
+export interface StepNetworkAccess {
+  field: string;
+  port: number;
+}
+
+/** Tableau rendu par une étape (`Table`) : lignes d'une requête SQL… */
+export interface StepTable {
+  columns: string[];
+  /** Cellules en texte ; `null` pour une valeur nulle. */
+  rows: (string | null)[][];
+  /** Lignes renvoyées (le tableau peut en montrer moins). */
+  total: number;
+  /** La limite de la nature a coupé le résultat. */
+  truncated: boolean;
+}
+
+/** Réponse de `steps_run` : résultat d'une nature du catalogue (V6 lot B, 2.1-a ter). */
+export interface StepRunResult {
+  ok: boolean;
+  /** « 3 lignes · 12 ms », « UPDATE 1 · 8 ms ». */
+  summary: string;
+  /** Pourquoi l'étape a échoué. */
+  message?: string;
+  /** Code d'erreur du service (SQLSTATE…). */
+  code?: string;
+  table?: StepTable;
+  /** Sortie d'un traitement (Batch), coupée à 64 Ko. */
+  output?: string;
+  durationMs: number;
+}
+
+/** Origine d'une nature (`Origin`). */
+export type StepOrigin = "builtin" | "catalog";
+
+/** Provenance de l'index en service (`IndexOrigin`). */
+export type StepIndexOrigin = "embedded" | "downloaded";
 
 /** Source des définitions (`CatalogSource`). */
 export interface StepCatalogSource {
   name: string;
-  /** Date des définitions, `AAAA-MM-JJ`. */
+  /** Version de l'index en service, `AAAA.MM.JJ`. */
   updated: string;
-  /** Synchronisation en place ; `false` : définitions intégrées seulement. */
-  synced: boolean;
+  /** Index embarqué ou téléchargé et vérifié. */
+  origin: StepIndexOrigin;
+  /** Une source et sa clé sont fournies à cette version d'Arnod. */
+  configured: boolean;
+  /** Dernière vérification (ms depuis l'époque Unix). */
+  checkedAt: number | null;
+}
+
+/** Issue de « Vérifier maintenant » (`CheckOutcome`). */
+export type StepCheckOutcome = "updated" | "current" | "notConfigured";
+
+/** Réponse de `steps_check`. */
+export interface StepCheck {
+  outcome: StepCheckOutcome;
+  message: string;
 }
 
 /** Réponse de `steps_catalog`. */
@@ -1690,7 +1982,8 @@ export interface CurlImport {
 // ---------------------------------------------------------------------------
 
 /** Format reconnu par l'import (`SourceFormat`). */
-export type ImportFormat = "bruno" | "openCollection" | "openApi";
+/** `soapui` : projet SoapUI `*-soapui-project.xml` (V5 lot C, 2.3-e). */
+export type ImportFormat = "bruno" | "openCollection" | "openApi" | "postman" | "soapui";
 
 /** Réponse de `import_detect` : ce que l'import a reconnu, avant toute écriture. */
 export interface ImportSource {
@@ -1752,14 +2045,50 @@ export type ImportItemKind =
   | "request"
   | "assertion"
   | "extraction"
-  | "option";
+  | "option"
+  /** Script Groovy de SoapUI : une étape à réécrire (2.3-e). */
+  | "groovy"
+  /** Interface WSDL de SoapUI : un contrat de service. */
+  | "contract";
 
 /**
  * Suite à donner à un élément du rapport (`ItemStatus`) ; `accepted` et `replaced` : script
- * retiré du fichier, sans lui ou remplacé par une assertion (AM42).
+ * retiré du fichier, sans lui ou remplacé par une assertion (AM42) ; `verified` : script Postman
+ * gardé et relu (« Marquer comme vérifié », 2.3-d) ; `toRewrite` : étape Groovy à réécrire (2.3-e).
  */
 export type ImportItemStatus =
-  "notRun" | "toFill" | "toCheck" | "skipped" | "stored" | "accepted" | "replaced";
+  | "notRun"
+  | "toFill"
+  | "toCheck"
+  | "skipped"
+  | "stored"
+  | "accepted"
+  | "replaced"
+  | "verified"
+  | "toRewrite";
+
+/** Étape d'un test ou d'un Avant / Après désignée par le rapport (SoapUI, 2.3-e). */
+export interface ImportStepRef {
+  /** Test, ou dossier d'un Avant / Après, relatif à la racine du projet. */
+  path: string;
+  phase?: HookPhase;
+  id: string;
+}
+
+/** Ligne d'une proposition sans code (« Assertion · total · supérieur à · 0 »). */
+export interface ProposalRow {
+  kind: string;
+  cells: string[];
+  note?: string;
+}
+
+/** Ce qu'Arnod comprend d'un script à réécrire, et sa proposition quand tout est couvert. */
+export interface RewriteProposal {
+  covered: number;
+  total: number;
+  /** Vide : le script se réécrit à la main. */
+  rows: ProposalRow[];
+}
 
 /** Élément signalé par l'import, avec son fichier d'origine. */
 export interface ImportReportItem {
@@ -1777,6 +2106,10 @@ export interface ImportReportItem {
   detail: string;
   /** Contenu d'origine (script, valeur). */
   code: string | null;
+  /** Étape à réécrire (SoapUI, 2.3-e). */
+  step?: ImportStepRef;
+  /** Proposition sans code d'une étape à réécrire (SoapUI, 2.3-e). */
+  proposal?: RewriteProposal;
 }
 
 /** Exemple de conversion sans code. */
@@ -1795,6 +2128,12 @@ export interface ImportCounts {
   secrets: number;
   dynamicValues: number;
   scripts: number;
+  /** Contrats WSDL repris (SoapUI). */
+  contracts: number;
+  /** Étapes à réécrire (Groovy de SoapUI). */
+  rewrites: number;
+  /** Étapes à réécrire avec une proposition sans code. */
+  proposals: number;
 }
 
 /** Rapport d'import (2.3-f), gardé sur le poste. */
@@ -1824,8 +2163,12 @@ export interface ImportDone {
   contract: string | null;
 }
 
-/** Suite donnée à un script Bruno du rapport (2.3-f, AM42). Équivalent Rust : `ScriptChoice`. */
-export type ScriptChoice = "accept" | "replace";
+/**
+ * Suite donnée à un script du rapport (2.3-f, AM42 ; `verified` : « Marquer comme vérifié » d'un
+ * script Postman, 2.3-d ; `proposal` et `javascript` : « Accepter la proposition » et « Réécrire en
+ * JavaScript » d'une étape Groovy, 2.3-e). Équivalent Rust : `ScriptChoice`.
+ */
+export type ScriptChoice = "accept" | "replace" | "verified" | "proposal" | "javascript";
 
 /** Réponse de `import_script` : le rapport à jour et le jeton de « Annuler ». */
 export interface ScriptResolved {
@@ -1933,6 +2276,14 @@ export interface StepView {
   assertions: Assertion[];
   extracts: Extraction[];
   invalid: boolean;
+  /** V5 : protocole de la requête (« SOAP » sur la ligne de l'étape, 4.3-f). */
+  protocol: Protocol;
+  /** V5 : service, opération et options d'une étape SOAP. */
+  soap?: SoapSpec;
+  /** V5 : enveloppe d'une étape SOAP (4.3-f). */
+  envelope?: string;
+  /** V5 lot B (3.4-c) : identifiant WS-Security, si l'authentification de l'étape est `wsse`. */
+  wsseUser?: string;
 }
 
 /** Test ouvert dans un onglet (`TestView`, TE2). */
@@ -2233,6 +2584,8 @@ export interface FilesChange {
   tree: boolean;
   environments: boolean;
   contracts: boolean;
+  /** V7 : la recette a changé (`recette/`). */
+  recette: boolean;
 }
 
 /** Version gardée pour un élément en conflit (`ConflictSide`). */
@@ -2819,7 +3172,17 @@ export type OnFailure = "stop" | "continue";
 
 /** Nature d'une étape (`StepKind`). */
 export type StepKind =
-  "request" | "condition" | "loop" | "wait" | "variable" | "script" | "test" | "template";
+  | "request"
+  | "condition"
+  | "loop"
+  | "wait"
+  | "variable"
+  | "script"
+  | "test"
+  | "template"
+  | "nature"
+  | "ui"
+  | "manual";
 
 /** Condition d'une étape (R6) : cible (`status`, `body.…`, `vars.nom`), opérateur, valeur. */
 export interface FlowCheck {
@@ -2838,6 +3201,8 @@ export type FlowStep = {
   name: string;
   next?: string;
   onFailure?: OnFailure;
+  /** Script importé à réécrire (Groovy de SoapUI, 2.3-e) : le test ne s'exécute pas avant. */
+  rewrite?: FlowRewrite;
 } & (
   | { kind: "request"; file: string }
   | { kind: "condition"; check: FlowCheck; otherwise?: string }
@@ -2847,7 +3212,109 @@ export type FlowStep = {
   | { kind: "script"; code: string }
   | { kind: "test"; test: string }
   | { kind: "template"; template: string; values: Record<string, string> }
+  /**
+   * Nature du catalogue des étapes (V6 lot B2 : SQL, Batch…) : champ principal et valeurs du
+   * formulaire ; un champ secret vaut `coffre:`, sa valeur est au coffre du poste (R6).
+   */
+  | { kind: "nature"; nature: string; subject: string; values: Record<string, string> }
+  /** Actions dans une page web, jouées dans le navigateur du poste (V6 lot C, 4.3-h). */
+  | { kind: "ui"; headless: boolean; actions: UiAction[] }
+  /** Intervention humaine (V7 lot D1, 4.6-a) : ce que la personne fait, le résultat attendu. */
+  | { kind: "manual"; action: string; expected: string }
 );
+
+/** Réponse à une étape manuelle (4.6-b). */
+export type ManualVerdict = "passed" | "failed" | "blocked";
+
+/** Réponse donnée à une étape manuelle, commentaire facultatif. */
+export interface ManualAnswer {
+  verdict: ManualVerdict;
+  comment: string;
+}
+
+/** Étape manuelle d'une ligne de run : consigne résolue, attente, réponse (4.6-b, 4.6-c). */
+export interface ManualRun {
+  name: string;
+  test: string;
+  /** Numéro de l'étape dans son test. */
+  step: number | null;
+  action: string;
+  expected: string;
+  waiting: boolean;
+  verdict: ManualVerdict | null;
+  comment: string;
+}
+
+/** Nature d'une action IHM (`ActionKind` du module `ui`). */
+export type UiActionKind = "open" | "fill" | "click" | "check" | "read" | "wait";
+
+/** Comment la cible désigne l'élément : sélecteur CSS, texte visible ou libellé d'un champ. */
+export type UiBy = "css" | "text" | "label";
+
+/** Action d'une étape IHM (4.3-h) ; `by` absent vaut `css`. */
+export interface UiAction {
+  kind: UiActionKind;
+  by?: UiBy;
+  target?: string;
+  /** Adresse (ouvrir), texte saisi ou vérifié. */
+  value?: string;
+  /** Variable remplie par « Lire ». */
+  variable?: string;
+  timeoutMs?: number;
+}
+
+/** Résultat d'une action jouée (4.3-i). */
+export interface UiActionResult {
+  ok: boolean;
+  durationMs: number;
+  message?: string;
+  value?: string;
+  /** Capture après l'action, à lire par `ui_capture`. */
+  capture?: string;
+}
+
+/** Message de la console de la page. */
+export interface UiConsoleLine {
+  level: string;
+  text: string;
+}
+
+/** Requête faite par la page. */
+export interface UiRequest {
+  method: string;
+  url: string;
+  status?: number;
+}
+
+/** Exécution d'une étape IHM (`Run` du module `ui`, 4.3-i). */
+export interface UiRun {
+  /** « Chrome 131 », « Edge 131 ». */
+  browser: string;
+  headless: boolean;
+  actions: UiActionResult[];
+  console: UiConsoleLine[];
+  network: UiRequest[];
+  url: string;
+  title: string;
+}
+
+/** Gestes enregistrés dans le navigateur (`Recording` du module `ui::record`, V6 lot D1). */
+export interface UiRecording {
+  actions: UiAction[];
+  /** Variables secrètes à déclarer (saisies dans un champ mot de passe), sans leur valeur. */
+  secrets: string[];
+  /** Le navigateur a été fermé : l'enregistrement est fini. */
+  closed: boolean;
+}
+
+/** Script importé à réécrire, joint à son étape (`Rewrite` en Rust, 2.3-e). */
+export interface FlowRewrite {
+  /** Langage d'origine (`groovy`). */
+  language: string;
+  code: string;
+  /** Étapes du test d'origine, par nom, et leur identifiant dans Arnod. */
+  targets: Record<string, string>;
+}
 
 /** Schéma d'un test (`Flow`, R1). */
 export interface Flow {
@@ -2870,6 +3337,8 @@ export interface FlowStepInfo {
   extracts: string[];
   /** Données disponibles à ce point (4.3-b quater) : extraites ou posées par les étapes d'avant. */
   available: StepInput[];
+  /** Étape à réécrire (2.3-e) : ce qu'Arnod en comprend, et sa proposition. */
+  rewrite?: RewriteProposal;
 }
 
 /** Où insérer une étape (4.3-b bis) : fin de liste, libre, au départ, ou sur un lien. */
@@ -3041,3 +3510,1585 @@ export interface Literal {
   /** `body.items[0].sku`, `query.limit`. */
   location: string;
 }
+
+// ---------------------------------------------------------------------------
+// Mocks (docs/plan-v5.md, lot D, MK1 à MK3, R10)
+// ---------------------------------------------------------------------------
+
+/** Règle de réponse d'un endpoint : si la condition tient sur l'appel reçu, cette réponse. */
+export interface MockRule {
+  /** Condition lue dans l'appel : `body.…`, `headers.…` ou un XPath. */
+  when: FlowCheck;
+  status: number;
+  body: string;
+  /** Libellé de la réponse (« Paiement refusé · plafond »). */
+  note: string;
+}
+
+/** Réglages d'un endpoint simulé. */
+export interface EndpointSpec {
+  /** Délai avant la réponse, en millisecondes. */
+  delay: number;
+  rules: MockRule[];
+}
+
+/** Mock déclaré dans le projet (`extensions.arnod.mocks`). */
+export interface MockSpec {
+  contract: string;
+  port: number;
+  /** Environnement qui démarre le mock au lancement d'un run. */
+  environment?: string;
+  /** Variable de cet environnement qui pointe sur le mock. */
+  variable?: string;
+  endpoints: Record<string, EndpointSpec>;
+}
+
+/** Endpoint d'un mock. */
+export interface MockEndpoint {
+  key: string;
+  method: string;
+  path: string;
+  summary?: string;
+  /** Statut de l'exemple du contrat. */
+  status: number;
+  /** Le contrat donne un exemple de réponse. */
+  example: boolean;
+  delay: number;
+  rules: MockRule[];
+  calls: number;
+}
+
+/** Variable d'un environnement qui pointe sur le mock. */
+export interface MockUse {
+  environment: string;
+  variable: string;
+}
+
+/** Mock du projet (3.5-b). */
+export interface MockView {
+  name: string;
+  spec: MockSpec;
+  contractTitle: string;
+  contractVersion: string;
+  /** Contrat illisible ou absent : le mock ne démarre pas. */
+  error?: string;
+  url: string;
+  running: boolean;
+  /** Démarré à (ms). */
+  since?: number;
+  endpoints: MockEndpoint[];
+  calls: number;
+  usedBy: MockUse[];
+}
+
+/** Mock en cours, tous projets (barre d'état, 3.5-d). */
+export interface RunningMock {
+  project: string;
+  name: string;
+  port: number;
+  url: string;
+  since: number;
+  calls: number;
+}
+
+/** Appel reçu par un mock (journal, 3.5-c). */
+export interface MockCall {
+  id: number;
+  at: number;
+  method: string;
+  path: string;
+  /** Endpoint rapproché ; absent : aucun (404). */
+  endpoint?: string;
+  /** Règle appliquée, à partir de 1. */
+  rule?: number;
+  hasRules: boolean;
+  status: number;
+  statusText: string;
+  duration: number;
+  requestHeaders: ResponseHeader[];
+  requestBody: string;
+  responseHeaders: ResponseHeader[];
+  responseBody: string;
+  /** Requête ou étape d'Arnod à l'origine de l'appel. */
+  origin?: string;
+}
+
+/** Appel reçu par un mock, diffusé par `arnod://mock-appel`. */
+export interface MockCallChange {
+  projectId: string;
+  name: string;
+  call: MockCall;
+}
+
+/** Proposition de « Nouveau mock » (3.5-a). */
+export interface MockProposal {
+  name: string;
+  contract: string;
+  contractTitle: string;
+  contractVersion: string;
+  port: number;
+  endpoints: MockEndpoint[];
+  environment?: string;
+  variable: string;
+  url: string;
+}
+
+/** Création d'un mock. */
+export interface MockCreate {
+  name: string;
+  contract: string;
+  port: number;
+  environment: string | null;
+  variable: string | null;
+}
+
+// Recette (docs/plan-v7.md) : produits et versions métier (lot A, 6.1-a à c)
+
+/** État d'une version métier (6.1-a). */
+export type ProductVersionState = "planned" | "inProgress" | "delivered";
+
+/** Contrat d'une version : son fichier et la version qu'elle en attend. */
+export interface ContractPin {
+  file: string;
+  version: string;
+}
+
+/** Version métier d'un produit ; dates `AAAA-MM-JJ`, vides si absentes. */
+export interface ProductVersion {
+  /** Identifiant stable, unique dans le projet (étiquette `version:` d'un test). */
+  id: string;
+  /** Numéro ou libellé court : « v3.1 », « Lot remboursement ». */
+  number: string;
+  label: string;
+  state: ProductVersionState;
+  due: string;
+  delivered: string;
+  validated: string;
+  contracts: ContractPin[];
+}
+
+/** Ce que l'on valide : un nom et ses versions métier, dans l'ordre (R2). */
+export interface Product {
+  id: string;
+  name: string;
+  versions: ProductVersion[];
+}
+
+/** Produits du projet ; `error` : `recette/produits.yml` illisible (R1). */
+export interface ProductsView {
+  products: Product[];
+  error: string | null;
+}
+
+/** Produits après une modification ; `id` : créé ; `undo` : jeton d'une suppression. */
+export interface ProductsChange {
+  view: ProductsView;
+  id: string | null;
+  undo: string | null;
+}
+
+/** Contrats d'une nouvelle version (6.1-c). */
+export type VersionContracts =
+  { kind: "version"; id: string } | { kind: "project" } | { kind: "none" };
+
+/** « Nouvelle version » (6.1-c) ; `after` : version après laquelle elle se place. */
+export interface NewVersion {
+  number: string;
+  label: string;
+  after: string | null;
+  due: string;
+  contracts: VersionContracts;
+}
+
+/** Numéro, libellé et échéance d'une version (6.1-b). */
+export interface VersionEdit {
+  number: string;
+  label: string;
+  due: string;
+}
+
+/** Une version d'un test (6.1-b). */
+export interface TestVersion {
+  path: string;
+  version: string;
+}
+
+/** Une ligne de « Ce qui s'applique » (6.1-b). */
+export interface AppliedTest {
+  name: string;
+  versions: TestVersion[];
+  retained: string | null;
+  retainedVersion: string | null;
+  reason: string;
+}
+
+/** « Ce qui s'applique » à une version (6.1-b). */
+export interface Applied {
+  version: string;
+  tests: AppliedTest[];
+}
+
+// Exigences (docs/plan-v7.md, lot B1, 6.2-a à 6.2-b quater)
+
+/** Nature d'une exigence (6.2-a). */
+export type RequirementKind = "business" | "security" | "operations" | "regulatory";
+
+/** Criticité d'une exigence (6.2-a). */
+export type Criticality = "critical" | "high" | "medium" | "low";
+
+/** Critère d'acceptation : son identifiant (`C4`) ne change jamais. */
+export interface Criterion {
+  id: string;
+  text: string;
+}
+
+/** Une exigence, écrite dans `recette/exigences/<dossiers…>/<ID>.yml`. */
+export interface Requirement {
+  format: number;
+  /** `EX-PAI-012`. */
+  id: string;
+  title: string;
+  description: string;
+  /** Identifiant du produit. */
+  product: string;
+  type: RequirementKind;
+  criticality: Criticality;
+  criteria: Criterion[];
+  /** Dernier numéro de critère attribué (R5). */
+  lastCriterion: number;
+  /** Version métier de création. */
+  since: string;
+  /** Dernière version où elle s'applique ; absente : toujours en vigueur. */
+  until?: string;
+  replaces?: string;
+  replacedBy?: string;
+  source: string;
+  endpoints: string[];
+}
+
+/** Un critère saisi ; `id` nul pour un critère nouveau. */
+export interface CriterionDraft {
+  id: string | null;
+  text: string;
+}
+
+/** Ce qui se saisit dans la fiche (6.2-a ter, 6.2-b ter) ; `folder` relatif à `exigences/`. */
+export interface RequirementDraft {
+  title: string;
+  description: string;
+  type: RequirementKind;
+  criticality: Criticality;
+  criteria: CriterionDraft[];
+  folder: string;
+  source: string;
+  endpoints: string[];
+}
+
+/** « Nouvelle exigence » (6.2-a ter). */
+export interface NewRequirement {
+  id: string;
+  product: string;
+  since: string;
+  draft: RequirementDraft;
+}
+
+/** État d'une exigence dans le référentiel (6.2-a). */
+export type RequirementStatus = "ended" | "covered" | "partial" | "uncovered";
+
+/** Une ligne du référentiel (6.2-a, 6.2-a bis). */
+export interface RequirementRow {
+  id: string;
+  title: string;
+  folder: string;
+  product: string;
+  type: RequirementKind;
+  criticality: Criticality;
+  since: string;
+  until: string | null;
+  tests: number;
+  status: RequirementStatus;
+}
+
+/** Un fichier de la recette illisible (R1), jamais réécrit. */
+export interface FileProblem {
+  path: string;
+  message: string;
+}
+
+/** Le référentiel d'un projet. */
+export interface RequirementsView {
+  folders: string[];
+  requirements: RequirementRow[];
+  problems: FileProblem[];
+}
+
+/** Un critère et le nombre de tests qui le visent (6.2-b). */
+export interface CriterionCoverage {
+  id: string;
+  text: string;
+  tests: number;
+}
+
+/** Un test lié à l'exigence ; `criteria` vide : l'exigence entière. */
+export interface LinkedTest {
+  path: string;
+  name: string;
+  criteria: string[];
+  version: string | null;
+  /** Dernier résultat (ses requêtes jouées) ; `null` : jamais joué. */
+  result: boolean | null;
+  /** Exigences terminées qu'il couvre encore. */
+  endedLinks: string[];
+  /** Marqué à revoir (6.6-a, IM1). */
+  review: boolean;
+}
+
+/** Une anomalie ouverte d'un test lié (6.6-a, IM4). */
+export interface LinkedAnomaly {
+  id: string;
+  title: string;
+  severity: AnomalySeverity;
+  status: AnomalyStatus;
+  /** Nom du test d'origine. */
+  test: string | null;
+}
+
+/** Une exigence ouverte (6.2-b). */
+export interface RequirementDetail {
+  requirement: Requirement;
+  folder: string;
+  file: string;
+  status: RequirementStatus;
+  criteria: CriterionCoverage[];
+  tests: LinkedTest[];
+  replaces: RequirementRow | null;
+  replacedBy: RequirementRow | null;
+  suggestedEnd: string | null;
+  /** Tests réussis à leur dernière exécution ; `failed` : au moins un en échec. */
+  passed: number;
+  failed: boolean;
+  /** Dernière modification qui a marqué ses tests à revoir, tant qu'il en reste (6.6-a). */
+  review: ReviewCause | null;
+  /** Anomalies ouvertes de ses tests, ou qui la citent (IM4). */
+  anomalies: LinkedAnomaly[];
+}
+
+/** Référentiel après une modification ; `id` : exigence ou dossier touché ; `undo` : jeton. */
+export interface RequirementsChange {
+  view: RequirementsView;
+  id: string | null;
+  undo: string | null;
+}
+
+/** Une différence qui change le sens (6.2-b ter, « Ce qui change »). */
+export interface RequirementChangeLine {
+  what: string;
+  before: string;
+  after: string;
+}
+
+/** Ce que la fiche montre pendant une modification (6.2-b ter). */
+export interface RequirementCheck {
+  changes: RequirementChangeLine[];
+  replacementId: string;
+  until: string | null;
+  from: string | null;
+}
+
+/** Une exigence que couvre un test (« Couvre », 6.2-c) ; `title` nul : elle n'existe plus. */
+export interface CoverLink {
+  id: string;
+  title: string | null;
+  criteria: string[];
+  ended: boolean;
+}
+
+/** Une exigence proposée par « + Exigence » (6.2-c). */
+export interface CoverCandidate {
+  id: string;
+  title: string;
+  since: string;
+  criteria: Criterion[];
+}
+
+/** « Couvre » d'un test (6.2-c) : ses liens et les exigences en vigueur dans sa version. */
+export interface TestCoverage {
+  test: string;
+  product: string | null;
+  version: string | null;
+  versionNumber: string | null;
+  links: CoverLink[];
+  candidates: CoverCandidate[];
+}
+
+export interface TestProposalCriterion {
+  id: string;
+  text: string;
+  tests: number;
+}
+
+/** Ce que propose « Créer un test » (6.2-b quinquies). */
+export interface TestProposal {
+  requirement: string;
+  title: string;
+  name: string;
+  criteria: TestProposalCriterion[];
+  checked: string[];
+  folder: string;
+  folderTests: number;
+  folders: string[];
+  version: string | null;
+  versionNumber: string | null;
+  endpoints: string[];
+}
+
+/** Le test à créer ; `criteria` vide : l'exigence entière ; `endpoint` nul : étape vide. */
+export interface NewCoveringTest {
+  name: string;
+  folder: string;
+  criteria: string[];
+  endpoint: string | null;
+}
+
+/** Une exigence dans la couverture d'une version (6.2-d). */
+export interface CoverageRow {
+  id: string;
+  title: string;
+  type: RequirementKind;
+  criticality: Criticality;
+  status: RequirementStatus;
+  tests: number;
+  failed: boolean;
+  failedTest: string | null;
+  /** Anomalies ouvertes de ses tests (6.6-d, IM4). */
+  anomalies: string[];
+  /** Résultat sur chaque environnement de `Coverage.environments`. */
+  cells: CoverageCell[];
+  validated: boolean;
+}
+
+/** Une case de la matrice de couverture (6.2-d). */
+export type CoverageCell = "passed" | "failed" | "notRun" | "noTest";
+
+export interface KindCoverage {
+  type: RequirementKind;
+  total: number;
+  covered: number;
+  failed: number;
+}
+
+/** Couverture d'un produit dans une version métier (6.2-d). */
+export interface Coverage {
+  product: string;
+  productName: string;
+  version: string;
+  versionNumber: string;
+  inForce: number;
+  covered: number;
+  failed: number;
+  uncovered: number;
+  criticalUncovered: number;
+  byType: KindCoverage[];
+  priorities: CoverageRow[];
+  rows: CoverageRow[];
+  excluded: string[];
+  /** Environnements de la matrice, dans l'ordre de la chaîne (6.2-d). */
+  environments: string[];
+  /** Exigences validées : tous leurs tests réussis à la dernière exécution qui les a joués. */
+  validated: number;
+}
+
+/** Une ligne d'un CSV importé ; `problem` : raison du refus. */
+export interface ImportRow {
+  line: number;
+  id: string;
+  title: string;
+  folder: string;
+  problem: string | null;
+}
+
+/** Ce que donnerait « Importer (CSV) », avant d'écrire. */
+export interface ImportPreview {
+  file: string;
+  path: string;
+  columns: string[];
+  ignored: string[];
+  rows: ImportRow[];
+  ready: number;
+}
+
+// --- Validations, campagnes et plans de test (V7 C1) ---
+
+/** Section « Campagnes » : validations et plans de test (V7 C1). */
+export interface ValidationsView {
+  validations: ValidationSummary[];
+  plans: PlanSummary[];
+  problems: string[];
+}
+
+/** Une validation dans la barre latérale. */
+export interface ValidationSummary {
+  version: string;
+  productName: string;
+  versionNumber: string;
+  state: ProductVersionState;
+  campaigns: NamedItem[];
+}
+
+/** Un élément nommé : campagne ou plan. */
+export interface NamedItem {
+  id: string;
+  name: string;
+}
+
+/** Un plan de test dans la barre latérale. */
+export interface PlanSummary {
+  id: string;
+  name: string;
+  tests: number;
+}
+
+/** Validation d'une version métier (6.3-a). */
+export interface ValidationView {
+  version: string;
+  product: string;
+  productName: string;
+  versionNumber: string;
+  label: string;
+  state: ProductVersionState;
+  due: string;
+  validated: string;
+  contracts: string[];
+  environments: string[];
+  campaigns: CampaignSummary[];
+  matrix: MatrixRow[];
+  problems: string[];
+}
+
+/** Une campagne dans sa validation (6.3-a). */
+export interface CampaignSummary {
+  id: string;
+  name: string;
+  tests: number;
+  excluded: EnvCount[];
+  source: CampaignSource;
+  closed: boolean;
+  launched: boolean;
+  results: EnvResult[];
+}
+
+/** D'où viennent les tests d'une campagne. */
+export type CampaignSource =
+  { kind: "hand" } | { kind: "plan"; id: string; name: string } | { kind: "tags"; tags: string[] };
+
+/** Tests exclus d'un environnement. */
+export interface EnvCount {
+  environment: string;
+  count: number;
+}
+
+/** Dernière exécution d'une campagne sur un environnement ; `last` nul : jamais lancée. */
+export type EnvResult = { environment: string; passed: number; total: number; last: number | null };
+
+/** Case de « Tests réalisés » (6.3-a). */
+export type MatrixCell = "passed" | "failed" | "planned" | "excluded";
+
+/** Une ligne de « Tests réalisés » : un résultat par environnement. */
+export type MatrixRow = { path: string; name: string; version: string | null; cells: MatrixCell[] };
+
+/** Ce que couvrira une nouvelle validation (6.3-0). */
+export interface ValidationProposal {
+  product: string;
+  version: string;
+  inForce: number;
+  ended: number;
+  uncovered: number;
+  criticalUncovered: number;
+  tests: number;
+  contracts: string[];
+  exists: boolean;
+}
+
+/** Une campagne (6.3-c) vue depuis `environment`. */
+export interface CampaignView {
+  version: string;
+  id: string;
+  name: string;
+  productName: string;
+  versionNumber: string;
+  closed: boolean;
+  source: CampaignSource;
+  tags: string[];
+  tests: CampaignTest[];
+  missing: string[];
+  contracts: string[];
+  environments: string[];
+  results: EnvResult[];
+  environment: string;
+  executions: ExecutionSummary[];
+  rows: EvolutionRow[];
+}
+
+/** Un test d'une campagne ; `excluded` : environnements dont il est exclu. */
+export type CampaignTest = {
+  path: string;
+  name: string;
+  version: string | null;
+  excluded: string[];
+};
+
+/** Une exécution E<n>, résumée. */
+export interface ExecutionSummary {
+  number: number;
+  started: string;
+  finished: string;
+  passed: number;
+  total: number;
+  cancelled: boolean;
+}
+
+/** Un test au fil des exécutions ; un résultat par exécution (nul : absent). */
+export type EvolutionRow = {
+  path: string;
+  name: string;
+  version: string | null;
+  results: (TestOutcome | null)[];
+  evolution: Evolution;
+};
+
+/** Évolution d'un test d'une exécution à l'autre (6.3-c). */
+export type Evolution =
+  | { kind: "stable" }
+  | { kind: "alwaysFailed" }
+  | { kind: "fixed"; since: number }
+  | { kind: "regressed"; since: number }
+  | { kind: "failing"; since: number }
+  | { kind: "notRun" };
+
+/** Résultat d'un test dans une exécution. */
+export type TestOutcome = "passed" | "failed" | "notRun";
+
+/** Verdict proposé par le compte rendu (6.3-d). */
+export type Verdict = "notRun" | "validated" | "withReserves" | "notValidated";
+
+/** Compte rendu d'une campagne sur un environnement (6.3-d). */
+export type CampaignReport = {
+  version: string;
+  campaignId: string;
+  campaign: string;
+  productName: string;
+  versionNumber: string;
+  environment: string;
+  contracts: string[];
+  tests: number;
+  passed: number;
+  remaining: ReportFailure[];
+  fixed: ReportFix[];
+  executions: number;
+  from: string | null;
+  to: string | null;
+  verdict: Verdict;
+  conclusion: string;
+  results: EnvResult[];
+  generated: string;
+};
+
+/** Un test encore en échec au compte rendu ; `since` : « E1 (toujours) »… */
+export type ReportFailure = { path: string; name: string; version: string | null; since: string };
+
+/** Un test corrigé pendant la campagne. */
+export interface ReportFix {
+  path: string;
+  name: string;
+  since: number;
+}
+
+/** Plan de test (6.3-e) et les campagnes qui l'utilisent. */
+export interface PlanView {
+  id: string;
+  plan: TestPlanDraft;
+  tests: string[];
+  usedBy: PlanUse[];
+}
+
+/** Une campagne qui utilise un plan (« Utilisé par »). */
+export interface PlanUse {
+  version: string;
+  campaign: string;
+  title: string;
+  results: EnvResult[];
+}
+
+/** Plan de test tel qu'on l'enregistre : dossiers entiers et tests choisis. */
+export interface TestPlanDraft {
+  name: string;
+  description: string;
+  folders: string[];
+  tests: string[];
+}
+
+/** Nouvelle campagne (6.3-b, 4.9-c). */
+export interface NewCampaign {
+  name: string;
+  source: NewCampaignSource;
+}
+
+/** D'où partent les tests d'une nouvelle campagne. */
+export type NewCampaignSource =
+  | { kind: "plan"; id: string }
+  | { kind: "tags"; tags: string[] }
+  | { kind: "campaign"; id: string }
+  | { kind: "tests"; paths: string[] };
+
+/** Modification d'une campagne (6.3-c, 6.3-d). */
+export interface CampaignEdit {
+  name?: string;
+  tests?: string[];
+  tags?: string[];
+  excluded?: EnvExclusions;
+  closed?: boolean;
+  conclusion?: EnvConclusion;
+}
+
+/** Exclusions d'un environnement : remplace sa liste. */
+export interface EnvExclusions {
+  environment: string;
+  tests: string[];
+}
+
+/** Conclusion du compte rendu sur un environnement. */
+export interface EnvConclusion {
+  environment: string;
+  text: string;
+}
+
+/** Section « Campagnes » après une modification ; `id` : élément créé ; `undo` : jeton. */
+export type CampaignsChange = { view: ValidationsView; id: string | null; undo: string | null };
+
+// --- Anomalies (V7 lot E1 : 6.4-a à 6.4-e) ----------------------------------------------------
+
+/** Statut d'une anomalie : Créée → Prise en compte → En correction → Corrigée · à vérifier →
+ * Clôturée, ou Rejetée. */
+export type AnomalyStatus =
+  "created" | "acknowledged" | "inProgress" | "toVerify" | "closed" | "rejected";
+
+export type AnomalySeverity = "blocking" | "major" | "minor";
+
+export type AnomalyCause = "code" | "specification" | "data" | "environment" | "other";
+
+export type AnomalyResolutionKind = "fixed" | "workaround";
+
+/** L'exécution qui a révélé l'anomalie (6.4-a). */
+export type AnomalyOrigin = {
+  request: string;
+  /** Test qui contient la requête : c'est lui que le rejeu joue. */
+  test: string | null;
+  name: string;
+  /** `AAAA-MM-JJTHH:MM:SS` (UTC). */
+  executedAt: string;
+  endpoint: string | null;
+  contract: string | null;
+  requirement: string | null;
+};
+
+export type AnomalyEventKind = "created" | "status" | "comment" | "occurrence" | "replay";
+
+/** Un événement daté et signé du suivi (6.4-c). */
+export type AnomalyEvent = {
+  at: string;
+  by: string;
+  kind: AnomalyEventKind;
+  status?: AnomalyStatus;
+  passed?: boolean;
+  text: string;
+};
+
+export type AnomalyReplay = { at: string; passed: boolean; checks: string[] };
+
+export type AnomalyResolution = {
+  kind: AnomalyResolutionKind;
+  fixedIn: string;
+  cause: AnomalyCause;
+  info: string;
+};
+
+/** Une anomalie : `recette/anomalies/<produit>/<version>/<environnement>/ANO-NNNN.yml`. */
+export type Anomaly = {
+  id: string;
+  title: string;
+  status: AnomalyStatus;
+  severity: AnomalySeverity;
+  assignee: string;
+  product: string;
+  version: string;
+  environment: string;
+  origin: AnomalyOrigin;
+  expected: string[];
+  obtained: string[];
+  attachments: string[];
+  history: AnomalyEvent[];
+  replay: AnomalyReplay | null;
+  resolution: AnomalyResolution | null;
+  /** Ticket chez le fabricant (lot E2), absent sans outil relié. */
+  ticket?: AnomalyTicket;
+};
+
+/** Ticket d'une anomalie chez le fabricant (6.4-c) : `seen` événements déjà échangés. */
+export type AnomalyTicket = {
+  key: string;
+  url: string;
+  status: string;
+  seen: number;
+  comments: string[];
+  syncedAt: string;
+};
+
+export type TrackerKind = "github" | "gitlab" | "jira";
+
+/** Un statut d'Arnod et son pendant dans l'outil (6.4-f). */
+export type StatusMapping = { arnod: AnomalyStatus; tracker: string };
+
+/** L'outil relié au projet (`recette/outil.yml`) ; le jeton n'y est jamais (R8). */
+export type TrackerConfig = {
+  kind: TrackerKind;
+  host: string;
+  project: string;
+  user: string;
+  mapping: StatusMapping[];
+};
+
+export type TrackerDefault = { kind: TrackerKind; label: string; mapping: StatusMapping[] };
+
+/** Où est le jeton : au coffre, pour la session (coffre indisponible), ou nulle part. */
+export type TokenPlace = "vault" | "session" | "missing";
+
+/** L'outil du projet et les correspondances proposées (6.4-f). */
+export type TrackerView = {
+  config: TrackerConfig | null;
+  label: string;
+  token: TokenPlace;
+  defaults: TrackerDefault[];
+};
+
+/** Ce que l'on saisit pour créer une anomalie (6.4-a). */
+export type AnomalyDraft = {
+  title: string;
+  severity: AnomalySeverity;
+  assignee: string;
+  product: string;
+  version: string;
+  environment: string;
+  origin: AnomalyOrigin;
+  expected: string[];
+  obtained: string[];
+};
+
+export type AnomalyVersionChoice = { product: string; version: string; label: string };
+
+export type OpenAnomaly = { id: string; title: string };
+
+/** Brouillon prérempli (6.4-a), ou l'anomalie ouverte qui signale déjà l'échec (6.4-a bis). */
+export type AnomalyProposal = {
+  draft: AnomalyDraft;
+  versions: AnomalyVersionChoice[];
+  attachments: string[];
+  existing: OpenAnomaly | null;
+};
+
+export type AnomalySummary = {
+  id: string;
+  title: string;
+  test: string;
+  executedAt: string;
+  createdAt: string;
+  severity: AnomalySeverity;
+  status: AnomalyStatus;
+  product: string;
+  version: string;
+  environment: string;
+  request: string;
+  testPath: string | null;
+};
+
+export type AnomalyEnvCount = { name: string; open: number };
+
+export type AnomalyVersionCount = {
+  id: string;
+  number: string;
+  open: number;
+  closed: number;
+  environments: AnomalyEnvCount[];
+};
+
+export type AnomalyProduct = { id: string; name: string; versions: AnomalyVersionCount[] };
+
+/** Section « Anomalies » et tableau par version (6.4-b). */
+export type AnomaliesView = {
+  products: AnomalyProduct[];
+  anomalies: AnomalySummary[];
+  environments: string[];
+  problems: string[];
+};
+
+/** Une anomalie et ses libellés (6.4-c) ; `canClose` : rejeu réussi (R7). */
+export type AnomalyView = {
+  anomaly: Anomaly;
+  productName: string;
+  versionNumber: string;
+  requirementTitle: string | null;
+  canClose: boolean;
+};
+
+export type AnomalyStatusChange = { status: AnomalyStatus; comment: string };
+
+// --- V8 lot A : critères de sortie, décision et PV de recette (6.5-a à e) ---------------------
+
+/** Nature d'un critère de sortie (6.5-a). */
+export type ExitCriterionKind =
+  "passRate" | "blocking" | "major" | "minor" | "criticalUncovered" | "executed";
+
+export type ExitCriterion = { kind: ExitCriterionKind; threshold: number };
+
+/** Modèle du projet (`recette/criteres.yml`). */
+export type ExitCriteriaModel = { criteria: ExitCriterion[]; environment: string | null };
+
+/** Onglet « Critères de sortie » des réglages du projet. */
+export type CriteriaSettings = { model: ExitCriteriaModel; environments: string[] };
+
+/** Un critère calculé (6.5-b) ; `value` absent : rien d'exécuté. */
+export type ExitCriterionResult = {
+  kind: ExitCriterionKind;
+  threshold: number;
+  adjusted: boolean;
+  met: boolean;
+  value: number | null;
+  detail: string;
+  anomalies: string[];
+};
+
+/** L'exécution sur laquelle se calculent les critères. */
+export type ExitExecution = {
+  campaign: string;
+  number: number;
+  started: string;
+  passed: number;
+  played: number;
+  planned: number;
+};
+
+export type DecisionKind = "validated" | "withReserves" | "refused";
+
+export type Reserve = { text: string; anomaly: string | null };
+
+export type ReserveView = { text: string; anomaly: string | null; status: AnomalyStatus | null };
+
+export type SignedPv = { file: string; original: string; date: string; author: string };
+
+/** Une décision prononcée et ce que son PV écrit (6.5-c, d). */
+export type DecisionRecord = {
+  number: number;
+  decision: DecisionKind;
+  reserves: Reserve[];
+  comment: string;
+  environment: string;
+  execution: ExitExecution | null;
+  criteria: ExitCriterionResult[];
+  author: string;
+  date: string;
+  reference: string;
+  file: string;
+  project: string;
+  productName: string;
+  versionNumber: string;
+  label: string;
+  contracts: string[];
+  signed: SignedPv | null;
+};
+
+export type DecisionDraft = { decision: DecisionKind; reserves: Reserve[]; comment: string };
+
+/** Critères de sortie et décisions d'une validation (6.5-b, c, e). */
+export type ExitView = {
+  version: string;
+  environment: string | null;
+  environments: string[];
+  execution: ExitExecution | null;
+  results: ExitCriterionResult[];
+  adjusted: boolean;
+  model: ExitCriterion[];
+  allowed: DecisionKind[];
+  proposed: Reserve[];
+  decisions: DecisionRecord[];
+  reserves: ReserveView[];
+  problems: string[];
+};
+
+// --- Tableau de bord (V8 lot B : 6.7-a, b, d, 6.5-b bis) --------------------------------------
+
+/** Catégorie d'un échec (R5). */
+export type FailureCategory = "product" | "test" | "environment";
+
+/** État d'une version vu du tableau de bord. */
+export type DashboardVersionState = "planned" | "inProgress" | "validated" | "delivered";
+
+export type VersionCard = {
+  id: string;
+  number: string;
+  state: DashboardVersionState;
+  /** Réussite de la dernière exécution, tous environnements ; `null` : rien d'exécuté. */
+  passRate: number | null;
+};
+
+/** Carte d'un produit (6.7-a). */
+export type ProductCard = {
+  id: string;
+  name: string;
+  requirements: number;
+  current: string | null;
+  currentNumber: string | null;
+  passRate: number | null;
+  coverage: number | null;
+  criticalUncovered: number;
+  /** La plus récente d'abord. */
+  versions: VersionCard[];
+};
+
+/** Une ligne de l'activité récente (6.7-a). */
+export type Activity = {
+  productId: string;
+  product: string;
+  version: string;
+  versionNumber: string;
+  text: string;
+  /** `AAAA-MM-JJTHH:MM` (UTC). */
+  at: string;
+  failed: boolean;
+};
+
+/** Tableau de bord des produits (TB1, 6.7-a). */
+export type DashboardView = {
+  products: ProductCard[];
+  activity: Activity[];
+  problems: string[];
+};
+
+export type EnvOutcome = "passed" | "failed" | "notRun";
+
+export type EnvState = { environment: string; outcome: EnvOutcome };
+
+/** Une version d'un produit (6.7-b). */
+export type VersionRow = {
+  id: string;
+  number: string;
+  label: string;
+  state: DashboardVersionState;
+  due: string;
+  validated: string;
+  environments: EnvState[];
+  passRate: number | null;
+  coverage: number | null;
+  requirements: number;
+  criticalUncovered: number;
+  /** Anomalies signalées sur la version. */
+  defects: number;
+};
+
+/** Un produit par version (TB2, 6.7-b). */
+export type ProductDashboard = {
+  id: string;
+  name: string;
+  requirements: number;
+  versions: VersionRow[];
+  environments: string[];
+};
+
+/** Exécution retenue pour une version sur un environnement (« Statut »). */
+export type DashboardExecution = {
+  campaign: string;
+  campaignId: string;
+  number: number;
+  started: string;
+  finished: string;
+  passed: number;
+  /** Défaut produit (ou sans catégorie). */
+  failed: number;
+  /** Défaut de test ou environnement. */
+  broken: number;
+  skipped: number;
+  total: number;
+  by: string;
+};
+
+export type TrendPoint = {
+  number: number;
+  started: string;
+  passed: number;
+  failed: number;
+  broken: number;
+  total: number;
+};
+
+export type CategoryCount = { category: FailureCategory; count: number };
+
+/** Test instable ou récurrent (R6). */
+export type Flaky = {
+  path: string;
+  name: string;
+  outcomes: (TestOutcome | null)[];
+  recurrent: boolean;
+  text: string;
+};
+
+export type KindShare = {
+  type: RequirementKind;
+  total: number;
+  covered: number;
+  failed: number;
+};
+
+export type RequirementsShare = {
+  inForce: number;
+  covered: number;
+  criticalUncovered: number;
+  byType: KindShare[];
+};
+
+export type ContextContract = { name: string; version: string };
+
+export type DashboardContext = {
+  contracts: ContextContract[];
+  tool: string;
+  by: string;
+};
+
+export type DashboardAnomaly = {
+  id: string;
+  severity: AnomalySeverity;
+  status: AnomalyStatus;
+  title: string;
+};
+
+export type HistoryPoint = {
+  number: number;
+  started: string;
+  outcome: TestOutcome | null;
+  durationMs: number | null;
+};
+
+/** Un test en échec de l'exécution retenue (TB4, 6.7-d). */
+export type FailureRow = {
+  path: string;
+  name: string;
+  category: FailureCategory;
+  recategorized: boolean;
+  cause: string;
+  step: string | null;
+  anomaly: string | null;
+  covers: string[];
+  endpoint: string | null;
+  /** Le plus récent d'abord. */
+  history: HistoryPoint[];
+  since: number | null;
+  flaky: boolean;
+};
+
+/** Une version sur un environnement (TB3, 6.5-b bis) et ses échecs (TB4). */
+export type VersionDashboard = {
+  product: string;
+  productName: string;
+  version: string;
+  versionNumber: string;
+  state: DashboardVersionState;
+  environment: string | null;
+  environments: string[];
+  execution: DashboardExecution | null;
+  trend: TrendPoint[];
+  categories: CategoryCount[];
+  requirements: RequirementsShare | null;
+  flaky: Flaky[];
+  exit: ExitView | null;
+  context: DashboardContext;
+  anomalies: DashboardAnomaly[];
+  failures: FailureRow[];
+  problems: string[];
+};
+
+/** Niveau affiché, pour l'export (TB5). */
+export type DashboardTarget =
+  | { level: "products" }
+  | { level: "product"; product: string }
+  | { level: "version"; version: string; environment: string | null; failures: boolean };
+
+export type DashboardFormat = "html" | "pdf";
+
+// --- Analyse d'impact (V8 lot C, 6.6-a à 6.6-e) ------------------------------------------------
+
+/** Ce qui arrive à un endpoint d'une version du contrat à l'autre. */
+export type EndpointChangeKind = "added" | "removed" | "modified";
+
+/** Un endpoint changé (6.6-c). */
+export interface EndpointChange {
+  key: string;
+  method: string;
+  path: string;
+  summary: string | null;
+  kind: EndpointChangeKind;
+  breaking: boolean;
+  /** Ce qui change, en clair. */
+  details: string[];
+}
+
+/** Deux versions d'un contrat comparées (R8). */
+export interface ContractComparison {
+  previous: string;
+  current: string;
+  endpoints: EndpointChange[];
+}
+
+/** D'où vient un repère « à revoir ». */
+export type ReviewCauseKind = "requirement" | "contract";
+
+/** Un test marqué, et pourquoi (6.6-e). */
+export interface ReviewTest {
+  path: string;
+  name: string;
+  reason: string;
+  /** Opération appelée, pour un contrat. */
+  endpoint?: string;
+}
+
+/** Une exigence modifiée ou un contrat comparé, et les tests qu'il marque. */
+export interface ReviewCause {
+  id: string;
+  kind: ReviewCauseKind;
+  /** Identifiant de l'exigence, ou fichier du contrat. */
+  subject: string;
+  title: string;
+  summary: string;
+  /** `AAAA-MM-JJTHH:MM` (UTC). */
+  at: string;
+  by: string;
+  changes: RequirementChangeLine[];
+  /** Le texte d'avant d'une exigence (« Voir l'ancienne version »). */
+  previous?: Requirement;
+  comparison?: ContractComparison;
+  tests: ReviewTest[];
+}
+
+/** Tests à revoir du projet (6.6-e, repères ⟲). */
+export interface ReviewView {
+  /** Causes qui marquent encore un test, la plus récente d'abord. */
+  causes: ReviewCause[];
+  /** Tests marqués, sans doublon. */
+  tests: string[];
+  /** Dernière comparaison de chaque contrat (6.6-c). */
+  contracts: ReviewCause[];
+}
+
+/** Après « Toujours valable ». */
+export interface ReviewChange {
+  view: ReviewView;
+  lifted: number;
+  undo: string | null;
+}
+
+// --- V9 lot A : agent (4.10-a à 4.10-e) ---------------------------------------------------------
+
+/** Effort demandé au modèle. */
+export type AgentEffort = "low" | "medium" | "high" | "max";
+
+/** Où est la clé de l'API : au coffre, pour la session (coffre indisponible), ou nulle part. */
+export type AgentKeyPlace = "vault" | "session" | "missing";
+
+export type AgentModel = { id: string; label: string };
+
+/** Préférences de l'agent sur le poste (`agent.json`) ; la clé n'y est jamais. */
+export type AgentPrefs = { model: string; effort: AgentEffort };
+
+/** Préférences › Agent (4.10-e). */
+export type AgentView = {
+  prefs: AgentPrefs;
+  models: AgentModel[];
+  modelLabel: string;
+  key: AgentKeyPlace;
+  /** « sk-ant-…a1b2 », jamais la clé. */
+  keyHint: string;
+};
+
+export type ProposedAssertion = { target: string; operator: string; value: string };
+
+export type ProposedExtraction = { name: string; source: string };
+
+export type ProposedStep = {
+  name: string;
+  method: string;
+  /** Relatif à `{{baseUrl}}`. */
+  path: string;
+  body: string;
+  assertions: ProposedAssertion[];
+  extractions: ProposedExtraction[];
+};
+
+/** Un test proposé par l'agent (4.10-b). */
+export type Proposal = {
+  /** `P1`, `P2`… */
+  id: string;
+  name: string;
+  intent: string;
+  /** « nominal », « erreur », « enchaînement ». */
+  kind: string;
+  /** Critère couvert (`C1`), vide hors exigence. */
+  criterion: string;
+  steps: ProposedStep[];
+  /** « POST /orders → GET /orders/{id} ». */
+  route: string;
+  /** « status = 201 · body.id existe ». */
+  checks: string;
+  /** Pourquoi elle ne peut pas être créée (R2). */
+  problem?: string;
+};
+
+/** Propositions d'une opération (`POST /orders`) ou d'un critère (`C1`). */
+export type ProposalGroup = { key: string; label: string; proposals: string[] };
+
+export type GenerationSource =
+  | { kind: "contract"; path: string; title: string }
+  | { kind: "requirement"; id: string; title: string };
+
+/** Une génération, gardée par le cœur jusqu'à « Créer » (Q3). */
+export type Generation = {
+  id: string;
+  project: string;
+  source: GenerationSource;
+  /** Dossier du référentiel où les tests sont créés. */
+  folder: string;
+  proposals: Proposal[];
+  groups: ProposalGroup[];
+  model: string;
+};
+
+/** Tests créés et jeton de « Annuler ». */
+export type AgentCreated = { tests: string[]; folder: string; token: string };
+
+export type AnalysisCategory = "product" | "test" | "environment";
+
+export type AnalysisConfidence = "high" | "medium" | "low";
+
+export type AnalysisSuggestionKind = "anomaly" | "fixAssertion" | "rerun";
+
+export type AnalysisSuggestion = {
+  kind: AnalysisSuggestionKind;
+  label: string;
+  /** Pour `fixAssertion` : l'assertion corrigée. */
+  assertion: ProposedAssertion | null;
+};
+
+/** Analyse d'un échec par l'agent (4.10-d). */
+export type Analysis = {
+  path: string;
+  category: AnalysisCategory;
+  confidence: AnalysisConfidence;
+  title: string;
+  explanation: string;
+  expected: string;
+  obtained: string;
+  /** Compté par le cœur : « réussi aux 6 envois précédents ». */
+  history: string;
+  suggestions: AnalysisSuggestion[];
+  /** Ce qui est parti chez Claude (R1). */
+  sent: string;
+  model: string;
+};
+
+/** Critère du barème de qualité (V9 lot B, 4.11-a). */
+export type QualityCriterionId = "status" | "body" | "contract" | "data" | "literals" | "duration";
+
+/** ✓ atteint, ○ en partie, ✕ manqué. */
+export type QualityMark = "met" | "partial" | "missed";
+
+/** Action qui reprend un critère (R4) : ouvrir l'étape, sur une assertion ajoutée, ou le contrat. */
+export type QualityAction = {
+  label: string;
+  step: string;
+  assertion: boolean;
+  contract?: string;
+};
+
+export type QualityCriterion = {
+  id: QualityCriterionId;
+  label: string;
+  /** Ce qui a été lu : « 2 / 2 étapes ». */
+  detail: string;
+  points: number;
+  max: number;
+  mark: QualityMark;
+  action?: QualityAction;
+};
+
+/** Note d'un test, calculée sans l'exécuter (4.11-a). */
+export type TestQuality = {
+  path: string;
+  name: string;
+  score: number;
+  /** A à E. */
+  grade: string;
+  criteria: QualityCriterion[];
+  /** Critères à reprendre en mots courts, vide si aucun. */
+  lost: string;
+};
+
+/** Notes des tests d'un dossier (4.11-b). */
+export type FolderQuality = {
+  path: string;
+  tests: TestQuality[];
+  average?: number;
+  grade?: string;
+  /** Nombre de tests notés A, B, C, D et E. */
+  distribution: number[];
+};
+
+/** V9 lot C : nature d'un contrôle de sécurité (3.6-a). */
+export type SecurityCheckKind = "noAuth" | "badToken" | "headers" | "injection" | "idor";
+
+/** Gravité d'un constat. */
+export type SecuritySeverity = "high" | "medium";
+
+/** Réussi, constat, ou non joué (erreur d'envoi). */
+export type SecurityMark = "passed" | "failed" | "error";
+
+/** Une nature de contrôles proposée, et leur nombre (3.6-a). */
+export type SecurityKindPlan = {
+  kind: SecurityCheckKind;
+  label: string;
+  rule: string;
+  count: number;
+};
+
+/** Échange d'un contrôle, en texte (3.6-b). */
+export type SecurityExchange = { title: string; request: string; response: string };
+
+/** Une ligne de résultat : la première en constat, sinon un résumé de ce qui a été lu. */
+export type SecurityResult = {
+  kind: SecurityCheckKind;
+  label: string;
+  /** `POST /orders`, « toutes », « 4 opérations », « 6 champs ». */
+  target: string;
+  mark: SecurityMark;
+  detail: string;
+  severity?: SecuritySeverity;
+  operation?: string;
+  count: number;
+  exchange?: SecurityExchange;
+};
+
+/** Résultat des contrôles d'un contrat, gardé sur le poste (3.6-b). */
+export type SecurityReport = {
+  id: string;
+  contract: string;
+  title: string;
+  environment: string;
+  /** Fin, en ms depuis l'époque Unix. */
+  at: number;
+  durationMs: number;
+  results: SecurityResult[];
+  failed: number;
+  total: number;
+  /** Données créées puis supprimées par les contrôles (R5). */
+  cleaned: number;
+};
+
+/** Contrôles proposés pour un contrat (3.6-a), avec le dernier résultat gardé. */
+export type SecurityPlan = {
+  contract: string;
+  title: string;
+  environment: string;
+  protected: boolean;
+  kinds: SecurityKindPlan[];
+  total: number;
+  refused?: string;
+  last?: SecurityReport;
+};
+
+// V9 lot D : tests de charge (5.4-a, 5.4-b).
+
+/** Profil d'une charge (5.4-a). */
+export type LoadProfile = {
+  users: number;
+  rampSecs: number;
+  durationSecs: number;
+  pauseMs: number;
+};
+
+/** Seuils, le verdict de la charge ; `null` : non jugé. */
+export type LoadThresholds = {
+  p95Ms: number | null;
+  errorsPct: number | null;
+  throughput: number | null;
+};
+
+export type LoadSettings = { profile: LoadProfile; thresholds: LoadThresholds };
+
+export type LoadState = "running" | "finished" | "stopped";
+
+export type LoadThresholdKind = "p95" | "errors" | "throughput";
+
+export type LoadThresholdResult = {
+  kind: LoadThresholdKind;
+  limit: number;
+  actual: number;
+  passed: boolean;
+};
+
+/** Une seconde de la charge (courbes). */
+export type LoadSecond = {
+  t: number;
+  requests: number;
+  errors: number;
+  p95Ms: number;
+  users: number;
+};
+
+export type LoadStepStats = {
+  name: string;
+  count: number;
+  medianMs: number;
+  p95Ms: number;
+  errorsPct: number;
+};
+
+/** Une charge, en cours ou finie (5.4-b), diffusée par `arnod://charge`. */
+export type LoadReport = {
+  id: string;
+  project: string;
+  test: string;
+  title: string;
+  environment: string;
+  settings: LoadSettings;
+  state: LoadState;
+  startedAt: number;
+  elapsedMs: number;
+  requests: number;
+  throughput: number;
+  medianMs: number;
+  p95Ms: number;
+  p99Ms: number;
+  errorsPct: number;
+  thresholds: LoadThresholdResult[];
+  passed: boolean;
+  breach?: string;
+  series: LoadSecond[];
+  steps: LoadStepStats[];
+};
+
+/** Réglage d'une charge sur un test (5.4-a). */
+export type LoadPlan = {
+  test: string;
+  title: string;
+  environment: string;
+  protected: boolean;
+  steps: string[];
+  settings: LoadSettings;
+  refused?: string;
+  last?: LoadReport;
+  running?: LoadReport;
+};

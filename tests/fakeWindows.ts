@@ -90,7 +90,8 @@ function same(a: ContentRef, b: ContentRef): boolean {
   if ("path" in a && "path" in b && a.kind === b.kind) {
     return a.projectId === b.projectId && a.path === b.path;
   }
-  return a.kind === b.kind && a.projectId === b.projectId;
+  // Mock, produit… : toutes leurs clés (comme l'égalité du cœur).
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function windowOf(fw: FakeWindows, label: string): WindowView {
@@ -354,6 +355,21 @@ export function closePath(fw: FakeWindows, projectId: string, path: string): voi
           c.kind !== "result" &&
           c.kind !== "importReport" &&
           c.kind !== "environments" &&
+          c.kind !== "mock" &&
+          c.kind !== "product" &&
+          c.kind !== "requirements" &&
+          c.kind !== "requirement" &&
+          c.kind !== "validation" &&
+          c.kind !== "campaign" &&
+          c.kind !== "testPlan" &&
+          c.kind !== "anomalies" &&
+          c.kind !== "anomaly" &&
+          c.kind !== "pv" &&
+          c.kind !== "dashboard" &&
+          c.kind !== "review" &&
+          c.kind !== "agent" &&
+          c.kind !== "security" &&
+          c.kind !== "load" &&
           c.projectId === projectId &&
           (c.path === path || c.path.startsWith(`${path}/`))
         ) {

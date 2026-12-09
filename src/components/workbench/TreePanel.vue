@@ -42,10 +42,12 @@ import { filterTree, parseFilter } from "@/lib/treeFilter";
 import { onTreeKeydown, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { namingTexts, TREE_NAMING, type NamingEnd, type NamingKind } from "@/lib/treeNaming";
 import { useCatalogStore } from "@/stores/catalog";
+import { useReviewStore } from "@/stores/review";
 import { useSelectionStore } from "@/stores/selection";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toasts";
+import { useLoadStore } from "@/stores/load";
 import { useTransferStore } from "@/stores/transfer";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -64,6 +66,7 @@ const props = withDefaults(
 );
 
 const workbench = useWorkbenchStore();
+const loads = useLoadStore();
 /** Arborescence sans les requêtes liées à un contrat, calculée par le cœur (R5). */
 const nodes = computed(() => workbench.trees[props.projectId]?.tests ?? []);
 const projectName = computed(() => useCatalogStore().projectById(props.projectId)?.name ?? "");
@@ -76,6 +79,11 @@ const transfer = useTransferStore();
 const selection = useSelectionStore();
 
 // --- Section repliable et filtre (lot D) ---------------------------------------
+
+// V8 lot C (6.6-e) : « ⟲ N À revoir » en tête du référentiel, tant qu'un test est marqué.
+const review = useReviewStore();
+review.ensure(props.projectId);
+const reviewCount = computed(() => review.count(props.projectId));
 
 const open = computed(() =>
   sidebar.isSectionOpen(props.projectId, "tests", nodes.value.length === 0),
@@ -268,7 +276,7 @@ async function finishNaming(name: string, end: NamingEnd): Promise<void> {
 
 /** Crée dans `folder` ce que `kind` désigne, puis met sa ligne en saisie (X6). */
 async function create(
-  kind: "test" | "folder" | "request" | "graphql" | "websocket",
+  kind: "test" | "folder" | "request" | "graphql" | "websocket" | "soap",
   folder: string,
 ): Promise<void> {
   reveal();
@@ -277,7 +285,12 @@ async function create(
       const step = await workbench.createTest(props.projectId, folder, null, false);
       const path = parentPath(step);
       await startNaming({ path, name: nameAt(path), kind, step: step.slice(path.length) });
-    } else if (kind === "request" || kind === "graphql" || kind === "websocket") {
+    } else if (
+      kind === "request" ||
+      kind === "graphql" ||
+      kind === "websocket" ||
+      kind === "soap"
+    ) {
       const protocol = kind === "request" ? "http" : kind;
       const path = await workbench.createRequest(props.projectId, folder, null, false, protocol);
       await startNaming({ path, name: nameAt(path), kind: "request" });
@@ -350,6 +363,8 @@ const ADD_ITEMS: MenuItem[] = [
   { id: "graphql", label: "Requête GraphQL" },
   // V3 lot C (WS1) : une connexion WebSocket, à la racine.
   { id: "websocket", label: "Connexion WebSocket" },
+  // V5 lot A (4.3-f) : une requête SOAP, à la racine.
+  { id: "soap", label: "Requête SOAP" },
   { id: "folder", label: "Nouveau dossier", shortcut: "Ctrl+Maj+N" },
 ];
 
@@ -357,6 +372,7 @@ function onAdd(id: string): void {
   if (id === "request") void newRequest();
   else if (id === "graphql") void newGraphql();
   else if (id === "websocket") void newWebsocket();
+  else if (id === "soap") void newSoap();
   else if (id === "test") void newTest();
   else void newFolder();
 }
@@ -416,6 +432,10 @@ async function onAction(id: string, node: TreeNode, target?: string): Promise<vo
     case "copy-command":
       await guard(() => workbench.copyCommand(props.projectId, node.path));
       break;
+    case "load":
+      // V9 lot D (CH1) : la charge du test, dans un onglet.
+      await guard(() => loads.open(props.projectId, node.path));
+      break;
     case "new-test":
       await create("test", node.path);
       break;
@@ -453,6 +473,11 @@ async function newWebsocket(): Promise<void> {
   await create("websocket", "");
 }
 
+/** V5 lot A (4.3-f) : requête SOAP à la racine du projet, nommée sur place. */
+async function newSoap(): Promise<void> {
+  await create("soap", "");
+}
+
 /**
  * Nouveau dossier (X6, T4) : à la racine depuis un menu du projet ; `here` (Ctrl+Maj+N) : dans le
  * dossier de la ligne focalisée ou de l'onglet actif (à côté d'un test, jamais dedans).
@@ -478,7 +503,7 @@ async function newTest(here = false): Promise<void> {
   await create("test", place?.folder ?? "");
 }
 
-defineExpose({ newTest, newRequest, newGraphql, newWebsocket, newFolder, focusFilter });
+defineExpose({ newTest, newRequest, newGraphql, newWebsocket, newSoap, newFolder, focusFilter });
 </script>
 
 <template>
@@ -517,6 +542,17 @@ defineExpose({ newTest, newRequest, newGraphql, newWebsocket, newFolder, focusFi
     </SectionHeading>
     <!-- 1.2-h : le contenu de la bande, rattaché à l'icône de la section par un trait. -->
     <div v-if="open" class="tree__body">
+      <button
+        v-if="reviewCount > 0"
+        type="button"
+        class="tree__ghost tree__review"
+        @click="review.open(projectId, true)"
+        @dblclick="review.open(projectId)"
+      >
+        <span class="tree__lead tree__mark" aria-hidden="true">⟲</span>
+        <span class="tree__review-count">{{ reviewCount }}</span>
+        À revoir
+      </button>
       <TreeFilter
         v-if="filterShown"
         ref="filterField"
@@ -650,6 +686,18 @@ defineExpose({ newTest, newRequest, newGraphql, newWebsocket, newFolder, focusFi
   color: var(--color-link);
   background: none;
   cursor: pointer;
+}
+
+.tree__review {
+  color: var(--color-text);
+}
+
+.tree__mark {
+  color: var(--color-text);
+}
+
+.tree__review-count {
+  font-weight: 600;
 }
 
 .tree__ghost:hover {

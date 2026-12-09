@@ -36,6 +36,17 @@ pub fn run_status(bench: State<'_, Arc<Workbench>>, run: Uuid) -> Result<RunView
     bench.run_status(run)
 }
 
+/// Répond à l'étape manuelle de la ligne `index` d'un run (V7 lot D1, 4.6-b, 4.6-c).
+#[tauri::command]
+pub fn run_manual_answer(
+    bench: State<'_, Arc<Workbench>>,
+    run: Uuid,
+    index: usize,
+    answer: crate::flow::ManualAnswer,
+) -> Result<(), CommandError> {
+    bench.answer_manual(run, index, answer)
+}
+
 #[tauri::command]
 pub fn run_cancel(bench: State<'_, Arc<Workbench>>, run: Uuid) -> Result<(), CommandError> {
     bench.cancel_run(run)

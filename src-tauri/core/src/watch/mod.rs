@@ -67,12 +67,14 @@ pub struct FilesChange {
     pub environments: bool,
     /// Les contrats ont changé (`contracts/`).
     pub contracts: bool,
+    /// V7 : la recette a changé (`recette/` : produits, exigences…).
+    pub recette: bool,
 }
 
 impl FilesChange {
     /// Aucun changement à diffuser.
     pub fn is_empty(&self) -> bool {
-        !self.tree && !self.environments && !self.contracts
+        !self.tree && !self.environments && !self.contracts && !self.recette
     }
 }
 
@@ -336,6 +338,7 @@ enum Part {
     Collection,
     Environments,
     Contracts,
+    Recette,
     FolderSettings,
     Request,
     Other,
@@ -350,6 +353,8 @@ fn part_of(path: &str, entry: Option<Entry>) -> Part {
         Part::Environments
     } else if first == CONTRACTS_DIR {
         Part::Contracts
+    } else if first == crate::recette::RECETTE_DIR {
+        Part::Recette
     } else if name == FOLDER_FILE {
         Part::FolderSettings
     } else if matches!(entry, Some(Entry::File(_)))
@@ -386,6 +391,7 @@ pub fn classify(project_id: Uuid, deltas: &[Delta]) -> FilesChange {
                 change.tree = true;
             }
             Part::FolderSettings => change.tree = true,
+            Part::Recette => change.recette = true,
             Part::Other => {}
             Part::Request => {
                 change.tree = true;

@@ -29,6 +29,15 @@ pub enum Upload {
         path: String,
         content_type: String,
     },
+    /// V5 (R6) : SOAP avec pièces jointes MTOM, `multipart/related` (XOP) : l'enveloppe en
+    /// première partie (`root_type`, `<racine>`), puis un fichier par partie, identifiée par
+    /// son nom (`cid:<nom>`).
+    Related {
+        boundary: String,
+        root_type: String,
+        envelope: String,
+        files: Vec<String>,
+    },
 }
 
 /// Partie d'un multipart, variables remplacées.
@@ -179,7 +188,7 @@ fn read(root: &Path, path: &str) -> Result<Vec<u8>, CommandError> {
 }
 
 /// Nom de fichier d'un chemin, pour `filename="…"` (guillemets et retours retirés).
-fn file_name(path: &str) -> String {
+pub fn file_name(path: &str) -> String {
     Path::new(path.trim())
         .file_name()
         .and_then(|n| n.to_str())
@@ -197,6 +206,36 @@ pub fn load(upload: &Upload, root: &Path) -> Result<Loaded, CommandError> {
         Upload::File { path, .. } => {
             let bytes = read(root, path)?;
             let shown = format!("[{} · {}]", file_name(path), size_label(bytes.len() as u64));
+            Ok(Loaded { bytes, shown })
+        }
+        Upload::Related {
+            boundary,
+            root_type,
+            envelope,
+            files,
+        } => {
+            let head = format!(
+                "--{boundary}\r\nContent-Type: application/xop+xml; charset=UTF-8; type=\"{}\"\r\nContent-Transfer-Encoding: 8bit\r\nContent-ID: <racine>\r\n\r\n{envelope}\r\n",
+                root_type.replace('"', "")
+            );
+            let mut bytes = head.as_bytes().to_vec();
+            let mut shown = head;
+            for path in files {
+                let content = read(root, path)?;
+                let part = format!(
+                    "--{boundary}\r\nContent-Type: {}\r\nContent-Transfer-Encoding: binary\r\nContent-ID: <{}>\r\n\r\n",
+                    guess_type(path),
+                    file_name(path)
+                );
+                bytes.extend_from_slice(part.as_bytes());
+                bytes.extend_from_slice(&content);
+                bytes.extend_from_slice(b"\r\n");
+                shown.push_str(&part);
+                shown.push_str(&format!("[{}]\r\n", size_label(content.len() as u64)));
+            }
+            let end = format!("--{boundary}--\r\n");
+            bytes.extend_from_slice(end.as_bytes());
+            shown.push_str(&end);
             Ok(Loaded { bytes, shown })
         }
         Upload::Multipart { boundary, parts } => {

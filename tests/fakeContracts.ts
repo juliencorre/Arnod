@@ -33,6 +33,8 @@ export interface FakeContract {
   version: string;
   /** Contrat déduit des essais de « Non classés ». */
   deduced?: boolean;
+  /** V5 : contrat WSDL. */
+  wsdl?: boolean;
   source: string;
   operations: FakeOperation[];
 }
@@ -200,6 +202,7 @@ function summaries(fc: FakeContracts, wb: FakeWorkbench): ContractSummary[] {
   return [...fc.files]
     .map(([path, contract]) => ({
       deduced: contract.deduced ?? false,
+      wsdl: contract.wsdl ?? false,
       path,
       name: contract.name,
       version: contract.version,
