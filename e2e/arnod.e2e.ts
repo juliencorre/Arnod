@@ -7533,3 +7533,106 @@ describe("Version 9, lot C - Tests de sécurité (3.6-a, 3.6-b)", () => {
     expect(existsSync(path.join(project(), "securite"))).toBe(false);
   });
 });
+
+describe("Version 9, lot D - Tests de charge (5.4-a, 5.4-b)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const folder = () => path.join(project(), "Charge e2e");
+  let server: Server | undefined;
+  let calls = 0;
+
+  beforeAll(async () => {
+    // Faux service : une commande créée, puis lue (un peu plus lente).
+    server = createServer((req, res) => {
+      calls += 1;
+      const created = req.method === "POST";
+      setTimeout(
+        () => {
+          res.writeHead(created ? 201 : 200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ id: 7, status: "pending" }));
+        },
+        created ? 5 : 20,
+      );
+    });
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    // Dernier parcours de la suite : le test reste dans le bac à sable.
+    mkdirSync(folder(), { recursive: true });
+    writeFileSync(
+      path.join(folder(), "creer.yml"),
+      `info:\n  name: Créer une commande\n  type: http\n  seq: 1\nhttp:\n  method: POST\n  url: ${url}/orders\n`,
+    );
+    writeFileSync(
+      path.join(folder(), "lire.yml"),
+      `info:\n  name: Lire la commande\n  type: http\n  seq: 2\nhttp:\n  method: GET\n  url: ${url}/orders/7\n`,
+    );
+  });
+
+  afterAll(async () => {
+    server?.closeAllConnections();
+    await new Promise<void>((resolve) =>
+      server?.close(() => {
+        resolve();
+      }),
+    );
+  });
+
+  it("réglage puis charge courte : chiffres, courbes, étapes (CH1, CH2)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("aside .row__name")).some(
+            (r) => r.textContent.trim() === "Charge e2e",
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "test « Charge e2e » attendu" },
+    );
+    await browser.execute(() => {
+      const row = Array.from(document.querySelectorAll('aside li[role="presentation"]')).find(
+        (li) => li.querySelector(".row__name")?.textContent.trim() === "Charge e2e",
+      );
+      const more = row?.querySelector<HTMLElement>(".row__more");
+      if (!more) throw new Error("ligne « Charge e2e » introuvable");
+      more.click();
+    });
+    await clickText('[role="menuitem"]', "Charge…");
+    await browser.$("main .chg__fields").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .chg__head").getText()).toContain("2 étapes jouées en boucle");
+    await screenshot(browser, "v9-charge-reglage");
+
+    // Une charge courte : 3 utilisateurs, montée 1 s, 3 s, pause 0,1 s.
+    const inputs = await browser.$$("main .chg__field input");
+    const values = ["3", "1", "0.05", "0.1"];
+    for (const [i, value] of values.entries()) {
+      const input = inputs[i];
+      if (!input) throw new Error(`champ ${String(i)} introuvable`);
+      await input.setValue(value);
+    }
+    await clickText("main .chg__head button", "Lancer la charge");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("main .chg__confirm").isExisting()) ||
+        (await browser.$("main .chg__figures").isExisting()),
+      { timeout: 10_000, timeoutMsg: "charge ou confirmation attendue" },
+    );
+    if (await browser.$("main .chg__confirm").isExisting())
+      await clickText("main .chg__confirm button", "Lancer quand même");
+    // En direct, puis « terminée » à la fin de la durée.
+    await browser.waitUntil(
+      async () => (await browser.$("main .chg__head").getText()).includes("terminée"),
+      { timeout: 20_000, timeoutMsg: "charge terminée attendue" },
+    );
+    const head = await browser.$("main .chg__head").getText();
+    expect(head).toContain("3 s · 3 utilisateurs");
+    const steps = (await browser.$$("main .chg__row").map((r) => r.getText())).join("\n");
+    expect(steps).toContain("1 · Créer une commande");
+    expect(steps).toContain("2 · Lire la commande");
+    expect(await browser.$$("main .chg__chart polyline").length).toBe(2);
+    expect(calls).toBeGreaterThan(6);
+    await screenshot(browser, "v9-charge-resultat");
+    // Le résultat est gardé sur le poste, jamais dans le projet (Q4).
+    expect(existsSync(path.join(project(), "charge"))).toBe(false);
+  });
+});

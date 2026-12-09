@@ -128,6 +128,9 @@ pub enum Content {
     /// contrat dans `contracts/`.
     #[serde(rename_all = "camelCase")]
     Security { project_id: Uuid, contract: String },
+    /// V9 lot D : charge d'un test (5.4-a, 5.4-b) ; `test` : chemin du test dans le projet.
+    #[serde(rename_all = "camelCase")]
+    Load { project_id: Uuid, test: String },
 }
 
 impl Content {
@@ -154,7 +157,8 @@ impl Content {
             | Self::Dashboard { project_id }
             | Self::Review { project_id }
             | Self::Agent { project_id, .. }
-            | Self::Security { project_id, .. } => Some(*project_id),
+            | Self::Security { project_id, .. }
+            | Self::Load { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -872,7 +876,8 @@ impl Layout {
                 | Content::Dashboard { .. }
                 | Content::Review { .. }
                 | Content::Agent { .. }
-                | Content::Security { .. } => false,
+                | Content::Security { .. }
+                | Content::Load { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

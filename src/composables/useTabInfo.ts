@@ -70,6 +70,13 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
     if (content.kind === "security") {
       return { name: `Sécurité · ${security.titleOf(content)}`, badge: "SÉC", dirty: false };
     }
+    if (content.kind === "load") {
+      return {
+        name: `Charge · ${content.test.split("/").at(-1) ?? content.test}`,
+        badge: "CHG",
+        dirty: false,
+      };
+    }
     if (content.kind === "agent") {
       return { name: `Agent · ${content.title}`, badge: "IA", dirty: false };
     }

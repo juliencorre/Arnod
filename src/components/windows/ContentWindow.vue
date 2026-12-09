@@ -57,6 +57,7 @@ const crumbs = computed<string[]>(() => {
   if (content.kind === "agent") return [project, "Agent", content.title];
   if (content.kind === "security")
     return [project, "Contrats de service", security.titleOf(content), "Sécurité"];
+  if (content.kind === "load") return [project, ...content.test.split("/"), "Charge"];
   if (content.kind === "pv") return [project, "Campagnes", decisions.tabName(content)];
   if (content.kind === "contract") {
     const name =

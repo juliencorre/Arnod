@@ -22,6 +22,7 @@ pub mod http;
 pub mod import;
 pub mod input;
 pub mod layout;
+pub mod load;
 pub mod local;
 pub mod manifest;
 pub mod mock;

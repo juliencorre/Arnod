@@ -224,6 +224,8 @@ const items = computed<MenuItem[]>(() => {
       { id: "run", label: "Exécuter le test", separatorBefore: true },
       // V2, lot D (5.3-c) : la même exécution dans un terminal ou une chaîne d'intégration.
       { id: "copy-command", label: "Copier la commande" },
+      // V9 lot D (CH1, 5.4-a) : le test joué en boucle par des utilisateurs virtuels.
+      { id: "load", label: "Charge…" },
       // T14 : un test devient un template comme un dossier.
       { id: "create-template", label: "Créer un template…" },
       ...businessVersionItems.value,

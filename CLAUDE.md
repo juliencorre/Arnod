@@ -59,7 +59,7 @@ Livré ensuite : étude des parcours utilisateurs `docs/etude-parcours-utilisate
 elle, puis code aligné sur cette maquette (lots A1, A2, T1, T2, E, N, S, C et Y : éditeur, résultat,
 arborescence et tests, environnements, navigation, démarrage et essais, contrats,
 synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre latérale du
-projet ») ; reste son seul écart `aligner: code` : les pages sans chevron (vue Templates).
+projet ») ; toutes ses sections se déplient, Templates compris : la maquette suit le code.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
@@ -81,7 +81,8 @@ d'impact ; lots en `claude/v8-<lot>`). Lots A, B et C livrés (sections « Crit�
 « Tableau de bord » et « Analyse d'impact »).
 
 **Version 9** (en cours) : `docs/plan-v9.md` (agent, note de qualité, tests de sécurité, tests de
-charge ; lots en `claude/v9-<lot>`). Lots A, B et C livrés (sections « Agent », « Note de qualité » et « Tests de sécurité »).
+charge ; lots en `claude/v9-<lot>`). Lots A, B, C et D livrés (sections « Agent », « Note de qualité », « Tests de sécurité » et
+« Tests de charge »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -1357,7 +1358,10 @@ Référence : `docs/plan-v4.md`, lot D (cas JD1 à JD7 ; règles R11, R12), écr
 - Un jeu de données est un CSV du projet lié à la requête par l'étiquette `data:<fichier>`
   (tableau modifiable, rangé dans `données/`, dossier réservé comme `contracts/`) ou
   `data-file:<fichier>` (relu à chaque envoi, jamais écrit). `dataset/` lit et écrit le CSV à la
-  main (séparateur `,`, `;` ou tabulation reconnu, `MAX_CASES`).
+  main (séparateur `,`, `;` ou tabulation reconnu, `MAX_CASES`). Un classeur (`.xlsx`, `.xlsm`,
+  `.xls`, `.ods`, 4.7-a bis) est lu par `calamine`, sa première feuille seulement
+  (`dataset::workbook_rows`) : choisi par « Fichier », il est rangé tel quel dans `données/`,
+  toujours en `data-file:`, et se copie octet pour octet (`dataset::write_bytes`).
 - Envoi : `request_send_cases` joue la requête une fois par cas (valeurs du cas en tête des
   variables, R15) ; le run la compte pour une ligne (`RunItem.cases`). Les colonnes du tableau
   sont des variables connues de `request_input`. Une étape d'un test ne lit
@@ -1398,7 +1402,8 @@ Référence : `docs/plan-v4.md`, lots F et G (cas TP1 à TP6, PL1, PL2 ; règles
   (valeurs seulement), `CreateTemplateDialog` ; `FolderTab` montre l'un ou l'autre selon le chemin.
 - « Plus » (`MoreSections.vue`, R21) : les sections masquées du projet avec « Afficher »
   (`sections_show`, `local.json` du poste) ; une section s'affiche seule à sa première
-  utilisation. Seule « Templates » existe dans cette version (Q7).
+  utilisation. Elle range Templates, Mocks, Produits et versions, Exigences, Campagnes et
+  Anomalies (`MORE_SECTIONS`).
 
 ## Envoi de fichiers
 
@@ -2102,3 +2107,25 @@ Référence : `docs/plan-v9.md`, lot C (cas SE1, SE2, règles R5, R6 ; décision
   Interface : contenu `security` (`SecurityTab`, ouvert par « Sécurité… » de `ContractTab`), store
   `security`, affichage dans `lib/security.ts`. Faux cœur : `tests/fakeSecurity.ts` ; e2e :
   `e2e/fakeSecure.ts`.
+
+## Tests de charge
+
+Référence : `docs/plan-v9.md`, lot D (cas CH1, CH2, règles R5, R7 ; décision Q4), écrans 5.4-a et
+5.4-b.
+
+- Le cœur joue la charge (`core/src/load/`) : chaque utilisateur virtuel joue les étapes requêtes
+  du test en boucle avec ses propres variables (`Workbench::play_measured` : `exchange` puis
+  `judge`, sans statut, historique ni écriture), montée linéaire (`users_at`), pause entre deux
+  tours ; une assertion en échec compte comme une erreur. Une étape qui n'est pas une requête
+  refuse la charge (`run::steps`). Un environnement protégé refuse sans confirmation (R5).
+- Mesures (R7) : toutes, sans échantillonnage ; médiane, 95e et 99e centiles au rang le plus
+  proche (`percentile`), courbes par seconde (`series`), détail par étape, verdict des seuils
+  (`judge` : le premier dépassé dit « à partir de N utilisateurs »). Une requête coupée par la fin
+  de la durée ou « Arrêter » n'est pas comptée.
+- `load::run::Loads` (géré par l'application, `stop_all` à la sortie) tient les charges en cours ;
+  l'avancement part chaque seconde par `arnod://charge` (`LoadReport`). Résultat gardé sur le
+  poste (`projects/<id>/charge/`, 20 derniers, Q4), jamais dans le projet ; ses réglages
+  reviennent à la charge suivante. Export HTML ou PDF par `report::doc`.
+- Commandes `load_plan`, `load_start`, `load_stop`, `load_export`. Interface : « Charge… » du menu
+  ⋯ d'un test (`TreeRow`), contenu `load` (`LoadTab`, badge CHG), store `load`, affichage dans
+  `lib/load.ts` (pur : nombres, courbes). Faux cœur : `tests/fakeLoad.ts`.

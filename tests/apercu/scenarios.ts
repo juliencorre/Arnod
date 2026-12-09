@@ -4923,3 +4923,30 @@ Object.assign(SCENARIOS, {
     },
   },
 } satisfies Record<string, Scenario>);
+
+async function charge(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".row__name", "Commandes");
+  await g.attendre(200);
+  await g.cliquer('.row:has([data-path="Commandes/Commander et payer"]) .row__more');
+  await g.attendre(100);
+  await g.cliquer('[role="menuitem"]', "Charge…");
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "5.4-a": {
+    description: "Tests de charge : profil et seuils d'un test (5.4-a)",
+    setup: () => qualite(),
+    play: charge,
+  },
+  "5.4-b": {
+    description: "Tests de charge : chiffres, courbes, seuil dépassé, étapes (5.4-b)",
+    setup: () => qualite(),
+    play: async (g: Gestes) => {
+      await charge(g);
+      await g.cliquer(".chg__head button", "Lancer la charge");
+      await g.attendre(300);
+    },
+  },
+} satisfies Record<string, Scenario>);
