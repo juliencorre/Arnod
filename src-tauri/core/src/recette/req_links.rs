@@ -1,0 +1,671 @@
+//! Liens entre tests et exigences (`docs/plan-v7.md`, lot B2 : EX3, EX4 ; 6.2-b quinquies, 6.2-c,
+//! 6.2-d). Un lien est une étiquette `exig:<ID>[#Cn]` du `folder.yml` du test (Q2) : « Couvre »
+//! d'un test, test créé depuis une exigence ou un critère, couverture d'une version.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use super::products::Products;
+use super::req_files::{self, Scan};
+use super::req_view::{self, Link, RequirementStatus, parse_link};
+use super::requirements::{Criterion, Criticality, Requirement, RequirementKind};
+use super::versions::{self, TestTag};
+use super::{REQUIREMENT_TAG, VERSION_TAG};
+use crate::error::{CommandError, CommandErrorKind};
+use crate::request::file;
+use crate::request::model::Method;
+use crate::statuses::Statuses;
+use crate::tree::{self, CreatedTest, TreeNode, undo::Undo};
+
+/// Longueur au-delà de laquelle un nom de test proposé est coupé (au mot).
+const NAME_LENGTH: usize = 60;
+/// Exigences « À traiter en priorité » (6.2-d).
+const MAX_PRIORITIES: usize = 6;
+
+/// Dernier résultat d'un test : ses requêtes jouées (`statuses.json`). Une requête en échec le met
+/// en échec ; aucune requête jouée : aucun résultat.
+pub fn test_result(test: &str, statuses: &Statuses) -> Option<bool> {
+    let prefix = format!("{test}/");
+    let mut any = false;
+    for (path, status) in statuses {
+        if !path.starts_with(&prefix) || path[prefix.len()..].contains('/') {
+            continue;
+        }
+        if !status.passed {
+            return Some(false);
+        }
+        any = true;
+    }
+    any.then_some(true)
+}
+
+/// Une exigence que couvre un test (« Couvre », 6.2-c).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CoverLink {
+    pub id: String,
+    /// Intitulé ; `None` : l'exigence n'existe plus.
+    pub title: Option<String>,
+    /// Critères visés ; vide : l'exigence entière.
+    pub criteria: Vec<String>,
+    /// Elle a pris fin : le lien est à mettre à jour ou à retirer.
+    pub ended: bool,
+}
+
+/// Une exigence proposée par « + Exigence » (6.2-c).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CoverCandidate {
+    pub id: String,
+    pub title: String,
+    /// Version de création, en numéro (« v2 »).
+    pub since: String,
+    pub criteria: Vec<Criterion>,
+}
+
+/// « Couvre » d'un test (6.2-c).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TestCoverage {
+    pub test: String,
+    /// Produit et version métier du test (sa version écrite, sinon la première du produit).
+    pub product: Option<String>,
+    pub version: Option<String>,
+    pub version_number: Option<String>,
+    pub links: Vec<CoverLink>,
+    /// Exigences du produit en vigueur dans la version du test, qu'il ne couvre pas encore.
+    pub candidates: Vec<CoverCandidate>,
+}
+
+fn number_of(products: &Products, version: &str) -> String {
+    products
+        .version(version)
+        .map_or_else(|| version.to_owned(), |(_, v)| v.number.clone())
+}
+
+/// Produit et version métier d'un test : sa version écrite, sinon la première version du seul
+/// produit du projet.
+fn test_version(products: &Products, written: Option<&str>) -> Option<(String, String)> {
+    if let Some((product, version)) = written.and_then(|w| products.version(w)) {
+        return Some((product.id.clone(), version.id.clone()));
+    }
+    match products.products.as_slice() {
+        [only] => only
+            .versions
+            .first()
+            .map(|v| (only.id.clone(), v.id.clone())),
+        _ => None,
+    }
+}
+
+fn grouped(links: &[Link]) -> BTreeMap<String, Vec<String>> {
+    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for link in links {
+        let criteria = by.entry(link.requirement.clone()).or_default();
+        if let Some(c) = &link.criterion
+            && !criteria.contains(c)
+        {
+            criteria.push(c.clone());
+        }
+    }
+    // Un lien entier l'emporte sur des critères.
+    for (id, criteria) in &mut by {
+        if links
+            .iter()
+            .any(|l| &l.requirement == id && l.criterion.is_none())
+        {
+            criteria.clear();
+        }
+    }
+    by
+}
+
+fn test_of(root: &Path, test: &str) -> Result<TestTag, CommandError> {
+    versions::test_tags(root)?
+        .into_iter()
+        .find(|t| t.path == test)
+        .ok_or_else(|| {
+            CommandError::new(
+                CommandErrorKind::NotFound,
+                "Ce test n'existe plus, ou ce dossier n'est pas un test.",
+            )
+        })
+}
+
+/// « Couvre » d'un test et les exigences qu'il peut couvrir (6.2-c).
+pub fn test_coverage(
+    root: &Path,
+    products: &Products,
+    test: &str,
+) -> Result<TestCoverage, CommandError> {
+    let tag = test_of(root, test)?;
+    let scan = req_files::scan(root);
+    let links: Vec<Link> = tag.tags.iter().filter_map(|t| parse_link(t)).collect();
+    let by = grouped(&links);
+    let at = test_version(products, tag.version.as_deref());
+    let product = at.as_ref().and_then(|(p, _)| products.product(p).ok());
+    let candidates = scan
+        .entries
+        .iter()
+        .map(|e| &e.requirement)
+        .filter(|r| !by.contains_key(&r.id))
+        .filter(|r| match (&at, product) {
+            (Some((p, v)), Some(product)) => &r.product == p && r.in_force(product, v),
+            _ => !r.ended(),
+        })
+        .map(|r| CoverCandidate {
+            id: r.id.clone(),
+            title: r.title.clone(),
+            since: number_of(products, &r.since),
+            criteria: r.criteria.clone(),
+        })
+        .collect();
+    let links = by
+        .into_iter()
+        .map(|(id, criteria)| {
+            let found = scan.find(&id).map(|e| &e.requirement);
+            CoverLink {
+                title: found.map(|r| r.title.clone()),
+                ended: found.is_some_and(|r| match (&at, product) {
+                    (Some((_, v)), Some(product)) => !r.in_force(product, v),
+                    _ => r.ended(),
+                }),
+                id,
+                criteria,
+            }
+        })
+        .collect();
+    Ok(TestCoverage {
+        test: tag.path,
+        product: product.map(|p| p.name.clone()),
+        version_number: at.as_ref().map(|(_, v)| number_of(products, v)),
+        version: at.map(|(_, v)| v),
+        links,
+        candidates,
+    })
+}
+
+/// Pose les liens du test vers `id` : l'exigence entière (`criteria` vide) ou ces critères ;
+/// `remove` retire tout lien vers elle. `undo` garde le `folder.yml` d'avant.
+pub fn set_links(
+    root: &Path,
+    test: &str,
+    id: &str,
+    criteria: &[String],
+    remove: bool,
+    undo: &mut Undo,
+) -> Result<(), CommandError> {
+    let tag = test_of(root, test)?;
+    if !remove {
+        let requirement = req_files::find(root, id)?.requirement;
+        if let Some(unknown) = criteria
+            .iter()
+            .find(|c| !requirement.criteria.iter().any(|k| &k.id == *c))
+        {
+            return Err(CommandError::new(
+                CommandErrorKind::InvalidRequest,
+                format!("{id} n'a pas de critère {unknown}."),
+            ));
+        }
+    }
+    let file = tree::resolve(root, test)?.join(crate::opencollection::FOLDER_FILE);
+    if let Ok(text) = std::fs::read_to_string(&file) {
+        undo.restored(file, text);
+    } else {
+        undo.created(file);
+    }
+    let mut tags: Vec<String> = tag
+        .tags
+        .into_iter()
+        .filter(|t| parse_link(t).is_none_or(|l| l.requirement != id))
+        .collect();
+    if !remove {
+        if criteria.is_empty() {
+            tags.push(format!("{REQUIREMENT_TAG}{id}"));
+        } else {
+            tags.extend(
+                criteria
+                    .iter()
+                    .map(|c| format!("{REQUIREMENT_TAG}{id}#{c}")),
+            );
+        }
+    }
+    tree::set_folder_tags_raw(root, test, &tags)
+}
+
+/// Ce que propose « Créer un test » (6.2-b quinquies).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TestProposal {
+    pub requirement: String,
+    pub title: String,
+    /// Nom proposé d'après le critère, sinon l'intitulé.
+    pub name: String,
+    pub criteria: Vec<TestProposalCriterion>,
+    /// Critères cochés d'avance.
+    pub checked: Vec<String>,
+    /// Dossier proposé : celui où sont rangés le plus de tests de l'exigence.
+    pub folder: String,
+    /// Tests de l'exigence rangés dans le dossier proposé.
+    pub folder_tests: u32,
+    /// Dossiers où créer un test (ni test, ni dossier réservé) ; `""` : la racine.
+    pub folders: Vec<String>,
+    /// Version métier de l'exigence, en identifiant et en numéro.
+    pub version: Option<String>,
+    pub version_number: Option<String>,
+    /// Endpoints concernés, proposés comme première étape.
+    pub endpoints: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TestProposalCriterion {
+    pub id: String,
+    pub text: String,
+    pub tests: u32,
+}
+
+/// Le test à créer (6.2-b quinquies).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct NewCoveringTest {
+    pub name: String,
+    pub folder: String,
+    /// Critères couverts ; vide : l'exigence entière.
+    pub criteria: Vec<String>,
+    /// Première étape sur un endpoint concerné (« POST /payments ») ; `None` : étape vide.
+    pub endpoint: Option<String>,
+}
+
+/// Coupe un nom proposé au dernier mot qui tient.
+fn short_name(text: &str) -> String {
+    let text = text.trim().trim_end_matches('.');
+    if text.chars().count() <= NAME_LENGTH {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    for word in text.split_whitespace() {
+        if out.chars().count() + word.chars().count() + 1 > NAME_LENGTH {
+            break;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out.trim_end_matches([',', ';', ':']).to_owned()
+}
+
+fn parent(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(p, _)| p)
+}
+
+/// Dossiers où un test peut être créé : ni test, ni réservé.
+fn folders(nodes: &[TreeNode], out: &mut Vec<String>) {
+    for node in nodes {
+        if let TreeNode::Folder {
+            path,
+            children,
+            test,
+            ..
+        } = node
+            && !*test
+        {
+            out.push(path.clone());
+            folders(children, out);
+        }
+    }
+}
+
+/// « Créer un test » sur une exigence ou un critère (6.2-b quinquies).
+pub fn propose_test(
+    root: &Path,
+    products: &Products,
+    id: &str,
+    criterion: Option<&str>,
+) -> Result<TestProposal, CommandError> {
+    let requirement = req_files::find(root, id)?.requirement;
+    let all = req_view::test_links(root)?;
+    let mine: Vec<(&TestTag, Vec<&Link>)> = all
+        .iter()
+        .filter_map(|(t, links)| {
+            let l: Vec<&Link> = links.iter().filter(|l| l.requirement == id).collect();
+            (!l.is_empty()).then_some((t, l))
+        })
+        .collect();
+    let mut tally: BTreeMap<&str, u32> = BTreeMap::new();
+    for (test, _) in &mine {
+        *tally.entry(parent(&test.path)).or_default() += 1;
+    }
+    let mut list = Vec::new();
+    folders(&tree::read(root)?, &mut list);
+    let (folder, folder_tests) = tally
+        .iter()
+        .max_by_key(|(_, n)| **n)
+        .map_or((String::new(), 0), |(f, n)| ((*f).to_owned(), *n));
+    let text = criterion
+        .and_then(|c| requirement.criteria.iter().find(|k| k.id == c))
+        .map_or(requirement.title.as_str(), |k| k.text.as_str());
+    let criteria = requirement
+        .criteria
+        .iter()
+        .map(|c| TestProposalCriterion {
+            id: c.id.clone(),
+            text: c.text.clone(),
+            tests: u32::try_from(
+                mine.iter()
+                    .filter(|(_, l)| l.iter().any(|l| l.criterion.as_deref() == Some(&c.id)))
+                    .count(),
+            )
+            .unwrap_or(u32::MAX),
+        })
+        .collect();
+    let version = products.version(&requirement.since).map(|(_, v)| v);
+    Ok(TestProposal {
+        requirement: requirement.id.clone(),
+        title: requirement.title.clone(),
+        name: short_name(text),
+        criteria,
+        checked: criterion
+            .filter(|c| requirement.criteria.iter().any(|k| k.id == *c))
+            .map(|c| vec![c.to_owned()])
+            .unwrap_or_default(),
+        folder,
+        folder_tests,
+        folders: list,
+        version: version.map(|v| v.id.clone()),
+        version_number: version.map(|v| v.number.clone()),
+        endpoints: requirement.endpoints.clone(),
+    })
+}
+
+/// Lit « POST /payments » : méthode et chemin.
+fn endpoint(text: &str) -> Option<(Method, String)> {
+    let (method, path) = text.trim().split_once(char::is_whitespace)?;
+    let method = Method::from_name(&method.to_uppercase())?;
+    let path = path.trim();
+    let path = if path.starts_with('/') {
+        path.to_owned()
+    } else {
+        format!("/{path}")
+    };
+    Some((method, path))
+}
+
+/// Crée le test, déjà lié à l'exigence et en sa version métier ; rend le test et son étape.
+pub fn create_test(
+    root: &Path,
+    products: &Products,
+    id: &str,
+    new: &NewCoveringTest,
+    undo: &mut Undo,
+) -> Result<CreatedTest, CommandError> {
+    let requirement = req_files::find(root, id)?.requirement;
+    if let Some(unknown) = new
+        .criteria
+        .iter()
+        .find(|c| !requirement.criteria.iter().any(|k| &k.id == *c))
+    {
+        return Err(CommandError::new(
+            CommandErrorKind::InvalidRequest,
+            format!("{id} n'a pas de critère {unknown}."),
+        ));
+    }
+    let created = tree::create_test_named(root, &new.folder, Some(&new.name))?;
+    undo.created_dir(tree::resolve(root, &created.folder)?);
+    let mut tags = Vec::new();
+    if products.version(&requirement.since).is_some() {
+        tags.push(format!("{VERSION_TAG}{}", requirement.since));
+    }
+    if new.criteria.is_empty() {
+        tags.push(format!("{REQUIREMENT_TAG}{id}"));
+    } else {
+        tags.extend(
+            new.criteria
+                .iter()
+                .map(|c| format!("{REQUIREMENT_TAG}{id}#{c}")),
+        );
+    }
+    tree::set_folder_tags_raw(root, &created.folder, &tags)?;
+    if let Some((method, path)) = new.endpoint.as_deref().and_then(endpoint) {
+        let step = tree::resolve(root, &created.step)?;
+        let mut request = file::read(&step)?;
+        request.method = method;
+        request.url = format!("{{{{baseUrl}}}}{path}");
+        file::write(&step, &request)?;
+    }
+    Ok(created)
+}
+
+/// Une exigence dans la couverture d'une version (6.2-d).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CoverageRow {
+    pub id: String,
+    pub title: String,
+    #[serde(rename = "type")]
+    pub kind: RequirementKind,
+    pub criticality: Criticality,
+    pub status: RequirementStatus,
+    /// Tests qui la couvrent ; `failed` : au moins l'un est en échec à sa dernière exécution.
+    pub tests: u32,
+    pub failed: bool,
+    /// Premier test en échec, pour « Voir l'échec ».
+    pub failed_test: Option<String>,
+}
+
+/// Couverture d'un type d'exigence (6.2-d, « Par type »).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct KindCoverage {
+    #[serde(rename = "type")]
+    pub kind: RequirementKind,
+    pub total: u32,
+    pub covered: u32,
+    pub failed: u32,
+}
+
+/// Couverture d'un produit dans une version métier (6.2-d) : les exigences en vigueur (R3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Coverage {
+    pub product: String,
+    pub product_name: String,
+    pub version: String,
+    pub version_number: String,
+    pub in_force: u32,
+    /// Couvertes, entièrement ou en partie.
+    pub covered: u32,
+    /// Couvertes, mais un test est en échec.
+    pub failed: u32,
+    pub uncovered: u32,
+    pub critical_uncovered: u32,
+    pub by_type: Vec<KindCoverage>,
+    /// Non couvertes critiques ou hautes, puis en échec, par criticité.
+    pub priorities: Vec<CoverageRow>,
+    pub rows: Vec<CoverageRow>,
+    /// Exigences du produit qui ne comptent pas (terminées avant, créées après).
+    pub excluded: Vec<String>,
+}
+
+const KINDS: [RequirementKind; 4] = [
+    RequirementKind::Business,
+    RequirementKind::Security,
+    RequirementKind::Operations,
+    RequirementKind::Regulatory,
+];
+
+const fn rank(c: Criticality) -> u8 {
+    match c {
+        Criticality::Critical => 0,
+        Criticality::High => 1,
+        Criticality::Medium => 2,
+        Criticality::Low => 3,
+    }
+}
+
+fn coverage_row(r: &Requirement, all: &[(TestTag, Vec<Link>)], statuses: &Statuses) -> CoverageRow {
+    let mine: Vec<(&TestTag, Vec<&Link>)> = all
+        .iter()
+        .filter_map(|(t, links)| {
+            let l: Vec<&Link> = links.iter().filter(|l| l.requirement == r.id).collect();
+            (!l.is_empty()).then_some((t, l))
+        })
+        .collect();
+    let flat: Vec<&Link> = mine.iter().flat_map(|(_, l)| l.iter().copied()).collect();
+    let failed_test = mine
+        .iter()
+        .find(|(t, _)| test_result(&t.path, statuses) == Some(false))
+        .map(|(t, _)| t.path.clone());
+    // Dans la couverture d'une version où elle est en vigueur, elle se lit sur ses tests.
+    let mut open = r.clone();
+    open.until = None;
+    CoverageRow {
+        id: r.id.clone(),
+        title: r.title.clone(),
+        kind: r.kind,
+        criticality: r.criticality,
+        status: req_view::status(&open, &flat),
+        tests: u32::try_from(mine.len()).unwrap_or(u32::MAX),
+        failed: failed_test.is_some(),
+        failed_test,
+    }
+}
+
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// EX4 : couverture de `product` dans `version`.
+pub fn coverage(
+    scan: &Scan,
+    all: &[(TestTag, Vec<Link>)],
+    products: &Products,
+    product: &str,
+    version: &str,
+    statuses: &Statuses,
+) -> Result<Coverage, CommandError> {
+    let p = products.product(product)?;
+    let v = p.versions.iter().find(|v| v.id == version).ok_or_else(|| {
+        CommandError::new(
+            CommandErrorKind::NotFound,
+            format!("{} n'a pas de version « {version} ».", p.name),
+        )
+    })?;
+    let mut rows = Vec::new();
+    let mut excluded = Vec::new();
+    for entry in &scan.entries {
+        let r = &entry.requirement;
+        if r.product != p.id {
+            continue;
+        }
+        if r.in_force(p, &v.id) {
+            rows.push(coverage_row(r, all, statuses));
+        } else {
+            excluded.push(r.id.clone());
+        }
+    }
+    rows.sort_by(|a, b| a.id.cmp(&b.id));
+    let covered = |r: &CoverageRow| r.status != RequirementStatus::Uncovered;
+    let by_type = KINDS
+        .iter()
+        .map(|&kind| {
+            let of: Vec<&CoverageRow> = rows.iter().filter(|r| r.kind == kind).collect();
+            KindCoverage {
+                kind,
+                total: count(of.len()),
+                covered: count(of.iter().filter(|r| covered(r)).count()),
+                failed: count(of.iter().filter(|r| r.failed).count()),
+            }
+        })
+        .filter(|k| k.total > 0)
+        .collect();
+    let mut priorities: Vec<CoverageRow> = rows
+        .iter()
+        .filter(|r| {
+            (r.status == RequirementStatus::Uncovered && rank(r.criticality) <= 1) || r.failed
+        })
+        .cloned()
+        .collect();
+    priorities.sort_by_key(|r| (r.failed, rank(r.criticality)));
+    priorities.truncate(MAX_PRIORITIES);
+    Ok(Coverage {
+        product: p.id.clone(),
+        product_name: p.name.clone(),
+        version: v.id.clone(),
+        version_number: v.number.clone(),
+        in_force: count(rows.len()),
+        covered: count(rows.iter().filter(|r| covered(r)).count()),
+        failed: count(rows.iter().filter(|r| r.failed).count()),
+        uncovered: count(
+            rows.iter()
+                .filter(|r| r.status == RequirementStatus::Uncovered)
+                .count(),
+        ),
+        critical_uncovered: count(
+            rows.iter()
+                .filter(|r| {
+                    r.status == RequirementStatus::Uncovered
+                        && r.criticality == Criticality::Critical
+                })
+                .count(),
+        ),
+        by_type,
+        priorities,
+        rows,
+        excluded,
+    })
+}
+
+fn csv_cell(text: &str) -> String {
+    if text.contains([';', '"', '\n']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text.to_owned()
+    }
+}
+
+/// « Exporter la couverture » : un CSV (séparateur `;`, lu tel quel par un tableur français).
+pub fn coverage_csv(coverage: &Coverage) -> String {
+    let mut out = String::from("Identifiant;Exigence;Type;Criticité;État;Tests;Dernier résultat\n");
+    for r in &coverage.rows {
+        let status = match r.status {
+            RequirementStatus::Covered => "Couverte",
+            RequirementStatus::Partial => "En partie",
+            RequirementStatus::Uncovered => "Sans test",
+            RequirementStatus::Ended => "Terminée",
+        };
+        let result = if r.failed {
+            "En échec"
+        } else if r.tests > 0 {
+            "Sans échec"
+        } else {
+            ""
+        };
+        out.push_str(
+            &[
+                csv_cell(&r.id),
+                csv_cell(&r.title),
+                r.kind.label().to_owned(),
+                r.criticality.label().to_owned(),
+                status.to_owned(),
+                r.tests.to_string(),
+                result.to_owned(),
+            ]
+            .join(";"),
+        );
+        out.push('\n');
+    }
+    out
+}

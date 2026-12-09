@@ -4967,6 +4967,16 @@ describe("Version 5, lot D - Mocks (3.5-a à 3.5-d)", () => {
     );
     await clickText("aside .contract-row__main", "API Paiements");
     await waitForAny("button[aria-haspopup='dialog']", "onglet du contrat attendu");
+    // Le bouton paraît avec l'onglet du contrat, une fois le contrat lu.
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("button")).some((b) =>
+            b.textContent.includes("Créer un mock"),
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "« Créer un mock » attendu dans l'onglet du contrat" },
+    );
     await clickText("button", "Créer un mock");
     await browser.$("dialog[open] .new-mock").waitForDisplayed({ timeout: 10_000 });
     await browser.waitUntil(
@@ -6183,5 +6193,109 @@ describe("Version 7, lot B1 - Exigences (6.2-a à 6.2-b quater)", () => {
       timeout: 10_000,
       timeoutMsg: "remplaçante remise attendue",
     });
+  });
+});
+
+describe("Version 7, lot B2 - Liens, couverture et import (6.2-b quinquies à 6.2-d)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  const exigences = () => path.join(project(), "recette", "exigences");
+
+  function invoke(cmd: string, args: Record<string, unknown>): Promise<unknown> {
+    return browser.execute(
+      (name, payload) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__.invoke(name, payload),
+      cmd,
+      args,
+    );
+  }
+
+  async function projectId(): Promise<string> {
+    const { snapshot } = (await invoke("catalog_load", {})) as {
+      snapshot: { projects: { id: string; name: string }[] };
+    };
+    const found = snapshot.projects.find((p) => p.name === "boutique-tests");
+    if (!found) throw new Error("projet boutique-tests introuvable");
+    return found.id;
+  }
+
+  it("crée un test depuis une exigence, déjà lié ; « Couvre » l'affiche (EX3, 6.2-b quinquies, 6.2-c)", async () => {
+    await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await clickText("main .reqtab__id", "EX-PAI-002");
+    await browser.waitUntil(
+      async () => (await browser.$("main .req__title").getText()).includes("EX-PAI-002"),
+      { timeout: 10_000, timeoutMsg: "EX-PAI-002 ouverte attendue" },
+    );
+    await clickText("main .req__add", "+ Créer un test");
+    await browser.$("dialog[open] #requirement-link-dialog").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        "#requirement-link-dialog input[type='text']",
+      );
+      if (!input) throw new Error("nom du test introuvable");
+      input.value = "Rembourser une partie";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await screenshot(browser, "v7-exigence-nouveau-test");
+    await clickText("dialog[open] button", "Créer et ouvrir");
+    await browser.$("main .covers").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .covers").getText()).toContain("EX-PAI-002");
+    const yml = readFileSync(
+      path.join(project(), "Recette V7", "Rembourser une partie", "folder.yml"),
+      "utf8",
+    );
+    expect(yml).toContain("exig:EX-PAI-002");
+    expect(yml).toContain("version:");
+
+    // 6.2-c : « + Exigence » cherche parmi les exigences en vigueur dans la version du test.
+    await clickText("main .covers__add", "+ Exigence");
+    const search = browser.$("main .covers input[role='combobox']");
+    await search.waitForDisplayed({ timeout: 10_000 });
+    await search.setValue("EX-PAI");
+    await browser.$("main .covers__pop").waitForDisplayed({ timeout: 10_000 });
+    await screenshot(browser, "v7-test-couvre");
+    await browser.keys("Escape");
+  });
+
+  it("montre la couverture d'une version et importe un CSV (EX4, EX1, 6.2-d, 6.2-a)", async () => {
+    await clickText("aside .reqs__row--all", "Toutes les exigences");
+    await clickText("main .reqtab__mode", "Couverture");
+    await browser.$("main .cov__figures").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .cov").getText()).toContain("couvertes");
+    await screenshot(browser, "v7-couverture");
+
+    // « Importer (CSV) » : le sélecteur natif ne se pilote pas, on appelle les commandes réelles.
+    const csv = path.join(sandbox.home, "exigences.csv");
+    writeFileSync(
+      csv,
+      "Identifiant;Intitulé;Type;Critères;Dossier\nEX-LIV-001;Livrer en 48 h;Métier;Délai affiché|Suivi envoyé;Livraison\n;Livrer en point relais;métier;;Livraison\nEX-PAI-002;Doublon;Métier;;Paiement\n",
+    );
+    const id = await projectId();
+    const args = { project: id, product: "boutique", since: "boutique-v1", folder: "", path: csv };
+    const preview = (await invoke("recette_requirement_import_preview", args)) as {
+      ready: number;
+      rows: { id: string; problem: string | null }[];
+    };
+    expect(preview.ready).toBe(2);
+    expect(preview.rows.find((r) => r.id === "EX-PAI-002")?.problem).toContain("existe déjà");
+    await invoke("recette_requirement_import", args);
+    const file = path.join(exigences(), "Livraison", "EX-LIV-001.yml");
+    expect(existsSync(file)).toBe(true);
+    expect(readFileSync(file, "utf8")).toContain("Suivi envoyé");
+    await clickText("main .reqtab__mode", "Liste");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("main .reqtab__row")).some((r) =>
+            r.textContent.includes("EX-LIV-001"),
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "exigence importée attendue dans la liste" },
+    );
   });
 });

@@ -13,6 +13,11 @@ import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
 import type {
   ContentRef,
+  Coverage,
+  ImportPreview,
+  NewCoveringTest,
+  TestCoverage,
+  TestProposal,
   NewRequirement,
   ProjectChange,
   RequirementCheck,
@@ -29,7 +34,17 @@ export type RequirementDialog =
   | { kind: "moveFolder"; projectId: string; folder: string }
   | { kind: "deleteFolder"; projectId: string; folder: string }
   | { kind: "terminate"; projectId: string; id: string }
-  | { kind: "delete"; projectId: string; id: string };
+  | { kind: "delete"; projectId: string; id: string }
+  | { kind: "newTest"; projectId: string; proposal: TestProposal }
+  | { kind: "linkTest"; projectId: string; id: string }
+  | {
+      kind: "import";
+      projectId: string;
+      product: string;
+      since: string;
+      folder: string;
+      preview: ImportPreview;
+    };
 
 const detailKey = (projectId: string, id: string): string => `${projectId}::${id}`;
 
@@ -41,6 +56,12 @@ export const useRequirementsStore = defineStore("requirements", () => {
   /** Exigences ouvertes, par projet et identifiant. */
   const details = ref<Record<string, RequirementDetail>>({});
   const dialog = ref<RequirementDialog | null>(null);
+  /** « Couvre » des tests ouverts, par projet et chemin du test (6.2-c). */
+  const covers = ref<Record<string, TestCoverage>>({});
+  /** Couverture affichée, par projet (6.2-d). */
+  const coverages = ref<Record<string, Coverage>>({});
+  /** Exigence à lier au test dès sa création depuis « Couvre » (« + Créer une exigence »). */
+  const pendingLink = ref<{ projectId: string; folder: string; test: string } | null>(null);
   let subscribed = false;
 
   function rows(projectId: string): RequirementRow[] {
@@ -170,6 +191,11 @@ export const useRequirementsStore = defineStore("requirements", () => {
     );
     const id = change.id ?? requirement.id;
     const folder = requirement.draft.folder;
+    const pending = pendingLink.value;
+    if (pending?.projectId === projectId) {
+      pendingLink.value = null;
+      await link(projectId, pending.test, id);
+    }
     await windows.openSelection({ kind: "requirement", projectId, id, folder }, false);
     await closeWhere(
       (c) =>
@@ -302,10 +328,155 @@ export const useRequirementsStore = defineStore("requirements", () => {
     undoToast(projectId, `Dossier « ${folderName(folder)} » supprimé.`, change.undo);
   }
 
+  // --- Lot B2 : liens, couverture, import (6.2-b quinquies, 6.2-c, 6.2-d) ----------------------
+
+  const coverKey = (projectId: string, test: string): string => `${projectId}::${test}`;
+
+  function cover(projectId: string, test: string): TestCoverage | null {
+    return covers.value[coverKey(projectId, test)] ?? null;
+  }
+
+  async function loadCover(projectId: string, test: string): Promise<TestCoverage> {
+    const found = await ipc.recetteTestCoverage(projectId, test);
+    covers.value[coverKey(projectId, test)] = found;
+    return found;
+  }
+
+  /** « + Exigence » de « Couvre » (6.2-c), ou « Lier un test » de la fiche. */
+  async function link(
+    projectId: string,
+    test: string,
+    id: string,
+    criteria: string[] = [],
+  ): Promise<void> {
+    covers.value[coverKey(projectId, test)] = await ipc.recetteTestLink(
+      projectId,
+      test,
+      id,
+      criteria,
+      false,
+    );
+    await refreshDetails(projectId);
+    if (lists.value[projectId]) await load(projectId);
+  }
+
+  /** « × » d'une exigence de « Couvre », ou « retirer le lien » (6.2-b). */
+  async function unlink(projectId: string, test: string, id: string): Promise<void> {
+    covers.value[coverKey(projectId, test)] = await ipc.recetteTestLink(
+      projectId,
+      test,
+      id,
+      [],
+      true,
+    );
+    await refreshDetails(projectId);
+    if (lists.value[projectId]) await load(projectId);
+  }
+
+  /** « Créer un test » sur l'exigence ou un critère : la fenêtre de 6.2-b quinquies. */
+  async function proposeTest(
+    projectId: string,
+    id: string,
+    criterion: string | null = null,
+  ): Promise<void> {
+    const proposal = await ipc.recetteRequirementTestProposal(projectId, id, criterion);
+    dialog.value = { kind: "newTest", projectId, proposal };
+  }
+
+  /** « Créer et ouvrir » : le test s'ouvre, déjà lié. */
+  async function createTest(projectId: string, id: string, test: NewCoveringTest): Promise<void> {
+    const created = await ipc.recetteRequirementTestCreate(projectId, id, test);
+    dialog.value = null;
+    await refreshDetails(projectId);
+    if (lists.value[projectId]) await load(projectId);
+    await windows.openSelection({ kind: "test", projectId, path: created.folder }, false);
+    toasts.show(`Test « ${test.name} » créé, lié à ${id}.`);
+  }
+
+  /** « + Créer une exigence « … » » de « Couvre » : la fiche s'ouvre, le lien suivra. */
+  async function newForTest(projectId: string, test: string): Promise<void> {
+    pendingLink.value = { projectId, folder: "", test };
+    await openNew(projectId, "");
+  }
+
+  function coverage(projectId: string): Coverage | null {
+    return coverages.value[projectId] ?? null;
+  }
+
+  async function loadCoverage(projectId: string, product: string, version: string): Promise<void> {
+    coverages.value[projectId] = await ipc.recetteCoverage(projectId, product, version);
+  }
+
+  async function exportCoverage(
+    projectId: string,
+    product: string,
+    version: string,
+  ): Promise<void> {
+    const path = await ipc.recetteCoverageExport(projectId, product, version);
+    if (path !== null) toasts.show("Couverture exportée.");
+  }
+
+  /** « Importer (CSV) » : choisir le fichier, puis voir ce qu'il donnerait. */
+  async function pickImport(
+    projectId: string,
+    product: string,
+    since: string,
+    folder: string,
+  ): Promise<void> {
+    const preview = await ipc.recetteRequirementImportPick(projectId, product, since, folder);
+    if (preview !== null) {
+      dialog.value = { kind: "import", projectId, product, since, folder, preview };
+    }
+  }
+
+  async function previewImport(product: string, since: string, folder: string): Promise<void> {
+    const d = dialog.value;
+    if (d?.kind !== "import") return;
+    const preview = await ipc.recetteRequirementImportPreview(
+      d.projectId,
+      product,
+      since,
+      folder,
+      d.preview.path,
+    );
+    dialog.value = { ...d, product, since, folder, preview };
+  }
+
+  async function runImport(): Promise<void> {
+    const d = dialog.value;
+    if (d?.kind !== "import") return;
+    const change = await apply(
+      d.projectId,
+      await ipc.recetteRequirementImport(d.projectId, d.product, d.since, d.folder, d.preview.path),
+    );
+    dialog.value = null;
+    undoToast(
+      d.projectId,
+      `${String(d.preview.ready)} exigence${d.preview.ready > 1 ? "s" : ""} importée${d.preview.ready > 1 ? "s" : ""}.`,
+      change.undo,
+    );
+  }
+
+  async function refreshCovers(projectId: string): Promise<void> {
+    const keys = Object.keys(covers.value).filter((k) => k.startsWith(`${projectId}::`));
+    await Promise.all(
+      keys.map(async (key) => {
+        await loadCover(projectId, key.slice(projectId.length + 2)).catch(() => {
+          covers.value = Object.fromEntries(
+            Object.entries(covers.value).filter(([k]) => k !== key),
+          );
+        });
+      }),
+    );
+    const shown = coverages.value[projectId];
+    if (shown) await loadCoverage(projectId, shown.product, shown.version).catch(() => undefined);
+  }
+
   async function onProjectChange(change: ProjectChange): Promise<void> {
     if (change.scope !== "recette" && change.scope !== "tree") return;
     if (lists.value[change.projectId]) await load(change.projectId);
     await refreshDetails(change.projectId);
+    await refreshCovers(change.projectId);
   }
 
   async function subscribe(): Promise<void> {
@@ -344,6 +515,22 @@ export const useRequirementsStore = defineStore("requirements", () => {
     renameFolder,
     moveFolder,
     removeFolder,
+    covers,
+    coverages,
+    pendingLink,
+    cover,
+    loadCover,
+    link,
+    unlink,
+    proposeTest,
+    createTest,
+    newForTest,
+    coverage,
+    loadCoverage,
+    exportCoverage,
+    pickImport,
+    previewImport,
+    runImport,
     subscribe,
   };
 });

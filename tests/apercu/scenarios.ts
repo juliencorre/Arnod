@@ -25,7 +25,7 @@ import { brunoSource, postmanSource, soapuiSource } from "../fakeImports";
 // V5 lot D : mocks.
 import { seedPaiements } from "../fakeMocks";
 import { boutique as boutiqueProduit } from "../fakeRecette";
-import { boutiqueRequirements } from "../fakeRequirements";
+import { boutiqueRequirements, boutiqueRequirementTests } from "../fakeRequirements";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -3970,6 +3970,80 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
       await g.cliquer("[role='menuitem']", "Supprimer");
       await g.attendre(200);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
+// --- V7 lot B2 - Liens, « Couvre », couverture, import (6.2-b quinquies à 6.2-d) ------------
+
+/** Exigences et les tests que citent leurs liens ; un fichier CSV prêt pour « Importer ». */
+function couverture(): FakeCore {
+  const core = exigences();
+  boutiqueRequirementTests(core.workbench);
+  core.requirements.csv = {
+    file: "exigences-paiement.csv",
+    rows: [
+      { id: "EX-PAI-020", title: "Payer par virement", folder: "Paiement" },
+      { title: "Reçu envoyé par courriel après paiement", folder: "Paiement" },
+      {
+        id: "EX-SEC-020",
+        title: "Mot de passe de 12 caractères au moins",
+        folder: "Sécurité",
+        type: "security",
+      },
+      { id: "EX-PAI-010", title: "Payer par carte bancaire" },
+    ],
+  };
+  return core;
+}
+
+Object.assign(SCENARIOS, {
+  "6.2-b quinquies": {
+    description:
+      "Créer un test depuis un critère : nom, critères, dossier, version (6.2-b quinquies)",
+    setup: () => couverture(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__add", "+ Créer un test");
+      await g.attendre(250);
+    },
+  },
+  "6.2-c": {
+    description: "« Couvre » d'un test : exigences liées, recherche par identifiant (6.2-c)",
+    setup: () => couverture(),
+    play: async (g: Gestes) => {
+      await ouvrirExigence(g, "EX-PAI-012");
+      await g.cliquer(".req__add", "+ Test");
+      await g.attendre(250);
+      await g.saisir("#requirement-link-dialog input[type='text']", "Paiement 4 fois");
+      await g.cliquer("dialog[open] button", "Créer et ouvrir");
+      await g.attendre(300);
+      await g.cliquer(".covers__add", "+ Exigence");
+      await g.attendre(100);
+      await g.saisir(".covers input[role='combobox']", "EX-SEC");
+      await g.attendre(150);
+    },
+  },
+  "6.2-d": {
+    description: "Couverture d'une version : chiffres, par type, priorités, export (6.2-d)",
+    setup: () => couverture(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--all", "Toutes les exigences");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__mode", "Couverture");
+      await g.attendre(250);
+    },
+  },
+  "6.2-a import": {
+    description: "Importer (CSV) : aperçu des lignes, refus expliqués (6.2-a)",
+    setup: () => couverture(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".reqs__row--all", "Toutes les exigences");
+      await g.attendre(150);
+      await g.cliquer(".reqtab__head button", "Importer (CSV)");
+      await g.attendre(250);
     },
   },
 } satisfies Record<string, Scenario>);

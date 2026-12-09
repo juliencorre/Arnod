@@ -72,7 +72,7 @@ du catalogue », « Étape IHM », « Nature Kafka », « Nature gRPC » et « S
 et SFTP »).
 
 **Version 7** (en cours) : `docs/plan-v7.md` (produits et versions, exigences, campagnes, étapes
-manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A et B1 livrés (sections « Recette :
+manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1 et B2 livrés (sections « Recette :
 produits et versions » et « Exigences »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
@@ -1819,7 +1819,7 @@ Référence : `docs/plan-v7.md`, lot A (cas PV1 à PV3, règles R1, R2 ; décisi
 
 ## Exigences
 
-Référence : `docs/plan-v7.md`, lot B1 (cas EX1, EX2, règles R3 à R5), écrans 6.2-a à 6.2-b quater.
+Référence : `docs/plan-v7.md`, lots B1 et B2 (cas EX1 à EX4, règles R3 à R5), écrans 6.2-a à 6.2-d.
 
 - Une exigence est un fichier `recette/exigences/<dossiers…>/<ID>.yml` (le nom du fichier est
   l'identifiant, vérifié à la lecture) ; un dossier est un répertoire dont le nom est le libellé.
@@ -1832,8 +1832,8 @@ Référence : `docs/plan-v7.md`, lot B1 (cas EX1, EX2, règles R3 à R5), écran
   jamais repris (R5).
 - Lien d'un test (Q2) : étiquette `exig:<ID>[#Cn]` du `folder.yml` du test, jamais montrée ;
   `req_view.rs` calcule l'état (`ended`, `covered`, `partial`, `uncovered`), la couverture des
-  critères et les tests qui couvrent. Supprimer une exigence retire ses étiquettes. Les liens posés
-  sur une requête, « Couvre » et la couverture d'une version viennent avec le lot B2.
+  critères et les tests qui couvrent. Supprimer une exigence retire ses étiquettes. Les liens ne
+  vivent que sur un test : l'éditeur d'une étape montre ceux de son test.
 - Commandes `recette_requirement*` (`commands/requirements.rs`) ; une modification rend la vue et
   un jeton pour « Annuler » (`recette_requirement_undo`, `tree::undo::Undo`, dossiers retirés
   compris). Contenus `requirements` (référentiel ou dossier) et `requirement` (`id` nul : nouvelle).
@@ -1842,3 +1842,12 @@ Référence : `docs/plan-v7.md`, lot B1 (cas EX1, EX2, règles R3 à R5), écran
   frappe), `RequirementDialogs` (déplacer, terminer, supprimer : « Terminer » recommandé pour une
   exigence couverte) ; store `requirements`, affichage dans `lib/requirements.ts` (pur). Faux
   cœur : `tests/fakeRequirements.ts`.
+- Liens et couverture (B2, `req_links.rs`, pur sauf l'écriture) : `test_coverage` (« Couvre » :
+  liens du test et exigences en vigueur dans sa version métier), `set_links`, `propose_test` et
+  `create_test` (« + Créer un test » : nom tiré du critère, dossier où sont la plupart des tests de
+  l'exigence, étiquettes `version:` et `exig:`, première étape sur un endpoint), `coverage` d'une
+  version (couvertes, en échec, sans test, par type, priorités) et `coverage_csv`. Le dernier
+  résultat d'un test vient des statuts du poste (`test_result`). Import CSV (`req_import.rs`) :
+  colonnes reconnues sans casse ni accents, aperçu (`plan`) puis écriture (`apply`, « Annuler »).
+  Interface : `CoversField` (`TestTab`, `RequestEditor` d'une étape), `RequirementLinkDialogs`,
+  `RequirementsCoverage` (onglet « Couverture » du référentiel).

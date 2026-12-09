@@ -24,6 +24,7 @@ import {
 } from "vue";
 
 import FlowDiagram from "@/components/flow/FlowDiagram.vue";
+import CoversField from "@/components/recette/CoversField.vue";
 import FlowList from "@/components/flow/FlowList.vue";
 import StepPanel from "@/components/flow/StepPanel.vue";
 import StepPicker from "@/components/flow/StepPicker.vue";
@@ -375,6 +376,7 @@ onBeforeUnmount(() => {
               @retry="autosave.flush()"
             />
           </div>
+          <CoversField v-if="view.test" :project-id="projectId" :test="path" />
         </template>
       </ViewHeader>
 

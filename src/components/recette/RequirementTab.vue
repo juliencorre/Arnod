@@ -288,6 +288,27 @@ function openTest(path: string): void {
   guard(() => windows.openSelection({ kind: "test", projectId: props.projectId, path }, false));
 }
 
+/** « + Test », « + Créer un test » (6.2-b quinquies) ; `criterion` nul : l'exigence entière. */
+function newTest(criterion: string | null = null): void {
+  const id = props.requirementId;
+  if (id !== null) guard(() => requirements.proposeTest(props.projectId, id, criterion));
+}
+
+function linkTest(): void {
+  const id = props.requirementId;
+  if (id !== null) requirements.dialog = { kind: "linkTest", projectId: props.projectId, id };
+}
+
+/** « retirer le lien » d'un test encore lié à une exigence terminée (6.2-b). */
+function unlinkEnded(test: string, ended: string): void {
+  guard(async () => {
+    await requirements.unlink(props.projectId, test, ended);
+    toasts.show(`Lien vers ${ended} retiré.`);
+  });
+}
+
+const staleTests = computed(() => detail.value?.tests.filter((t) => t.endedLinks.length > 0) ?? []);
+
 function openOther(id: string): void {
   guard(() => requirements.openRequirement(props.projectId, id));
 }
@@ -453,7 +474,13 @@ function openOther(id: string): void {
         <span class="req__chip"
           >Criticité {{ CRITICALITY_LABELS[detail.requirement.criticality] }}</span
         >
-        <span class="req__status" :class="`req__status--${detail.status}`">
+        <span
+          v-if="detail.failed && detail.status !== 'ended'"
+          class="req__status req__status--failed"
+        >
+          <span aria-hidden="true">✕</span> En échec
+        </span>
+        <span v-else class="req__status" :class="`req__status--${detail.status}`">
           <span v-if="STATUS_LABELS[detail.status].mark" aria-hidden="true">
             {{ STATUS_LABELS[detail.status].mark }}
           </span>
@@ -494,6 +521,16 @@ function openOther(id: string): void {
             <span class="req__hint">
               {{ c.tests === 0 ? "Aucun test" : `${c.tests} test${c.tests > 1 ? "s" : ""}` }}
             </span>
+            <button
+              type="button"
+              class="req__add"
+              :aria-label="
+                c.tests === 0 ? `Créer un test pour ${c.id}` : `Ajouter un test pour ${c.id}`
+              "
+              @click="newTest(c.id)"
+            >
+              {{ c.tests === 0 ? "+ Créer un test" : "+ Test" }}
+            </button>
           </li>
         </ul>
         <p v-else class="req__hint">Aucun critère : un test couvre alors l'exigence entière.</p>
@@ -567,7 +604,15 @@ function openOther(id: string): void {
       <section class="req__section" aria-labelledby="req-tests">
         <h3 id="req-tests" class="req__subtitle">
           Tests qui la couvrent
-          <span class="req__summary">{{ detail.tests.length }}</span>
+          <span class="req__summary">
+            <template v-if="detail.tests.some((t) => t.result !== null)">
+              {{ detail.passed }}/{{ detail.tests.length }} réussis
+            </template>
+            <template v-else>{{ detail.tests.length }}</template>
+          </span>
+          <span class="req__spacer" />
+          <button type="button" class="req__add" @click="newTest(null)">+ Créer un test</button>
+          <button type="button" class="req__add" @click="linkTest">+ Lier un test</button>
         </h3>
         <table
           v-if="detail.tests.length > 0"
@@ -579,6 +624,7 @@ function openOther(id: string): void {
               <th scope="col">Test</th>
               <th scope="col">Critère</th>
               <th scope="col">Métier</th>
+              <th scope="col">Dernier</th>
             </tr>
           </thead>
           <tbody>
@@ -590,6 +636,9 @@ function openOther(id: string): void {
                 <span class="req__hint req__path">{{
                   t.path.split("/").slice(0, -1).join(" / ")
                 }}</span>
+                <span v-if="t.endedLinks.length > 0" class="req__hint req__path">
+                  · lié aussi à {{ t.endedLinks.join(", ") }}, terminée
+                </span>
               </td>
               <td class="req__mono">
                 {{ t.criteria.length > 0 ? t.criteria.join(", ") : "toute" }}
@@ -601,10 +650,29 @@ function openOther(id: string): void {
                     : (product?.versions[0]?.number ?? "—")
                 }}
               </td>
+              <td>
+                <span v-if="t.result === true" class="req__ok">✓ Réussi</span>
+                <span v-else-if="t.result === false" class="req__ko">✕ Échec</span>
+                <span v-else class="req__hint">jamais joué</span>
+              </td>
             </tr>
           </tbody>
         </table>
         <p v-else class="req__hint">Aucun test ne la couvre encore.</p>
+        <p v-for="t in staleTests" :key="t.path" class="req__notice" role="note">
+          « {{ t.name }} » couvre encore {{ t.endedLinks.join(", ") }}, terminée. Mettre à jour le
+          test ou
+          <button
+            v-for="e in t.endedLinks"
+            :key="e"
+            type="button"
+            class="req__link"
+            @click="unlinkEnded(t.path, e)"
+          >
+            retirer le lien vers {{ e }}
+          </button>
+          .
+        </p>
       </section>
 
       <section
@@ -705,6 +773,46 @@ function openOther(id: string): void {
 
 .req__status--covered {
   color: var(--color-success);
+}
+
+.req__status--failed,
+.req__ko {
+  color: var(--color-danger);
+}
+
+.req__ok {
+  color: var(--color-success);
+}
+
+.req__add {
+  min-height: 1.5rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 400;
+  color: var(--color-link);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.req__add:hover {
+  text-decoration: underline;
+}
+
+.req__add:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.req__notice {
+  margin: 0.25rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
+  background-color: var(--color-accent-soft);
+  font-size: var(--text-small);
 }
 
 .req__section {

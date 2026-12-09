@@ -131,8 +131,10 @@ schéma OpenCollection ne décrit pas la recette) ; aucun champ n'est ajouté au
       Écarts reportés à B2 : import CSV, onglet « Couverture », « Créer un test », « + Test »,
       « Lier un test », étiquettes `exig:` posées sur une requête (B1 ne lit que celles du
       `folder.yml` d'un test). Un dossier d'exigences est un répertoire dont le nom est le libellé.
-- [ ] **B2** Liens et couverture : étiquettes `exig:`, « Couvre », test créé depuis un critère,
-      couverture d'une version ; 6.2-b quinquies, 6.2-c, 6.2-d.
+- [x] **B2** Liens et couverture : étiquettes `exig:`, « Couvre », test créé depuis un critère,
+      couverture d'une version ; 6.2-b quinquies, 6.2-c, 6.2-d (PR #147). Import CSV (6.2-a).
+      Écarts : les liens vivent sur le test seulement (une étape montre ceux de son test) ;
+      exigences « validées » et matrice par environnement reportées au lot C1.
 - [ ] **C1** Validations et campagnes, exécutions par environnement, compte rendu, plans de test ;
       6.3-0 à f, 4.9-c ; `arnod run --campagne`.
 - [ ] **D1** Étapes manuelles ; 4.6-a à c, 5.3-b.

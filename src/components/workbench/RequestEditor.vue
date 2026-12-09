@@ -28,6 +28,7 @@ import {
   watch,
 } from "vue";
 
+import CoversField from "@/components/recette/CoversField.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import EditableTitle from "@/components/ui/EditableTitle.vue";
@@ -136,6 +137,9 @@ const ids = {
 // --- Nature et ligne de titre (X1) --------------------------------------------------
 
 /** Étape d'un test : la barre des étapes devient la ligne de titre (§ 12). */
+const stepTest = computed(() =>
+  editor.value === null ? null : (testOf(nodes.value, editor.value.path)?.path ?? null),
+);
 const isStep = computed(
   () => editor.value !== null && testOf(nodes.value, editor.value.path) !== null,
 );
@@ -823,6 +827,12 @@ watch(
         </template>
       </BaseMenu>
     </div>
+    <CoversField
+      v-if="isStep && editor && stepTest"
+      :project-id="editor.projectId"
+      :test="stepTest"
+      class="editor__covers"
+    />
     <p v-if="showDescription" class="editor__about">
       <input
         ref="descriptionInput"
@@ -1311,6 +1321,11 @@ watch(
 .editor__menu[aria-expanded="true"] {
   color: var(--color-text);
   background-color: var(--color-chip);
+}
+
+/* « Couvre » d'une étape : les exigences de son test (6.2-c). */
+.editor__covers {
+  margin: -0.5rem 0 0;
 }
 
 /* La description, sous le titre quand elle existe : un clic la modifie. */

@@ -6,6 +6,13 @@
  */
 import type {
   CommandError,
+  Coverage,
+  ImportPreview,
+  CoverageRow,
+  CreatedTest,
+  NewCoveringTest,
+  TestCoverage,
+  TestProposal,
   Criterion,
   CriterionDraft,
   NewRequirement,
@@ -22,6 +29,7 @@ import type {
 } from "@/types/ipc";
 
 import type { FakeRecette } from "./fakeRecette";
+import { handleWorkbench, newRequest, type FakeWorkbench } from "./fakeWorkbench";
 
 interface Entry {
   folder: string;
@@ -39,6 +47,10 @@ export interface FakeRequirements {
   /** Liens des tests (`exig:<ID>[#Cn]`), par projet puis chemin du test. */
   links: Record<string, Map<string, string[]>>;
   undo: Map<string, { project: string; store: Store; links: Map<string, string[]> }>;
+  /** Dernier fichier de couverture « exporté » (le cœur ouvre un sélecteur natif). */
+  exported?: string;
+  /** Fichier que « choisirait » le sélecteur de « Importer (CSV) ». */
+  csv?: FakeCsv;
 }
 
 export function createFakeRequirements(): FakeRequirements {
@@ -293,6 +305,28 @@ function push(r: FakeRequirements, project: string): string {
 }
 
 /** Exigences de démonstration de boutique-tests (6.2-a) : Paiement, Sécurité, Exploitation. */
+/** Tests du référentiel que citent les liens de `boutiqueRequirements` (une étape chacun). */
+export function boutiqueRequirementTests(wb: FakeWorkbench): void {
+  for (const f of [
+    "paiements",
+    "paiements/plusieurs-fois",
+    "paiements/cas-erreurs",
+    "commandes",
+    "clients",
+  ])
+    wb.folders.add(f);
+  for (const t of [
+    "paiements/plusieurs-fois/Paiement en 3 fois",
+    "paiements/Échéancier",
+    "paiements/cas-erreurs/Refusé",
+    "commandes/Créer une commande",
+    "clients/Isolation",
+  ]) {
+    wb.folders.add(t);
+    wb.requests.set(`${t}/etape.yml`, newRequest("Étape 1", { seq: 1, method: "POST" }));
+  }
+}
+
 export function boutiqueRequirements(r: FakeRequirements, project: string): void {
   const s = store(r, project);
   for (const f of [
@@ -408,12 +442,222 @@ export function boutiqueRequirements(r: FakeRequirements, project: string): void
   l.set("clients/Isolation", ["exig:EX-SEC-007#C1"]);
 }
 
+/** Dernier résultat d'un test : ses requêtes jouées (`req_links::test_result`). */
+function testResult(wb: FakeWorkbench | undefined, test: string): boolean | null {
+  if (!wb) return null;
+  let any = false;
+  for (const [path, st] of Object.entries(wb.statuses)) {
+    if (!path.startsWith(`${test}/`) || path.slice(test.length + 1).includes("/")) continue;
+    if (!st.passed) return false;
+    any = true;
+  }
+  return any ? true : null;
+}
+
+function inForce(p: Product, req: Requirement, version: string): boolean {
+  const at = p.versions.findIndex((v) => v.id === version);
+  const since = p.versions.findIndex((v) => v.id === req.since);
+  if (at < 0 || since < 0) return false;
+  const until = req.until ? p.versions.findIndex((v) => v.id === req.until) : -1;
+  return since <= at && (req.until === undefined || until < 0 || at <= until);
+}
+
+function testCoverage(
+  r: FakeRequirements,
+  recette: FakeRecette,
+  project: string,
+  test: string,
+): TestCoverage {
+  const s = store(r, project);
+  const products = recette.products[project] ?? [];
+  const tags = links(r, project).get(test) ?? [];
+  const by = new Map<string, string[]>();
+  for (const t of tags) {
+    if (!t.startsWith("exig:")) continue;
+    const [id = "", c] = t.slice(5).split("#");
+    const list = by.get(id) ?? [];
+    if (c !== undefined && !list.includes(c)) list.push(c);
+    by.set(id, list);
+  }
+  for (const [id] of by) if (tags.includes(`exig:${id}`)) by.set(id, []);
+  const written = recette.testVersions.get(test);
+  let product = products.find((p) => p.versions.some((v) => v.id === written));
+  let version = written;
+  if (!product && products.length === 1) {
+    product = products[0];
+    version = product?.versions[0]?.id;
+  }
+  const number = (id: string) =>
+    products.flatMap((p) => p.versions).find((v) => v.id === id)?.number ?? id;
+  return {
+    test,
+    product: product?.name ?? null,
+    version: version ?? null,
+    versionNumber: version ? number(version) : null,
+    links: [...by].map(([id, criteria]) => {
+      const req = s.entries.get(id)?.requirement;
+      return {
+        id,
+        title: req?.title ?? null,
+        criteria,
+        ended:
+          req !== undefined &&
+          (product && version ? !inForce(product, req, version) : req.until !== undefined),
+      };
+    }),
+    candidates: [...s.entries.values()]
+      .map((e) => e.requirement)
+      .filter((q) => !by.has(q.id))
+      .filter((q) =>
+        product && version
+          ? q.product === product.id && inForce(product, q, version)
+          : q.until === undefined,
+      )
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .map((q) => ({
+        id: q.id,
+        title: q.title,
+        since: number(q.since),
+        criteria: q.criteria.map((c) => ({ ...c })),
+      })),
+  };
+}
+
+function coverageRow(
+  r: FakeRequirements,
+  wb: FakeWorkbench | undefined,
+  project: string,
+  req: Requirement,
+): CoverageRow {
+  const tests = linksOf(r, project, req.id);
+  const failedTest = tests.find(([path]) => testResult(wb, path) === false)?.[0] ?? null;
+  return {
+    id: req.id,
+    title: req.title,
+    type: req.type,
+    criticality: req.criticality,
+    status: status(
+      { ...req, until: undefined },
+      tests.flatMap(([, c]) => c),
+    ),
+    tests: tests.length,
+    failed: failedTest !== null,
+    failedTest,
+  };
+}
+
+const RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+
+function coverage(
+  r: FakeRequirements,
+  recette: FakeRecette,
+  wb: FakeWorkbench | undefined,
+  project: string,
+  productId: string,
+  versionId: string,
+): Coverage {
+  const p = productOf(recette.products[project] ?? [], productId);
+  const v = p.versions.find((x) => x.id === versionId) ?? fail("notFound", "Version inconnue.");
+  const rows: CoverageRow[] = [];
+  const excluded: string[] = [];
+  for (const e of store(r, project).entries.values()) {
+    const req = e.requirement;
+    if (req.product !== p.id) continue;
+    if (inForce(p, req, v.id)) rows.push(coverageRow(r, wb, project, req));
+    else excluded.push(req.id);
+  }
+  rows.sort((a, b) => (a.id < b.id ? -1 : 1));
+  const covered = (x: CoverageRow) => x.status !== "uncovered";
+  const priorities = rows
+    .filter((x) => (x.status === "uncovered" && (RANK[x.criticality] ?? 3) <= 1) || x.failed)
+    .sort(
+      (a, b) =>
+        Number(a.failed) - Number(b.failed) ||
+        (RANK[a.criticality] ?? 3) - (RANK[b.criticality] ?? 3),
+    )
+    .slice(0, 6);
+  return {
+    product: p.id,
+    productName: p.name,
+    version: v.id,
+    versionNumber: v.number,
+    inForce: rows.length,
+    covered: rows.filter(covered).length,
+    failed: rows.filter((x) => x.failed).length,
+    uncovered: rows.filter((x) => x.status === "uncovered").length,
+    criticalUncovered: rows.filter((x) => x.status === "uncovered" && x.criticality === "critical")
+      .length,
+    byType: (["business", "security", "operations", "regulatory"] as const)
+      .map((type) => {
+        const of = rows.filter((x) => x.type === type);
+        return {
+          type,
+          total: of.length,
+          covered: of.filter(covered).length,
+          failed: of.filter((x) => x.failed).length,
+        };
+      })
+      .filter((k) => k.total > 0),
+    priorities,
+    rows,
+    excluded: excluded.sort(),
+  };
+}
+
+function shortName(text: string): string {
+  const t = text.trim().replace(/\.$/, "");
+  if (t.length <= 60) return t;
+  let out = "";
+  for (const w of t.split(/\s+/)) {
+    if (out.length + w.length + 1 > 60) break;
+    out = out === "" ? w : `${out} ${w}`;
+  }
+  return out;
+}
+
+const COVERAGE_COMMANDS = new Set([
+  "recette_test_coverage",
+  "recette_test_link",
+  "recette_coverage",
+  "recette_coverage_export",
+]);
+
 export function handleRequirements(
   r: FakeRequirements,
   recette: FakeRecette,
   cmd: string,
   args: Record<string, unknown>,
+  wb?: FakeWorkbench,
 ): unknown {
+  if (COVERAGE_COMMANDS.has(cmd)) {
+    const project = args.project as string;
+    switch (cmd) {
+      case "recette_test_coverage":
+        return testCoverage(r, recette, project, args.test as string);
+      case "recette_test_link": {
+        const test = args.test as string;
+        const id = args.requirement as string;
+        const criteria = args.criteria as string[];
+        const tags = (links(r, project).get(test) ?? []).filter(
+          (t) => t !== `exig:${id}` && !t.startsWith(`exig:${id}#`),
+        );
+        if (!(args.remove as boolean)) {
+          const req = entry(r, project, id).requirement;
+          const unknown = criteria.find((c) => !req.criteria.some((k) => k.id === c));
+          if (unknown !== undefined) fail("invalidRequest", `${id} n'a pas de critère ${unknown}.`);
+          if (criteria.length === 0) tags.push(`exig:${id}`);
+          else for (const c of criteria) tags.push(`exig:${id}#${c}`);
+        }
+        links(r, project).set(test, tags);
+        return testCoverage(r, recette, project, test);
+      }
+      case "recette_coverage":
+        return coverage(r, recette, wb, project, args.product as string, args.version as string);
+      default:
+        r.exported = `couverture-${args.product as string}-${args.version as string}.csv`;
+        return r.exported;
+    }
+  }
   if (!cmd.startsWith("recette_requirement")) return undefined;
   const project = args.project as string;
   const s = store(r, project);
@@ -446,6 +690,15 @@ export function handleRequirements(
           name: path.split("/").at(-1) ?? path,
           criteria: cs.filter(Boolean),
           version: recette.testVersions.get(path) ?? null,
+          result: testResult(wb, path),
+          endedLinks: [
+            ...new Set(
+              (links(r, project).get(path) ?? [])
+                .filter((t) => t.startsWith("exig:"))
+                .map((t) => t.slice(5).split("#")[0] ?? "")
+                .filter((o) => o !== req.id && s.entries.get(o)?.requirement.until !== undefined),
+            ),
+          ],
         })),
         replaces: related(req.replaces),
         replacedBy: related(req.replacedBy),
@@ -453,7 +706,72 @@ export function handleRequirements(
           products.find((p) => p.id === req.product),
           req,
         ),
+        passed: tests.filter(([path]) => testResult(wb, path) === true).length,
+        failed: tests.some(([path]) => testResult(wb, path) === false),
       } satisfies RequirementDetail;
+    }
+    case "recette_requirement_test_proposal": {
+      const req = entry(r, project, args.id as string).requirement;
+      const criterion = args.criterion as string | null;
+      const mine = linksOf(r, project, req.id);
+      const tally = new Map<string, number>();
+      for (const [path] of mine) {
+        const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+        tally.set(parent, (tally.get(parent) ?? 0) + 1);
+      }
+      const best = [...tally].sort((a, b) => b[1] - a[1])[0];
+      const folders = wb
+        ? [...wb.folders]
+            .filter(
+              (f) =>
+                ![...wb.requests.keys()].some(
+                  (k) => k.startsWith(`${f}/`) && !k.slice(f.length + 1).includes("/"),
+                ),
+            )
+            .sort()
+        : [];
+      const version = products.flatMap((p) => p.versions).find((v) => v.id === req.since);
+      const text = req.criteria.find((c) => c.id === criterion)?.text ?? req.title;
+      return {
+        requirement: req.id,
+        title: req.title,
+        name: shortName(text),
+        criteria: req.criteria.map((c) => ({
+          ...c,
+          tests: mine.filter(([, cs]) => cs.includes(c.id)).length,
+        })),
+        checked:
+          criterion !== null && req.criteria.some((c) => c.id === criterion) ? [criterion] : [],
+        folder: best?.[0] ?? "",
+        folderTests: best?.[1] ?? 0,
+        folders,
+        version: version?.id ?? null,
+        versionNumber: version?.number ?? null,
+        endpoints: [...req.endpoints],
+      } satisfies TestProposal;
+    }
+    case "recette_requirement_test_create": {
+      const req = entry(r, project, args.id as string).requirement;
+      const t = args.test as NewCoveringTest;
+      if (!wb) throw new Error("faux cœur : établi absent");
+      const created = handleWorkbench(wb, "tree_create_test", {
+        project,
+        parent: t.folder,
+        name: t.name,
+      }) as CreatedTest;
+      if (products.some((p) => p.versions.some((v) => v.id === req.since)))
+        recette.testVersions.set(created.folder, req.since);
+      links(r, project).set(
+        created.folder,
+        t.criteria.length === 0 ? [`exig:${req.id}`] : t.criteria.map((c) => `exig:${req.id}#${c}`),
+      );
+      const m = t.endpoint ? /^(\S+)\s+(\S+)$/.exec(t.endpoint.trim()) : null;
+      const step = wb.requests.get(created.step);
+      if (m && step) {
+        step.method = (m[1] ?? "GET").toUpperCase() as typeof step.method;
+        step.url = `{{baseUrl}}${m[2] ?? ""}`;
+      }
+      return created;
     }
     case "recette_requirement_propose":
       return propose(s, args.folder as string);
@@ -615,7 +933,89 @@ export function handleRequirements(
       }
       return view(r, project);
     }
+    case "recette_requirement_import_pick":
+    case "recette_requirement_import_preview":
+      return r.csv ? importPlan(r, project, args).preview : null;
+    case "recette_requirement_import": {
+      const token = push(r, project);
+      const { planned } = importPlan(r, project, args);
+      for (const e of planned) {
+        let current = "";
+        for (const part of e.folder.split("/").filter(Boolean)) {
+          current = current === "" ? part : `${current}/${part}`;
+          s.folders.add(current);
+        }
+        s.entries.set(e.requirement.id, e);
+      }
+      return change(r, project, planned[0]?.requirement.id ?? null, token);
+    }
     default:
       return undefined;
   }
+}
+
+/** Fichier « choisi » par « Importer (CSV) » : lignes déjà lues (le cœur lit le CSV). */
+export interface FakeCsv {
+  file: string;
+  rows: { id?: string; title: string; folder?: string; type?: Requirement["type"] }[];
+}
+
+function importPlan(
+  r: FakeRequirements,
+  project: string,
+  args: Record<string, unknown>,
+): { preview: ImportPreview; planned: Entry[] } {
+  const csv = r.csv ?? fail("notFound", "Aucun fichier.");
+  const s = copyStore(store(r, project));
+  const base = args.folder as string;
+  const planned: Entry[] = [];
+  const rows = csv.rows.map((row, i) => {
+    const folder = [base, row.folder ?? ""].filter(Boolean).join("/");
+    const out = {
+      line: i + 2,
+      id: row.id ?? "",
+      title: row.title,
+      folder,
+      problem: null as string | null,
+    };
+    if (row.title.trim() === "") {
+      out.problem = "intitulé vide";
+      return out;
+    }
+    const id = row.id ?? propose(s, folder);
+    if (s.entries.has(id)) {
+      out.problem = `${id} existe déjà dans ce projet.`;
+      return out;
+    }
+    const requirement: Requirement = {
+      format: 1,
+      id,
+      title: row.title,
+      description: "",
+      product: args.product as string,
+      type: row.type ?? "business",
+      criticality: "medium",
+      criteria: [],
+      lastCriterion: 0,
+      since: args.since as string,
+      source: "",
+      endpoints: [],
+    };
+    out.id = id;
+    const e = { folder, requirement };
+    s.entries.set(id, e);
+    planned.push(e);
+    return out;
+  });
+  return {
+    preview: {
+      file: csv.file,
+      path: `/tmp/${csv.file}`,
+      columns: ["Identifiant", "Intitulé", "Type", "Dossier"],
+      ignored: [],
+      rows,
+      ready: planned.length,
+    },
+    planned,
+  };
 }

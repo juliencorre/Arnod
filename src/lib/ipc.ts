@@ -16,6 +16,11 @@ import type {
   RequirementDraft,
   RequirementsChange,
   RequirementsView,
+  TestCoverage,
+  TestProposal,
+  NewCoveringTest,
+  Coverage,
+  ImportPreview,
   NewVersion,
   ProductVersionState,
   ProductsChange,
@@ -978,6 +983,82 @@ export const ipc = {
     call<RequirementsChange>("recette_requirement_folder_delete", { project, folder, target }),
   recetteRequirementUndo: (project: string, token: string): Promise<RequirementsView> =>
     call<RequirementsView>("recette_requirement_undo", { project, token }),
+  /** « Couvre » d'un test (6.2-c). */
+  recetteTestCoverage: (project: string, test: string): Promise<TestCoverage> =>
+    call<TestCoverage>("recette_test_coverage", { project, test }),
+  /** Lie le test à une exigence (entière si `criteria` est vide) ; `remove` retire le lien. */
+  recetteTestLink: (
+    project: string,
+    test: string,
+    requirement: string,
+    criteria: string[],
+    remove: boolean,
+  ): Promise<TestCoverage> =>
+    call<TestCoverage>("recette_test_link", { project, test, requirement, criteria, remove }),
+  /** « Créer un test » sur l'exigence ou un critère (6.2-b quinquies). */
+  recetteRequirementTestProposal: (
+    project: string,
+    id: string,
+    criterion: string | null,
+  ): Promise<TestProposal> =>
+    call<TestProposal>("recette_requirement_test_proposal", { project, id, criterion }),
+  recetteRequirementTestCreate: (
+    project: string,
+    id: string,
+    test: NewCoveringTest,
+  ): Promise<CreatedTest> =>
+    call<CreatedTest>("recette_requirement_test_create", { project, id, test }),
+  /** Couverture d'un produit dans une version métier (6.2-d). */
+  recetteCoverage: (project: string, product: string, version: string): Promise<Coverage> =>
+    call<Coverage>("recette_coverage", { project, product, version }),
+  /** « Exporter la couverture » (CSV, sélecteur natif) ; `null` si annulé. */
+  recetteCoverageExport: (
+    project: string,
+    product: string,
+    version: string,
+  ): Promise<string | null> =>
+    call<string | null>("recette_coverage_export", { project, product, version }),
+  /** « Importer (CSV) » : fichier choisi et ce qu'il donnerait ; `null` si annulé. */
+  recetteRequirementImportPick: (
+    project: string,
+    product: string,
+    since: string,
+    folder: string,
+  ): Promise<ImportPreview | null> =>
+    call<ImportPreview | null>("recette_requirement_import_pick", {
+      project,
+      product,
+      since,
+      folder,
+    }),
+  recetteRequirementImportPreview: (
+    project: string,
+    product: string,
+    since: string,
+    folder: string,
+    path: string,
+  ): Promise<ImportPreview> =>
+    call<ImportPreview>("recette_requirement_import_preview", {
+      project,
+      product,
+      since,
+      folder,
+      path,
+    }),
+  recetteRequirementImport: (
+    project: string,
+    product: string,
+    since: string,
+    folder: string,
+    path: string,
+  ): Promise<RequirementsChange> =>
+    call<RequirementsChange>("recette_requirement_import", {
+      project,
+      product,
+      since,
+      folder,
+      path,
+    }),
   /** Étape requête insérée : la requête d'une opération d'un contrat, sans lien (4.3-b quater). */
   flowStepOperation: (
     project: string,

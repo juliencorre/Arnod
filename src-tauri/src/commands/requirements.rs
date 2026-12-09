@@ -3,21 +3,26 @@
 //! une suppression rend un jeton pour « Annuler ».
 
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use tauri::{Manager, State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 use crate::error::{CommandError, CommandErrorKind};
 use crate::recette::products::Products;
 use crate::recette::req_files;
+use crate::recette::req_import::{self, ImportPreview};
+use crate::recette::req_links::{self, Coverage, NewCoveringTest, TestCoverage, TestProposal};
 use crate::recette::req_view::{self, RequirementDetail, RequirementsView};
 use crate::recette::requirements::{Change, NewRequirement, Requirement, RequirementDraft};
 use crate::recette::store;
 use crate::state::AppState;
+use crate::tree::CreatedTest;
 use crate::tree::undo::{Undo, UndoBook};
 use crate::windows::{self, ProjectScope};
+use crate::workbench::Workbench;
 
 /// Fichiers d'avant une suppression, par projet, pour « Annuler ».
 #[derive(Default)]
@@ -99,12 +104,13 @@ pub fn recette_requirements(
 #[tauri::command]
 pub fn recette_requirement(
     state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
     project: Uuid,
     id: String,
 ) -> Result<RequirementDetail, CommandError> {
     let ctx = state.project_ctx(project)?;
     let products = store::read(&ctx.root).unwrap_or_default();
-    req_view::detail(&ctx.root, &products, &id)
+    req_view::detail(&ctx.root, &products, &id, &bench.statuses(&ctx))
 }
 
 /// Identifiant proposé pour une nouvelle exigence du dossier (6.2-a ter).
@@ -349,6 +355,242 @@ pub fn recette_requirement_folder_delete(
     let mut undo = Undo::default();
     req_files::delete_folder(&ctx.root, &folder, target.as_deref(), &mut undo)?;
     let mut out = done(&window, project, &ctx.root, None);
+    out.undo = Some(push_undo(&book, project, undo)?);
+    Ok(out)
+}
+
+fn tree_changed(window: &WebviewWindow, project: Uuid) {
+    windows::project_changed(
+        window.app_handle(),
+        window.label(),
+        project,
+        ProjectScope::Tree,
+        None,
+    );
+}
+
+/// EX3 : « Couvre » d'un test (6.2-c).
+#[tauri::command]
+pub fn recette_test_coverage(
+    state: State<'_, AppState>,
+    project: Uuid,
+    test: String,
+) -> Result<TestCoverage, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let products = store::read(&ctx.root).unwrap_or_default();
+    req_links::test_coverage(&ctx.root, &products, &test)
+}
+
+/// EX3 : lie le test à une exigence (entière, ou ces critères) ou retire le lien (`remove`).
+#[tauri::command]
+pub fn recette_test_link(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    project: Uuid,
+    test: String,
+    requirement: String,
+    criteria: Vec<String>,
+    remove: bool,
+) -> Result<TestCoverage, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let products = store::read(&ctx.root).unwrap_or_default();
+    let mut undo = Undo::default();
+    req_links::set_links(&ctx.root, &test, &requirement, &criteria, remove, &mut undo)?;
+    changed(&window, project);
+    tree_changed(&window, project);
+    req_links::test_coverage(&ctx.root, &products, &test)
+}
+
+/// « Créer un test » sur l'exigence ou un critère : ce qui est proposé (6.2-b quinquies).
+#[tauri::command]
+pub fn recette_requirement_test_proposal(
+    state: State<'_, AppState>,
+    project: Uuid,
+    id: String,
+    criterion: Option<String>,
+) -> Result<TestProposal, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let products = store::read(&ctx.root).unwrap_or_default();
+    req_links::propose_test(&ctx.root, &products, &id, criterion.as_deref())
+}
+
+/// « Créer et ouvrir » : le test, déjà lié et en la version métier de l'exigence.
+#[tauri::command]
+pub fn recette_requirement_test_create(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    project: Uuid,
+    id: String,
+    test: NewCoveringTest,
+) -> Result<CreatedTest, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let products = store::read(&ctx.root).unwrap_or_default();
+    let mut undo = Undo::default();
+    let created = req_links::create_test(&ctx.root, &products, &id, &test, &mut undo)?;
+    changed(&window, project);
+    tree_changed(&window, project);
+    Ok(created)
+}
+
+/// EX4 : couverture d'un produit dans une version métier (6.2-d).
+#[tauri::command]
+pub fn recette_coverage(
+    state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
+    project: Uuid,
+    product: String,
+    version: String,
+) -> Result<Coverage, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let products = store::read(&ctx.root)?;
+    let scan = req_files::scan(&ctx.root);
+    let links = req_view::test_links(&ctx.root)?;
+    req_links::coverage(
+        &scan,
+        &links,
+        &products,
+        &product,
+        &version,
+        &bench.statuses(&ctx),
+    )
+}
+
+fn dialog_path(
+    picked: Option<tauri_plugin_dialog::FilePath>,
+) -> Result<Option<std::path::PathBuf>, CommandError> {
+    picked
+        .map(|p| {
+            p.into_path().map_err(|error| {
+                CommandError::new(
+                    CommandErrorKind::Io,
+                    format!("L'emplacement choisi n'est pas accessible : {error}."),
+                )
+            })
+        })
+        .transpose()
+}
+
+/// « Exporter la couverture » en CSV, à l'emplacement choisi ; `None` si l'utilisateur annule.
+#[tauri::command]
+pub async fn recette_coverage_export(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
+    project: Uuid,
+    product: String,
+    version: String,
+) -> Result<Option<String>, CommandError> {
+    let coverage = recette_coverage(state, bench, project, product, version)?;
+    let name = format!(
+        "couverture-{}-{}.csv",
+        coverage.product, coverage.version_number
+    )
+    .replace([' ', '/', '\\'], "-");
+    let picked = window
+        .dialog()
+        .file()
+        .set_title("Exporter la couverture")
+        .set_file_name(name)
+        .add_filter("Fichier CSV", &["csv"])
+        .set_parent(&window)
+        .blocking_save_file();
+    let Some(target) = dialog_path(picked)? else {
+        return Ok(None);
+    };
+    let text = format!("\u{feff}{}", req_links::coverage_csv(&coverage));
+    let path = target.clone();
+    tauri::async_runtime::spawn_blocking(move || std::fs::write(&path, text.as_bytes()))
+        .await
+        .map_err(|e| CommandError::new(CommandErrorKind::Io, e.to_string()))?
+        .map_err(|e| CommandError::io("Écriture impossible", &target, &e))?;
+    Ok(Some(target.to_string_lossy().into_owned()))
+}
+
+fn import_plan(
+    root: &Path,
+    product: &str,
+    since: &str,
+    folder: &str,
+    path: &Path,
+) -> Result<(ImportPreview, req_import::Planned), CommandError> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| CommandError::io("Lecture impossible", path, &e))?;
+    let products = store::read(root)?;
+    let file = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    req_import::plan(
+        root,
+        &products,
+        product,
+        since,
+        folder,
+        &file,
+        &path.to_string_lossy(),
+        &text,
+    )
+}
+
+/// « Importer (CSV) » : le fichier choisi et ce qu'il donnerait, sans rien écrire ; `None` si
+/// l'utilisateur annule.
+#[tauri::command]
+pub async fn recette_requirement_import_pick(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    project: Uuid,
+    product: String,
+    since: String,
+    folder: String,
+) -> Result<Option<ImportPreview>, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let picked = window
+        .dialog()
+        .file()
+        .set_title("Importer des exigences : un fichier CSV")
+        .add_filter("Fichier CSV", &["csv", "tsv", "txt"])
+        .set_parent(&window)
+        .blocking_pick_file();
+    let Some(path) = dialog_path(picked)? else {
+        return Ok(None);
+    };
+    Ok(Some(
+        import_plan(&ctx.root, &product, &since, &folder, &path)?.0,
+    ))
+}
+
+/// Relit le fichier avec d'autres réglages (produit, version, dossier).
+#[tauri::command]
+pub fn recette_requirement_import_preview(
+    state: State<'_, AppState>,
+    project: Uuid,
+    product: String,
+    since: String,
+    folder: String,
+    path: String,
+) -> Result<ImportPreview, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    Ok(import_plan(&ctx.root, &product, &since, &folder, Path::new(&path))?.0)
+}
+
+/// « Importer » : écrit les lignes prêtes ; « Annuler » les retire.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn recette_requirement_import(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    book: State<'_, RequirementUndo>,
+    project: Uuid,
+    product: String,
+    since: String,
+    folder: String,
+    path: String,
+) -> Result<RequirementsChange, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let (_, planned) = import_plan(&ctx.root, &product, &since, &folder, Path::new(&path))?;
+    let mut undo = Undo::default();
+    let ids = req_import::apply(&ctx.root, &planned, &mut undo)?;
+    let mut out = done(&window, project, &ctx.root, ids.first().cloned());
     out.undo = Some(push_undo(&book, project, undo)?);
     Ok(out)
 }

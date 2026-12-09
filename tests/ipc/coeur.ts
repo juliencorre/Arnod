@@ -117,6 +117,14 @@ export type CookieJarView = { environment: string, host: string | null, domains:
 
 export type CookieView = { name: string, value: string, path: string, expiresAt: number | null, httpOnly: boolean, secure: boolean, receivedFrom: string, };
 
+export type CoverCandidate = { id: string, title: string, since: string, criteria: Array<Criterion>, };
+
+export type CoverLink = { id: string, title: string | null, criteria: Array<string>, ended: boolean, };
+
+export type Coverage = { product: string, productName: string, version: string, versionNumber: string, inForce: number, covered: number, failed: number, uncovered: number, criticalUncovered: number, byType: Array<KindCoverage>, priorities: Array<CoverageRow>, rows: Array<CoverageRow>, excluded: Array<string>, };
+
+export type CoverageRow = { id: string, title: string, type: RequirementKind, criticality: Criticality, status: RequirementStatus, tests: number, failed: boolean, failedTest: string | null, };
+
 export type CreatedTest = { folder: string, step: string, };
 
 export type CredentialsPlacement = "basicAuthHeader" | "body";
@@ -275,9 +283,13 @@ export type ImportItemStatus = "notRun" | "toFill" | "toCheck" | "skipped" | "st
 
 export type ImportOptions = { environments: Array<EnvironmentChoice>, secretsLocal: boolean, };
 
+export type ImportPreview = { file: string, path: string, columns: Array<string>, ignored: Array<string>, rows: Array<ImportRow>, ready: number, };
+
 export type ImportReport = { collection: string, format: ImportFormat, source: string, sourceFiles: number, projectId: string, projectName: string, folder: string | null, importedAt: number, counts: ImportCounts, items: Array<ImportReportItem>, examples: Array<ConversionExample>, };
 
 export type ImportReportItem = { kind: ImportItemKind, status: ImportItemStatus, name: string, place: string, file: string, block: string | null, request: string | null, detail: string, code: string | null, step?: ImportStepRef, proposal?: RewriteProposal, };
+
+export type ImportRow = { line: number, id: string, title: string, folder: string, problem: string | null, };
 
 export type ImportSource = { path: string, format: ImportFormat, name: string, counts: ImportCounts, files: number, environments: Array<SourceEnvironment>, secrets: Array<string>, };
 
@@ -305,13 +317,15 @@ export type Jar = { cookies: Array<StoredCookie>, disabledDomains: Array<string>
 
 export type JournalEntry = { author: string, at: number, detail: string, message: string, before: string | null, after: string | null, };
 
+export type KindCoverage = { type: RequirementKind, total: number, covered: number, failed: number, };
+
 export type KnownVariable = { name: string, source: string, value: string | null, secret: boolean, };
 
 export type LayoutNode = { "kind": "zone" } & ZoneView | { "kind": "split", id: string, axis: Axis, ratio: number, first: LayoutNode, second: LayoutNode, };
 
 export type LayoutPreset = "one" | "twoColumns" | "twoRows" | "three" | "four";
 
-export type LinkedTest = { path: string, name: string, criteria: Array<string>, version: string | null, };
+export type LinkedTest = { path: string, name: string, criteria: Array<string>, version: string | null, result: boolean | null, endedLinks: Array<string>, };
 
 export type LinkedView = { path: string, name: string, method: HttpMethod, examples: Array<ExampleRef>, };
 
@@ -354,6 +368,8 @@ export type NetworkPrefs = { format: number, proxy: ProxyPrefs, connectTimeoutMs
 export type NetworkPrefsInput = { proxy: ProxyPrefs, proxyPassword: string | null, connectTimeoutMs: number, };
 
 export type NetworkView = { proxy: ProxyPrefs, hasProxyPassword: boolean, system: SystemProxy, connectTimeoutMs: number, systemAuthorities: number, authorities: Array<AuthorityView>, };
+
+export type NewCoveringTest = { name: string, folder: string, criteria: Array<string>, endpoint: string | null, };
 
 export type NewEnvironment = { name: string, baseUrl: string, copyFrom: string | null, after: string | null, protected: boolean, useNow: boolean, };
 
@@ -459,7 +475,7 @@ export type RequirementChangeLine = { what: string, before: string, after: strin
 
 export type RequirementCheck = { changes: Array<RequirementChangeLine>, replacementId: string, until: string | null, from: string | null, };
 
-export type RequirementDetail = { requirement: Requirement, folder: string, file: string, status: RequirementStatus, criteria: Array<CriterionCoverage>, tests: Array<LinkedTest>, replaces: RequirementRow | null, replacedBy: RequirementRow | null, suggestedEnd: string | null, };
+export type RequirementDetail = { requirement: Requirement, folder: string, file: string, status: RequirementStatus, criteria: Array<CriterionCoverage>, tests: Array<LinkedTest>, replaces: RequirementRow | null, replacedBy: RequirementRow | null, suggestedEnd: string | null, passed: number, failed: boolean, };
 
 export type RequirementDraft = { title: string, description: string, type: RequirementKind, criticality: Criticality, criteria: Array<CriterionDraft>, folder: string, source: string, endpoints: Array<string>, };
 
@@ -649,7 +665,13 @@ export type TemplateUse = { path: string, name: string, values: { [key in string
 
 export type TemplateView = { parameters: Array<TemplateParam>, content: Array<TreeNode>, uses: Array<TemplateUse>, path: string, name: string, kind: TemplateKind, category: string, params: number, folders: number, tests: number, assertions: number, };
 
+export type TestCoverage = { test: string, product: string | null, version: string | null, versionNumber: string | null, links: Array<CoverLink>, candidates: Array<CoverCandidate>, };
+
 export type TestEnd = { test: string, passed: boolean, reason: string | null, failedStep: string | null, };
+
+export type TestProposal = { requirement: string, title: string, name: string, criteria: Array<TestProposalCriterion>, checked: Array<string>, folder: string, folderTests: number, folders: Array<string>, version: string | null, versionNumber: string | null, endpoints: Array<string>, };
+
+export type TestProposalCriterion = { id: string, text: string, tests: number, };
 
 export type TestTarget = { path: string, name: string, steps: Array<string>, current: number | null, uses: boolean, };
 
@@ -1138,6 +1160,17 @@ export type CheckRequirementDetail = Check<Same<Ipc.RequirementDetail, Requireme
 export type CheckRequirementsChange = Check<Same<Ipc.RequirementsChange, RequirementsChange>>;
 export type CheckRequirementChangeLine = Check<Same<Ipc.RequirementChangeLine, RequirementChangeLine>>;
 export type CheckRequirementCheck = Check<Same<Ipc.RequirementCheck, RequirementCheck>>;
+export type CheckCoverLink = Check<Same<Ipc.CoverLink, CoverLink>>;
+export type CheckCoverCandidate = Check<Same<Ipc.CoverCandidate, CoverCandidate>>;
+export type CheckTestCoverage = Check<Same<Ipc.TestCoverage, TestCoverage>>;
+export type CheckTestProposalCriterion = Check<Same<Ipc.TestProposalCriterion, TestProposalCriterion>>;
+export type CheckTestProposal = Check<Same<Ipc.TestProposal, TestProposal>>;
+export type CheckNewCoveringTest = Check<Same<Ipc.NewCoveringTest, NewCoveringTest>>;
+export type CheckCoverageRow = Check<Same<Ipc.CoverageRow, CoverageRow>>;
+export type CheckKindCoverage = Check<Same<Ipc.KindCoverage, KindCoverage>>;
+export type CheckCoverage = Check<Same<Ipc.Coverage, Coverage>>;
+export type CheckImportRow = Check<Same<Ipc.ImportRow, ImportRow>>;
+export type CheckImportPreview = Check<Same<Ipc.ImportPreview, ImportPreview>>;
 
 // Sans homologue généré (écrits seulement côté interface) :
 // - CommandName

@@ -1580,8 +1580,10 @@ pages:
     liees: ["6.1", "6.6", "4.2"]
     plans:
       - "plan-v7 (lot B1 : EX1, EX2, R3 à R5)"
+      - "plan-v7 (lot B2 : EX1, EX3, EX4)"
     journal:
       - "2026-12-09 : Exigences livrées : section « Exigences » de la barre latérale (dossiers à profondeur libre, glisser une exigence ou un dossier), référentiel filtrable, dossier ouvert, nouvelle exigence (identifiant proposé d'après le dossier), fiche, modifier (correction ou changement de sens : fin et remplaçante), terminer, dupliquer, déplacer, supprimer (un identifiant n'est jamais repris) ; fichiers recette/exigences/<dossiers>/<ID>.yml (a à b quater, plan-v7 lot B1, PR #146)."
+      - "2026-12-09 : Liens et couverture livrés : « + Créer un test » et « + Test » depuis une exigence ou un critère, « + Lier un test », « Couvre » d'un test ou d'une étape, dernier résultat des tests, onglet « Couverture » d'une version (chiffres, par type, priorités, export CSV), « Importer (CSV) » avec aperçu (b quinquies à d, plan-v7 lot B2, PR #147)."
     ecrans:
       a:
         etat: livré
@@ -1589,8 +1591,8 @@ pages:
         pr: [146]
         captures: [v7-exigences]
         ecart:
-          - texte: "« Importer un CSV » et l'onglet « Couverture » arrivent avec le lot B2 (plan-v7) ; un dossier est un répertoire de recette/exigences/ dont le nom est le libellé (accents permis)."
-            aligner: code
+          - texte: "Un dossier est un répertoire de recette/exigences/ dont le nom est le libellé (accents permis). « Importer (CSV) » (lot B2) montre l'aperçu des lignes et leurs refus avant d'écrire ; « Liste » et « Couverture » sont deux onglets du référentiel."
+            aligner: maquette
           - texte: "« Exigences » est une section dépliable de la barre latérale (décision du 8 décembre), proposée par « Plus » jusqu'à la première exigence."
             aligner: maquette
       "a bis":
@@ -1606,17 +1608,14 @@ pages:
         version: V7
         pr: [146]
         captures: [v7-exigence-nouvelle]
-        ecart:
-          texte: "« Créer un test » depuis un critère arrive avec le lot B2 (plan-v7)."
-          aligner: code
       b:
         etat: livré
         version: V7
         pr: [146]
         captures: [v7-exigence]
         ecart:
-          texte: "« + Test » et « Lier un test » arrivent avec le lot B2 ; en attendant, un test se lie par l'étiquette exig:<ID>[#Cn] de son folder.yml, lue par la fiche (Q2)."
-          aligner: code
+          texte: "Un test se lie par l'étiquette exig:<ID>[#Cn] de son folder.yml (Q2) ; « + Test » d'un critère, « + Créer un test » et « + Lier un test » (lot B2) la posent."
+          aligner: maquette
       "b bis":
         etat: livré
         version: V7
@@ -1638,9 +1637,30 @@ pages:
         ecart:
           texte: "La suppression se rattrape par « Annuler » dans la notification ; l'identifiant supprimé est retiré (recette/identifiants.yml) et jamais repris."
           aligner: maquette
-      "b quinquies": { etat: à faire }
-      c: { etat: à faire }
-      d: { etat: à faire }
+      "b quinquies":
+        etat: livré
+        version: V7
+        pr: [147]
+        captures: [v7-exigence-nouveau-test]
+        ecart:
+          texte: "Le dossier proposé est celui où sont rangés la plupart des tests de l'exigence ; la première étape vise un endpoint de l'exigence ({{baseUrl}} et son chemin) ou reste vide."
+          aligner: maquette
+      c:
+        etat: livré
+        version: V7
+        pr: [147]
+        captures: [v7-test-couvre]
+        ecart:
+          texte: "Les liens vivent sur le test (folder.yml) : dans l'éditeur d'une étape, « Couvre » montre et modifie ceux de son test ; une requête seule ne porte pas de lien."
+          aligner: maquette
+      d:
+        etat: livré
+        version: V7
+        pr: [147]
+        captures: [v7-couverture]
+        ecart:
+          texte: "Les exigences « validées » et la matrice par environnement viennent avec les campagnes (lot C1) ; le dernier résultat d'un test est celui de ses étapes sur le poste (statuts)."
+          aligner: code
   "6.3":
     nom: "Campagnes"
     version: V7

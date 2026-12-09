@@ -187,6 +187,15 @@ export type CommandName =
   | "recette_requirement_folder_move"
   | "recette_requirement_folder_delete"
   | "recette_requirement_undo"
+  | "recette_test_coverage"
+  | "recette_test_link"
+  | "recette_requirement_test_proposal"
+  | "recette_requirement_test_create"
+  | "recette_coverage"
+  | "recette_coverage_export"
+  | "recette_requirement_import_pick"
+  | "recette_requirement_import_preview"
+  | "recette_requirement_import"
   | "flow_step_operation"
   | "hooks_remove_step"
   | "hooks_read"
@@ -3706,6 +3715,10 @@ export interface LinkedTest {
   name: string;
   criteria: string[];
   version: string | null;
+  /** Dernier résultat (ses requêtes jouées) ; `null` : jamais joué. */
+  result: boolean | null;
+  /** Exigences terminées qu'il couvre encore. */
+  endedLinks: string[];
 }
 
 /** Une exigence ouverte (6.2-b). */
@@ -3719,6 +3732,9 @@ export interface RequirementDetail {
   replaces: RequirementRow | null;
   replacedBy: RequirementRow | null;
   suggestedEnd: string | null;
+  /** Tests réussis à leur dernière exécution ; `failed` : au moins un en échec. */
+  passed: number;
+  failed: boolean;
 }
 
 /** Référentiel après une modification ; `id` : exigence ou dossier touché ; `undo` : jeton. */
@@ -3741,4 +3757,114 @@ export interface RequirementCheck {
   replacementId: string;
   until: string | null;
   from: string | null;
+}
+
+/** Une exigence que couvre un test (« Couvre », 6.2-c) ; `title` nul : elle n'existe plus. */
+export interface CoverLink {
+  id: string;
+  title: string | null;
+  criteria: string[];
+  ended: boolean;
+}
+
+/** Une exigence proposée par « + Exigence » (6.2-c). */
+export interface CoverCandidate {
+  id: string;
+  title: string;
+  since: string;
+  criteria: Criterion[];
+}
+
+/** « Couvre » d'un test (6.2-c) : ses liens et les exigences en vigueur dans sa version. */
+export interface TestCoverage {
+  test: string;
+  product: string | null;
+  version: string | null;
+  versionNumber: string | null;
+  links: CoverLink[];
+  candidates: CoverCandidate[];
+}
+
+export interface TestProposalCriterion {
+  id: string;
+  text: string;
+  tests: number;
+}
+
+/** Ce que propose « Créer un test » (6.2-b quinquies). */
+export interface TestProposal {
+  requirement: string;
+  title: string;
+  name: string;
+  criteria: TestProposalCriterion[];
+  checked: string[];
+  folder: string;
+  folderTests: number;
+  folders: string[];
+  version: string | null;
+  versionNumber: string | null;
+  endpoints: string[];
+}
+
+/** Le test à créer ; `criteria` vide : l'exigence entière ; `endpoint` nul : étape vide. */
+export interface NewCoveringTest {
+  name: string;
+  folder: string;
+  criteria: string[];
+  endpoint: string | null;
+}
+
+/** Une exigence dans la couverture d'une version (6.2-d). */
+export interface CoverageRow {
+  id: string;
+  title: string;
+  type: RequirementKind;
+  criticality: Criticality;
+  status: RequirementStatus;
+  tests: number;
+  failed: boolean;
+  failedTest: string | null;
+}
+
+export interface KindCoverage {
+  type: RequirementKind;
+  total: number;
+  covered: number;
+  failed: number;
+}
+
+/** Couverture d'un produit dans une version métier (6.2-d). */
+export interface Coverage {
+  product: string;
+  productName: string;
+  version: string;
+  versionNumber: string;
+  inForce: number;
+  covered: number;
+  failed: number;
+  uncovered: number;
+  criticalUncovered: number;
+  byType: KindCoverage[];
+  priorities: CoverageRow[];
+  rows: CoverageRow[];
+  excluded: string[];
+}
+
+/** Une ligne d'un CSV importé ; `problem` : raison du refus. */
+export interface ImportRow {
+  line: number;
+  id: string;
+  title: string;
+  folder: string;
+  problem: string | null;
+}
+
+/** Ce que donnerait « Importer (CSV) », avant d'écrire. */
+export interface ImportPreview {
+  file: string;
+  path: string;
+  columns: string[];
+  ignored: string[];
+  rows: ImportRow[];
+  ready: number;
 }

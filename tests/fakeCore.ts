@@ -490,7 +490,13 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         });
         if (mocked !== undefined) return mocked;
         // Version 7, lot B : exigences.
-        const required = handleRequirements(core.requirements, core.recette, cmd, args);
+        const required = handleRequirements(
+          core.requirements,
+          core.recette,
+          cmd,
+          args,
+          core.workbench,
+        );
         if (required !== undefined) return required;
         // Version 7, lot A : produits et versions.
         const recette = handleRecette(core.recette, core.workbench, cmd, args);
