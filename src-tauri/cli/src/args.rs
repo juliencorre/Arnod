@@ -36,6 +36,8 @@ pub struct RunArgs {
     pub project: Option<PathBuf>,
     /// Environnement protégé : envoyer quand même les méthodes qui modifient.
     pub confirm: bool,
+    /// Campagne à jouer (V7 C1) : « Smoke », ou « v3/Smoke » pour lever une ambiguïté.
+    pub campaign: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +74,9 @@ Options :
   -e, --env NOM            Environnement (par défaut : le premier du projet)
   -t, --etiquette NOM      Ne joue que les tests qui portent l'étiquette ; plusieurs
                            --etiquette se cumulent (l'une ou l'autre)
+  -c, --campagne NOM       Joue les tests d'une campagne sur l'environnement choisi
+                           (« Smoke », ou « v3/Smoke » si plusieurs versions en ont une) ;
+                           l'exécution n'est pas enregistrée dans la campagne
   -p, --parallele N        Tests joués en même temps
   -r, --rapport LISTE      Rapports à écrire : junit, allure, html (séparés par des virgules)
       --rapports DOSSIER   Dossier des rapports (par défaut : rapports)
@@ -89,9 +94,10 @@ Codes de sortie : 0 tout a réussi, 1 au moins un test en échec ou en erreur,
 2 commande invalide (projet, cible, environnement introuvable, variable manquante).
 ";
 
-const RUN_OPTIONS: [&str; 10] = [
+const RUN_OPTIONS: [&str; 11] = [
     "--env",
     "--etiquette",
+    "--campagne",
     "--parallele",
     "--rapport",
     "--rapports",
@@ -203,8 +209,14 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "--rapports" => run.reports_dir = Some(PathBuf::from(value("un dossier")?)),
             "--projet" => run.project = Some(PathBuf::from(value("un dossier")?)),
             "--confirmer" => run.confirm = true,
+            "-c" | "--campagne" => run.campaign = Some(value("le nom d'une campagne")?),
             _ => return Err(unknown_option(name)),
         }
+    }
+    if run.campaign.is_some() && (run.target.is_some() || !run.tags.is_empty()) {
+        return Err(
+            "--campagne choisit déjà les tests : ni cible ni --etiquette avec elle.".to_owned(),
+        );
     }
     Ok(Command::Run(run))
 }
@@ -249,6 +261,7 @@ mod tests {
                 reports_dir: Some("sortie".into()),
                 project: None,
                 confirm: true,
+                campaign: None,
             })
         );
         assert_eq!(parse(&args(&["run"])), Ok(Command::Run(RunArgs::default())));
@@ -259,6 +272,20 @@ mod tests {
                 ..RunArgs::default()
             }))
         );
+    }
+
+    #[test]
+    fn v7_c1_campagne() {
+        assert_eq!(
+            parse(&args(&["run", "--campagne", "v3/Smoke", "-e", "Local"])),
+            Ok(Command::Run(RunArgs {
+                campaign: Some("v3/Smoke".into()),
+                env: Some("Local".into()),
+                ..RunArgs::default()
+            }))
+        );
+        let refused = parse(&args(&["run", "clients", "--campagne=Smoke"])).unwrap_err();
+        assert!(refused.contains("ni cible ni --etiquette"), "{refused}");
     }
 
     #[test]

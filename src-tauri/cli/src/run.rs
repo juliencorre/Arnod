@@ -177,6 +177,79 @@ struct Prepared {
     paths: Vec<String>,
 }
 
+/// Tests d'une campagne joués sur `environment` (V7 C1) : `nom` ou `version/nom`, sans casse.
+/// Lecture seule (R5) : l'exécution n'est pas écrite dans la campagne.
+fn campaign_plan(
+    root: &Path,
+    nodes: &[arnod_core::tree::TreeNode],
+    wanted: &str,
+    environment: &str,
+) -> Result<select::Plan, String> {
+    use arnod_core::recette::{camp_files, store};
+    let products = store::read(root).map_err(|e| e.message)?;
+    let view = camp_files::validations(root, &products);
+    let wanted = wanted.trim();
+    let (version, name) = match wanted.rsplit_once('/') {
+        Some((v, n)) => (Some(v.trim()), n.trim()),
+        None => (None, wanted),
+    };
+    let mut found = Vec::new();
+    let mut all = Vec::new();
+    for v in &view.validations {
+        for c in &v.campaigns {
+            all.push(format!("{}/{}", v.version_number, c.name));
+            let version_ok = version.is_none_or(|n| {
+                n.eq_ignore_ascii_case(&v.version_number)
+                    || n.eq_ignore_ascii_case(&format!("{} {}", v.product_name, v.version_number))
+            });
+            if version_ok && c.name.eq_ignore_ascii_case(name) {
+                found.push((v, c));
+            }
+        }
+    }
+    match found.as_slice() {
+        [(v, c)] => {
+            let tests = camp_files::launch_tests(root, &products, &v.version, &c.id, environment)
+                .map_err(|e| e.message)?;
+            let title = format!(
+                "Campagne {} ({} {})",
+                c.name, v.product_name, v.version_number
+            );
+            select::campaign(nodes, title, &tests)
+        }
+        [] => {
+            let mut message = format!("La campagne « {wanted} » n'existe pas dans ce projet.");
+            // Sans version, la proposition se cherche parmi les noms seuls.
+            let near = if version.is_some() {
+                closest(wanted, all.iter().map(String::as_str)).map(str::to_owned)
+            } else {
+                let names = all
+                    .iter()
+                    .map(|f| f.rsplit_once('/').map_or(f.as_str(), |(_, n)| n));
+                closest(name, names).and_then(|n| {
+                    all.iter()
+                        .find(|f| f.rsplit_once('/').is_some_and(|(_, m)| m == n))
+                        .cloned()
+                })
+            };
+            if let Some(near) = near {
+                message.push_str(&format!(" Vouliez-vous dire « {near} » ?"));
+            }
+            Err(message)
+        }
+        many => {
+            let names: Vec<String> = many
+                .iter()
+                .map(|(v, c)| format!("« {}/{} »", v.version_number, c.name))
+                .collect();
+            Err(format!(
+                "Plusieurs campagnes s'appellent « {name} » : précisez la version ({}).",
+                names.join(", ")
+            ))
+        }
+    }
+}
+
 fn prepare(args: &RunArgs, cwd: &Path, data_dir: Option<PathBuf>) -> Result<Prepared, String> {
     let start = args.project.as_deref().map_or_else(
         || cwd.to_path_buf(),
@@ -190,7 +263,6 @@ fn prepare(args: &RunArgs, cwd: &Path, data_dir: Option<PathBuf>) -> Result<Prep
     );
     let project = project::find(&start)?;
     let nodes = tree::read(&project.root).map_err(|e| e.message)?;
-    let plan = select::resolve(&nodes, args.target.as_deref(), &args.tags)?;
     let environments = environment::list(&project.root);
     let environment = match &args.env {
         Some(wanted) => environments
@@ -213,6 +285,10 @@ fn prepare(args: &RunArgs, cwd: &Path, data_dir: Option<PathBuf>) -> Result<Prep
         None => environments.first().cloned().ok_or_else(|| {
             "Ce projet n'a aucun environnement : créez-en un dans Arnod.".to_owned()
         })?,
+    };
+    let plan = match &args.campaign {
+        Some(name) => campaign_plan(&project.root, &nodes, name, &environment.name)?,
+        None => select::resolve(&nodes, args.target.as_deref(), &args.tags)?,
     };
     let mut paths = tree::requests_in(&project.root, &plan.folder).map_err(|e| e.message)?;
     if let Some(only) = &plan.only {

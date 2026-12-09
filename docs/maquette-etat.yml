@@ -1356,7 +1356,14 @@ pages:
         ecart:
           texte: "Le filtre s'ajoute par une liste « + Étiquette » et ses pastilles se retirent par × ; les étiquettes du dossier ont leur propre ligne (« Étiquettes du dossier ») sous le résumé ; un sous-dossier dit « N tests · M smoke » pendant un filtre ; les lignes estompées le sont par la couleur du texte."
           aligner: maquette
-      c: { etat: à faire, version: V7 }
+      c:
+        etat: livré
+        version: V7
+        pr: [148]
+        captures: [v7-nouvelle-campagne]
+        ecart:
+          texte: "Une campagne par étiquettes fige la liste jouée à chaque exécution ; arnod run --campagne la joue aussi depuis le terminal, sans enregistrer l'exécution."
+          aligner: maquette
       d:
         etat: livré
         version: V2
@@ -1665,17 +1672,64 @@ pages:
     nom: "Campagnes"
     version: V7
     liees: ["6.1", "6.5", "5.2"]
+    plans:
+      - "plan-v7 (lot C1 : CP1 à CP3)"
     journal:
       - "2026-11-12 : Écran « Depuis une campagne » repris de « Exécution » (g → f)."
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
+      - "2026-12-09 : Validations et campagnes livrées : section « Campagnes » de la barre latérale (validations, campagnes, plans de test), nouvelle validation, validation d'une version (campagnes, résultats par environnement, tests réalisés), nouvelle campagne (plan, étiquettes, autre campagne, à la main), campagne lancée sur l'environnement du projet avec exécutions numérotées par environnement, compte rendu (verdict, échecs, corrigés, conclusion, export Markdown), plans de test ; arnod run --campagne (0 à f, plan-v7 lot C1, PR #148)."
     ecrans:
-      "0": { etat: à faire }
-      a: { etat: à faire }
-      b: { etat: à faire }
-      c: { etat: à faire }
-      d: { etat: à faire }
-      e: { etat: à faire }
-      f: { etat: à faire }
+      "0":
+        etat: livré
+        version: V7
+        pr: [148]
+        captures: [v7-nouvelle-validation]
+      a:
+        etat: livré
+        version: V7
+        pr: [148]
+        captures: [v7-validation]
+        ecart:
+          - texte: "« Exporter le suivi » n'existe pas encore : le compte rendu de chaque campagne s'exporte en Markdown (6.3-d)."
+            aligner: code
+          - texte: "« Campagnes » est une section dépliable de la barre latérale (décision du 8 décembre), proposée par « Plus » jusqu'à la première validation ou au premier plan."
+            aligner: maquette
+      b:
+        etat: livré
+        version: V7
+        pr: [148]
+        captures: [v7-nouvelle-campagne]
+        ecart:
+          texte: "« Créer et lancer sur … » s'ajoute à « Créer » ; une campagne choisie à la main liste les tests du référentiel à cocher dans la fenêtre."
+          aligner: maquette
+      c:
+        etat: livré
+        version: V7
+        pr: [148]
+        captures: [v7-campagne]
+      d:
+        etat: livré
+        version: V7
+        pr: [148]
+        captures: [v7-compte-rendu]
+        ecart:
+          - texte: "« Exporter en PDF » n'existe pas : seul l'export Markdown est livré."
+            aligner: code
+          - texte: "Une exécution sans test réussi donne « Non validée » ; la maquette ne montre que « Validée avec réserves »."
+            aligner: maquette
+      e:
+        etat: livré
+        version: V7
+        pr: [148]
+        captures: [v7-plan]
+      f:
+        etat: livré
+        version: V7
+        pr: [148]
+        captures: [v7-campagne]
+        ecart:
+          texte: "L'exécution en cours se suit dans l'onglet de la campagne ; un environnement protégé demande « Lancer quand même » sur place."
+          aligner: maquette
   "6.4":
     nom: "Anomalies"
     version: V7

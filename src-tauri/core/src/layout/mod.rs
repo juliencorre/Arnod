@@ -76,6 +76,22 @@ pub enum Content {
         id: Option<String>,
         folder: String,
     },
+    /// V7 lot C1 : la validation d'une version métier (6.3-a), identifiée par la version.
+    #[serde(rename_all = "camelCase")]
+    Validation { project_id: Uuid, version: String },
+    /// V7 lot C1 : une campagne d'une validation (6.3-c, 6.3-d, 6.3-f).
+    #[serde(rename_all = "camelCase")]
+    Campaign {
+        project_id: Uuid,
+        version: String,
+        id: String,
+    },
+    /// V7 lot C1 : un plan de test (6.3-e) ; `id` absent : nouveau plan.
+    #[serde(rename_all = "camelCase")]
+    TestPlan {
+        project_id: Uuid,
+        id: Option<String>,
+    },
 }
 
 impl Content {
@@ -92,7 +108,10 @@ impl Content {
             | Self::Mock { project_id, .. }
             | Self::Product { project_id, .. }
             | Self::Requirements { project_id, .. }
-            | Self::Requirement { project_id, .. } => Some(*project_id),
+            | Self::Requirement { project_id, .. }
+            | Self::Validation { project_id, .. }
+            | Self::Campaign { project_id, .. }
+            | Self::TestPlan { project_id, .. } => Some(*project_id),
             Self::Result => None,
         }
     }
@@ -800,7 +819,10 @@ impl Layout {
                 | Content::Mock { .. }
                 | Content::Product { .. }
                 | Content::Requirements { .. }
-                | Content::Requirement { .. } => false,
+                | Content::Requirement { .. }
+                | Content::Validation { .. }
+                | Content::Campaign { .. }
+                | Content::TestPlan { .. } => false,
             })
             .map(|tab| tab.id)
             .collect();

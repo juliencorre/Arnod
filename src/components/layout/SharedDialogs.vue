@@ -17,6 +17,8 @@ import NewMockDialog from "@/components/mocks/NewMockDialog.vue";
 import NewVersionDialog from "@/components/recette/NewVersionDialog.vue";
 // V7 lot B : déplacer, terminer, supprimer une exigence ou un dossier (6.2-a bis à b quater).
 import RequirementDialogs from "@/components/recette/RequirementDialogs.vue";
+// V7 lot C1 : nouvelle validation, nouvelle campagne, suppressions (6.3-0, 6.3-b).
+import CampaignDialogs from "@/components/campaigns/CampaignDialogs.vue";
 import RequirementLinkDialogs from "@/components/recette/RequirementLinkDialogs.vue";
 // Sélection multiple (4.1-a quater).
 import SelectionBar from "@/components/workbench/SelectionBar.vue";
@@ -34,6 +36,7 @@ import SelectionBar from "@/components/workbench/SelectionBar.vue";
   <NewMockDialog />
   <NewVersionDialog />
   <RequirementDialogs />
+  <CampaignDialogs />
   <RequirementLinkDialogs />
   <SelectionBar />
 </template>

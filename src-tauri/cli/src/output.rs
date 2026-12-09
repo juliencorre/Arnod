@@ -24,7 +24,7 @@ pub fn scope(plan: &Plan, cases: usize, steps: usize, folders: usize, parallel: 
     match plan.kind {
         Kind::Test => format!("{} · {}", plan.title, plural(steps, "étape", "étapes")),
         Kind::Request => plan.title.clone(),
-        Kind::Tags => format!(
+        Kind::Tags | Kind::Campaign => format!(
             "{} · {} dans {} · {parallel} en parallèle",
             plan.title,
             plural(cases, "test", "tests"),

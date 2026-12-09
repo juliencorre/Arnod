@@ -559,3 +559,74 @@ async fn v4_schema_et_jeu_de_donnees() {
         "une requête par cas, la lecture jamais empruntée"
     );
 }
+
+/// V7 C1 : `--campagne` joue les tests d'une campagne, sans rien écrire dans le projet (R5).
+#[tokio::test(flavor = "multi_thread")]
+async fn v7_c1_campagne() {
+    use arnod_core::recette::camp_files::{self, NewCampaign, NewCampaignSource};
+    use arnod_core::recette::products::{ContractsFrom, NewVersion, Products};
+    use arnod_core::recette::store;
+
+    let f = fixture().await;
+    let root = f.root();
+    let mut products = Products::default();
+    let product = products.create_product("Boutique").unwrap();
+    let version = products
+        .add_version(
+            &product,
+            &NewVersion {
+                number: "v3".to_owned(),
+                label: String::new(),
+                after: None,
+                due: String::new(),
+                contracts: ContractsFrom::None,
+            },
+            &[],
+        )
+        .unwrap();
+    store::write(root, &products).unwrap();
+    camp_files::create_validation(root, &products, &version, "2026-12-09").unwrap();
+    camp_files::create_campaign(
+        root,
+        &version,
+        &NewCampaign {
+            name: "Smoke".to_owned(),
+            source: NewCampaignSource::Tests {
+                paths: vec!["commandes/parcours".to_owned()],
+            },
+        },
+    )
+    .unwrap();
+    let before = snapshot(root);
+
+    let output = f
+        .arnod(
+            &[
+                "run",
+                "--campagne",
+                "v3/smoke",
+                "-e",
+                "Recette fonctionnelle",
+            ],
+            &[],
+        )
+        .await;
+    let text = stdout(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}\n{}", stderr(&output));
+    assert_eq!(
+        text.lines().nth(1),
+        Some("Campagne Smoke (Boutique v3) · 1 test dans 1 dossier · 8 en parallèle"),
+        "{text}"
+    );
+    assert!(text.contains("✗ parcours"), "{text}");
+    assert!(!text.contains("Santé"), "{text}");
+    assert_eq!(snapshot(root), before, "rien n'est écrit dans le projet");
+
+    let output = f.arnod(&["run", "--campagne", "Smok"], &[]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("Vouliez-vous dire « v3/Smoke » ?"),
+        "{}",
+        stderr(&output)
+    );
+}

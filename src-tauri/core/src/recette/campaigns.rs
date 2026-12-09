@@ -102,7 +102,10 @@ impl Execution {
     }
 
     pub fn outcome(&self, path: &str) -> Option<TestOutcome> {
-        self.tests.iter().find(|t| t.path == path).map(|t| t.outcome)
+        self.tests
+            .iter()
+            .find(|t| t.path == path)
+            .map(|t| t.outcome)
     }
 }
 
@@ -254,9 +257,7 @@ pub fn evolution(results: &[(u32, Option<TestOutcome>)]) -> Evolution {
     }
     if played.iter().all(|(_, ok)| !*ok) {
         return if played.len() == 1 {
-            Evolution::Failing {
-                since: played[0].0,
-            }
+            Evolution::Failing { since: played[0].0 }
         } else {
             Evolution::AlwaysFailed
         };
@@ -286,6 +287,8 @@ pub enum Verdict {
     Validated,
     /// Des tests restent en échec : validée avec réserves si la conclusion les accepte.
     WithReserves,
+    /// Aucun test réussi à la dernière exécution.
+    NotValidated,
 }
 
 /// Verdict d'après la dernière exécution.
@@ -293,6 +296,9 @@ pub fn verdict(last: Option<&Execution>) -> Verdict {
     match last {
         None => Verdict::NotRun,
         Some(e) if e.tests.iter().all(|t| t.outcome == TestOutcome::Passed) => Verdict::Validated,
+        Some(e) if !e.tests.iter().any(|t| t.outcome == TestOutcome::Passed) => {
+            Verdict::NotValidated
+        }
         Some(_) => Verdict::WithReserves,
     }
 }
@@ -303,7 +309,11 @@ pub fn stamp(ms: u64) -> String {
     let days = i64::try_from(secs / 86_400).unwrap_or(0);
     let (y, m, d) = crate::startup::civil(days);
     let rest = secs % 86_400;
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}", rest / 3600, (rest % 3600) / 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}",
+        rest / 3600,
+        (rest % 3600) / 60
+    )
 }
 
 /// Compte rendu en Markdown (6.3-d, « Exporter en Markdown »).
@@ -319,6 +329,7 @@ pub fn report_markdown(report: &super::camp_files::CampaignReport) -> String {
         Verdict::NotRun => "Pas encore exécutée",
         Verdict::Validated => "Validée",
         Verdict::WithReserves => "Validée avec réserves",
+        Verdict::NotValidated => "Non validée",
     };
     let _ = writeln!(out, "**{verdict}**\n");
     if !report.contracts.is_empty() {
@@ -334,12 +345,19 @@ pub fn report_markdown(report: &super::camp_files::CampaignReport) -> String {
         report.executions,
         if report.executions > 1 { "s" } else { "" },
         match (&report.from, &report.to) {
-            (Some(from), Some(to)) => format!(", du {} au {}", &from[..10.min(from.len())], &to[..10.min(to.len())]),
+            (Some(from), Some(to)) => format!(
+                ", du {} au {}",
+                &from[..10.min(from.len())],
+                &to[..10.min(to.len())]
+            ),
             _ => String::new(),
         }
     );
     if !report.remaining.is_empty() {
-        let _ = writeln!(out, "## Tests en échec\n\n| Test | Métier | Depuis |\n| --- | --- | --- |");
+        let _ = writeln!(
+            out,
+            "## Tests en échec\n\n| Test | Métier | Depuis |\n| --- | --- | --- |"
+        );
         for r in &report.remaining {
             let _ = writeln!(
                 out,

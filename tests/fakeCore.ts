@@ -6,7 +6,13 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 
-import type { CatalogSnapshot, CommandError, SendOutcome, WorkspaceColor } from "@/types/ipc";
+import type {
+  CatalogSnapshot,
+  CommandError,
+  Coverage,
+  SendOutcome,
+  WorkspaceColor,
+} from "@/types/ipc";
 
 import { createFakeContracts, handleContracts, type FakeContracts } from "./fakeContracts";
 import {
@@ -37,6 +43,7 @@ import type { FakeSteps } from "./fakeSteps";
 import { createFakeImports, handleImports, type FakeImports } from "./fakeImports";
 import { createFakeMocks, handleMocks, type FakeMocks } from "./fakeMocks";
 import { createFakeRecette, handleRecette, type FakeRecette } from "./fakeRecette";
+import { createFakeCampaigns, handleCampaigns, type FakeCampaigns } from "./fakeCampaigns";
 import {
   createFakeRequirements,
   handleRequirements,
@@ -104,6 +111,7 @@ export interface FakeCore {
   /** V7 lot A : produits et versions. */
   recette: FakeRecette;
   requirements: FakeRequirements;
+  campaigns: FakeCampaigns;
   /** V6 lot A : catalogue des étapes (épinglage, nouveautés). */
   steps: FakeSteps;
 }
@@ -166,6 +174,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     mocks: createFakeMocks(),
     recette: createFakeRecette(),
     requirements: createFakeRequirements(),
+    campaigns: createFakeCampaigns(),
     steps: createFakeSteps(),
   };
 
@@ -489,6 +498,23 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           void core.emit(event, payload);
         });
         if (mocked !== undefined) return mocked;
+        // Version 7, lot C1 : validations, campagnes et plans de test.
+        const campaigned = handleCampaigns(
+          core.campaigns,
+          core.recette,
+          core.workbench,
+          cmd,
+          args,
+          (project, product, version) =>
+            handleRequirements(
+              core.requirements,
+              core.recette,
+              "recette_coverage",
+              { project, product, version },
+              core.workbench,
+            ) as Coverage,
+        );
+        if (campaigned !== undefined) return campaigned;
         // Version 7, lot B : exigences.
         const required = handleRequirements(
           core.requirements,

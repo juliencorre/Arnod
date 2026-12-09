@@ -1273,7 +1273,13 @@ export type ContentRef =
   /** V7 lot B : référentiel d'exigences (6.2-a) ou un dossier (6.2-a bis), `""` : la racine. */
   | { kind: "requirements"; projectId: string; folder: string }
   /** V7 lot B : une exigence (6.2-b) ; `id` nul : « Nouvelle exigence » (6.2-a ter). */
-  | { kind: "requirement"; projectId: string; id: string | null; folder: string };
+  | { kind: "requirement"; projectId: string; id: string | null; folder: string }
+  /** V7 lot C1 : validation d'une version métier (6.3-a). */
+  | { kind: "validation"; projectId: string; version: string }
+  /** V7 lot C1 : une campagne (6.3-c, 6.3-d, 6.3-f). */
+  | { kind: "campaign"; projectId: string; version: string; id: string }
+  /** V7 lot C1 : un plan de test (6.3-e) ; `id` nul : nouveau plan. */
+  | { kind: "testPlan"; projectId: string; id: string | null };
 
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
@@ -4037,7 +4043,7 @@ export type Evolution =
 export type TestOutcome = "passed" | "failed" | "notRun";
 
 /** Verdict proposé par le compte rendu (6.3-d). */
-export type Verdict = "notRun" | "validated" | "withReserves";
+export type Verdict = "notRun" | "validated" | "withReserves" | "notValidated";
 
 /** Compte rendu d'une campagne sur un environnement (6.3-d). */
 export type CampaignReport = {

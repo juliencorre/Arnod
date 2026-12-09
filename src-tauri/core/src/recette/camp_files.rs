@@ -44,7 +44,9 @@ fn check_id(id: &str) -> Result<&str, CommandError> {
         || id == "validation"
         || id == EXECUTIONS_DIR
     {
-        return Err(invalid(format!("« {id} » n'est pas un identifiant valable.")));
+        return Err(invalid(format!(
+            "« {id} » n'est pas un identifiant valable."
+        )));
     }
     Ok(id)
 }
@@ -108,7 +110,8 @@ fn read_yaml<T: DeserializeOwned>(root: &Path, path: &Path) -> Result<T, Command
 
 fn write_yaml<T: Serialize>(path: &Path, value: &T) -> Result<(), CommandError> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| CommandError::io("Écriture impossible", parent, &e))?;
+        fs::create_dir_all(parent)
+            .map_err(|e| CommandError::io("Écriture impossible", parent, &e))?;
     }
     let value = serde_json::to_value(value)
         .map_err(|error| invalid(format!("Contenu illisible : {error}.")))?;
@@ -252,7 +255,11 @@ fn executions(
             }
         })
         .collect();
-    out.sort_by(|a, b| a.environment.cmp(&b.environment).then(a.number.cmp(&b.number)));
+    out.sort_by(|a, b| {
+        a.environment
+            .cmp(&b.environment)
+            .then(a.number.cmp(&b.number))
+    });
     out
 }
 
@@ -524,7 +531,11 @@ fn last_on<'a>(execs: &'a [Execution], environment: &str) -> Option<&'a Executio
         .max_by_key(|e| e.number)
 }
 
-fn env_results(envs: &[String], execs: &[Execution], played: impl Fn(&str) -> usize) -> Vec<EnvResult> {
+fn env_results(
+    envs: &[String],
+    execs: &[Execution],
+    played: impl Fn(&str) -> usize,
+) -> Vec<EnvResult> {
     envs.iter()
         .map(|env| match last_on(execs, env) {
             Some(e) => EnvResult {
@@ -711,7 +722,9 @@ pub fn proposal(
         critical_uncovered: coverage.critical_uncovered as usize,
         tests,
         contracts: contracts_of(products, &v.id),
-        exists: validation_dir(root, version)?.join(VALIDATION_FILE).exists(),
+        exists: validation_dir(root, version)?
+            .join(VALIDATION_FILE)
+            .exists(),
     })
 }
 
@@ -990,7 +1003,10 @@ pub fn report(
                 path: row.path.clone(),
                 name: row.name.clone(),
                 version: row.version.clone(),
-                since: format!("E{} (toujours)", view.executions.first().map_or(1, |e| e.number)),
+                since: format!(
+                    "E{} (toujours)",
+                    view.executions.first().map_or(1, |e| e.number)
+                ),
             }),
             Evolution::Regressed { since } => remaining.push(ReportFailure {
                 path: row.path.clone(),
@@ -1192,7 +1208,11 @@ pub fn create_campaign(
         NewCampaignSource::Tests { paths } => campaign.tests = paths.clone(),
     }
     let base = tree::slug(&name);
-    let base = if base.is_empty() { "campagne".to_owned() } else { base };
+    let base = if base.is_empty() {
+        "campagne".to_owned()
+    } else {
+        base
+    };
     let mut id = base.clone();
     let mut n = 2;
     while id == "validation"
@@ -1319,7 +1339,9 @@ pub fn launch_tests(
 ) -> Result<Vec<String>, CommandError> {
     let d = campaign_data(root, products, version, id)?;
     if d.campaign.closed {
-        return Err(invalid("Cette campagne est clôturée : rouvrez-la pour la lancer."));
+        return Err(invalid(
+            "Cette campagne est clôturée : rouvrez-la pour la lancer.",
+        ));
     }
     let played = campaigns::played_on(&d.campaign, &d.tests, environment);
     if played.is_empty() {
@@ -1357,7 +1379,11 @@ pub fn record_execution(
     let number = next_number(root, version, id, environment);
     let env_slug = {
         let s = tree::slug(environment);
-        if s.is_empty() { "environnement".to_owned() } else { s }
+        if s.is_empty() {
+            "environnement".to_owned()
+        } else {
+            s
+        }
     };
     let file = executions_dir(root, version, id)?.join(format!("{env_slug}-E{number}.yml"));
     write_yaml(
@@ -1452,7 +1478,11 @@ pub fn save_plan(root: &Path, id: Option<&str>, draft: &Plan) -> Result<String, 
         }
         None => {
             let base = tree::slug(&name);
-            let base = if base.is_empty() { "plan".to_owned() } else { base };
+            let base = if base.is_empty() {
+                "plan".to_owned()
+            } else {
+                base
+            };
             let mut id = base.clone();
             let mut n = 2;
             while others.iter().any(|(i, _)| *i == id) {
@@ -1476,7 +1506,8 @@ pub fn save_plan(root: &Path, id: Option<&str>, draft: &Plan) -> Result<String, 
 /// Retire un plan de test ; `undo` le remet.
 pub fn delete_plan(root: &Path, id: &str, undo: &mut Undo) -> Result<(), CommandError> {
     let file = plan_file(root, id)?;
-    let text = fs::read_to_string(&file).map_err(|_| not_found("Ce plan de test n'existe plus."))?;
+    let text =
+        fs::read_to_string(&file).map_err(|_| not_found("Ce plan de test n'existe plus."))?;
     undo.restored(file.clone(), text);
     fs::remove_file(&file).map_err(|e| CommandError::io("Suppression impossible", &file, &e))?;
     crate::watch::settle(&file);

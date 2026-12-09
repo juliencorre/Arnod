@@ -359,6 +359,9 @@ export function closePath(fw: FakeWindows, projectId: string, path: string): voi
           c.kind !== "product" &&
           c.kind !== "requirements" &&
           c.kind !== "requirement" &&
+          c.kind !== "validation" &&
+          c.kind !== "campaign" &&
+          c.kind !== "testPlan" &&
           c.projectId === projectId &&
           (c.path === path || c.path.startsWith(`${path}/`))
         ) {

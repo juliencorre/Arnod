@@ -25,6 +25,9 @@ import EnvironmentsTab from "@/components/workbench/EnvironmentsTab.vue";
 import MockTab from "@/components/mocks/MockTab.vue";
 import ProductTab from "@/components/recette/ProductTab.vue";
 import RequirementTab from "@/components/recette/RequirementTab.vue";
+import CampaignTab from "@/components/campaigns/CampaignTab.vue";
+import PlanTab from "@/components/campaigns/PlanTab.vue";
+import ValidationTab from "@/components/campaigns/ValidationTab.vue";
 import RequirementsTab from "@/components/recette/RequirementsTab.vue";
 import FolderTab from "@/components/zones/FolderTab.vue";
 import ProjectWelcome from "@/components/zones/ProjectWelcome.vue";
@@ -41,6 +44,7 @@ import {
   isTabDrag,
   startTabDrag,
 } from "@/lib/dnd";
+import { useCampaignsStore } from "@/stores/campaigns";
 import { useCatalogStore } from "@/stores/catalog";
 import { byUse, fitTabs, isRunning } from "@/lib/tabs";
 import { useWindowsStore, zonesOf } from "@/stores/windows";
@@ -51,6 +55,7 @@ const props = defineProps<{ zone: ZoneView; projectId: string | null }>();
 
 const windows = useWindowsStore();
 const workbench = useWorkbenchStore();
+const campaigns = useCampaignsStore();
 const catalog = useCatalogStore();
 const actions = useTabActions();
 const strip = useTemplateRef<HTMLElement>("strip");
@@ -79,6 +84,7 @@ function running(tab: ContentTab): boolean {
   return isRunning(tab.content, {
     sending: (projectId, path) => workbench.editors[requestKey(projectId, path)]?.sending ?? false,
     run: (projectId) => workbench.runs[projectId],
+    campaignRun: (projectId, version, id) => campaigns.runningRun(projectId, version, id),
   });
 }
 
@@ -623,6 +629,25 @@ const welcome = computed(
           :key="activeTab.id"
           :project-id="activeTab.content.projectId"
           :folder="activeTab.content.folder"
+        />
+        <ValidationTab
+          v-else-if="activeTab.content.kind === 'validation'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :version="activeTab.content.version"
+        />
+        <CampaignTab
+          v-else-if="activeTab.content.kind === 'campaign'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :version="activeTab.content.version"
+          :campaign-id="activeTab.content.id"
+        />
+        <PlanTab
+          v-else-if="activeTab.content.kind === 'testPlan'"
+          :key="activeTab.id"
+          :project-id="activeTab.content.projectId"
+          :plan-id="activeTab.content.id"
         />
         <RequirementTab
           v-else-if="activeTab.content.kind === 'requirement'"

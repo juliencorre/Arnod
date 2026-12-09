@@ -72,13 +72,22 @@ fn record(root: &Path, v: &str, id: &str, env: &str, results: &[(&str, TestOutco
 fn evolution_d_un_test_au_fil_des_executions() {
     use TestOutcome::{Failed as F, NotRun as N, Passed as P};
     assert_eq!(campaigns::evolution(&[]), Evolution::NotRun);
-    assert_eq!(campaigns::evolution(&[(1, Some(N)), (2, None)]), Evolution::NotRun);
-    assert_eq!(campaigns::evolution(&[(1, Some(P)), (2, Some(P))]), Evolution::Stable);
+    assert_eq!(
+        campaigns::evolution(&[(1, Some(N)), (2, None)]),
+        Evolution::NotRun
+    );
+    assert_eq!(
+        campaigns::evolution(&[(1, Some(P)), (2, Some(P))]),
+        Evolution::Stable
+    );
     assert_eq!(
         campaigns::evolution(&[(1, Some(F)), (2, Some(F))]),
         Evolution::AlwaysFailed
     );
-    assert_eq!(campaigns::evolution(&[(1, Some(F))]), Evolution::Failing { since: 1 });
+    assert_eq!(
+        campaigns::evolution(&[(1, Some(F))]),
+        Evolution::Failing { since: 1 }
+    );
     assert_eq!(
         campaigns::evolution(&[(1, Some(F)), (2, Some(F)), (3, Some(P)), (4, Some(P))]),
         Evolution::Fixed { since: 3 }
@@ -95,7 +104,10 @@ fn evolution_d_un_test_au_fil_des_executions() {
 fn horodatage_et_noms() {
     assert_eq!(campaigns::stamp(0), "1970-01-01T00:00");
     assert_eq!(campaigns::stamp(1_765_276_200_000), "2025-12-09T10:30");
-    assert_eq!(campaigns::clean_name("  Smoke   v2 ", "la campagne").unwrap(), "Smoke v2");
+    assert_eq!(
+        campaigns::clean_name("  Smoke   v2 ", "la campagne").unwrap(),
+        "Smoke v2"
+    );
     assert!(campaigns::clean_name("   ", "la campagne").is_err());
 }
 
@@ -238,19 +250,45 @@ fn cp3_executions_evolution_et_matrice() {
     .unwrap();
     let launch = camp_files::launch_tests(root, &products, &v2, &id, "Préprod").unwrap();
     assert_eq!(launch, [ANNULER, CREER]);
-    assert_eq!(camp_files::launch_tests(root, &products, &v2, &id, "Recette").unwrap().len(), 3);
+    assert_eq!(
+        camp_files::launch_tests(root, &products, &v2, &id, "Recette")
+            .unwrap()
+            .len(),
+        3
+    );
 
     use TestOutcome::{Failed as F, Passed as P};
-    assert_eq!(record(root, &v2, &id, "Recette", &[(CREER, F), (ANNULER, P), (PAYER, F)]), 1);
-    assert_eq!(record(root, &v2, &id, "Recette", &[(CREER, P), (ANNULER, F), (PAYER, F)]), 2);
+    assert_eq!(
+        record(
+            root,
+            &v2,
+            &id,
+            "Recette",
+            &[(CREER, F), (ANNULER, P), (PAYER, F)]
+        ),
+        1
+    );
+    assert_eq!(
+        record(
+            root,
+            &v2,
+            &id,
+            "Recette",
+            &[(CREER, P), (ANNULER, F), (PAYER, F)]
+        ),
+        2
+    );
     assert_eq!(camp_files::next_number(root, &v2, &id, "Recette"), 3);
     assert_eq!(camp_files::next_number(root, &v2, &id, "Préprod"), 1);
 
     let view = camp_files::campaign(root, &products, &v2, &id, "Recette").unwrap();
     assert_eq!(view.executions.len(), 2);
     assert_eq!(view.executions[1].passed, 1);
-    let evo: Vec<(&str, &Evolution)> =
-        view.rows.iter().map(|r| (r.path.as_str(), &r.evolution)).collect();
+    let evo: Vec<(&str, &Evolution)> = view
+        .rows
+        .iter()
+        .map(|r| (r.path.as_str(), &r.evolution))
+        .collect();
     assert!(evo.contains(&(CREER, &Evolution::Fixed { since: 2 })));
     assert!(evo.contains(&(ANNULER, &Evolution::Regressed { since: 2 })));
     assert!(evo.contains(&(PAYER, &Evolution::AlwaysFailed)));
@@ -259,9 +297,20 @@ fn cp3_executions_evolution_et_matrice() {
     let summary = &validation.campaigns[0];
     assert!(summary.launched);
     assert_eq!(summary.excluded[0].environment, "Préprod");
-    let recette = summary.results.iter().find(|r| r.environment == "Recette").unwrap();
-    assert_eq!((recette.passed, recette.total, recette.last), (1, 3, Some(2)));
-    let preprod = summary.results.iter().find(|r| r.environment == "Préprod").unwrap();
+    let recette = summary
+        .results
+        .iter()
+        .find(|r| r.environment == "Recette")
+        .unwrap();
+    assert_eq!(
+        (recette.passed, recette.total, recette.last),
+        (1, 3, Some(2))
+    );
+    let preprod = summary
+        .results
+        .iter()
+        .find(|r| r.environment == "Préprod")
+        .unwrap();
     assert_eq!((preprod.total, preprod.last), (2, None));
     // Matrice : Préprod d'abord (ordre des environnements), puis Recette.
     let payer = validation.matrix.iter().find(|r| r.path == PAYER).unwrap();
@@ -304,6 +353,9 @@ fn compte_rendu_genere_depuis_les_executions() {
     assert_eq!(before.verdict, Verdict::NotRun);
     use TestOutcome::{Failed as F, Passed as P};
     record(root, &v2, &id, "Recette", &[(CREER, F), (PAYER, F)]);
+    // Aucun test réussi : « Non validée », jamais « avec réserves ».
+    let failed = camp_files::report(root, &products, &v2, &id, "Recette", "maintenant").unwrap();
+    assert_eq!(failed.verdict, Verdict::NotValidated);
     record(root, &v2, &id, "Recette", &[(CREER, P), (PAYER, F)]);
     camp_files::edit_campaign(
         root,
@@ -360,12 +412,21 @@ fn suppressions_annulables_et_fichiers_illisibles() {
 
     let mut undo = Undo::default();
     camp_files::delete_validation(root, &v2, &mut undo).unwrap();
-    assert!(camp_files::validations(root, &products).validations.is_empty());
+    assert!(
+        camp_files::validations(root, &products)
+            .validations
+            .is_empty()
+    );
     undo.apply().unwrap();
-    assert_eq!(camp_files::validations(root, &products).validations.len(), 1);
+    assert_eq!(
+        camp_files::validations(root, &products).validations.len(),
+        1
+    );
 
     // Une campagne d'un format plus récent est signalée et jamais réécrite (R1).
-    let file = camp_files::validations_dir(root).join(&v2).join("future.yml");
+    let file = camp_files::validations_dir(root)
+        .join(&v2)
+        .join("future.yml");
     fs::write(&file, "format: 9\nname: Future\n").unwrap();
     let view = camp_files::validation(root, &products, &v2).unwrap();
     assert_eq!(view.problems.len(), 1);
@@ -380,7 +441,10 @@ fn suppressions_annulables_et_fichiers_illisibles() {
     )
     .unwrap_err();
     assert!(!err.message.is_empty());
-    assert_eq!(fs::read_to_string(&file).unwrap(), "format: 9\nname: Future\n");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "format: 9\nname: Future\n"
+    );
     // Identifiants refusés.
     assert!(camp_files::edit_campaign(root, &v2, "../x", &CampaignEdit::default()).is_err());
     assert!(camp_files::read_plan(root, "validation/../x").is_err());

@@ -72,8 +72,8 @@ du catalogue », « Étape IHM », « Nature Kafka », « Nature gRPC » et « S
 et SFTP »).
 
 **Version 7** (en cours) : `docs/plan-v7.md` (produits et versions, exigences, campagnes, étapes
-manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1 et B2 livrés (sections « Recette :
-produits et versions » et « Exigences »).
+manuelles, anomalies ; lots en `claude/v7-<lot>`). Lots A, B1, B2 et C1 livrés (sections « Recette :
+produits et versions », « Exigences » et « Campagnes »).
 
 **Version 3** (en cours) : `docs/plan-v3.md` (GraphQL, envoi de fichiers, WebSocket,
 authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés : sections « Envoi de
@@ -157,7 +157,8 @@ src/                    Frontend Vue
                         (synchronisation Git), flows (schémas, Avant / Après, propriétés),
                         datasets (jeux de données), templates (templates, « Plus »), runs
                         (côté droit et export de l'onglet du run), mocks (mocks déclarés, en
-                        cours, journaux), recette (produits et versions, ce qui s'applique), requirements (exigences)
+                        cours, journaux), recette (produits et versions, ce qui s'applique), requirements (exigences),
+                        campaigns (validations, campagnes, plans de test)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
@@ -175,6 +176,8 @@ src/                    Frontend Vue
                         (StepPicker), panneau de l'étape (StepPanel)
   components/templates/ Section Templates, « Plus », template, utilisation, création
   components/mocks/     Section Mocks, « Nouveau mock », onglet du mock, journal, barre d'état
+  components/campaigns/ Campagnes (V7 C1) : section, validation, campagne et compte rendu, plan de
+                        test, fenêtres
   components/recette/   Recette (V7) : section « Produits et versions », onglet d'un produit ou
                         d'une version, « Nouvelle version » ; section « Exigences », référentiel,
                         fiche et formulaire d'une exigence, ses fenêtres
@@ -252,7 +255,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
     src/command/        Commande `arnod run` d'un test ou d'un dossier, citée pour le terminal (pur)
     src/recette/        Recette (V7) : produits et versions (products.rs, pur), version métier
                         d'un test (versions.rs), recette/produits.yml (store.rs) ; exigences
-                        (requirements.rs, pur), fichiers (req_files.rs), vue et liens (req_view.rs)
+                        (requirements.rs, pur), fichiers (req_files.rs), vue et liens (req_view.rs) ;
+                        campagnes (campaigns.rs, pur ; camp_files.rs)
     src/mock/           Mocks (V5 lot D) : déclaration, simulation (respond.rs, pur), serveur HTTP
                         local (server.rs), registre des mocks en cours et journaux
     src/network/, input/, curl/, bruno/, import.rs, response/, startup.rs : voir leurs sections
@@ -1222,7 +1226,7 @@ Référence : `docs/plan-v2.md`, lot D (cas LC1 à LC6, règles R5 à R8, R16 ; 
 écrans 5.3-a, 5.3-c et 4.9-d.
 
 - `src-tauri/cli/` (crate `arnod-cli`) : `arnod run [CIBLE]` et ses options (`--env`,
-  `--etiquette`, `--parallele`, `--rapport`, `--rapports`, `--projet`, `--confirmer`), arguments
+  `--etiquette`, `--campagne`, `--parallele`, `--rapport`, `--rapports`, `--projet`, `--confirmer`), arguments
   lus à la main (`args.rs`, aide et erreurs en français), cible (`select.rs` : dossier, test, requête, étiquettes effectives ; la plus proche
   proposée), sortie (`output.rs`), run (`run.rs`). Même moteur que l'application : l'établi du
   cœur, en lecture seule (`Workbench::set_read_only` : ni statuts, ni dernier run, ni valeur
@@ -1851,3 +1855,26 @@ Référence : `docs/plan-v7.md`, lots B1 et B2 (cas EX1 à EX4, règles R3 à R5
   colonnes reconnues sans casse ni accents, aperçu (`plan`) puis écriture (`apply`, « Annuler »).
   Interface : `CoversField` (`TestTab`, `RequestEditor` d'une étape), `RequirementLinkDialogs`,
   `RequirementsCoverage` (onglet « Couverture » du référentiel).
+
+## Campagnes
+
+Référence : `docs/plan-v7.md`, lot C1 (cas CP1 à CP3), écrans 6.3-0 à 6.3-f et 4.9-c.
+
+- Une validation est celle d'une version métier : `recette/validations/<version>/validation.yml`,
+  une campagne par fichier à côté, ses exécutions numérotées par environnement (`E<n>`, écrites à
+  la fin du run) ; un plan de test est `recette/plans/<id>.yml` (dossiers entiers suivis, tests
+  choisis). `core/src/recette/campaigns.rs` (pur : tests joués, évolution, verdict, compte rendu,
+  Markdown) et `camp_files.rs` (lecture, écriture, `launch_tests`, `record_execution`). Verdict :
+  « Validée » (tout réussi), « Validée avec réserves », « Non validée » (aucun test réussi).
+- Une campagne se lance sur l'environnement actif du projet (`recette_campaign_launch`) : l'établi
+  joue ses tests (`Workbench::start_run_then`, un dossier de test dans `only` le prend entier),
+  puis le rappel écrit l'exécution et diffuse la portée `recette`. Une campagne par étiquettes
+  fige la liste jouée à chaque exécution ; une campagne clôturée ne se lance pas.
+- Commandes `recette_validation*`, `recette_campaign*` (dont `report`, `report_export` : sélecteur
+  natif appelé depuis Rust, Markdown), `recette_plan*` (`commands/campaigns.rs`, « Annuler » par
+  `recette_campaign_undo`). Contenus `validation`, `campaign`, `testPlan` ; section
+  `CampaignsSection` (proposée par « Plus », `SECTIONS` de `commands/templates.rs` concorde avec
+  `MORE_SECTIONS`, vérifié par un test). Store `campaigns`, affichage dans `lib/campaigns.ts` (pur).
+  Faux cœur : `tests/fakeCampaigns.ts`.
+- `arnod run --campagne NOM` (ou `version/NOM`) joue les tests d'une campagne sur l'environnement
+  choisi, en lecture seule : l'exécution n'est pas enregistrée.

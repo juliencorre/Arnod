@@ -106,6 +106,28 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
       a.folder === b.folder
     );
   }
+  if (a.kind === "validation" || b.kind === "validation") {
+    return (
+      a.kind === "validation" &&
+      b.kind === "validation" &&
+      a.projectId === b.projectId &&
+      a.version === b.version
+    );
+  }
+  if (a.kind === "campaign" || b.kind === "campaign") {
+    return (
+      a.kind === "campaign" &&
+      b.kind === "campaign" &&
+      a.projectId === b.projectId &&
+      a.version === b.version &&
+      a.id === b.id
+    );
+  }
+  if (a.kind === "testPlan" || b.kind === "testPlan") {
+    return (
+      a.kind === "testPlan" && b.kind === "testPlan" && a.projectId === b.projectId && a.id === b.id
+    );
+  }
   if (a.kind === "requirement" || b.kind === "requirement") {
     return (
       a.kind === "requirement" &&
@@ -143,6 +165,12 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::produit::${content.product}::${content.version ?? ""}`;
     case "requirements":
       return `${content.projectId}::exigences::${content.folder}`;
+    case "validation":
+      return `${content.projectId}::validation::${content.version}`;
+    case "campaign":
+      return `${content.projectId}::campagne::${content.version}::${content.id}`;
+    case "testPlan":
+      return `${content.projectId}::plan::${content.id ?? "nouveau"}`;
     case "requirement":
       return `${content.projectId}::exigence::${content.id ?? `nouvelle::${content.folder}`}`;
   }

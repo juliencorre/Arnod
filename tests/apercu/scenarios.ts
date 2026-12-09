@@ -26,6 +26,7 @@ import { brunoSource, postmanSource, soapuiSource } from "../fakeImports";
 import { seedPaiements } from "../fakeMocks";
 import { boutique as boutiqueProduit } from "../fakeRecette";
 import { boutiqueRequirements, boutiqueRequirementTests } from "../fakeRequirements";
+import { boutiqueCampaigns } from "../fakeCampaigns";
 // Lot H - Réseau et authentification.
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
@@ -4047,3 +4048,123 @@ Object.assign(SCENARIOS, {
     },
   },
 } satisfies Record<string, Scenario>);
+
+// --- V7 lot C1 : validations, campagnes et plans de test (docs/plan-v7.md, 6.3) ------------
+
+/** Boutique v3 en validation : « Complète » jouée trois fois sur Recette fonctionnelle. */
+function campagnes(options: { seed?: boolean; hold?: number } = {}): FakeCore {
+  const core = couverture();
+  const wb = core.workbench;
+  wb.envs.push({
+    name: "Recette fonctionnelle",
+    color: "orange",
+    protected: false,
+    variables: [{ name: "baseUrl", value: "https://recette.boutique.dev" }],
+    locals: [],
+  });
+  wb.active = "Recette fonctionnelle";
+  wb.folderTags.set("commandes/Créer une commande", ["smoke"]);
+  wb.folderTags.set("paiements/Échéancier", ["smoke"]);
+  if (options.seed !== false) boutiqueCampaigns(core.campaigns, wb, core.recette, BOUTIQUE_TESTS);
+  if (options.hold !== undefined) core.campaigns.hold = options.hold;
+  return core;
+}
+
+async function ouvrirCampagne(g: Gestes, nom: string): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".camps__row--campaign", nom);
+  await g.attendre(250);
+}
+
+Object.assign(SCENARIOS, {
+  "6.3-0": {
+    description: "Nouvelle validation : produit, version, ce que couvrira la validation (6.3-0)",
+    setup: () => campagnes({ seed: false }),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('button[aria-label^="Plus de sections pour boutique-tests"]');
+      await g.attendre(100);
+      await g.cliquer('button[aria-label="Afficher Campagnes"]');
+      await g.attendre(150);
+      await g.cliquer(".camps__add", "+ Nouvelle validation");
+      await g.attendre(300);
+    },
+  },
+  "6.3-a": {
+    description: "Validation de Boutique v3 : campagnes, résultats, tests réalisés (6.3-a)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".camps__row--validation", "Boutique v3");
+      await g.attendre(250);
+    },
+  },
+  "6.3-b": {
+    description: "Nouvelle campagne : nom, plan, autre campagne ou à la main (6.3-b)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".camps__row--validation", "Boutique v3");
+      await g.attendre(200);
+      await g.cliquer(".val button", "+ Campagne");
+      await g.attendre(200);
+      await g.saisir("#campaign-dialog input[placeholder='Smoke']", "Smoke");
+      await g.attendre(150);
+    },
+  },
+  "4.9-c": {
+    description: "Campagne par étiquettes : #smoke (4.9-c)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".camps__row--validation", "Boutique v3");
+      await g.attendre(200);
+      await g.cliquer(".val button", "+ Campagne");
+      await g.attendre(200);
+      await g.saisir("#campaign-dialog input[placeholder='Smoke']", "Smoke étiquetée");
+      await g.cliquer("#campaign-dialog input[value='tags']");
+      await g.attendre(100);
+      await g.saisir("#campaign-dialog input[aria-label='Étiquettes']", "#smoke");
+      await g.attendre(150);
+    },
+  },
+  "6.3-c": {
+    description: "Campagne Complète : 3 exécutions, évolution test par test (6.3-c)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirCampagne(g, "Complète");
+    },
+  },
+  "6.3-d": {
+    description: "Compte rendu de la campagne, généré depuis les exécutions (6.3-d)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirCampagne(g, "Complète");
+      await g.cliquer(".camp__head button", "Compte rendu");
+      await g.attendre(250);
+      await g.saisir(
+        ".camp__conclusion",
+        "Passage en pré-production possible si la régression sur le remboursement est corrigée.",
+      );
+      await g.attendre(100);
+    },
+  },
+  "6.3-e": {
+    description: "Plan de test : dossiers entiers, tests choisis, utilisé par (6.3-e)",
+    setup: () => campagnes(),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer(".camps__row--plan", "Non-régression paiements");
+      await g.attendre(250);
+    },
+  },
+  "6.3-f": {
+    description: "Lancer sur Recette fonctionnelle : E4 en cours, comparée à E3 (6.3-f)",
+    setup: () => campagnes({ hold: 4 }),
+    play: async (g: Gestes) => {
+      await ouvrirCampagne(g, "Complète");
+      await g.cliquer(".camp__head button", "▶ Lancer sur");
+      await g.attendre(300);
+    },
+  },
+});

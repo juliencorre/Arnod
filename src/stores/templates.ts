@@ -7,6 +7,7 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 
 import { ipc } from "@/lib/ipc";
+import { useCampaignsStore } from "@/stores/campaigns";
 import { useMocksStore } from "@/stores/mocks";
 import { useRecetteStore } from "@/stores/recette";
 import { useRequirementsStore } from "@/stores/requirements";
@@ -36,6 +37,12 @@ export const MORE_SECTIONS: { id: string; title: string; hint: string }[] = [
     id: "requirements",
     title: "Exigences",
     hint: "Ce que le produit doit respecter, critère par critère",
+  },
+  // V7 lot C1 : valider une version métier par des campagnes (6.3).
+  {
+    id: "campaigns",
+    title: "Campagnes",
+    hint: "Valider une version métier, environnement par environnement",
   },
 ];
 
@@ -71,6 +78,10 @@ export const useTemplatesStore = defineStore("templates", () => {
     if (section === "requirements") {
       const view = useRequirementsStore().lists[projectId];
       if (view && (view.requirements.length > 0 || view.folders.length > 0)) return true;
+    }
+    if (section === "campaigns") {
+      const view = useCampaignsStore().lists[projectId];
+      if (view && (view.validations.length > 0 || view.plans.length > 0)) return true;
     }
     return tree.sections.includes(section);
   }

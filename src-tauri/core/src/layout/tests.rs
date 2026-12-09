@@ -45,6 +45,11 @@ fn names(layout: &Layout) -> Vec<Vec<String>> {
                     Content::Requirement { id, .. } => {
                         format!("exigence:{}", id.as_deref().unwrap_or_default())
                     }
+                    Content::Validation { version, .. } => format!("validation:{version}"),
+                    Content::Campaign { id, .. } => format!("campagne:{id}"),
+                    Content::TestPlan { id, .. } => {
+                        format!("plan:{}", id.as_deref().unwrap_or_default())
+                    }
                     Content::Test { path, .. } => format!("test:{path}"),
                     Content::Folder { path, .. } => format!("dossier:{path}"),
                 })

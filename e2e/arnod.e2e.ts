@@ -6299,3 +6299,129 @@ describe("Version 7, lot B2 - Liens, couverture et import (6.2-b quinquies à 6.
     );
   });
 });
+
+describe("Version 7, lot C1 - Validations et campagnes (6.3-0 à 6.3-f, 4.9-c)", () => {
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+
+  it("crée la validation d'une version puis une campagne choisie à la main (6.3-0, 6.3-b)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    // La section est proposée par « Plus » tant qu'aucune validation ni plan n'existe.
+    await clickHidden('aside button[aria-label^="Plus de sections pour boutique-tests"]');
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("aside .more__item")).some((li) =>
+            li.textContent.includes("Campagnes"),
+          ),
+        ),
+      { timeout: 10_000, timeoutMsg: "« Campagnes » attendue dans « Plus »" },
+    );
+    await browser.execute(() => {
+      const item = Array.from(document.querySelectorAll("aside .more__item")).find((li) =>
+        li.textContent.includes("Campagnes"),
+      );
+      const show = item?.querySelector<HTMLElement>("button");
+      if (!show) throw new Error("« Campagnes » absent de « Plus »");
+      show.click();
+    });
+    await browser.$("aside section.camps").waitForDisplayed({ timeout: 10_000 });
+    const toggle = browser.$("aside section.camps .section-head__toggle");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await browser.$("aside .camps__add").waitForDisplayed({ timeout: 10_000 });
+    await clickText("aside .camps__add", "+ Nouvelle validation");
+    await browser.$("dialog[open] #campaign-dialog").waitForDisplayed({ timeout: 10_000 });
+    await browser.$("dialog[open] .cdlg__box").waitForDisplayed({ timeout: 10_000 });
+    await screenshot(browser, "v7-nouvelle-validation");
+    await clickText("dialog[open] button", "Créer la validation");
+    await browser.$("main .val__title").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .val__title").getText()).toContain("Validation de Boutique");
+    const validations = path.join(project(), "recette", "validations");
+    expect(existsSync(validations)).toBe(true);
+
+    await clickText("main .val__head button", "+ Campagne");
+    await browser.$("dialog[open] #campaign-dialog").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const name = document.querySelector<HTMLInputElement>("#campaign-dialog input[type='text']");
+      if (!name) throw new Error("nom de la campagne introuvable");
+      name.value = "Smoke";
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+      const hand = document.querySelector<HTMLInputElement>(
+        "#campaign-dialog input[type='radio'][value='tests']",
+      );
+      if (!hand) throw new Error("« Choisir les tests à la main » introuvable");
+      hand.click();
+    });
+    await browser.$("dialog[open] .cdlg__tests").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const box = document.querySelector<HTMLInputElement>(
+        "#campaign-dialog .cdlg__tests input[type='checkbox']",
+      );
+      if (!box) throw new Error("aucun test à choisir");
+      box.click();
+    });
+    await screenshot(browser, "v7-nouvelle-campagne");
+    await browser.$('dialog[open] button[type="submit"][form="campaign-dialog"]').click();
+    await browser.$("main .camp__title").waitForDisplayed({ timeout: 15_000 });
+    expect(await browser.$("main .camp__title").getText()).toBe("Campagne Smoke");
+  });
+
+  it("lance la campagne sur l'environnement du projet, puis montre son compte rendu (6.3-c à 6.3-f)", async () => {
+    await clickText("main .camp__head button", "▶ Lancer sur");
+    const confirm = browser.$("main .camp__confirm");
+    if (await confirm.isExisting())
+      await clickText("main .camp__confirm button", "Lancer quand même");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll<HTMLButtonElement>("main .camp__head button")).some(
+            (b) => b.textContent.includes("Compte rendu") && !b.disabled,
+          ),
+        ),
+      { timeout: 45_000, timeoutMsg: "exécution de la campagne attendue" },
+    );
+    expect(await browser.$("main .camp").getText()).toContain("Exécution 1");
+    await screenshot(browser, "v7-campagne");
+    await clickText("main .camp__head button", "Compte rendu");
+    await browser.$("main .camp__report").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .camp__verdict").getText()).not.toBe("");
+    await screenshot(browser, "v7-compte-rendu");
+  });
+
+  it("la validation montre la campagne et ses résultats par environnement (6.3-a)", async () => {
+    await clickText("aside .camps__row--validation", "Boutique");
+    await browser.$("main .val__campaigns").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .val__campaigns").getText()).toContain("Smoke");
+    await screenshot(browser, "v7-validation");
+  });
+
+  it("crée un plan de test par dossiers entiers (6.3-e)", async () => {
+    await clickHidden("aside .camps__tool");
+    await clickText(".menu__item", "Nouveau plan de test");
+    await browser.$("main .plan__name").waitForDisplayed({ timeout: 10_000 });
+    await browser.execute(() => {
+      const name = document.querySelector<HTMLInputElement>("main .plan__name");
+      if (!name) throw new Error("nom du plan introuvable");
+      name.value = "Non-régression";
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+      const box = document.querySelector<HTMLInputElement>(
+        "main .plan__row input[type='checkbox']",
+      );
+      if (!box) throw new Error("aucun dossier à cocher");
+      box.click();
+    });
+    await clickText("main .plan__head button", "Créer le plan");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() =>
+          Array.from(document.querySelectorAll("aside .camps__row--plan")).some((r) =>
+            r.textContent.includes("Non-régression"),
+          ),
+        ),
+      { timeout: 15_000, timeoutMsg: "plan de test attendu dans la barre latérale" },
+    );
+    expect(existsSync(path.join(project(), "recette", "plans"))).toBe(true);
+    await screenshot(browser, "v7-plan");
+  });
+});

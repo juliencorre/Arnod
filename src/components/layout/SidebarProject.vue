@@ -19,6 +19,7 @@
  */
 import { computed, nextTick, useTemplateRef, watch } from "vue";
 
+import CampaignsSection from "@/components/campaigns/CampaignsSection.vue";
 import ContractsSection from "@/components/contracts/ContractsSection.vue";
 import MocksSection from "@/components/mocks/MocksSection.vue";
 import ProductsSection from "@/components/recette/ProductsSection.vue";
@@ -37,6 +38,7 @@ import { useCatalogStore } from "@/stores/catalog";
 import { useImportStore } from "@/stores/imports";
 import { useMocksStore } from "@/stores/mocks";
 import { useRecetteStore } from "@/stores/recette";
+import { useCampaignsStore } from "@/stores/campaigns";
 import { useRequirementsStore } from "@/stores/requirements";
 import { useNavigationStore } from "@/stores/navigation";
 import { useNetworkStore } from "@/stores/network";
@@ -69,6 +71,7 @@ const imports = useImportStore();
 const mocks = useMocksStore();
 const recette = useRecetteStore();
 const requirements = useRequirementsStore();
+const campaigns = useCampaignsStore();
 
 const tree = useTemplateRef<InstanceType<typeof TreePanel>>("tree");
 const contracts = useTemplateRef<InstanceType<typeof ContractsSection>>("contracts");
@@ -92,6 +95,8 @@ watch(
     // V7 lot B : « Exigences » dès la première exigence ou le premier dossier.
     if (open && !(projectId in requirements.lists))
       requirements.load(projectId).catch(() => undefined);
+    // V7 lot C1 : « Campagnes » dès la première validation ou le premier plan de test.
+    if (open && !(projectId in campaigns.lists)) campaigns.load(projectId).catch(() => undefined);
   },
   { immediate: true },
 );
@@ -334,6 +339,11 @@ defineExpose({
       />
       <ContractsSection ref="contracts" :project-id="id" />
       <TreePanel ref="tree" :project-id="id" :filterable="filterable" />
+      <CampaignsSection
+        v-if="templates.sectionShown(id, 'campaigns')"
+        :project-id="id"
+        :project-name="name"
+      />
       <MoreSections :project-id="id" :name="name" />
     </div>
   </li>
