@@ -1327,8 +1327,10 @@ describe("Accueil, catalogue des étapes et Non classés", () => {
     await waitForHeading(browser, "Catalogue des étapes");
     const table = await browser.$("main .catalog__table").getText();
     expect(table).toContain("REST");
-    expect(table).toContain("Intégrée");
-    expect(await browser.$("main").getText()).toContain("arnod-steps");
+    expect(table).toContain("intégré");
+    const main = await browser.$("main").getText();
+    expect(main).toContain("arnod-steps");
+    expect(main).toContain("intégré à Arnod");
     await screenshot(browser, "16-catalogue-etapes");
 
     await browser.$("main").$("button=← Retour").click();
@@ -4234,6 +4236,9 @@ describe("Version 6, lot A - Catalogue des étapes (4.4-a à 4.4-d)", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
 
   it("annonce les nouveautés, ajoute une nature au projet à une version fixée", async () => {
+    // Le catalogue ouvert par un parcours précédent (K1) a marqué les nouveautés comme vues :
+    // on repart d'un poste qui ne l'a jamais ouvert.
+    rmSync(path.join(sandbox.dataDir, "steps", "catalogue.json"), { force: true });
     await restart();
     const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
     if (await expand.isExisting()) await expand.click();
@@ -4246,12 +4251,22 @@ describe("Version 6, lot A - Catalogue des étapes (4.4-a à 4.4-d)", () => {
         ),
       { timeout: 15_000, timeoutMsg: "« Catalogue · 3 nouveautés » attendu" },
     );
-    // Un onglet du projet ouvert : le catalogue se voit depuis ce projet.
-    await clickText("aside .project__name", "boutique-tests");
-    await browser.waitUntil(
-      async () => (await browser.$("main h1").getText()) !== "Tous les projets",
-      { timeout: 10_000, timeoutMsg: "projet ouvert attendu" },
+    // Un onglet du projet actif : le catalogue se voit depuis ce projet (pas depuis un projet
+    // importé par un parcours précédent).
+    const projectId = readState(sandbox).projects.find((p) => p.path === project())?.id;
+    if (!projectId) throw new Error("projet boutique-tests introuvable");
+    await browser.execute(
+      (id) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+          }
+        ).__TAURI_INTERNALS__.invoke("layout_open_selection", {
+          content: { kind: "request", projectId: id, path: "Etiquettes V2/smoke.yml" },
+        }),
+      projectId,
     );
+    await browser.$(".request-tab .editor__url").waitForExist({ timeout: 10_000 });
     await screenshot(browser, "v6-catalogue-nouveautes");
     await clickText(".statusbar button", "Catalogue ·");
     await browser.$(".catalog__table").waitForDisplayed({ timeout: 10_000 });
