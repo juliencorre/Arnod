@@ -78,7 +78,12 @@ async fn run(f: &Fixture) -> RunView {
         .bench
         .start_run(&f.ctx, "paiement", "Local", None, false)
         .unwrap();
-    for _ in 0..1500 {
+    // Au-delà du délai d'ouverture des tests (`OPEN_CI_MS`), avec la marge du lancement du
+    // navigateur, des captures et des autres actions.
+    let deadline = std::time::Instant::now()
+        + Duration::from_millis(ui::tests::OPEN_CI_MS)
+        + Duration::from_secs(60);
+    while std::time::Instant::now() < deadline {
         let view = f.bench.run_status(started.id).unwrap();
         if view.finished {
             return view;
@@ -163,7 +168,7 @@ async fn c1_ih2_l_etape_ihm_passe_ce_qu_elle_lit_aux_etapes_suivantes() {
                 Action::Ui {
                     headless: true,
                     actions: vec![
-                        action(ActionKind::Open, By::Css, "", &address),
+                        ui::tests::open(&address),
                         action(ActionKind::Fill, By::Label, "Numéro de carte", "{{carte}}"),
                         action(ActionKind::Click, By::Text, "Payer", ""),
                         action(ActionKind::Check, By::Css, "", "Paiement accepté"),
@@ -234,7 +239,7 @@ async fn c1_r8_une_action_en_echec_arrete_le_test_avec_sa_capture() {
                 "Rembourser",
                 Action::Ui {
                     headless: true,
-                    actions: vec![action(ActionKind::Open, By::Css, "", &address), missing],
+                    actions: vec![ui::tests::open(&address), missing],
                 },
             ),
             step(

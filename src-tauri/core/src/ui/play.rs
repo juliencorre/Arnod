@@ -148,9 +148,24 @@ impl Page {
         };
         match action.kind {
             ActionKind::Open => {
-                let result =
-                    self.cdp
-                        .call("Page.navigate", json!({ "url": action.value }), CALL)?;
+                // `Page.navigate` ne répond qu'une fois la page engagée (réponse du serveur
+                // reçue) : il attend au délai de l'action, pas à celui d'un appel isolé. Un
+                // navigateur lent (Edge sur une machine chargée) dépassait les 10 s d'un appel.
+                let wait = deadline.saturating_duration_since(Instant::now());
+                let result = self
+                    .cdp
+                    .call("Page.navigate", json!({ "url": action.value }), wait)
+                    .map_err(|error| {
+                        if Instant::now() >= deadline {
+                            format!(
+                                "Page « {} » toujours sans réponse après {} s.",
+                                action.value,
+                                timeout / 1000
+                            )
+                        } else {
+                            error
+                        }
+                    })?;
                 if let Some(error) = result.get("errorText").and_then(Value::as_str) {
                     return Err(format!("Page « {} » inaccessible : {error}.", action.value));
                 }
