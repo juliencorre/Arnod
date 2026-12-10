@@ -2,7 +2,8 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Body, RequestDoc } from "@/types/ipc";
+import { ipc } from "@/lib/ipc";
+import type { Body, BodyFile, RequestDoc } from "@/types/ipc";
 
 import type { FakeCore } from "../fakeCore";
 import { newRequest } from "../fakeWorkbench";
@@ -125,6 +126,88 @@ describe("formulaire multipart (4.5-b)", () => {
     await openEditorTab(app, "Corps");
     await flushPromises();
     expect(app.get(".file__warn").text()).toBe("introuvable");
+  });
+
+  it("un fichier rétabli hors d'Arnod est relu à la réouverture de l'onglet Corps", async () => {
+    let core;
+    ({ app, core } = await openProject((c) => {
+      const body = structuredClone(INVOICE);
+      const part = body.variants[0]?.parts[1];
+      if (part) part.value = "fichiers/absent.pdf";
+      c.workbench.requests.set(
+        "facture.yml",
+        newRequest("Joindre une facture", { method: "POST", body }),
+      );
+    }));
+    await click(app, '[role="treeitem"]', "Joindre une facture");
+    await openEditorTab(app, "Corps");
+    await flushPromises();
+    expect(app.get(".file__warn").text()).toBe("introuvable");
+    core.uploads.sizes.set("fichiers/absent.pdf", 2048);
+    await openEditorTab(app, "En-têtes");
+    await openEditorTab(app, "Corps");
+    await flushPromises();
+    expect(app.find(".file__warn").exists()).toBe(false);
+    expect(app.get(".file__size").text()).toBe("2 Ko");
+  });
+
+  it("un dépôt fini après la suppression de sa ligne ne touche pas la ligne suivante", async () => {
+    let core;
+    ({ app, core } = await openProject((c) => {
+      const body = structuredClone(INVOICE);
+      const variant = body.variants[0];
+      const file = variant?.parts[1];
+      if (variant && file) {
+        variant.parts = [
+          { ...file, name: "facture", value: "fichiers/facture-test.pdf" },
+          { ...file, name: "annexe", value: "fichiers/annexe.png" },
+        ];
+      }
+      c.workbench.requests.set(
+        "facture.yml",
+        newRequest("Joindre une facture", { method: "POST", body }),
+      );
+    }));
+    await click(app, '[role="treeitem"]', "Joindre une facture");
+    await openEditorTab(app, "Corps");
+    await flushPromises();
+    let finish: (file: BodyFile) => void = () => undefined;
+    vi.spyOn(ipc, "bodyFileDrop").mockImplementation(
+      () => new Promise<BodyFile>((resolve) => (finish = resolve)),
+    );
+    const dropped = new File(["x"], "remplacement.pdf");
+    await app
+      .findAll(".file")[0]
+      ?.trigger("drop", { dataTransfer: { files: [dropped], types: ["Files"] } });
+    const remove = app
+      .findAll(".multipart__row button")
+      .find((b) => b.attributes("aria-label") === "Supprimer le champ facture");
+    await remove?.trigger("click");
+    finish({
+      path: "fichiers/remplacement.pdf",
+      name: "remplacement.pdf",
+      size: 1,
+      sizeLabel: "1 o",
+      outside: false,
+      contentType: "application/pdf",
+    });
+    await waitSave();
+    expect(saved(core)?.body.variants[0]?.parts.map((p) => [p.name, p.value])).toEqual([
+      ["annexe", "fichiers/annexe.png"],
+    ]);
+  });
+
+  it("un fichier glissé de plus de 50 Mo est refusé sans être lu", async () => {
+    let core;
+    ({ app, core } = await openInvoice());
+    const big = new File(["x"], "gros.bin");
+    Object.defineProperty(big, "size", { value: 60 * 1024 * 1024 });
+    const read = vi.spyOn(big, "arrayBuffer");
+    await app.get(".file").trigger("drop", { dataTransfer: { files: [big], types: ["Files"] } });
+    await flushPromises();
+    expect(read).not.toHaveBeenCalled();
+    expect(core.calls.some((c) => c.cmd === "body_file_drop")).toBe(false);
+    expect(document.body.textContent).toContain("50 Mo au plus");
   });
 
   it("retirer une ligne au clavier passe par son bouton nommé", async () => {

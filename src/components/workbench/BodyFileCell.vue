@@ -4,7 +4,7 @@
  * s'il est introuvable (l'envoi serait refusé, R3) ou hors du projet (R2) ; « Choisir… » ouvre
  * le sélecteur du système, un fichier glissé sur la cellule le remplace.
  */
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import { useGuard } from "@/composables/useGuard";
 import { useUploadsStore } from "@/stores/uploads";
@@ -15,6 +15,11 @@ const path = defineModel<string>({ required: true });
 const uploads = useUploadsStore();
 const guard = useGuard();
 const over = ref(false);
+/** Un choix ou un dépôt fini après la disparition de la cellule n'est posé nulle part. */
+let alive = true;
+onBeforeUnmount(() => {
+  alive = false;
+});
 
 const file = computed(() => uploads.get(props.projectId, path.value));
 /** Extension en capitales (« PDF »), pastille du type de fichier. */
@@ -31,7 +36,8 @@ const missing = computed(
 watch(
   () => [props.projectId, path.value] as const,
   ([projectId, current]) => {
-    if (current !== "" && uploads.get(projectId, current) === undefined) {
+    // Relu à chaque affichage : un fichier supprimé ou rétabli hors d'Arnod est vu tel qu'il est.
+    if (current !== "") {
       void uploads.describe(projectId, [current]).catch(() => undefined);
     }
   },
@@ -41,7 +47,7 @@ watch(
 function choose(): void {
   guard(async () => {
     const picked = await uploads.pick(props.projectId);
-    if (picked) path.value = picked.path;
+    if (picked && alive) path.value = picked.path;
   });
 }
 
@@ -52,7 +58,8 @@ function onDrop(event: DragEvent): void {
   event.preventDefault();
   event.stopPropagation();
   guard(async () => {
-    path.value = (await uploads.drop(props.projectId, dropped)).path;
+    const stored = await uploads.drop(props.projectId, dropped);
+    if (alive) path.value = stored.path;
   });
 }
 

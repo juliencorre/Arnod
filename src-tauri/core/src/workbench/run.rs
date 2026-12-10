@@ -582,8 +582,12 @@ impl Workbench {
         prepared.client_cert = self.identity_for(ctx, &variables.environment, &prepared.url);
         // V5 lot B (R7, R8) : WS-Security ajouté à l'enveloppe au dernier moment.
         prepared.apply_security(crate::request::dynamic::now_ms())?;
-        // V3 lot B : fichiers du corps lus avant tout envoi (R3).
-        prepared.load_upload(&ctx.root)?;
+        // V3 lot B : fichiers du corps lus avant tout envoi (R3) ; un chemin tiré d'une variable
+        // secrète ne paraît jamais dans l'erreur (R9).
+        prepared.load_upload(&ctx.root).map_err(|mut error| {
+            error.message = variables.mask_owned(error.message);
+            error
+        })?;
         // V5 lot D : un mock qui reçoit cet appel dira quelle requête l'a fait (3.5-c).
         if let Some(mocks) = self.mocks() {
             mocks.announce(&prepared.url, prepared.method.as_str(), &request.name);

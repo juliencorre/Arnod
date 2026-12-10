@@ -126,8 +126,9 @@ function select(index: number): void {
           Supprimer la variante
         </button>
       </div>
-      <!-- Une clé par type : le calque des variables d'une zone de texte ne gêne pas le changement. -->
-      <div :key="body.kind" class="body__editor">
+      <!-- Une clé par type et par variante : le calque des variables d'une zone de texte ne gêne pas
+           le changement, et un dépôt en cours ne se pose jamais sur une autre variante. -->
+      <div :key="`${body.kind}-${String(body.selected)}`" class="body__editor">
         <MultipartEditor
           v-if="body.kind === 'multipart' && props.projectId"
           v-model="current.parts"

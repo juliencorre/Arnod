@@ -137,11 +137,17 @@ pub fn locate(root: &Path, path: &str) -> PathBuf {
 /// Le chemin écrit sort-il du projet (absolu ailleurs, ou `..`) ? (R2 : signalé.)
 pub fn outside(root: &Path, path: &str) -> bool {
     let written = Path::new(path.trim());
-    if written.is_absolute() || written.has_root() {
-        return !written.starts_with(root);
-    }
+    let relative = if written.is_absolute() || written.has_root() {
+        // Un chemin absolu dans la racine se lit comme relatif à elle : `..` y compte aussi.
+        match written.strip_prefix(root) {
+            Ok(rest) => rest,
+            Err(_) => return true,
+        }
+    } else {
+        written
+    };
     let mut depth: i32 = 0;
-    for component in written.components() {
+    for component in relative.components() {
         match component {
             Component::ParentDir => depth -= 1,
             Component::Normal(_) => depth += 1,
@@ -200,8 +206,36 @@ fn header_name(name: &str) -> String {
     name.replace(['"', '\r', '\n'], "")
 }
 
+/// Refuse un corps dont les fichiers dépassent ensemble [`MAX_FILE_BYTES`], avant d'en lire
+/// un seul : le corps entier est construit en mémoire. Un fichier absent est laissé à `read`.
+fn check_total<'a>(root: &Path, paths: impl Iterator<Item = &'a str>) -> Result<(), CommandError> {
+    let total: u64 = paths
+        .filter_map(|path| fs::metadata(locate(root, path)).ok())
+        .filter(fs::Metadata::is_file)
+        .map(|meta| meta.len())
+        .sum();
+    if total > MAX_FILE_BYTES {
+        return Err(CommandError::new(
+            CommandErrorKind::InvalidRequest,
+            format!(
+                "Fichiers du corps trop gros ensemble ({}) : 200 Mo au plus. Rien n'a été envoyé.",
+                size_label(total)
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Lit les fichiers et construit le corps (R3, R4). Pur hors de la lecture des fichiers.
 pub fn load(upload: &Upload, root: &Path) -> Result<Loaded, CommandError> {
+    match upload {
+        Upload::Related { files, .. } => check_total(root, files.iter().map(String::as_str))?,
+        Upload::Multipart { parts, .. } => check_total(
+            root,
+            parts.iter().filter(|p| p.file).map(|p| p.value.as_str()),
+        )?,
+        Upload::File { .. } => {}
+    }
     match upload {
         Upload::File { path, .. } => {
             let bytes = read(root, path)?;
@@ -469,6 +503,22 @@ mod tests {
     }
 
     #[test]
+    fn r4_fichiers_trop_gros_ensemble_refuses_avant_lecture() {
+        let dir = tempfile::tempdir().unwrap();
+        let half = MAX_FILE_BYTES / 2 + 1;
+        for name in ["a.bin", "b.bin"] {
+            let file = fs::File::create(dir.path().join(name)).unwrap();
+            file.set_len(half).unwrap();
+        }
+        let upload = Upload::Multipart {
+            boundary: "----arnodX".to_owned(),
+            parts: vec![part("a", "a.bin", true), part("b", "b.bin", true)],
+        };
+        let error = load(&upload, dir.path()).unwrap_err();
+        assert!(error.message.contains("ensemble"), "{}", error.message);
+    }
+
+    #[test]
     fn r3_fichier_introuvable_arrete() {
         let dir = tempfile::tempdir().unwrap();
         let upload = Upload::File {
@@ -492,6 +542,8 @@ mod tests {
         assert!(outside(root, "../a.pdf"));
         assert!(outside(root, "/ailleurs/a.pdf"));
         assert!(!outside(root, "/projets/boutique/a.pdf"));
+        assert!(outside(root, "/projets/boutique/../externe.pdf"));
+        assert!(outside(root, "fichiers/../../externe.pdf"));
     }
 
     #[test]

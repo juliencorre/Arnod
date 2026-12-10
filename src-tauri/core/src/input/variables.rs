@@ -204,6 +204,7 @@ fn sent_texts(request: &Request) -> Vec<&str> {
             for part in request.body.parts().iter().filter(|p| p.enabled) {
                 texts.push(&part.name);
                 texts.push(&part.value);
+                texts.push(&part.content_type);
             }
         }
         BodyKind::File => texts.push(

@@ -548,6 +548,27 @@ fn v3_fi5_multipart_et_fichier_en_curl() {
     assert!(render::render(&f, None).contains("--data-binary '@donnees.csv'"));
 }
 
+/// Un chemin qui contient `,` ou `;` part entre guillemets doubles dans `-F` (syntaxe de cURL).
+#[test]
+fn v3_fi5_chemin_avec_virgule_cite_pour_curl() {
+    use crate::request::upload::{Upload, UploadPart};
+    let mut p = prepared(Method::Post, None);
+    p.upload = Some(Upload::Multipart {
+        boundary: "----arnodX".to_owned(),
+        parts: vec![UploadPart {
+            name: "piece".to_owned(),
+            value: "fichiers/facture,2026;v2.pdf".to_owned(),
+            file: true,
+            content_type: String::new(),
+        }],
+    });
+    let text = render::render(&p, None);
+    assert!(
+        text.contains(r#"-F 'piece=@"fichiers/facture,2026;v2.pdf"'"#),
+        "{text}"
+    );
+}
+
 /// V3 lot D (AU3) : NTLM copié en `--ntlm -u "DOMAINE\\utilisateur:$PASSWORD"`.
 #[test]
 fn au3_ntlm_copie_avec_ntlm_et_mot_de_passe_en_variable() {

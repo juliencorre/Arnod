@@ -132,7 +132,7 @@ pub fn render(prepared: &Prepared, user: Option<&str>) -> String {
             Upload::Multipart { parts, .. } => {
                 for part in parts {
                     let value = if part.file {
-                        let mut value = format!("@{}", part.value);
+                        let mut value = format!("@{}", form_path(&part.value));
                         if !part.content_type.trim().is_empty() {
                             value.push_str(&format!(";type={}", part.content_type.trim()));
                         }
@@ -234,4 +234,14 @@ pub fn command(request: &Request, variables: &Variables) -> Result<String, Comma
         text = text.replacen(" \\\n  -u ", " \\\n  --ntlm \\\n  -u ", 1);
     }
     Ok(text)
+}
+
+/// Chemin d'une partie fichier de `-F` : entre guillemets doubles s'il contient `,`, `;`, `"`
+/// ou `\` (syntaxe de cURL, `"` et `\` précédés d'un antislash) ; tel quel sinon.
+fn form_path(path: &str) -> String {
+    if path.contains([',', ';', '"', '\\']) {
+        format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\""))
+    } else {
+        path.to_owned()
+    }
 }

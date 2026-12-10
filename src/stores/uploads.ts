@@ -9,6 +9,9 @@ import { ref } from "vue";
 import { ipc } from "@/lib/ipc";
 import type { BodyFile } from "@/types/ipc";
 
+/** Taille au plus d'un fichier glissé, la même que le cœur (`commands/upload.rs`). */
+export const MAX_DROP_BYTES = 50 * 1024 * 1024;
+
 export const useUploadsStore = defineStore("uploads", () => {
   /** État de chaque fichier lu, par projet puis par chemin. */
   const files = ref<Record<string, Record<string, BodyFile>>>({});
@@ -34,6 +37,12 @@ export const useUploadsStore = defineStore("uploads", () => {
 
   /** Fichier glissé depuis l'explorateur : son contenu est écrit dans le projet. */
   async function drop(projectId: string, file: File): Promise<BodyFile> {
+    // Refusé avant d'être lu : un gros fichier ne passe jamais en mémoire de l'interface.
+    if (file.size > MAX_DROP_BYTES) {
+      throw new Error(
+        "Fichier trop gros pour être déposé (50 Mo au plus) : utilisez « Choisir… ».",
+      );
+    }
     const content = Array.from(new Uint8Array(await file.arrayBuffer()));
     const stored = await ipc.bodyFileDrop(projectId, file.name, content);
     remember(projectId, [stored]);
