@@ -96,6 +96,8 @@ describe("libellés de l'analyse d'impact", () => {
 describe("exigence modifiée (6.6-a, IM1, IM4)", () => {
   it("« Oui, ses tests sont à revoir » met à jour sur place et marque ses tests", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    // Les données du faux cœur datent du 9 décembre 2026 à 13:10 (UTC) : « aujourd'hui ».
+    vi.setSystemTime(new Date("2026-12-09T15:00Z"));
     const { app, core } = await open();
     await openRequirement(app, "EX-PAI-012");
     await click(app, ".req__head button", "Modifier");
