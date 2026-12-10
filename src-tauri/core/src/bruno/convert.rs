@@ -49,6 +49,22 @@ pub struct Converted {
     pub counts: ImportCounts,
     pub items: Vec<ReportItem>,
     pub examples: Vec<ConversionExample>,
+    /// Ce qu'un projet SoapUI ajoute hors des fichiers OpenCollection (V5 lot C).
+    pub extras: Extras,
+}
+
+/// Contrats, requêtes SOAP, schémas de tests et Avant / Après d'un import SoapUI (V5 lot C) ;
+/// les chemins sont relatifs au dossier d'arrivée, sauf les contrats (racine du projet).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Extras {
+    /// Contrats WSDL : chemin proposé (`contracts/paiement.wsdl`) et texte, tel quel.
+    pub contracts: Vec<(String, String)>,
+    /// Requêtes SOAP (`extensions.arnod.soap`) ; `service` cite un chemin de `contracts`.
+    pub soap: Vec<(String, crate::request::model::SoapSpec)>,
+    /// Schémas des tests (`extensions.arnod.tests`).
+    pub flows: Vec<(String, crate::flow::Flow)>,
+    /// Avant / Après des dossiers (`extensions.arnod.folders`).
+    pub hooks: Vec<(String, crate::flow::FolderHooks)>,
 }
 
 /// Méthodes HTTP de Bruno (blocs `get { … }`…).
@@ -151,6 +167,8 @@ impl Ctx {
             request: at.request.map(str::to_owned),
             detail: detail.into(),
             code,
+            step: None,
+            proposal: None,
         });
     }
 
@@ -260,7 +278,6 @@ fn auth(file: &BruFile, mode: &str, at: &At<'_>, ctx: &mut Ctx) -> Option<Value>
             json!({ "type": "digest", "username": get("username"), "password": get("password") })
         }
         "ntlm" => {
-            not_sent(ctx, "NTLM");
             json!({ "type": "ntlm", "username": get("username"), "password": get("password"), "domain": get("domain") })
         }
         "wsse" => {
@@ -999,6 +1016,8 @@ fn environment(
                     )
                 },
                 code: Some(format!("{}: {}", entry.key, entry.value)),
+                step: None,
+                proposal: None,
             });
             continue;
         }

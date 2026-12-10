@@ -136,6 +136,7 @@ fn le_schema_suit_et_un_test_appele_absent_est_signale() {
             },
             next: None,
             on_failure: None,
+            rewrite: None,
         }],
     };
     save_flow(a.path(), &test, Some(&flow)).unwrap();
@@ -307,6 +308,7 @@ fn flow_calling(test: &str) -> Flow {
             },
             next: None,
             on_failure: None,
+            rewrite: None,
         }],
     }
 }
@@ -526,6 +528,7 @@ fn une_extraction_desactivee_ne_fournit_pas_sa_variable_et_item_est_connu() {
             },
             next: None,
             on_failure: None,
+            rewrite: None,
         }],
     };
     save_flow(a.path(), &test, Some(&flow)).unwrap();

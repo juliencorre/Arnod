@@ -13,7 +13,7 @@ export type View =
   /** Projet ouvert depuis un workspace, ou depuis « Tous les projets » (`workspaceId` à `null`). */
   | { kind: "project"; projectId: string; workspaceId: string | null }
   /** « Catalogue des étapes » (docs/plan-accueil-non-classes.md, K1), plein écran. */
-  | { kind: "steps"; returnTo: View }
+  | { kind: "steps"; returnTo: View; projectId: string | null }
   | {
       kind: "manage";
       /** Workspace détaillé dans « Gérer les workspaces » (2d). */
@@ -126,10 +126,16 @@ export const useNavigationStore = defineStore("navigation", () => {
     };
   }
 
-  /** Affiche le catalogue des étapes (K1) ; « Retour » ramène à la vue d'où l'on vient. */
-  function showSteps(): void {
-    if (view.value.kind === "steps") return;
-    view.value = { kind: "steps", returnTo: view.value };
+  /**
+   * Affiche le catalogue des étapes (K1), vu depuis le projet `projectId` (V6, 4.4-c : ce qui
+   * est dans le projet, « Ajouter au projet ») ; « Retour » ramène à la vue d'où l'on vient.
+   */
+  function showSteps(projectId: string | null = null): void {
+    if (view.value.kind === "steps") {
+      view.value = { ...view.value, projectId };
+      return;
+    }
+    view.value = { kind: "steps", returnTo: view.value, projectId };
   }
 
   /** Quitte le catalogue des étapes. */

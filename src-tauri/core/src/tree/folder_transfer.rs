@@ -22,7 +22,6 @@ use super::{
     folder_template, folder_variables_raw, free_folder_name, is_request_file, relative_path,
     rename_folder_settings, resolve, set_folder_tags_raw,
 };
-use crate::contract::file as contract_file;
 use crate::environment;
 use crate::error::{CommandError, CommandErrorKind};
 use crate::flow::store as flows;
@@ -51,10 +50,6 @@ fn invalid(message: impl Into<String>) -> CommandError {
 
 fn not_found(message: &str) -> CommandError {
     CommandError::new(CommandErrorKind::NotFound, message)
-}
-
-fn read_text(path: &Path) -> Result<String, CommandError> {
-    fs::read_to_string(path).map_err(|e| CommandError::io("Lecture impossible", path, &e))
 }
 
 fn same_place(a: &Path, b: &Path) -> bool {
@@ -499,7 +494,9 @@ fn write(
                 .map_err(|e| CommandError::io("Création du dossier impossible", parent, &e))?;
             undo.created_dir(parent.to_path_buf());
         }
-        contract_file::write_text(data, &read_text(from)?)?;
+        // Un classeur se copie octet pour octet, comme un CSV (4.7-a bis).
+        let bytes = fs::read(from).map_err(|e| CommandError::io("Lecture impossible", from, &e))?;
+        crate::dataset::write_bytes(data, &bytes)?;
         undo.created(data.clone());
     }
     flows::copy_into(source_root, path, target_root, &to_rel)?;

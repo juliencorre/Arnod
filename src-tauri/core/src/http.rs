@@ -38,6 +38,11 @@ pub struct HttpResponse {
     pub total_ms: u64,
     /// Lot K (5.1-c) : où le temps est passé.
     pub timeline: Timeline,
+    /// V3 lot C (4.5-c) : fil d'une connexion WebSocket ; le corps est alors le message
+    /// attendu (sinon le dernier reçu).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub websocket: Option<crate::websocket::WsTranscript>,
 }
 
 /// Chronologie d'un envoi (lot K, écran 5.1-c), en ms : DNS, connexion (TCP et TLS), attente du
@@ -189,7 +194,7 @@ fn network(error: &reqwest::Error, url: &str) -> CommandError {
 
 /// En-têtes vérifiés avant l'envoi : un nom ou une valeur refusés par HTTP
 /// sont nommés, au lieu d'une « adresse invalide ».
-fn checked_headers(
+pub(crate) fn checked_headers(
     headers: &[(String, String)],
 ) -> Result<Vec<(HeaderName, HeaderValue)>, CommandError> {
     headers
@@ -294,7 +299,9 @@ async fn run(client: &reqwest::Client, prepared: &Prepared) -> Result<HttpRespon
     for (name, value) in headers {
         builder = builder.header(name, value);
     }
-    if let Some(body) = &prepared.body {
+    if let Some(bytes) = &prepared.bytes {
+        builder = builder.body(bytes.clone());
+    } else if let Some(body) = &prepared.body {
         builder = builder.body(body.clone());
     }
     let started = Instant::now();
@@ -353,6 +360,7 @@ async fn run(client: &reqwest::Client, prepared: &Prepared) -> Result<HttpRespon
             millis(total.saturating_sub(wait)),
             millis(total),
         ),
+        websocket: None,
     })
 }
 
@@ -375,6 +383,11 @@ mod tests {
             used: Vec::new(),
             oauth2: None,
             hidden: Vec::new(),
+            upload: None,
+            bytes: None,
+            client_cert: None,
+            ntlm: None,
+            wsse: None,
         }
     }
 

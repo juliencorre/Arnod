@@ -1,8 +1,13 @@
 //! Certificats de test (ECDSA P-256), construits en DER avec `ring` déjà présent : autorité,
 //! certificat de serveur, expiré ou pour un autre nom, auto-signé. Aucune clé n'est versionnée.
 
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::Arc;
+
 use ring::rand::SystemRandom;
 use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
+use rustls::pki_types::CertificateDer;
 
 /// Clé de test et son PKCS#8.
 pub struct Key {
@@ -153,4 +158,63 @@ pub fn certificate(spec: &Spec<'_>, key: &Key, issuer: Option<(&Spec<'_>, &Key)>
     let mut bits = vec![0u8];
     bits.extend_from_slice(signature.as_ref());
     seq(&[tbs, algorithm, tlv(0x03, &bits)])
+}
+
+/// PFX de `der` et de sa clé, chiffré par `passphrase` (V3 lot D).
+pub fn pfx(der: &[u8], key: &Key, passphrase: &str) -> Vec<u8> {
+    use p12_keystore::{
+        Certificate, KeyStore, KeyStoreEntry, LocalKeyId, PrivateKey, PrivateKeyChain,
+    };
+    let chain = PrivateKeyChain::new(
+        LocalKeyId(vec![1]),
+        PrivateKey::from_der(&key.pkcs8).unwrap(),
+        [Certificate::from_der(der).unwrap()],
+    );
+    let mut store = KeyStore::new();
+    store.add_entry("poste", KeyStoreEntry::PrivateKeyChain(chain));
+    store.writer(passphrase).write().unwrap()
+}
+
+/// Serveur https qui exige un certificat client signé par `client_ca`.
+#[allow(deprecated)] // ring, comme `tls::provider`
+pub fn mtls_server(chain: Vec<CertificateDer<'static>>, key: &Key, client_ca: &[u8]) -> u16 {
+    let key = rustls::pki_types::PrivateKeyDer::Pkcs8(key.pkcs8.clone().into());
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(CertificateDer::from(client_ca.to_vec())).unwrap();
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+        Arc::new(roots),
+        provider.clone(),
+    )
+    .build()
+    .unwrap();
+    let config = Arc::new(
+        rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_client_cert_verifier(verifier)
+            .with_single_cert(chain, key)
+            .unwrap(),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let config = config.clone();
+            std::thread::spawn(move || {
+                let Ok(conn) = rustls::ServerConnection::new(config) else {
+                    return;
+                };
+                let mut tls = rustls::StreamOwned::new(conn, stream);
+                let mut buf = [0u8; 4096];
+                if matches!(tls.read(&mut buf), Ok(n) if n > 0) {
+                    let _ = tls.write_all(
+                        b"HTTP/1.1 200 OK\r\ncontent-length: 9\r\nconnection: close\r\n\r\nreconnu !",
+                    );
+                    let _ = tls.flush();
+                }
+            });
+        }
+    });
+    port
 }

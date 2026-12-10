@@ -16,9 +16,46 @@ export const FAMILY_LABELS: Record<StepFamily, string> = {
   files: "Fichiers",
 };
 
-/** Moteur d'une nature : « intégré » ou « WASM ». */
+/** Moteur d'une nature : « intégré », « navigateur » (IHM) ou « WASM » (4.4-c). */
 export function engineLabel(engine: StepEngine): string {
-  return engine.kind === "builtin" ? "intégré" : "WASM";
+  if (engine.kind === "wasm") return "WASM";
+  return engine.id === "ui" ? "navigateur" : "intégré";
+}
+
+/** Filtre des onglets du catalogue (4.4-c). */
+export type CatalogFilter = "all" | "project" | "updates" | "new";
+
+/** Onglets du catalogue, dans l'ordre (4.4-c). */
+export const CATALOG_FILTERS: { id: CatalogFilter; label: string }[] = [
+  { id: "all", label: "Toutes" },
+  { id: "project", label: "Dans le projet" },
+  { id: "updates", label: "Mises à jour" },
+  { id: "new", label: "Nouvelles" },
+];
+
+/** La nature passe-t-elle le filtre ? Filtre d'affichage. */
+export function inFilter(nature: StepNature, filter: CatalogFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "project":
+      return nature.inProject;
+    case "updates":
+      return nature.update;
+    case "new":
+      return nature.new;
+  }
+}
+
+/** Version affichée : « 0.9.0 → 1.0.0 » quand une mise à jour attend, sinon celle du projet. */
+export function versionLabel(nature: StepNature): string {
+  if (nature.update && nature.pinned !== null) return `${nature.pinned} → ${nature.version}`;
+  return nature.pinned ?? nature.version;
+}
+
+/** « 2 400 projets » (4.4-d). */
+export function projectsLabel(count: number): string {
+  return `${count.toLocaleString("fr-FR")} projet${count > 1 ? "s" : ""}`;
 }
 
 /** Valeur affichée d'un champ : saisie, sinon valeur par défaut, sinon première option. */
@@ -69,5 +106,7 @@ export function fieldKindLabel(field: StepField): string {
       return "une ligne de texte";
     case "multiline":
       return "plusieurs lignes";
+    case "secret":
+      return "gardé au coffre du poste";
   }
 }

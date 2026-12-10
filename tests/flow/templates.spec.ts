@@ -174,6 +174,9 @@ describe("templates (4.8-b à 4.8-d)", () => {
                 content:
                   '{"customerId":"cus_31","items":[{"sku":"TSH","qty":2}],"coupon":"BIENVENUE"}',
                 form: [],
+                parts: [],
+                file: "",
+                contentType: "",
               },
             ],
             selected: 0,
@@ -209,7 +212,7 @@ describe("« Plus » (1.2-d bis)", () => {
   it("propose Templates avec sa raison d'être ; « Afficher » garde la section affichée", async () => {
     let core;
     ({ app, core } = await openProject());
-    const toggle = app.get('[aria-label="Plus de sections pour boutique-tests : 1"]');
+    const toggle = app.get('[aria-label="Plus de sections pour boutique-tests : 6"]');
     await toggle.trigger("click");
     expect(app.get(".more__list").text()).toContain("Des modèles de requêtes et de tests");
     await click(app, ".more__list button", "Afficher");
@@ -218,6 +221,8 @@ describe("« Plus » (1.2-d bis)", () => {
       shown: true,
     });
     expect(app.find(".templates").exists()).toBe(true);
-    expect(app.find(".more").exists()).toBe(false);
+    // « Mocks » (V5 lot D), « Produits et versions », « Exigences », « Campagnes » et
+    // « Anomalies » (V7) restent dans « Plus ».
+    expect(app.find('[aria-label="Plus de sections pour boutique-tests : 5"]').exists()).toBe(true);
   });
 });

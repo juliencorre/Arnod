@@ -340,6 +340,11 @@ fn prepared(method: Method, body: Option<&str>) -> Prepared {
         used: Vec::new(),
         oauth2: None,
         hidden: Vec::new(),
+        upload: None,
+        bytes: None,
+        client_cert: None,
+        ntlm: None,
+        wsse: None,
     }
 }
 
@@ -499,4 +504,71 @@ fn r10_aller_retour_curl() {
     let secrets = take_secrets(&mut parsed.headers);
     assert!(secrets.is_empty());
     assert_eq!(header(&parsed, "Authorization"), Some("Bearer {{token}}"));
+}
+
+#[test]
+fn v3_fi5_multipart_et_fichier_en_curl() {
+    use crate::request::upload::{Upload, UploadPart};
+    let mut p = prepared(Method::Post, None);
+    p.headers = vec![(
+        "Content-Type".to_owned(),
+        "multipart/form-data; boundary=----arnodX".to_owned(),
+    )];
+    p.upload = Some(Upload::Multipart {
+        boundary: "----arnodX".to_owned(),
+        parts: vec![
+            UploadPart {
+                name: "titre".to_owned(),
+                value: "Facture mars".to_owned(),
+                file: false,
+                content_type: String::new(),
+            },
+            UploadPart {
+                name: "piece".to_owned(),
+                value: "fichiers/facture.pdf".to_owned(),
+                file: true,
+                content_type: "application/pdf".to_owned(),
+            },
+        ],
+    });
+    let text = render::render(&p, None);
+    assert!(
+        !text.contains("boundary"),
+        "cURL tire sa frontière : {text}"
+    );
+    assert!(text.contains("--form-string 'titre=Facture mars'"));
+    assert!(text.contains("-F 'piece=@fichiers/facture.pdf;type=application/pdf'"));
+    assert!(text.starts_with("curl -X POST"));
+
+    let mut f = prepared(Method::Put, None);
+    f.upload = Some(Upload::File {
+        path: "donnees.csv".to_owned(),
+        content_type: "text/csv".to_owned(),
+    });
+    assert!(render::render(&f, None).contains("--data-binary '@donnees.csv'"));
+}
+
+/// V3 lot D (AU3) : NTLM copié en `--ntlm -u "DOMAINE\\utilisateur:$PASSWORD"`.
+#[test]
+fn au3_ntlm_copie_avec_ntlm_et_mot_de_passe_en_variable() {
+    let mut request = Request::new("t");
+    request.url = "https://intranet.test/commandes".to_owned();
+    request.auth = Auth {
+        kind: AuthKind::Ntlm,
+        username: "{{user}}".to_owned(),
+        password: "p4ss".to_owned(),
+        domain: "BOUTIQUE".to_owned(),
+        ..Auth::default()
+    };
+    let v = vars(&[("user", "jdupont")], &[]);
+    let text = render::command(&request, &v).unwrap();
+    assert!(text.contains(" \\\n  --ntlm \\\n  -u "), "{text}");
+    assert!(
+        text.contains(r#"-u "BOUTIQUE\\jdupont:$PASSWORD""#),
+        "{text}"
+    );
+    assert!(
+        !text.contains("p4ss") && !text.contains("Authorization"),
+        "{text}"
+    );
 }
