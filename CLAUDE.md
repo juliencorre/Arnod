@@ -89,6 +89,11 @@ authentification avancée ; lots en `claude/v3-<lot>`). Lots B, A et C livrés :
 fichiers », « GraphQL » et « WebSocket » ; lot D livré (sections « Certificat client » et
 « Connexion OAuth 2 et NTLM »).
 
+**Plan d'ensemble** : toutes les fonctions restantes de la maquette (V3, import Postman, V5 à V9)
+selon `docs/plan-maquette-complete.md` ; chaque version reçoit son plan détaillé (`docs/plan-v<N>.md`)
+et chaque lot sa branche `claude/v<N>-<lot>`, testé par `cargo test`, Vitest et l'aperçu Playwright
+avant d'être poussé.
+
 ## Architecture
 
 - **Le frontend ne contient aucune logique métier.** Il affiche l'état et appelle des
