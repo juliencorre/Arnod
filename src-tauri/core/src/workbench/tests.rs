@@ -740,6 +740,19 @@ async fn r3_r4_l_avancement_et_les_statuts_sont_diffuses() {
         .start_run(&f.ctx, "D", "Local", None, false)
         .unwrap();
     let done = wait(&f.bench, started.id).await;
+    // La fin du run est diffusée juste après qu'il est marqué terminé : l'attendre aussi.
+    for _ in 0..200 {
+        if recorder
+            .runs
+            .lock()
+            .unwrap()
+            .last()
+            .is_some_and(|run| run.finished)
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 
     let runs = recorder.runs.lock().unwrap().clone();
     // En cours puis terminée, pour chaque requête, puis la fin du run.
