@@ -1,6 +1,6 @@
 [package]
 name = "arnod-cli"
-version = "0.1.1"
+version = "0.1.2"
 description = "Arnod - ligne de commande : arnod run"
 authors = ["Julien Corre"]
 license = "MIT"
