@@ -63,7 +63,7 @@ async function openRequirement(app: AppWrapper, id: string): Promise<void> {
 
 describe("libellés de l'analyse d'impact", () => {
   it("dates, résumé d'une comparaison et bandeau", () => {
-    const now = Date.parse("2026-12-09T15:00Z");
+    const now = Date.parse("2026-12-09T13:10Z");
     const local = (stamp: string): string => {
       const d = new Date(Date.parse(`${stamp}Z`));
       return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -97,7 +97,7 @@ describe("exigence modifiée (6.6-a, IM1, IM4)", () => {
   it("« Oui, ses tests sont à revoir » met à jour sur place et marque ses tests", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     // Les données du faux cœur datent du 9 décembre 2026 à 13:10 (UTC) : « aujourd'hui ».
-    vi.setSystemTime(new Date("2026-12-09T15:00Z"));
+    vi.setSystemTime(new Date("2026-12-09T13:10Z"));
     const { app, core } = await open();
     await openRequirement(app, "EX-PAI-012");
     await click(app, ".req__head button", "Modifier");
