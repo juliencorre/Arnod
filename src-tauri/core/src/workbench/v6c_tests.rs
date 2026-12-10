@@ -163,7 +163,7 @@ async fn c1_ih2_l_etape_ihm_passe_ce_qu_elle_lit_aux_etapes_suivantes() {
                 Action::Ui {
                     headless: true,
                     actions: vec![
-                        action(ActionKind::Open, By::Css, "", &address),
+                        ui::tests::open(&address),
                         action(ActionKind::Fill, By::Label, "Numéro de carte", "{{carte}}"),
                         action(ActionKind::Click, By::Text, "Payer", ""),
                         action(ActionKind::Check, By::Css, "", "Paiement accepté"),
@@ -234,7 +234,7 @@ async fn c1_r8_une_action_en_echec_arrete_le_test_avec_sa_capture() {
                 "Rembourser",
                 Action::Ui {
                     headless: true,
-                    actions: vec![action(ActionKind::Open, By::Css, "", &address), missing],
+                    actions: vec![ui::tests::open(&address), missing],
                 },
             ),
             step(
