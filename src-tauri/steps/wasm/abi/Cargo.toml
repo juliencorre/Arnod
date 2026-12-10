@@ -1,0 +1,8 @@
+[package]
+name = "arnod-step-abi"
+version = "1.0.0"
+edition = "2024"
+description = "Interface d'un module de nature d'étape d'Arnod (V6) : réseau donné par l'hôte, mémoire, entrée et sortie JSON"
+publish = false
+
+[dependencies]

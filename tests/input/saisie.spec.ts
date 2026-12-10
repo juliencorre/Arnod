@@ -44,7 +44,16 @@ const ORDER = newRequest("Créer une commande", {
   ],
   body: {
     kind: "json",
-    variants: [{ title: "", content: '{"ref":"{{$randomUUID}}"}', form: [] }],
+    variants: [
+      {
+        title: "",
+        content: '{"ref":"{{$randomUUID}}"}',
+        form: [],
+        parts: [],
+        file: "",
+        contentType: "",
+      },
+    ],
     selected: 0,
     other: "",
   },
@@ -327,6 +336,7 @@ describe("la requête en texte (5.1-b quater)", () => {
             name: "",
             value: "",
             location: "header",
+            domain: "",
             other: "",
             oauth2: emptyOAuth2(),
           },

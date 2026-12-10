@@ -24,6 +24,7 @@ fn step(id: &str, action: Action) -> Step {
         action,
         next: None,
         on_failure: None,
+        rewrite: None,
     }
 }
 
@@ -887,5 +888,38 @@ fn b_quater_une_etape_a_configurer_s_enregistre_et_echoue_a_l_execution() {
     assert_eq!(
         report.error.as_deref(),
         Some("Étape à configurer : nommez la variable.")
+    );
+}
+
+#[test]
+fn r9_une_etape_a_reecrire_empeche_le_test_de_partir() {
+    let mut groovy = step(
+        "g1",
+        Action::Script {
+            code: String::new(),
+        },
+    );
+    groovy.name = "Contrôler le total".to_owned();
+    groovy.rewrite = Some(super::Rewrite {
+        language: "groovy".to_owned(),
+        code: "assert true".to_owned(),
+        targets: BTreeMap::new(),
+    });
+    let flow = Flow {
+        on_failure: OnFailure::Stop,
+        steps: vec![request("s1", "a.yml"), groovy],
+    };
+    let fake = Fake::default();
+    let done = block(engine::run(&flow, &fake, &mut BTreeMap::new(), 0));
+    assert!(fake.played().is_empty(), "rien n'est envoyé");
+    assert!(!done.passed);
+    assert_eq!(done.failed_step.as_deref(), Some("g1"));
+    assert!(done.reason.unwrap().contains("Contrôler le total"));
+    assert!(
+        fake.last_report("g1")
+            .unwrap()
+            .error
+            .unwrap()
+            .contains("groovy")
     );
 }

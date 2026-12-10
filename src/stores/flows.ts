@@ -6,6 +6,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
+import { entryKind, entryNature, entryProtocol, type PaletteEntry } from "@/lib/flow";
 import { ipc } from "@/lib/ipc";
 import { useToastStore } from "@/stores/toasts";
 import { contentKey } from "@/stores/windows";
@@ -24,6 +25,10 @@ import type {
 
 export type FlowMode = "list" | "diagram";
 
+/** Onglet du panneau d'une étape exécutée. */
+export type StepPanelTab =
+  "result" | "sent" | "response" | "actions" | "console" | "network" | "definition";
+
 /** Copie profonde (le brouillon ne partage rien avec la vue du cœur). */
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -39,22 +44,39 @@ export const useFlowsStore = defineStore("flows", () => {
   const modes = ref<Record<string, FlowMode>>({});
   /** Dernière étape insérée, pour « Annuler l'insertion » (4.3-b quater). */
   const inserted = ref<Record<string, string | null>>({});
+  /**
+   * Onglet du panneau d'une étape exécutée (Résultat, Envoyé, Réponse, Définition), gardé d'une
+   * étape à l'autre pour comparer les étapes sur le même onglet.
+   */
+  const panelTab = ref<StepPanelTab>("result");
 
   function key(projectId: string, path: string): string {
     return contentKey({ kind: "test", projectId, path });
   }
 
+  /** Projet et chemin du test de chaque brouillon (la clé de contenu ne se relit pas). */
+  const owners = new Map<string, { projectId: string; path: string }>();
+
   /** Reprend le schéma du cœur (lecture, enregistrement, ajout). */
   function adopt(projectId: string, path: string, view: TestView): void {
+    owners.set(key(projectId, path), { projectId, path });
     workbench.tests[key(projectId, path)] = view;
     drafts.value[key(projectId, path)] = clone(view.flow);
   }
 
-  /** Lit le test et son schéma. */
-  async function load(projectId: string, path: string): Promise<TestView> {
+  /**
+   * Lit le test et son schéma. Une modification faite pendant la lecture (frappe dans le panneau
+   * de l'étape pendant que l'arborescence est relue) est gardée : `false`, le brouillon n'a pas
+   * été remplacé et reste à enregistrer.
+   */
+  async function load(projectId: string, path: string): Promise<boolean> {
+    const k = key(projectId, path);
+    const before = JSON.stringify(drafts.value[k] ?? null);
     const view = await workbench.loadTest(projectId, path);
-    drafts.value[key(projectId, path)] = clone(view.flow);
-    return view;
+    if (JSON.stringify(drafts.value[k] ?? null) !== before) return false;
+    owners.set(k, { projectId, path });
+    drafts.value[k] = clone(view.flow);
+    return true;
   }
 
   function draft(projectId: string, path: string): Flow | null {
@@ -91,6 +113,35 @@ export const useFlowsStore = defineStore("flows", () => {
     if (!flow) return;
     const view = await ipc.flowSave(projectId, path, clone(flow));
     adopt(projectId, path, view);
+    // La barre latérale de cette fenêtre suit (4.2-a) : l'événement du cœur n'y revient pas.
+    await workbench.refreshTree(projectId);
+  }
+
+  /**
+   * Avant une action sur l'arborescence (transférer, glisser) : enregistre le schéma modifié de
+   * chaque test que l'action touche (`places` : projet, puis le test ou un dossier qui le
+   * contient ; `""` : tout le projet). Rend le chemin des tests restés non enregistrés.
+   */
+  async function saveTouching(places: { projectId: string; paths: string[] }[]): Promise<string[]> {
+    const failed: string[] = [];
+    for (const [k, owner] of owners) {
+      const touched = places.some(
+        (place) =>
+          place.projectId === owner.projectId &&
+          place.paths.some(
+            (path) => path === "" || owner.path === path || owner.path.startsWith(`${path}/`),
+          ),
+      );
+      const flow = drafts.value[k];
+      if (!touched || !flow) continue;
+      if (JSON.stringify(flow) === JSON.stringify(workbench.tests[k]?.flow ?? null)) continue;
+      try {
+        await save(owner.projectId, owner.path);
+      } catch {
+        failed.push(owner.path);
+      }
+    }
+    return failed;
   }
 
   /**
@@ -100,14 +151,23 @@ export const useFlowsStore = defineStore("flows", () => {
   async function add(
     projectId: string,
     path: string,
-    kind: StepKind,
+    kind: PaletteEntry,
     placement: StepPlacement,
     name: string | null = null,
   ): Promise<string> {
     await save(projectId, path);
-    const added = await ipc.flowAddStep(projectId, path, kind, placement, name);
+    const added = await ipc.flowAddStep(
+      projectId,
+      path,
+      entryKind(kind),
+      placement,
+      name,
+      entryProtocol(kind),
+      entryNature(kind),
+    );
     const view = await workbench.loadTest(projectId, path);
     adopt(projectId, path, view);
+    await workbench.refreshTree(projectId);
     selected.value[key(projectId, path)] = added.step;
     inserted.value[key(projectId, path)] = added.step;
     return added.step;
@@ -118,6 +178,7 @@ export const useFlowsStore = defineStore("flows", () => {
     await save(projectId, path);
     const view = await ipc.flowRemoveStep(projectId, path, id);
     adopt(projectId, path, view);
+    await workbench.refreshTree(projectId);
     const k = key(projectId, path);
     if (selected.value[k] === id) selected.value[k] = null;
     if (inserted.value[k] === id) inserted.value[k] = null;
@@ -248,6 +309,7 @@ export const useFlowsStore = defineStore("flows", () => {
     drafts,
     selected,
     inserted,
+    panelTab,
     key,
     load,
     draft,
@@ -255,6 +317,7 @@ export const useFlowsStore = defineStore("flows", () => {
     setStep,
     move,
     save,
+    saveTouching,
     add,
     remove,
     undoInsert,

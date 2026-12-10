@@ -114,6 +114,7 @@ fn step(id: &str, name: &str, action: Action) -> Step {
         action,
         next: None,
         on_failure: None,
+        rewrite: None,
     }
 }
 

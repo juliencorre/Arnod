@@ -35,7 +35,21 @@
         "test": true,
         "tags": [],
         "template": null,
-        "steps": 2
+        "steps": 2,
+        "flowSteps": [
+          {
+            "id": "r:creer.yml",
+            "kind": "request",
+            "name": "",
+            "file": "creer.yml"
+          },
+          {
+            "id": "r:lister.yml",
+            "kind": "request",
+            "name": "",
+            "file": "lister.yml"
+          }
+        ]
       },
       {
         "kind": "request",
@@ -97,7 +111,21 @@
         "test": true,
         "tags": [],
         "template": null,
-        "steps": 2
+        "steps": 2,
+        "flowSteps": [
+          {
+            "id": "r:creer.yml",
+            "kind": "request",
+            "name": "",
+            "file": "creer.yml"
+          },
+          {
+            "id": "r:lister.yml",
+            "kind": "request",
+            "name": "",
+            "file": "lister.yml"
+          }
+        ]
       },
       {
         "kind": "request",
@@ -146,6 +174,10 @@
       "location": "header",
       "other": "",
       "oauth2": {
+        "flow": "clientCredentials",
+        "authorizationUrl": "",
+        "callbackUrl": "",
+        "pkceDisabled": false,
         "accessTokenUrl": "",
         "clientId": "",
         "clientSecret": "",
@@ -153,7 +185,8 @@
         "credentials": "basicAuthHeader",
         "tokenPlacement": "header",
         "tokenName": "Authorization"
-      }
+      },
+      "domain": ""
     },
     "body": {
       "kind": "none",
@@ -191,6 +224,31 @@
         "encodeUrl": true
       },
       "variables": []
+    },
+    "protocol": "http",
+    "graphql": {
+      "query": "",
+      "variables": ""
+    },
+    "websocket": {
+      "message": "",
+      "timeoutMs": 5000,
+      "close": true
+    },
+    "soap": {
+      "service": "",
+      "operation": "",
+      "version": "1.1",
+      "action": "",
+      "addressing": false,
+      "attachments": [],
+      "security": {
+        "usernameToken": true,
+        "digest": true,
+        "timestamp": true,
+        "ttl": 300,
+        "sign": false
+      }
     }
   }
 }

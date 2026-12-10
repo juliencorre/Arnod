@@ -3,6 +3,7 @@
 //! Les secrets ne sont jamais écrits : à leur place, une variable du shell
 //! (`$TOKEN`), marquée dans le texte par [`placeholder`] avant l'écriture.
 
+use crate::request::upload::Upload;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::CommandError;
@@ -102,7 +103,8 @@ pub fn quote(arg: &str) -> String {
 /// d'une authentification Basic, passés par `-u` (mot de passe en variable).
 pub fn render(prepared: &Prepared, user: Option<&str>) -> String {
     let mut first = String::from("curl");
-    match (prepared.method, prepared.body.is_some()) {
+    let has_body = prepared.body.is_some() || prepared.upload.is_some();
+    match (prepared.method, has_body) {
         (Method::Get, false) => {}
         (Method::Head, false) => first.push_str(" -I"),
         (method, _) => {
@@ -114,12 +116,43 @@ pub fn render(prepared: &Prepared, user: Option<&str>) -> String {
     first.push_str(&quote(&prepared.url));
     let mut lines = vec![first];
     for (name, value) in &prepared.headers {
+        // V3 lot B : cURL tire sa propre frontière (FI5).
+        if matches!(prepared.upload, Some(Upload::Multipart { .. }))
+            && name.eq_ignore_ascii_case("content-type")
+        {
+            continue;
+        }
         lines.push(format!("-H {}", quote(&format!("{name}: {value}"))));
     }
     if let Some(user) = user {
         lines.push(format!("-u {}", quote(user)));
     }
-    if let Some(body) = &prepared.body {
+    if let Some(upload) = &prepared.upload {
+        match upload {
+            Upload::Multipart { parts, .. } => {
+                for part in parts {
+                    let value = if part.file {
+                        let mut value = format!("@{}", form_path(&part.value));
+                        if !part.content_type.trim().is_empty() {
+                            value.push_str(&format!(";type={}", part.content_type.trim()));
+                        }
+                        format!("{}={value}", part.name)
+                    } else {
+                        format!("{}={}", part.name, part.value)
+                    };
+                    let option = if part.file { "-F" } else { "--form-string" };
+                    lines.push(format!("{option} {}", quote(&value)));
+                }
+            }
+            Upload::File { path, .. } => {
+                lines.push(format!("--data-binary {}", quote(&format!("@{path}"))));
+            }
+            // V5 (R6) : cURL n'écrit pas de `multipart/related` ; l'enveloppe part seule.
+            Upload::Related { envelope, .. } => {
+                lines.push(format!("--data {}", quote(envelope)));
+            }
+        }
+    } else if let Some(body) = &prepared.body {
         // `--data` lirait un fichier pour une valeur commençant par `@`.
         let option = if body.starts_with('@') {
             "--data-raw"
@@ -152,6 +185,7 @@ pub fn command(request: &Request, variables: &Variables) -> Result<String, Comma
         copy.auth = inherited.auth.clone();
     }
     let mut user = None;
+    let mut ntlm = false;
     match copy.auth.kind {
         AuthKind::Bearer => copy.auth.token = placeholder("TOKEN"),
         // Lot H : le jeton OAuth 2 part comme un Bearer, toujours remplacé par $TOKEN.
@@ -160,6 +194,22 @@ pub fn command(request: &Request, variables: &Variables) -> Result<String, Comma
             copy.auth.token = placeholder("TOKEN");
         }
         AuthKind::ApiKey => copy.auth.value = placeholder("API_KEY"),
+        // V5 lot B : WS-Security est ajouté à l'enveloppe à l'envoi ; cURL envoie l'enveloppe
+        // écrite, sans en-tête d'authentification.
+        AuthKind::Wsse => copy.auth.kind = AuthKind::None,
+        // V3 lot D (AU3) : cURL négocie lui-même NTLM (`--ntlm`).
+        AuthKind::Ntlm => {
+            let name = fill(&copy.auth.username, &values);
+            let domain = fill(&copy.auth.domain, &values);
+            let name = if domain.trim().is_empty() || name.contains('\\') {
+                name
+            } else {
+                format!("{}\\{name}", domain.trim())
+            };
+            user = Some(format!("{name}:{}", placeholder("PASSWORD")));
+            ntlm = true;
+            copy.auth.kind = AuthKind::None;
+        }
         AuthKind::Basic => {
             user = Some(format!(
                 "{}:{}",
@@ -179,5 +229,19 @@ pub fn command(request: &Request, variables: &Variables) -> Result<String, Comma
     // Une variable du shell dans un paramètre encodé reste lisible.
     prepared.url = prepared.url.replace("%01", &MARK.to_string());
     hide_credentials(&mut prepared.headers);
-    Ok(render(&prepared, user.as_deref()))
+    let mut text = render(&prepared, user.as_deref());
+    if ntlm {
+        text = text.replacen(" \\\n  -u ", " \\\n  --ntlm \\\n  -u ", 1);
+    }
+    Ok(text)
+}
+
+/// Chemin d'une partie fichier de `-F` : entre guillemets doubles s'il contient `,`, `;`, `"`
+/// ou `\` (syntaxe de cURL, `"` et `\` précédés d'un antislash) ; tel quel sinon.
+fn form_path(path: &str) -> String {
+    if path.contains([',', ';', '"', '\\']) {
+        format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\""))
+    } else {
+        path.to_owned()
+    }
 }

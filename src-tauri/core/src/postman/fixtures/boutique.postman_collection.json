@@ -1,0 +1,133 @@
+{
+  "info": {
+    "_postman_id": "0d1c6f7e-0000-4000-8000-000000000001",
+    "name": "Boutique",
+    "description": "API de la boutique de démonstration.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [{ "key": "baseUrl", "value": "https://boutique.example.test" }],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": { "type": "text/javascript", "exec": ["pm.variables.set(\"trace\", Date.now());"] }
+    }
+  ],
+  "item": [
+    {
+      "name": "Authentification",
+      "item": [
+        {
+          "name": "Obtenir un jeton",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"client\": \"{{clientId}}\", \"secret\": \"{{clientSecret}}\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/token",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "token"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Statut 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "var json = pm.response.json();",
+                  "pm.environment.set(\"token\", json.access_token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Commandes",
+      "description": "Gestion des commandes.",
+      "item": [
+        {
+          "name": "Lister les commandes",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/orders?page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["orders"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20", "disabled": true }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Liste\", () => {",
+                  "  pm.expect(pm.response.json().total).to.be.above(0);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "if (pm.response.code === 200) { console.log(\"ok\"); }"
+                ]
+              }
+            }
+          ],
+          "response": [{ "name": "Exemple", "code": 200, "body": "{}" }]
+        },
+        {
+          "name": "Créer une commande",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Request-Id", "value": "{{$guid}}" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "sku", "value": "ABC-1" },
+                { "key": "quantite", "value": "2" }
+              ]
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "Commande par GraphQL",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "graphql",
+              "graphql": { "query": "query { order(id: 1) { id } }", "variables": "" }
+            },
+            "url": "{{baseUrl}}/graphql"
+          }
+        },
+        {
+          "name": "Signature AWS",
+          "request": {
+            "auth": { "type": "awsv4", "awsv4": [] },
+            "method": "GET",
+            "url": "{{baseUrl}}/s3"
+          }
+        }
+      ]
+    },
+    {
+      "name": "contracts",
+      "item": []
+    }
+  ]
+}

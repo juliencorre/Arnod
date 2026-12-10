@@ -7,6 +7,8 @@
 import { computed, ref } from "vue";
 
 import SectionHeading from "@/components/ui/SectionHeading.vue";
+import { useFolderDrop } from "@/composables/useFolderDrop";
+import { startFolderDrag } from "@/lib/requestDrag";
 import { useTemplatesStore } from "@/stores/templates";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { TemplateKind, TemplateSummary } from "@/types/ipc";
@@ -17,6 +19,22 @@ const templates = useTemplatesStore();
 const workbench = useWorkbenchStore();
 const expanded = ref(true);
 const list = computed(() => templates.list(props.projectId));
+
+/**
+ * Un test ou un dossier déposé sur la section en devient un template ; un template glissé vers
+ * un dossier du référentiel (ce projet ou un autre) en devient un test.
+ */
+const drop = useFolderDrop(() => props.projectId, true);
+const dropping = drop.dropping;
+
+function onDragStart(event: DragEvent, item: TemplateSummary): void {
+  startFolderDrag(event, {
+    projectId: props.projectId,
+    path: item.path,
+    name: item.name,
+    template: true,
+  });
+}
 
 const KINDS: Record<TemplateKind, string> = {
   test: "test",
@@ -42,8 +60,11 @@ const groups = computed(() => {
 <template>
   <section
     class="templates"
-    :class="{ 'band--open': expanded }"
+    :class="{ 'band--open': expanded, 'templates--drop': dropping }"
     :aria-label="`Templates de ${projectId}`"
+    @dragover="drop.onDragOver"
+    @dragleave="drop.onDragLeave"
+    @drop="drop.onDrop"
   >
     <SectionHeading
       icon="templates"
@@ -60,6 +81,8 @@ const groups = computed(() => {
             type="button"
             class="templates__row"
             :class="{ 'templates__row--nested': group.category !== '' }"
+            draggable="true"
+            @dragstart="onDragStart($event, item)"
             @click="workbench.openFolder(projectId, item.path, true)"
             @dblclick="workbench.openFolder(projectId, item.path)"
           >
@@ -77,6 +100,10 @@ const groups = computed(() => {
 </template>
 
 <style scoped>
+.templates--drop {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
 /* 1.2-h : contenu de la bande, trait sous l'icône de la section ; 2 px entre deux lignes. */
 .templates__list {
   position: relative;

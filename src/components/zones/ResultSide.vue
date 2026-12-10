@@ -76,7 +76,10 @@ const failures = computed(
   () => outcome.value?.assertions.filter((a) => !a.passed && !a.ignored) ?? [],
 );
 
-const tabSet = computed(() => resultTabs(state.value, expected.value));
+/** V3 lot C (4.5-c) : connexion WebSocket, son fil dans « Messages ». */
+const websocket = computed(() => editor.value?.draft?.protocol === "websocket");
+const transcript = computed(() => outcome.value?.response.websocket ?? null);
+const tabSet = computed(() => resultTabs(state.value, expected.value, websocket.value));
 const tab = computed<ResultTab>({
   get: () =>
     openResultTab(editorView.resultOf(props.editorKey), state.value, {
@@ -84,6 +87,7 @@ const tab = computed<ResultTab>({
       linked: linked.value,
       received: outcome.value !== null,
       failing: failures.value.length > 0,
+      websocket: websocket.value,
     }),
   set: (value) => {
     editorView.setResult(props.editorKey, value);
@@ -295,6 +299,27 @@ function tabStop(id: ResultTab): 0 | -1 {
         </span>
         <span>{{ formatDuration(failure.elapsedMs) }}</span>
         <span>0 o</span>
+      </template>
+      <!-- V3 lot C (4.5-c, WS3) : « Connecté depuis 4,2 s · 3 messages ». -->
+      <template v-else-if="outcome && transcript">
+        <span class="result__code result__code--ok" role="status">Connecté</span>
+        <span
+          >depuis {{ formatDuration(transcript.connectedMs) }} ·
+          {{ countLabel(transcript.messages.length, "message", "messages") }}</span
+        >
+        <button
+          v-if="verdict"
+          type="button"
+          class="result__verdict"
+          :class="verdict.ok ? 'result__verdict--ok' : 'result__verdict--ko'"
+          title="Voir les assertions"
+          @click="tab = 'assertions'"
+        >
+          <span aria-hidden="true">{{ verdict.ok ? "✓" : "✕" }}</span> {{ verdict.text }}
+        </button>
+        <span v-if="sentEnvironment" class="result__env" title="Environnement de l'envoi">
+          {{ sentEnvironment }}
+        </span>
       </template>
       <template v-else-if="outcome">
         <span

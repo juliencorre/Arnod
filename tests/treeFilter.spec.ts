@@ -36,6 +36,7 @@ function folder(path: string, children: TreeNode[]): TreeNode {
     tags: [],
     template: null,
     steps: 0,
+    flowSteps: [],
   };
 }
 

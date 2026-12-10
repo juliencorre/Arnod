@@ -16,7 +16,7 @@ use crate::opencollection::request::is_internal_tag;
 use crate::opencollection::schema::{self, Part};
 use crate::opencollection::{FOLDER_FILE, ROOT_FILE, yaml};
 use crate::request::file;
-use crate::request::model::{AuthKind, Method, Request};
+use crate::request::model::{AuthKind, Method, Protocol, Request};
 
 /// Dossier réservé aux environnements, à la racine du projet.
 pub const ENVIRONMENTS_DIR: &str = "environments";
@@ -26,7 +26,14 @@ pub const TEMPLATES_DIR: &str = "templates";
 pub const DATA_DIR: &str = "données";
 
 /// Dossiers réservés à la racine du projet : absents de l'arborescence, refusés comme nom.
-pub const RESERVED_DIRS: [&str; 4] = [ENVIRONMENTS_DIR, CONTRACTS_DIR, TEMPLATES_DIR, DATA_DIR];
+pub const RESERVED_DIRS: [&str; 6] = [
+    ENVIRONMENTS_DIR,
+    CONTRACTS_DIR,
+    TEMPLATES_DIR,
+    DATA_DIR,
+    crate::request::upload::FILES_DIR,
+    crate::recette::RECETTE_DIR,
+];
 
 /// Nœud de l'arborescence affichée dans la barre latérale (A1).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -53,6 +60,9 @@ pub enum TreeNode {
         template: Option<String>,
         /// Nombre d'étapes du schéma d'un test, toutes natures comprises (4.2-a) ; 0 sinon.
         steps: usize,
+        /// Étapes du schéma d'un test, toutes natures comprises, dans l'ordre (4.2-a) : la barre
+        /// latérale les montre toutes, pas seulement les requêtes ; vide hors d'un test.
+        flow_steps: Vec<TreeStep>,
     },
     Request {
         name: String,
@@ -73,6 +83,48 @@ pub enum TreeNode {
         /// seule numérotation) ; `None` hors d'un test.
         step: Option<usize>,
     },
+}
+
+/// Étape d'un test dans la barre latérale (4.2-a) : son numéro est sa place dans la liste.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TreeStep {
+    /// Identifiant de l'étape dans le schéma (`Step.id`).
+    pub id: String,
+    pub kind: crate::flow::StepKind,
+    /// Nom affiché d'une étape qui n'est pas une requête : le sien, sinon le dernier segment du
+    /// test ou du template joué, sinon sa nature ; vide pour une requête (sa ligne la nomme).
+    pub name: String,
+    /// Fichier joué par une étape requête, dans le dossier du test ; `None` sinon.
+    pub file: Option<String>,
+}
+
+impl TreeStep {
+    fn of(step: &crate::flow::Step) -> Self {
+        use crate::flow::Action;
+        let kind = step.action.step_kind();
+        let (name, file) = match &step.action {
+            Action::Request { file } => (String::new(), Some(file.clone())),
+            _ if !step.name.trim().is_empty() => (step.name.clone(), None),
+            Action::Test { test } => (last_segment(test, kind), None),
+            Action::Template { template, .. } => (last_segment(template, kind), None),
+            _ => (kind.label().to_owned(), None),
+        };
+        Self {
+            id: step.id.clone(),
+            kind,
+            name,
+            file,
+        }
+    }
+}
+
+/// Dernier segment non vide d'un chemin, sinon le libellé de la nature.
+fn last_segment(path: &str, kind: crate::flow::StepKind) -> String {
+    path.rsplit('/')
+        .find(|part| !part.is_empty())
+        .map_or_else(|| kind.label().to_owned(), str::to_owned)
 }
 
 impl TreeNode {
@@ -144,17 +196,38 @@ fn number_steps(root: &Path, ext: &crate::flow::store::Extensions, nodes: &mut [
             children,
             test,
             steps,
+            flow_steps,
             ..
         } = node
         else {
             continue;
         };
+        // V6 lot B2 : un dossier sans sous-dossier dont le schéma porte des étapes (Batch, SQL…
+        // sans requête) est aussi un test.
+        if !*test
+            && !children
+                .iter()
+                .any(|c| matches!(c, TreeNode::Folder { .. }))
+            && ext.flow(path).is_some_and(|flow| {
+                flow.steps.iter().any(|s| {
+                    matches!(
+                        s.action,
+                        crate::flow::Action::Nature { .. }
+                            | crate::flow::Action::Ui { .. }
+                            | crate::flow::Action::Manual { .. }
+                    )
+                })
+            })
+        {
+            *test = true;
+        }
         if !*test {
             number_steps(root, ext, children);
             continue;
         }
         let flow = crate::flow::edit::test_flow(root, ext, path, children);
         *steps = flow.steps.len();
+        *flow_steps = flow.steps.iter().map(TreeStep::of).collect();
         for child in children.iter_mut() {
             if let TreeNode::Request {
                 path,
@@ -492,6 +565,7 @@ fn read_dir(
                     tags: folder_tags(&path),
                     template: folder_template(&path),
                     steps: 0,
+                    flow_steps: Vec::new(),
                 },
             ));
         } else if is_request_file(&path) && !owned.contains(&relative) {
@@ -669,6 +743,7 @@ pub fn tests_view(nodes: &[TreeNode], contracts: &HashSet<String>) -> Vec<TreeNo
                 tags,
                 template,
                 steps,
+                flow_steps,
             } => {
                 let kept = tests_view(children, contracts);
                 let count: usize = kept.iter().map(TreeNode::count).sum();
@@ -684,13 +759,14 @@ pub fn tests_view(nodes: &[TreeNode], contracts: &HashSet<String>) -> Vec<TreeNo
                     tags: tags.clone(),
                     template: template.clone(),
                     steps: *steps,
+                    flow_steps: flow_steps.clone(),
                 })
             }
         })
         .collect()
 }
 
-fn relative_path(root: &Path, path: &Path) -> String {
+pub(crate) fn relative_path(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
         .components()
@@ -759,7 +835,7 @@ pub fn item_name(raw: &str) -> Result<String, CommandError> {
     })
 }
 
-fn exists_ignoring_case(dir: &Path, name: &str) -> bool {
+pub(crate) fn exists_ignoring_case(dir: &Path, name: &str) -> bool {
     fs::read_dir(dir).is_ok_and(|entries| {
         entries
             .flatten()
@@ -880,6 +956,16 @@ pub fn create_request(
     folder: &str,
     name: Option<&str>,
 ) -> Result<String, CommandError> {
+    create_request_as(root, folder, name, Protocol::Http)
+}
+
+/// Requête neuve du protocole `protocol` (V3 lot A, GQ1 : « Requête GraphQL » du menu « + »).
+pub fn create_request_as(
+    root: &Path,
+    folder: &str,
+    name: Option<&str>,
+    protocol: Protocol,
+) -> Result<String, CommandError> {
     let dir = resolve(root, folder)?;
     if !dir.is_dir() {
         return Err(CommandError::new(
@@ -887,16 +973,42 @@ pub fn create_request(
             "Le dossier n'existe plus.",
         ));
     }
+    let base = match protocol {
+        Protocol::Http => "Nouvelle requête",
+        Protocol::Graphql => "Nouvelle requête GraphQL",
+        Protocol::Websocket => "Nouvelle connexion WebSocket",
+        Protocol::Soap => "Nouvelle requête SOAP",
+    };
     let name = match name {
         Some(raw) => item_name(raw)?,
-        None => unique_default_name(&dir),
+        None => unique_name(&dir, base),
     };
     if request_name_taken(&dir, &name, None) {
         return Err(name_taken(&name));
     }
     let path = dir.join(free_file_name(&dir, &slug(&name)));
-    file::write(&path, &new_request(root, name))?;
-    Ok(relative_path(root, &path))
+    let request = match protocol {
+        Protocol::Http => new_request(root, name),
+        Protocol::Graphql => {
+            let mut request = Request::graphql(name);
+            if crate::environment::targets_project(root, &request.url) {
+                request.auth.kind = AuthKind::Inherit;
+            }
+            request
+        }
+        Protocol::Websocket => Request::websocket(name),
+        Protocol::Soap => {
+            let mut request = Request::soap(name);
+            if crate::environment::targets_project(root, &request.url) {
+                request.auth.kind = AuthKind::Inherit;
+            }
+            request
+        }
+    };
+    file::write(&path, &request)?;
+    let relative = relative_path(root, &path);
+    crate::soap::store::save(root, &relative, &request)?;
+    Ok(relative)
 }
 
 /// Requête neuve `name` du projet `root` (S13, étude des parcours) : « Hériter » quand son
@@ -910,8 +1022,7 @@ pub(crate) fn new_request(root: &Path, name: impl Into<String>) -> Request {
     request
 }
 
-fn unique_default_name(dir: &Path) -> String {
-    let base = "Nouvelle requête";
+fn unique_name(dir: &Path, base: &str) -> String {
     let mut name = base.to_owned();
     let mut n = 2;
     while request_name_taken(dir, &name, None) {
@@ -1042,6 +1153,14 @@ pub fn duplicate(root: &Path, path: &str) -> Result<String, CommandError> {
     Ok(relative_path(root, &target))
 }
 
+/// Copie un dossier sous un autre nom (V7, version d'un test) : le nom de son `folder.yml`
+/// suit.
+pub(crate) fn copy_folder_as(source: &Path, target: &Path, name: &str) -> Result<(), CommandError> {
+    batch::copy_dir(source, target)?;
+    rename_folder_settings(target, name);
+    Ok(())
+}
+
 /// Le nom d'un dossier dans son `folder.yml`, s'il en a un, suit le renommage
 /// (Bruno l'affiche à la place du nom du dossier).
 fn rename_folder_settings(folder: &Path, name: &str) {
@@ -1131,13 +1250,14 @@ pub fn requests_in(root: &Path, folder: &str) -> Result<Vec<String>, CommandErro
 }
 
 pub mod batch;
+pub mod folder_transfer;
 pub mod transfer;
 pub mod undo;
 
 mod test;
 pub use test::{
-    CreatedTest, StepView, TestView, VariableUser, add_step, create_test, create_test_named,
-    extracted_before, is_test, step_view, test_view, variable_users,
+    CreatedTest, StepView, TestView, VariableUser, add_step, create_test, create_test_from,
+    create_test_named, extracted_before, is_test, step_view, test_view, variable_users,
 };
 
 #[cfg(test)]

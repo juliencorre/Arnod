@@ -5,10 +5,14 @@
  */
 import { computed, useId } from "vue";
 
+import BodyFileCell from "@/components/workbench/BodyFileCell.vue";
+import MultipartEditor from "@/components/workbench/MultipartEditor.vue";
 import PairsEditor from "@/components/workbench/PairsEditor.vue";
 import { useKnownVariables, vVariables } from "@/lib/variables";
 import type { Body, BodyKind, BodyVariant } from "@/types/ipc";
 
+/** Projet de la requête : les fichiers d'un corps sont rangés dans son dossier (V3, lot B). */
+const props = defineProps<{ projectId?: string }>();
 const body = defineModel<Body>({ required: true });
 
 const KINDS: { id: BodyKind; label: string }[] = [
@@ -17,7 +21,13 @@ const KINDS: { id: BodyKind; label: string }[] = [
   { id: "xml", label: "XML" },
   { id: "text", label: "Texte" },
   { id: "form", label: "Formulaire" },
+  { id: "multipart", label: "Formulaire multipart" },
+  { id: "file", label: "Fichier" },
 ];
+
+function emptyVariant(): BodyVariant {
+  return { title: "", content: "", form: [], parts: [], file: "", contentType: "" };
+}
 
 const known = useKnownVariables();
 const typeId = useId();
@@ -36,20 +46,23 @@ function setKind(kind: BodyKind): void {
   const value = body.value;
   value.kind = kind;
   if (kind !== "none" && value.variants.length === 0) {
-    value.variants.push({ title: "", content: "", form: [] });
+    value.variants.push(emptyVariant());
   }
   if (value.selected >= value.variants.length) value.selected = 0;
 }
 
 function addVariant(): void {
   const value = body.value;
-  const base = current.value ?? { title: "", content: "", form: [] };
+  const base = current.value ?? emptyVariant();
   const first = value.variants[0];
   if (!named.value && first) first.title = "Variante 1";
   value.variants.push({
     title: `Variante ${String(value.variants.length + 1)}`,
     content: base.content,
     form: base.form.map((pair) => ({ ...pair })),
+    parts: base.parts.map((part) => ({ ...part })),
+    file: base.file,
+    contentType: base.contentType,
   });
   value.selected = value.variants.length - 1;
 }
@@ -113,20 +126,42 @@ function select(index: number): void {
           Supprimer la variante
         </button>
       </div>
-      <PairsEditor
-        v-if="body.kind === 'form'"
-        v-model="current.form"
-        label="Champs du formulaire"
-        add-label="+ Champ"
-      />
-      <textarea
-        v-else
-        v-model="current.content"
-        v-variables="known"
-        class="body__content"
-        spellcheck="false"
-        aria-label="Contenu du corps"
-      />
+      <!-- Une clé par type et par variante : le calque des variables d'une zone de texte ne gêne pas
+           le changement, et un dépôt en cours ne se pose jamais sur une autre variante. -->
+      <div :key="`${body.kind}-${String(body.selected)}`" class="body__editor">
+        <MultipartEditor
+          v-if="body.kind === 'multipart' && props.projectId"
+          v-model="current.parts"
+          :project-id="props.projectId"
+        />
+        <div v-else-if="body.kind === 'file' && props.projectId" class="body__file">
+          <BodyFileCell v-model="current.file" :project-id="props.projectId" label="corps" />
+          <label class="body__file-type">
+            <span>Type</span>
+            <input
+              v-model="current.contentType"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="déduit du nom"
+            />
+          </label>
+        </div>
+        <PairsEditor
+          v-else-if="body.kind === 'form'"
+          v-model="current.form"
+          label="Champs du formulaire"
+          add-label="+ Champ"
+        />
+        <textarea
+          v-else
+          v-model="current.content"
+          v-variables="known"
+          class="body__content"
+          spellcheck="false"
+          aria-label="Contenu du corps"
+        />
+      </div>
       <p v-if="named" class="hint">La variante sélectionnée part à l'envoi.</p>
     </template>
   </div>
@@ -189,6 +224,41 @@ function select(index: number): void {
   border-color: var(--color-text);
   background: var(--color-chip);
   font-weight: 600;
+}
+
+.body__editor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.body__file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.body__file-type {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--text-body);
+  color: var(--color-muted);
+}
+
+.body__file-type input {
+  box-sizing: border-box;
+  width: 12rem;
+  min-height: var(--control-sm);
+  padding: 0.1875rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--text-body);
+  color: var(--color-text);
+  background-color: var(--color-surface);
 }
 
 .body__name {

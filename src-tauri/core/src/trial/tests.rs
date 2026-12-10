@@ -34,6 +34,7 @@ fn response(status: u16, body: &str) -> HttpResponse {
         receive_ms: 2,
         total_ms: 12,
         timeline: Default::default(),
+        websocket: None,
     }
 }
 
@@ -200,6 +201,7 @@ fn r11_numero_d_essai_libre() {
             tags: Vec::new(),
             template: None,
             steps: 0,
+            flow_steps: Vec::new(),
         },
         TreeNode::Request {
             name: "Essai rapide".to_owned(),

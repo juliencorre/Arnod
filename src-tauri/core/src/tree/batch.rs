@@ -12,7 +12,6 @@ use super::{
     duplicate, exists_ignoring_case, invalid_request, move_to, relative_path,
     rename_folder_settings, resolve,
 };
-use crate::contract::file as contract_file;
 use crate::error::CommandError;
 
 /// Action sur la sélection.
@@ -60,38 +59,101 @@ pub fn normalize(paths: &[String]) -> Vec<String> {
     kept
 }
 
-/// Textes de tous les fichiers sous `path` (le fichier lui-même s'il n'est pas un dossier).
-fn texts_under(path: &Path, out: &mut Vec<(PathBuf, String)>) -> Result<(), CommandError> {
-    if path.is_dir() {
-        let entries =
-            fs::read_dir(path).map_err(|e| CommandError::io("Lecture impossible", path, &e))?;
-        for entry in entries.flatten() {
-            texts_under(&entry.path(), out)?;
+/// Parcourt `dir` : `visit(chemin, dossier)` pour chaque élément, puis descend dans un dossier si
+/// `visit` le veut (`true`). Un lien symbolique qui ramène à un dossier en cours de parcours
+/// (boucle) est ignoré, comme dans l'arborescence ; un lien sans boucle est suivi.
+pub(crate) fn walk(
+    dir: &Path,
+    visit: &mut dyn FnMut(&Path, bool) -> Result<bool, CommandError>,
+) -> Result<(), CommandError> {
+    let mut ancestors = vec![dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf())];
+    walk_in(dir, &mut ancestors, visit)
+}
+
+fn walk_in(
+    dir: &Path,
+    ancestors: &mut Vec<PathBuf>,
+    visit: &mut dyn FnMut(&Path, bool) -> Result<bool, CommandError>,
+) -> Result<(), CommandError> {
+    let entries = fs::read_dir(dir).map_err(|e| CommandError::io("Lecture impossible", dir, &e))?;
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| CommandError::io("Lecture impossible", dir, &e))?;
+        paths.push(entry.path());
+    }
+    paths.sort();
+    for path in paths {
+        if !path.is_dir() {
+            visit(&path, false)?;
+            continue;
         }
-    } else if let Ok(text) = fs::read_to_string(path) {
-        out.push((path.to_path_buf(), text));
+        let real = path.canonicalize().unwrap_or_else(|_| path.clone());
+        if ancestors.contains(&real) {
+            continue;
+        }
+        if visit(&path, true)? {
+            ancestors.push(real);
+            walk_in(&path, ancestors, visit)?;
+            ancestors.pop();
+        }
     }
     Ok(())
 }
 
-/// Copie le dossier `source` en `target`, fichier par fichier.
+/// Textes de tous les fichiers sous `path` (le fichier lui-même s'il n'est pas un dossier).
+pub(super) fn texts_under(
+    path: &Path,
+    out: &mut Vec<(PathBuf, String)>,
+) -> Result<(), CommandError> {
+    if !path.is_dir() {
+        if let Ok(text) = fs::read_to_string(path) {
+            out.push((path.to_path_buf(), text));
+        }
+        return Ok(());
+    }
+    walk(path, &mut |file, dir| {
+        if !dir && let Ok(text) = fs::read_to_string(file) {
+            out.push((file.to_path_buf(), text));
+        }
+        Ok(true)
+    })
+}
+
+/// Retient pour « Annuler » tout `path` avant de le retirer : chaque dossier (même vide) et chaque
+/// fichier octet pour octet. Un fichier illisible arrête tout : rien n'est retiré qu'« Annuler »
+/// ne saurait remettre.
+pub(super) fn keep_for_undo(path: &Path, undo: &mut Undo) -> Result<(), CommandError> {
+    undo.restored_dir(path.to_path_buf());
+    walk(path, &mut |item, dir| {
+        if dir {
+            undo.restored_dir(item.to_path_buf());
+        } else {
+            let bytes =
+                fs::read(item).map_err(|e| CommandError::io("Lecture impossible", item, &e))?;
+            undo.restored_bytes(item.to_path_buf(), bytes);
+        }
+        Ok(true)
+    })
+}
+
+/// Copie le dossier `source` en `target`, fichier par fichier, octet pour octet.
 pub(crate) fn copy_dir(source: &Path, target: &Path) -> Result<(), CommandError> {
     fs::create_dir_all(target)
         .map_err(|e| CommandError::io("Création du dossier impossible", target, &e))?;
-    let entries =
-        fs::read_dir(source).map_err(|e| CommandError::io("Lecture impossible", source, &e))?;
-    for entry in entries.flatten() {
-        let from = entry.path();
-        let to = target.join(entry.file_name());
-        if from.is_dir() {
-            copy_dir(&from, &to)?;
+    walk(source, &mut |from, dir| {
+        let relative = from.strip_prefix(source).unwrap_or(from);
+        let to = target.join(relative);
+        if dir {
+            fs::create_dir_all(&to)
+                .map_err(|e| CommandError::io("Création du dossier impossible", &to, &e))?;
         } else {
-            let text = fs::read_to_string(&from)
-                .map_err(|e| CommandError::io("Lecture impossible", &from, &e))?;
-            contract_file::write_text(&to, &text)?;
+            let bytes =
+                fs::read(from).map_err(|e| CommandError::io("Lecture impossible", from, &e))?;
+            fs::write(&to, &bytes).map_err(|e| CommandError::io("Écriture impossible", &to, &e))?;
+            crate::watch::record_write(&to, &bytes);
         }
-    }
-    Ok(())
+        Ok(true)
+    })
 }
 
 /// Duplique un dossier à côté de lui : « <nom> (copie) ».

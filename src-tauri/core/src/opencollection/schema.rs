@@ -20,7 +20,7 @@ const SHOWN: usize = 3;
 pub enum Part {
     /// `opencollection.yml`.
     Root,
-    /// Fichier d'une requête HTTP.
+    /// Fichier d'une requête : HTTP, GraphQL ou WebSocket selon `info.type` (V3).
     HttpRequest,
     /// `folder.yml`.
     Folder,
@@ -39,7 +39,12 @@ pub fn errors(part: Part, value: &Value) -> Vec<String> {
     let target = match part {
         // Le schéma lui-même, sans le copier à chaque validation.
         Part::Root => return validate_at(doc, doc, value, "fichier"),
-        Part::HttpRequest => json!({ "$ref": "#/$defs/HttpRequest" }),
+        // Une requête, d'après `info.type` (V3 : GraphQL, WebSocket).
+        Part::HttpRequest => match value.pointer("/info/type").and_then(Value::as_str) {
+            Some("graphql") => json!({ "$ref": "#/$defs/GraphQLRequest" }),
+            Some("websocket") => json!({ "$ref": "#/$defs/WebSocketRequest" }),
+            _ => json!({ "$ref": "#/$defs/HttpRequest" }),
+        },
         Part::Folder => json!({ "$ref": "#/$defs/Folder" }),
         Part::Environment => json!({ "$ref": "#/$defs/Environment" }),
     };

@@ -3,13 +3,17 @@
  * en mémoire, sans les règles métier (testées côté Rust).
  */
 import { emptyOAuth2 } from "@/lib/auth";
+import { KIND_LABELS } from "@/lib/flow";
 import type {
+  WsSecurity,
   Assertion,
   DataTable,
   Example,
   Flow,
   FlowStep,
   FlowStepInfo,
+  ProposalRow,
+  RewriteProposal,
   FolderHooks,
   TemplateSummary,
   TemplateView,
@@ -29,15 +33,23 @@ import type {
   StepView,
   TestView,
   TreeNode,
+  TreeStep,
   VariableUser,
   NewEnvironment,
 } from "@/types/ipc";
+import { BLANK_CAPTURE } from "./fakeSteps";
+
+/** V5 lot B : options WS-Security par défaut (`WsSecurity::default`). */
+export function defaultWsSecurity(): WsSecurity {
+  return { usernameToken: true, digest: true, timestamp: true, ttl: 300, sign: false };
+}
 
 export function newRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
   return {
     name,
     description: "",
     tags: [],
+    protocol: "http",
     method: "GET",
     url: "{{baseUrl}}/",
     params: [],
@@ -50,10 +62,22 @@ export function newRequest(name: string, overrides: Partial<RequestDoc> = {}): R
       name: "",
       value: "",
       location: "header",
+      domain: "",
       other: "",
       oauth2: emptyOAuth2(),
     },
     body: { kind: "none", variants: [], selected: 0, other: "" },
+    graphql: { query: "", variables: "" },
+    websocket: { message: "", timeoutMs: 5000, close: true },
+    soap: {
+      service: "",
+      operation: "",
+      version: "1.1",
+      action: "",
+      addressing: false,
+      attachments: [],
+      security: defaultWsSecurity(),
+    },
     settings: { timeoutMs: null, followRedirects: null, maxRedirects: null, encodeUrl: null },
     docs: "",
     assertions: [
@@ -147,6 +171,18 @@ export interface FakeWorkbench {
   runBodies: Map<string, string>;
   /** Code HTTP reçu par une ligne de run, par chemin (sinon 200, ou 500 en échec). */
   runCodes: Map<string, number>;
+  /**
+   * V6 lot C : exécution d'une étape IHM jouée par un run, par `test#étape` (sinon chaque
+   * action réussit, sans capture).
+   */
+  uiRuns: Map<string, Partial<RunItem> & { ui: NonNullable<RunItem["ui"]> }>;
+  /**
+   * V7 lot D1 : réponse déjà donnée à une étape manuelle (`<test>#<étape>`) ; sans elle, le run
+   * reste en cours, l'étape en attente, jusqu'à `run_manual_answer`.
+   */
+  manualAnswers: Map<string, { verdict: "passed" | "failed" | "blocked"; comment: string }>;
+  /** Captures IHM rendues par `ui_capture`, par fichier (sinon une image vide). */
+  uiCaptures: Map<string, string>;
   /** Rapports exportés (`run_export`) : chemin rendu, `null` pour un export annulé. */
   exportPath: string | null;
   /** Numéro du dernier run. */
@@ -197,6 +233,9 @@ export function createFakeWorkbench(): FakeWorkbench {
     runChecks: new Map(),
     runBodies: new Map(),
     runCodes: new Map(),
+    uiRuns: new Map(),
+    manualAnswers: new Map(),
+    uiCaptures: new Map(),
     exportPath: "/home/julien/rapports/rapport",
     runNumber: 0,
     flows: new Map(),
@@ -252,6 +291,7 @@ export function buildTree(wb: FakeWorkbench): TreeNode[] {
         tags: wb.folderTags.get(path) ?? [],
         template: wb.instances.get(path) ?? null,
         steps: 0,
+        flowSteps: [],
       };
     });
     // Rang (`seq`) d'abord, puis le nom sans casse, comme `tree::read` (lot E, R1) ; un fichier
@@ -345,12 +385,34 @@ function numberSteps(wb: FakeWorkbench, nodes: TreeNode[]): void {
       ...files.filter((f) => !known.has(f)),
     ];
     node.steps = order.length;
+    node.flowSteps = [
+      ...stored.map((step) => treeStepOf(step)),
+      ...files
+        .filter((f) => !known.has(f))
+        .map((f) => treeStepOf({ id: `r:${f}`, name: "", kind: "request", file: f })),
+    ];
     for (const child of node.children) {
       if (child.kind !== "request" || child.contract !== null || child.invalid) continue;
       const index = order.indexOf(fileOf(child.path));
       child.step = index < 0 ? null : index + 1;
     }
   }
+}
+
+/** Étape de la barre latérale, comme `TreeStep::of` du cœur. */
+function treeStepOf(step: FlowStep): TreeStep {
+  const last = (path: string): string | undefined => path.split("/").filter(Boolean).at(-1);
+  const name =
+    step.kind === "request"
+      ? ""
+      : step.name.trim() !== ""
+        ? step.name
+        : ((step.kind === "test"
+            ? last(step.test)
+            : step.kind === "template"
+              ? last(step.template)
+              : undefined) ?? KIND_LABELS[step.kind]);
+  return { id: step.id, kind: step.kind, name, file: step.kind === "request" ? step.file : null };
 }
 
 /** Requêtes propres à une étape (Avant / Après, attente) : absentes de l'arborescence (R14). */
@@ -463,6 +525,7 @@ export function testsOf(items: RunItem[]): RunTest[] {
       test.failedStep = item.step;
       test.status = "failed";
     }
+    if (item.status === "running" && test.status === "passed") test.status = "running";
   }
   return tests;
 }
@@ -546,6 +609,9 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[], projec
       request: structuredClone(wb.requests.get(item.path) ?? null),
     });
   }
+  items.push(...uiItems(wb, folder, stopped));
+  items.push(...manualItems(wb, folder, stopped));
+  const waiting = items.some((i) => i.manual?.waiting === true);
   return {
     id: `run-${String(entries.length)}-${Math.random().toString(36).slice(2, 7)}`,
     number: wb.runNumber,
@@ -553,8 +619,8 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[], projec
     environment: wb.active,
     concurrency: 8,
     startedAt,
-    finishedAt: startedAt + 4100,
-    finished: true,
+    finishedAt: waiting ? null : startedAt + 4100,
+    finished: !waiting,
     cancelled: false,
     contract: null,
     items,
@@ -563,6 +629,121 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[], projec
     tests: testsOf(items),
     ends: [],
   };
+}
+
+/** Ce que montre une ligne d'étape manuelle après sa réponse, comme `flow::engine`. */
+const MANUAL_STATUS = { passed: "passed", failed: "failed", blocked: "error" } as const;
+const MANUAL_LABEL = { passed: "Réussi", failed: "Échec", blocked: "Bloqué" } as const;
+
+/** Applique une réponse à une ligne d'étape manuelle. */
+export function answerManual(
+  item: RunItem,
+  answer: { verdict: "passed" | "failed" | "blocked"; comment: string },
+): void {
+  const label = MANUAL_LABEL[answer.verdict];
+  const comment = answer.comment.trim();
+  item.status = MANUAL_STATUS[answer.verdict];
+  item.detail = label;
+  item.durationMs = 42_000;
+  item.error =
+    answer.verdict === "passed" ? null : comment === "" ? label : `${label} : ${comment}`;
+  if (item.manual) {
+    item.manual = { ...item.manual, waiting: false, verdict: answer.verdict, comment };
+  }
+}
+
+/** V7 lot D1 : lignes des étapes manuelles des tests du dossier, comme `Runner::manual`. */
+function manualItems(wb: FakeWorkbench, folder: string, stopped: Set<string>): RunItem[] {
+  const lines: RunItem[] = [];
+  for (const [test, flow] of wb.flows) {
+    if (folder !== "" && test !== folder && !test.startsWith(`${folder}/`)) continue;
+    flow.steps.forEach((step, index) => {
+      if (step.kind !== "manual") return;
+      const skipped = stopped.has(test);
+      const item: RunItem = {
+        path: `${test}#${step.id}`,
+        name: step.name,
+        method: "GET",
+        status: skipped ? "skipped" : "running",
+        httpStatus: null,
+        durationMs: null,
+        slow: false,
+        assertions: [],
+        error: null,
+        test,
+        step: index + 1,
+        extracted: [],
+        ...runItemFlow(),
+        kind: "manual",
+        stepId: step.id,
+        detail: skipped ? null : "en attente d'intervention",
+      };
+      if (!skipped) {
+        item.manual = {
+          name: step.name,
+          test,
+          step: index + 1,
+          action: step.action,
+          expected: step.expected.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, n: string) =>
+            n === "orderId" ? "ord_8F2kQ" : n === "total" ? "59,80" : `{{${n}}}`,
+          ),
+          waiting: true,
+          verdict: null,
+          comment: "",
+        };
+        const given = wb.manualAnswers.get(`${test}#${step.id}`);
+        if (given) answerManual(item, given);
+        if (item.status === "failed" || item.status === "error") stopped.add(test);
+      }
+      lines.push(item);
+    });
+  }
+  return lines;
+}
+
+/** V6 lot C : lignes des étapes IHM des tests du dossier, comme `Runner::ui` du cœur. */
+function uiItems(wb: FakeWorkbench, folder: string, stopped: Set<string>): RunItem[] {
+  const lines: RunItem[] = [];
+  for (const [test, flow] of wb.flows) {
+    if (folder !== "" && test !== folder && !test.startsWith(`${folder}/`)) continue;
+    flow.steps.forEach((step, index) => {
+      if (step.kind !== "ui") return;
+      const given = wb.uiRuns.get(`${test}#${step.id}`);
+      const skipped = stopped.has(test);
+      const ui = given?.ui ?? {
+        browser: "Chrome 131",
+        headless: step.headless,
+        actions: step.actions.map(() => ({ ok: true, durationMs: 120 })),
+        console: [],
+        network: [],
+        url: "",
+        title: "",
+      };
+      const status = skipped ? "skipped" : (given?.status ?? "passed");
+      if (status === "failed" || status === "error") stopped.add(test);
+      const played = ui.actions.filter((a) => a.ok).length;
+      lines.push({
+        path: `${test}#${step.id}`,
+        name: step.name,
+        method: "GET",
+        status,
+        httpStatus: null,
+        durationMs: skipped ? null : (given?.durationMs ?? 2300),
+        slow: false,
+        assertions: [],
+        error: given?.error ?? null,
+        test,
+        step: index + 1,
+        extracted: given?.extracted ?? [],
+        ...runItemFlow(),
+        kind: "ui",
+        stepId: step.id,
+        detail: `${String(played)}/${String(step.actions.length)} actions`,
+        ...(skipped ? {} : { ui }),
+      });
+    });
+  }
+  return lines;
 }
 
 /** Cas d'une requête à jeu de données dans un run : réussis, sauf le premier si elle échoue. */
@@ -604,9 +785,10 @@ function stepIdOf(wb: FakeWorkbench, test: string, path: string): string {
 /** Champs V4 d'une ligne de run : une requête, sans schéma. */
 export function runItemFlow(): Pick<
   RunItem,
-  "kind" | "stepId" | "detail" | "branch" | "passes" | "hook" | "folder" | "cases"
+  "kind" | "stepId" | "detail" | "branch" | "passes" | "hook" | "folder" | "cases" | "network"
 > {
   return {
+    network: false,
     kind: "request",
     stepId: null,
     detail: null,
@@ -660,6 +842,14 @@ export function stepViewOf(path: string, request: RequestDoc): StepView {
     assertions: request.assertions.filter((a) => a.enabled),
     extracts: request.extractions,
     invalid: false,
+    protocol: request.protocol,
+    ...(request.protocol === "soap"
+      ? {
+          soap: request.soap,
+          envelope: request.body.variants[request.body.selected]?.content ?? "",
+          ...(request.auth.type === "wsse" ? { wsseUser: request.auth.username } : {}),
+        }
+      : {}),
   };
 }
 
@@ -695,8 +885,27 @@ export function infoOf(flow: Flow, steps: StepView[]): FlowStepInfo[] {
       .map(([name, { from, source }]) => ({ name, from, source }));
     for (const name of extracts)
       provided.set(name, { from: step.id, source: request ? "extraite" : "valeur" });
-    return { id: step.id, inputs: [], extracts, available };
+    const info: FlowStepInfo = { id: step.id, inputs: [], extracts, available };
+    if (step.rewrite) info.rewrite = fakeProposal(step.rewrite.code);
+    return info;
   });
+}
+
+/**
+ * Proposition sans code d'un script Groovy, comme `flow::rewrite::analyze` sur les scripts des
+ * tests : une assertion sur `total` (et un renvoi) ; tout autre script se réécrit à la main.
+ */
+export function fakeProposal(code: string): RewriteProposal {
+  if (code.includes("assert total > 0") && !code.includes("times")) {
+    const rows: ProposalRow[] = [
+      { kind: "Assertion", cells: ["total", "supérieur à", "0"], note: "variable du dossier" },
+    ];
+    const target = /gotoStepByName\("([^"]+)"\)/.exec(code)?.[1];
+    if (target !== undefined)
+      rows.push({ kind: "Enchaînement", cells: ["ensuite, aller à l'étape", target] });
+    return { covered: rows.length, total: rows.length, rows };
+  }
+  return { covered: 0, total: 1, rows: [] };
 }
 
 /** Écrit une étape « name » de rang `seq` dans le dossier `folder`. */
@@ -718,6 +927,72 @@ function writeStep(wb: FakeWorkbench, folder: string, name: string, seq: number)
 function createdRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
   const request = newRequest(name, overrides);
   request.auth.type = "inherit";
+  return request;
+}
+
+/** V3 lot A : requête GraphQL neuve, comme `Request::graphql` (POST, assertion « pas d'erreurs »). */
+export function graphqlRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
+  const request = createdRequest(name, {
+    protocol: "graphql",
+    method: "POST",
+    url: "{{baseUrl}}/graphql",
+    graphql: { query: "query {\n  \n}", variables: "" },
+    ...overrides,
+  });
+  request.assertions.unshift({
+    id: "erreurs",
+    target: "body.errors",
+    operator: "isUndefined",
+    value: null,
+    origin: "manual",
+    enabled: true,
+  });
+  return request;
+}
+
+/** V3 lot C : connexion WebSocket neuve, comme `Request::websocket` (adresse wss://, rien d'autre). */
+export function websocketRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
+  const request = createdRequest(name, {
+    protocol: "websocket",
+    method: "GET",
+    url: "wss://",
+    ...overrides,
+  });
+  request.assertions = [];
+  return request;
+}
+
+/** V5 lot A : requête SOAP neuve, comme `Request::soap` (POST, enveloppe 1.1, « SOAP Fault absent »). */
+export function soapRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
+  const request = createdRequest(name, {
+    protocol: "soap",
+    method: "POST",
+    url: "{{baseUrl}}",
+    body: {
+      kind: "xml",
+      selected: 0,
+      other: "",
+      variants: [
+        {
+          title: "",
+          content:
+            '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">\n  <soap:Header/>\n  <soap:Body>\n    \n  </soap:Body>\n</soap:Envelope>\n',
+          form: [],
+          parts: [],
+          file: "",
+          contentType: "",
+        },
+      ],
+    },
+    ...overrides,
+  });
+  request.assertions.unshift({
+    id: "soap-fault",
+    target: "//Fault",
+    operator: "isUndefined",
+    origin: "manual",
+    enabled: true,
+  });
   return request;
 }
 
@@ -779,11 +1054,31 @@ export function handleWorkbench(
     }
     case "tree_create_request": {
       const folder = String(args.folder);
-      const name = (args.name as string | null) ?? "Nouvelle requête";
+      const graphql = args.protocol === "graphql";
+      const websocket = args.protocol === "websocket";
+      const soap = args.protocol === "soap";
+      const name =
+        (args.name as string | null) ??
+        (graphql
+          ? "Nouvelle requête GraphQL"
+          : websocket
+            ? "Nouvelle connexion WebSocket"
+            : soap
+              ? "Nouvelle requête SOAP"
+              : "Nouvelle requête");
       const path = `${folder === "" ? "" : `${folder}/`}${name.toLowerCase().replaceAll(" ", "-")}.yml`;
       if ([...wb.requests.values()].some((r) => r.name.toLowerCase() === name.toLowerCase()))
         fail("nameTaken", `Une requête « ${name} » existe déjà dans ce dossier.`);
-      wb.requests.set(path, createdRequest(name));
+      wb.requests.set(
+        path,
+        graphql
+          ? graphqlRequest(name)
+          : websocket
+            ? websocketRequest(name)
+            : soap
+              ? soapRequest(name)
+              : createdRequest(name),
+      );
       return path;
     }
     case "tree_rename": {
@@ -993,6 +1288,23 @@ export function handleWorkbench(
       return structuredClone(wb.lastRun);
     case "run_cancel":
       return null;
+    case "run_manual_answer": {
+      const run = wb.lastRun;
+      const item = run && run.id === args.run ? run.items[Number(args.index)] : undefined;
+      if (!run || !item?.manual?.waiting)
+        return fail("notFound", "Cette étape n'attend plus de réponse.");
+      answerManual(
+        item,
+        args.answer as { verdict: "passed" | "failed" | "blocked"; comment: string },
+      );
+      if (!run.items.some((i) => i.manual?.waiting === true)) {
+        run.finished = true;
+        run.finishedAt = run.startedAt + 4100;
+      }
+      run.revision += 1;
+      run.tests = testsOf(run.items);
+      return null;
+    }
     case "run_retry_failures": {
       const previous = wb.lastRun;
       const bad = (previous?.items ?? []).filter(
@@ -1009,6 +1321,11 @@ export function handleWorkbench(
     }
     case "run_last":
       return structuredClone(wb.lastRun);
+    case "ui_capture": {
+      const file = String(args.file);
+      if (file.includes("..")) return fail("notFound", "Capture introuvable.");
+      return wb.uiCaptures.get(file) ?? BLANK_CAPTURE;
+    }
     case "run_export":
       // E9 : le sélecteur natif choisit où écrire ; `null` si l'utilisateur annule.
       return wb.exportPath === null ? null : `${wb.exportPath}.${String(args.format)}`;

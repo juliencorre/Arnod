@@ -4,6 +4,7 @@
  * (échec, conflit, secret en attente, source de contrat illisible) arrête l'action et le dit.
  */
 import { useContractsStore } from "@/stores/contracts";
+import { useFlowsStore } from "@/stores/flows";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -79,6 +80,8 @@ export function useDrafts() {
   async function saveTouching(
     places: { projectId: string; paths: string[] }[],
   ): Promise<string | null> {
+    // Le schéma d'un test touché part avec lui : enregistré d'abord, sinon l'action s'arrête.
+    const flows = await useFlowsStore().saveTouching(places);
     const unsaved = await workbench.saveAll();
     const touched = unsaved.filter((key) => {
       const editor = workbench.editors[key];
@@ -91,6 +94,9 @@ export function useDrafts() {
           ),
       );
     });
+    const flow = flows[0];
+    if (flow !== undefined && touched.length === 0)
+      return `Le schéma de « ${fileName(flow)} » n'est pas enregistré : réessayez.`;
     return refusal(touched, []);
   }
 

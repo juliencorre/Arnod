@@ -6,7 +6,7 @@ authors = ["Julien Corre"]
 license = "MIT"
 repository = "https://github.com/juliencorre/Arnod"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.92"
 publish = false
 
 [lib]
@@ -36,8 +36,10 @@ uuid = { version = "1", features = ["v4", "serde"] }
 dunce = "1"
 # Client HTTP : TLS rustls (pas d'OpenSSL).
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Corps d'un envoi de fichiers partagé avec reqwest sans copie (déjà tiré par reqwest).
+bytes = "1"
 # Tâches, annulation et concurrence des envois et des runs.
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net"] }
 # Coffre du système pour les secrets (Windows : gestionnaire d'identification).
 keyring = { version = "3", default-features = false, features = ["windows-native", "apple-native", "sync-secret-service"], optional = true }
 # Corbeille du système pour la suppression des dossiers et requêtes.
@@ -72,12 +74,32 @@ git2 = { version = "0.21", default-features = false, features = ["vendored-libgi
 rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 # Miroir IPC, voir la feature `ts`.
 ts-rs = { version = "12", features = ["serde-json-impl", "uuid-impl"], optional = true }
+p12-keystore = "0.4.2"
+# V5 (`docs/plan-v5.md`, Q2) : XML (SOAP, WSDL, XPath), sans dépendance du système.
+quick-xml = "0.42"
+# V6 lot B : wasmi 1, interpréteur à boucle et `match`. La version 2 range l'adresse de ses
+# gestionnaires dans le code compilé et plantait les tests sous Windows (accès refusé en CI),
+# même en répartition « portable ».
+wasmi = { version = "1", default-features = false, features = ["std"] }
+# V6 lot G (Q2 révisée) : SSH écrit en Rust (Batch sur un serveur, SFTP), cryptographie par ring
+# comme rustls : ni libssh2 ni OpenSSL à lier, la ligne de commande musl comprise.
+russh = { version = "0.66", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "key-ecdsa", "key-rsa", "hash-sha1"] }
+russh-sftp = "4"
+calamine = { version = "0.40.0", default-features = false }
 
 # Lot H : proxy du système lu dans le registre (`Internet Settings`).
 [target.'cfg(windows)'.dependencies]
-windows-registry = "0.6"
+windows-registry = "0.101"
+
+# V6 lot B2 : arrêter tout le groupe de processus d'un traitement Batch à son délai.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"
 # Serveur HTTP simulé pour les tests des envois et des runs.
 wiremock = "0.6"
+tokio = { version = "1", features = ["net"] }
+# Serveur gRPC (HTTP/2 en clair) des tests de la nature gRPC (V6 lot F).
+h2 = "0.4"
+http = "1"

@@ -502,6 +502,8 @@ struct Recorder {
     runs: Mutex<Vec<RunView>>,
     statuses: Mutex<Vec<Statuses>>,
     played: Mutex<Vec<Played>>,
+    /// Ce qui est parti de chaque requête jouée (4.3-d) : chemin et adresse résolue.
+    sent: Mutex<Vec<(String, Option<String>)>>,
 }
 
 impl Notifier for Recorder {
@@ -520,6 +522,12 @@ impl Notifier for Recorder {
             Ok(outcome) => Ok(outcome.response.status),
             Err(error) => Err(error.message.clone()),
         };
+        if let Ok(outcome) = played {
+            self.sent.lock().unwrap().push((
+                path.to_owned(),
+                outcome.sent.as_ref().map(|sent| sent.url.clone()),
+            ));
+        }
         self.played
             .lock()
             .unwrap()
@@ -732,6 +740,19 @@ async fn r3_r4_l_avancement_et_les_statuts_sont_diffuses() {
         .start_run(&f.ctx, "D", "Local", None, false)
         .unwrap();
     let done = wait(&f.bench, started.id).await;
+    // La fin du run est diffusée juste après qu'il est marqué terminé : l'attendre aussi.
+    for _ in 0..200 {
+        if recorder
+            .runs
+            .lock()
+            .unwrap()
+            .last()
+            .is_some_and(|run| run.finished)
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 
     let runs = recorder.runs.lock().unwrap().clone();
     // En cours puis terminée, pour chaque requête, puis la fin du run.
@@ -789,6 +810,14 @@ async fn e9_chaque_ligne_du_run_devient_la_derniere_execution_de_sa_requete() {
     );
     // La version jouée est celle du fichier, variables non résolues (comparée au brouillon).
     assert!(played.iter().any(|(_, _, url)| url == "{{baseUrl}}/ok"));
+    // 4.3-d : ce qui est parti accompagne la ligne jouée, adresse résolue.
+    let sent = recorder.sent.lock().unwrap().clone();
+    let ok_url = format!("{}/ok", server.uri());
+    assert!(
+        sent.iter()
+            .any(|(path, url)| path == &ok && url.as_deref() == Some(ok_url.as_str())),
+        "{sent:?}"
+    );
 }
 
 #[test]
@@ -1385,4 +1414,270 @@ async fn e7_un_echec_reseau_garde_ce_qui_etait_pret_a_partir() {
     assert_eq!(token.source, UsedSource::Local);
     let base = sent.used.iter().find(|u| u.name == "baseUrl").unwrap();
     assert_eq!(base.source, UsedSource::Environment);
+}
+
+// V3 lot B : envoi de fichiers (docs/plan-v3.md, R3, R4).
+
+#[tokio::test]
+async fn v3_fi4_multipart_envoye_avec_le_fichier_du_projet() {
+    use crate::request::model::{Body, BodyKind, BodyVariant, FormPart};
+    use wiremock::matchers::{body_string_contains, header_regex};
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/documents"))
+        .and(header_regex(
+            "content-type",
+            "^multipart/form-data; boundary=----arnod",
+        ))
+        .and(body_string_contains("name=\"titre\"\r\n\r\nFacture mars"))
+        .and(body_string_contains(
+            "filename=\"facture.pdf\"\r\nContent-Type: application/pdf",
+        ))
+        .and(body_string_contains("%PDF-contenu"))
+        .respond_with(ResponseTemplate::new(201))
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    std::fs::create_dir_all(f.ctx.root.join("fichiers")).unwrap();
+    std::fs::write(f.ctx.root.join("fichiers/facture.pdf"), b"%PDF-contenu").unwrap();
+    let mut request = Request::new("Déposer");
+    request.method = Method::Post;
+    request.url = "{{baseUrl}}/documents".into();
+    request.body = Body {
+        kind: BodyKind::Multipart,
+        variants: vec![BodyVariant {
+            parts: vec![
+                FormPart::text("titre", "Facture mars"),
+                FormPart::file("piece", "fichiers/facture.pdf"),
+            ],
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    let outcome = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        outcome.response.status, 201,
+        "le serveur a reçu le multipart"
+    );
+    let shown = outcome.sent.unwrap().body.unwrap();
+    assert!(shown.contains("[12 o]"), "{shown}");
+    assert!(!shown.contains("%PDF-contenu"));
+}
+
+#[tokio::test]
+async fn v3_r3_fichier_absent_rien_n_est_envoye() {
+    use crate::request::model::{Body, BodyKind, BodyVariant};
+    let server = MockServer::start().await;
+    Mock::given(path("/x"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    let mut request = Request::new("Charger");
+    request.method = Method::Put;
+    request.url = "{{baseUrl}}/x".into();
+    request.body = Body {
+        kind: BodyKind::File,
+        variants: vec![BodyVariant {
+            file: "fichiers/absent.csv".into(),
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    let error = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("fichiers/absent.csv"));
+}
+
+/// R9 : un chemin de fichier tiré d'une variable secrète ne paraît jamais dans l'erreur.
+#[tokio::test]
+async fn v3_r3_fichier_absent_chemin_secret_masque() {
+    use crate::request::model::{Body, BodyKind, BodyVariant};
+    let f = fixture();
+    set_base_url(&f, "http://127.0.0.1:9");
+    let mut env = environment::list(&f.ctx.root).remove(0);
+    env.locals = vec!["dossierSecret".into()];
+    f.bench
+        .save_environment(&f.ctx, &env, Some("Local"))
+        .unwrap();
+    f.bench
+        .set_local(&f.ctx, "Local", "dossierSecret", "cache-testeur", true)
+        .unwrap();
+    let mut request = Request::new("Charger");
+    request.method = Method::Put;
+    request.url = "{{baseUrl}}/x".into();
+    request.body = Body {
+        kind: BodyKind::File,
+        variants: vec![BodyVariant {
+            file: "{{dossierSecret}}/absent.csv".into(),
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    let error = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap_err();
+    assert!(
+        !error.message.contains("cache-testeur"),
+        "{}",
+        error.message
+    );
+    assert!(error.message.contains("absent.csv"), "{}", error.message);
+}
+
+#[tokio::test]
+async fn v3_fi4_corps_fichier_envoye_tel_quel() {
+    use crate::request::model::{Body, BodyKind, BodyVariant};
+    use wiremock::matchers::{body_bytes, header};
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(header("content-type", "text/csv"))
+        .and(body_bytes(b"a;b\n1;2\n".to_vec()))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    std::fs::write(f.ctx.root.join("donnees.csv"), b"a;b\n1;2\n").unwrap();
+    let mut request = Request::new("Charger");
+    request.method = Method::Put;
+    request.url = "{{baseUrl}}/x".into();
+    request.body = Body {
+        kind: BodyKind::File,
+        variants: vec![BodyVariant {
+            file: "donnees.csv".into(),
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    let outcome = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap();
+    assert_eq!(outcome.response.status, 204);
+    assert_eq!(
+        outcome.sent.unwrap().body.as_deref(),
+        Some("[donnees.csv · 8 o]")
+    );
+}
+
+/// Le type d'un corps `file` se déduit du chemin résolu : `{{piece}}` qui vaut `donnees.csv`
+/// part en `text/csv`.
+#[tokio::test]
+async fn v3_fi4_type_deduit_du_chemin_resolu() {
+    use crate::request::model::{Body, BodyKind, BodyVariant};
+    use wiremock::matchers::header;
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(header("content-type", "text/csv"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    let f = fixture();
+    let mut env = environment::list(&f.ctx.root).remove(0);
+    env.variables = vec![
+        Variable {
+            name: "baseUrl".into(),
+            value: server.uri(),
+        },
+        Variable {
+            name: "piece".into(),
+            value: "donnees.csv".into(),
+        },
+    ];
+    f.bench
+        .save_environment(&f.ctx, &env, Some("Local"))
+        .unwrap();
+    std::fs::write(f.ctx.root.join("donnees.csv"), b"a;b\n").unwrap();
+    let mut request = Request::new("Charger");
+    request.method = Method::Put;
+    request.url = "{{baseUrl}}/x".into();
+    request.body = Body {
+        kind: BodyKind::File,
+        variants: vec![BodyVariant {
+            file: "{{piece}}".into(),
+            ..BodyVariant::default()
+        }],
+        ..Body::default()
+    };
+    let outcome = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap();
+    assert_eq!(outcome.response.status, 204);
+}
+
+#[tokio::test]
+async fn v3_gq4_graphql_envoye_en_json() {
+    use crate::request::model::GraphqlBody;
+    use wiremock::matchers::{body_json, header};
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(header("content-type", "application/json"))
+        .and(body_json(serde_json::json!({
+            "query": "query($id: ID!) { order(id: $id) { status } }",
+            "variables": { "id": "42" }
+        })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(r#"{"data":{"order":{"status":"OK"}}}"#),
+        )
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    let mut request = Request::graphql("Commande");
+    request.graphql = GraphqlBody {
+        query: "query($id: ID!) { order(id: $id) { status } }".to_owned(),
+        variables: "{ \"id\": \"42\" }".to_owned(),
+    };
+    let outcome = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap();
+    assert_eq!(outcome.response.status, 200);
+    assert!(
+        outcome.assertions.iter().all(|a| a.passed),
+        "pas d'erreurs : {:?}",
+        outcome.assertions
+    );
+}
+
+#[tokio::test]
+async fn v3_r5_variables_invalides_rien_n_est_envoye() {
+    use crate::request::model::GraphqlBody;
+    let server = MockServer::start().await;
+    Mock::given(path("/graphql"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    let mut request = Request::graphql("Commande");
+    request.graphql = GraphqlBody {
+        query: "{ a }".to_owned(),
+        variables: "[1, 2]".to_owned(),
+    };
+    let error = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("variables"), "{}", error.message);
 }

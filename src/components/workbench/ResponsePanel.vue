@@ -14,6 +14,7 @@ import ResponseBody from "@/components/workbench/ResponseBody.vue";
 import ResultAssertions from "@/components/workbench/ResultAssertions.vue";
 import SentPanel from "@/components/workbench/SentPanel.vue";
 import TimelinePanel from "@/components/workbench/TimelinePanel.vue";
+import WebsocketMessages from "@/components/workbench/WebsocketMessages.vue";
 import { useGuard } from "@/composables/useGuard";
 import { durationLabel } from "@/lib/assertions";
 import type { ResultTab } from "@/lib/resultTabs";
@@ -132,6 +133,8 @@ async function declareUnknown(): Promise<void> {
     <p v-else-if="!outcome" class="response__info">Envoyez la requête pour voir la réponse.</p>
     <!-- Corps : format, aperçu, actions et filtre JSONPath (docs/plan-mvp-a-reponse.md). -->
     <ResponseBody v-else-if="tab === 'body'" :editor-key="editorKey" />
+    <!-- V3 lot C (4.5-c, WS3) : le fil d'une connexion WebSocket. -->
+    <WebsocketMessages v-else-if="tab === 'messages'" :editor-key="editorKey" />
     <template v-else-if="tab === 'headers'">
       <dl class="response__headers">
         <template v-for="[name, value] in outcome.response.headers" :key="name + value">

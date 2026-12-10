@@ -14,10 +14,12 @@ import { computed, ref, useId, watch } from "vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
 import SaveState from "@/components/ui/SaveState.vue";
+import ExitCriteriaSettings from "@/components/campaigns/ExitCriteriaSettings.vue";
 import AuthEditor from "@/components/workbench/AuthEditor.vue";
 import { useAutosave } from "@/composables/useAutosave";
 import { authLabel, formatClock } from "@/lib/auth";
 import { envSwatch } from "@/lib/environments";
+import { onTablistKeydown } from "@/lib/tablist";
 import { countLabel } from "@/lib/format";
 import { useCatalogStore } from "@/stores/catalog";
 import { useNetworkStore } from "@/stores/network";
@@ -34,6 +36,18 @@ const environmentId = useId();
 const helpId = useId();
 
 const projectId = computed(() => network.projectSettings?.projectId ?? null);
+/** Onglet affiché (6.5-a : « Critères de sortie »). */
+const tab = computed(() => network.projectSettings?.tab ?? "auth");
+const criteriaPanel = ref<{ flush: () => Promise<boolean> } | null>(null);
+
+async function showTab(next: "auth" | "criteria"): Promise<void> {
+  const settings = network.projectSettings;
+  if (!settings || settings.tab === next) return;
+  if (settings.tab === "criteria" && criteriaPanel.value && !(await criteriaPanel.value.flush()))
+    return;
+  if (settings.tab === "auth" && !(await autosave.flush())) return;
+  settings.tab = next;
+}
 const projectName = computed(
   () => catalog.projects.find((p) => p.id === projectId.value)?.name ?? "",
 );
@@ -97,6 +111,7 @@ watch(
 );
 
 async function close(): Promise<void> {
+  if (criteriaPanel.value && !(await criteriaPanel.value.flush())) return;
   if (await autosave.flush()) network.closeProjectSettings();
 }
 
@@ -128,6 +143,11 @@ async function run(action: () => Promise<void>): Promise<void> {
     busy.value = false;
   }
 }
+
+/** V3 lot D (AU2) : le jeton s'obtient par une connexion dans le navigateur. */
+const loginFlow = computed(
+  () => view.value?.auth.type === "oauth2" && view.value.auth.oauth2.flow === "authorizationCode",
+);
 
 function renew(): Promise<void> {
   return run(async () => {
@@ -174,12 +194,37 @@ async function chooseEnvironment(event: Event): Promise<void> {
     @close="close"
   >
     <div class="settings">
-      <div role="tablist" aria-label="Réglages du projet" class="settings__tabs">
-        <button type="button" role="tab" aria-selected="true" class="settings__tab">
+      <div
+        role="tablist"
+        aria-label="Réglages du projet"
+        class="settings__tabs"
+        @keydown="onTablistKeydown"
+      >
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'auth'"
+          :tabindex="tab === 'auth' ? 0 : -1"
+          class="settings__tab"
+          @click="showTab('auth')"
+        >
           Authentification
         </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'criteria'"
+          :tabindex="tab === 'criteria' ? 0 : -1"
+          class="settings__tab"
+          @click="showTab('criteria')"
+        >
+          Critères de sortie
+        </button>
       </div>
-      <div v-if="draft && view" role="tabpanel" class="settings__body">
+      <div v-if="tab === 'criteria' && projectId" role="tabpanel" class="settings__criteria">
+        <ExitCriteriaSettings ref="criteriaPanel" :project-id="projectId" />
+      </div>
+      <div v-else-if="draft && view" role="tabpanel" class="settings__body">
         <div class="settings__form">
           <AuthEditor v-model="draft" :inherited="NO_INHERIT" project>
             <template #secret>
@@ -249,18 +294,31 @@ async function chooseEnvironment(event: Event): Promise<void> {
             </div>
             <template v-if="token">
               <p class="settings__strong">
-                Obtenu automatiquement à {{ formatClock(token.obtainedAt) }}
+                {{ loginFlow ? "Obtenu par connexion" : "Obtenu automatiquement" }} à
+                {{ formatClock(token.obtainedAt) }}
               </p>
               <p v-if="token.expiresAt" class="settings__muted">
                 Expire à {{ formatClock(token.expiresAt) }} ; Arnod le renouvelle avant.
               </p>
             </template>
+            <p v-else-if="loginFlow" class="settings__muted">
+              Pas encore connecté : « Se connecter… » ouvre la page de connexion dans votre
+              navigateur.
+            </p>
             <p v-else class="settings__muted">
               Aucun jeton pour l'instant : il sera demandé au premier envoi.
             </p>
             <p class="settings__actions">
               <BaseButton :disabled="busy || view.auth.type !== 'oauth2'" @click="renew">
-                {{ token ? "Renouveler maintenant" : "Obtenir maintenant" }}
+                {{
+                  loginFlow
+                    ? token
+                      ? "Se reconnecter…"
+                      : "Se connecter…"
+                    : token
+                      ? "Renouveler maintenant"
+                      : "Obtenir maintenant"
+                }}
               </BaseButton>
               <BaseButton v-if="token" variant="link" :disabled="busy" @click="forget">
                 Oublier le jeton
@@ -286,7 +344,12 @@ async function chooseEnvironment(event: Event): Promise<void> {
     </div>
     <template #footer>
       <p v-if="saveError" class="settings__error" role="alert">{{ saveError }}</p>
-      <SaveState :state="saveState" :error="saveError" @retry="autosave.flush()" />
+      <SaveState
+        v-if="tab === 'auth'"
+        :state="saveState"
+        :error="saveError"
+        @retry="autosave.flush()"
+      />
       <BaseButton @click="close">Fermer</BaseButton>
     </template>
   </BaseDialog>
@@ -312,13 +375,24 @@ async function chooseEnvironment(event: Event): Promise<void> {
 }
 
 .settings__tab {
+  min-height: var(--control-md);
   padding: 0.375rem 0.75rem;
   border: 0;
-  border-bottom: 2px solid var(--color-accent);
+  border-bottom: 2px solid transparent;
   font: inherit;
+  color: var(--color-muted);
+  background: none;
+  cursor: pointer;
+}
+
+.settings__tab[aria-selected="true"] {
+  border-bottom-color: var(--color-accent);
   font-weight: 600;
   color: var(--color-text);
-  background: none;
+}
+
+.settings__criteria {
+  max-width: 44rem;
 }
 
 .settings__tab:focus-visible {

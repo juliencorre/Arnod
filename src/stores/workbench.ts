@@ -8,6 +8,7 @@ import { contentKey, MAIN_WINDOW, useWindowsStore } from "@/stores/windows";
 import { useToastStore } from "@/stores/toasts";
 import type {
   ConflictSide,
+  Protocol,
   FilesChange,
   RequestConflict,
   DrawnValue,
@@ -774,8 +775,9 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     folder: string,
     name: string | null = null,
     open = true,
+    protocol: Protocol = "http",
   ): Promise<string> {
-    const path = await ipc.treeCreateRequest(projectId, folder, name);
+    const path = await ipc.treeCreateRequest(projectId, folder, name, protocol);
     const tree = trees.value[projectId];
     if (tree?.collapsed.includes(folder)) await toggleFolder(projectId, folder);
     await refreshTree(projectId);
@@ -1480,8 +1482,13 @@ export const useWorkbenchStore = defineStore("workbench", () => {
       moveEditors(projectId, from, to);
       return;
     }
+    // Un dossier ou un test parti emporte les requêtes ouvertes qu'il range.
     for (const [key, editor] of Object.entries(editors)) {
-      if (editor.projectId === projectId && editor.path === from) forget(key);
+      if (
+        editor.projectId === projectId &&
+        (editor.path === from || editor.path.startsWith(`${from}/`))
+      )
+        forget(key);
     }
   }
 
@@ -1499,6 +1506,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     trees,
     environments,
     runs,
+    follow,
     statuses,
     ignoreInRun,
     ignoreCheck,

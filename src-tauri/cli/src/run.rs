@@ -122,6 +122,52 @@ struct Progress {
     out: Arc<Mutex<Box<dyn Write + Send>>>,
 }
 
+/// Étapes manuelles au terminal (5.3-b) : la consigne s'affiche, la réponse se lit sur l'entrée
+/// standard, une étape à la fois. Sans réponse lisible (entrée fermée), l'étape est « Bloqué ».
+#[derive(Default)]
+struct TerminalAsker {
+    /// Une seule question à la fois, même quand plusieurs tests attendent.
+    turn: Arc<Mutex<()>>,
+}
+
+impl arnod_core::workbench::ManualAsker for TerminalAsker {
+    fn ask(
+        &self,
+        ask: arnod_core::flow::ManualStep,
+    ) -> arnod_core::flow::engine::BoxFuture<'static, arnod_core::flow::ManualAnswer> {
+        let turn = self.turn.clone();
+        arnod_core::workbench::manual_blocking(move || {
+            let _turn = turn.lock();
+            let stdin = std::io::stdin();
+            let mut out = std::io::stdout();
+            for _ in 0..3 {
+                let _ = write!(out, "{}", output::manual_prompt(&ask));
+                let _ = out.flush();
+                let mut line = String::new();
+                match stdin.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        // Entrée redirigée : la réponse lue s'écrit, comme au clavier.
+                        if !std::io::IsTerminal::is_terminal(&stdin) {
+                            let _ = writeln!(out, "{}", line.trim_end());
+                        }
+                        if let Some(answer) = output::parse_manual(&line) {
+                            return answer;
+                        }
+                        let _ =
+                            writeln!(out, "      Tapez r, é ou b, puis un commentaire si besoin.");
+                    }
+                }
+            }
+            let _ = writeln!(out);
+            arnod_core::flow::ManualAnswer {
+                verdict: arnod_core::flow::ManualVerdict::Blocked,
+                comment: "Pas de réponse au terminal.".to_owned(),
+            }
+        })
+    }
+}
+
 fn terminal(status: ItemStatus) -> bool {
     !matches!(status, ItemStatus::Pending | ItemStatus::Running)
 }
@@ -177,6 +223,79 @@ struct Prepared {
     paths: Vec<String>,
 }
 
+/// Tests d'une campagne joués sur `environment` (V7 C1) : `nom` ou `version/nom`, sans casse.
+/// Lecture seule (R5) : l'exécution n'est pas écrite dans la campagne.
+fn campaign_plan(
+    root: &Path,
+    nodes: &[arnod_core::tree::TreeNode],
+    wanted: &str,
+    environment: &str,
+) -> Result<select::Plan, String> {
+    use arnod_core::recette::{camp_files, store};
+    let products = store::read(root).map_err(|e| e.message)?;
+    let view = camp_files::validations(root, &products);
+    let wanted = wanted.trim();
+    let (version, name) = match wanted.rsplit_once('/') {
+        Some((v, n)) => (Some(v.trim()), n.trim()),
+        None => (None, wanted),
+    };
+    let mut found = Vec::new();
+    let mut all = Vec::new();
+    for v in &view.validations {
+        for c in &v.campaigns {
+            all.push(format!("{}/{}", v.version_number, c.name));
+            let version_ok = version.is_none_or(|n| {
+                n.eq_ignore_ascii_case(&v.version_number)
+                    || n.eq_ignore_ascii_case(&format!("{} {}", v.product_name, v.version_number))
+            });
+            if version_ok && c.name.eq_ignore_ascii_case(name) {
+                found.push((v, c));
+            }
+        }
+    }
+    match found.as_slice() {
+        [(v, c)] => {
+            let tests = camp_files::launch_tests(root, &products, &v.version, &c.id, environment)
+                .map_err(|e| e.message)?;
+            let title = format!(
+                "Campagne {} ({} {})",
+                c.name, v.product_name, v.version_number
+            );
+            select::campaign(nodes, title, &tests)
+        }
+        [] => {
+            let mut message = format!("La campagne « {wanted} » n'existe pas dans ce projet.");
+            // Sans version, la proposition se cherche parmi les noms seuls.
+            let near = if version.is_some() {
+                closest(wanted, all.iter().map(String::as_str)).map(str::to_owned)
+            } else {
+                let names = all
+                    .iter()
+                    .map(|f| f.rsplit_once('/').map_or(f.as_str(), |(_, n)| n));
+                closest(name, names).and_then(|n| {
+                    all.iter()
+                        .find(|f| f.rsplit_once('/').is_some_and(|(_, m)| m == n))
+                        .cloned()
+                })
+            };
+            if let Some(near) = near {
+                message.push_str(&format!(" Vouliez-vous dire « {near} » ?"));
+            }
+            Err(message)
+        }
+        many => {
+            let names: Vec<String> = many
+                .iter()
+                .map(|(v, c)| format!("« {}/{} »", v.version_number, c.name))
+                .collect();
+            Err(format!(
+                "Plusieurs campagnes s'appellent « {name} » : précisez la version ({}).",
+                names.join(", ")
+            ))
+        }
+    }
+}
+
 fn prepare(args: &RunArgs, cwd: &Path, data_dir: Option<PathBuf>) -> Result<Prepared, String> {
     let start = args.project.as_deref().map_or_else(
         || cwd.to_path_buf(),
@@ -190,7 +309,6 @@ fn prepare(args: &RunArgs, cwd: &Path, data_dir: Option<PathBuf>) -> Result<Prep
     );
     let project = project::find(&start)?;
     let nodes = tree::read(&project.root).map_err(|e| e.message)?;
-    let plan = select::resolve(&nodes, args.target.as_deref(), &args.tags)?;
     let environments = environment::list(&project.root);
     let environment = match &args.env {
         Some(wanted) => environments
@@ -214,11 +332,18 @@ fn prepare(args: &RunArgs, cwd: &Path, data_dir: Option<PathBuf>) -> Result<Prep
             "Ce projet n'a aucun environnement : créez-en un dans Arnod.".to_owned()
         })?,
     };
+    let plan = match &args.campaign {
+        Some(name) => campaign_plan(&project.root, &nodes, name, &environment.name)?,
+        None => select::resolve(&nodes, args.target.as_deref(), &args.tags)?,
+    };
     let mut paths = tree::requests_in(&project.root, &plan.folder).map_err(|e| e.message)?;
     if let Some(only) = &plan.only {
         paths.retain(|p| only.contains(p));
     }
-    if paths.is_empty() {
+    // Un test sans requête (étape manuelle, Batch…) se joue par son schéma.
+    let flow_only = matches!(plan.kind, select::Kind::Test | select::Kind::Campaign)
+        && (plan.kind == select::Kind::Test || plan.only.as_ref().is_some_and(|o| !o.is_empty()));
+    if paths.is_empty() && !flow_only {
         return Err(format!(
             "{} ne contient aucune requête à jouer.",
             plan.title
@@ -330,11 +455,15 @@ pub fn run(
 
     let bench = Arc::new(Workbench::new(Arc::new(PosteSecrets(SystemSecretStore))));
     bench.set_read_only();
+    bench.set_manual_asker(Arc::new(TerminalAsker::default()));
     bench.network().read_prefs(&ctx.data_dir);
     if let Some(parallel) = args.parallel {
         bench.set_run_concurrency(parallel);
     }
     bench.set_overrides(overrides(vars.iter().cloned()));
+    // V5 lot D : les mocks déclarés pour l'environnement démarrent avec le run, et
+    // s'arrêtent avec la commande.
+    bench.set_mocks(arnod_core::mock::Mocks::new());
 
     // Une variable locale sans valeur arrête tout avant le premier envoi (R6).
     let known: BTreeSet<String> = match bench.variables(&ctx, &environment.name) {

@@ -28,6 +28,7 @@ import type { MenuItem } from "@/components/ui/menu";
 import SectionHeading from "@/components/ui/SectionHeading.vue";
 import TreeFilter from "@/components/workbench/TreeFilter.vue";
 import TreeRow from "@/components/workbench/TreeRow.vue";
+import { useFolderDrop } from "@/composables/useFolderDrop";
 import {
   ancestors,
   creationPlace,
@@ -38,13 +39,15 @@ import {
   visiblePaths,
 } from "@/lib/tree";
 import { filterTree, parseFilter } from "@/lib/treeFilter";
-import { onTreeKeydown, TREE_TAB_STOP } from "@/lib/treeKeyboard";
+import { onTreeKeydown, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { namingTexts, TREE_NAMING, type NamingEnd, type NamingKind } from "@/lib/treeNaming";
 import { useCatalogStore } from "@/stores/catalog";
+import { useReviewStore } from "@/stores/review";
 import { useSelectionStore } from "@/stores/selection";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toasts";
+import { useLoadStore } from "@/stores/load";
 import { useTransferStore } from "@/stores/transfer";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -63,15 +66,24 @@ const props = withDefaults(
 );
 
 const workbench = useWorkbenchStore();
+const loads = useLoadStore();
 /** Arborescence sans les requêtes liées à un contrat, calculée par le cœur (R5). */
 const nodes = computed(() => workbench.trees[props.projectId]?.tests ?? []);
 const projectName = computed(() => useCatalogStore().projectById(props.projectId)?.name ?? "");
+/** Un dossier, un test ou un template déposé sur l'en-tête va à la racine du référentiel. */
+const rootDrop = useFolderDrop(() => props.projectId, false);
+const rootDropping = rootDrop.dropping;
 const toasts = useToastStore();
 const sidebar = useSidebarStore();
 const transfer = useTransferStore();
 const selection = useSelectionStore();
 
 // --- Section repliable et filtre (lot D) ---------------------------------------
+
+// V8 lot C (6.6-e) : « ⟲ N À revoir » en tête du référentiel, tant qu'un test est marqué.
+const review = useReviewStore();
+review.ensure(props.projectId);
+const reviewCount = computed(() => review.count(props.projectId));
 
 const open = computed(() =>
   sidebar.isSectionOpen(props.projectId, "tests", nodes.value.length === 0),
@@ -118,8 +130,25 @@ const activePath = computed(() => {
     ? content.path
     : null;
 });
+/**
+ * Étape d'un test qui n'est pas une requête (4.2-a) : sa clé `<test>#<étape>` vaut tant que son
+ * test est déplié, hors filtre (les étapes n'y sont pas montrées).
+ */
+function stepShown(key: string, shownPaths: string[]): boolean {
+  const test = key.slice(0, key.indexOf(STEP_KEY));
+  const id = key.slice(key.indexOf(STEP_KEY) + STEP_KEY.length);
+  return (
+    filter.value === null &&
+    shownPaths.includes(test) &&
+    !(workbench.trees[props.projectId]?.collapsed ?? []).includes(test) &&
+    // Une étape supprimée depuis ne garde pas l'arrêt : il revient à une ligne montrée.
+    (findFolder(shown.value, test)?.flowSteps.some((step) => step.id === id) ?? false)
+  );
+}
 const tabStop = computed<string | null>(() => {
   const shownPaths = visible.value;
+  if (current.value?.includes(STEP_KEY) && stepShown(current.value, shownPaths))
+    return current.value;
   if (current.value !== null && shownPaths.includes(current.value)) return current.value;
   if (activePath.value !== null && shownPaths.includes(activePath.value)) return activePath.value;
   return shownPaths[0] ?? null;
@@ -129,7 +158,8 @@ provide(TREE_TAB_STOP, tabStop);
 function onTreeFocus(event: FocusEvent): void {
   const item =
     event.target instanceof Element ? event.target.closest<HTMLElement>('[role="treeitem"]') : null;
-  if (item?.dataset.path !== undefined) current.value = item.dataset.path;
+  const key = item?.dataset.treeKey ?? item?.dataset.path;
+  if (key !== undefined) current.value = key;
 }
 const filterField = useTemplateRef<InstanceType<typeof TreeFilter>>("filterField");
 
@@ -245,16 +275,25 @@ async function finishNaming(name: string, end: NamingEnd): Promise<void> {
 }
 
 /** Crée dans `folder` ce que `kind` désigne, puis met sa ligne en saisie (X6). */
-async function create(kind: "test" | "folder" | "request", folder: string): Promise<void> {
+async function create(
+  kind: "test" | "folder" | "request" | "graphql" | "websocket" | "soap",
+  folder: string,
+): Promise<void> {
   reveal();
   try {
     if (kind === "test") {
       const step = await workbench.createTest(props.projectId, folder, null, false);
       const path = parentPath(step);
       await startNaming({ path, name: nameAt(path), kind, step: step.slice(path.length) });
-    } else if (kind === "request") {
-      const path = await workbench.createRequest(props.projectId, folder, null, false);
-      await startNaming({ path, name: nameAt(path), kind });
+    } else if (
+      kind === "request" ||
+      kind === "graphql" ||
+      kind === "websocket" ||
+      kind === "soap"
+    ) {
+      const protocol = kind === "request" ? "http" : kind;
+      const path = await workbench.createRequest(props.projectId, folder, null, false, protocol);
+      await startNaming({ path, name: nameAt(path), kind: "request" });
     } else {
       const path = await workbench.createFolder(props.projectId, folder, null);
       await startNaming({ path, name: nameAt(path), kind });
@@ -286,7 +325,12 @@ function nameAt(path: string): string {
 /** Ligne focalisée de cet arbre, sinon l'élément de l'onglet actif. */
 function contextPath(): string | null {
   const focused = document.activeElement?.closest<HTMLElement>('[role="treeitem"]');
-  if (focused && list.value?.contains(focused)) return focused.dataset.path ?? null;
+  if (focused && list.value?.contains(focused)) {
+    // Une étape qui n'est pas une requête : son test (Ctrl+N y ajoute une étape).
+    const key = focused.dataset.treeKey;
+    if (key !== undefined) return key.slice(0, key.indexOf(STEP_KEY));
+    return focused.dataset.path ?? null;
+  }
   const content = windows.activeTab?.content;
   return (content?.kind === "request" || content?.kind === "test" || content?.kind === "folder") &&
     content.projectId === props.projectId
@@ -315,11 +359,20 @@ const ADD_ITEMS: MenuItem[] = [
   // Lot E (4.1-b) : le dossier du test et son étape 1 ; lot K (1.2-a ter) : en premier, Ctrl+N.
   { id: "test", label: "Nouveau test", shortcut: "Ctrl+N" },
   { id: "request", label: "Requête libre" },
+  // V3 lot A (GQ1) : une requête GraphQL, à la racine.
+  { id: "graphql", label: "Requête GraphQL" },
+  // V3 lot C (WS1) : une connexion WebSocket, à la racine.
+  { id: "websocket", label: "Connexion WebSocket" },
+  // V5 lot A (4.3-f) : une requête SOAP, à la racine.
+  { id: "soap", label: "Requête SOAP" },
   { id: "folder", label: "Nouveau dossier", shortcut: "Ctrl+Maj+N" },
 ];
 
 function onAdd(id: string): void {
   if (id === "request") void newRequest();
+  else if (id === "graphql") void newGraphql();
+  else if (id === "websocket") void newWebsocket();
+  else if (id === "soap") void newSoap();
   else if (id === "test") void newTest();
   else void newFolder();
 }
@@ -379,6 +432,10 @@ async function onAction(id: string, node: TreeNode, target?: string): Promise<vo
     case "copy-command":
       await guard(() => workbench.copyCommand(props.projectId, node.path));
       break;
+    case "load":
+      // V9 lot D (CH1) : la charge du test, dans un onglet.
+      await guard(() => loads.open(props.projectId, node.path));
+      break;
     case "new-test":
       await create("test", node.path);
       break;
@@ -393,6 +450,14 @@ async function onAction(id: string, node: TreeNode, target?: string): Promise<vo
     case "duplicate-test":
       if (target) await guard(() => workbench.duplicateFolder(props.projectId, target));
       break;
+    case "copy-move-folder":
+      transfer.openFolderDialog({
+        projectId: props.projectId,
+        path: node.path,
+        name: node.name,
+        template: false,
+      });
+      break;
     case "move-to":
       selection.clear();
       selection.toggle(props.projectId, node.path);
@@ -404,6 +469,21 @@ async function onAction(id: string, node: TreeNode, target?: string): Promise<vo
 /** Requête libre à la racine du projet (menu « + » du projet), nommée sur place (X6). */
 async function newRequest(): Promise<void> {
   await create("request", "");
+}
+
+/** V3 lot A (GQ1) : requête GraphQL à la racine du projet, nommée sur place. */
+async function newGraphql(): Promise<void> {
+  await create("graphql", "");
+}
+
+/** V3 lot C (WS1) : connexion WebSocket à la racine du projet, nommée sur place. */
+async function newWebsocket(): Promise<void> {
+  await create("websocket", "");
+}
+
+/** V5 lot A (4.3-f) : requête SOAP à la racine du projet, nommée sur place. */
+async function newSoap(): Promise<void> {
+  await create("soap", "");
 }
 
 /**
@@ -431,7 +511,7 @@ async function newTest(here = false): Promise<void> {
   await create("test", place?.folder ?? "");
 }
 
-defineExpose({ newTest, newRequest, newFolder, focusFilter });
+defineExpose({ newTest, newRequest, newGraphql, newWebsocket, newSoap, newFolder, focusFilter });
 </script>
 
 <template>
@@ -441,7 +521,11 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
       title="Référentiel de tests"
       :count="requestCount"
       :expanded="open"
+      :class="{ 'tree__head--drop': rootDropping }"
       @toggle="toggleSection"
+      @dragover="rootDrop.onDragOver"
+      @dragleave="rootDrop.onDragLeave"
+      @drop="rootDrop.onDrop"
     >
       <BaseMenu
         :items="ADD_ITEMS"
@@ -466,6 +550,17 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
     </SectionHeading>
     <!-- 1.2-h : le contenu de la bande, rattaché à l'icône de la section par un trait. -->
     <div v-if="open" class="tree__body">
+      <button
+        v-if="reviewCount > 0"
+        type="button"
+        class="tree__ghost tree__review"
+        @click="review.open(projectId, true)"
+        @dblclick="review.open(projectId)"
+      >
+        <span class="tree__lead tree__mark" aria-hidden="true">⟲</span>
+        <span class="tree__review-count">{{ reviewCount }}</span>
+        À revoir
+      </button>
       <TreeFilter
         v-if="filterShown"
         ref="filterField"
@@ -516,6 +611,10 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
 </template>
 
 <style scoped>
+.tree__head--drop {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
 .tree {
   display: flex;
   flex-direction: column;
@@ -595,6 +694,18 @@ defineExpose({ newTest, newRequest, newFolder, focusFilter });
   color: var(--color-link);
   background: none;
   cursor: pointer;
+}
+
+.tree__review {
+  color: var(--color-text);
+}
+
+.tree__mark {
+  color: var(--color-text);
+}
+
+.tree__review-count {
+  font-weight: 600;
 }
 
 .tree__ghost:hover {

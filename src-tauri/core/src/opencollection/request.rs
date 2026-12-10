@@ -11,10 +11,11 @@ use crate::opencollection::schema::{self, Part};
 use crate::request::model::{
     ApiKeyLocation, Assertion, Auth, AuthKind, Body, BodyKind, BodyVariant, ContractLink,
     DEFAULT_MAX_DURATION_MS, DataLink, Example, ExampleBodyKind, Extraction, ExtractionScope,
-    Method, Operator, Origin, Pair, ParamKind, Request, ResponseHeader, Scalar, Settings,
+    FormPart, GraphqlBody, Method, Operator, Origin, Pair, ParamKind, Protocol, Request,
+    ResponseHeader, Scalar, Settings, WebsocketSpec,
 };
 // Lot H : OAuth 2 par identifiants client (docs/plan-mvp-h-reseau-auth.md, R8).
-use crate::request::model::{CredentialsPlacement, OAuth2, TokenPlacement};
+use crate::request::model::{CredentialsPlacement, OAuth2, OAuth2Flow, TokenPlacement};
 
 /// Préfixe de l'étiquette qui lie une requête à une opération de contrat (S7).
 pub const CONTRACT_TAG: &str = "contract:";
@@ -26,9 +27,17 @@ pub const DATA_FILE_TAG: &str = "data-file:";
 /// Étiquette propre à Arnod (lien au contrat, jeu de données, template) : jamais montrée ni
 /// héritée (`docs/plan-v4.md`, R20).
 pub fn is_internal_tag(tag: &str) -> bool {
-    [CONTRACT_TAG, DATA_TAG, DATA_FILE_TAG, "template:", "arnod:"]
-        .iter()
-        .any(|prefix| tag.starts_with(prefix))
+    [
+        CONTRACT_TAG,
+        DATA_TAG,
+        DATA_FILE_TAG,
+        "template:",
+        "arnod:",
+        crate::recette::VERSION_TAG,
+        crate::recette::REQUIREMENT_TAG,
+    ]
+    .iter()
+    .any(|prefix| tag.starts_with(prefix))
 }
 
 /// Opérateurs et leur nom OpenCollection (et Bruno).
@@ -259,6 +268,19 @@ pub(crate) fn auth_from(value: Option<&Value>) -> Auth {
             password: text(value.get("password")),
             ..Auth::default()
         },
+        "ntlm" => Auth {
+            kind: AuthKind::Ntlm,
+            username: text(value.get("username")),
+            password: text(value.get("password")),
+            domain: text(value.get("domain")),
+            ..Auth::default()
+        },
+        "wsse" => Auth {
+            kind: AuthKind::Wsse,
+            username: text(value.get("username")),
+            password: text(value.get("password")),
+            ..Auth::default()
+        },
         "bearer" => Auth {
             kind: AuthKind::Bearer,
             token: text(value.get("token")),
@@ -275,7 +297,12 @@ pub(crate) fn auth_from(value: Option<&Value>) -> Auth {
             },
             ..Auth::default()
         },
-        "oauth2" if value.get("flow").and_then(Value::as_str) == Some("client_credentials") => {
+        "oauth2"
+            if matches!(
+                value.get("flow").and_then(Value::as_str),
+                Some("client_credentials" | "authorization_code")
+            ) =>
+        {
             Auth {
                 kind: AuthKind::OAuth2,
                 oauth2: oauth2_from(value),
@@ -299,7 +326,16 @@ fn oauth2_from(value: &Value) -> OAuth2 {
         Some(p) if p.get("header").is_some() => (TokenPlacement::Header, text(p.get("header"))),
         _ => (TokenPlacement::Header, "Authorization".to_owned()),
     };
+    let code = value.get("flow").and_then(Value::as_str) == Some("authorization_code");
     OAuth2 {
+        flow: if code {
+            OAuth2Flow::AuthorizationCode
+        } else {
+            OAuth2Flow::ClientCredentials
+        },
+        authorization_url: text(value.get("authorizationUrl")),
+        callback_url: text(value.get("callbackUrl")),
+        pkce_disabled: value.pointer("/pkce/disabled").and_then(Value::as_bool) == Some(true),
         access_token_url: text(value.get("accessTokenUrl")),
         client_id: text(credentials.and_then(|c| c.get("clientId"))),
         client_secret: text(credentials.and_then(|c| c.get("clientSecret"))),
@@ -321,17 +357,44 @@ fn oauth2_from(value: &Value) -> OAuth2 {
 /// Lot H : flux `client_credentials` écrit au format du schéma ; les champs non gérés d'un
 /// OAuth 2 existant (`refreshTokenUrl`, `additionalParameters`, `tokenConfig.id`…) sont gardés.
 pub(crate) fn oauth2_value(o: &OAuth2, previous: Option<&Value>) -> Value {
+    let flow = match o.flow {
+        OAuth2Flow::ClientCredentials => "client_credentials",
+        OAuth2Flow::AuthorizationCode => "authorization_code",
+    };
     let mut out = match previous {
         Some(Value::Object(map))
             if map.get("type").and_then(Value::as_str) == Some("oauth2")
-                && map.get("flow").and_then(Value::as_str) == Some("client_credentials") =>
+                && map.get("flow").and_then(Value::as_str) == Some(flow) =>
         {
             map.clone()
         }
         _ => Map::new(),
     };
     out.insert("type".into(), json!("oauth2"));
-    out.insert("flow".into(), json!("client_credentials"));
+    out.insert("flow".into(), json!(flow));
+    if o.flow == OAuth2Flow::AuthorizationCode {
+        out.insert("authorizationUrl".into(), json!(o.authorization_url.trim()));
+        if o.callback_url.trim().is_empty() {
+            out.remove("callbackUrl");
+        } else {
+            out.insert("callbackUrl".into(), json!(o.callback_url.trim()));
+        }
+        let mut pkce = out
+            .get("pkce")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        if o.pkce_disabled {
+            pkce.insert("disabled".into(), json!(true));
+        } else {
+            pkce.remove("disabled");
+        }
+        if pkce.is_empty() {
+            out.remove("pkce");
+        } else {
+            out.insert("pkce".into(), Value::Object(pkce));
+        }
+    }
     out.insert("accessTokenUrl".into(), json!(o.access_token_url));
     let mut credentials = out
         .get("credentials")
@@ -402,7 +465,68 @@ fn single_body(value: &Value) -> Result<(BodyKind, BodyVariant), String> {
                 ..BodyVariant::default()
             },
         )),
+        "multipart-form" => Ok((
+            BodyKind::Multipart,
+            BodyVariant {
+                parts: form_parts(data),
+                ..BodyVariant::default()
+            },
+        )),
         other => Err(other.to_owned()),
+    }
+}
+
+/// V3 lot B : parties d'un `multipart-form` ; une valeur en liste (plusieurs fichiers) donne une
+/// partie par valeur, de même nom (équivalent à l'envoi).
+fn form_parts(data: Option<&Value>) -> Vec<FormPart> {
+    let mut parts = Vec::new();
+    for item in data.and_then(Value::as_array).into_iter().flatten() {
+        let base = FormPart {
+            name: text(item.get("name")),
+            value: String::new(),
+            file: item.get("type").and_then(Value::as_str) == Some("file"),
+            content_type: text(item.get("contentType")),
+            enabled: !disabled(item),
+            description: description_text(item.get("description")),
+        };
+        match item.get("value") {
+            Some(Value::Array(values)) => parts.extend(values.iter().map(|v| FormPart {
+                value: text(Some(v)),
+                ..base.clone()
+            })),
+            value => parts.push(FormPart {
+                value: text(value),
+                ..base
+            }),
+        }
+    }
+    parts
+}
+
+/// V3 lot B : corps `file` : une variante par fichier, la sélectionnée part.
+fn file_body(data: Option<&Value>) -> Body {
+    let mut variants = Vec::new();
+    let mut selected = 0;
+    for (index, item) in data
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        variants.push(BodyVariant {
+            file: text(item.get("filePath")),
+            content_type: text(item.get("contentType")),
+            ..BodyVariant::default()
+        });
+        if item.get("selected").and_then(Value::as_bool) == Some(true) {
+            selected = index;
+        }
+    }
+    Body {
+        kind: BodyKind::File,
+        variants,
+        selected,
+        ..Body::default()
     }
 }
 
@@ -420,6 +544,9 @@ fn body_from(value: Option<&Value>) -> Body {
     let Some(value) = value else {
         return Body::default();
     };
+    if value.get("type").and_then(Value::as_str) == Some("file") {
+        return file_body(value.get("data"));
+    }
     let Some(list) = value.as_array() else {
         return match single_body(value) {
             Ok((kind, variant)) => Body {
@@ -757,15 +884,27 @@ pub fn from_value(value: &Value, fallback: &str) -> Result<Request, String> {
         .pointer("/info/type")
         .and_then(Value::as_str)
         .unwrap_or("http");
-    if kind != "http" || value.get("http").is_none() && value.get("info").is_none() {
+    // V3 lot A : une requête GraphQL a ses détails sous `graphql`.
+    let (protocol, details) = match kind {
+        "http" => (Protocol::Http, "http"),
+        "graphql" => (Protocol::Graphql, "graphql"),
+        "websocket" => (Protocol::Websocket, "websocket"),
+        _ => return Err(format!("requête {kind} non prise en charge par Arnod")),
+    };
+    if value.get(details).is_none() && value.get("info").is_none() {
         return Err(format!("requête {kind} non prise en charge par Arnod"));
     }
     schema::check(Part::HttpRequest, value)?;
-    let http = value.get("http");
+    let http = value.get(details);
+    let default_method = if protocol == Protocol::Graphql {
+        "POST"
+    } else {
+        "GET"
+    };
     let method_name = http
         .and_then(|h| h.get("method"))
         .and_then(Value::as_str)
-        .unwrap_or("GET");
+        .unwrap_or(default_method);
     let method = method_from(method_name)
         .ok_or_else(|| format!("méthode {method_name} non prise en charge"))?;
     let mut assertions = Vec::new();
@@ -811,7 +950,11 @@ pub fn from_value(value: &Value, fallback: &str) -> Result<Request, String> {
         params: pairs(http.and_then(|h| h.get("params"))),
         headers: pairs(http.and_then(|h| h.get("headers"))),
         auth: auth_from(http.and_then(|h| h.get("auth"))),
-        body: body_from(http.and_then(|h| h.get("body"))),
+        body: if protocol == Protocol::Http {
+            body_from(http.and_then(|h| h.get("body")))
+        } else {
+            Body::default()
+        },
         settings: settings_from(value.get("settings")),
         docs: description_text(value.get("docs")),
         assertions,
@@ -829,7 +972,141 @@ pub fn from_value(value: &Value, fallback: &str) -> Result<Request, String> {
         preserved: preserved(value),
         inherited: crate::request::model::Inherited::default(),
         scripts: scripts_from(value.pointer("/runtime/scripts"), ""),
+        graphql: if protocol == Protocol::Graphql {
+            graphql_from(http.and_then(|h| h.get("body")))
+        } else {
+            GraphqlBody::default()
+        },
+        // V3 lot C : le message seul est dans le fichier ; l'attente, les assertions et les
+        // extractions sont dans `extensions.arnod` (`websocket::store`, Q3).
+        websocket: if protocol == Protocol::Websocket {
+            WebsocketSpec {
+                message: websocket_message(http.and_then(|h| h.get("message"))),
+                ..WebsocketSpec::default()
+            }
+        } else {
+            WebsocketSpec::default()
+        },
+        // V5 : remis par `soap::store::merge` d'après `extensions.arnod.soap`.
+        soap: Default::default(),
+        protocol,
     })
+}
+
+/// V3 lot C : bloc `websocket` d'une requête WebSocket (adresse, en-têtes, message,
+/// authentification). Ni assertion ni action : le schéma n'en a pas pour WebSocket, elles vont
+/// dans `extensions.arnod` ; réglages et scripts restent tels quels.
+fn websocket_details(map: &mut Map<String, Value>, request: &Request) {
+    with_object(map, "websocket", |ws| {
+        let previous = ws.clone();
+        ws.insert("url".to_owned(), Value::from(request.url.clone()));
+        set(
+            ws,
+            "headers",
+            pair_values(&request.headers, previous.get("headers"), false),
+        );
+        set(
+            ws,
+            "message",
+            websocket_message_value(&request.websocket.message, previous.get("message")),
+        );
+        set(ws, "auth", auth_value(&request.auth, previous.get("auth")));
+    });
+    if let Some(runtime) = map.get_mut("runtime").and_then(Value::as_object_mut) {
+        runtime.remove("assertions");
+        runtime.remove("actions");
+    }
+    prune(map, "runtime");
+    map.remove("examples");
+    set(
+        map,
+        "docs",
+        (!request.docs.is_empty()).then(|| Value::from(request.docs.clone())),
+    );
+}
+
+/// V3 lot C : message choisi d'une requête WebSocket (`{type, data}` ou liste de variantes).
+fn websocket_message(message: Option<&Value>) -> String {
+    let chosen = match message {
+        Some(Value::Array(list)) => list
+            .iter()
+            .find(|v| v.get("selected").and_then(Value::as_bool) == Some(true))
+            .or_else(|| list.first())
+            .and_then(|v| v.get("message")),
+        other => other,
+    };
+    text(chosen.and_then(|m| m.get("data")))
+}
+
+/// V3 lot C : message écrit ; dans une liste de variantes, seule la choisie change.
+fn websocket_message_value(message: &str, previous: Option<&Value>) -> Option<Value> {
+    let kind =
+        if serde_json::from_str::<Value>(message).is_ok_and(|v| v.is_object() || v.is_array()) {
+            "json"
+        } else {
+            "text"
+        };
+    let single = json!({ "type": kind, "data": message });
+    match previous {
+        Some(Value::Array(list)) if !list.is_empty() => {
+            let mut list = list.clone();
+            let index = list
+                .iter()
+                .position(|v| v.get("selected").and_then(Value::as_bool) == Some(true))
+                .unwrap_or(0);
+            if let Some(item) = list.get_mut(index).and_then(Value::as_object_mut) {
+                item.insert("message".to_owned(), single);
+            }
+            Some(Value::Array(list))
+        }
+        _ => (!message.is_empty()).then_some(single),
+    }
+}
+
+/// V3 lot A : variante choisie d'un corps GraphQL (simple, ou liste de variantes).
+fn graphql_selected(body: Option<&Value>) -> Option<&Value> {
+    match body {
+        Some(Value::Array(list)) => list
+            .iter()
+            .find(|v| v.get("selected").and_then(Value::as_bool) == Some(true))
+            .or_else(|| list.first())
+            .and_then(|v| v.get("body")),
+        other => other,
+    }
+}
+
+/// V3 lot A : requête et variables GraphQL lues.
+fn graphql_from(body: Option<&Value>) -> GraphqlBody {
+    let body = graphql_selected(body);
+    GraphqlBody {
+        query: text(body.and_then(|b| b.get("query"))),
+        variables: text(body.and_then(|b| b.get("variables"))),
+    }
+}
+
+/// V3 lot A : corps GraphQL écrit ; dans une liste de variantes, seule la choisie change.
+fn graphql_value(graphql: &GraphqlBody, previous: Option<&Value>) -> Value {
+    let mut body = Map::new();
+    body.insert("query".to_owned(), Value::from(graphql.query.clone()));
+    if !graphql.variables.trim().is_empty() {
+        body.insert(
+            "variables".to_owned(),
+            Value::from(graphql.variables.clone()),
+        );
+    }
+    let body = Value::Object(body);
+    if let Some(Value::Array(list)) = previous {
+        let mut list = list.clone();
+        let index = list
+            .iter()
+            .position(|v| v.get("selected").and_then(Value::as_bool) == Some(true))
+            .unwrap_or(0);
+        if let Some(Value::Object(item)) = list.get_mut(index) {
+            item.insert("body".to_owned(), body);
+            return Value::Array(list);
+        }
+    }
+    body
 }
 
 /// Applique `edit` à l'objet `key` de `map`, créé vide s'il manque ou n'est
@@ -941,6 +1218,22 @@ pub(crate) fn auth_value(auth: &Auth, previous: Option<&Value>) -> Option<Value>
             "password": auth.password,
         })),
         AuthKind::Bearer => Some(json!({ "type": "bearer", "token": auth.token })),
+        AuthKind::Wsse => Some(json!({
+            "type": "wsse",
+            "username": auth.username,
+            "password": auth.password,
+        })),
+        AuthKind::Ntlm => {
+            let mut value = json!({
+                "type": "ntlm",
+                "username": auth.username,
+                "password": auth.password,
+            });
+            if !auth.domain.trim().is_empty() {
+                value["domain"] = Value::from(auth.domain.trim());
+            }
+            Some(value)
+        }
         AuthKind::OAuth2 => Some(oauth2_value(&auth.oauth2, previous)),
         AuthKind::ApiKey => Some(json!({
             "type": "apikey",
@@ -957,6 +1250,10 @@ fn variant_body(kind: BodyKind, variant: &BodyVariant, previous: Option<&Value>)
         BodyKind::Json => raw("json"),
         BodyKind::Text => raw("text"),
         BodyKind::Xml => raw("xml"),
+        BodyKind::Multipart => json!({
+            "type": "multipart-form",
+            "data": part_values(&variant.parts, previous.and_then(|p| p.get("data"))),
+        }),
         _ => json!({
             "type": "form-urlencoded",
             "data": pair_values(&variant.form, previous.and_then(|p| p.get("data")), false)
@@ -965,11 +1262,64 @@ fn variant_body(kind: BodyKind, variant: &BodyVariant, previous: Option<&Value>)
     }
 }
 
+/// V3 lot B : parties d'un `multipart-form` écrites ; la description suit le nom.
+fn part_values(list: &[FormPart], previous: Option<&Value>) -> Value {
+    let items = list
+        .iter()
+        .map(|part| {
+            let mut item = Map::new();
+            item.insert("name".to_owned(), Value::from(part.name.clone()));
+            item.insert(
+                "type".to_owned(),
+                Value::from(if part.file { "file" } else { "text" }),
+            );
+            item.insert("value".to_owned(), Value::from(part.value.clone()));
+            if !part.content_type.trim().is_empty() {
+                item.insert(
+                    "contentType".to_owned(),
+                    Value::from(part.content_type.trim()),
+                );
+            }
+            let old = description(previous, |p| {
+                p.get("name").and_then(Value::as_str) == Some(part.name.as_str())
+            });
+            if let Some(text) = description_value(&part.description, old.as_ref()) {
+                item.insert("description".to_owned(), text);
+            }
+            if !part.enabled {
+                item.insert("disabled".to_owned(), Value::Bool(true));
+            }
+            Value::Object(item)
+        })
+        .collect();
+    Value::Array(items)
+}
+
+/// V3 lot B : corps `file` écrit, la variante sélectionnée marquée.
+fn file_value(body: &Body) -> Value {
+    let selected = body.selected.min(body.variants.len().saturating_sub(1));
+    let data: Vec<Value> = body
+        .variants
+        .iter()
+        .enumerate()
+        .map(|(index, variant)| {
+            json!({
+                "filePath": variant.file,
+                // Vide : le type reste déduit de l'extension à chaque envoi (`upload`).
+                "contentType": variant.content_type.trim(),
+                "selected": index == selected,
+            })
+        })
+        .collect();
+    json!({ "type": "file", "data": data })
+}
+
 /// Corps écrit (R2) : simple sans variante nommée, sinon tableau de variantes.
 fn body_value(body: &Body, previous: Option<&Value>) -> Option<Value> {
     match body.kind {
         BodyKind::None => return None,
         BodyKind::Other => return previous.cloned(),
+        BodyKind::File => return Some(file_value(body)),
         _ => {}
     }
     let empty = BodyVariant::default();
@@ -1154,7 +1504,13 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
             "description",
             description_value(&request.description, old.as_ref()),
         );
-        info.insert("type".to_owned(), Value::from("http"));
+        let kind = match request.protocol {
+            // V5 (Q1) : une requête SOAP est une requête HTTP pour le fichier.
+            Protocol::Http | Protocol::Soap => "http",
+            Protocol::Graphql => "graphql",
+            Protocol::Websocket => "websocket",
+        };
+        info.insert("type".to_owned(), Value::from(kind));
         // Rang de l'étape : écrit s'il est connu, sinon celui du fichier reste.
         if let Some(seq) = request.seq {
             let value = if seq.fract() == 0.0 && seq.abs() < 1e15 {
@@ -1184,7 +1540,22 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
         );
     });
 
-    with_object(map, "http", |http| {
+    let details = match request.protocol {
+        Protocol::Http | Protocol::Soap => "http",
+        Protocol::Graphql => "graphql",
+        Protocol::Websocket => "websocket",
+    };
+    // Un changement de protocole ne laisse pas l'ancien bloc (le schéma le refuserait).
+    for other in ["http", "graphql", "websocket"] {
+        if other != details {
+            map.remove(other);
+        }
+    }
+    if request.protocol == Protocol::Websocket {
+        websocket_details(map, request);
+        return root;
+    }
+    with_object(map, details, |http| {
         let previous = http.clone();
         http.insert("method".to_owned(), Value::from(request.method.as_str()));
         http.insert("url".to_owned(), Value::from(request.url.clone()));
@@ -1198,11 +1569,12 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
             "headers",
             pair_values(&request.headers, previous.get("headers"), false),
         );
-        set(
-            http,
-            "body",
-            body_value(&request.body, previous.get("body")),
-        );
+        let body = match request.protocol {
+            Protocol::Http | Protocol::Soap => body_value(&request.body, previous.get("body")),
+            Protocol::Graphql => Some(graphql_value(&request.graphql, previous.get("body"))),
+            Protocol::Websocket => None,
+        };
+        set(http, "body", body);
         set(
             http,
             "auth",
@@ -1238,10 +1610,11 @@ pub fn into_value(request: &Request, existing: Option<&Value>) -> Value {
         (!request.docs.is_empty()).then(|| Value::from(request.docs.clone())),
     );
     let old = map.get("examples").cloned();
-    set(
-        map,
-        "examples",
-        example_values(&request.examples, old.as_ref()),
-    );
+    // Une requête GraphQL n'a pas de réponses attendues dans le schéma.
+    let examples = match request.protocol {
+        Protocol::Http | Protocol::Soap => example_values(&request.examples, old.as_ref()),
+        Protocol::Graphql | Protocol::Websocket => None,
+    };
+    set(map, "examples", examples);
     root
 }

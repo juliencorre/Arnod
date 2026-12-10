@@ -28,6 +28,7 @@ fn folder(name: &str, path: &str, test: bool, children: Vec<TreeNode>) -> TreeNo
         tags: Vec::new(),
         template: None,
         steps: 0,
+        flow_steps: Vec::new(),
     }
 }
 
@@ -96,6 +97,7 @@ fn shop() -> ProjectSource {
         )],
         contracts: vec![ContractSummary {
             deduced: false,
+            wsdl: false,
             path: "contracts/commandes.yaml".into(),
             name: "API Commandes".into(),
             version: "2.4.0".into(),

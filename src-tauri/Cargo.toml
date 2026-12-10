@@ -6,7 +6,7 @@ authors = ["Julien Corre"]
 license = "MIT"
 repository = "https://github.com/juliencorre/Arnod"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.92"
 
 [lib]
 # Le suffixe `_lib` évite un conflit de nom entre la bibliothèque et le binaire
@@ -60,6 +60,17 @@ ts-rs = { version = "12", features = ["serde-json-impl", "uuid-impl"] }
 arnod-core = { path = "core", features = ["ts"] }
 
 # Optimisations de taille, voir https://tauri.app/concept/size/#cargo-configuration
+# Moteur WebAssembly (V6 lot B) : interprété optimisé même en développement, sinon une requête
+# SQL authentifiée par SCRAM prend des dizaines de secondes.
+[profile.dev.package.wasmi]
+opt-level = 3
+
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+
+[profile.dev.package.wasmi_core]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

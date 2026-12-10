@@ -24,24 +24,32 @@ import {
 } from "vue";
 
 import FlowDiagram from "@/components/flow/FlowDiagram.vue";
+import CoversField from "@/components/recette/CoversField.vue";
+import ReviewBanner from "@/components/review/ReviewBanner.vue";
+import QualityPanel from "@/components/quality/QualityPanel.vue";
 import FlowList from "@/components/flow/FlowList.vue";
 import StepPanel from "@/components/flow/StepPanel.vue";
 import StepPicker from "@/components/flow/StepPicker.vue";
+import ManualAnswerCard from "@/components/manual/ManualAnswerCard.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import SaveState from "@/components/ui/SaveState.vue";
 import FolderProperties from "@/components/zones/FolderProperties.vue";
 import ViewHeader from "@/components/zones/ViewHeader.vue";
 import { useAutosave } from "@/composables/useAutosave";
-import { KIND_LABELS } from "@/lib/flow";
+import { stepItem, stepKindLabel } from "@/lib/flow";
 import { formatAgo } from "@/lib/format";
+import { stepPosition } from "@/lib/manual";
+import { scoreText } from "@/lib/quality";
 import { onTablistKeydown } from "@/lib/tablist";
 import { findFolder, parentPath } from "@/lib/tree";
 import { useFlowsStore, type FlowMode } from "@/stores/flows";
+import { useQualityStore } from "@/stores/quality";
 import { useRunsStore } from "@/stores/runs";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { OnFailure, StepKind } from "@/types/ipc";
+import type { PaletteEntry } from "@/lib/flow";
+import type { OnFailure } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; path: string }>();
 
@@ -66,10 +74,12 @@ const autosave = useAutosave(
 
 async function load(): Promise<void> {
   try {
-    // Ce qui attend d'être enregistré passe d'abord (la relecture remplacerait le brouillon).
-    await autosave.flush();
-    await flows.load(props.projectId, props.path);
-    autosave.reset();
+    // Ce qui attend d'être enregistré passe d'abord (la relecture remplacerait le brouillon) ; un
+    // enregistrement refusé garde le brouillon et son erreur, sans relire.
+    if (!(await autosave.flush())) return;
+    // Une frappe faite pendant la lecture reste à enregistrer (arborescence relue après un
+    // enregistrement du schéma, 4.2-a).
+    if (await flows.load(props.projectId, props.path)) autosave.reset();
     error.value = null;
   } catch (caught) {
     error.value = caught instanceof Error ? caught.message : String(caught);
@@ -85,6 +95,16 @@ watch(
 
 const run = computed(() => workbench.runs[props.projectId] ?? null);
 const items = computed(() => run.value?.items.filter((i) => i.test === props.path));
+/** Étapes manuelles de ce test qui attendent leur réponse (4.6-b). */
+const waiting = computed(() => {
+  const r = run.value;
+  if (!r || r.finished) return [];
+  return r.items.flatMap((item, index) =>
+    item.test === props.path && item.manual?.waiting
+      ? [{ index, item, manual: item.manual, position: stepPosition(r, item) }]
+      : [],
+  );
+});
 const end = computed(() => run.value?.ends.find((e) => e.test === props.path) ?? null);
 const statuses = computed(() => workbench.statuses[props.projectId] ?? {});
 
@@ -205,12 +225,25 @@ const runTest = (): Promise<void> =>
 
 // --- Onglets (O9) ----------------------------------------------------------------------------
 
-type Tab = "steps" | "properties";
+type Tab = "steps" | "properties" | "quality";
 const tab = ref<Tab>("steps");
 const TABS: { id: Tab; label: string }[] = [
   { id: "steps", label: "Étapes" },
   { id: "properties", label: "Propriétés" },
+  { id: "quality", label: "Qualité" },
 ];
+
+// --- V9 lot B (4.11-a) : note de qualité, calculée par le cœur sans exécuter -----------------
+
+const quality = useQualityStore();
+const grade = computed(() => quality.testOf(props.projectId, props.path));
+watch(
+  () => [props.path, workbench.trees[props.projectId]] as const,
+  () => {
+    quality.loadTest(props.projectId, props.path).catch(() => undefined);
+  },
+  { immediate: true },
+);
 
 // --- Étapes ----------------------------------------------------------------------------------
 
@@ -226,7 +259,7 @@ async function closePicker(): Promise<void> {
 }
 
 /** Une requête reprend « + Étape » : nouvelle requête ouverte, curseur dans l'adresse (NT2). */
-async function addKind(kind: StepKind): Promise<void> {
+async function addKind(kind: PaletteEntry): Promise<void> {
   picking.value = false;
   await guard(async () => {
     await autosave.flush();
@@ -240,7 +273,7 @@ async function addKind(kind: StepKind): Promise<void> {
 }
 
 /** « + » entre deux étapes (T10) : la nature choisie s'insère après `after`, liens reconnectés. */
-async function insert(kind: StepKind, after: string): Promise<void> {
+async function insert(kind: PaletteEntry, after: string): Promise<void> {
   await guard(async () => {
     await autosave.flush();
     // Le store choisit l'étape insérée (« à configurer ») et garde de quoi l'annuler.
@@ -365,6 +398,15 @@ onBeforeUnmount(() => {
               }}</span>
             </template>
             <span class="test__spacer" />
+            <button
+              v-if="view.test && grade"
+              type="button"
+              class="test__grade"
+              :aria-label="`Note de qualité ${grade.grade}, ${scoreText(grade.score)}, voir le détail`"
+              @click="tab = 'quality'"
+            >
+              <b>{{ grade.grade }}</b> {{ scoreText(grade.score) }}
+            </button>
             <SaveState
               v-if="view.test"
               :state="autosave.state.value"
@@ -372,6 +414,9 @@ onBeforeUnmount(() => {
               @retry="autosave.flush()"
             />
           </div>
+          <!-- V8 lot C (6.6-b) : un test à revoir. -->
+          <ReviewBanner v-if="view.test" :project-id="projectId" :path="path" />
+          <CoversField v-if="view.test" :project-id="projectId" :test="path" />
         </template>
       </ViewHeader>
 
@@ -412,8 +457,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <QualityPanel v-if="view.test && tab === 'quality'" :project-id="projectId" :path="path" />
       <FolderProperties
-        v-if="view.test && tab === 'properties'"
+        v-else-if="view.test && tab === 'properties'"
         :project-id="projectId"
         :path="path"
       />
@@ -441,10 +487,18 @@ onBeforeUnmount(() => {
             :selected="selected"
             @select="select"
           />
+          <ManualAnswerCard
+            v-for="w in waiting"
+            :key="`${run?.id ?? ''}-${String(w.index)}`"
+            :run-id="run?.id ?? ''"
+            :index="w.index"
+            :manual="w.manual"
+            :position="w.position"
+          />
           <div ref="addMenu" class="test__add-menu">
             <BaseButton :aria-expanded="picking" @click="picking = !picking">+ Étape ▾</BaseButton>
             <div v-if="picking" class="test__picker">
-              <StepPicker @pick="addKind" @close="closePicker" />
+              <StepPicker :project="projectId" @pick="addKind" @close="closePicker" />
             </div>
           </div>
           <div class="test__failure">
@@ -479,6 +533,9 @@ onBeforeUnmount(() => {
           :view="view"
           :flow="flow"
           :step="selectedStep"
+          :item="stepItem(items, path, selectedStep.id)"
+          :finished-at="run?.finishedAt ?? null"
+          :revision="run?.revision ?? 0"
         />
       </div>
       <p v-if="view.steps.length === 0 && !view.test" class="test__add">
@@ -488,7 +545,7 @@ onBeforeUnmount(() => {
         <span class="test__hint">une nouvelle requête, ouverte aussitôt</span>
       </p>
       <p v-if="selectedStep" class="test__sr" aria-live="polite">
-        Étape choisie : {{ KIND_LABELS[selectedStep.kind] }}
+        Étape choisie : {{ stepKindLabel(selectedStep) }}
       </p>
     </template>
     <p v-else class="test__loading">Chargement…</p>
@@ -533,6 +590,29 @@ onBeforeUnmount(() => {
   font-size: var(--text-small);
   font-weight: 600;
   color: var(--color-muted);
+}
+
+.test__grade {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--control-sm);
+  padding: 0 0.625rem;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.test__grade b {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.test__grade:hover {
+  border-color: var(--color-border-strong);
 }
 
 button.test__last {
@@ -643,7 +723,7 @@ button.test__last:hover {
 }
 
 .test__body--panel {
-  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem);
 }
 
 .test__main {

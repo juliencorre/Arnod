@@ -32,19 +32,31 @@ import StatusMark from "@/components/workbench/StatusMark.vue";
 import { countStatuses, requestPaths } from "@/lib/status";
 import { initial } from "@/lib/sync";
 import { highlight, matchedByUrl, type TreeFilter } from "@/lib/treeFilter";
-import { REQUEST_DRAG, dragged, startRequestDrag } from "@/lib/requestDrag";
-import { firstChildItem, parentItem, TREE_TAB_STOP } from "@/lib/treeKeyboard";
+import {
+  REQUEST_DRAG,
+  containsPath,
+  dragged,
+  draggedFolder,
+  dropMode,
+  isFolderDrag,
+  startFolderDrag,
+  startRequestDrag,
+} from "@/lib/requestDrag";
+import { firstChildItem, parentItem, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { TREE_NAMING } from "@/lib/treeNaming";
 import { vTitleIfCut } from "@/lib/truncate";
+import { useRecetteStore } from "@/stores/recette";
 import { useToastStore } from "@/stores/toasts";
 import { useSelectionStore } from "@/stores/selection";
 import { useTemplatesStore } from "@/stores/templates";
 import { useTransferStore } from "@/stores/transfer";
 import { useWindowsStore } from "@/stores/windows";
+import { useReviewStore } from "@/stores/review";
 import { useSyncStore } from "@/stores/sync";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { FolderNode } from "@/lib/tree";
-import type { TreeNode } from "@/types/ipc";
+import type { TreeNode, TreeStep } from "@/types/ipc";
+import { useFlowsStore } from "@/stores/flows";
 
 const props = defineProps<{
   node: TreeNode;
@@ -72,6 +84,46 @@ const stepNumber = computed(() =>
 const CHEVRON_OPEN = "M2.5 4.5 6 8l3.5-3.5";
 const CHEVRON_CLOSED = "M4.5 2.5 8 6l-3.5 3.5";
 const isTest = computed(() => props.node.kind === "folder" && props.node.test);
+// V8 lot C (6.6-b) : ⟲ sur un test à revoir.
+const review = useReviewStore();
+const toReview = computed(() => isTest.value && review.isMarked(props.projectId, props.node.path));
+
+/**
+ * Lignes sous un dossier ouvert. Un test montre toutes ses étapes dans l'ordre du schéma (4.2-a),
+ * templates, conditions ou scripts compris, pas seulement ses requêtes ; puis les requêtes qui ne
+ * sont pas des étapes (liées à un contrat, illisibles). Pendant un filtre, les requêtes seules.
+ * `step` reste la place de la requête parmi celles du dossier (coller « juste après »).
+ */
+type ChildEntry =
+  | { key: string; node: TreeNode; step: number | undefined }
+  | { key: string; flowStep: TreeStep; number: number };
+const childEntries = computed((): ChildEntry[] => {
+  if (props.node.kind !== "folder") return [];
+  const { children, test, flowSteps } = props.node;
+  const filtered = (props.filter ?? null) !== null;
+  const requests = children.map((child, index): ChildEntry => ({
+    key: child.path,
+    node: child,
+    step: test && child.kind === "request" && !filtered ? index + 1 : undefined,
+  }));
+  if (!test || filtered || flowSteps.length === 0) return requests;
+  const fileOf = (path: string): string => path.split("/").at(-1) ?? path;
+  const shown = new Set<string>();
+  const entries: ChildEntry[] = [];
+  flowSteps.forEach((flowStep, index) => {
+    if (flowStep.kind === "request") {
+      const entry = requests.find((e) => "node" in e && fileOf(e.node.path) === flowStep.file);
+      if (entry && "node" in entry && !shown.has(entry.key)) {
+        shown.add(entry.key);
+        entries.push(entry);
+      }
+      return;
+    }
+    entries.push({ key: `step:${flowStep.id}`, flowStep, number: index + 1 });
+  });
+  return [...entries, ...requests.filter((e) => !shown.has(e.key))];
+});
+
 const emit = defineEmits<{ action: [id: string, node: TreeNode, target?: string] }>();
 
 const workbench = useWorkbenchStore();
@@ -172,10 +224,15 @@ const items = computed<MenuItem[]>(() => {
       { id: "run", label: "Exécuter le test", separatorBefore: true },
       // V2, lot D (5.3-c) : la même exécution dans un terminal ou une chaîne d'intégration.
       { id: "copy-command", label: "Copier la commande" },
+      // V9 lot D (CH1, 5.4-a) : le test joué en boucle par des utilisateurs virtuels.
+      { id: "load", label: "Charge…" },
       // T14 : un test devient un template comme un dossier.
       { id: "create-template", label: "Créer un template…" },
+      ...businessVersionItems.value,
       { id: "rename", label: "Renommer", separatorBefore: true },
       move,
+      // Équivalent au clavier du glisser : un autre projet ouvert, ou « Templates ».
+      { id: "copy-move-folder", label: "Copier ou déplacer vers…" },
       remove,
     ];
   }
@@ -199,6 +256,7 @@ const items = computed<MenuItem[]>(() => {
       },
       { id: "rename", label: "Renommer", shortcut: "F2", separatorBefore: true },
       { id: "move-to", label: "Déplacer vers…" },
+      { id: "copy-move-folder", label: "Copier ou déplacer vers…" },
       { id: "create-template", label: "Créer un template…" },
       { id: "copy-command", label: "Copier la commande" },
       { id: "delete", label: "Supprimer le dossier", tone: "danger", separatorBefore: true },
@@ -214,7 +272,61 @@ const items = computed<MenuItem[]>(() => {
   ];
 });
 
+const recette = useRecetteStore();
+
+/**
+ * V7 lot A (Q3) : version métier d'un test. « Version métier » la pose (ou la retire),
+ * « Nouvelle version du test » en fait une copie sœur « Nom (v3) » pour la version choisie.
+ */
+const businessVersionItems = computed<MenuItem[]>(() => {
+  const versions = recette
+    .products(props.projectId)
+    .flatMap((p) => p.versions.map((v) => ({ id: v.id, label: `${p.name} ${v.number}` })));
+  if (versions.length === 0) return [];
+  return [
+    {
+      id: "business-version",
+      label: "Version métier",
+      separatorBefore: true,
+      children: [
+        ...versions.map((v) => ({ id: `business-version:${v.id}`, label: v.label })),
+        { id: "business-version:", label: "Aucune (première version)" },
+      ],
+    },
+    {
+      id: "business-copy",
+      label: "Nouvelle version du test",
+      children: versions.map((v) => ({ id: `business-copy:${v.id}`, label: v.label })),
+    },
+  ];
+});
+
 function onSelect(id: string): void {
+  if (id.startsWith("business-version:")) {
+    const version = id.slice("business-version:".length);
+    const path = props.node.path;
+    recette
+      .setTestVersion(props.projectId, path, version === "" ? null : version)
+      .then(() => {
+        toasts.show(
+          version === ""
+            ? `« ${props.node.name} » vaut pour la première version.`
+            : `« ${props.node.name} » est marqué pour cette version métier.`,
+        );
+      })
+      .catch((error: unknown) => {
+        toasts.showError(error);
+      });
+    return;
+  }
+  if (id.startsWith("business-copy:")) {
+    recette
+      .newTestVersion(props.projectId, props.node.path, id.slice("business-copy:".length))
+      .catch((error: unknown) => {
+        toasts.showError(error);
+      });
+    return;
+  }
   if (id.startsWith("move:")) emit("action", "move", props.node, id.slice(5));
   else if (id.startsWith("duplicate-test:"))
     emit("action", "duplicate-test", props.node, id.slice(15));
@@ -360,31 +472,55 @@ function onClipboardKey(event: KeyboardEvent): void {
 }
 
 function onDragStart(event: DragEvent): void {
-  if (props.node.kind !== "request") return;
-  startRequestDrag(event, {
-    projectId: props.projectId,
-    path: props.node.path,
-    name: props.node.name,
-  });
+  const node = props.node;
+  const source = { projectId: props.projectId, path: node.path, name: node.name };
+  // Un dossier ou un test se glisse aussi, vers un dossier de ce projet ou d'un autre projet
+  // ouvert, ou vers « Templates » (glisser déplace, Ctrl+glisser copie).
+  if (node.kind === "folder") startFolderDrag(event, { ...source, template: false });
+  else startRequestDrag(event, source);
 }
 
 /** Une requête glissée se dépose sur un dossier, un test, ou une étape (après elle). */
 const dropTarget = computed(() => props.node.kind === "folder" || props.step !== undefined);
+/**
+ * Un dossier, un test ou un template glissé se dépose sur un dossier : ni dans un test, ni dans
+ * une utilisation de template (elle ne joue que son template, le cœur le refuse).
+ */
+const folderTarget = computed(
+  () => props.node.kind === "folder" && !props.node.test && props.node.template === null,
+);
 const dropping = ref(false);
 
 function onDragOver(event: DragEvent): void {
-  if (!dropTarget.value || !event.dataTransfer?.types.includes(REQUEST_DRAG)) return;
+  if (!event.dataTransfer) return;
+  const accepted =
+    (dropTarget.value && event.dataTransfer.types.includes(REQUEST_DRAG)) ||
+    (folderTarget.value && isFolderDrag(event));
+  if (!accepted) return;
   event.preventDefault();
-  event.dataTransfer.dropEffect = event.ctrlKey ? "copy" : "move";
+  event.dataTransfer.dropEffect = dropMode(event);
   dropping.value = true;
 }
 
 async function onDrop(event: DragEvent): Promise<void> {
   dropping.value = false;
+  const folder = draggedFolder(event);
+  if (folder) {
+    if (!folderTarget.value) return;
+    event.preventDefault();
+    // Un dossier ne se dépose ni sur lui-même ni dans un de ses sous-dossiers.
+    if (folder.projectId === props.projectId && containsPath(folder.path, props.node.path)) return;
+    try {
+      await transfer.moveFolder(folder, props.projectId, props.node.path, dropMode(event));
+    } catch (caught) {
+      toasts.showError(caught);
+    }
+    return;
+  }
   const source = dragged(event);
   if (!dropTarget.value || !source || source.path === props.node.path) return;
   event.preventDefault();
-  const mode = event.ctrlKey ? "copy" : "move";
+  const mode = dropMode(event);
   transfer.clipboard = { ...source, mode };
   await pasteHere(mode);
 }
@@ -397,6 +533,31 @@ async function onDrop(event: DragEvent): Promise<void> {
 
 const selection = useSelectionStore();
 const picked = computed(() => selection.has(props.projectId, props.node.path));
+
+const flows = useFlowsStore();
+/** Clé d'une étape qui n'est pas une requête, pour l'arrêt de tabulation de l'arbre. */
+function stepKey(flowStep: TreeStep): string {
+  return `${props.node.path}${STEP_KEY}${flowStep.id}`;
+}
+
+/** Une étape porte l'arrêt de tabulation quand elle a eu le focus en dernier (AC1). */
+function stepTabIndex(flowStep: TreeStep): number {
+  return tabStop?.value === stepKey(flowStep) ? 0 : -1;
+}
+
+/** Gauche revient au test ; haut, bas, Début et Fin sont traités par l'arbre (AC1). */
+function onStepKeydown(event: KeyboardEvent): void {
+  if (event.key !== "ArrowLeft" || !(event.currentTarget instanceof HTMLElement)) return;
+  event.preventDefault();
+  parentItem(event.currentTarget)?.focus();
+}
+
+/** Une étape qui n'est pas une requête ouvre l'onglet du test, l'étape choisie. */
+function openStep(flowStep: TreeStep, preview = true): void {
+  if (selection.count > 0) selection.clear();
+  flows.select(props.projectId, props.node.path, flowStep.id);
+  void workbench.openTest(props.projectId, props.node.path, preview);
+}
 
 /** Élément ouvert dans l'onglet actif : départ d'une plage (Maj+clic) sans dernier choisi. */
 function currentPath(): string | null {
@@ -543,7 +704,7 @@ function toggleFromChevron(): void {
         :aria-level="depth + 1"
         :tabindex="isTabStop ? 0 : -1"
         :data-path="node.path"
-        :draggable="node.kind === 'request'"
+        :draggable="true"
         @dragstart="onDragStart"
         @keydown="onKeydown"
         @click="onClick"
@@ -563,6 +724,9 @@ function toggleFromChevron(): void {
             </svg>
           </span>
           <span v-title-if-cut class="row__name">{{ node.name }}</span>
+          <span v-if="toReview" class="row__review" title="À revoir"
+            ><span aria-hidden="true">⟲</span><span class="visually-hidden">à revoir</span></span
+          >
           <!-- 1.2-h : un test se lit comme une requête, sa marque seule ; un dossier, son compte. -->
           <StatusCount
             class="row__count"
@@ -664,17 +828,42 @@ function toggleFromChevron(): void {
       class="children"
       :style="{ '--depth': depth + 2 }"
     >
-      <TreeRow
-        v-for="(child, index) in node.children"
-        :key="child.path"
-        :node="child"
-        :step="node.test && child.kind === 'request' && !filter ? index + 1 : undefined"
-        :depth="depth + 1"
-        :folders="folders"
-        :project-id="projectId"
-        :filter="filter"
-        @action="(id, n, target) => emit('action', id, n, target)"
-      />
+      <template v-for="entry in childEntries" :key="entry.key">
+        <TreeRow
+          v-if="'node' in entry"
+          :node="entry.node"
+          :step="entry.step"
+          :depth="depth + 1"
+          :folders="folders"
+          :project-id="projectId"
+          :filter="filter"
+          @action="(id, n, target) => emit('action', id, n, target)"
+        />
+        <!-- 4.2-a : une étape template, condition, script… a sa ligne, à son numéro. -->
+        <li v-else role="presentation" class="item">
+          <div class="row" :style="{ '--depth': depth + 3 }">
+            <button
+              type="button"
+              class="row__main"
+              role="treeitem"
+              aria-selected="false"
+              :aria-level="depth + 2"
+              :tabindex="stepTabIndex(entry.flowStep)"
+              :data-tree-key="stepKey(entry.flowStep)"
+              @keydown="onStepKeydown"
+              @click="openStep(entry.flowStep)"
+              @dblclick="openStep(entry.flowStep, false)"
+            >
+              <span class="row__lead">
+                <span class="row__step" :aria-label="`Étape ${String(entry.number)}`">{{
+                  entry.number
+                }}</span>
+              </span>
+              <span v-title-if-cut class="row__name">{{ entry.flowStep.name }}</span>
+            </button>
+          </div>
+        </li>
+      </template>
     </ul>
   </li>
 </template>
@@ -817,6 +1006,12 @@ function toggleFromChevron(): void {
 }
 
 /* Pastille de l'auteur d'un changement récupéré (7.1-d) : une initiale, jamais la couleur seule. */
+.row__review {
+  flex: none;
+  font-size: var(--text-small);
+  color: var(--color-text);
+}
+
 .row__author {
   display: inline-grid;
   place-items: center;

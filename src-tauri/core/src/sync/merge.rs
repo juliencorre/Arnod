@@ -90,6 +90,7 @@ pub fn is_request(path: &str) -> bool {
         && name != "opencollection.yml"
         && !lower.starts_with("environments/")
         && !lower.starts_with("contracts/")
+        && !lower.starts_with("recette/")
 }
 
 fn parse(path: &str, bytes: &[u8]) -> Option<(Request, serde_json::Value)> {

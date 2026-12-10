@@ -20,6 +20,7 @@ const requests: StepView[] = [
     assertions: [],
     extracts: [],
     invalid: false,
+    protocol: "http",
   },
   {
     path: "t/refus.yml",
@@ -32,6 +33,7 @@ const requests: StepView[] = [
     assertions: [],
     extracts: [],
     invalid: false,
+    protocol: "http",
   },
 ];
 
@@ -125,6 +127,7 @@ describe("libellés d'un schéma (4.3-a)", () => {
       hook: null,
       folder: null,
       cases: [],
+      network: false,
       ...over,
     });
     expect(runMark(item({}))?.text).toBe("✓ 201 · 88 ms");
