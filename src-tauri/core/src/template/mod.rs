@@ -718,7 +718,7 @@ pub fn use_in(
     }
     let path = new_dir(root, folder, name)?;
     let display = name.trim().to_owned();
-    tree::edit_folder(root, &path, |map| {
+    let written = tree::edit_folder(root, &path, |map| {
         map.insert(
             "info".to_owned(),
             serde_json::json!({
@@ -727,7 +727,15 @@ pub fn use_in(
                 "tags": [format!("{TEMPLATE_TAG}{template}")],
             }),
         );
-    })?;
+    });
+    if let Err(error) = written {
+        // Pas de dossier vide laissé derrière : un nouvel essai reprendrait le même nom.
+        if let Ok(dir) = tree::resolve(root, &path) {
+            let _ = std::fs::remove_dir_all(&dir);
+            crate::watch::settle(&dir);
+        }
+        return Err(error);
+    }
     Ok(path)
 }
 

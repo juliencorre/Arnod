@@ -1,0 +1,23 @@
+[package]
+name = "arnod-step-kafka"
+version = "1.0.2"
+edition = "2024"
+description = "Nature Kafka d'Arnod (V6 lot E) : publier ou attendre un message, protocole écrit à la main"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+arnod-step-abi = { path = "../abi" }
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+codegen-units = 1
+strip = true
+
+[workspace]

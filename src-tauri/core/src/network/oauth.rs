@@ -22,6 +22,8 @@ pub struct Token {
     pub obtained_at: u64,
     /// Expiration, en ms depuis l'époque Unix ; `None` si le serveur ne la donne pas.
     pub expires_at: Option<u64>,
+    /// V3 lot D (AU2) : jeton de rafraîchissement, gardé en mémoire avec le jeton.
+    pub refresh_token: Option<String>,
 }
 
 impl Token {
@@ -73,6 +75,11 @@ impl TokenCache {
     /// Jeton encore frais pour `key` (R9).
     pub fn fresh(&self, key: &TokenKey, now: u64) -> Option<&Token> {
         self.tokens.get(key).filter(|t| t.is_fresh(now))
+    }
+
+    /// Jeton gardé pour `key`, frais ou non (son jeton de rafraîchissement sert encore).
+    pub fn get(&self, key: &TokenKey) -> Option<&Token> {
+        self.tokens.get(key)
     }
 
     pub fn put(&mut self, key: TokenKey, token: Token) {
@@ -129,6 +136,11 @@ pub fn parse_response(status: u16, body: &str, now: u64) -> Result<Token, String
         access_token: access_token.to_owned(),
         obtained_at: now,
         expires_at: expires_in.map(|s| now.saturating_add(s.saturating_mul(1000))),
+        refresh_token: json
+            .get("refresh_token")
+            .and_then(Value::as_str)
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned),
     })
 }
 
@@ -191,6 +203,175 @@ pub fn url_encode(text: &str) -> String {
     percent_encoding::utf8_percent_encode(text, UNRESERVED).to_string()
 }
 
+// ------------------------------------------------------------ code d'autorisation (V3 lot D, AU2)
+
+/// Adresse de retour par défaut : sur ce poste, port choisi par Arnod (RFC 8252, § 7.3).
+pub const DEFAULT_CALLBACK: &str = "http://127.0.0.1/callback";
+
+/// Où attendre le retour du navigateur : port (0 : au choix du système) et chemin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Callback {
+    pub port: u16,
+    pub path: String,
+}
+
+/// Lit l'adresse de retour `written` (vide : [`DEFAULT_CALLBACK`]) : elle doit viser ce poste en
+/// `http` (RFC 8252, § 7.3).
+pub fn callback_of(written: &str) -> Result<Callback, String> {
+    let written = if written.trim().is_empty() {
+        DEFAULT_CALLBACK
+    } else {
+        written.trim()
+    };
+    let url = reqwest::Url::parse(written)
+        .map_err(|_| format!("L'adresse de retour « {written} » est invalide."))?;
+    let local = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+    if url.scheme() != "http" || !local {
+        return Err(format!(
+            "L'adresse de retour « {written} » doit viser ce poste : http://127.0.0.1/…"
+        ));
+    }
+    Ok(Callback {
+        port: url.port().unwrap_or(0),
+        path: if url.path().is_empty() {
+            "/".to_owned()
+        } else {
+            url.path().to_owned()
+        },
+    })
+}
+
+/// Vérificateur PKCE (43 caractères non réservés) et son défi S256 (RFC 7636).
+pub fn pkce_pair() -> (String, String) {
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let mut bytes = [0u8; 32];
+    let _ = ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes);
+    let verifier = URL_SAFE_NO_PAD.encode(bytes);
+    (verifier.clone(), pkce_challenge(&verifier))
+}
+
+/// Défi S256 d'un vérificateur PKCE.
+pub fn pkce_challenge(verifier: &str) -> String {
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    URL_SAFE_NO_PAD.encode(ring::digest::digest(
+        &ring::digest::SHA256,
+        verifier.as_bytes(),
+    ))
+}
+
+/// Page de connexion à ouvrir dans le navigateur (RFC 6749, § 4.1.1 ; RFC 7636, § 4.3).
+pub fn authorization_request(
+    authorization_url: &str,
+    grant: &OAuth2Grant,
+    redirect_uri: &str,
+    state: &str,
+    challenge: Option<&str>,
+) -> String {
+    let mut params = vec![
+        ("response_type", "code".to_owned()),
+        ("client_id", grant.client_id.clone()),
+        ("redirect_uri", redirect_uri.to_owned()),
+        ("state", state.to_owned()),
+    ];
+    if !grant.scope.is_empty() {
+        params.push(("scope", grant.scope.clone()));
+    }
+    if let Some(challenge) = challenge {
+        params.push(("code_challenge", challenge.to_owned()));
+        params.push(("code_challenge_method", "S256".to_owned()));
+    }
+    let query = params
+        .iter()
+        .map(|(k, v)| format!("{k}={}", url_encode(v)))
+        .collect::<Vec<_>>()
+        .join("&");
+    let separator = if authorization_url.contains('?') {
+        '&'
+    } else {
+        '?'
+    };
+    format!("{authorization_url}{separator}{query}")
+}
+
+/// Ce que le navigateur rapporte à l'adresse de retour.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Returned {
+    Code {
+        code: String,
+        state: String,
+    },
+    /// Refus du serveur (`error`, `error_description`).
+    Refused(String),
+}
+
+/// Lit la cible `GET <chemin>?<paramètres>` reçue à l'adresse de retour ; `None` pour un autre
+/// chemin (favicon…).
+pub fn parse_return(target: &str, path: &str) -> Option<Returned> {
+    let url = reqwest::Url::parse(&format!("http://127.0.0.1{target}")).ok()?;
+    if url.path() != path {
+        return None;
+    }
+    let param = |name: &str| {
+        url.query_pairs()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.into_owned())
+    };
+    if let Some(error) = param("error") {
+        let description =
+            param("error_description").map_or_else(String::new, |d| format!(" : {d}"));
+        return Some(Returned::Refused(format!("{error}{description}")));
+    }
+    Some(Returned::Code {
+        code: param("code")?,
+        state: param("state").unwrap_or_default(),
+    })
+}
+
+/// Formulaire d'échange du code (RFC 6749, § 4.1.3).
+pub fn code_form(code: &str, redirect_uri: &str, verifier: Option<&str>) -> Vec<(String, String)> {
+    let mut form = vec![
+        ("grant_type".to_owned(), "authorization_code".to_owned()),
+        ("code".to_owned(), code.to_owned()),
+        ("redirect_uri".to_owned(), redirect_uri.to_owned()),
+    ];
+    if let Some(verifier) = verifier {
+        form.push(("code_verifier".to_owned(), verifier.to_owned()));
+    }
+    form
+}
+
+/// Formulaire de rafraîchissement (RFC 6749, § 6).
+pub fn refresh_form(refresh_token: &str, scope: &str) -> Vec<(String, String)> {
+    let mut form = vec![
+        ("grant_type".to_owned(), "refresh_token".to_owned()),
+        ("refresh_token".to_owned(), refresh_token.to_owned()),
+    ];
+    if !scope.is_empty() {
+        form.push(("scope".to_owned(), scope.to_owned()));
+    }
+    form
+}
+
+/// Page montrée dans le navigateur une fois le retour reçu.
+pub fn return_page(success: bool) -> String {
+    let (title, text) = if success {
+        (
+            "Connexion réussie",
+            "Arnod a reçu l'autorisation : vous pouvez fermer cet onglet et revenir dans Arnod.",
+        )
+    } else {
+        (
+            "Connexion refusée",
+            "Le serveur a refusé la connexion : revenez dans Arnod pour voir pourquoi.",
+        )
+    };
+    format!(
+        "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>{title} · Arnod</title></head><body style=\"font-family:system-ui,sans-serif;margin:3rem\"><h1>{title}</h1><p>{text}</p></body></html>"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,6 +386,7 @@ mod tests {
             credentials: CredentialsPlacement::BasicAuthHeader,
             placement,
             token_name: name.into(),
+            login: None,
         }
     }
 
@@ -220,6 +402,11 @@ mod tests {
             used: Vec::new(),
             oauth2: None,
             hidden: Vec::new(),
+            upload: None,
+            bytes: None,
+            client_cert: None,
+            ntlm: None,
+            wsse: None,
         }
     }
 
@@ -270,6 +457,7 @@ mod tests {
                 access_token: "a".into(),
                 obtained_at: 10,
                 expires_at: Some(10_000_000),
+                refresh_token: None,
             },
         );
         assert!(cache.fresh(&recette, 20).is_some());
@@ -317,5 +505,73 @@ mod tests {
             ]
         );
         assert_eq!(form(&g, true).len(), 4);
+    }
+
+    #[test]
+    fn au2_adresse_de_retour_sur_le_poste() {
+        assert_eq!(
+            callback_of("").unwrap(),
+            Callback {
+                port: 0,
+                path: "/callback".into()
+            }
+        );
+        assert_eq!(
+            callback_of("http://localhost:53682/retour").unwrap().port,
+            53682
+        );
+        assert!(callback_of("https://app.boutique.dev/callback").is_err());
+        assert!(callback_of("http://exemple.fr/callback").is_err());
+    }
+
+    #[test]
+    fn au2_pkce_et_page_de_connexion() {
+        // RFC 7636, annexe B.
+        assert_eq!(
+            pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+        let (verifier, challenge) = pkce_pair();
+        assert_eq!(verifier.len(), 43);
+        assert_eq!(pkce_challenge(&verifier), challenge);
+
+        let mut g = grant(TokenPlacement::Header, "Authorization");
+        g.scope = "openid profile".into();
+        let url = authorization_request(
+            "https://auth.test/authorize?prompt=login",
+            &g,
+            "http://127.0.0.1:5000/callback",
+            "xyz",
+            Some("abc"),
+        );
+        assert_eq!(
+            url,
+            "https://auth.test/authorize?prompt=login&response_type=code&client_id=boutique&redirect_uri=http%3A%2F%2F127.0.0.1%3A5000%2Fcallback&state=xyz&scope=openid%20profile&code_challenge=abc&code_challenge_method=S256"
+        );
+    }
+
+    #[test]
+    fn au2_retour_du_navigateur() {
+        assert_eq!(
+            parse_return("/callback?code=c0de&state=xyz", "/callback"),
+            Some(Returned::Code {
+                code: "c0de".into(),
+                state: "xyz".into()
+            })
+        );
+        assert_eq!(parse_return("/favicon.ico", "/callback"), None);
+        assert_eq!(
+            parse_return(
+                "/callback?error=access_denied&error_description=Refus%C3%A9",
+                "/callback"
+            ),
+            Some(Returned::Refused("access_denied : Refusé".into()))
+        );
+        assert_eq!(
+            code_form("c0de", "http://127.0.0.1:1/callback", Some("v")).last(),
+            Some(&("code_verifier".to_owned(), "v".to_owned()))
+        );
+        let token = parse_response(200, r#"{"access_token":"a","refresh_token":"r"}"#, 0).unwrap();
+        assert_eq!(token.refresh_token.as_deref(), Some("r"));
     }
 }

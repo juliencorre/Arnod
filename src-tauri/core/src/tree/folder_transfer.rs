@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::batch::{copy_dir, texts_under};
+use super::batch::{copy_dir, keep_for_undo, walk};
 use super::transfer::{Change, Mode, auth_label, list};
 use super::undo::Undo;
 use super::{
@@ -22,12 +22,11 @@ use super::{
     folder_template, folder_variables_raw, free_folder_name, is_request_file, relative_path,
     rename_folder_settings, resolve, set_folder_tags_raw,
 };
-use crate::contract::file as contract_file;
 use crate::environment;
 use crate::error::{CommandError, CommandErrorKind};
 use crate::flow::store as flows;
 use crate::input;
-use crate::opencollection::{FOLDER_FILE, ROOT_FILE};
+use crate::opencollection::FOLDER_FILE;
 use crate::request::file;
 use crate::request::inherit;
 use crate::request::model::AuthKind;
@@ -53,10 +52,6 @@ fn not_found(message: &str) -> CommandError {
     CommandError::new(CommandErrorKind::NotFound, message)
 }
 
-fn read_text(path: &Path) -> Result<String, CommandError> {
-    fs::read_to_string(path).map_err(|e| CommandError::io("Lecture impossible", path, &e))
-}
-
 fn same_place(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(a), Ok(b)) => a == b,
@@ -64,35 +59,51 @@ fn same_place(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Fichiers de requête sous `dir` (sous-dossiers compris, `folder.yml` exclus).
+/// Fichiers de requête sous `dir` (sous-dossiers compris, `folder.yml` exclus, liens en boucle
+/// ignorés).
 fn request_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
+    let _ = walk(dir, &mut |path, is_dir| {
+        let hidden = path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        if !is_dir
+            && !hidden
+            && path.file_name().is_some_and(|n| n != FOLDER_FILE)
+            && is_request_file(path)
+        {
+            out.push(path.to_path_buf());
         }
-        if path.is_dir() {
-            request_files(&path, out);
-        } else if name != FOLDER_FILE && is_request_file(&path) {
-            out.push(path);
-        }
-    }
+        Ok(!hidden)
+    });
 }
 
-/// `dir` et ses sous-dossiers.
+/// `dir` et ses sous-dossiers (liens en boucle ignorés).
 fn folders(dir: &Path, out: &mut Vec<PathBuf>) {
     out.push(dir.to_path_buf());
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() && !entry.file_name().to_string_lossy().starts_with('.') {
-            folders(&path, out);
+    let _ = walk(dir, &mut |path, is_dir| {
+        let hidden = path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        if is_dir && !hidden {
+            out.push(path.to_path_buf());
+        }
+        Ok(!hidden)
+    });
+}
+
+/// Chemin `relative` d'un fichier de `root`, seulement s'il y reste, liens résolus compris (un
+/// jeu de données ou un contrat nommé par une étiquette importée peut viser `../…`).
+fn inside(root: &Path, relative: &str) -> Option<PathBuf> {
+    let path = resolve(root, relative).ok()?;
+    let real_root = root.canonicalize().ok()?;
+    // Le fichier peut ne pas exister encore : son premier ancêtre existant doit rester dedans.
+    let mut probe = path.clone();
+    loop {
+        if let Ok(real) = probe.canonicalize() {
+            return real.starts_with(&real_root).then_some(path);
+        }
+        if !probe.pop() {
+            return None;
         }
     }
 }
@@ -169,21 +180,39 @@ fn plan(
         let Ok(request) = file::read(path) else {
             continue;
         };
-        for extraction in &request.extractions {
-            push_unique(&mut known, extraction.name.clone());
+        // Une extraction désactivée ne pose rien (comme à l'envoi).
+        for extraction in request
+            .extractions
+            .iter()
+            .filter(|e| e.enabled && !e.name.trim().is_empty())
+        {
+            push_unique(&mut known, extraction.name.trim().to_owned());
         }
         for name in input::used_names(&request) {
             push_unique(&mut used, name);
         }
         inherits |= request.auth.kind == AuthKind::Inherit;
         if let Some(link) = &request.contract
-            && !target_root.join(&link.file).is_file()
+            && !inside(target_root, &link.file).is_some_and(|f| f.is_file())
         {
             push_unique(&mut unlinked, link.operation.clone());
         }
         if let Some(data) = &request.data {
-            let from = source_root.join(&data.file);
-            let to = target_root.join(&data.file);
+            // Hors de l'un des deux projets, le jeu de données n'est ni lu ni écrit.
+            let (Some(from), Some(to)) = (
+                inside(source_root, &data.file),
+                inside(target_root, &data.file),
+            ) else {
+                out.notes.push(Change {
+                    title: "Jeu de données".to_owned(),
+                    detail: format!(
+                        "« {} » n'est pas dans le projet : il n'est pas copié.",
+                        data.file
+                    ),
+                    warning: true,
+                });
+                continue;
+            };
             if !from.is_file() || out.datasets.iter().any(|(_, t)| *t == to) {
                 continue;
             }
@@ -359,9 +388,18 @@ fn write(
         return Err(not_found("Le dossier de destination n'existe plus."));
     }
     let same = same_place(source_root, target_root);
-    if same && (dir == source || dir.starts_with(&source)) {
+    // Chemins réels : un lien vers la source, ou un projet rangé dans la source, ne trompe pas.
+    let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    if (same && (dir == source || dir.starts_with(&source)))
+        || real(&dir).starts_with(real(&source))
+    {
         return Err(invalid(
             "Un dossier ne peut pas être copié ou déplacé dans lui-même.",
+        ));
+    }
+    if folder_template(&dir).is_some() {
+        return Err(invalid(
+            "Une utilisation de template ne joue que son template : rangez le test à côté.",
         ));
     }
     let name = source
@@ -397,10 +435,13 @@ fn write(
     let to = dir.join(&free);
     let to_rel = relative_path(target_root, &to);
 
-    // La racine des deux projets change (schémas, Avant / Après) : gardée pour « Annuler ».
-    record_roots(undo, [target_root, source_root]);
-
     if same && mode == Mode::Move && !template {
+        // `folder.yml` reprend son nom d'avant à l'annulation (il en prend un nouveau ici).
+        let settings = source.join(FOLDER_FILE);
+        match fs::read_to_string(&settings) {
+            Ok(text) => undo.restored(settings, text),
+            Err(_) => undo.created(settings),
+        }
         fs::rename(&source, &to)
             .map_err(|e| CommandError::io("Déplacement impossible", &to, &e))?;
         crate::watch::settle(&source);
@@ -410,6 +451,7 @@ fn write(
             rename_folder_settings(&to, &free);
         }
         flows::follow(target_root, path, &to_rel)?;
+        undo.flows_moved(target_root, path, &to_rel);
         return Ok(Transferred {
             path: to_rel,
             name: free,
@@ -417,6 +459,11 @@ fn write(
         });
     }
 
+    // Schémas et Avant / Après touchés, gardés pour « Annuler » (le reste du manifeste non).
+    undo.flows(target_root, &[&to_rel]);
+    if mode == Mode::Move && !template {
+        undo.flows(source_root, &[path]);
+    }
     undo.created_dir(to.clone());
     copy_dir(&source, &to)?;
     if free != name {
@@ -432,7 +479,7 @@ fn write(
             if request
                 .contract
                 .as_ref()
-                .is_some_and(|link| !target_root.join(&link.file).is_file())
+                .is_some_and(|link| !inside(target_root, &link.file).is_some_and(|f| f.is_file()))
             {
                 request.contract = None;
                 file::write(&file_path, &request)?;
@@ -447,7 +494,9 @@ fn write(
                 .map_err(|e| CommandError::io("Création du dossier impossible", parent, &e))?;
             undo.created_dir(parent.to_path_buf());
         }
-        contract_file::write_text(data, &read_text(from)?)?;
+        // Un classeur se copie octet pour octet, comme un CSV (4.7-a bis).
+        let bytes = fs::read(from).map_err(|e| CommandError::io("Lecture impossible", from, &e))?;
+        crate::dataset::write_bytes(data, &bytes)?;
         undo.created(data.clone());
     }
     flows::copy_into(source_root, path, target_root, &to_rel)?;
@@ -476,24 +525,11 @@ fn remove_source(
     source: &Path,
     undo: &mut Undo,
 ) -> Result<(), CommandError> {
-    let mut texts = Vec::new();
-    texts_under(source, &mut texts)?;
+    keep_for_undo(source, undo)?;
     fs::remove_dir_all(source)
         .map_err(|e| CommandError::io("Déplacement impossible", source, &e))?;
     crate::watch::settle(source);
-    for (file_path, text) in texts {
-        undo.restored(file_path, text);
-    }
     flows::forget(root, path)
-}
-
-fn record_roots(undo: &mut Undo, roots: [&Path; 2]) {
-    for root in roots {
-        let file = root.join(ROOT_FILE);
-        if let Ok(text) = fs::read_to_string(&file) {
-            undo.restored(file, text);
-        }
-    }
 }
 
 /// Test (ou dossier) `path` glissé sur « Templates » du projet `target_root` : il en devient un
@@ -539,7 +575,6 @@ fn write_template(
         return Err(not_found("Ce test n'existe plus."));
     }
     let same = same_place(source_root, target_root);
-    record_roots(undo, [target_root, source_root]);
     let templates = target_root.join(TEMPLATES_DIR);
     if !templates.exists() {
         fs::create_dir_all(&templates)
@@ -565,6 +600,15 @@ fn write_template(
     };
     let name = last_segment(path).to_owned();
     let free = free_folder_name(target_root, TEMPLATES_DIR, &name)?;
+    let template_path = format!("{TEMPLATES_DIR}/{free}");
+    if same {
+        undo.flows(target_root, &[path, &template_path]);
+    } else {
+        undo.flows(target_root, &[&template_path]);
+        if mode == Mode::Move {
+            undo.flows(source_root, &[path]);
+        }
+    }
     let params: Vec<TemplateParam> =
         template::candidates(target_root, &work, &BTreeMap::new(), "")?
             .into_iter()
@@ -577,15 +621,11 @@ fn write_template(
             .collect();
     let replace = same && mode == Mode::Move;
     if replace {
-        let mut texts = Vec::new();
-        texts_under(&source, &mut texts)?;
-        for (file_path, text) in texts {
-            undo.restored(file_path, text);
-        }
         let settings = source.join(FOLDER_FILE);
         if !settings.exists() {
-            undo.created(settings);
+            undo.created(settings.clone());
         }
+        keep_for_undo(&source, undo)?;
     }
     undo.created_dir(templates.join(&free));
     let view = template::create(target_root, &work, &free, "", &params, replace)?;

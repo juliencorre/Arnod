@@ -769,3 +769,269 @@ fn script_d_une_collection_importee_dans_un_projet() {
         .is_empty()
     );
 }
+
+// --- Postman (V4-P) -------------------------------------------------------------------------
+
+fn postman_source() -> PathBuf {
+    crate::postman::tests::fixture()
+}
+
+#[test]
+fn pm1_reconnait_une_collection_postman_et_refuse_un_environnement_seul() {
+    let detected = detect(&postman_source()).unwrap();
+    assert_eq!(detected.format, SourceFormat::Postman);
+    assert_eq!(detected.name, "Boutique");
+    assert_eq!(detected.files, 2);
+    assert_eq!(detected.environments.len(), 1);
+    assert_eq!(detected.environments[0].name, "Recette");
+    assert_eq!(
+        serde_json::to_value(&detected).unwrap()["format"],
+        "postman"
+    );
+    let env = postman_source().with_file_name("recette.postman_environment.json");
+    let error = detect(&env).unwrap_err();
+    assert_eq!(error.kind, CommandErrorKind::NotAProject);
+    assert!(
+        error.message.contains("environnement Postman"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn pm2_nouveau_projet_depuis_postman_sans_toucher_aux_fichiers_d_origine() {
+    let f = fixture();
+    let dir = postman_source().parent().unwrap().to_path_buf();
+    let before = snapshot(&dir);
+    let stored = RefCell::new(Vec::new());
+    let done = run(
+        &f.state,
+        &postman_source(),
+        &new_project(),
+        &ImportOptions::default(),
+        &|_, secret| {
+            stored.borrow_mut().push(secret.clone());
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        snapshot(&dir),
+        before,
+        "les fichiers Postman ne changent pas (R1)"
+    );
+    let root = f.state.project_ctx(done.project_id).unwrap().root;
+    assert!(root.ends_with("home/arnod/Boutique"));
+    let value = collection::read(&root).unwrap();
+    assert_eq!(value["request"]["auth"]["type"], "bearer");
+
+    // Arnod relit les requêtes produites.
+    let jeton =
+        crate::request::file::read(&root.join("Authentification/obtenir-un-jeton.yml")).unwrap();
+    assert_eq!(jeton.method, Method::Post);
+    assert_eq!(jeton.assertions.len(), 1);
+    assert_eq!(jeton.extractions.len(), 1);
+    let lister =
+        crate::request::file::read(&root.join("Commandes/lister-les-commandes.yml")).unwrap();
+    assert_eq!(lister.auth.kind, AuthKind::Inherit);
+    let inherited = crate::request::inherit::resolve(&root, "Commandes/lister-les-commandes.yml");
+    assert_eq!(inherited.auth.unwrap().auth.kind, AuthKind::Bearer);
+
+    // Secret de l'environnement : variable locale, valeur au coffre, jamais dans le projet.
+    let envs = environment::list(&root);
+    assert!(envs.iter().any(|e| e.name == "Recette"));
+    assert_eq!(stored.into_inner().len(), 1);
+    assert!(
+        super::tests::snapshot(&root)
+            .values()
+            .all(|bytes| !String::from_utf8_lossy(bytes).contains("secret-de-test")),
+        "aucun secret dans le projet"
+    );
+    let report = done.report.unwrap();
+    assert_eq!(report.format, SourceFormat::Postman);
+    assert_eq!(serde_json::to_value(&report).unwrap()["format"], "postman");
+}
+
+#[test]
+fn pm7_marquer_comme_verifie_garde_le_script() {
+    let f = fixture();
+    let done = run(
+        &f.state,
+        &postman_source(),
+        &new_project(),
+        &ImportOptions::default(),
+        &no_store,
+    )
+    .unwrap();
+    let project = done.project_id;
+    let root = f.state.project_ctx(project).unwrap().root;
+    let report = load_report(f.state.data_dir(), project).unwrap();
+    let index = report
+        .items
+        .iter()
+        .position(|i| i.kind == ItemKind::Tests && i.status == ItemStatus::ToCheck)
+        .unwrap();
+    let file = root.join("Commandes/lister-les-commandes.yml");
+    let before = fs::read_to_string(&file).unwrap();
+    let (report, undo) = resolve_script(
+        f.state.data_dir(),
+        &root,
+        project,
+        index,
+        ScriptChoice::Verified,
+    )
+    .unwrap();
+    assert_eq!(report.items[index].status, ItemStatus::Verified);
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        before,
+        "le script reste"
+    );
+    let back = undo_script(f.state.data_dir(), &undo).unwrap();
+    assert_eq!(back.items[index].status, ItemStatus::ToCheck);
+
+    // Un script Postman peut aussi être retiré, comme un script Bruno.
+    let (report, _) = resolve_script(
+        f.state.data_dir(),
+        &root,
+        project,
+        index,
+        ScriptChoice::Accept,
+    )
+    .unwrap();
+    assert_eq!(report.items[index].status, ItemStatus::Accepted);
+    assert!(!scripts_of(&yaml::read(&file).unwrap(), "runtime").contains(&"tests".to_owned()));
+}
+
+fn soapui_source() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("src/soapui/fixtures/paiements-soapui-project.xml")
+}
+
+#[test]
+fn su1_nouveau_projet_depuis_soapui() {
+    let f = fixture();
+    let detected = detect(&soapui_source()).unwrap();
+    assert_eq!(detected.format, SourceFormat::SoapUi);
+    assert_eq!(detected.name, "Paiements partenaires");
+    let dir = soapui_source().parent().unwrap().to_path_buf();
+    let before = snapshot(&dir);
+    let done = run(
+        &f.state,
+        &soapui_source(),
+        &new_project(),
+        &ImportOptions::default(),
+        &no_store,
+    )
+    .unwrap();
+    assert_eq!(
+        snapshot(&dir),
+        before,
+        "le projet SoapUI n'est pas écrit (R9)"
+    );
+    let root = f.state.project_ctx(done.project_id).unwrap().root;
+    assert!(root.join("contracts/paiementsoap.wsdl").is_file());
+    let request =
+        crate::request::file::read(&root.join("Cartes/Paiement en 3 fois/payer.yml")).unwrap();
+    let mut request = request;
+    crate::soap::store::merge(&root, "Cartes/Paiement en 3 fois/payer.yml", &mut request);
+    assert_eq!(request.protocol, crate::request::model::Protocol::Soap);
+    assert_eq!(request.soap.service, "contracts/paiementsoap.wsdl");
+    let view = crate::tree::test_view(&root, "Cartes/Paiement en 3 fois").unwrap();
+    assert_eq!(view.flow.steps.len(), 3);
+    assert!(view.flow.steps[1].rewrite.is_some());
+    let hooks = crate::flow::store::Extensions::read(&root).hooks("Cartes");
+    assert_eq!(hooks.before_all.len(), 1);
+    let report = done.report.unwrap();
+    assert_eq!(serde_json::to_value(&report).unwrap()["format"], "soapui");
+    assert_eq!(report.counts.rewrites, 4);
+}
+
+#[test]
+fn su1_accepter_la_proposition_puis_annuler() {
+    let f = fixture();
+    let done = run(
+        &f.state,
+        &soapui_source(),
+        &new_project(),
+        &ImportOptions::default(),
+        &no_store,
+    )
+    .unwrap();
+    let project = done.project_id;
+    let root = f.state.project_ctx(project).unwrap().root;
+    let report = load_report(f.state.data_dir(), project).unwrap();
+    let index = report
+        .items
+        .iter()
+        .position(|i| i.name == "Contrôler le total")
+        .unwrap();
+    let (report, undo) = resolve_script(
+        f.state.data_dir(),
+        &root,
+        project,
+        index,
+        ScriptChoice::Proposal,
+    )
+    .unwrap();
+    assert_eq!(report.items[index].status, ItemStatus::Accepted);
+    let flow = crate::flow::store::Extensions::read(&root)
+        .flow("Cartes/Paiement en 3 fois")
+        .unwrap();
+    assert!(flow.steps.iter().all(|s| s.rewrite.is_none()));
+    assert!(matches!(
+        flow.steps[1].action,
+        crate::flow::Action::Condition { .. }
+    ));
+    assert_eq!(flow.steps[1].next.as_deref(), Some("r:payer.yml"));
+    let back = undo_script(f.state.data_dir(), &undo).unwrap();
+    assert_eq!(back.items[index].status, ItemStatus::ToRewrite);
+    let flow = crate::flow::store::Extensions::read(&root)
+        .flow("Cartes/Paiement en 3 fois")
+        .unwrap();
+    assert!(
+        flow.steps[1].rewrite.is_some(),
+        "« Annuler » remet l'étape à réécrire"
+    );
+
+    // Sans proposition : seul « Réécrire en JavaScript » vaut.
+    let manual = report
+        .items
+        .iter()
+        .position(|i| i.name == "Calculer l'échéancier")
+        .unwrap();
+    assert!(
+        resolve_script(
+            f.state.data_dir(),
+            &root,
+            project,
+            manual,
+            ScriptChoice::Proposal
+        )
+        .is_err()
+    );
+    let (report, _) = resolve_script(
+        f.state.data_dir(),
+        &root,
+        project,
+        manual,
+        ScriptChoice::Javascript,
+    )
+    .unwrap();
+    assert_eq!(report.items[manual].status, ItemStatus::Replaced);
+
+    // Avant du dossier : la proposition remplace le Setup.
+    let setup = report.items.iter().position(|i| i.name == "Setup").unwrap();
+    resolve_script(
+        f.state.data_dir(),
+        &root,
+        project,
+        setup,
+        ScriptChoice::Proposal,
+    )
+    .unwrap();
+    let hooks = crate::flow::store::Extensions::read(&root).hooks("Cartes");
+    assert!(matches!(
+        hooks.before_all[0].action,
+        crate::flow::Action::Variable { .. }
+    ));
+}

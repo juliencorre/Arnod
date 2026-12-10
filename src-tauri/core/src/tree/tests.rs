@@ -873,6 +873,7 @@ fn les_etapes_d_un_test_sont_toutes_dans_la_barre_laterale_avec_leur_nature() {
         },
         next: None,
         on_failure: None,
+        rewrite: None,
     };
     let flow = Flow {
         on_failure: Default::default(),
@@ -913,4 +914,20 @@ fn les_etapes_d_un_test_sont_toutes_dans_la_barre_laterale_avec_leur_nature() {
         n,
         TreeNode::Folder { flow_steps, .. } if flow_steps.len() == 3
     )));
+}
+
+#[test]
+fn v3_gq1_requete_graphql_creee_dans_le_projet() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = create_request_as(
+        dir.path(),
+        "",
+        None,
+        crate::request::model::Protocol::Graphql,
+    )
+    .unwrap();
+    assert_eq!(path, "nouvelle-requete-graphql.yml");
+    let request = crate::request::file::read(&dir.path().join(&path)).unwrap();
+    assert_eq!(request.protocol, crate::request::model::Protocol::Graphql);
+    assert_eq!(request.name, "Nouvelle requête GraphQL");
 }

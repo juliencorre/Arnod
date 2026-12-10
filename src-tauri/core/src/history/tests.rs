@@ -53,6 +53,7 @@ fn outcome(body: &str) -> SendOutcome {
             receive_ms: 1,
             total_ms: 42,
             timeline: Timeline::default(),
+            websocket: None,
         },
         assertions: vec![check("status", true)],
         passed: true,

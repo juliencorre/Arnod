@@ -18,6 +18,7 @@
 import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import AgentAnalysis from "@/components/agent/AgentAnalysis.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import { useGuard } from "@/composables/useGuard";
@@ -629,6 +630,13 @@ function openLine(item: RunItem): void {
                 >Voir l'opération</BaseButton
               >
             </div>
+            <!-- V9 lot A (4.10-d) : l'agent analyse l'échec de la ligne. -->
+            <AgentAnalysis
+              v-if="playsRequest(line) && isBad(line) && lastExecution?.result"
+              :key="line.path"
+              :project-id="projectId"
+              :path="line.path"
+            />
             <div class="run__side-actions">
               <BaseButton v-if="playsRequest(line)" @click="openLine(line)"
                 >Ouvrir la requête</BaseButton

@@ -138,7 +138,7 @@ fn steps_value(steps: &[Step]) -> Value {
     Value::Array(steps.iter().map(step_value).collect())
 }
 
-fn flow_value(flow: &Flow) -> Value {
+pub(crate) fn flow_value(flow: &Flow) -> Value {
     let mut map = Map::new();
     map.insert(
         "onFailure".to_owned(),
@@ -148,7 +148,7 @@ fn flow_value(flow: &Flow) -> Value {
     Value::Object(map)
 }
 
-fn hooks_value(hooks: &FolderHooks) -> Value {
+pub(crate) fn hooks_value(hooks: &FolderHooks) -> Value {
     let mut map = Map::new();
     for (key, steps) in [
         ("beforeAll", &hooks.before_all),
@@ -164,7 +164,12 @@ fn hooks_value(hooks: &FolderHooks) -> Value {
 }
 
 /// Range `value` sous `key`/`path` d'`extensions.arnod` (ou l'en retire).
-fn set_entry(arnod: &mut Map<String, Value>, key: &str, path: &str, value: Option<Value>) {
+pub(crate) fn set_entry(
+    arnod: &mut Map<String, Value>,
+    key: &str,
+    path: &str,
+    value: Option<Value>,
+) {
     let section = arnod
         .entry(key.to_owned())
         .or_insert_with(|| Value::Object(Map::new()));
@@ -344,7 +349,12 @@ pub fn follow(root: &Path, from: &str, to: &str) -> Result<(), CommandError> {
     let (new_dir, new_file) = split(to);
     let same_dir = old_dir == new_dir && old_file != new_file;
     let mut changed = false;
-    for key in [super::store::TESTS, FOLDERS] {
+    for key in [
+        TESTS,
+        FOLDERS,
+        crate::websocket::store::WEBSOCKETS,
+        crate::soap::store::SOAP,
+    ] {
         changed |= rewrite(&mut arnod, key, |path, mut value| {
             // Une requête renommée dans son dossier : les étapes qui la jouent suivent.
             if same_dir && path == old_dir {
@@ -373,7 +383,12 @@ pub fn forget(root: &Path, path: &str) -> Result<(), CommandError> {
     };
     let mut arnod = arnod.clone();
     let mut changed = false;
-    for key in [TESTS, FOLDERS] {
+    for key in [
+        TESTS,
+        FOLDERS,
+        crate::websocket::store::WEBSOCKETS,
+        crate::soap::store::SOAP,
+    ] {
         changed |= rewrite(&mut arnod, key, |entry, value| {
             if moved(entry, path, path).is_some() {
                 Vec::new()
@@ -407,10 +422,19 @@ pub fn copy(root: &Path, from: &str, to: &str) -> Result<(), CommandError> {
     };
     let mut arnod = arnod.clone();
     let mut changed = false;
-    for key in [TESTS, FOLDERS] {
+    for key in [
+        TESTS,
+        FOLDERS,
+        crate::websocket::store::WEBSOCKETS,
+        crate::soap::store::SOAP,
+    ] {
         changed |= rewrite(&mut arnod, key, |path, value| {
             let mut out = vec![(path.to_owned(), value.clone())];
             if let Some(new_path) = moved(path, from, to) {
+                // Les renvois internes (un test de `from` qui en appelle un autre) suivent la
+                // copie ; les renvois hors de `from` restent tels quels.
+                let mut value = value;
+                edit_steps(&mut value, |step| follow_step(step, from, to));
                 out.push((new_path, value));
             }
             out
@@ -439,7 +463,12 @@ fn entries_under(ext: &Extensions, from: &str, to: &str) -> Vec<(&'static str, S
     let Some(arnod) = ext.arnod.as_ref().and_then(Value::as_object) else {
         return out;
     };
-    for key in [TESTS, FOLDERS] {
+    for key in [
+        TESTS,
+        FOLDERS,
+        crate::websocket::store::WEBSOCKETS,
+        crate::soap::store::SOAP,
+    ] {
         let Some(section) = arnod.get(key).and_then(Value::as_object) else {
             continue;
         };
@@ -473,13 +502,67 @@ pub fn references(root: &Path, from: &str) -> References {
                     push(&mut refs.templates, template);
                 }
                 Action::Variable { variable, .. } => push(&mut refs.variables, variable.trim()),
-                Action::Loop { item, .. } => push(&mut refs.variables, item.trim()),
+                // Sans nom, l'élément d'une boucle s'appelle `item` (comme dans le moteur).
+                Action::Loop { item, .. } => push(
+                    &mut refs.variables,
+                    if item.trim().is_empty() {
+                        "item"
+                    } else {
+                        item.trim()
+                    },
+                ),
                 _ => {}
             }
             false
         });
     }
     refs
+}
+
+/// Entrées (`tests`, `folders`) de `root` sous l'un des `prefixes`, telles quelles : de quoi les
+/// remettre par [`restore_entries`] (« Annuler »).
+pub fn entries_at(root: &Path, prefixes: &[String]) -> Vec<(String, String, Value)> {
+    let ext = Extensions::read(root);
+    let mut out = Vec::new();
+    let Some(arnod) = ext.arnod.as_ref().and_then(Value::as_object) else {
+        return out;
+    };
+    for key in [TESTS, FOLDERS] {
+        let Some(section) = arnod.get(key).and_then(Value::as_object) else {
+            continue;
+        };
+        for (path, value) in section {
+            if prefixes.iter().any(|p| moved(path, p, p).is_some()) {
+                out.push((key.to_owned(), path.clone(), value.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Remet sous `prefixes` exactement les `entries` gardées par [`entries_at`] : les autres
+/// entrées du manifeste, modifiées depuis, ne bougent pas.
+pub fn restore_entries(
+    root: &Path,
+    prefixes: &[String],
+    entries: &[(String, String, Value)],
+) -> Result<(), CommandError> {
+    if !collection::exists(root) {
+        return Ok(());
+    }
+    let current = entries_at(root, prefixes);
+    let same = current.len() == entries.len() && current.iter().all(|e| entries.contains(e));
+    if same {
+        return Ok(());
+    }
+    collection::update_arnod(root, |arnod| {
+        for (key, path, _) in &current {
+            set_entry(arnod, key, path, None);
+        }
+        for (key, path, value) in entries {
+            set_entry(arnod, key, path, Some(value.clone()));
+        }
+    })
 }
 
 /// Une copie ou un déplacement vers un autre projet (`from` de `source` → `to` de `target`)

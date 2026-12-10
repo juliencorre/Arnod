@@ -38,7 +38,7 @@ pub fn normalize(
                         )
                     })?
             }
-            FieldKind::Text | FieldKind::Multiline => {
+            FieldKind::Text | FieldKind::Multiline | FieldKind::Secret => {
                 given.or_else(|| field.default.clone()).unwrap_or_default()
             }
         };

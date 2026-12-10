@@ -131,6 +131,11 @@ pub enum AuthKind {
     /// Lot H : OAuth 2 par identifiants client (`docs/plan-mvp-h-reseau-auth.md`, R8).
     #[serde(rename = "oauth2")]
     OAuth2,
+    /// V3 lot D (AU3) : authentification Windows NTLM (NTLMv2), réponse au défi 401.
+    Ntlm,
+    /// V5 lot B : WS-Security d'une requête SOAP (`type: wsse`), ajouté à l'enveloppe à l'envoi
+    /// selon `SoapSpec.security` (R7, R8).
+    Wsse,
 }
 
 /// Où le client présente ses identifiants au serveur de jetons (OAuth 2).
@@ -155,12 +160,36 @@ pub enum TokenPlacement {
     Query,
 }
 
-/// OAuth 2 par identifiants client (flux `client_credentials` du schéma OpenCollection, R8) ;
+/// Flux OAuth 2 géré : identifiants client (lot H) ou connexion par le navigateur avec un code
+/// d'autorisation (V3 lot D, AU2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum OAuth2Flow {
+    #[default]
+    ClientCredentials,
+    AuthorizationCode,
+}
+
+/// OAuth 2 par identifiants client (flux `client_credentials` du schéma OpenCollection, R8) ou
+/// par code d'autorisation (`authorization_code`, V3 lot D) ;
 /// les valeurs acceptent `{{variable}}`, le secret n'est jamais écrit en clair (R10).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct OAuth2 {
+    #[serde(default)]
+    pub flow: OAuth2Flow,
+    /// Code d'autorisation : page de connexion du serveur.
+    #[serde(default)]
+    pub authorization_url: String,
+    /// Code d'autorisation : adresse de retour ; vide : `http://127.0.0.1/callback`, port choisi
+    /// par Arnod.
+    #[serde(default)]
+    pub callback_url: String,
+    /// Code d'autorisation : PKCE coupé (`pkce.disabled`) ; par défaut, PKCE S256.
+    #[serde(default)]
+    pub pkce_disabled: bool,
     #[serde(default)]
     pub access_token_url: String,
     #[serde(default)]
@@ -185,6 +214,10 @@ fn default_token_name() -> String {
 impl Default for OAuth2 {
     fn default() -> Self {
         Self {
+            flow: OAuth2Flow::default(),
+            authorization_url: String::new(),
+            callback_url: String::new(),
+            pkce_disabled: false,
             access_token_url: String::new(),
             client_id: String::new(),
             client_secret: String::new(),
@@ -232,6 +265,9 @@ pub struct Auth {
     /// Lot H : réglages OAuth 2 (`type: oauth2`).
     #[serde(default)]
     pub oauth2: OAuth2,
+    /// V3 lot D (AU3) : domaine Windows d'une authentification NTLM.
+    #[serde(default)]
+    pub domain: String,
 }
 
 /// Type de corps (B4) ; commun à toutes les variantes (Q3).
@@ -245,7 +281,11 @@ pub enum BodyKind {
     Text,
     Xml,
     Form,
-    /// Autre corps OpenCollection (multipart, fichier…) : conservé, non envoyé.
+    /// V3 lot B : formulaire multipart (`multipart-form`), champs texte et fichiers (4.5-b).
+    Multipart,
+    /// V3 lot B : fichier brut (`file`), une variante par fichier.
+    File,
+    /// Autre corps OpenCollection (variantes de types mêlés…) : conservé, non envoyé.
     Other,
 }
 
@@ -262,6 +302,58 @@ pub struct BodyVariant {
     /// Champs d'un formulaire.
     #[serde(default)]
     pub form: Vec<Pair>,
+    /// V3 lot B : parties d'un formulaire multipart.
+    #[serde(default)]
+    pub parts: Vec<FormPart>,
+    /// V3 lot B : chemin du fichier d'un corps `file`, relatif à la racine du projet (R1).
+    #[serde(default)]
+    pub file: String,
+    /// V3 lot B : type MIME du fichier d'un corps `file`.
+    #[serde(default)]
+    pub content_type: String,
+}
+
+/// V3 lot B : partie d'un formulaire multipart (4.5-b).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FormPart {
+    pub name: String,
+    /// Texte, ou chemin du fichier (relatif à la racine du projet, R1).
+    #[serde(default)]
+    pub value: String,
+    /// Partie fichier (`type: file`).
+    #[serde(default)]
+    pub file: bool,
+    /// Type MIME écrit ; vide : déduit du nom du fichier à l'envoi.
+    #[serde(default)]
+    pub content_type: String,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub description: String,
+}
+
+impl FormPart {
+    /// Partie texte active.
+    pub fn text(name: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            value: value.into(),
+            file: false,
+            content_type: String::new(),
+            enabled: true,
+            description: String::new(),
+        }
+    }
+
+    /// Partie fichier active.
+    pub fn file(name: impl Into<String>, path: impl Into<String>) -> Self {
+        Self {
+            file: true,
+            ..Self::text(name, path)
+        }
+    }
 }
 
 /// Corps de la requête : une ou plusieurs variantes, la sélectionnée part (R2).
@@ -323,6 +415,11 @@ impl Body {
     /// Champs de la variante sélectionnée.
     pub fn fields(&self) -> &[Pair] {
         self.current().map_or(&[], |v| v.form.as_slice())
+    }
+
+    /// V3 lot B : parties multipart de la variante sélectionnée.
+    pub fn parts(&self) -> &[FormPart] {
+        self.current().map_or(&[], |v| v.parts.as_slice())
     }
 }
 
@@ -722,6 +819,156 @@ pub struct Request {
     /// Scripts de la requête (`runtime.scripts`), relus du fichier à l'envoi (R10).
     #[serde(skip)]
     pub scripts: Vec<ScriptSource>,
+    /// V3 lot A : protocole de la requête (`info.type`).
+    #[serde(default)]
+    pub protocol: Protocol,
+    /// V3 lot A : requête et variables GraphQL (`graphql.body`) ; vides pour une requête HTTP.
+    #[serde(default)]
+    pub graphql: GraphqlBody,
+    /// V3 lot C : message, attente et fermeture d'une connexion WebSocket (4.5-c).
+    #[serde(default)]
+    pub websocket: WebsocketSpec,
+    /// V5 lot A : opération, version, action, WS-Addressing et pièces jointes d'une requête
+    /// SOAP (`Protocol::Soap`).
+    #[serde(default)]
+    pub soap: SoapSpec,
+}
+
+/// V3 : protocole d'une requête (`info.type` d'OpenCollection).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Protocol {
+    #[default]
+    Http,
+    Graphql,
+    /// V3 lot C : connexion WebSocket (4.5-c).
+    Websocket,
+    /// V5 lot A : requête SOAP (4.3-f), écrite en `info.type: http` (`POST`, corps `xml`) ; le
+    /// reste dans `extensions.arnod.soap` (`soap::store`, `docs/plan-v5.md`, Q1).
+    Soap,
+}
+
+/// V5 : version de SOAP d'une requête (R3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum SoapVersion {
+    #[default]
+    #[serde(rename = "1.1")]
+    V11,
+    #[serde(rename = "1.2")]
+    V12,
+}
+
+/// V5 lot A : ce qui est propre à une requête SOAP (4.3-f). L'enveloppe est le corps `xml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SoapSpec {
+    /// Contrat WSDL du projet dont vient l'opération (`contracts/scoring.wsdl`), gardé aussi
+    /// pour une étape d'un test, qui n'est jamais liée au contrat ; vide : écrite à la main.
+    #[serde(default)]
+    pub service: String,
+    /// Opération du contrat WSDL (`CheckCredit`) ; vide : écrite à la main.
+    #[serde(default)]
+    pub operation: String,
+    #[serde(default)]
+    pub version: SoapVersion,
+    /// `SOAPAction` (1.1) ou paramètre `action` du type de contenu (1.2) ; variables permises.
+    #[serde(default)]
+    pub action: String,
+    /// WS-Addressing : `wsa:Action`, `wsa:MessageID` et `wsa:To` ajoutés à l'envoi (R5).
+    #[serde(default)]
+    pub addressing: bool,
+    /// Pièces jointes MTOM : chemins relatifs à la racine du projet (R6).
+    #[serde(default)]
+    pub attachments: Vec<String>,
+    /// V5 lot B (3.4-c) : ce que WS-Security ajoute à l'enveloppe, quand l'authentification est
+    /// `wsse` (identifiant et mot de passe dans l'authentification de la requête).
+    #[serde(default)]
+    pub security: WsSecurity,
+}
+
+/// V5 lot B (3.4-c, R7, R8) : en-tête `wsse:Security` ajouté à l'enveloppe à chaque envoi.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct WsSecurity {
+    /// Jeton d'identité (`wsse:UsernameToken`).
+    pub username_token: bool,
+    /// Mot de passe condensé (`PasswordDigest`) plutôt qu'en clair (`PasswordText`).
+    pub digest: bool,
+    /// Horodatage (`wsu:Timestamp`).
+    pub timestamp: bool,
+    /// Durée de validité de l'horodatage, en secondes.
+    pub ttl: u32,
+    /// Signature XML du corps et de l'horodatage avec le certificat client de l'environnement.
+    pub sign: bool,
+}
+
+impl Default for WsSecurity {
+    fn default() -> Self {
+        Self {
+            username_token: true,
+            digest: true,
+            timestamp: true,
+            ttl: 300,
+            sign: false,
+        }
+    }
+}
+
+/// V3 lot A : corps d'une requête GraphQL (4.5-a).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GraphqlBody {
+    /// Requête ou mutation.
+    #[serde(default)]
+    pub query: String,
+    /// Variables, en texte JSON (un objet), `{{…}}` permis.
+    #[serde(default)]
+    pub variables: String,
+}
+
+/// Délai d'attente d'un message WebSocket par défaut (R7).
+pub const WS_TIMEOUT_MS: u64 = 5_000;
+
+/// V3 lot C : ce que fait une connexion WebSocket (4.5-c) : un message envoyé après la
+/// connexion, l'attente d'un message qui vérifie une condition, puis la fermeture. Le message
+/// est écrit dans `websocket.message` ; l'attente et la fermeture dans `extensions.arnod` (Q3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct WebsocketSpec {
+    /// Message envoyé après la connexion ; vide : aucun.
+    #[serde(default)]
+    pub message: String,
+    /// Condition sur un message reçu (`body.event` égal à `order.paid`) ; `None` : aucune attente.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub wait: Option<Assertion>,
+    /// Délai de l'attente, en millisecondes (R7).
+    #[serde(default = "ws_timeout")]
+    pub timeout_ms: u64,
+    /// Fermer la connexion après l'attente.
+    #[serde(default = "yes")]
+    pub close: bool,
+}
+
+fn ws_timeout() -> u64 {
+    WS_TIMEOUT_MS
+}
+
+impl Default for WebsocketSpec {
+    fn default() -> Self {
+        Self {
+            message: String::new(),
+            wait: None,
+            timeout_ms: WS_TIMEOUT_MS,
+            close: true,
+        }
+    }
 }
 
 impl Request {
@@ -755,7 +1002,64 @@ impl Request {
             preserved: Vec::new(),
             inherited: Inherited::default(),
             scripts: Vec::new(),
+            protocol: Protocol::Http,
+            graphql: GraphqlBody::default(),
+            websocket: WebsocketSpec::default(),
+            soap: SoapSpec::default(),
         }
+    }
+
+    /// V3 lot A : requête GraphQL neuve (4.5-a) : `POST {{baseUrl}}/graphql`, assertion
+    /// « errors absent » en plus de la durée par défaut (GQ5).
+    pub fn graphql(name: impl Into<String>) -> Self {
+        let mut request = Self::new(name);
+        request.protocol = Protocol::Graphql;
+        request.method = Method::Post;
+        request.url = "{{baseUrl}}/graphql".to_owned();
+        request.graphql = GraphqlBody {
+            query: "query {\n  \n}".to_owned(),
+            variables: String::new(),
+        };
+        request.assertions.insert(
+            0,
+            Assertion {
+                id: "erreurs".to_owned(),
+                target: "body.errors".to_owned(),
+                operator: Operator::IsUndefined,
+                value: None,
+                origin: Origin::Manual,
+                enabled: true,
+            },
+        );
+        request
+    }
+}
+
+impl Request {
+    /// V3 lot C (WS1) : connexion WebSocket neuve, sans assertion par défaut (pas de durée de
+    /// réponse HTTP), attente d'un message à configurer.
+    /// V5 lot A : requête SOAP neuve, sans contrat : enveloppe 1.1 vide et « SOAP Fault absent »
+    /// (R2).
+    pub fn soap(name: impl Into<String>) -> Self {
+        let mut request = Self::new(name);
+        request.protocol = Protocol::Soap;
+        request.method = Method::Post;
+        request.url = "{{baseUrl}}".to_owned();
+        request.body = Body::raw(
+            BodyKind::Xml,
+            crate::soap::envelope::empty(SoapVersion::V11),
+        );
+        request.assertions.insert(0, crate::soap::fault_absent());
+        request
+    }
+
+    pub fn websocket(name: impl Into<String>) -> Self {
+        let mut request = Self::new(name);
+        request.protocol = Protocol::Websocket;
+        request.method = Method::Get;
+        request.url = "wss://".to_owned();
+        request.assertions.clear();
+        request
     }
 }
 

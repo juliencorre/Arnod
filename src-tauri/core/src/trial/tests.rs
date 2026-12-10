@@ -34,6 +34,7 @@ fn response(status: u16, body: &str) -> HttpResponse {
         receive_ms: 2,
         total_ms: 12,
         timeline: Default::default(),
+        websocket: None,
     }
 }
 

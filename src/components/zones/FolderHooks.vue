@@ -14,7 +14,7 @@ import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import { useGuard } from "@/composables/useGuard";
-import { KIND_LABELS, runMark, stepName, stepSummary } from "@/lib/flow";
+import { KIND_LABELS, runMark, stepName, stepSummary, stepKindLabel } from "@/lib/flow";
 import { useFlowsStore } from "@/stores/flows";
 import { useTemplatesStore } from "@/stores/templates";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -196,7 +196,7 @@ const templateList = computed(() => templates.list(props.projectId));
               <span class="hooks__kind">{{
                 step.kind === "request"
                   ? (view.requests.find((r) => r.file === step.file)?.method ?? "REQ")
-                  : KIND_LABELS[step.kind]
+                  : stepKindLabel(step)
               }}</span>
               <button
                 type="button"

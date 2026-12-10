@@ -150,10 +150,16 @@ pub fn tree_create_request(
     project: Uuid,
     folder: String,
     name: Option<String>,
+    protocol: Option<crate::request::model::Protocol>,
 ) -> Result<String, CommandError> {
-    let result = state
-        .project_ctx(project)
-        .and_then(|ctx| tree::create_request(&ctx.root, &folder, name.as_deref()));
+    let result = state.project_ctx(project).and_then(|ctx| {
+        tree::create_request_as(
+            &ctx.root,
+            &folder,
+            name.as_deref(),
+            protocol.unwrap_or_default(),
+        )
+    });
     tree_changed(&window, project, result)
 }
 

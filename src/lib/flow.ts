@@ -4,7 +4,16 @@
  * le joue ; ce module ne fait que nommer et compter pour l'affichage.
  */
 import { OPERATORS } from "@/lib/assertions";
-import type { Flow, FlowCheck, FlowStep, RunItem, StepKind, StepView } from "@/types/ipc";
+import type {
+  Flow,
+  FlowCheck,
+  FlowStep,
+  Protocol,
+  RunItem,
+  StepKind,
+  StepView,
+  UiAction,
+} from "@/types/ipc";
 
 /** Libellé d'une nature, en capitales sur la ligne (4.3-a « REQUÊTE », « CONDITION »). */
 export const KIND_LABELS: Record<StepKind, string> = {
@@ -16,7 +25,17 @@ export const KIND_LABELS: Record<StepKind, string> = {
   script: "Script",
   test: "Test existant",
   template: "Template",
+  nature: "Étape du catalogue",
+  ui: "IHM",
+  manual: "Manuelle",
 };
+
+/** Libellé de la nature d'une étape : celui de sa nature du catalogue (« SQL »), sinon le sien. */
+export function stepKindLabel(step: FlowStep): string {
+  return step.kind === "nature" && step.nature !== ""
+    ? step.nature.toUpperCase()
+    : KIND_LABELS[step.kind];
+}
 
 /** Raison d'être de chaque nature (4.3-e). */
 export const KIND_HINTS: Record<StepKind, string> = {
@@ -28,6 +47,9 @@ export const KIND_HINTS: Record<StepKind, string> = {
   script: "Quelques lignes de JavaScript, isolées",
   test: "Un test du référentiel, appelé tel quel",
   template: "Avec ses paramètres",
+  nature: "Une nature du catalogue des étapes, ajoutée au projet",
+  ui: "Des actions dans une page web, dans le navigateur du poste",
+  manual: "Une personne agit, compare au résultat attendu et répond",
 };
 
 /** Famille de couleur d'une nature (jetons `--color-family-*`). */
@@ -40,19 +62,79 @@ export const KIND_FAMILY: Record<StepKind, string> = {
   script: "code",
   test: "messages",
   template: "files",
+  nature: "jobs",
+  ui: "interface",
+  manual: "interface",
 };
 
-/** Groupes de la palette et du sélecteur (4.3-b, 4.3-e). */
-export const PALETTE: { title: string; kinds: StepKind[] }[] = [
-  { title: "Appels", kinds: ["request"] },
+/**
+ * Entrée de la palette : une nature, « SOAP » (V5, 4.3-f), étape requête dont la requête est
+ * SOAP (`docs/plan-v5.md`, Q3), ou une nature du catalogue du projet (`nature:<id>`, V6 B2).
+ */
+export type PaletteEntry = Exclude<StepKind, "nature" | "ui"> | "soap" | `nature:${string}`;
+
+/** Nature du catalogue d'une entrée de la palette (`nature:sql` → `sql`), sinon `null`. */
+export function entryNature(entry: PaletteEntry): string | null {
+  return entry.startsWith("nature:") ? entry.slice("nature:".length) : null;
+}
+
+/** Nature de l'étape d'une entrée de la palette. */
+export function entryKind(entry: PaletteEntry): StepKind {
+  if (entry === "soap") return "request";
+  return entry.startsWith("nature:") ? "nature" : (entry as StepKind);
+}
+
+/** Protocole de la requête neuve d'une entrée ; `null` : celui par défaut. */
+export function entryProtocol(entry: PaletteEntry): Protocol | null {
+  return entry === "soap" ? "soap" : null;
+}
+
+/** Raison d'être d'une entrée de la palette. */
+export function paletteHint(entry: PaletteEntry): string {
+  if (entry === "soap") return "Une opération d'un contrat WSDL, enveloppe XML";
+  return entry === "nature:ui" ? KIND_HINTS.ui : KIND_HINTS[entryKind(entry)];
+}
+
+/** Famille de couleur d'une entrée de la palette. */
+export function paletteFamily(entry: PaletteEntry): string {
+  return entry === "nature:ui" ? KIND_FAMILY.ui : KIND_FAMILY[entryKind(entry)];
+}
+
+/** Groupes de la palette et du sélecteur (4.3-b, 4.3-e, 4.3-f). */
+export const PALETTE: { title: string; kinds: PaletteEntry[] }[] = [
+  { title: "Appels", kinds: ["request", "soap"] },
   { title: "Logique", kinds: ["condition", "loop", "wait"] },
   { title: "Données et code", kinds: ["variable", "script"] },
   { title: "Réutiliser", kinds: ["test", "template"] },
+  { title: "Intervention", kinds: ["manual"] },
 ];
 
-/** Libellé d'une nature dans la palette : « REST » pour une requête (4.3-e). */
-export function paletteLabel(kind: StepKind): string {
-  return kind === "request" ? "REST" : KIND_LABELS[kind];
+/** Libellé d'une nature dans la palette : « REST » pour une requête (4.3-e), « SOAP » (4.3-f). */
+export function paletteLabel(kind: PaletteEntry): string {
+  if (kind === "soap") return "SOAP";
+  const nature = entryNature(kind);
+  if (nature === "ui") return KIND_LABELS.ui;
+  if (nature !== null) return nature.toUpperCase();
+  return kind === "request" ? "REST" : KIND_LABELS[entryKind(kind)];
+}
+
+/** Nature écrite sur la ligne d'une étape requête SOAP (4.3-f) ; `null` pour une autre. */
+export function soapNature(step: FlowStep, requests: StepView[]): "SOAP" | null {
+  return step.kind === "request" && stepRequest(step, requests)?.protocol === "soap"
+    ? "SOAP"
+    : null;
+}
+
+/**
+ * Service et opération d'une étape SOAP : « Scoring · CheckCredit » (4.3-f). `services` donne
+ * le nom de chaque contrat d'après son chemin.
+ */
+export function soapDetail(request: StepView, services: Record<string, string>): string {
+  const soap = request.soap;
+  if (!soap) return requestPath(request);
+  const service = services[soap.service] ?? "";
+  const parts = [service, soap.operation].filter((part) => part !== "");
+  return parts.length > 0 ? parts.join(" · ") : "opération à choisir";
 }
 
 /** Fichier de requête que joue une étape (requête, attente). */
@@ -117,6 +199,7 @@ export function stepSummary(step: FlowStep, requests: StepView[]): string {
     case "request": {
       const request = stepRequest(step, requests);
       if (!request) return step.file;
+      if (request.soap) return request.soap.operation || "opération à choisir";
       return `${request.method ?? "?"} ${requestPath(request)}`;
     }
     case "condition":
@@ -130,6 +213,7 @@ export function stepSummary(step: FlowStep, requests: StepView[]): string {
     case "variable":
       return step.variable === "" ? "à nommer" : `${step.variable} = ${step.value}`;
     case "script": {
+      if (step.rewrite) return `${capitalize(step.rewrite.language)} · à réécrire`;
       const lines = step.code.split("\n").filter((l) => l.trim() !== "").length;
       return `JavaScript · ${String(lines)} ligne${lines > 1 ? "s" : ""}`;
     }
@@ -143,7 +227,65 @@ export function stepSummary(step: FlowStep, requests: StepView[]): string {
           ? "template"
           : `template · ${names.join(", ")}`;
     }
+    case "nature": {
+      const first =
+        step.subject
+          .split("\n")
+          .find((l) => l.trim() !== "")
+          ?.trim() ?? "";
+      return first === "" ? "à configurer" : first;
+    }
+    case "ui":
+      return `Navigateur · ${uiCount(step.actions.length)}`;
+    case "manual":
+      return step.action.trim() === "" ? "à décrire" : firstLine(step.action);
   }
+}
+
+/** Première ligne non vide d'un texte. */
+function firstLine(text: string): string {
+  return (
+    text
+      .split("\n")
+      .find((l) => l.trim() !== "")
+      ?.trim() ?? ""
+  );
+}
+
+/** « 4 actions », « 1 action ». */
+export function uiCount(count: number): string {
+  return `${String(count)} action${count > 1 ? "s" : ""}`;
+}
+
+/**
+ * Adresse d'où partir pour enregistrer (V6 lot D1) : la première ouverture de l'étape, si elle
+ * est écrite en entier. Une adresse qui garde des variables `{{…}}` ne s'ouvre pas telle quelle.
+ */
+export function recordingStart(actions: UiAction[]): { url: string } | { problem: string } {
+  const url = actions.find((a) => a.kind === "open")?.value?.trim() ?? "";
+  if (url === "") return { problem: "Écrivez d'abord l'adresse de la page à ouvrir (action 1)." };
+  if (url.includes("{{"))
+    return {
+      problem: "L'adresse contient des variables : écrivez une adresse complète pour enregistrer.",
+    };
+  return { url };
+}
+
+/**
+ * Actions de l'étape après un enregistrement : les gestes s'ajoutent à la suite ; l'ouverture
+ * d'où l'enregistrement est parti n'est pas répétée.
+ */
+export function mergeRecorded(current: UiAction[], recorded: UiAction[]): UiAction[] {
+  const [first, ...rest] = recorded;
+  if (!first) return current;
+  const opened =
+    first.kind === "open" &&
+    current.some((a) => a.kind === "open" && a.value?.trim() === first.value?.trim());
+  return [...current, ...(opened ? rest : recorded)];
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Position (à partir de 1) de l'étape `id`, ou la fin. */

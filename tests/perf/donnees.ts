@@ -345,7 +345,16 @@ export function grosseRequete(core: FakeCore, inconnues: boolean): void {
       headers: entetes(100, inconnues),
       body: {
         kind: "json",
-        variants: [{ title: "", content: corpsJson(200, inconnues, true), form: [] }],
+        variants: [
+          {
+            title: "",
+            content: corpsJson(200, inconnues, true),
+            form: [],
+            parts: [],
+            file: "",
+            contentType: "",
+          },
+        ],
         selected: 0,
         other: "",
       },
