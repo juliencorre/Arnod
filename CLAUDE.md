@@ -607,8 +607,9 @@ du projet » (option a), captures `docs/maquettes/6*.png`.
   Replié, sa pastille d'environnement à droite du nom (`EnvironmentChip` `variant="project"`, sans
   ▾) ; déplié, le sélecteur dessous (`variant="block"`, largeur de la recherche), puis ses
   sections, toutes dépliables (chevron), « Templates » comprise, et les arbres :
-  `ContractsSection` (« Contrats de service », avec les requêtes liées) et `TreePanel` (« Référentiel de tests » : les requêtes sans contrat), dont les créations
-  passent par leurs méthodes exposées. En tête de la barre latérale, le champ-bouton
+  `ContractsSection` (« Contrats de service », avec les requêtes liées) et `TreePanel`
+  (« Référentiel de tests » : les requêtes sans contrat), dont les créations passent par leurs
+  méthodes exposées. En tête de la barre latérale, le champ-bouton
   « Rechercher… Ctrl+K » ouvre la palette ; « Projets · N » n'est lu que par les lecteurs d'écran.
 - Le référentiel parle métier (1.2-h) : ni GET ni POST devant une requête ou une étape
   (`TreeRow`), ni icône de dossier ou de fiole ; le numéro de l'étape tient la colonne de tête, à
