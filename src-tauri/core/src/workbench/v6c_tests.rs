@@ -78,7 +78,12 @@ async fn run(f: &Fixture) -> RunView {
         .bench
         .start_run(&f.ctx, "paiement", "Local", None, false)
         .unwrap();
-    for _ in 0..1500 {
+    // Au-delà du délai d'ouverture des tests (`OPEN_CI_MS`), avec la marge du lancement du
+    // navigateur, des captures et des autres actions.
+    let deadline = std::time::Instant::now()
+        + Duration::from_millis(ui::tests::OPEN_CI_MS)
+        + Duration::from_secs(60);
+    while std::time::Instant::now() < deadline {
         let view = f.bench.run_status(started.id).unwrap();
         if view.finished {
             return view;
