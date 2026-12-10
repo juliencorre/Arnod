@@ -59,7 +59,8 @@ Livré ensuite : étude des parcours utilisateurs `docs/etude-parcours-utilisate
 elle, puis code aligné sur cette maquette (lots A1, A2, T1, T2, E, N, S, C et Y : éditeur, résultat,
 arborescence et tests, environnements, navigation, démarrage et essais, contrats,
 synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre latérale du
-projet ») ; toutes ses sections se déplient, Templates compris : la maquette suit le code.
+projet »), dont plus aucun écart n'est `aligner: code` : toute section se déplie (chevron), sans
+trait entre les sections ; la maquette suit.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
@@ -604,10 +605,11 @@ du projet » (option a), captures `docs/maquettes/6*.png`.
   projet replié), visibles au survol, au focus et sur le projet ouvert ; pas de ▶ : un run du
   projet mêlerait contrats et tests, un contrat, un dossier ou un test s'exécute depuis sa ligne.
   Replié, sa pastille d'environnement à droite du nom (`EnvironmentChip` `variant="project"`, sans
-  ▾) ; déplié, le sélecteur dessous (`variant="block"`, largeur de la recherche), puis les pages
-  (« Templates ») et les arbres : `ContractsSection` (« Contrats de service », avec les requêtes
-  liées) et `TreePanel` (« Référentiel de tests » : les requêtes sans contrat), dont les créations
-  passent par leurs méthodes exposées. En tête de la barre latérale, le champ-bouton
+  ▾) ; déplié, le sélecteur dessous (`variant="block"`, largeur de la recherche), puis ses
+  sections, toutes dépliables (chevron), « Templates » comprise, et les arbres :
+  `ContractsSection` (« Contrats de service », avec les requêtes liées) et `TreePanel`
+  (« Référentiel de tests » : les requêtes sans contrat), dont les créations passent par leurs
+  méthodes exposées. En tête de la barre latérale, le champ-bouton
   « Rechercher… Ctrl+K » ouvre la palette ; « Projets · N » n'est lu que par les lecteurs d'écran.
 - Le référentiel parle métier (1.2-h) : ni GET ni POST devant une requête ou une étape
   (`TreeRow`), ni icône de dossier ou de fiole ; le numéro de l'étape tient la colonne de tête, à
@@ -623,9 +625,9 @@ du projet » (option a), captures `docs/maquettes/6*.png`.
   lignes de premier niveau d'un arbre au niveau 2 (`padding-left: pad + indent × niveau`), 28 px
   de haut, 2 px entre deux lignes ; une nouvelle ligne la reprend au lieu de marges propres. Son
   survol est le voile `--tree-hover` (texte à 8 %), la sélection reste `--color-accent-soft`.
-- Sections (`SectionHeading`, 1.2-h) : icône, nom en 600, puis pour un arbre (`expanded`) un
-  chevron après le nom ; replié, le nombre au bord droit et le « + » au survol ou au focus ;
-  déplié, le « + ». Une page (sans `expanded`) n'a ni chevron ni bande.
+- Sections (`SectionHeading`, 1.2-h) : icône, nom en 600, puis un chevron après le nom (toute
+  section passe `expanded`, « Templates » comprise) ; replié, le nombre au bord droit et le « + »
+  au survol ou au focus ; déplié, le « + ». Aucun trait entre les sections.
 - Bandes (1.2-h) : une section dépliée porte `band--open` (fond `--color-bg`, 4 px plus large que
   ses lignes de chaque côté, style dans `AppSidebar`) et son `SectionHeading` en est la tête
   (`--color-chip`, collée au défilement, trait dessous une fois collée). Un trait de rattachement
