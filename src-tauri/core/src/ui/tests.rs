@@ -32,19 +32,28 @@ pub(crate) fn serve() -> (String, Arc<AtomicBool>) {
                 break;
             }
             let Ok(mut stream) = stream else { continue };
-            let mut buf = [0u8; 4096];
-            let read = stream.read(&mut buf).unwrap_or(0);
-            let request = String::from_utf8_lossy(&buf[..read]);
-            let (kind, body) = if request.starts_with("GET / ") {
-                ("text/html; charset=utf-8", PAGE)
-            } else {
-                ("application/json", "{}")
-            };
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
+            // Une connexion par fil, lecture bornée : le navigateur ouvre des connexions
+            // d'avance sans rien y envoyer, qui bloquaient la vraie requête derrière elles
+            // (« Le navigateur ne répond plus » sous Windows).
+            std::thread::spawn(move || {
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                let mut buf = [0u8; 4096];
+                let read = stream.read(&mut buf).unwrap_or(0);
+                if read == 0 {
+                    return;
+                }
+                let request = String::from_utf8_lossy(&buf[..read]);
+                let (kind, body) = if request.starts_with("GET / ") {
+                    ("text/html; charset=utf-8", PAGE)
+                } else {
+                    ("application/json", "{}")
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            });
         }
     });
     (address, stop)
