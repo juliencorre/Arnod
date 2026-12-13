@@ -32,7 +32,19 @@ withDefaults(
   cursor: pointer;
   transition:
     background-color 120ms ease,
-    border-color 120ms ease;
+    border-color 120ms ease,
+    transform 160ms var(--ease-settle);
+}
+
+.button:not(:disabled):active {
+  transition-duration: 0s;
+  filter: brightness(0.92);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button:active:not(:disabled, .button--link) {
+    transform: scale(0.975);
+  }
 }
 
 .button:focus-visible {
@@ -62,6 +74,7 @@ withDefaults(
 
 .button--secondary:hover:not(:disabled) {
   border-color: var(--color-border-strong);
+  background: var(--color-bg);
 }
 
 .button--danger {
@@ -72,6 +85,7 @@ withDefaults(
 
 .button--danger:hover:not(:disabled) {
   border-color: var(--color-danger);
+  background: var(--color-danger-soft);
 }
 
 .button--link {

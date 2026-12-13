@@ -4,43 +4,43 @@
  * Palette issue des maquettes (docs/maquettes/), accent orange. Valeurs en
  * hexadécimal : WebKitGTK d'Ubuntu 22.04 ne garantit pas `oklch`. Chaque jeton
  * `--color-*` est défini pour les deux thèmes ; tests/theme.spec.ts vérifie les
- * contrastes (texte 4,5:1, texte secondaire et focus 3:1).
+ * contrastes (texte et indications 4,5:1, focus 3:1).
  */
 :root {
   color-scheme: light dark;
 
   /* Fonds */
-  --color-bg: #fbfaf8; /* Zone principale */
+  --color-bg: #f8f9fb; /* Zone principale */
   --color-surface: #ffffff; /* Cartes, champs, fenêtres modales */
-  --color-sidebar: #f4f2ee; /* Barre latérale, barres d'onglets */
-  --color-chip: #efebe4; /* Badges et pastilles (« par défaut ») */
-  --color-accent-soft: #fdf1e1; /* Ligne sélectionnée ou mise en évidence */
+  --color-sidebar: #edf0f4; /* Barre latérale, barres d'onglets */
+  --color-chip: #e4e8ef; /* Badges et pastilles (« par défaut ») */
+  --color-accent-soft: #ffe8c9; /* Ligne sélectionnée ou mise en évidence */
 
   /* Bordures */
-  --color-border: #e6e2db;
-  --color-border-strong: #cfc9bf; /* Séparateurs marqués, survol d'un bouton */
-  --color-border-control: #8f8a83; /* Cases, interrupteurs, radios : 3:1 au moins (DE4) */
+  --color-border: #dce1e8;
+  --color-border-strong: #c3cbd6; /* Séparateurs marqués, survol d'un bouton */
+  --color-border-control: #828b99; /* Cases, interrupteurs, radios : 3:1 au moins (DE4) */
 
   /* Textes */
-  --color-text: #1d1b18;
-  --color-muted: #6b665e; /* Texte secondaire */
-  --color-subtle: #8b857b; /* Indications et textes désactivés, 3:1 minimum */
-  --color-link: #9a5a0c; /* Liens et actions textuelles (« + Ajouter un projet ») */
-  --color-success: #2f7a4b;
-  --color-success-soft: #e7f4ec; /* Fond d'une vérification ou d'une ligne réussie */
+  --color-text: #1c222c;
+  --color-muted: #525d6e; /* Texte secondaire */
+  --color-subtle: #606b7a; /* Indications et textes désactivés, 4,5:1 minimum */
+  --color-link: #904d09; /* Liens et actions textuelles (« + Ajouter un projet ») */
+  --color-success: #196a48;
+  --color-success-soft: #def5e9; /* Fond d'une vérification ou d'une ligne réussie */
   --color-danger: #b42318;
-  --color-danger-soft: #fdeceb; /* Fond d'une vérification ou d'une ligne en échec */
+  --color-danger-soft: #ffebe8; /* Fond d'une vérification ou d'une ligne en échec */
   --color-danger-inverse: #ff9b8a; /* Action destructrice sur une barre inversée (fond color-text) */
 
   /* Accent : bouton principal */
   --color-accent: #e8962e;
   --color-accent-hover: #d9822a;
   --color-accent-text: #1d1b18;
-  --color-focus: #9a5a0c;
+  --color-focus: #a45108;
 
   /* Notifications */
-  --color-toast-bg: #1d1b18;
-  --color-toast-text: #fbfaf8;
+  --color-toast-bg: #1c222c;
+  --color-toast-text: #f8f9fb;
   --color-toast-action: #f0a54a;
 
   /* Couleurs des workspaces (pastilles) */
@@ -85,9 +85,9 @@
   --color-match: #fcebc6;
 
   /* Effets (hors palette : transparences) */
-  --shadow-popover: 0 8px 24px rgb(29 27 24 / 14%), 0 1px 3px rgb(29 27 24 / 10%);
-  --shadow-dialog: 0 24px 64px rgb(29 27 24 / 22%);
-  --backdrop: rgb(29 27 24 / 32%);
+  --shadow-popover: 0 8px 24px rgb(20 30 48 / 12%), 0 1px 3px rgb(20 30 48 / 8%);
+  --shadow-dialog: 0 24px 64px rgb(20 30 48 / 20%);
+  --backdrop: rgb(20 30 48 / 28%);
 
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
   /* Police et taille des éditeurs (Préférences → Apparence, 1.6-f), posées par le store `interface`. */
@@ -100,18 +100,22 @@
   --text-body: 0.8125rem; /* Texte courant de l'interface : arborescence, champs, boutons, menus, panneaux. */
   --text-body-large: 0.9375rem; /* Champ principal (adresse d'une requête), titre d'un bloc. */
   --text-title: 1.125rem; /* Titre d'un onglet (contrat, catalogue) ou d'une fenêtre modale. */
-  --text-display: 1.5rem; /* Titre d'une vue entière : Tous les projets, accueil, run. */
+  --text-display: 1.625rem; /* Titre d'une vue entière : Tous les projets, accueil, run. */
 
   /* Rayons */
   --radius-sm: 2px; /* Petites marques : pastille de couleur, nuancier d'un menu. */
-  --radius-md: 6px; /* Boutons, champs, listes, lignes de menu et d'arborescence. */
-  --radius-lg: 10px; /* Menus, notifications, cartes et fenêtres modales. */
+  --radius-md: 8px; /* Boutons, champs, listes, lignes de menu et d'arborescence. */
+  --radius-lg: 14px; /* Menus, notifications, cartes et fenêtres modales. */
   --radius-pill: 999px; /* Formes rondes : interrupteur, pastilles de nature et d'état. */
 
   /* Hauteur des contrôles */
   --control-sm: 1.75rem; /* Compact : barres d'outils, lignes de tableau, pastilles d'action. */
   --control-md: 2rem; /* Courant : boutons, champs et listes d'un formulaire. */
   --control-lg: 2.5rem; /* Barre d'adresse d'une requête et son bouton « Envoyer ». */
+
+  /* Retour tactile des commandes. Le changement de valeur reste immédiat. */
+  --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --ease-settle: cubic-bezier(0.2, 0.9, 0.25, 1);
 
   accent-color: var(--color-accent);
 
@@ -126,7 +130,7 @@
     "Helvetica Neue",
     Arial,
     sans-serif;
-  font-size: 16px;
+  font-size: 100%;
   line-height: 1.5;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -136,33 +140,33 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-bg: #1a1917;
-    --color-surface: #23211e;
-    --color-sidebar: #201e1b;
-    --color-chip: #2e2b27;
-    --color-accent-soft: #3a2c1a;
+    --color-bg: #16181d;
+    --color-surface: #21242c;
+    --color-sidebar: #1c1f26;
+    --color-chip: #2f343f;
+    --color-accent-soft: #493420;
 
-    --color-border: #36322d;
-    --color-border-strong: #4a453e;
-    --color-border-control: #7d7871;
+    --color-border: #363b46;
+    --color-border-strong: #4b5260;
+    --color-border-control: #828c9d;
 
-    --color-text: #ede9e3;
-    --color-muted: #b0a99e;
-    --color-subtle: #8a8378;
-    --color-link: #f0b46a;
-    --color-success: #6cc28b;
-    --color-success-soft: #1f3327;
+    --color-text: #edf0f6;
+    --color-muted: #b3bbca;
+    --color-subtle: #9ea8b9;
+    --color-link: #ffbc73;
+    --color-success: #72d6a5;
+    --color-success-soft: #193a30;
     --color-danger: #ff8a80;
-    --color-danger-soft: #3d2321;
+    --color-danger-soft: #43252a;
     --color-danger-inverse: #b42318;
 
     --color-accent: #eda24c;
     --color-accent-hover: #f3b46a;
     --color-accent-text: #1d1b18;
-    --color-focus: #f0b46a;
+    --color-focus: #ffbc73;
 
-    --color-toast-bg: #3a3631;
-    --color-toast-text: #ede9e3;
+    --color-toast-bg: #333842;
+    --color-toast-text: #edf0f6;
     --color-toast-action: #f0b46a;
 
     --color-ws-gray: #8f887e;
@@ -220,33 +224,33 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --color-bg: #1a1917;
-  --color-surface: #23211e;
-  --color-sidebar: #201e1b;
-  --color-chip: #2e2b27;
-  --color-accent-soft: #3a2c1a;
+  --color-bg: #16181d;
+  --color-surface: #21242c;
+  --color-sidebar: #1c1f26;
+  --color-chip: #2f343f;
+  --color-accent-soft: #493420;
 
-  --color-border: #36322d;
-  --color-border-strong: #4a453e;
-  --color-border-control: #7d7871;
+  --color-border: #363b46;
+  --color-border-strong: #4b5260;
+  --color-border-control: #828c9d;
 
-  --color-text: #ede9e3;
-  --color-muted: #b0a99e;
-  --color-subtle: #8a8378;
-  --color-link: #f0b46a;
-  --color-success: #6cc28b;
-  --color-success-soft: #1f3327;
+  --color-text: #edf0f6;
+  --color-muted: #b3bbca;
+  --color-subtle: #9ea8b9;
+  --color-link: #ffbc73;
+  --color-success: #72d6a5;
+  --color-success-soft: #193a30;
   --color-danger: #ff8a80;
-  --color-danger-soft: #3d2321;
+  --color-danger-soft: #43252a;
   --color-danger-inverse: #b42318;
 
   --color-accent: #eda24c;
   --color-accent-hover: #f3b46a;
   --color-accent-text: #1d1b18;
-  --color-focus: #f0b46a;
+  --color-focus: #ffbc73;
 
-  --color-toast-bg: #3a3631;
-  --color-toast-text: #ede9e3;
+  --color-toast-bg: #333842;
+  --color-toast-text: #edf0f6;
   --color-toast-action: #f0b46a;
 
   --color-ws-gray: #8f887e;
@@ -300,9 +304,31 @@ body {
   color: var(--color-text);
 }
 
-/* La racine reste à 16 px (base des rem) ; le texte de l'interface est à 13 px. */
+/* À la taille par défaut du système, 1 rem vaut 16 px et le corps mesure 13 px. */
 body {
   font-size: var(--text-body);
+}
+
+h1,
+h2 {
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+/* Le contour reste présent quand la couleur de fond est neutralisée par le système. */
+:where(button, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-theme]),
+  :root[data-theme] {
+    --color-border: var(--color-border-control);
+    --color-border-strong: var(--color-muted);
+    --color-subtle: var(--color-muted);
+    --color-muted: var(--color-text);
+  }
 }
 
 /*

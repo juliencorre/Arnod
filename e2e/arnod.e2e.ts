@@ -111,6 +111,30 @@ async function closeSwitcher(): Promise<void> {
   await browser.$('.switcher__popover [role="menu"]').waitForExist({ reverse: true });
 }
 
+/** Vérifie que le menu passe au-dessus du contenu, y compris hors de la barre latérale. */
+async function expectMenuFullyVisible(selector: string): Promise<void> {
+  const hidden = await browser.execute((target) => {
+    const menu = document.querySelector(target);
+    if (!menu) throw new Error(`Menu introuvable : ${target}`);
+    const { left, right, top, bottom } = menu.getBoundingClientRect();
+    // Sonder chaque bord à 2 px de ses deux extrémités, en évitant les arrondis.
+    // Un point à 4 px des deux bords tombe hors d'un coin de rayon 14 px.
+    const radius = Math.max(2, Number.parseFloat(getComputedStyle(menu).borderTopLeftRadius));
+    const points = [
+      [left + radius, top + 2],
+      [right - radius, top + 2],
+      [left + radius, bottom - 2],
+      [right - radius, bottom - 2],
+      [left + 2, top + radius],
+      [left + 2, bottom - radius],
+      [right - 2, top + radius],
+      [right - 2, bottom - radius],
+    ] as const;
+    return points.filter(([x, y]) => !menu.contains(document.elementFromPoint(x, y)));
+  }, selector);
+  expect(hidden, `Points masqués du menu ${selector}`).toEqual([]);
+}
+
 /** « Tous les projets » puis les workspaces, lus dans le menu du sélecteur. */
 async function workspaceNames(): Promise<string[]> {
   await openSwitcher();
@@ -407,6 +431,8 @@ describe("Arnod, de bout en bout", () => {
 
   it("crée le premier projet sur disque, sans workspace, et l'ouvre (P1, P4, P5)", async () => {
     // Les fenêtres fermées restent dans le DOM, hors de `main` : leurs champs ne comptent pas.
+    expect(await browser.$("main .first-run__card form").isExisting()).toBe(false);
+    await browser.$("main .first-run__create").click();
     await browser.$("main .first-run__card form input").setValue("boutique-tests");
     const folder = browser.$('main [data-testid="project-folder"]');
     const expected = path.join(sandbox.home, "arnod", "boutique-tests");
@@ -463,32 +489,13 @@ describe("Arnod, de bout en bout", () => {
 
   it("le sélecteur et les actions d'un workspace s'affichent en entier, par-dessus la zone principale (S2, S4)", async () => {
     await openWorkspaceActions("Boutique");
-    const layout = await browser.execute(() => {
-      const menu = document.querySelector('.switcher__context [role="menu"]');
-      if (!menu) return null;
-      const box = menu.getBoundingClientRect();
-      // Près de chaque coin, c'est bien le menu qui est affiché : il n'est pas rogné.
-      const corners = [
-        [box.left + 4, box.top + 4],
-        [box.right - 4, box.top + 4],
-        [box.left + 4, box.bottom - 4],
-        [box.right - 4, box.bottom - 4],
-      ] as const;
-      return corners.every(([x, y]) => menu.contains(document.elementFromPoint(x, y)));
-    });
-    expect(layout).toBe(true);
-    const popover = await browser.execute(() => {
-      const menu = document.querySelector(".switcher__popover");
-      if (!menu) return null;
-      const box = menu.getBoundingClientRect();
-      // Le bas du menu du sélecteur passe par-dessus la zone principale.
-      return menu.contains(document.elementFromPoint(box.left + 4, box.bottom - 4));
-    });
-    expect(popover).toBe(true);
+    await expectMenuFullyVisible(".switcher__context .menu__popover");
     await screenshot(browser, "02b-selecteur-workspace");
 
+    // Le clic droit peut ouvrir les actions par-dessus une partie du sélecteur.
     await browser.keys("Escape");
     await browser.$('.switcher__context [role="menu"]').waitForExist({ reverse: true });
+    await expectMenuFullyVisible(".switcher__popover");
     await closeSwitcher();
   });
 
@@ -868,20 +875,7 @@ describe("Fenêtres et zones", () => {
   it("le menu de l'environnement n'est pas rogné par la barre latérale, sa gestion tient dans la fenêtre", async () => {
     await browser.$('aside button[aria-label^="Environnement de boutique-tests"]').click();
     await browser.$('aside [role="menu"]').waitForDisplayed();
-    const whole = await browser.execute(() => {
-      const menu = document.querySelector("aside .menu__popover");
-      if (!menu) return null;
-      const box = menu.getBoundingClientRect();
-      // Près de chaque coin, c'est bien le menu qui est affiché, même hors de la barre latérale.
-      const corners = [
-        [box.left + 4, box.top + 4],
-        [box.right - 4, box.top + 4],
-        [box.left + 4, box.bottom - 4],
-        [box.right - 4, box.bottom - 4],
-      ] as const;
-      return corners.every(([x, y]) => menu.contains(document.elementFromPoint(x, y)));
-    });
-    expect(whole).toBe(true);
+    await expectMenuFullyVisible("aside .menu__popover");
     await screenshot(browser, "08b-menu-environnement");
 
     await browser.$('[role="menuitem"]*=Gérer les environnements').click();
@@ -3555,6 +3549,7 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
         ),
       { timeout: 20_000, timeoutMsg: `${String(count)} élément(s) à récupérer attendu(s)` },
     );
+    await browser.$("dialog[open] #sync-incoming").waitForDisplayed({ timeout: 10_000 });
   }
 
   beforeAll(() => {
@@ -3642,7 +3637,11 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
     );
     // Rien n'est écrit avant de valider (R13).
     expect(readFileSync(file, "utf8")).toContain("smoke-local");
-    expect(await browser.$("dialog[open]").getText()).toContain("Adresse");
+    // Le titre existe dans le DOM avant que WebKit rende le texte du dialogue en cours d'ouverture.
+    await browser.waitUntil(
+      async () => (await browser.$("dialog[open] .conflict__legend").getText()) === "Adresse",
+      { timeout: 10_000, timeoutMsg: "champ Adresse du conflit attendu à l'écran" },
+    );
     await screenshot(browser, "v2-conflit");
     await browser.execute(() => {
       const radios = document.querySelectorAll<HTMLInputElement>(
@@ -3657,6 +3656,7 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
       timeoutMsg: "version de Marc écrite attendue",
     });
     await statusIs("À jour avec l'équipe");
+    await browser.$("dialog[open] .conflict").waitForExist({ reverse: true, timeout: 10_000 });
   });
 });
 

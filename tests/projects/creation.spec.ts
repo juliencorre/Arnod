@@ -25,6 +25,11 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+async function startCreation(app: AppWrapper): Promise<void> {
+  await app.get(".first-run__create").trigger("click");
+  await flushPromises();
+}
+
 function folderPreview(app: AppWrapper): string {
   return app.get('[data-testid="project-folder"]').text();
 }
@@ -33,6 +38,7 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
   it("propose le dossier, crée le projet sans workspace, l'ouvre et l'annonce", async () => {
     const core = installFakeCore(firstRunSnapshot());
     wrapper = await mountApp();
+    await startCreation(wrapper);
     expect(folderPreview(wrapper)).toBe(DEFAULT_LOCATION);
     // 2.1-a bis (D1) : seulement le nom et le dossier ; la notification propose le rangement.
     const card = wrapper.get(".first-run__card");
@@ -137,6 +143,7 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
     const core = installFakeCore(firstRunSnapshot());
     core.pickedFolder = "/home/julien/dev";
     wrapper = await mountApp();
+    await startCreation(wrapper);
     await wrapper.get(".first-run__card form input").setValue("auth-sso");
 
     await wrapper.get('button[aria-label="Changer l\'emplacement du dossier"]').trigger("click");
@@ -153,6 +160,7 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
   it("garde l'emplacement si le sélecteur est annulé", async () => {
     installFakeCore(firstRunSnapshot());
     wrapper = await mountApp();
+    await startCreation(wrapper);
 
     await wrapper.get('button[aria-label="Changer l\'emplacement du dossier"]').trigger("click");
     await flushPromises();
@@ -163,6 +171,7 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
   it("affiche l'erreur du cœur sous le champ concerné", async () => {
     const core = installFakeCore(firstRunSnapshot());
     wrapper = await mountApp();
+    await startCreation(wrapper);
     const input = wrapper.get(".first-run__card form input");
 
     await input.setValue("api/v2");
@@ -189,6 +198,7 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
   it("n'envoie rien tant que le nom est vide", async () => {
     const core = installFakeCore(firstRunSnapshot());
     wrapper = await mountApp();
+    await startCreation(wrapper);
 
     expect(
       wrapper.get('.first-run__card form button[type="submit"]').attributes("disabled"),
@@ -303,6 +313,7 @@ describe("vue projet (1b, P5)", () => {
   it("revient à « Tous les projets » par le sélecteur", async () => {
     const core = installFakeCore(firstRunSnapshot());
     wrapper = await mountApp();
+    await startCreation(wrapper);
     await wrapper.get(".first-run__card form input").setValue("boutique-tests");
     await wrapper.get(".first-run__card form").trigger("submit");
     await flushPromises();

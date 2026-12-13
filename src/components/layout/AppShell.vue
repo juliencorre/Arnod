@@ -220,7 +220,7 @@ const detachHover = ref(false);
   display: flex;
   flex: none;
   align-items: center;
-  height: 2.375rem;
+  height: 2.75rem;
   padding: 0 0.5rem;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-sidebar);

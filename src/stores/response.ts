@@ -30,6 +30,8 @@ export interface BodyView {
   rendered: RenderedBody | null;
   /** Aperçu rendu (HTML seulement). */
   preview: boolean;
+  /** Replier les lignes longues à l’écran, sans modifier le contenu reçu. */
+  wrap: boolean;
   nodes: HtmlNode[] | null;
   /** Expression JSONPath saisie. */
   expression: string;
@@ -45,6 +47,7 @@ function emptyView(): BodyView {
     format: null,
     rendered: null,
     preview: false,
+    wrap: true,
     nodes: null,
     expression: "",
     result: null,

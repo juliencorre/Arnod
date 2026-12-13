@@ -249,7 +249,7 @@ defineExpose({
         @click="toggle"
       >
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-          <path :d="expanded ? 'M2.5 4.5 6 8l3.5-3.5' : 'M4.5 2.5 8 6l-3.5 3.5'" />
+          <path d="M4.5 2.5 8 6l-3.5 3.5" />
         </svg>
       </button>
       <button
@@ -542,5 +542,15 @@ defineExpose({
   flex-direction: column;
   gap: 0.125rem;
   margin: 0 0 0.75rem;
+}
+
+.project__chevron[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .project__chevron svg {
+    transition: transform 160ms var(--ease-settle);
+  }
 }
 </style>

@@ -117,6 +117,26 @@ function onClick(event: MouseEvent): void {
   background: var(--backdrop);
 }
 
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+  .dialog::backdrop {
+    backdrop-filter: blur(4px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open],
+  .dialog[open]::backdrop {
+    transition: opacity 140ms var(--ease-out);
+  }
+
+  @starting-style {
+    .dialog[open],
+    .dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}
+
 /* Fenêtre basse : le titre et les boutons restent visibles, le corps défile. */
 .dialog__panel {
   box-sizing: border-box;
@@ -156,8 +176,8 @@ function onClick(event: MouseEvent): void {
   min-height: var(--control-sm);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-md);
-  background: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
   font: inherit;
   color: var(--color-muted);
   cursor: pointer;

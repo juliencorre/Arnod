@@ -2,7 +2,7 @@
 /**
  * Barre d'une étape (maquette 4.1-b, docs/plan-mvp-e-tests-etapes.md, NT2), fondue dans la ligne
  * de titre de l'éditeur (étude des parcours, X1 et § 12, écrans 4.2-b bis et 5.1-h) :
- * « TEST Créer puis lire un client › ‹ 2/3 › », suivie du titre de l'étape. Le test s'ouvre d'un
+ * « TEST Créer puis lire un client | ‹ 2/3 › », suivie du titre de l'étape. Le test s'ouvre d'un
  * clic ; ‹ et › passent à l'étape précédente ou suivante. Rien pour une requête hors d'un test.
  * L'arborescence vient du cœur (`TreeNode.test`) ; « Ajouter une étape » est dans le menu ⋯.
  * Une seule numérotation (4.2-a) : « 3/4 » est le numéro de l'étape dans le schéma du test et
@@ -55,7 +55,7 @@ function open(step: { path: string } | null): void {
       <span class="steps__badge" aria-hidden="true">TEST</span>
       <span v-if="!compact" class="steps__name">{{ test.name }}</span>
     </button>
-    <span class="steps__sep" aria-hidden="true">›</span>
+    <span v-if="!compact" class="steps__sep" aria-hidden="true" />
     <button
       type="button"
       class="steps__arrow"
@@ -64,7 +64,9 @@ function open(step: { path: string } | null): void {
       :title="previous ? `Étape précédente : ${previous.name}` : undefined"
       @click="open(previous)"
     >
-      ‹
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="m10 3.5-4.5 4.5 4.5 4.5" />
+      </svg>
     </button>
     <span v-if="current >= 0" class="steps__count" aria-current="step">
       <span aria-hidden="true">{{ number }}/{{ total }}</span>
@@ -78,7 +80,9 @@ function open(step: { path: string } | null): void {
       :title="next ? `Étape suivante : ${next.name}` : undefined"
       @click="open(next)"
     >
-      ›
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="m6 3.5 4.5 4.5-4.5 4.5" />
+      </svg>
     </button>
   </nav>
 </template>
@@ -132,13 +136,14 @@ function open(step: { path: string } | null): void {
   color: var(--color-text);
 }
 
-.steps__sep,
-.steps__count {
-  flex: none;
-  color: var(--color-muted);
+.steps__sep {
+  height: 1rem;
+  border-left: 1px solid var(--color-border-strong);
 }
 
 .steps__count {
+  flex: none;
+  color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -156,6 +161,14 @@ function open(step: { path: string } | null): void {
   color: var(--color-text);
   background: none;
   cursor: pointer;
+}
+
+.steps__arrow svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .steps__arrow:hover:not(:disabled) {

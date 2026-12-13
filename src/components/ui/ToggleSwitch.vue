@@ -47,13 +47,18 @@ const labelId = useId();
   position: relative;
   flex: none;
   width: 2.25rem;
+  box-sizing: border-box;
   height: 1.25rem;
   padding: 0;
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-pill);
   background: var(--color-chip);
   cursor: inherit;
-  transition: background-color 120ms ease;
+  transition: background-color 140ms var(--ease-out);
+}
+
+.toggle__switch:hover:not(:disabled) {
+  border-color: var(--color-muted);
 }
 
 .toggle__switch[aria-checked="true"] {
@@ -77,16 +82,24 @@ const labelId = useId();
 
 .toggle__thumb {
   position: absolute;
-  top: 1px;
-  left: 1px;
+  top: calc(0.125rem - 1px);
+  left: calc(0.125rem - 1px);
   width: 1rem;
   height: 1rem;
   border-radius: 50%;
   background: var(--color-surface);
-  transition: transform 120ms ease;
+  box-shadow: 0 0 0 1px var(--color-border-control);
+  transition: transform 200ms var(--ease-settle);
 }
 
 .toggle__switch[aria-checked="true"] .toggle__thumb {
   transform: translateX(1rem);
+  box-shadow: 0 0 0 1px var(--color-link);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toggle__switch:active:not(:disabled) .toggle__thumb {
+    scale: 0.9;
+  }
 }
 </style>

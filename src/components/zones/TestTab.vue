@@ -438,6 +438,7 @@ onBeforeUnmount(() => {
         <div
           v-if="tab === 'steps'"
           class="test__modes"
+          :class="{ 'test__choice--second': mode === 'diagram' }"
           role="tablist"
           aria-label="Affichage des étapes"
           @keydown="onTablistKeydown"
@@ -505,6 +506,7 @@ onBeforeUnmount(() => {
             <span :id="failureId">Si une étape échoue</span>
             <div
               class="test__segments"
+              :class="{ 'test__choice--second': onFailure === 'continue' }"
               role="radiogroup"
               :aria-labelledby="failureId"
               @keydown="onFailureKeydown"
@@ -635,6 +637,7 @@ button.test__last:hover {
 /* Onglets Étapes et Propriétés, « Liste · Schéma » au bout (4.2-a). */
 .test__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 0.5rem;
@@ -650,6 +653,7 @@ button.test__last:hover {
   min-height: var(--control-md);
   padding: 0 0.75rem;
   border: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   border-bottom: 2px solid transparent;
   font: inherit;
   color: var(--color-muted);
@@ -657,20 +661,58 @@ button.test__last:hover {
   cursor: pointer;
 }
 
+.test__tab:hover {
+  color: var(--color-text);
+  background-color: var(--color-chip);
+}
+
 .test__tab[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
+  border-bottom-color: var(--color-focus);
+  background-color: var(--color-accent-soft);
   font-weight: 600;
   color: var(--color-text);
 }
 
 .test__modes {
-  display: flex;
   margin-bottom: 0.375rem;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
 }
 
-.test__mode {
+/* Deux colonnes de même largeur. Le curseur suit la sélection sans déplacer les libellés. */
+.test__modes,
+.test__segments {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--color-chip);
+}
+
+.test__modes::before,
+.test__segments::before {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: calc(50% - 2px);
+  content: "";
+  border-radius: calc(var(--radius-md) - 2px);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.test__choice--second::before {
+  transform: translateX(100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .test__modes::before,
+  .test__segments::before {
+    transition: transform 190ms var(--ease-settle);
+  }
+}
+
+.test__mode,
+.test__segment {
+  position: relative;
   min-height: var(--control-sm);
   padding: 0 0.75rem;
   border: 0;
@@ -681,10 +723,22 @@ button.test__last:hover {
   cursor: pointer;
 }
 
-.test__mode[aria-selected="true"] {
+.test__mode:hover,
+.test__segment:hover {
+  color: var(--color-text);
+}
+
+.test__mode[aria-selected="true"],
+.test__segment[aria-checked="true"] {
   font-weight: 600;
   color: var(--color-text);
-  background: var(--color-accent-soft);
+}
+
+@media (forced-colors: active), (prefers-contrast: more) {
+  .test__mode[aria-selected="true"],
+  .test__segment[aria-checked="true"] {
+    outline: 1px solid currentColor;
+  }
 }
 
 .test__tab:focus-visible,
@@ -752,41 +806,13 @@ button.test__last:hover {
 /* « Si une étape échoue », séparé des étapes par un trait (4.2-a). */
 .test__failure {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--color-border);
   font-size: var(--text-small);
   color: var(--color-muted);
-}
-
-/* Choix segmenté, comme « Liste · Schéma ». */
-.test__segments {
-  display: flex;
-  overflow: hidden;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
-}
-
-.test__segment {
-  min-height: var(--control-md);
-  padding: 0 0.75rem;
-  border: 0;
-  border-radius: 0;
-  font: inherit;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.test__segment + .test__segment {
-  border-left: 1px solid var(--color-border-control);
-}
-
-.test__segment[aria-checked="true"] {
-  font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-accent-soft);
 }
 
 .test__segment:focus-visible {

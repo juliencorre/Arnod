@@ -31,7 +31,7 @@ const COLOR_NOTES = {
   "color-muted":
     "Texte secondaire (descriptions, compteurs, en-têtes de menu, icônes des sections), 4,5:1 sur les mêmes fonds que color-text.",
   "color-subtle":
-    "Indications, textes désactivés, texte indicatif des champs : 3:1 au moins sur color-bg, color-surface et color-sidebar.",
+    "Indications, textes désactivés, texte indicatif des champs : 4,5:1 au moins sur color-bg, color-surface et color-sidebar.",
   "color-link":
     "Liens et actions textuelles (« + Ajouter un projet »), méthodes POST, PUT et PATCH, mentions de menu : 4,5:1 sur color-bg, color-surface, color-sidebar.",
   "color-success":
@@ -196,7 +196,8 @@ const rgba = (value) =>
 const css = read("src/styles.css");
 const [lightPart, darkPart = ""] = css.split("@media (prefers-color-scheme: dark)");
 const light = variables(lightPart);
-const dark = variables(darkPart);
+// Les adaptations au contraste renforcé ne font pas partie de la palette de base.
+const dark = variables(darkPart.split("}")[0]);
 const sans = /font-family:([^;]+);/.exec(lightPart)?.[1].replace(/\s+/g, " ").trim() ?? "";
 
 const colors = [];
@@ -242,7 +243,7 @@ function family(prefix) {
 const textStyles = Object.entries(TEXT_WEIGHTS).map(([name, fontWeight]) => ({
   name,
   fontSize: px(name),
-  lineHeight: 1.5,
+  lineHeight: ["text-display", "text-title"].includes(name) ? 1.25 : 1.5,
   fontWeight,
   usage: light.get(name)?.comment ?? "",
 }));
@@ -303,7 +304,7 @@ const tokens = {
     tokens: [...SPACING.map(([name, value, usage]) => ({ name, value, usage })), ...tree],
   },
   radius: {
-    note: "Variables --radius-* de src/styles.css : 2, 6 et 10 px, plus les formes rondes.",
+    note: "Variables --radius-* de src/styles.css : 2, 8 et 14 px, plus les formes rondes.",
     tokens: radius,
   },
   hauteur: {
@@ -343,15 +344,14 @@ const cssOut = [
 
 // components/bundle.css : styles des composants, tels qu'écrits dans le code, précédés des règles
 // de base de styles.css (listes déroulantes, cases à cocher, texte réservé aux lecteurs d'écran).
-const baseStart = css.indexOf("/*\n * Liste déroulante");
+const baseStart = css.indexOf("h1,\nh2 {");
 const baseRules = baseStart === -1 ? "" : css.slice(baseStart).trim();
-if (baseRules === "")
-  errors.push("règles de base introuvables dans src/styles.css (« Liste déroulante »)");
+if (baseRules === "") errors.push("règles de base introuvables dans src/styles.css");
 const bundle = [
   "/* Styles des composants d'Arnod, recopiés du code par scripts/design-system.mjs (ne pas modifier). */",
   "",
   "/* src/styles.css : tailles de texte, règles de base des contrôles natifs */",
-  `:root {\n${textStyles.map((t) => `  --${t.name}: ${light.get(t.name)?.value ?? ""};`).join("\n")}\n  accent-color: var(--color-accent);\n}`,
+  `:root {\n${[...textStyles.map((t) => t.name), "ease-out", "ease-settle"].map((name) => `  --${name}: ${light.get(name)?.value ?? ""};`).join("\n")}\n  accent-color: var(--color-accent);\n}`,
   baseRules,
   ...Object.values(COMPONENTS).map((file) => {
     const style = /<style scoped>([\s\S]*?)<\/style>/.exec(read(file))?.[1].trim() ?? "";

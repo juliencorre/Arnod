@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { Example } from "@/types/ipc";
 
-import { cssValue } from "../css";
+import { cssRules, cssValue } from "../css";
 import type { FakeCore } from "../fakeCore";
 import { PETSTORE_OPERATIONS, PETSTORE_SOURCE } from "../fakeContracts";
 import { newRequest } from "../fakeWorkbench";
@@ -146,6 +146,17 @@ describe("filtrer le référentiel (1.2-e, F1 à F5)", () => {
   });
 });
 
+describe("accès rapide du projet", () => {
+  it("ouvre le test ou la requête indiquée dans un onglet", async () => {
+    ({ app } = await openProject());
+    expect(app.findAll(".start__name").map((el) => el.text())).toEqual(["Clients", "Santé"]);
+    await click(app, ".start__open", "Santé");
+    await flushPromises();
+    expect(app.get(".zone__tab--active .zone__name").text()).toBe("Santé");
+    expect(app.find(".editor__address").exists()).toBe(true);
+  });
+});
+
 describe("projet créé (1.2-d) et menu « + » (1.2-a ter)", () => {
   async function emptyProject(): Promise<FakeCore> {
     let core: FakeCore;
@@ -170,11 +181,16 @@ describe("projet créé (1.2-d) et menu « + » (1.2-a ter)", () => {
         .findAll("main .start__action")
         .map((b) => b.text()),
     ).toEqual(["Importer…", "+ Contrat", "+ Test", "+ Environnement"]);
-    // DE6 : quatre colonnes sans colonne vide ; « + Environnement » sur une ligne.
+    // DE6 : des rangées complètes à toute largeur, « + Environnement » sur une ligne.
     const welcome = "src/components/zones/ProjectWelcome.vue";
-    expect(cssValue(welcome, ".start__cards", "grid-template-columns")).toBe(
-      "repeat(auto-fit, minmax(11rem, 1fr))",
-    );
+    const columns = cssRules(welcome)
+      .filter((rule) => rule.selectors.includes(".start__cards"))
+      .map((rule) => rule.declarations.get("grid-template-columns"));
+    expect(columns).toEqual([
+      "repeat(4, minmax(0, 1fr))",
+      "repeat(2, minmax(0, 1fr))",
+      "minmax(0, 1fr)",
+    ]);
     expect(cssValue(welcome, ".start__action", "white-space")).toBe("nowrap");
     // AM2 (1.2-d) : les textes des cartes « Décrire un contrat » et « Écrire un test ».
     const start = wrapper().get("main .start").text();

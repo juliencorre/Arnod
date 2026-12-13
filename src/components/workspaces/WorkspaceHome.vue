@@ -26,8 +26,7 @@ const summary = computed(() => {
   const count = projects.value.length;
   if (count === 0)
     return "Aucun projet pour l'instant : ajoutez-en un, ou glissez-en depuis « Tous les projets ».";
-  if (count === 1) return "1 projet, regroupé ici pour travailler ensemble.";
-  return `${count} projets, regroupés ici pour travailler ensemble.`;
+  return count === 1 ? "1 projet" : `${count} projets`;
 });
 
 const renaming = ref(false);
@@ -94,7 +93,10 @@ function cancelRename(): void {
       </div>
       <div class="workspace-home__actions">
         <BaseButton v-if="!renaming" @click="startRename">Renommer</BaseButton>
-        <BaseButton variant="primary" @click="dialogs.openNewProject(workspace.id)">
+        <BaseButton
+          :variant="renaming ? 'secondary' : 'primary'"
+          @click="dialogs.openNewProject(workspace.id)"
+        >
           + Nouveau projet
         </BaseButton>
       </div>
@@ -120,14 +122,14 @@ function cancelRename(): void {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 1.75rem;
-  padding: 2rem 2.5rem;
+  gap: 1.25rem;
+  padding: 2rem clamp(1.5rem, 3vw, 3rem);
 }
 
 .workspace-home__header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
 }
@@ -141,7 +143,7 @@ function cancelRename(): void {
 
 .workspace-home__label {
   margin: 0;
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
+  font: 600 var(--text-caption) / 1.4 system-ui;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--color-muted);
@@ -152,6 +154,7 @@ function cancelRename(): void {
   align-items: center;
   gap: 0.625rem;
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--text-display);
   font-weight: 600;
 }
@@ -203,13 +206,13 @@ function cancelRename(): void {
 
 .add-card {
   display: flex;
-  flex-direction: column;
+  grid-column: 1 / -1;
   align-items: center;
   justify-content: center;
-  gap: 0.25rem;
-  min-height: 7rem;
-  padding: 1rem;
-  border: 1px dashed var(--color-border-strong);
+  gap: 0.5rem;
+  min-height: var(--control-lg);
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   font: inherit;
   color: var(--color-muted);

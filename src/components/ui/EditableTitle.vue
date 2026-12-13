@@ -101,16 +101,19 @@ defineExpose({ focus, reset });
   grid-area: 1 / 1;
   padding: 0.125rem 0.25rem;
   font: inherit;
+  letter-spacing: inherit;
   white-space: pre;
 }
 
 .editable-title::after {
   content: attr(data-value);
   visibility: hidden;
+  border: 1px solid transparent;
   overflow: hidden;
 }
 
 .editable-title__input {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   /* Sans largeur propre : le calque du texte seul donne la taille (pas de blanc après « v2 »). */

@@ -9,6 +9,21 @@
 # le code diffère de l'écran et quoi aligner : la maquette, le code, ou « à décider ».
 version: 1
 transverses:
+  - texte: "Interface de bureau du 13 décembre 2026. La barre latérale et les onglets partagent un fond gris bleuté. Les contrôles ont un rayon de 8 px, les surfaces de 14 px. Les indications et les onglets vides atteignent 4,5:1 dans les deux thèmes."
+    aligner: maquette
+    page: "0.5"
+  - texte: "Accueil 2.1-a et 2.1-a bis. L’essai reste en tête. Le bouton Créer un projet révèle le nom et le dossier à la demande. Annuler ou Échap referme le formulaire et rend le focus au bouton."
+    aligner: maquette
+    page: "2.1"
+  - texte: "Projets 1.1-a et 1.2-a. Les cartes regroupent le nom, le chemin et les compteurs. L’accueil d’un projet propose jusqu’à six accès directs aux éléments du référentiel et aux contrats. Dans un projet vide, les quatre actions occupent une, deux ou quatre colonnes selon la largeur disponible."
+    aligner: maquette
+    page: "1.2"
+  - texte: "Éditeur 4.2-a. Un sélecteur à deux segments indique la vue active, Liste ou Schéma. La sélection se déplace sans animation si la réduction des mouvements est activée."
+    aligner: maquette
+    page: "4.2"
+  - texte: "Réponse 5.1-b. Le corps revient à la ligne par défaut. Un bouton de la barre d’outils permet de désactiver ce comportement pour l’onglet en cours."
+    aligner: maquette
+    page: "5.1"
   - texte: "Barre de titre : les écrans dessinent une barre intégrée (logo, sélecteur de workspace, boutons de fenêtre) ; l'application garde la barre du système et place le sélecteur en tête de la barre latérale (plan-selecteur-workspace)."
     aligner: maquette
   - texte: "Environnement : l'application crée « Local » dans chaque projet et dans Non classés ; plusieurs écrans montrent « Aucun environnement » (1.2-d, 2.2-a)."

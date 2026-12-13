@@ -403,6 +403,7 @@ describe("focus rendu (AC2)", () => {
   it("après la création d'un projet, le focus reste dans la zone principale", async () => {
     installFakeCore(firstRunSnapshot());
     app = await mountApp();
+    await app.get(".first-run__create").trigger("click");
     await app.get(".first-run__card form input").setValue("boutique-tests");
     await flushPromises();
     blur();

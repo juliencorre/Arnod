@@ -7,6 +7,7 @@ import { computed, onMounted, useId } from "vue";
 
 import ProjectMenu from "@/components/projects/ProjectMenu.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import SectionIcon from "@/components/ui/SectionIcon.vue";
 import { useProjectActions } from "@/composables/useProjectActions";
 import { useContractsStore } from "@/stores/contracts";
 import { useSidebarStore } from "@/stores/sidebar";
@@ -35,26 +36,27 @@ onMounted(() => {
 
 <template>
   <article class="card" :class="{ 'card--missing': missing }" :aria-labelledby="titleId">
-    <span class="card__initial" aria-hidden="true">{{ project.name.charAt(0).toUpperCase() }}</span>
-    <div class="card__titles">
+    <header class="card__header">
+      <SectionIcon name="folder" />
       <h2 :id="titleId" class="card__name">{{ project.name }}</h2>
-      <code class="card__path">{{ project.path }}</code>
+      <ProjectMenu :project="project" :workspace-id="workspaceId" />
+    </header>
+    <code class="card__path">{{ project.path }}</code>
+    <div class="card__actions">
       <p v-if="missing" class="card__missing">
         Dossier introuvable : déplacé ou supprimé hors d'Arnod.
       </p>
       <p v-else-if="contractCount !== null" class="card__stats">
-        <template v-if="contractCount === 0">aucun contrat de service</template>
-        <template v-else>
+        <SectionIcon name="contracts" />
+        <span v-if="contractCount === 0">aucun contrat de service</span>
+        <span v-else>
           <strong>{{ contractCount }}</strong>
           {{ contractCount > 1 ? "contrats de service" : "contrat de service" }}
-        </template>
+        </span>
       </p>
-    </div>
-    <div class="card__actions">
       <BaseButton :disabled="missing" @click="openProject(project.id, workspaceId)">
         Ouvrir
       </BaseButton>
-      <ProjectMenu :project="project" :workspace-id="workspaceId" />
     </div>
   </article>
 </template>
@@ -62,66 +64,68 @@ onMounted(() => {
 <style scoped>
 .card {
   display: flex;
-  align-items: flex-start;
-  gap: 0.875rem;
-  padding: 1.125rem 1.25rem;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 1rem 1.25rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
-.card__initial {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--radius-md);
-  font: 600 var(--text-body) var(--font-mono);
-  color: var(--color-muted);
-  background: var(--color-chip);
+.card:focus-within,
+.card:hover {
+  border-color: var(--color-border-strong);
 }
 
-.card__titles {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.125rem;
-  min-width: 0;
-}
-
-.card__name {
-  margin: 0;
-  font-size: var(--text-body-large);
-  font-weight: 600;
-}
-
-.card__path {
-  overflow-wrap: anywhere;
-  font: var(--text-body) var(--font-mono);
-  color: var(--color-muted);
-}
-
-.card__stats {
-  margin: 0.75rem 0 0;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-}
-
-.card__stats strong {
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.card__missing {
-  margin: 0.375rem 0 0;
-  font-size: var(--text-body);
-  color: var(--color-danger);
-}
-
+.card__header,
+.card__stats,
 .card__actions {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.5rem;
+}
+
+.card__header .section-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--color-link);
+}
+
+.card__name {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-body-large);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.card__path {
+  flex: 1;
+  overflow-wrap: anywhere;
+  font: var(--text-small) / 1.5 var(--font-mono);
+  color: var(--color-muted);
+}
+
+.card__actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.card__actions .button {
+  margin-left: auto;
+}
+
+.card__stats,
+.card__missing {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.card__missing {
+  flex: 1 1 12rem;
+  color: var(--color-danger);
 }
 </style>
