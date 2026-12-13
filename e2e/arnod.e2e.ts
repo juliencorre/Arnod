@@ -3549,6 +3549,7 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
         ),
       { timeout: 20_000, timeoutMsg: `${String(count)} élément(s) à récupérer attendu(s)` },
     );
+    await browser.$("dialog[open] #sync-incoming").waitForDisplayed({ timeout: 10_000 });
   }
 
   beforeAll(() => {
@@ -3636,7 +3637,11 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
     );
     // Rien n'est écrit avant de valider (R13).
     expect(readFileSync(file, "utf8")).toContain("smoke-local");
-    expect(await browser.$("dialog[open]").getText()).toContain("Adresse");
+    // Le titre existe dans le DOM avant que WebKit rende le texte du dialogue en cours d'ouverture.
+    await browser.waitUntil(
+      async () => (await browser.$("dialog[open] .conflict__legend").getText()) === "Adresse",
+      { timeout: 10_000, timeoutMsg: "champ Adresse du conflit attendu à l'écran" },
+    );
     await screenshot(browser, "v2-conflit");
     await browser.execute(() => {
       const radios = document.querySelectorAll<HTMLInputElement>(
@@ -3651,6 +3656,7 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
       timeoutMsg: "version de Marc écrite attendue",
     });
     await statusIs("À jour avec l'équipe");
+    await browser.$("dialog[open] .conflict").waitForExist({ reverse: true, timeout: 10_000 });
   });
 });
 
