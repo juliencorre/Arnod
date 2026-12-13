@@ -2,7 +2,7 @@
 /**
  * Onglet d'une requête : éditeur et résultat, côte à côte ou l'un sous
  * l'autre (F6). En automatique, le résultat passe dessous quand la zone fait
- * moins de 860 px de large. Quand le résultat a sa fenêtre, l'onglet ne montre
+ * moins de 53,75 rem de large (860 px par défaut). Quand le résultat a sa fenêtre, l'onglet ne montre
  * que l'éditeur (docs/plan-resultat-detachable.md, R3).
  *
  * L'icône de l'en-tête du résultat, Ctrl+J et le menu Fenêtre le mettent dessous
@@ -36,17 +36,17 @@ const props = defineProps<{
 }>();
 
 /** Largeur sous laquelle le résultat passe dessous en automatique. */
-const NARROW = 860;
+const NARROW_REM = 53.75;
 
 const workbench = useWorkbenchStore();
 const windows = useWindowsStore();
 const tabs = useTabActions();
 const root = useTemplateRef<HTMLElement>("root");
-const width = ref(Number.POSITIVE_INFINITY);
+const narrow = ref(false);
 const key = computed(() => requestKey(props.projectId, props.path));
 const editor = computed(() => workbench.editors[key.value] ?? null);
 const below = computed(() =>
-  props.placement === "auto" ? width.value < NARROW : props.placement === "below",
+  props.placement === "auto" ? narrow.value : props.placement === "below",
 );
 const datasets = useDatasetsStore();
 const editorView = useEditorViewStore();
@@ -62,7 +62,10 @@ let observer: ResizeObserver | null = null;
 onMounted(() => {
   if (typeof ResizeObserver !== "undefined" && root.value) {
     observer = new ResizeObserver((entries) => {
-      width.value = entries[0]?.contentRect.width ?? width.value;
+      const width = entries[0]?.contentRect.width;
+      if (width === undefined || width <= 0) return;
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      narrow.value = width < NARROW_REM * rem;
     });
     observer.observe(root.value);
   }
@@ -80,7 +83,7 @@ watch(
 /** Place montrée et place automatique, pour Ctrl+J et le menu Fenêtre (1.4-j). */
 const shown = computed<ShownPlacement>(() => ({
   shown: below.value ? "below" : "right",
-  auto: width.value < NARROW ? "below" : "right",
+  auto: narrow.value ? "below" : "right",
 }));
 watch(
   shown,
@@ -169,9 +172,8 @@ async function closeRemoved(): Promise<void> {
 .request-tab {
   display: flex;
   flex: 1;
-  gap: 1rem;
   min-width: 0;
-  padding: 1rem 1.25rem;
+  background: var(--color-surface);
 }
 
 .request-tab--below {
@@ -181,6 +183,7 @@ async function closeRemoved(): Promise<void> {
 .request-tab__editor {
   display: flex;
   flex: 1 1 56%;
+  padding: 1rem;
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
@@ -189,6 +192,8 @@ async function closeRemoved(): Promise<void> {
 /* Le résultat tient sa rangée d'onglets entière à 1280 px (X2, 5.1-b). */
 .request-tab__response {
   flex: 1 1 44%;
+  padding: 1rem;
+  background: var(--color-bg);
   min-width: 0;
 }
 
@@ -229,12 +234,10 @@ async function closeRemoved(): Promise<void> {
 }
 
 .request-tab--below .request-tab__response {
-  padding-top: 1rem;
   border-top: 1px solid var(--color-border);
 }
 
 .request-tab:not(.request-tab--below) .request-tab__response {
-  padding-left: 1rem;
   border-left: 1px solid var(--color-border);
 }
 

@@ -748,6 +748,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     description: "Premier lancement (2.1-a)",
     setup: () => installFakeCore(firstRunSnapshot()),
   },
+  "2.1-a-bis": {
+    description: "Création du premier projet à la demande (2.1-a bis)",
+    setup: () => installFakeCore(firstRunSnapshot()),
+    async play(g) {
+      await g.cliquer(".first-run__create", "Créer un projet");
+    },
+  },
   "tous-les-projets": {
     description: "Workspace « Boutique » et ses projets (1.1-a)",
     setup: boutique,

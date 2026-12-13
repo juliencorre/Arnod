@@ -130,7 +130,14 @@ async function declareUnknown(): Promise<void> {
       :live="{ phases: response.phases[editorKey] ?? null, elapsedMs }"
     />
     <p v-else-if="editor?.sending" class="response__info">Envoi en cours…</p>
-    <p v-else-if="!outcome" class="response__info">Envoyez la requête pour voir la réponse.</p>
+    <div v-else-if="!outcome" class="response__empty">
+      <svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true">
+        <path
+          d="M5 8a3 3 0 0 1 3-3h16a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3ZM5 11h22M10 16l3 3-3 3m6 0h5"
+        />
+      </svg>
+      <p class="response__info">Envoyez la requête pour voir la réponse.</p>
+    </div>
     <!-- Corps : format, aperçu, actions et filtre JSONPath (docs/plan-mvp-a-reponse.md). -->
     <ResponseBody v-else-if="tab === 'body'" :editor-key="editorKey" />
     <!-- V3 lot C (4.5-c, WS3) : le fil d'une connexion WebSocket. -->
@@ -173,6 +180,22 @@ async function declareUnknown(): Promise<void> {
 .response__info {
   margin: 0;
   color: var(--color-muted);
+}
+
+.response__empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: clamp(2rem, 10vh, 6rem) 1rem;
+  text-align: center;
+}
+
+.response__empty svg {
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .response__error {

@@ -417,7 +417,9 @@ onBeforeUnmount(() => {
       </span>
       <span class="visually-hidden">Workspace : </span>
       <span class="switcher__label">{{ currentWorkspace?.name ?? ALL_PROJECTS }}</span>
-      <span class="switcher__caret" aria-hidden="true">▾</span>
+      <svg class="switcher__caret" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+        <path d="m4 5 3-3 3 3M4 9l3 3 3-3" />
+      </svg>
     </button>
 
     <div v-if="isOpen" class="switcher__popover" @keydown="onMenuKeydown">
@@ -556,6 +558,8 @@ onBeforeUnmount(() => {
   position: relative;
   display: flex;
   min-width: 0;
+  width: 100%;
+  max-width: 20rem;
 }
 
 .switcher__trigger {
@@ -564,22 +568,22 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
-  max-width: 100%;
-  height: 1.75rem;
+  width: 100%;
+  height: var(--control-md);
   padding: 0 0.5rem 0 0.5625rem;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   font: inherit;
   font-size: var(--text-body);
   font-weight: 600;
   color: var(--color-text);
-  background: var(--color-surface);
+  background: none;
   cursor: pointer;
 }
 
 .switcher__trigger:hover,
 .switcher__trigger[aria-expanded="true"] {
-  border-color: var(--color-muted);
+  background: var(--color-chip);
 }
 
 .switcher__trigger:focus-visible {
@@ -596,8 +600,12 @@ onBeforeUnmount(() => {
 
 .switcher__caret {
   flex: none;
-  font-size: 0.625rem; /* impeccable-disable-line design-system-font-size: glyphe ▾ du menu (exception R1 à R8) */
-  color: var(--color-muted);
+  margin-left: auto;
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .switcher__lead {
@@ -629,6 +637,22 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-popover);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .switcher__popover {
+    transform-origin: top left;
+    transition:
+      opacity 100ms var(--ease-out),
+      transform 160ms var(--ease-settle);
+  }
+
+  @starting-style {
+    .switcher__popover {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
 }
 
 .switcher__list {

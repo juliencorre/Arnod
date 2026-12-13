@@ -329,8 +329,19 @@ function tabStop(id: ResultTab): 0 | -1 {
         >
           {{ outcome.response.status }} {{ outcome.response.statusText }}
         </span>
-        <span>{{ formatDuration(outcome.response.totalMs) }}</span>
-        <span>{{ formatBytes(outcome.response.sizeBytes) }}</span>
+        <span class="result__metric" title="Durée totale">
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6" />
+            <path d="M8 4.5V8l2.5 1.5" />
+          </svg>
+          {{ formatDuration(outcome.response.totalMs) }}
+        </span>
+        <span class="result__metric" title="Taille de la réponse">
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 2v8m-3-3 3 3 3-3M2 10v3h12v-3" />
+          </svg>
+          {{ formatBytes(outcome.response.sizeBytes) }}
+        </span>
         <button
           v-if="verdict"
           type="button"
@@ -435,8 +446,23 @@ function tabStop(id: ResultTab): 0 | -1 {
   color: var(--color-muted);
 }
 
+.result__metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.result__metric svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .result__code {
-  padding: 0.125rem 0.5rem;
+  padding: 0.3125rem 0.625rem;
   border-radius: var(--radius-md);
   font: 600 var(--text-body) var(--font-mono);
 }
@@ -572,6 +598,7 @@ function tabStop(id: ResultTab): 0 | -1 {
   padding: 0.4375rem 0.25rem;
   white-space: nowrap;
   border: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   border-bottom: 2px solid transparent;
   background: none;
   font: inherit;
@@ -580,9 +607,15 @@ function tabStop(id: ResultTab): 0 | -1 {
   cursor: pointer;
 }
 
+.result__tab:hover {
+  color: var(--color-text);
+  background-color: var(--color-chip);
+}
+
 .result__tab[aria-selected="true"],
 .result__more--on {
-  border-bottom-color: var(--color-accent);
+  border-bottom-color: var(--color-focus);
+  background-color: var(--color-accent-soft);
   font-weight: 600;
   color: var(--color-text);
 }

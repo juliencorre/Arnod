@@ -275,6 +275,20 @@ function onKeydown(event: KeyboardEvent): void {
       </ToggleSwitch>
       <span class="body__spacer" />
       <button
+        v-if="view && !preview"
+        type="button"
+        class="body__tool"
+        :class="{ 'body__tool--on': view.wrap }"
+        aria-label="Retour à la ligne automatique"
+        title="Retour à la ligne automatique"
+        :aria-pressed="view.wrap"
+        @click="view.wrap = !view.wrap"
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2 3.5h12M2 7.5h9.5a2.5 2.5 0 1 1 0 5H8m2-2-2 2 2 2M2 12.5h2.5" />
+        </svg>
+      </button>
+      <button
         ref="funnel"
         type="button"
         class="body__tool"
@@ -349,6 +363,8 @@ function onKeydown(event: KeyboardEvent): void {
       v-else
       ref="code"
       class="body__view code"
+      :class="{ 'code--wrap': view?.wrap }"
+      :style="{ '--line-number-width': String(rendered?.lines.length ?? 0).length + 'ch' }"
       role="tabpanel"
       aria-label="Corps de la réponse"
       tabindex="0"
@@ -441,8 +457,8 @@ function onKeydown(event: KeyboardEvent): void {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  gap: 0.375rem;
+  padding: 0.5rem;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -452,6 +468,11 @@ function onKeydown(event: KeyboardEvent): void {
   min-height: var(--control-sm);
   font-family: var(--font-mono);
   font-weight: 600;
+}
+
+.body__bar .toggle {
+  margin-left: 0.25rem;
+  gap: 0.375rem;
 }
 
 .body__spacer {
@@ -480,7 +501,7 @@ function onKeydown(event: KeyboardEvent): void {
   stroke-linejoin: round;
 }
 
-/* Entonnoir ouvert : le filtre est affiché (5.1-b bis). */
+/* Le filtre et le retour à la ligne gardent un état visible. */
 .body__tool--on {
   color: var(--color-link);
   background-color: var(--color-accent-soft);
@@ -615,7 +636,7 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 .code {
-  padding: 0.5rem 0;
+  padding: 0.75rem 0;
   overflow: auto;
   font: var(--editor-font-size) / 1.55 var(--editor-font);
   color: var(--color-text);
@@ -634,8 +655,9 @@ function onKeydown(event: KeyboardEvent): void {
 
 .code__number {
   flex: none;
-  width: 3ch;
-  padding: 0 0.75rem 0 0.5rem;
+  min-width: max(2ch, var(--line-number-width));
+  padding: 0 0.75rem;
+  font-variant-numeric: tabular-nums;
   text-align: right;
   color: var(--color-subtle);
   user-select: none;
@@ -644,6 +666,18 @@ function onKeydown(event: KeyboardEvent): void {
 .code__text {
   padding-right: 0.75rem;
   white-space: pre;
+}
+
+.code--wrap .code__line {
+  min-width: 0;
+}
+
+.code--wrap .code__text {
+  min-width: 0;
+  padding-left: 4ch;
+  text-indent: -4ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .tok--string,

@@ -808,7 +808,7 @@ const welcome = computed(
   display: flex;
   flex: none;
   align-items: stretch;
-  height: 2.375rem;
+  height: 2.75rem;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-sidebar);
 }
@@ -833,8 +833,17 @@ const welcome = computed(
   display: flex;
   flex: none;
   align-items: center;
-  max-width: 12rem;
-  border-right: 1px solid var(--color-border);
+  max-width: 14rem;
+  margin-block: 0.375rem;
+  /* La gouttière fait partie de la largeur mesurée par fitTabs. */
+  border-left: 0.375rem solid transparent;
+  border-radius: var(--radius-lg) var(--radius-md) var(--radius-md) var(--radius-lg) /
+    var(--radius-md);
+  background-clip: padding-box;
+}
+
+.zone__tab:not(.zone__tab--active):hover {
+  background-color: var(--color-chip);
 }
 
 /* Onglet en trop (1.3-b) : mis en page pour être mesuré, invisible, listé dans « +N ». */
@@ -843,7 +852,7 @@ const welcome = computed(
   top: 0;
   left: 0;
   width: max-content;
-  height: 100%;
+  height: calc(100% - 0.75rem);
   visibility: hidden;
   pointer-events: none;
 }
@@ -993,8 +1002,8 @@ const welcome = computed(
 }
 
 .zone__tab--active {
-  background: var(--color-bg);
-  box-shadow: inset 0 -1px 0 var(--color-bg);
+  background-color: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
 }
 
 .zone__tab--dragging {
@@ -1026,6 +1035,7 @@ const welcome = computed(
 .zone__close:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+  border-radius: var(--radius-md);
 }
 
 .zone__badge {
@@ -1069,7 +1079,12 @@ const welcome = computed(
 
 /* × sur l'onglet actif ; sur un autre, au survol ou au focus seulement (1.3-a, Q1). */
 .zone__close {
-  padding: 0 0.5rem 0 0.25rem;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  margin-right: 0.25rem;
+  border-radius: var(--radius-md);
   border: none;
   font: inherit;
   font-size: 1rem; /* impeccable-disable-line design-system-font-size: glyphe × de fermeture (exception R1 à R8) */
@@ -1087,6 +1102,7 @@ const welcome = computed(
 
 .zone__close:hover {
   color: var(--color-text);
+  background: var(--color-chip);
 }
 
 .zone__tools {

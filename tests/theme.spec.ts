@@ -109,7 +109,7 @@ const PAIRS: { foreground: string[]; background: string[]; minimum: number }[] =
   {
     foreground: ["--color-subtle", "--color-focus"],
     background: ["--color-bg", "--color-surface", "--color-sidebar"],
-    minimum: 3,
+    minimum: 4.5,
   },
   // Action destructrice sur la barre de sélection, au fond color-text (4.1-a quater).
   {

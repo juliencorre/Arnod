@@ -274,10 +274,24 @@ describe("corps de la réponse (5.1-b bis)", () => {
     expect(app.get(".response .code").text()).toContain('"sku": "TSH-BLU-M"');
   });
 
+  it("le retour à la ligne ne change ni les données ni les numéros de ligne", async () => {
+    ({ app } = await sent());
+    const code = app.get(".code");
+    const toggle = app.get('[aria-label="Retour à la ligne automatique"]');
+    const before = code.text();
+    expect(toggle.attributes("aria-pressed")).toBe("true");
+    expect(code.classes()).toContain("code--wrap");
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-pressed")).toBe("false");
+    expect(code.classes()).not.toContain("code--wrap");
+    expect(code.text()).toBe(before);
+  });
+
   it("les actions du corps se jouent au clavier", async () => {
     ({ app } = await sent());
     const tools = app.findAll(".body__tool");
     expect(tools.map((t) => t.attributes("aria-label"))).toEqual([
+      "Retour à la ligne automatique",
       "Filtrer en JSONPath",
       "Copier le corps",
       "Enregistrer le corps dans un fichier…",

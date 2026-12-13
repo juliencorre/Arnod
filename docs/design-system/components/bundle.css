@@ -2,14 +2,38 @@
 
 /* src/styles.css : tailles de texte, règles de base des contrôles natifs */
 :root {
-  --text-display: 1.5rem;
+  --text-display: 1.625rem;
   --text-title: 1.125rem;
   --text-body-large: 0.9375rem;
   --text-body: 0.8125rem;
   --text-small: 0.75rem;
   --text-caption: 0.6875rem;
+  --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --ease-settle: cubic-bezier(0.2, 0.9, 0.25, 1);
   accent-color: var(--color-accent);
 }
+h1,
+h2 {
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+/* Le contour reste présent quand la couleur de fond est neutralisée par le système. */
+:where(button, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-theme]),
+  :root[data-theme] {
+    --color-border: var(--color-border-control);
+    --color-border-strong: var(--color-muted);
+    --color-subtle: var(--color-muted);
+    --color-muted: var(--color-text);
+  }
+}
+
 /*
  * Liste déroulante : le style des champs, flèche dessinée en CSS (la CSP interdit les images
  * distantes). Un composant qui change son fond utilise `background-color`, pas `background`.
@@ -207,7 +231,19 @@ input[type="search"]::-webkit-search-decoration {
   cursor: pointer;
   transition:
     background-color 120ms ease,
-    border-color 120ms ease;
+    border-color 120ms ease,
+    transform 160ms var(--ease-settle);
+}
+
+.button:not(:disabled):active {
+  transition-duration: 0s;
+  filter: brightness(0.92);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button:active:not(:disabled, .button--link) {
+    transform: scale(0.975);
+  }
 }
 
 .button:focus-visible {
@@ -237,6 +273,7 @@ input[type="search"]::-webkit-search-decoration {
 
 .button--secondary:hover:not(:disabled) {
   border-color: var(--color-border-strong);
+  background: var(--color-bg);
 }
 
 .button--danger {
@@ -247,6 +284,7 @@ input[type="search"]::-webkit-search-decoration {
 
 .button--danger:hover:not(:disabled) {
   border-color: var(--color-danger);
+  background: var(--color-danger-soft);
 }
 
 .button--link {
@@ -276,13 +314,18 @@ input[type="search"]::-webkit-search-decoration {
   position: relative;
   flex: none;
   width: 2.25rem;
+  box-sizing: border-box;
   height: 1.25rem;
   padding: 0;
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-pill);
   background: var(--color-chip);
   cursor: inherit;
-  transition: background-color 120ms ease;
+  transition: background-color 140ms var(--ease-out);
+}
+
+.toggle__switch:hover:not(:disabled) {
+  border-color: var(--color-muted);
 }
 
 .toggle__switch[aria-checked="true"] {
@@ -306,17 +349,25 @@ input[type="search"]::-webkit-search-decoration {
 
 .toggle__thumb {
   position: absolute;
-  top: 1px;
-  left: 1px;
+  top: calc(0.125rem - 1px);
+  left: calc(0.125rem - 1px);
   width: 1rem;
   height: 1rem;
   border-radius: 50%;
   background: var(--color-surface);
-  transition: transform 120ms ease;
+  box-shadow: 0 0 0 1px var(--color-border-control);
+  transition: transform 200ms var(--ease-settle);
 }
 
 .toggle__switch[aria-checked="true"] .toggle__thumb {
   transform: translateX(1rem);
+  box-shadow: 0 0 0 1px var(--color-link);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toggle__switch:active:not(:disabled) .toggle__thumb {
+    scale: 0.9;
+  }
 }
 
 /* src/components/ui/SearchInput.vue */
@@ -528,6 +579,26 @@ input[type="search"]::-webkit-search-decoration {
   background: var(--backdrop);
 }
 
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+  .dialog::backdrop {
+    backdrop-filter: blur(4px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open],
+  .dialog[open]::backdrop {
+    transition: opacity 140ms var(--ease-out);
+  }
+
+  @starting-style {
+    .dialog[open],
+    .dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}
+
 /* Fenêtre basse : le titre et les boutons restent visibles, le corps défile. */
 .dialog__panel {
   box-sizing: border-box;
@@ -567,8 +638,8 @@ input[type="search"]::-webkit-search-decoration {
   min-height: var(--control-sm);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-md);
-  background: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
   font: inherit;
   color: var(--color-muted);
   cursor: pointer;
@@ -725,6 +796,10 @@ input[type="search"]::-webkit-search-decoration {
   color: var(--color-muted);
 }
 
+.section-head--open .section-head__lead {
+  color: var(--color-link);
+}
+
 .section-head__title {
   min-width: 0;
   margin: 0;
@@ -784,6 +859,16 @@ input[type="search"]::-webkit-search-decoration {
 
 .section-head--stuck {
   box-shadow: 0 1px 0 var(--color-border);
+}
+
+.section-head--open .section-head__chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .section-head__chevron {
+    transition: transform 160ms var(--ease-settle);
+  }
 }
 
 /* src/components/ui/SectionIcon.vue */

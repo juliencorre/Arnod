@@ -346,13 +346,13 @@ async function send(): Promise<void> {
 .try__head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0.25rem 0.625rem;
 }
 
 .try__title {
   margin: 0;
-  font-size: var(--text-body);
+  font-size: var(--text-body-large);
   font-weight: 600;
 }
 
@@ -405,15 +405,15 @@ async function send(): Promise<void> {
   gap: 0.5rem;
 }
 
-/* Champ et bouton à la hauteur courante des contrôles (DE9). */
+/* Le champ d’essai reprend la hauteur de la barre d’adresse. */
 .try__box {
   display: flex;
   flex: 1;
   align-items: center;
   box-sizing: border-box;
   min-width: 0;
-  height: var(--control-md);
-  border: 1.5px solid var(--color-text);
+  height: var(--control-lg);
+  border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--color-surface);
@@ -423,9 +423,15 @@ async function send(): Promise<void> {
   border-color: var(--color-border-strong);
 }
 
+.try__row > .button {
+  min-height: var(--control-lg);
+  padding-inline: 1.25rem;
+}
+
 .try__box:focus-within {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
+  border-color: var(--color-focus);
+  outline: 1px solid var(--color-focus);
+  outline-offset: 0;
 }
 
 /* Le menu « Auto ▾ » occupe la hauteur du champ (2.1-a). */
@@ -447,6 +453,12 @@ async function send(): Promise<void> {
   cursor: pointer;
 }
 
+.try__nature:hover,
+.try__nature[aria-expanded="true"],
+.try__help:hover {
+  background-color: var(--color-chip);
+}
+
 .try__nature:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
@@ -462,13 +474,10 @@ async function send(): Promise<void> {
   align-items: center;
   height: 1.25rem;
   padding: 0 0.5rem;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-pill);
   font-family: var(--font-mono);
-  font-size: var(--text-caption);
+  font-size: var(--text-body);
   font-weight: 600;
-  color: var(--color-muted);
-  background: var(--color-surface);
+  color: var(--color-text);
 }
 
 .try__input {

@@ -4,6 +4,18 @@
  * Les sections qui n'existent pas encore dans Arnod ont déjà la leur.
  */
 export const SECTION_ICONS = {
+  folder: [
+    "M1.5 4a1.5 1.5 0 0 1 1.5-1.5h3l1.5 2H13A1.5 1.5 0 0 1 14.5 6v6a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12Z",
+    "M2 7h12",
+  ],
+  import: [
+    "M8 1.5v8M4.8 6.3 8 9.5l3.2-3.2",
+    "M2 10v2a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 14 12v-2",
+  ],
+  environment: [
+    "M2 4h3m4 0h5M2 12h6m4 0h2",
+    "M9 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm3 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+  ],
   /** Requêtes d'un projet : une requête qui part. */
   requests: [
     "M9.5 3.2h-6a1 1 0 0 0-1 1v7.6a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V8.6",

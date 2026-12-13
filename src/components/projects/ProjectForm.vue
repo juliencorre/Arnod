@@ -12,7 +12,7 @@
  * unicité) sont vérifiées par le cœur : ses erreurs s'affichent sous le champ
  * concerné.
  */
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
@@ -50,6 +50,10 @@ const ids = {
 };
 const nameInput = useTemplateRef<HTMLInputElement>("nameInput");
 const newWorkspaceInput = useTemplateRef<HTMLInputElement>("newWorkspaceInput");
+
+onMounted(() => {
+  if (props.mode === "firstRun") nameInput.value?.focus();
+});
 
 const name = ref("");
 const location = ref<string | null>(null);
@@ -169,7 +173,13 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <form class="project-form" :class="`project-form--${mode}`" novalidate @submit.prevent="submit">
+  <form
+    class="project-form"
+    :class="`project-form--${mode}`"
+    novalidate
+    @submit.prevent="submit"
+    @keydown.esc="mode === 'firstRun' && !submitting && emit('cancel')"
+  >
     <div class="field">
       <label :for="ids.name" class="field__label">Nom du projet</label>
       <input
@@ -280,11 +290,10 @@ async function submit(): Promise<void> {
     <p v-if="errors.general" class="field__error" role="alert">{{ errors.general }}</p>
 
     <div class="actions">
-      <BaseButton v-if="mode === 'dialog'" @click="emit('cancel')">Annuler</BaseButton>
+      <BaseButton :disabled="submitting" @click="emit('cancel')">Annuler</BaseButton>
       <BaseButton
         type="submit"
         :variant="mode === 'firstRun' && name.trim() === '' ? 'secondary' : 'primary'"
-        :class="{ 'actions__submit--wide': mode === 'firstRun' }"
         :disabled="!canSubmit"
       >
         Créer le projet
@@ -435,11 +444,19 @@ async function submit(): Promise<void> {
   gap: 0.75rem;
 }
 
-.project-form--firstRun .actions {
-  flex-direction: column;
+.project-form--firstRun {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 1rem;
 }
 
-.actions__submit--wide {
-  width: 100%;
+.project-form--firstRun > :is(.field__error, .actions) {
+  grid-column: 1 / -1;
+}
+
+@container (width < 34rem) {
+  .project-form--firstRun {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

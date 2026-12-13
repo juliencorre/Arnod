@@ -893,8 +893,13 @@ function toggleFromChevron(): void {
   background: var(--tree-hover);
 }
 
-.row--selected {
+.row--selected,
+.row--selected:hover {
   background: var(--color-accent-soft);
+}
+
+.row--selected .row__main {
+  font-weight: 600;
 }
 
 /* 4.1-a quater : élément de la sélection multiple. */

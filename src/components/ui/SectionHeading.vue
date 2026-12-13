@@ -93,7 +93,7 @@ onBeforeUnmount(() => observer?.disconnect());
         viewBox="0 0 12 12"
         aria-hidden="true"
       >
-        <path :d="expanded ? 'M2.5 4.5 6 8l3.5-3.5' : 'M4.5 2.5 8 6l-3.5 3.5'" />
+        <path d="M4.5 2.5 8 6l-3.5 3.5" />
       </svg>
       <span v-if="!expanded && count !== undefined && count > 0" class="section-head__count">{{
         count
@@ -160,6 +160,10 @@ onBeforeUnmount(() => observer?.disconnect());
   color: var(--color-muted);
 }
 
+.section-head--open .section-head__lead {
+  color: var(--color-link);
+}
+
 .section-head__title {
   min-width: 0;
   margin: 0;
@@ -219,5 +223,15 @@ onBeforeUnmount(() => observer?.disconnect());
 
 .section-head--stuck {
   box-shadow: 0 1px 0 var(--color-border);
+}
+
+.section-head--open .section-head__chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .section-head__chevron {
+    transition: transform 160ms var(--ease-settle);
+  }
 }
 </style>

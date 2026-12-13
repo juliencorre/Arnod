@@ -2,29 +2,29 @@
 name: Arnod
 description: "Application de bureau de test d'API (remplaçant de SoapUI et Bruno) : interface dense, en mode Operate."
 colors:
-  bg: "#fbfaf8"
+  bg: "#f8f9fb"
   surface: "#ffffff"
-  sidebar: "#f4f2ee"
-  chip: "#efebe4"
-  accent-soft: "#fdf1e1"
-  border: "#e6e2db"
-  border-strong: "#cfc9bf"
-  border-control: "#8f8a83"
-  text: "#1d1b18"
-  muted: "#6b665e"
-  subtle: "#8b857b"
-  link: "#9a5a0c"
-  success: "#2f7a4b"
-  success-soft: "#e7f4ec"
+  sidebar: "#edf0f4"
+  chip: "#e4e8ef"
+  accent-soft: "#ffe8c9"
+  border: "#dce1e8"
+  border-strong: "#c3cbd6"
+  border-control: "#828b99"
+  text: "#1c222c"
+  muted: "#525d6e"
+  subtle: "#606b7a"
+  link: "#904d09"
+  success: "#196a48"
+  success-soft: "#def5e9"
   danger: "#b42318"
-  danger-soft: "#fdeceb"
+  danger-soft: "#ffebe8"
   danger-inverse: "#ff9b8a"
   accent: "#e8962e"
   accent-hover: "#d9822a"
   accent-text: "#1d1b18"
-  focus: "#9a5a0c"
-  toast-bg: "#1d1b18"
-  toast-text: "#fbfaf8"
+  focus: "#a45108"
+  toast-bg: "#1c222c"
+  toast-text: "#f8f9fb"
   toast-action: "#f0a54a"
   ws-gray: "#a39d93"
   ws-orange: "#e8962e"
@@ -61,18 +61,18 @@ colors:
   code-tag: "#a1361d"
   code-attr: "#875300"
   match: "#fcebc6"
-  backdrop: "rgba(29, 27, 24, 0.32)"
+  backdrop: "rgba(20, 30, 48, 0.28)"
 typography:
   text-display:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, Ubuntu, Cantarell, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif"
-    fontSize: "24px"
+    fontSize: "26px"
     fontWeight: 600
-    lineHeight: 1.5
+    lineHeight: 1.25
   text-title:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, Ubuntu, Cantarell, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif"
     fontSize: "18px"
     fontWeight: 600
-    lineHeight: 1.5
+    lineHeight: 1.25
   text-body-large:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, Ubuntu, Cantarell, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif"
     fontSize: "15px"
@@ -105,8 +105,8 @@ typography:
     lineHeight: 1.5
 rounded:
   sm: "2px"
-  md: "6px"
-  lg: "10px"
+  md: "8px"
+  lg: "14px"
   pill: "999px"
 spacing:
   space-2: "2px"
@@ -186,29 +186,29 @@ statut ne passe jamais par la couleur seule.
 
 | Jeton | Clair | Sombre | Emploi |
 | --- | --- | --- | --- |
-| `--color-bg` | `#fbfaf8` | `#1a1917` | Fond de la zone principale. Texte : color-text, color-muted. |
-| `--color-surface` | `#ffffff` | `#23211e` | Cartes, champs, menus, fenêtres modales, éléments posés sur color-bg. Texte : color-text, color-muted. |
-| `--color-sidebar` | `#f4f2ee` | `#201e1b` | Barre latérale et barres d'onglets. Texte : color-text, color-muted. |
-| `--color-chip` | `#efebe4` | `#2e2b27` | Badges et pastilles neutres (« par défaut »), fond de l'interrupteur éteint. |
-| `--color-accent-soft` | `#fdf1e1` | `#3a2c1a` | Ligne sélectionnée ou mise en évidence, élément actif d'un menu. Texte : color-text. |
-| `--color-border` | `#e6e2db` | `#36322d` | Bordure des champs, cartes, menus et fenêtres ; séparateurs. |
-| `--color-border-strong` | `#cfc9bf` | `#4a453e` | Séparateurs marqués, bord d'un champ de recherche, survol d'un bouton. |
-| `--color-border-control` | `#8f8a83` | `#7d7871` | Bord des cases à cocher, des boutons radio et de l'interrupteur éteint : 3:1 au moins sur color-bg, color-surface et color-sidebar (WCAG 1.4.11, vérifié par tests/theme.spec.ts). |
-| `--color-text` | `#1d1b18` | `#ede9e3` | Texte principal, 4,5:1 sur color-bg, color-surface, color-sidebar, color-chip et color-accent-soft (vérifié par tests/theme.spec.ts). |
-| `--color-muted` | `#6b665e` | `#b0a99e` | Texte secondaire (descriptions, compteurs, en-têtes de menu, icônes des sections), 4,5:1 sur les mêmes fonds que color-text. |
-| `--color-subtle` | `#8b857b` | `#8a8378` | Indications, textes désactivés, texte indicatif des champs : 3:1 au moins sur color-bg, color-surface et color-sidebar. |
-| `--color-link` | `#9a5a0c` | `#f0b46a` | Liens et actions textuelles (« + Ajouter un projet »), méthodes POST, PUT et PATCH, mentions de menu : 4,5:1 sur color-bg, color-surface, color-sidebar. |
-| `--color-success` | `#2f7a4b` | `#6cc28b` | Réussite : ✓ d'un statut, méthode GET, vérification réussie ; 4,5:1 sur color-bg, color-surface, color-sidebar et color-success-soft. |
-| `--color-success-soft` | `#e7f4ec` | `#1f3327` | Fond d'une vérification ou d'une ligne de run réussie. |
+| `--color-bg` | `#f8f9fb` | `#16181d` | Fond de la zone principale. Texte : color-text, color-muted. |
+| `--color-surface` | `#ffffff` | `#21242c` | Cartes, champs, menus, fenêtres modales, éléments posés sur color-bg. Texte : color-text, color-muted. |
+| `--color-sidebar` | `#edf0f4` | `#1c1f26` | Barre latérale et barres d'onglets. Texte : color-text, color-muted. |
+| `--color-chip` | `#e4e8ef` | `#2f343f` | Badges et pastilles neutres (« par défaut »), fond de l'interrupteur éteint. |
+| `--color-accent-soft` | `#ffe8c9` | `#493420` | Ligne sélectionnée ou mise en évidence, élément actif d'un menu. Texte : color-text. |
+| `--color-border` | `#dce1e8` | `#363b46` | Bordure des champs, cartes, menus et fenêtres ; séparateurs. |
+| `--color-border-strong` | `#c3cbd6` | `#4b5260` | Séparateurs marqués, bord d'un champ de recherche, survol d'un bouton. |
+| `--color-border-control` | `#828b99` | `#828c9d` | Bord des cases à cocher, des boutons radio et de l'interrupteur éteint : 3:1 au moins sur color-bg, color-surface et color-sidebar (WCAG 1.4.11, vérifié par tests/theme.spec.ts). |
+| `--color-text` | `#1c222c` | `#edf0f6` | Texte principal, 4,5:1 sur color-bg, color-surface, color-sidebar, color-chip et color-accent-soft (vérifié par tests/theme.spec.ts). |
+| `--color-muted` | `#525d6e` | `#b3bbca` | Texte secondaire (descriptions, compteurs, en-têtes de menu, icônes des sections), 4,5:1 sur les mêmes fonds que color-text. |
+| `--color-subtle` | `#606b7a` | `#9ea8b9` | Indications, textes désactivés, texte indicatif des champs : 4,5:1 au moins sur color-bg, color-surface et color-sidebar. |
+| `--color-link` | `#904d09` | `#ffbc73` | Liens et actions textuelles (« + Ajouter un projet »), méthodes POST, PUT et PATCH, mentions de menu : 4,5:1 sur color-bg, color-surface, color-sidebar. |
+| `--color-success` | `#196a48` | `#72d6a5` | Réussite : ✓ d'un statut, méthode GET, vérification réussie ; 4,5:1 sur color-bg, color-surface, color-sidebar et color-success-soft. |
+| `--color-success-soft` | `#def5e9` | `#193a30` | Fond d'une vérification ou d'une ligne de run réussie. |
 | `--color-danger` | `#b42318` | `#ff8a80` | Échec, erreur, action destructrice, méthode DELETE ; 4,5:1 sur color-bg, color-surface, color-sidebar et color-danger-soft. |
-| `--color-danger-soft` | `#fdeceb` | `#3d2321` | Fond d'une vérification ou d'une ligne de run en échec. |
+| `--color-danger-soft` | `#ffebe8` | `#43252a` | Fond d'une vérification ou d'une ligne de run en échec. |
 | `--color-danger-inverse` | `#ff9b8a` | `#b42318` | Action destructrice sur une barre inversée (fond color-text, comme la barre de sélection) : 4,5:1 sur color-text dans les deux thèmes (vérifié par tests/theme.spec.ts). |
 | `--color-accent` | `#e8962e` | `#eda24c` | Seule couleur d'action : fond du bouton principal, interrupteur allumé. Texte posé dessus : color-accent-text. |
 | `--color-accent-hover` | `#d9822a` | `#f3b46a` | Bouton principal survolé. |
 | `--color-accent-text` | `#1d1b18` | `#1d1b18` | Texte sur color-accent et color-accent-hover, 4,5:1 dans les deux thèmes. |
-| `--color-focus` | `#9a5a0c` | `#f0b46a` | Contour de focus au clavier : 2 px plein, décalé de 2 px ; 3:1 sur color-bg, color-surface et color-sidebar. |
-| `--color-toast-bg` | `#1d1b18` | `#3a3631` | Fond des notifications (sombre en thème clair, relevé en thème sombre). |
-| `--color-toast-text` | `#fbfaf8` | `#ede9e3` | Texte des notifications, 4,5:1 sur color-toast-bg. |
+| `--color-focus` | `#a45108` | `#ffbc73` | Contour de focus au clavier : 2 px plein, décalé de 2 px ; 3:1 sur color-bg, color-surface et color-sidebar. |
+| `--color-toast-bg` | `#1c222c` | `#333842` | Fond des notifications (sombre en thème clair, relevé en thème sombre). |
+| `--color-toast-text` | `#f8f9fb` | `#edf0f6` | Texte des notifications, 4,5:1 sur color-toast-bg. |
 | `--color-toast-action` | `#f0a54a` | `#f0b46a` | Action d'une notification (« Annuler »), 4,5:1 sur color-toast-bg. |
 | `--color-ws-gray` | `#a39d93` | `#8f887e` | Pastille du workspace « Gris » (ColorDot, menus) : décorative, toujours à côté du nom du workspace. |
 | `--color-ws-orange` | `#e8962e` | `#eda24c` | Pastille du workspace « Orange » (ColorDot, menus) : décorative, toujours à côté du nom du workspace. |
@@ -245,7 +245,7 @@ statut ne passe jamais par la couleur seule.
 | `--color-code-tag` | `#a1361d` | `#f2a08d` | Corps de réponse : noms de balise XML et HTML, 4,5:1 sur les mêmes fonds. |
 | `--color-code-attr` | `#875300` | `#e2c04a` | Corps de réponse : noms d'attribut XML et HTML, 4,5:1 sur les mêmes fonds. |
 | `--color-match` | `#fcebc6` | `#45341a` | Valeur trouvée par le filtre JSONPath ; la correspondance courante ajoute un contour color-accent. |
-| `--backdrop` | `rgba(29, 27, 24, 0.32)` | `rgba(0, 0, 0, 0.55)` | Voile derrière une fenêtre modale (::backdrop de BaseDialog). |
+| `--backdrop` | `rgba(20, 30, 48, 0.28)` | `rgba(0, 0, 0, 0.55)` | Voile derrière une fenêtre modale (::backdrop de BaseDialog). |
 
 ## Typography
 
@@ -254,7 +254,7 @@ Texte courant à 13 px, graisses 400 et 600 seulement.
 
 | Style | Taille | Graisse | Emploi |
 | --- | --- | --- | --- |
-| `text-display` | 24px | 600 | Titre d'une vue entière : Tous les projets, accueil, run. |
+| `text-display` | 26px | 600 | Titre d'une vue entière : Tous les projets, accueil, run. |
 | `text-title` | 18px | 600 | Titre d'un onglet (contrat, catalogue) ou d'une fenêtre modale. |
 | `text-body-large` | 15px | 400 | Champ principal (adresse d'une requête), titre d'un bloc. |
 | `text-body` | 13px | 400 | Texte courant de l'interface : arborescence, champs, boutons, menus, panneaux. |
@@ -300,8 +300,8 @@ dès 1280 × 775), fenêtres détachées. Toute ligne de la barre latérale suit
 | Jeton | Valeur | Emploi |
 | --- | --- | --- |
 | `--radius-sm` | 2px | Petites marques : pastille de couleur, nuancier d'un menu. |
-| `--radius-md` | 6px | Boutons, champs, listes, lignes de menu et d'arborescence. |
-| `--radius-lg` | 10px | Menus, notifications, cartes et fenêtres modales. |
+| `--radius-md` | 8px | Boutons, champs, listes, lignes de menu et d'arborescence. |
+| `--radius-lg` | 14px | Menus, notifications, cartes et fenêtres modales. |
 | `--radius-pill` | 999px | Formes rondes : interrupteur, pastilles de nature et d'état. |
 | `--control-sm` | 28px | Compact : barres d'outils, lignes de tableau, pastilles d'action. |
 | `--control-md` | 32px | Courant : boutons, champs et listes d'un formulaire. |

@@ -197,7 +197,7 @@ describe("projet introuvable (P10)", () => {
 
     const card = wrapper.findAll("main article")[1];
     expect(card?.text()).toContain("Dossier introuvable : déplacé ou supprimé hors d'Arnod.");
-    expect(card?.get("button").attributes("disabled")).toBeDefined();
+    expect(card?.get(".card__actions button").attributes("disabled")).toBeDefined();
     expect(wrapper.get("aside").text()).toContain("(dossier introuvable)");
 
     const sidebarButton = wrapper.findAll("aside .project__main")[1];

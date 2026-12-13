@@ -77,15 +77,34 @@ describe("accueil (A1 à A5)", () => {
     // DE9 : un seul bouton plein, « Essayer » ; champ et boutons à la hauteur des contrôles.
     expect(app.findAll("main .button--primary").map((b) => b.text())).toEqual(["Essayer"]);
     expect(cssValue("src/components/home/TryStep.vue", ".try__box", "height")).toBe(
-      "var(--control-md)",
+      "var(--control-lg)",
     );
-    expect(
-      cssValue(
-        "src/components/projects/ProjectForm.vue",
-        ".actions__submit--wide",
-        "padding-block",
-      ),
-    ).toBeUndefined();
+    expect(cssValue("src/components/home/TryStep.vue", ".try__row > .button", "min-height")).toBe(
+      "var(--control-lg)",
+    );
+  });
+
+  it("ouvre le formulaire sur demande, puis l’annule et rend le focus au bouton", async () => {
+    const core = installFakeCore(firstRunSnapshot());
+    app = await mountApp();
+    const create = app.get(".first-run__create");
+    for (const escape of [true, false]) {
+      expect(create.attributes("aria-expanded")).toBe("false");
+      expect(app.find(".first-run__card form").exists()).toBe(false);
+      await create.trigger("click");
+      const field = app.get<HTMLInputElement>(".first-run__card input");
+      expect(create.attributes("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(field.element);
+      expect(field.element.value).toBe("");
+      await field.setValue("boutique");
+      if (escape) await field.trigger("keydown", { key: "Escape" });
+      else await app.get('.first-run__card .actions button[type="button"]').trigger("click");
+      await flushPromises();
+      expect(document.activeElement).toBe(create.element);
+      expect(app.find(".first-run__card form").exists()).toBe(false);
+      expect(app.get("main .button--primary").text()).toBe("Essayer");
+    }
+    expect(core.commands()).not.toContain("project_create");
   });
 
   it("2.1-a (D1) : la barre latérale vide propose « + Ouvrir un projet »", async () => {

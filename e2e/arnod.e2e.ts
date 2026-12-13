@@ -407,6 +407,8 @@ describe("Arnod, de bout en bout", () => {
 
   it("crée le premier projet sur disque, sans workspace, et l'ouvre (P1, P4, P5)", async () => {
     // Les fenêtres fermées restent dans le DOM, hors de `main` : leurs champs ne comptent pas.
+    expect(await browser.$("main .first-run__card form").isExisting()).toBe(false);
+    await browser.$("main .first-run__create").click();
     await browser.$("main .first-run__card form input").setValue("boutique-tests");
     const folder = browser.$('main [data-testid="project-folder"]');
     const expected = path.join(sandbox.home, "arnod", "boutique-tests");

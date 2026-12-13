@@ -19,6 +19,7 @@ import { computed, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } fr
 
 import SidebarProject from "@/components/layout/SidebarProject.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
+import SectionIcon from "@/components/ui/SectionIcon.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import { useProjectActions } from "@/composables/useProjectActions";
 import { formatCombo } from "@/lib/shortcuts";
@@ -179,7 +180,8 @@ onBeforeUnmount(() => {
       <kbd v-if="searchKeys" class="sidebar__search-keys">{{ searchKeys }}</kbd>
     </button>
     <!-- Barre latérale vide (2.1-a, D1) : rouvrir un projet reste à un clic. -->
-    <div v-if="catalog.isFirstRun" class="sidebar__section">
+    <div v-if="catalog.isFirstRun" class="sidebar__section sidebar__first">
+      <SectionIcon name="folder" />
       <p class="sidebar__empty">Aucun projet pour l'instant.</p>
       <button
         type="button"
@@ -287,6 +289,20 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
+.sidebar__first {
+  align-items: center;
+  padding-top: 2rem;
+  gap: 0.625rem;
+  text-align: center;
+}
+
+.sidebar__first .section-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--color-muted);
+  stroke-width: 1;
+}
+
 .sidebar__empty {
   margin: 0;
   padding: 0 var(--tree-pad);
@@ -335,7 +351,15 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-/* Barre vide : « + » au bord, aligné sur « Aucun projet pour l'instant. ». */
+.sidebar__add--empty {
+  margin: 0;
+  width: auto;
+  padding-inline: 0.75rem;
+  min-height: var(--control-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
 .sidebar__add--empty .sidebar__add-lead {
   width: auto;
 }
@@ -353,7 +377,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.5rem;
   width: 100%;
-  min-height: var(--control-sm);
+  min-height: var(--control-md);
   padding: 0 0.375rem 0 0.5625rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -389,7 +413,7 @@ onBeforeUnmount(() => {
   flex: none;
   padding: 0.0625rem 0.3125rem;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   font: var(--text-caption) var(--font-mono);
   color: var(--color-muted);
   background-color: var(--color-bg);

@@ -60,7 +60,7 @@ describe("App", () => {
     expect(await switcherNames(wrapper)).toEqual(["Tous les projets"]);
     // 2.1-a (D1) : la barre vide garde « + Ouvrir un projet ».
     expect(wrapper.get("aside").text()).toBe("Aucun projet pour l'instant.+Ouvrir un projet");
-    expect(wrapper.get("main").text()).toContain("Importer…");
+    expect(wrapper.get(".first-run__import h2").text()).toBe("Importer un projet");
     expect(titles).toEqual([null]);
   });
 
@@ -81,9 +81,7 @@ describe("App", () => {
     const wrapper = await mountApp();
 
     expect(wrapper.get("main h1").text()).toBe("Boutique");
-    expect(wrapper.get("main").text()).toContain(
-      "2 projets, regroupés ici pour travailler ensemble.",
-    );
+    expect(wrapper.get(".workspace-home__summary").text()).toBe("2 projets");
     expect(currentWorkspace(wrapper)).toBe("Boutique");
     expect(wrapper.get("aside").text()).toContain("boutique-tests");
     expect(titles.at(-1)).toBe("Boutique");

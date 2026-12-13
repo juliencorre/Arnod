@@ -174,14 +174,18 @@ async function renameTo(name: string): Promise<void> {
 }
 
 /** Éditeur étroit (Q13) : la pastille d'environnement se réduit au carré de couleur. */
-const NARROW = 560;
+const NARROW_REM = 35;
 const narrow = ref(false);
+const compactStatus = ref(false);
 let observer: ResizeObserver | null = null;
 onMounted(() => {
   if (typeof ResizeObserver === "undefined") return;
   observer = new ResizeObserver((entries) => {
     const width = entries[0]?.contentRect.width;
-    if (width !== undefined && width > 0) narrow.value = width < NARROW;
+    if (width === undefined || width <= 0) return;
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    narrow.value = width < NARROW_REM * rem;
+    compactStatus.value = width < 32 * rem;
   });
   watch(
     editorRoot,
@@ -796,9 +800,13 @@ watch(
           v-else
           class="editor__saved"
           :class="`editor__saved--${editor?.saveState ?? 'saved'}`"
-          :title="editor?.saveError ?? undefined"
+          :title="editor?.saveError ?? (compactStatus ? saveLabel : undefined)"
         >
-          {{ saveLabel }}
+          <template v-if="compactStatus && saveLabel === '✓ Enregistré'">
+            <span aria-hidden="true">✓</span>
+            <span class="visually-hidden">Enregistré</span>
+          </template>
+          <template v-else>{{ saveLabel }}</template>
           <button
             v-if="editor?.saveState === 'error'"
             type="button"
@@ -964,6 +972,15 @@ watch(
         "
       >
         <LockIcon v-if="protectedEnvironment" class="editor__lock" />
+        <svg v-else-if="!isWebsocket" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="m2 7 12-5-5 12-1.6-5.4L2 7Zm5.4 1.6L14 2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+          />
+        </svg>
         {{ isWebsocket ? "Connecter" : "Envoyer" }}
       </BaseButton>
     </form>
@@ -1273,7 +1290,8 @@ watch(
   flex: 0 10 auto;
   min-width: 1.75rem;
   padding: 0.1875rem;
-  overflow: hidden;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .editor__spacer {
@@ -1417,16 +1435,19 @@ watch(
 
 .editor__method--get {
   color: var(--color-success);
+  background-color: var(--color-success-soft);
 }
 
 .editor__method--post,
 .editor__method--put,
 .editor__method--patch {
   color: var(--color-link);
+  background-color: var(--color-accent-soft);
 }
 
 .editor__method--delete {
   color: var(--color-danger);
+  background-color: var(--color-danger-soft);
 }
 
 /* V3 lot A : marque GQL d'une requête GraphQL, à la place de la méthode. */
@@ -1435,6 +1456,7 @@ watch(
   align-items: center;
   padding: 0 0.75rem;
   color: var(--color-family-data-text);
+  background-color: var(--color-family-data-bg);
 }
 
 .editor__url {
@@ -1467,6 +1489,7 @@ watch(
   cursor: pointer;
 }
 
+.editor__curl-button:hover,
 .editor__curl-button[aria-expanded="true"] {
   border-color: var(--color-accent);
   background-color: var(--color-accent-soft);
@@ -1575,6 +1598,7 @@ watch(
   padding: 0.4375rem 0.375rem;
   white-space: nowrap;
   border: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   border-bottom: 2px solid transparent;
   background: none;
   font: inherit;
@@ -1583,8 +1607,14 @@ watch(
   cursor: pointer;
 }
 
+.editor__tab:hover {
+  color: var(--color-text);
+  background-color: var(--color-chip);
+}
+
 .editor__tab[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
+  border-bottom-color: var(--color-focus);
+  background-color: var(--color-accent-soft);
   font-weight: 600;
   color: var(--color-text);
 }
@@ -1755,7 +1785,6 @@ watch(
 :is(
   .editor__docs,
   .path-param__input,
-  .editor__tab,
   .editor__more,
   .editor__menu,
   .editor__contract,
@@ -1767,6 +1796,7 @@ watch(
 }
 
 /* Méthode et adresse dans un même cadre : le contour reste dedans. */
+.editor__tab:focus-visible,
 :is(.editor__method, .editor__url):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
