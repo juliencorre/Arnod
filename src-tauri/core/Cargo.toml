@@ -30,7 +30,7 @@ serde = { version = "1", features = ["derive"] }
 # Ordre du document conservé : opérations des contrats, corps des réponses.
 serde_json = { version = "1", features = ["preserve_order"] }
 # Fichiers OpenCollection (serde_yaml est déprécié).
-serde-saphyr = "2"
+serde-saphyr = "3"
 uuid = { version = "1", features = ["v4", "serde"] }
 # Chemins canoniques sans préfixe \\?\ sous Windows.
 dunce = "1"
