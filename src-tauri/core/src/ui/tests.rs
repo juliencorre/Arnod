@@ -69,6 +69,17 @@ fn action(kind: ActionKind, by: By, target: &str, value: &str) -> Action {
     }
 }
 
+/// Délai de l'ouverture dans les tests qui jouent le navigateur : sur une machine de CI chargée
+/// (Edge sous Windows), la première page d'un profil neuf dépasse le délai par défaut.
+pub(crate) const OPEN_CI_MS: u64 = 60_000;
+
+/// « Ouvrir `address` », au délai des tests.
+pub(crate) fn open(address: &str) -> Action {
+    let mut open = action(ActionKind::Open, By::Css, "", address);
+    open.timeout_ms = Some(OPEN_CI_MS);
+    open
+}
+
 /// Un seul navigateur à la fois : lancés ensemble au milieu des autres tests, ils n'ouvraient
 /// pas DevTools dans le délai sur une machine de CI chargée.
 static BROWSER: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -132,7 +143,7 @@ fn r8_un_paiement_se_joue_dans_le_navigateur_du_poste() {
     let mut read = action(ActionKind::Read, By::Css, "#ref", "");
     read.variable = "reference".to_owned();
     let actions = vec![
-        action(ActionKind::Open, By::Css, "", &address),
+        open(&address),
         action(
             ActionKind::Fill,
             By::Label,
@@ -182,7 +193,7 @@ fn r8_une_cible_absente_arrete_l_etape_a_son_delai() {
     let mut missing = action(ActionKind::Click, By::Text, "Rembourser", "");
     missing.timeout_ms = Some(600);
     let actions = vec![
-        action(ActionKind::Open, By::Css, "", &address),
+        open(&address),
         missing,
         action(ActionKind::Check, By::Css, "", "jamais"),
     ];
@@ -364,4 +375,55 @@ mod record {
         assert_eq!(seen.lock().unwrap().last(), Some(&4));
         assert!(!recording.closed);
     }
+}
+
+#[test]
+fn r8_une_page_lente_attend_le_delai_de_l_ouverture() {
+    let Some(_seul) = browser_here() else {
+        return;
+    };
+    // La page ne répond qu'après 1,5 s : « Ouvrir » attend jusqu'à son délai (2 s) au lieu d'un
+    // délai d'appel fixe, puis le dit en clair au-delà (1 s).
+    let listener = TcpListener::bind("127.0.0.1:0").expect("port libre");
+    let address = format!("http://{}/", listener.local_addr().expect("adresse"));
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            std::thread::spawn(move || {
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                let mut buf = [0u8; 4096];
+                if stream.read(&mut buf).unwrap_or(0) == 0 {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1_500));
+                let body = "<!doctype html><title>Lente</title><p>Enfin</p>";
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            });
+        }
+    });
+    let captures = tempfile::tempdir().expect("dossier");
+    let mut short = action(ActionKind::Open, By::Css, "", &address);
+    short.timeout_ms = Some(1_000);
+    let outcome = play::run(&[short], true, captures.path());
+    let error = outcome.error.expect("erreur");
+    assert!(
+        error.contains(&format!(
+            "Page « {address} » toujours sans réponse après 1 s."
+        )),
+        "{error}"
+    );
+    let captures = tempfile::tempdir().expect("dossier");
+    let outcome = play::run(
+        &[
+            open(&address),
+            action(ActionKind::Check, By::Css, "", "Enfin"),
+        ],
+        true,
+        captures.path(),
+    );
+    assert!(outcome.passed, "{:?}", outcome.error);
 }
