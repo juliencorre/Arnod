@@ -6,6 +6,7 @@
  * grille de la barre latérale : sa colonne de tête montre « ↳ » sous une opération, sa méthode
  * hors contrat.
  */
+import { openContextMenu } from "@/lib/contextMenu";
 import { computed } from "vue";
 
 import BaseMenu from "@/components/ui/BaseMenu.vue";
@@ -79,6 +80,8 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
       class="linked__row"
       :class="{ 'linked__row--selected': selected }"
       :style="{ '--depth': depth }"
+      data-context-row
+      @contextmenu="openContextMenu"
     >
       <button
         type="button"
@@ -109,6 +112,7 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
             type="button"
             class="linked__more"
             v-bind="attrs"
+            data-context-menu
             :aria-label="`Actions pour ${request.name}`"
           >
             ⋯

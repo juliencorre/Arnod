@@ -23,6 +23,8 @@
  * nomme sur place (`TREE_NAMING`) ; Ctrl+N sur un test ajoute une étape ; le premier Ctrl+clic ne
  * prend que l'élément cliqué.
  */
+import { isToggleClick } from "@/lib/platform";
+import { openContextMenu } from "@/lib/contextMenu";
 import { computed, inject, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 import BaseMenu from "@/components/ui/BaseMenu.vue";
@@ -35,12 +37,17 @@ import { highlight, matchedByUrl, type TreeFilter } from "@/lib/treeFilter";
 import {
   REQUEST_DRAG,
   containsPath,
+  currentDrag,
+  currentSelectionDrag,
   dragged,
   draggedFolder,
   dropMode,
   isFolderDrag,
+  isSelectionDrag,
+  selectionFits,
   startFolderDrag,
   startRequestDrag,
+  startSelectionDrag,
 } from "@/lib/requestDrag";
 import { firstChildItem, parentItem, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { TREE_NAMING } from "@/lib/treeNaming";
@@ -476,8 +483,24 @@ function onDragStart(event: DragEvent): void {
   const source = { projectId: props.projectId, path: node.path, name: node.name };
   // Un dossier ou un test se glisse aussi, vers un dossier de ce projet ou d'un autre projet
   // ouvert, ou vers « Templates » (glisser déplace, Ctrl+glisser copie).
+  // La ligne saisie fait partie d'une sélection : toute la sélection part (G8).
+  if (picked.value && selection.count > 1 && selection.projectId === props.projectId) {
+    startSelectionDrag(event, { projectId: props.projectId, paths: [...selection.paths] });
+    return;
+  }
   if (node.kind === "folder") startFolderDrag(event, { ...source, template: false });
   else startRequestDrag(event, source);
+}
+
+/** Une sélection glissée se dépose dans un dossier ou un test, jamais une utilisation de template. */
+const selectionTarget = computed(
+  () => props.node.kind === "folder" && props.node.template === null,
+);
+
+/** La sélection glissée de cette fenêtre entre-t-elle ici ? */
+function fitsSelection(): boolean {
+  const chosen = currentSelectionDrag();
+  return chosen !== null && selectionFits(chosen, props.projectId, props.node.path);
 }
 
 /** Une requête glissée se dépose sur un dossier, un test, ou une étape (après elle). */
@@ -491,25 +514,58 @@ const folderTarget = computed(
 );
 const dropping = ref(false);
 
+/**
+ * Un dossier glissé de cette fenêtre ne se dépose ni sur lui-même ni dans un de ses
+ * sous-dossiers : la ligne le refuse dès le survol, sans surbrillance, et le pointeur dit
+ * « interdit » (gestes Apple, G4).
+ */
+function refusesFolder(event: DragEvent): boolean {
+  if (!isFolderDrag(event)) return false;
+  const source = currentDrag();
+  return (
+    source !== null &&
+    source.projectId === props.projectId &&
+    containsPath(source.path, props.node.path)
+  );
+}
+
 function onDragOver(event: DragEvent): void {
   if (!event.dataTransfer) return;
   const accepted =
     (dropTarget.value && event.dataTransfer.types.includes(REQUEST_DRAG)) ||
-    (folderTarget.value && isFolderDrag(event));
-  if (!accepted) return;
+    (folderTarget.value && isFolderDrag(event) && !refusesFolder(event)) ||
+    (selectionTarget.value && isSelectionDrag(event) && fitsSelection());
+  if (!accepted) {
+    dropping.value = false;
+    return;
+  }
   event.preventDefault();
-  event.dataTransfer.dropEffect = dropMode(event);
+  event.dataTransfer.dropEffect = isSelectionDrag(event) ? "move" : dropMode(event);
   dropping.value = true;
 }
 
 async function onDrop(event: DragEvent): Promise<void> {
   dropping.value = false;
+  if (isSelectionDrag(event)) {
+    if (!selectionTarget.value || !fitsSelection()) return;
+    event.preventDefault();
+    try {
+      await selection.apply({ kind: "move", target: props.node.path });
+    } catch (caught) {
+      toasts.showError(caught);
+    }
+    return;
+  }
   const folder = draggedFolder(event);
   if (folder) {
     if (!folderTarget.value) return;
     event.preventDefault();
-    // Un dossier ne se dépose ni sur lui-même ni dans un de ses sous-dossiers.
-    if (folder.projectId === props.projectId && containsPath(folder.path, props.node.path)) return;
+    // Un dossier ne se dépose ni sur lui-même ni dans un de ses sous-dossiers : venu d'une autre
+    // fenêtre, le refus n'a pu se voir au survol, la notification le dit.
+    if (folder.projectId === props.projectId && containsPath(folder.path, props.node.path)) {
+      toasts.show(`« ${folder.name} » ne se dépose pas dans lui-même ni dans un de ses dossiers.`);
+      return;
+    }
     try {
       await transfer.moveFolder(folder, props.projectId, props.node.path, dropMode(event));
     } catch (caught) {
@@ -581,7 +637,7 @@ function shownOrder(element: Element): string[] {
  * premier Ctrl+clic ne prend que l'élément cliqué, pas celui de l'onglet actif (T8).
  */
 function onClick(event: MouseEvent): void {
-  if (event.ctrlKey || event.metaKey) {
+  if (isToggleClick(event)) {
     selection.toggle(props.projectId, props.node.path);
     return;
   }
@@ -691,6 +747,8 @@ function toggleFromChevron(): void {
         'row--folder': node.kind === 'folder' && !isTest,
       }"
       :style="{ '--depth': depth + 2 }"
+      data-context-row
+      @contextmenu="openContextMenu"
       @dragover="onDragOver"
       @dragleave="dropping = false"
       @drop="onDrop"
@@ -814,6 +872,7 @@ function toggleFromChevron(): void {
             type="button"
             class="row__more"
             v-bind="attrs"
+            data-context-menu
             tabindex="-1"
             :aria-label="`Actions pour ${node.name}`"
           >

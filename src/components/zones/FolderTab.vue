@@ -22,6 +22,7 @@
  * tout ce qu'il contient, R4), celles de chaque ligne (effectives, fournies par le cœur), et un
  * filtre par étiquettes : « 6 tests sur 28 · les autres sont estompés ».
  */
+import { isToggleClick } from "@/lib/platform";
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 import CreateTemplateDialog from "@/components/templates/CreateTemplateDialog.vue";
@@ -185,7 +186,7 @@ const order = computed(() => (folder.value?.children ?? []).map((child) => child
 
 /** Ctrl+clic ajoute ou retire la ligne, Maj+clic prend la plage ; `true` si la touche est prise. */
 function pick(event: MouseEvent | KeyboardEvent, node: TreeNode): boolean {
-  if (event.ctrlKey || event.metaKey) {
+  if (isToggleClick(event)) {
     selection.toggle(props.projectId, node.path);
     return true;
   }

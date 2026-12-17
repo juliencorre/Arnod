@@ -104,9 +104,35 @@ function onKeydown(event: KeyboardEvent, index: number, id: string): void {
   });
 }
 
+/** Étape survolée par un glisser, et le bord où l'étape glissée viendra (gestes Apple, G9). */
+const over = ref<{ index: number; side: "before" | "after" } | null>(null);
+
+/** Seule une étape de cette liste se dépose ; tout autre glisser est refusé (G4). */
+function onDragOver(event: DragEvent, index: number): void {
+  const id = dragging.value;
+  if (id === null) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  const from = props.flow.steps.findIndex((step) => step.id === id);
+  // Déplacée vers le bas, l'étape se range après la cible ; vers le haut, avant elle.
+  over.value = from === index ? null : { index, side: from < index ? "after" : "before" };
+}
+
+function onDragLeave(event: DragEvent): void {
+  const next = event.relatedTarget;
+  if (next instanceof Node && (event.currentTarget as Node | null)?.contains(next)) return;
+  over.value = null;
+}
+
 function onDrop(index: number): void {
   if (dragging.value !== null) flows.move(props.projectId, props.path, dragging.value, index);
   dragging.value = null;
+  over.value = null;
+}
+
+function onDragEnd(): void {
+  dragging.value = null;
+  over.value = null;
 }
 
 // --- « + » entre deux étapes (T10) ------------------------------------------------------
@@ -139,8 +165,14 @@ async function closePicker(): Promise<void> {
     <template v-for="(step, index) in flow.steps" :key="step.id">
       <li
         class="step"
-        :class="{ 'step--selected': selected === step.id }"
-        @dragover.prevent
+        :class="{
+          'step--selected': selected === step.id,
+          'step--dragged': dragging === step.id,
+          'step--drop-before': over?.index === index && over.side === 'before',
+          'step--drop-after': over?.index === index && over.side === 'after',
+        }"
+        @dragover="onDragOver($event, index)"
+        @dragleave="onDragLeave"
         @drop.prevent="onDrop(index)"
       >
         <button
@@ -150,7 +182,7 @@ async function closePicker(): Promise<void> {
           :data-step-handle="step.id"
           :aria-label="`Déplacer l'étape ${index + 1} (↑ ↓)`"
           @dragstart="dragging = step.id"
-          @dragend="dragging = null"
+          @dragend="onDragEnd"
           @keydown="onKeydown($event, index, step.id)"
         >
           ⋮⋮
@@ -306,6 +338,7 @@ async function closePicker(): Promise<void> {
 }
 
 .step {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.625rem;
@@ -319,6 +352,31 @@ async function closePicker(): Promise<void> {
 .step--selected {
   border-color: var(--color-border-strong);
   background: var(--color-accent-soft);
+}
+
+/* Glisser (G3, G9) : l'étape saisie s'estompe par son bord, un trait d'accent marque sa place. */
+.step--dragged {
+  border-style: dashed;
+}
+
+.step--drop-before::before,
+.step--drop-after::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  content: "";
+  pointer-events: none;
+}
+
+.step--drop-before::before {
+  top: -5px;
+}
+
+.step--drop-after::after {
+  bottom: -5px;
 }
 
 .step__handle {

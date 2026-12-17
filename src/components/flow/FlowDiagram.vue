@@ -6,7 +6,7 @@
  * étape libre (4.3-b ter). Après exécution, le chemin suivi est en vert, la branche non empruntée
  * en pointillé, les valeurs passées sur les liens (4.3-d). Le cœur insère et reconnecte (R3).
  */
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 
 import StepPicker from "@/components/flow/StepPicker.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -23,7 +23,14 @@ import {
   stepSummary,
   stepKindLabel,
 } from "@/lib/flow";
-import { edgePath, layoutFlow, type LayoutEdge } from "@/lib/flowLayout";
+import {
+  edgePath,
+  layoutFlow,
+  zoomFromWheel,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  type LayoutEdge,
+} from "@/lib/flowLayout";
 import { useFlowsStore } from "@/stores/flows";
 import { useNavigationStore } from "@/stores/navigation";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -51,7 +58,31 @@ const zoom = ref(1);
 const canvas = ref<HTMLElement | null>(null);
 
 function setZoom(value: number): void {
-  zoom.value = Math.min(2, Math.max(0.4, Math.round(value * 10) / 10));
+  zoom.value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 10) / 10));
+}
+
+/**
+ * Ctrl+molette ou pincement sur le schéma : il zoome le schéma autour du pointeur, et non toute
+ * la fenêtre (gestes Apple, G2). Sans Ctrl, la molette fait défiler.
+ */
+function onWheel(event: WheelEvent): void {
+  if (!event.ctrlKey && !event.metaKey) return;
+  event.preventDefault();
+  const element = canvas.value;
+  const before = zoom.value;
+  const after = zoomFromWheel(before, event.deltaY, event.deltaMode);
+  if (after === before) return;
+  zoom.value = after;
+  if (!element) return;
+  const rect = element.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const left = ((element.scrollLeft + x) / before) * after - x;
+  const top = ((element.scrollTop + y) / before) * after - y;
+  void nextTick(() => {
+    element.scrollLeft = left;
+    element.scrollTop = top;
+  });
 }
 
 /** « Ajuster » : le schéma tient dans la largeur visible. */
@@ -228,7 +259,14 @@ function opener(id: string): { label: string; run: () => void } | null {
       </p>
     </aside>
 
-    <div ref="canvas" class="canvas" @dragover.prevent @drop.prevent="onCanvasDrop">
+    <!-- Un dépôt n'est accepté que d'une nature de la palette : tout autre glisser est refusé. -->
+    <div
+      ref="canvas"
+      class="canvas"
+      @wheel="onWheel"
+      @dragover="dragKind !== null && $event.preventDefault()"
+      @drop.prevent="onCanvasDrop"
+    >
       <div
         class="board"
         :style="{
@@ -344,7 +382,7 @@ function opener(id: string): { label: string; run: () => void } | null {
             :style="{ left: `${edge.mid[0]}px`, top: `${edge.mid[1]}px` }"
             :aria-label="`Insérer une étape entre « ${label(edge.from)} » et « ${label(edge.to)} »`"
             @click.stop="openPicker(edge)"
-            @dragover.prevent.stop
+            @dragover.stop="dragKind !== null && $event.preventDefault()"
             @drop.prevent.stop="onEdgeDrop(edge)"
           >
             {{ dragKind !== null ? "Insérer ici" : "+" }}
@@ -379,7 +417,12 @@ function opener(id: string): { label: string; run: () => void } | null {
         l'autre s'affichent sur les liens.
       </p>
       <span class="diagram__spacer" />
-      <div class="zoom" role="group" aria-label="Zoom du schéma">
+      <div
+        class="zoom"
+        role="group"
+        aria-label="Zoom du schéma"
+        title="Ctrl+molette ou pincement sur le schéma"
+      >
         <button
           type="button"
           class="zoom__button"
