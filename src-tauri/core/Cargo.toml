@@ -30,7 +30,7 @@ serde = { version = "1", features = ["derive"] }
 # Ordre du document conservé : opérations des contrats, corps des réponses.
 serde_json = { version = "1", features = ["preserve_order"] }
 # Fichiers OpenCollection (serde_yaml est déprécié).
-serde-saphyr = "2"
+serde-saphyr = "3"
 uuid = { version = "1", features = ["v4", "serde"] }
 # Chemins canoniques sans préfixe \\?\ sous Windows.
 dunce = "1"
@@ -51,7 +51,7 @@ percent-encoding = "2"
 # Filtre JSONPath de la réponse (RFC 9535, docs/plan-mvp-a-reponse.md).
 serde_json_path = "0.7"
 # Surveillance du dossier des projets ouverts (lot I) ; regroupement (300 ms) fait par Arnod.
-notify = "8"
+notify = "9"
 # Lot H : configuration TLS écrite à la main (autorités internes, certificat refusé gardé).
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # Autorités du magasin du système.
