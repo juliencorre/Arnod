@@ -608,6 +608,27 @@ fn r6_un_projet_du_format_precedent_est_converti() {
 }
 
 #[test]
+fn r6_un_nombre_ou_un_booleen_entre_guillemets_est_converti() {
+    // serde-saphyr 3 ne lit plus `"5000"` dans un champ entier : la requête serait laissée
+    // au format précédent alors que le manifeste disparaît.
+    let dir = legacy_project();
+    let root = dir.path();
+    fs::write(
+        root.join("Commandes/guillemets.yml"),
+        "version: \"1\"\nid: 0f4c2d1e-3333-4222-8333-444455556666\nname: Guillemets\nmethod: GET\nurl: /orders\nparams:\n  - name: detail\n    value: \"true\"\n    enabled: \"false\"\ntimeoutMs: \"5000\"\n",
+    )
+    .unwrap();
+    assert!(migrate::run(root).unwrap());
+
+    let path = root.join("Commandes/guillemets.yml");
+    assert_valid(Part::HttpRequest, &path);
+    let request = file::read(&path).unwrap();
+    assert_eq!(request.name, "Guillemets");
+    assert_eq!(request.settings.timeout_ms, Some(5000));
+    assert!(!request.params[0].enabled);
+}
+
+#[test]
 fn r6_un_manifeste_plus_recent_n_est_pas_converti() {
     let dir = tempfile::tempdir().unwrap();
     let text = format!("version: 2\nid: {}\nname: futur\n", Uuid::new_v4());
