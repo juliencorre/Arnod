@@ -27,6 +27,7 @@ const CONTRACTS_DIR: &str = "contracts";
 
 #[derive(Deserialize)]
 struct LegacyManifest {
+    #[serde(deserialize_with = "lenient")]
     version: u32,
     id: Uuid,
     name: String,
@@ -42,12 +43,51 @@ fn yes() -> bool {
     true
 }
 
+/// Nombre ou booléen du format précédent, écrit nu ou entre guillemets (`timeoutMs: "30000"`,
+/// `enabled: "false"`) : serde-saphyr 3 ne lit plus un texte entre guillemets dans un champ typé.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Lenient<T> {
+    Value(T),
+    Text(String),
+}
+
+impl<T: std::str::FromStr> Lenient<T> {
+    fn get<E: serde::de::Error>(self) -> Result<T, E> {
+        match self {
+            Self::Value(value) => Ok(value),
+            Self::Text(text) => text
+                .trim()
+                .parse()
+                .map_err(|_| E::custom(format!("valeur illisible : « {text} »"))),
+        }
+    }
+}
+
+fn lenient<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de> + std::str::FromStr,
+{
+    Lenient::<T>::deserialize(deserializer)?.get()
+}
+
+fn lenient_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de> + std::str::FromStr,
+{
+    Option::<Lenient<T>>::deserialize(deserializer)?
+        .map(Lenient::get)
+        .transpose()
+}
+
 #[derive(Deserialize)]
 struct LegacyEnvironment {
     name: String,
     #[serde(default)]
     color: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     protected: bool,
     #[serde(default)]
     variables: Vec<Variable>,
@@ -60,7 +100,7 @@ struct LegacyPair {
     name: String,
     #[serde(default)]
     value: String,
-    #[serde(default = "yes")]
+    #[serde(default = "yes", deserialize_with = "lenient")]
     enabled: bool,
 }
 
@@ -105,6 +145,7 @@ struct LegacyAssertion {
 #[serde(rename_all = "camelCase")]
 struct LegacyRequest {
     #[allow(dead_code)]
+    #[serde(deserialize_with = "lenient")]
     version: u32,
     name: String,
     method: Method,
@@ -117,7 +158,7 @@ struct LegacyRequest {
     auth: LegacyAuth,
     #[serde(default)]
     body: LegacyBody,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_option")]
     timeout_ms: Option<u64>,
     #[serde(default)]
     assertions: Vec<LegacyAssertion>,
