@@ -41,6 +41,11 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # wasmi 2 plantait sous Windows (accès refusé, voir CLAUDE.md, « Moteur WASM ») : le cœur
+      # reste sur wasmi 1. Retirer cette règle après un essai concluant sous Windows.
+      - dependency-name: "wasmi"
+        update-types: ["version-update:semver-major"]
     groups:
       tauri:
         patterns: ["tauri", "tauri-*"]
