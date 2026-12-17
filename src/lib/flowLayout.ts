@@ -256,3 +256,19 @@ export function edgePath(edge: LayoutEdge): string {
     .map(([x, y], i) => `${i === 0 ? "M" : "L"} ${String(x)} ${String(y)}`)
     .join(" ");
 }
+
+/** Bornes du zoom du schéma (boutons, pincement et Ctrl+molette). */
+export const ZOOM_MIN = 0.4;
+export const ZOOM_MAX = 2;
+
+/**
+ * Zoom après un tour de molette avec Ctrl, ou un pincement du pavé tactile (que la WebView
+ * transmet ainsi) : proportionnel au déplacement, pour qu'un pincement lent reste fin et qu'un
+ * cran de molette (100 px) change d'environ 20 % ; borné, arrondi au centième (gestes Apple, G2).
+ * `deltaMode` 1 compte en lignes (environ 16 px), 2 en pages.
+ */
+export function zoomFromWheel(zoom: number, deltaY: number, deltaMode = 0): number {
+  const pixels = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * 400 : deltaY;
+  const next = zoom * Math.exp(-pixels * 0.002);
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 100) / 100));
+}

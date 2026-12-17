@@ -15,6 +15,7 @@
  * son statut et son menu ⋯ ; dépliée, elle liste ses réponses attendues par code, puis les autres
  * requêtes de l'opération (E1 à E3).
  */
+import { openContextMenu } from "@/lib/contextMenu";
 import { computed, onMounted, ref, watch } from "vue";
 
 import { useContractAdd } from "@/composables/useContractAdd";
@@ -35,7 +36,7 @@ import { type ContractNode, useContractsStore } from "@/stores/contracts";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useToastStore } from "@/stores/toasts";
 import { useTransferStore } from "@/stores/transfer";
-import { REQUEST_DRAG, dragged, startRequestDrag } from "@/lib/requestDrag";
+import { REQUEST_DRAG, dragged, dropMode, startRequestDrag } from "@/lib/requestDrag";
 import { useWindowsStore } from "@/stores/windows";
 import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type {
@@ -399,7 +400,7 @@ function onOperationDragOver(
 ) {
   if (!event.dataTransfer?.types.includes(REQUEST_DRAG)) return;
   event.preventDefault();
-  event.dataTransfer.dropEffect = event.ctrlKey ? "copy" : "move";
+  event.dataTransfer.dropEffect = dropMode(event);
   dropOn.value = `${contract.path}#${operation.key}`;
 }
 
@@ -412,7 +413,7 @@ async function onOperationDrop(
   const source = dragged(event);
   if (!source) return;
   event.preventDefault();
-  const mode = event.ctrlKey ? "copy" : "move";
+  const mode = dropMode(event);
   transfer.clipboard = { ...source, mode };
   await pasteOnOperation(contract, operation, mode);
 }
@@ -463,6 +464,8 @@ async function rename(name: string): Promise<void> {
             class="contract-row"
             :class="{ 'contract-row--selected': contractSelected(contract) }"
             style="--depth: 2"
+            data-context-row
+            @contextmenu="openContextMenu"
           >
             <button
               type="button"
@@ -516,6 +519,7 @@ async function rename(name: string): Promise<void> {
                   type="button"
                   class="contract-row__more"
                   v-bind="attrs"
+                  data-context-menu
                   :aria-label="`Actions pour le contrat ${contract.name}`"
                 >
                   ⋯
@@ -570,11 +574,13 @@ async function rename(name: string): Promise<void> {
                 <li v-for="operation in resource.operations" :key="operation.key">
                   <div
                     class="crow crow--operation"
+                    data-context-row
                     :class="{
                       'crow--selected': operationSelected(contract, operation),
                       'crow--drop': dropOn === `${contract.path}#${operation.key}`,
                     }"
                     style="--depth: 4"
+                    @contextmenu="openContextMenu"
                     @dragover="onOperationDragOver($event, contract, operation)"
                     @dragleave="dropOn = null"
                     @drop="onOperationDrop($event, contract, operation)"
@@ -646,6 +652,7 @@ async function rename(name: string): Promise<void> {
                           type="button"
                           class="crow__more"
                           v-bind="attrs"
+                          data-context-menu
                           :aria-label="`Actions pour ${operation.requests[0].name}`"
                         >
                           ⋯

@@ -17,6 +17,7 @@
  * tête, le nom après ; les icônes des sections s'alignent sur le nom du projet. Pas de pastille
  * devant le nom (1.2-h), sauf le bac de « Non classés ».
  */
+import { openContextMenu } from "@/lib/contextMenu";
 import { computed, nextTick, useTemplateRef, watch } from "vue";
 
 import AnomaliesSection from "@/components/anomalies/AnomaliesSection.vue";
@@ -239,7 +240,12 @@ defineExpose({
 
 <template>
   <li class="project">
-    <div class="project__row" :class="{ 'project__row--current': current }">
+    <div
+      class="project__row"
+      :class="{ 'project__row--current': current }"
+      data-context-row
+      @contextmenu="openContextMenu"
+    >
       <button
         type="button"
         class="project__chevron"
@@ -305,6 +311,7 @@ defineExpose({
               v-bind="attrs"
               type="button"
               class="project__tool"
+              data-context-menu
               :aria-label="`Plus d'actions sur ${name}`"
               :title="`Plus d'actions sur ${name}`"
             >

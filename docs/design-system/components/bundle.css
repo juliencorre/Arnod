@@ -215,6 +215,20 @@ input[type="search"]::-webkit-search-decoration {
   text-underline-offset: 0.25em;
 }
 
+/* Image glissée d'une sélection multiple : le nombre d'éléments (gestes Apple, G8). */
+.drag-badge {
+  position: fixed;
+  top: -100px;
+  left: -100px;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--color-text);
+  color: var(--color-bg);
+  font-size: var(--text-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* src/components/ui/BaseButton.vue */
 .button {
   display: inline-flex;

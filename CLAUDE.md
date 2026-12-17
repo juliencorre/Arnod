@@ -999,7 +999,7 @@ Référence : écrans 4.1-f, 4.1-g et 3.2-c (lot J).
 - Interface : `CopyMoveDialog.vue` (dans `SharedDialogs`, ouvert par « Copier ou déplacer… » du
   menu ⋯ d'une requête), store `transfer` (dialogue, presse-papiers, dernier transfert). Dans la
   barre latérale : Ctrl+C / Ctrl+X sur une requête, Ctrl+V sur un dossier, un test, une étape
-  (juste après) ou une opération, Ctrl+Z ; glisser déplace, Ctrl+glisser copie
+  (juste après) ou une opération, Ctrl+Z ; glisser déplace, Ctrl+glisser copie (Option sous macOS)
   (`lib/requestDrag.ts`). Avant un transfert, les brouillons sont enregistrés et les requêtes
   ouvertes du dossier relues (`workbench.reloadIn`).
 - Un dossier, un test ou un template se glisse aussi (`FOLDER_DRAG`, `tree/folder_transfer.rs`,
@@ -1095,6 +1095,22 @@ Référence : écran 4.1-a quater.
 - Interface : store `selection` (propre à la fenêtre, un seul projet), `TreeRow` (Ctrl+clic,
   Maj+clic dans l'ordre affiché, Ctrl+Espace ou Maj+Espace au clavier), `SelectionBar.vue` (monté
   par `SharedDialogs`, Échap vide la sélection).
+
+## Gestes
+
+Référence : `docs/plan-gestes.md` (cas GE1 à GE7, règles G2 à G12 des Human Interface Guidelines).
+
+- Clic droit d'une ligne de la barre latérale : `@contextmenu="openContextMenu"` et
+  `data-context-row` sur la ligne, `data-context-menu` sur son ⋯ (`lib/contextMenu.ts`) ; le même
+  menu qu'au clic sur ⋯ ou à Maj+F10. Une nouvelle ligne avec un menu ⋯ fait de même.
+- Un dépôt impossible se refuse au survol (pas de `preventDefault` dans `dragover`) : l'élément
+  glissé depuis la fenêtre se lit par `currentDrag()` / `currentSelectionDrag()`
+  (`lib/requestDrag.ts`) ; un refus vu seulement au lâcher est notifié.
+- Touches selon la plateforme (`lib/platform.ts`) : `dropMode` (Ctrl, Option sous macOS) et
+  `isToggleClick` (Ctrl, Cmd sous macOS) ; ne comparez pas `ctrlKey` vous-même pour ces gestes.
+- Une sélection multiple se glisse d'un coup (`SELECTION_DRAG`, déplacée par `selection.apply`) ;
+  le schéma d'un test zoome à Ctrl+molette et au pincement (`zoomFromWheel`) ; Échap annule le
+  glisser d'un `SplitHandle`.
 
 ## Ergonomie et clavier
 

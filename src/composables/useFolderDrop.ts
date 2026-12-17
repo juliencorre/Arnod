@@ -5,7 +5,16 @@
  */
 import { ref } from "vue";
 
-import { draggedFolder, dropMode, isFolderDrag, isTemplateDrag } from "@/lib/requestDrag";
+import {
+  currentSelectionDrag,
+  draggedFolder,
+  dropMode,
+  isFolderDrag,
+  isSelectionDrag,
+  isTemplateDrag,
+  selectionFits,
+} from "@/lib/requestDrag";
+import { useSelectionStore } from "@/stores/selection";
 import { useToastStore } from "@/stores/toasts";
 import { useTransferStore } from "@/stores/transfer";
 
@@ -17,10 +26,23 @@ export function useFolderDrop(projectId: () => string, toTemplates: boolean) {
     return isFolderDrag(event) && !(toTemplates && isTemplateDrag(event));
   }
 
+  /** Une sélection glissée (G8) se range à la racine du référentiel de son projet. */
+  function acceptsSelection(event: DragEvent): boolean {
+    const chosen = currentSelectionDrag();
+    return (
+      !toTemplates &&
+      isSelectionDrag(event) &&
+      chosen !== null &&
+      selectionFits(chosen, projectId(), "")
+    );
+  }
+
   function onDragOver(event: DragEvent): void {
-    if (!event.dataTransfer || !accepts(event)) return;
+    if (!event.dataTransfer) return;
+    const selection = acceptsSelection(event);
+    if (!selection && !accepts(event)) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = dropMode(event);
+    event.dataTransfer.dropEffect = selection ? "move" : dropMode(event);
     dropping.value = true;
   }
 
@@ -30,6 +52,15 @@ export function useFolderDrop(projectId: () => string, toTemplates: boolean) {
 
   async function onDrop(event: DragEvent): Promise<void> {
     dropping.value = false;
+    if (acceptsSelection(event)) {
+      event.preventDefault();
+      try {
+        await useSelectionStore().apply({ kind: "move", target: "" });
+      } catch (caught) {
+        useToastStore().showError(caught);
+      }
+      return;
+    }
     const folder = draggedFolder(event);
     if (!folder || !accepts(event)) return;
     event.preventDefault();
