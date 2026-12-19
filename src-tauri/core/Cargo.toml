@@ -1,6 +1,6 @@
 [package]
 name = "arnod-core"
-version = "0.1.3"
+version = "0.1.4"
 description = "Arnod - cœur sans Tauri : modèle, fichiers, envoi, établi, recherche"
 authors = ["Julien Corre"]
 license = "MIT"

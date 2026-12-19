@@ -1,6 +1,6 @@
 [package]
 name = "arnod"
-version = "0.1.3"
+version = "0.1.4"
 description = "Arnod - application de test d'API"
 authors = ["Julien Corre"]
 license = "MIT"
