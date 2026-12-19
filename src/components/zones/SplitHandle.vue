@@ -7,7 +7,8 @@
  * positif.
  *
  * Souris : glisser (la taille des deux côtés s'affiche), double-clic pour des
- * parts égales. Clavier : flèches (ou Alt+Maj+flèches), Début et Fin.
+ * parts égales, Échap pendant le glisser pour l'annuler. Clavier : flèches (ou Alt+Maj+flèches),
+ * Début et Fin.
  * Pendant le glisser, `preview` donne la proportion à afficher ; `commit`
  * l'enregistre au relâchement. Les minimums en pixels sont respectés (Z4).
  */
@@ -102,7 +103,23 @@ function commit(ratio: number): void {
   emit("commit", next);
 }
 
+/** Échap pendant le glisser : la séparation revient où elle était, rien n'est enregistré. */
+function cancelDrag(): void {
+  dragging.value = false;
+  sizes.value = null;
+  current.value = props.ratio;
+  emit("preview", null);
+}
+
 function onKeydown(event: KeyboardEvent): void {
+  if (dragging.value) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelDrag();
+    }
+    return;
+  }
   const back = props.axis === "row" ? "ArrowLeft" : "ArrowUp";
   const forward = props.axis === "row" ? "ArrowRight" : "ArrowDown";
   switch (event.key) {
