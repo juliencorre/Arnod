@@ -1801,6 +1801,8 @@ Référence : `docs/plan-v6.md`, lots C1 et D1 (cas IH1 à IH3, règles R7 à R9
   `/json` en HTTP/1.1, lu jusqu'à `Content-Length`). `play.rs` joue les actions (recherche dans la
   page en JavaScript, clic par `Input.dispatchMouseEvent`, attente au délai de l'action) ; une
   action en échec arrête l'étape, sa capture comprise. Console et réseau sont relevés.
+  Au lancement, la première page a 30 s pour répondre (`READY`) : au premier démarrage d'Edge sur
+  une machine chargée, DevTools s'ouvre bien avant elle.
 - Captures : `ui::play_kept` les range dans `projects/<id>/ihm/` du poste (20 dernières
   exécutions, `MAX_KEPT`), jamais dans le projet ; `RunItem.ui` (`ui::Run`) les cite par chemin
   relatif, et `ui_capture` les rend en `data:` (la CSP n'accepte que ces images).

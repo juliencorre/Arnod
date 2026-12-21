@@ -20,6 +20,9 @@ use super::{
 const POLL: Duration = Duration::from_millis(100);
 /// Délai d'un appel DevTools isolé.
 const CALL: Duration = Duration::from_secs(10);
+/// Délai de la première page vide : au premier lancement (Edge sur une machine chargée), le
+/// navigateur ouvre DevTools avant que sa page sache répondre, parfois plus de 10 s avant.
+const READY: Duration = Duration::from_secs(30);
 /// Nombre de lignes gardées de la console et du réseau.
 const MAX_LINES: usize = 200;
 
@@ -91,8 +94,19 @@ impl Page {
         let label = browser.version.clone();
         let socket = browser.page_socket()?;
         let mut cdp = Cdp::connect(&socket)?;
+        let deadline = Instant::now() + READY;
         for domain in ["Page.enable", "Runtime.enable", "Network.enable"] {
-            cdp.call(domain, json!({}), CALL)?;
+            let wait = deadline.saturating_duration_since(Instant::now());
+            cdp.call(domain, json!({}), wait).map_err(|error| {
+                if Instant::now() >= deadline {
+                    format!(
+                        "Le navigateur n'a pas préparé sa page à temps ({} s).",
+                        READY.as_secs()
+                    )
+                } else {
+                    error
+                }
+            })?;
         }
         Ok((
             Self {
