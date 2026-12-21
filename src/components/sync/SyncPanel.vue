@@ -229,7 +229,7 @@ function run(pull: boolean, push: boolean): Promise<void> {
   border-radius: var(--radius-pill);
   font-size: var(--text-small);
   font-weight: 600;
-  color: var(--color-accent-text);
+  color: var(--color-text);
   background: var(--color-accent-soft);
 }
 

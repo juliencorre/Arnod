@@ -378,13 +378,12 @@ const templateList = computed(() => templates.list(props.projectId));
 .hooks__title {
   margin: 0;
   font-size: var(--text-small);
-  text-transform: none;
 }
 
 .hooks__title b {
-  font: 600 var(--text-caption) var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .hooks__hint,
@@ -418,7 +417,6 @@ const templateList = computed(() => templates.list(props.projectId));
   flex: none;
   min-width: 4rem;
   font: 700 var(--text-caption) var(--font-mono);
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 

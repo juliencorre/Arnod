@@ -285,9 +285,9 @@ const caption = computed(() => {
 
 .ui-run__label {
   margin: 4px 0 0;
-  font: 600 var(--text-caption) var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 

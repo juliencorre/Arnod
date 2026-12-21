@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { cssValue } from "./css";
+import { componentPaths, cssRules, cssValue } from "./css";
 
 describe("formes et dispositions (lot B)", () => {
   it("AM16 (1.1-e, 2.2-f) : recherche et boutons à droite du titre de « Tous les projets »", () => {
@@ -73,5 +73,45 @@ describe("formes et dispositions (lot B)", () => {
     expect(cssValue("src/components/ui/BaseMenu.vue", ".menu__item--link", "color")).toBe(
       "var(--color-link)",
     );
+  });
+});
+
+describe("conseils d'Apple (Liquid Glass)", () => {
+  /** Règles de tous les composants et de la feuille globale, avec leur fichier. */
+  const rules = [...componentPaths(), "src/styles.css"].flatMap((path) =>
+    cssRules(path).map((rule) => ({ path, ...rule })),
+  );
+
+  it("aucun texte mis en capitales par le style : un en-tête s'écrit comme une phrase", () => {
+    const upper = rules
+      .filter((r) => r.declarations.get("text-transform") === "uppercase")
+      .map((r) => `${r.path} ${r.selectors.join(", ")}`);
+    expect(upper).toEqual([]);
+  });
+
+  it("le texte de l'accent ne se pose que sur l'accent plein, jamais sur son fond doux", () => {
+    // Sombre des deux thèmes, il donnait 1,46:1 sur --color-accent-soft en thème sombre.
+    const unreadable = rules
+      .filter((r) => r.declarations.get("color") === "var(--color-accent-text)")
+      .filter((r) =>
+        [r.declarations.get("background"), r.declarations.get("background-color")].includes(
+          "var(--color-accent-soft)",
+        ),
+      )
+      .map((r) => `${r.path} ${r.selectors.join(", ")}`);
+    expect(unreadable).toEqual([]);
+  });
+
+  it("le flou d'un menu est sur son calque : le menu reste sans repère pour ses sous-menus", () => {
+    const menu = "src/components/ui/BaseMenu.vue";
+    expect(cssValue(menu, ".menu__popover::before", "backdrop-filter")).toBe(
+      "var(--popover-filter, none)",
+    );
+    for (const selector of [".menu__popover", ".menu__list--sub"]) {
+      expect(cssValue(menu, selector, "backdrop-filter")).toBeUndefined();
+      expect(cssValue(menu, selector, "background")).toBe(
+        "var(--popover-bg, var(--color-surface))",
+      );
+    }
   });
 });

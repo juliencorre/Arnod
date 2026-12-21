@@ -95,8 +95,8 @@
   --editor-font-size: var(--text-body);
 
   /* Tailles de texte : six tailles, 13 px par défaut (design system, « Typographie ») */
-  --text-caption: 0.6875rem; /* Plus petite taille : compteurs, en-têtes de section, méthodes HTTP. */
-  --text-small: 0.75rem; /* Texte secondaire : pastilles, statuts, détails, légendes. */
+  --text-caption: 0.6875rem; /* Plus petite taille : compteurs, natures d'étape, méthodes HTTP. */
+  --text-small: 0.75rem; /* Texte secondaire : en-têtes, pastilles, statuts, détails, légendes. */
   --text-body: 0.8125rem; /* Texte courant de l'interface : arborescence, champs, boutons, menus, panneaux. */
   --text-body-large: 0.9375rem; /* Champ principal (adresse d'une requête), titre d'un bloc. */
   --text-title: 1.125rem; /* Titre d'un onglet (contrat, catalogue) ou d'une fenêtre modale. */
@@ -319,6 +319,19 @@ h2 {
 :where(button, input, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
+}
+
+/*
+ * Menus et listes de choix : un voile translucide et un léger flou laissent deviner la page
+ * (Apple, « Materials » : le verre sert aux commandes, jamais au contenu). Sans ces deux variables,
+ * le fond reste `--color-surface`, opaque : transparence réduite, contraste renforcé, ou moteur qui
+ * ne connaît pas ces réglages (WebKitGTK). Opacité vérifiée par tests/theme.spec.ts.
+ */
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+  :root {
+    --popover-bg: color-mix(in srgb, var(--color-surface) 88%, transparent);
+    --popover-filter: blur(20px) saturate(1.4);
+  }
 }
 
 @media (prefers-contrast: more) {

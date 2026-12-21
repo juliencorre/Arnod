@@ -250,7 +250,8 @@ onMounted(() => {
   max-width: calc(100vw - 2rem);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--popover-bg, var(--color-surface));
+  backdrop-filter: var(--popover-filter, none);
   box-shadow: var(--shadow-popover);
 }
 
@@ -278,9 +279,9 @@ onMounted(() => {
 
 .picker__group {
   margin: 0.5rem 0.5rem 0.25rem;
-  font: 600 var(--text-caption) var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -306,7 +307,6 @@ onMounted(() => {
   border-radius: var(--radius-sm);
   font: 600 var(--text-caption) var(--font-mono);
   text-align: center;
-  text-transform: uppercase;
 }
 
 .picker__kind--calls {

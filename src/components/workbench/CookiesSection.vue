@@ -136,9 +136,9 @@ async function toggle(domain: string, enabled: boolean): Promise<void> {
 
 .cookies__title {
   margin: 0;
-  font: 600 var(--text-caption) var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -151,9 +151,10 @@ async function toggle(domain: string, enabled: boolean): Promise<void> {
 
 .cookies__table th {
   padding: 0 0.75rem;
-  font: 600 var(--text-caption) var(--font-mono);
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   text-align: left;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 

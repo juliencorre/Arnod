@@ -449,8 +449,9 @@ function onRowKeydown(event: KeyboardEvent, index: number): void {
 
 .journal__label {
   margin: 0 0 0.375rem;
-  font: 600 var(--text-caption) var(--font-mono);
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 

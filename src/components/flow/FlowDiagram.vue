@@ -474,9 +474,9 @@ function opener(id: string): { label: string; run: () => void } | null {
 
 .palette__title {
   margin: 0;
-  font: 600 var(--text-caption) var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -652,11 +652,6 @@ function opener(id: string): { label: string; run: () => void } | null {
   justify-content: space-between;
   gap: 0.5rem;
   font: 600 var(--text-caption) var(--font-mono);
-  text-transform: uppercase;
-}
-
-.node__mark {
-  text-transform: none;
 }
 
 .node__mark--ok {

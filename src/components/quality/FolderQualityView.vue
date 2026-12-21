@@ -141,11 +141,9 @@ function open(path: string): void {
 .fq__label {
   height: var(--control-lg);
   padding: 0 1rem;
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
-  letter-spacing: 0.04em;
   text-align: left;
-  text-transform: uppercase;
   color: var(--color-muted);
   background-color: var(--color-chip);
   border-bottom: 1px solid var(--color-border);

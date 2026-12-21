@@ -342,6 +342,14 @@ Linux : installer d'abord les dépendances système
   défaut, graisses 400 et 600, un seul bouton plein par vue (`BaseButton` `primary`). Une liste
   déroulante ou une case à cocher garde l'habillage de `styles.css` ; un composant qui change le
   fond d'une liste écrit `background-color`, pas `background`.
+- En-têtes (section, groupe d'un menu, colonne, libellé) : `--text-small`, 600, `--color-muted`,
+  police système, écrits comme une phrase ; jamais `text-transform: uppercase` (vérifié par
+  `tests/formes.spec.ts`).
+- Menus et listes de choix : `background: var(--popover-bg, var(--color-surface))` et
+  `backdrop-filter: var(--popover-filter, none)`, deux variables que `styles.css` ne définit que
+  si le système accepte la transparence. Sur un menu qui contient un élément en `position: fixed`
+  (sous-menu), le filtre va sur son `::before`. Jamais de flou sur un contenu.
+- Logo : `src-tauri/icons/icon.svg` ; les autres icônes en sont tirées par `npx tauri icon`.
 - ESLint (`vueTsConfigs.strictTypeChecked`) et Prettier sans erreur. Imports de types
   avec `import type`. Alias `@/` pour `src/`.
 - Rust : `cargo fmt` et `cargo clippy -D warnings` sans avertissement. Pas de `unwrap()`

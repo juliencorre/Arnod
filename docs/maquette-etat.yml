@@ -44,6 +44,14 @@ transverses:
     aligner: maquette
   - texte: "Pastille d'environnement selon l'étude des parcours (X8) : dans la ligne de titre de l'éditeur, juste avant « ▶ Exécuter… » dans les en-têtes de test, de dossier et de contrat. Redessiné en 3.3-0 et sur les écrans repris de la même version."
     aligner: maquette
+  - texte: "En-têtes (sections, groupes d'un menu, colonnes d'un tableau, libellés) : la maquette les écrit en capitales, police à chasse fixe de 11 px ; l'application les écrit comme une phrase, police système de 12 px en 600, selon les recommandations d'Apple. Les natures d'étape (« Requête », « Condition ») perdent aussi leurs capitales."
+    aligner: maquette
+    page: "0.5"
+  - texte: "Menus et listes de choix : fond légèrement translucide et flou de 20 px dans l'application sous Windows (opaque sous Linux, et si la transparence est réduite ou le contraste renforcé) ; opaques dans la maquette."
+    aligner: maquette
+    page: "0.5"
+  - texte: "Logo : un A dont la barre est une coche, sur le carré orange de la première maquette (src-tauri/icons/icon.svg), à la place du logo de Tauri."
+    aligner: maquette
 pages:
   "0.1":
     nom: "Périmètre et feuille de route"

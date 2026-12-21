@@ -68,20 +68,24 @@ polices distantes. Les données (méthodes, chemins, raccourcis, compteurs, past
 `text-body` (13 px) partout, barre latérale comme zone principale ; dans le code, ce sont les
 variables `--text-*`.
 
-| Style             | Taille | Graisse | Usage                                       |
-| ----------------- | ------ | ------- | ------------------------------------------- |
-| `text-display`    | 24 px  | 600     | Titre d'une vue entière                     |
-| `text-title`      | 18 px  | 600     | Titre d'un onglet ou d'une fenêtre modale   |
-| `text-body-large` | 15 px  | 400     | Champ principal (adresse d'une requête)     |
-| `text-body`       | 13 px  | 400     | Texte courant de l'interface                |
-| `text-small`      | 12 px  | 400     | Texte secondaire, pastilles, statuts        |
-| `text-caption`    | 11 px  | 600     | Compteurs, en-têtes de section              |
-| `mono-caption`    | 11 px  | 700     | Méthodes HTTP, en-têtes de menu (capitales) |
-| `mono-small`      | 12 px  | 400     | Raccourcis clavier, chemins, valeurs        |
+| Style             | Taille | Graisse | Usage                                     |
+| ----------------- | ------ | ------- | ----------------------------------------- |
+| `text-display`    | 24 px  | 600     | Titre d'une vue entière                   |
+| `text-title`      | 18 px  | 600     | Titre d'un onglet ou d'une fenêtre modale |
+| `text-body-large` | 15 px  | 400     | Champ principal (adresse d'une requête)   |
+| `text-body`       | 13 px  | 400     | Texte courant de l'interface              |
+| `text-small`      | 12 px  | 400     | Texte secondaire, statuts, en-têtes (600) |
+| `text-caption`    | 11 px  | 600     | Compteurs, natures d'étape                |
+| `mono-caption`    | 11 px  | 700     | Méthodes HTTP, compteurs, natures d'étape |
+| `mono-small`      | 12 px  | 400     | Raccourcis clavier, chemins, valeurs      |
 
 Graisses : 400 pour le texte, 600 pour les titres, libellés de bouton et en-têtes, 700 pour les
 seules méthodes et marques d'état en chasse fixe. Un libellé de champ est en `text-small` et
 `color-muted` : il ne doit jamais être plus fort que la valeur qu'il nomme.
+
+Un en-tête (section, groupe d'un menu, colonne d'un tableau) est en `text-small`, 600,
+`color-muted`, écrit comme une phrase : majuscule au premier mot, jamais tout en capitales
+(`text-transform: uppercase` est refusé par `tests/formes.spec.ts`).
 
 ## Espacements, hauteurs, rayons et ombres
 
@@ -99,6 +103,10 @@ seules méthodes et marques d'état en chasse fixe. Un libellé de champ est en 
 - Ombres : `shadow-popover` pour les menus et notifications, `shadow-dialog` pour les fenêtres
   modales, posées sur le voile `backdrop`. Les autres éléments n'ont pas d'ombre : une bordure
   `color-border` les sépare.
+- Menus et listes de choix : `color-surface` à 88 % et un flou de 20 px (`--popover-bg`,
+  `--popover-filter` de `styles.css`), seulement si le système n'a ni transparence réduite ni
+  contraste renforcé ; opaques sinon, et sous Linux (WebKitGTK). Jamais sur un contenu, une
+  fenêtre modale ou une notification.
 
 ## États et interactions
 

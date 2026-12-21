@@ -234,16 +234,13 @@ async function regenerate(): Promise<void> {
 
 .agt__label,
 .agt__op {
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 
 .agt__op {
   font-family: var(--font-mono);
-  text-transform: none;
 }
 
 .agt__chip,

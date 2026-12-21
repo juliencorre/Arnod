@@ -24,6 +24,19 @@ h2 {
   outline-offset: 1px;
 }
 
+/*
+ * Menus et listes de choix : un voile translucide et un léger flou laissent deviner la page
+ * (Apple, « Materials » : le verre sert aux commandes, jamais au contenu). Sans ces deux variables,
+ * le fond reste `--color-surface`, opaque : transparence réduite, contraste renforcé, ou moteur qui
+ * ne connaît pas ces réglages (WebKitGTK). Opacité vérifiée par tests/theme.spec.ts.
+ */
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+  :root {
+    --popover-bg: color-mix(in srgb, var(--color-surface) 88%, transparent);
+    --popover-filter: blur(20px) saturate(1.4);
+  }
+}
+
 @media (prefers-contrast: more) {
   :root:not([data-theme]),
   :root[data-theme] {
@@ -421,15 +434,29 @@ input[type="search"]::-webkit-search-decoration {
   padding: 0.375rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--popover-bg, var(--color-surface));
   box-shadow: var(--shadow-popover);
+}
+
+/*
+ * Flou derrière le menu, sur un calque à lui : posé sur le menu, il servirait de repère aux
+ * sous-menus (`position: fixed`) et les décalerait.
+ */
+.menu__popover::before,
+.menu__list--sub::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  backdrop-filter: var(--popover-filter, none);
 }
 
 .menu__heading {
   margin: 0.25rem 0.625rem 0.375rem;
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -448,7 +475,7 @@ input[type="search"]::-webkit-search-decoration {
   padding: 0.375rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--popover-bg, var(--color-surface));
   box-shadow: var(--shadow-popover);
 }
 

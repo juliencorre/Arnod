@@ -143,9 +143,9 @@ function cancelRename(): void {
 
 .workspace-home__label {
   margin: 0;
-  font: 600 var(--text-caption) / 1.4 system-ui;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 

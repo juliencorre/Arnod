@@ -442,7 +442,6 @@ async function closePicker(): Promise<void> {
   font: 600 var(--text-caption) var(--font-mono);
   text-align: center;
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 

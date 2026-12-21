@@ -518,15 +518,29 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
   padding: 0.375rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--popover-bg, var(--color-surface));
   box-shadow: var(--shadow-popover);
+}
+
+/*
+ * Flou derrière le menu, sur un calque à lui : posé sur le menu, il servirait de repère aux
+ * sous-menus (`position: fixed`) et les décalerait.
+ */
+.menu__popover::before,
+.menu__list--sub::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  backdrop-filter: var(--popover-filter, none);
 }
 
 .menu__heading {
   margin: 0.25rem 0.625rem 0.375rem;
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -545,7 +559,7 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
   padding: 0.375rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--popover-bg, var(--color-surface));
   box-shadow: var(--shadow-popover);
 }
 
