@@ -163,8 +163,9 @@ async function journal(mock: RunningMock): Promise<void> {
 
 .mocks-status__title {
   margin: 0;
-  font: 600 var(--text-caption) var(--font-mono);
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 

@@ -303,9 +303,9 @@ function newCampaign(): void {
 }
 
 .val__facts dt {
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -423,10 +423,10 @@ function newCampaign(): void {
 .val__table th[scope="col"] {
   padding: 0.375rem 0.5rem;
   border-bottom: 1px solid var(--color-border);
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   text-align: left;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 

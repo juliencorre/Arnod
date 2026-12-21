@@ -206,9 +206,9 @@ async function setColor(color: string): Promise<void> {
 
 .list__label {
   margin: 0;
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -381,9 +381,9 @@ async function setColor(color: string): Promise<void> {
 }
 
 .projects__head .detail__label {
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .projects__list {

@@ -906,14 +906,12 @@ function openLine(item: RunItem): void {
   padding: 0 0.375rem;
   border-radius: var(--radius-sm);
   font: 600 var(--text-caption) var(--font-mono);
-  text-transform: uppercase;
   color: var(--color-family-jobs-text);
   background: var(--color-family-jobs-bg);
 }
 
 .run__hook {
   margin-right: 0.375rem;
-  text-transform: none;
   color: var(--color-family-data-text);
   background: var(--color-family-data-bg);
 }
@@ -1124,9 +1122,9 @@ function openLine(item: RunItem): void {
 
 .run__side-label {
   margin: 0;
-  font: 600 var(--text-caption) var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 

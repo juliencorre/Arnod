@@ -559,7 +559,8 @@ function onKeydown(event: KeyboardEvent): void {
   padding: 0.25rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--popover-bg, var(--color-surface));
+  backdrop-filter: var(--popover-filter, none);
   box-shadow: var(--shadow-popover);
 }
 

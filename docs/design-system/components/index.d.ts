@@ -52,7 +52,7 @@ export interface MenuProps {
   items: MenuItem[];
   /** Nom accessible du menu. */
   label: string;
-  /** En-tête en capitales, au-dessus des entrées. */
+  /** En-tête, au-dessus des entrées. */
   heading?: string;
 }
 

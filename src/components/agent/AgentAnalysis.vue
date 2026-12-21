@@ -118,10 +118,8 @@ function label(s: AnalysisSuggestion): string {
 }
 
 .ana__label {
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 

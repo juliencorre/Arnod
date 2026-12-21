@@ -661,10 +661,8 @@ function tabStop(id: ResultTab): 0 | -1 {
 
 .result__panel-title {
   margin: 0 0 0.5rem;
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 </style>

@@ -553,10 +553,9 @@ function onSourceKeydown(event: KeyboardEvent): void {
 
 .compare__table th {
   padding: 0.25rem 0.5rem;
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
   text-align: left;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 
@@ -717,9 +716,7 @@ function onSourceKeydown(event: KeyboardEvent): void {
 .group__title {
   margin: 0;
   font-size: var(--text-small);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 600;
   color: var(--color-muted);
 }
 

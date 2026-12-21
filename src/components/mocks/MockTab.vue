@@ -668,9 +668,10 @@ function rerun(): void {
 .mock__table th {
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--color-border);
-  font: 600 var(--text-caption) var(--font-mono);
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   text-align: left;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 

@@ -454,10 +454,8 @@ function mark(passed: boolean | null): string {
   padding: 0 1rem;
   border-bottom: 1px solid var(--color-border);
   background-color: var(--color-chip);
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 
@@ -465,8 +463,6 @@ function mark(passed: boolean | null): string {
 .chg__legend {
   font-size: var(--text-small);
   font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
 }
 
 .chg__fields {

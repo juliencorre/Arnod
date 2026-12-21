@@ -14,9 +14,13 @@ variables d'environnement qui isolent le bac à sable).
 sudo apt install webkit2gtk-driver xvfb   # pilote WebKit et serveur X virtuel
 cargo install tauri-driver --locked
 npm run build:e2e                         # tauri build --debug --no-bundle
-xvfb-run -a npm run test:e2e              # thème clair
-ARNOD_E2E_THEME=dark xvfb-run -a npm run test:e2e   # thème sombre (GTK_THEME=Adwaita:dark)
+xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" npm run test:e2e   # thème clair
+ARNOD_E2E_THEME=dark xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" npm run test:e2e   # thème sombre (GTK_THEME=Adwaita:dark)
 ```
+
+`-noreset` garde l'écran virtuel ouvert entre deux redémarrages d'Arnod. Sans cette option,
+Xvfb se réinitialise quand son dernier client se ferme, et l'application relancée à cet
+instant s'arrête sur « Failed to initialize GTK ».
 
 Après une modification de l'interface, relancer `npm run build:e2e` : l'interface est
 embarquée dans le binaire.
