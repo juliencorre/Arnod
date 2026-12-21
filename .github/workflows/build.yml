@@ -360,11 +360,13 @@ jobs:
       - name: Build debug de l'application
         run: npm run build:e2e
 
+      # -noreset : sans cette option, Xvfb se réinitialise quand son dernier client se ferme,
+      # et Arnod relancé à cet instant n'ouvre pas l'écran (« Failed to initialize GTK »).
       - name: Tests e2e (thème clair)
-        run: xvfb-run -a npm run test:e2e
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" npm run test:e2e
 
       - name: Tests e2e (thème sombre)
-        run: xvfb-run -a npm run test:e2e
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" npm run test:e2e
         env:
           ARNOD_E2E_THEME: dark
 

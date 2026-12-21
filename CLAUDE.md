@@ -311,7 +311,7 @@ cd src-tauri && cargo run -p arnod-cli -- run "Clients" --projet <dossier>  # ar
 npm run check               # avant chaque commit : tout ce que vérifie la CI hors build
 npm test                    # Vitest
 npm run build:e2e           # binaire debug pour les tests e2e (Linux)
-xvfb-run -a npm run test:e2e # e2e sur l'application réelle (voir e2e/README.md)
+xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" npm run test:e2e # e2e sur l'application réelle (voir e2e/README.md)
 node scripts/apercu.mjs requete --maquette 5.1-b  # aperçu Playwright sur le faux cœur, comparé à la maquette
 npm run design:detect       # détecteur Impeccable sur les sources (aussi dans npm run check et la CI)
 node scripts/impeccable-apercu.mjs [scénario…] [--sombre]  # détecteur sur l'aperçu rendu (hors CI)
