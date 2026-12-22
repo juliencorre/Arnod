@@ -1152,10 +1152,10 @@ async function remove(): Promise<void> {
 .envs__table th {
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--color-border);
-  font: 600 var(--text-caption) var(--font-mono);
-  letter-spacing: 0.04em;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   text-align: left;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 

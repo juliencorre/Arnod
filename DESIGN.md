@@ -258,9 +258,9 @@ Texte courant à 13 px, graisses 400 et 600 seulement.
 | `text-title` | 18px | 600 | Titre d'un onglet (contrat, catalogue) ou d'une fenêtre modale. |
 | `text-body-large` | 15px | 400 | Champ principal (adresse d'une requête), titre d'un bloc. |
 | `text-body` | 13px | 400 | Texte courant de l'interface : arborescence, champs, boutons, menus, panneaux. |
-| `text-small` | 12px | 400 | Texte secondaire : pastilles, statuts, détails, légendes. |
-| `text-caption` | 11px | 600 | Plus petite taille : compteurs, en-têtes de section, méthodes HTTP. |
-| `mono-caption` | 11px | 700 | Méthodes HTTP de l'arborescence, compteurs, en-têtes de menu (capitales, espacement 0,05em). |
+| `text-small` | 12px | 400 | Texte secondaire : en-têtes, pastilles, statuts, détails, légendes. |
+| `text-caption` | 11px | 600 | Plus petite taille : compteurs, natures d'étape, méthodes HTTP. |
+| `mono-caption` | 11px | 700 | Méthodes HTTP de l'arborescence, compteurs, natures d'une étape. |
 | `mono-small` | 12px | 400 | Raccourcis clavier et détails d'un menu, pastilles de nature, chemins et valeurs. |
 
 ## Layout

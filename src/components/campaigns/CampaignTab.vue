@@ -651,9 +651,9 @@ function showEnv(environment: string): void {
 }
 
 .camp__facts dt {
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -783,10 +783,10 @@ function showEnv(environment: string): void {
 .camp__table th[scope="col"] {
   padding: 0.375rem 0.5rem;
   border-bottom: 1px solid var(--color-border);
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   text-align: left;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 
@@ -852,9 +852,9 @@ function showEnv(environment: string): void {
 
 .camp__eyebrow {
   margin: 0;
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -874,7 +874,7 @@ function showEnv(environment: string): void {
 }
 
 .camp__verdict--withReserves {
-  color: var(--color-accent-text);
+  color: var(--color-text);
   background-color: var(--color-accent-soft);
 }
 

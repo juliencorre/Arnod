@@ -61,6 +61,12 @@ const PAIRS: { foreground: string[]; background: string[]; minimum: number }[] =
     ],
     minimum: 4.5,
   },
+  // Texte d'action sur une pastille ou une ligne mise en évidence.
+  {
+    foreground: ["--color-link"],
+    background: ["--color-accent-soft"],
+    minimum: 4.5,
+  },
   {
     foreground: ["--color-link", "--color-success", "--color-danger"],
     background: ["--color-bg", "--color-surface", "--color-sidebar"],
@@ -151,6 +157,42 @@ describe("thème (styles.css)", () => {
       }
     }
   });
+});
+
+describe("menus translucides", () => {
+  const block =
+    /@media (?<query>[^{]*prefers-reduced-transparency[^{]*)\{\s*:root \{(?<body>[^}]*)\}/.exec(
+      css,
+    )?.groups;
+
+  it("seulement sans transparence réduite ni contraste renforcé ; opaques sinon", () => {
+    expect(block?.query).toContain("(prefers-reduced-transparency: no-preference)");
+    expect(block?.query).toContain("(prefers-contrast: no-preference)");
+    expect(css.match(/--popover-bg:/g)).toHaveLength(1);
+    expect(css.match(/--popover-filter:/g)).toHaveLength(1);
+  });
+
+  it.each(themes)(
+    "thème %s : texte lisible quelle que soit la couleur devinée derrière",
+    (_name, tokens) => {
+      const percent = /var\(--color-surface\) (\d+)%, transparent/.exec(block?.body ?? "")?.[1];
+      const alpha = Number(percent) / 100;
+      const channels = (hex: string) =>
+        [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+      const surface = channels(tokens.get("--color-surface") ?? "");
+      for (const [behind, value] of tokens) {
+        const under = channels(value);
+        const seen = surface.map((c, i) => Math.round(alpha * c + (1 - alpha) * (under[i] ?? 0)));
+        const background = `#${seen.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+        for (const fg of ["--color-text", "--color-muted", "--color-link", "--color-danger"]) {
+          const ratio = contrast(tokens.get(fg) ?? "", background);
+          expect(ratio, `${fg} devant ${behind} : ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(
+            4.5,
+          );
+        }
+      }
+    },
+  );
 });
 
 describe("thème forcé (1.6-f)", () => {

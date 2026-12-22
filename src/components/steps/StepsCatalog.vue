@@ -454,11 +454,8 @@ function check(): void {
 }
 
 .catalog__table thead th {
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-muted);
   background: var(--color-sidebar);
 }
@@ -520,11 +517,8 @@ function check(): void {
 
 .detail__kicker {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 
@@ -547,11 +541,8 @@ function check(): void {
 
 .detail__section {
   margin: 0.5rem 0 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 

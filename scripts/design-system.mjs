@@ -114,7 +114,7 @@ const MONO_STYLES = [
     "mono-caption",
     "text-caption",
     700,
-    "Méthodes HTTP de l'arborescence, compteurs, en-têtes de menu (capitales, espacement 0,05em).",
+    "Méthodes HTTP de l'arborescence, compteurs, natures d'une étape.",
   ],
   [
     "mono-small",

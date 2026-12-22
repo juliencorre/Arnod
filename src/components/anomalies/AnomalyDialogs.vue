@@ -330,9 +330,9 @@ function addTo(id: string): void {
 
 .adlg__eyebrow {
   margin: 0 0 0.25rem;
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 

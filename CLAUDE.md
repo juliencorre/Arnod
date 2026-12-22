@@ -311,7 +311,7 @@ cd src-tauri && cargo run -p arnod-cli -- run "Clients" --projet <dossier>  # ar
 npm run check               # avant chaque commit : tout ce que vérifie la CI hors build
 npm test                    # Vitest
 npm run build:e2e           # binaire debug pour les tests e2e (Linux)
-xvfb-run -a npm run test:e2e # e2e sur l'application réelle (voir e2e/README.md)
+xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" npm run test:e2e # e2e sur l'application réelle (voir e2e/README.md)
 node scripts/apercu.mjs requete --maquette 5.1-b  # aperçu Playwright sur le faux cœur, comparé à la maquette
 npm run design:detect       # détecteur Impeccable sur les sources (aussi dans npm run check et la CI)
 node scripts/impeccable-apercu.mjs [scénario…] [--sombre]  # détecteur sur l'aperçu rendu (hors CI)
@@ -342,6 +342,14 @@ Linux : installer d'abord les dépendances système
   défaut, graisses 400 et 600, un seul bouton plein par vue (`BaseButton` `primary`). Une liste
   déroulante ou une case à cocher garde l'habillage de `styles.css` ; un composant qui change le
   fond d'une liste écrit `background-color`, pas `background`.
+- En-têtes (section, groupe d'un menu, colonne, libellé) : `--text-small`, 600, `--color-muted`,
+  police système, écrits comme une phrase ; jamais `text-transform: uppercase` (vérifié par
+  `tests/formes.spec.ts`).
+- Menus et listes de choix : `background: var(--popover-bg, var(--color-surface))` et
+  `backdrop-filter: var(--popover-filter, none)`, deux variables que `styles.css` ne définit que
+  si le système accepte la transparence. Sur un menu qui contient un élément en `position: fixed`
+  (sous-menu), le filtre va sur son `::before`. Jamais de flou sur un contenu.
+- Logo : `src-tauri/icons/icon.svg` ; les autres icônes en sont tirées par `npx tauri icon`.
 - ESLint (`vueTsConfigs.strictTypeChecked`) et Prettier sans erreur. Imports de types
   avec `import type`. Alias `@/` pour `src/`.
 - Rust : `cargo fmt` et `cargo clippy -D warnings` sans avertissement. Pas de `unwrap()`
@@ -1793,6 +1801,8 @@ Référence : `docs/plan-v6.md`, lots C1 et D1 (cas IH1 à IH3, règles R7 à R9
   `/json` en HTTP/1.1, lu jusqu'à `Content-Length`). `play.rs` joue les actions (recherche dans la
   page en JavaScript, clic par `Input.dispatchMouseEvent`, attente au délai de l'action) ; une
   action en échec arrête l'étape, sa capture comprise. Console et réseau sont relevés.
+  Au lancement, la première page a 30 s pour répondre (`READY`) : au premier démarrage d'Edge sur
+  une machine chargée, DevTools s'ouvre bien avant elle.
 - Captures : `ui::play_kept` les range dans `projects/<id>/ihm/` du poste (20 dernières
   exécutions, `MAX_KEPT`), jamais dans le projet ; `RunItem.ui` (`ui::Run`) les cite par chemin
   relatif, et `ui_capture` les rend en `data:` (la CSP n'accepte que ces images).

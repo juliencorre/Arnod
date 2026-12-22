@@ -256,9 +256,8 @@ function exportCsv(): void {
 
 .cov__matrix thead th {
   border-top: 0;
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 

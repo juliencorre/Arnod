@@ -15,7 +15,7 @@ import type {
   UiAction,
 } from "@/types/ipc";
 
-/** Libellé d'une nature, en capitales sur la ligne (4.3-a « REQUÊTE », « CONDITION »). */
+/** Libellé d'une nature (4.3-a) : « Requête », « Condition ». */
 export const KIND_LABELS: Record<StepKind, string> = {
   request: "Requête",
   condition: "Condition",

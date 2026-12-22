@@ -635,7 +635,8 @@ onBeforeUnmount(() => {
   padding: 0.375rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--popover-bg, var(--color-surface));
+  backdrop-filter: var(--popover-filter, none);
   box-shadow: var(--shadow-popover);
 }
 
@@ -760,9 +761,9 @@ onBeforeUnmount(() => {
 
 .switcher__heading {
   margin: 0.25rem 0.625rem 0.25rem;
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 

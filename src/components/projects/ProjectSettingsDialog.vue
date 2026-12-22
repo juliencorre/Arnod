@@ -531,9 +531,9 @@ async function chooseEnvironment(event: Event): Promise<void> {
 
 .settings__card-title {
   margin: 0;
-  font: 600 var(--text-caption) var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 

@@ -460,9 +460,9 @@ async function submit(mode: TransferMode): Promise<void> {
 
 .copy-move__group {
   margin: 0.5rem 0 0.25rem;
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -527,9 +527,9 @@ async function submit(mode: TransferMode): Promise<void> {
 
 .copy-move__heading {
   margin: 0 0 0.5rem;
-  font: 600 var(--text-caption) / 1.4 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
 }
 

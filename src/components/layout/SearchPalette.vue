@@ -547,15 +547,10 @@ onBeforeUnmount(() => {
 .palette__group-title {
   margin: 0;
   padding: 0.5rem 0.75rem 0.25rem;
-  font: 600 var(--text-caption) var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--color-muted);
-}
-
-.palette__more {
-  text-transform: none;
-  letter-spacing: 0;
 }
 
 .palette__hit {

@@ -308,7 +308,8 @@ function chip(criteria: string[]): string {
   padding: 0.25rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background-color: var(--color-surface);
+  background: var(--popover-bg, var(--color-surface));
+  backdrop-filter: var(--popover-filter, none);
   box-shadow: var(--shadow-popover);
 }
 

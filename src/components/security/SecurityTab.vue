@@ -315,18 +315,14 @@ function anomaly(r: SecurityResult): void {
   padding: 0 1rem;
   border-bottom: 1px solid var(--color-border);
   background-color: var(--color-chip);
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 
 .sec__label--row .sec__plain {
   font-size: var(--text-small);
   font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
 }
 
 .sec__label--row > .sec__plain:last-child:not(:only-child) {
