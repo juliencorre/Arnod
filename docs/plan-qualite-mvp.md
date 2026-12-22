@@ -218,8 +218,10 @@ C, D, E, F, I. Vague 3, en parallèle : G, H, J, K.
 
 **Lot D - Secrets et réseau** (`claude/qualite-d-secrets-reseau`)
 
-- [ ] **T13** ES3, ES4, ES5 : variable de jeton par service, formes dérivées masquées, adresse du
-      proxy sans identifiant.
+- [ ] **T13** ES3, ES5 : variable de jeton par service, adresse du proxy sans identifiant.
+- [x] **T13 bis** ES4 : un secret est masqué sous toutes ses formes écrites (adresse, formulaire,
+      JSON, XML, base64), comme les identifiants d'un en-tête `Basic`. Livré à part, avant le
+      reste du lot (`claude/qualite-d1-secrets-masques`).
 - [ ] **T14** ES6, ES11 : redirections suivies une étape à la fois, jeton OAuth 2 demandé une fois.
 - [ ] **T15** ES9, ES10, ES12, ES13 : annulation inscrite à l'entrée, renommage tout ou rien,
       écriture atomique, révision des statuts et des fenêtres.
