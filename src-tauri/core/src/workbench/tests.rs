@@ -8,7 +8,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use super::*;
 use crate::environment::Variable;
 use crate::request::file;
-use crate::request::model::{Assertion, Request};
+use crate::request::model::{Assertion, Auth, AuthKind, Pair, Request};
 use crate::secrets::MemorySecretStore;
 
 struct Fixture {
@@ -175,6 +175,63 @@ async fn un_secret_local_est_envoye_mais_masque_dans_la_reponse() {
         .await
         .unwrap();
     assert_eq!(outcome.response.body, "jeton=••••");
+}
+
+/// ES4 : le serveur reçoit le vrai mot de passe ; « Envoyé » ne le montre sous aucune forme
+/// (en-tête `Basic`, paramètre d'adresse, formulaire).
+#[tokio::test]
+async fn es4_un_secret_encode_est_masque_dans_envoye() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/login"))
+        // « alice:S3cret!pass word »
+        .and(wiremock::matchers::header(
+            "authorization",
+            "Basic YWxpY2U6UzNjcmV0IXBhc3Mgd29yZA==",
+        ))
+        .and(wiremock::matchers::query_param("cle", "S3cret!pass word"))
+        .and(wiremock::matchers::body_string(
+            "password=S3cret%21pass%20word",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{}"))
+        .mount(&server)
+        .await;
+    let f = fixture();
+    set_base_url(&f, &server.uri());
+    let mut env = environment::list(&f.ctx.root).remove(0);
+    env.locals = vec!["motDePasse".into()];
+    f.bench
+        .save_environment(&f.ctx, &env, Some("Local"))
+        .unwrap();
+    f.bench
+        .set_local(&f.ctx, "Local", "motDePasse", "S3cret!pass word", true)
+        .unwrap();
+    let mut request = Request::new("connexion");
+    request.method = Method::Post;
+    request.url = "{{baseUrl}}/login".into();
+    request.auth = Auth {
+        kind: AuthKind::Basic,
+        username: "alice".into(),
+        password: "{{motDePasse}}".into(),
+        ..Auth::default()
+    };
+    request.params = vec![Pair::new("cle", "{{motDePasse}}")];
+    request.body = Body::form(vec![Pair::new("password", "{{motDePasse}}")]);
+    let outcome = f
+        .bench
+        .send(&f.ctx, Uuid::new_v4(), "Local", request, false)
+        .await
+        .unwrap();
+    assert_eq!(outcome.response.status, 200);
+    let sent = outcome.sent.unwrap();
+    let authorization = sent
+        .headers
+        .iter()
+        .find(|(name, _)| name == "Authorization")
+        .map(|(_, value)| value.as_str());
+    assert_eq!(authorization, Some("Basic ••••"));
+    assert_eq!(sent.url, format!("{}/login?cle=••••", server.uri()));
+    assert_eq!(sent.body.as_deref(), Some("password=••••"));
 }
 
 #[tokio::test]

@@ -895,6 +895,10 @@ règles R1 à R15), écrans 1.6-e, 5.1-i, 3.4-a, 3.4-g.
   client et portée, redemandé 60 s avant expiration et masqué partout (`Prepared.hidden`). Le
   secret client du projet va au coffre (variable locale secrète `oauth2ClientSecret`), jamais en
   clair dans `opencollection.yml`.
+- Secrets masqués (ES4) : `Variables::mask` remplace un secret sous toutes ses formes écrites
+  (`resolve::written_forms` : tel quel, encodé dans une adresse ou un formulaire, échappé dans un
+  JSON ou un XML, en base64) ; les identifiants d'un en-tête `Basic` rejoignent `Prepared.hidden`.
+  Une valeur dérivée d'un secret, ajoutée à l'envoi, s'ajoute à `Prepared.hidden`, jamais ailleurs.
 - Cookies : magasin par projet et environnement (`network::cookies`), persistants dans
   `projects/<id>/cookies.json` (poste), de session en mémoire ; jamais ajoutés si la requête a son
   propre en-tête `Cookie` ; valeurs `HttpOnly` masquées.
