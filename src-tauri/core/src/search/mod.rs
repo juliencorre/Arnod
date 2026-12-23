@@ -67,8 +67,10 @@ pub struct SearchHit {
     /// opération, son endpoint s'il existe, sinon son contrat ; `None` pour un projet ou un
     /// environnement.
     pub path: Option<String>,
-    /// Pour une opération : le contrat qui s'ouvre quand elle n'a pas d'endpoint.
+    /// Pour une opération : le contrat qui s'ouvre quand elle n'a pas d'endpoint, et sa clé, que la
+    /// page du contrat montre (`docs/plan-contrat-une-page.md`, CO7).
     pub contract: Option<String>,
+    pub operation: Option<String>,
     /// Passages du libellé à surligner, en caractères `[début, fin)`.
     pub highlight: Vec<(usize, usize)>,
 }
@@ -294,6 +296,7 @@ fn hit(kind: SearchKind, project: &ProjectSource, label: &str, detail: String) -
         method: None,
         path: None,
         contract: None,
+        operation: None,
         highlight: Vec::new(),
     }
 }
@@ -385,6 +388,7 @@ fn index(projects: &[ProjectSource]) -> Vec<Entry> {
                 h.method = Some(op.method.to_uppercase());
                 h.path = op.requests.first().map(|r| r.path.clone());
                 h.contract = Some(contract.path.clone());
+                h.operation = Some(op.key.clone());
                 let mut extra = vec![op.path.clone(), op.key.clone()];
                 extra.extend(op.requests.iter().map(|r| r.name.clone()));
                 out.push(Entry {

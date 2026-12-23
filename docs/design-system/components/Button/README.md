@@ -13,12 +13,14 @@ Source : `src/components/ui/BaseButton.vue` (aperçu statique recopié à la mai
 - `link` : une action textuelle dans une liste ou une section (« + Ajouter un projet »).
 
 Hauteur `control-md` (32 px), texte `text-body` en graisse 600, rayon `radius-md`, y compris
-« Envoyer », à côté de l'adresse d'une requête.
+« Envoyer », à côté de l'adresse d'une requête. `small` donne la hauteur `control-sm` (28 px), même
+texte et même rayon : pour une action dans une ligne de titre, une barre d'outils ou en tête d'une
+liste (« Ajouter à un test ▾ », « + Créer les requêtes (2) »), jamais pour l'action principale.
 
 ## Ce que fournit l'appelant
 
 - Le libellé dans le contenu : un verbe à l'infinitif, sans point final.
-- `variant`, `type` (`button` ou `submit`) et `disabled`.
+- `variant`, `type` (`button` ou `submit`), `small` et `disabled`.
 
 ## Clavier et accessibilité
 

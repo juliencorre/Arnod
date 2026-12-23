@@ -277,8 +277,8 @@ impl Windows {
     }
 
     /// Ouvre la sélection de la barre latérale (Z5), en aperçu si `preview`
-    /// (1.3-a, R1) ; un test peut s'ouvrir sur une étape (`docs/plan-test-une-page.md`, R2).
-    /// Renvoie la fenêtre choisie.
+    /// (1.3-a, R1) ; un test peut s'ouvrir sur une étape (`docs/plan-test-une-page.md`, R2), un
+    /// contrat sur un endpoint (`docs/plan-contrat-une-page.md`, CO7). Renvoie la fenêtre choisie.
     pub fn open_selection(
         &mut self,
         content: Content,
@@ -469,7 +469,8 @@ impl Windows {
     /// Requête active (D2) : dans la fenêtre utilisée le plus récemment qui en
     /// montre une, l'onglet actif de la zone active, sinon d'une autre zone
     /// (le résultat peut occuper la zone active). L'onglet d'un test donne celle de l'étape
-    /// qu'il montre (`docs/plan-test-une-page.md`, R1).
+    /// qu'il montre (`docs/plan-test-une-page.md`, R1), celui d'un contrat celle de l'endpoint
+    /// (`docs/plan-contrat-une-page.md`, R1).
     pub fn active_request(&self) -> Option<ActiveRequest> {
         let by_recency = self
             .recent
@@ -492,9 +493,10 @@ impl Windows {
                     let tab = zone.tabs.iter().find(|t| Some(t.id) == zone.active_tab)?;
                     let (project_id, path) = match (&tab.content, &tab.step) {
                         (Content::Request { project_id, path }, _)
-                        | (Content::Test { project_id, .. }, Some(ShownStep::Request { path })) => {
-                            (*project_id, path.clone())
-                        }
+                        | (
+                            Content::Test { project_id, .. } | Content::Contract { project_id, .. },
+                            Some(ShownStep::Request { path }),
+                        ) => (*project_id, path.clone()),
                         _ => return None,
                     };
                     Some(ActiveRequest { project_id, path })

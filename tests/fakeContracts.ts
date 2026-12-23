@@ -25,8 +25,9 @@ import {
   type FakeWorkbench,
 } from "./fakeWorkbench";
 
-/** Opération d'un faux contrat. */
-export type FakeOperation = Pick<OperationView, "key" | "method" | "path" | "summary" | "tag">;
+/** Opération d'un faux contrat ; ce qui manque a la valeur la plus courante. */
+export type FakeOperation = Pick<OperationView, "key" | "method" | "path" | "summary" | "tag"> &
+  Partial<Pick<OperationView, "operationId" | "deprecated" | "supported" | "externalRefs">>;
 
 export interface FakeContract {
   name: string;
@@ -37,6 +38,8 @@ export interface FakeContract {
   wsdl?: boolean;
   source: string;
   operations: FakeOperation[];
+  /** Fichier illisible (R10) : la raison. Le cœur n'en lit alors aucune opération. */
+  error?: string;
 }
 
 /** Contrats supprimés, à remettre par « Annuler » (ER1) : jeton → faux cœur, chemin, contrat. */
@@ -108,36 +111,37 @@ function linked(wb: FakeWorkbench, path: string): Map<string, string> {
 
 function view(fc: FakeContracts, wb: FakeWorkbench, path: string): ContractView {
   const contract = fc.files.get(path) ?? fail("notFound", "Ce contrat n'existe plus.");
-  const links = linked(wb, path);
-  const operations: OperationView[] = contract.operations.map((operation) => ({
-    ...operation,
+  const links = linkedRequests(wb, path);
+  const operations: OperationView[] = operationsOf(contract).map((operation) => ({
     operationId: null,
     deprecated: false,
     supported: true,
     externalRefs: false,
-    request: links.get(operation.key) ?? null,
+    ...operation,
+    requests: links.filter((l) => l.operation === operation.key).map(linkedView),
   }));
-  const orphans = [...links]
-    .filter(([key]) => !contract.operations.some((o) => o.key === key))
-    .map(([operation, requestPath]) => ({
-      operation,
-      path: requestPath,
-      name: wb.requests.get(requestPath)?.name ?? requestPath,
-    }));
+  const orphans = links
+    .filter((l) => !operations.some((o) => o.key === l.operation))
+    .map(({ operation, path: requestPath, name }) => ({ operation, path: requestPath, name }));
   return {
     deduced: contract.deduced ?? false,
     path,
     name: contract.name,
     version: contract.version,
-    kind: "openApi3",
-    specVersion: "3.0.3",
+    kind: contract.error ? null : contract.wsdl ? "wsdl" : "openApi3",
+    specVersion: contract.error ? "" : contract.wsdl ? "1.1" : "3.0.3",
     description: null,
-    servers: ["http://127.0.0.1:8080"],
+    servers: contract.error ? [] : ["http://127.0.0.1:8080"],
     source: contract.source,
-    error: null,
+    error: contract.error ?? null,
     operations,
     orphans,
   };
+}
+
+/** Opérations que le cœur lit : aucune si le fichier est illisible. */
+function operationsOf(contract: FakeContract): FakeOperation[] {
+  return contract.error ? [] : contract.operations;
 }
 
 /** Requêtes liées au contrat `path`, dans l'ordre des chemins (comme l'arborescence). */
@@ -166,39 +170,38 @@ function linkedRequests(wb: FakeWorkbench, path: string): Link[] {
     }));
 }
 
+/** Requête liée, telle que la donne le cœur (`LinkedView`). */
+function linkedView({ path, name, method, examples }: Link): LinkedView {
+  return { path, name, method, examples };
+}
+
 /** Ressources, opérations et requêtes liées d'un contrat (R2 à R4). */
 function resources(
   contract: FakeContract,
   links: Link[],
 ): Pick<ContractSummary, "resources" | "unplaced"> {
-  const view = ({ path, name, method, examples }: Link): LinkedView => ({
-    path,
-    name,
-    method,
-    examples,
-  });
   const out: ResourceView[] = [];
-  for (const operation of contract.operations) {
+  for (const operation of operationsOf(contract)) {
     const resource = `/${operation.path.replace(/^\//, "").split("/")[0] ?? ""}`;
     const node = {
       key: operation.key,
       method: operation.method,
       path: operation.path,
       summary: operation.summary,
-      supported: true,
-      requests: links.filter((l) => l.operation === operation.key).map(view),
+      supported: operation.supported ?? true,
+      requests: links.filter((l) => l.operation === operation.key).map(linkedView),
     };
     const group = out.find((r) => r.path === resource);
     if (group) group.operations.push(node);
     else out.push({ path: resource, operations: [node] });
   }
   const unplaced = links
-    .filter((l) => !contract.operations.some((o) => o.key === l.operation))
-    .map(view);
+    .filter((l) => !operationsOf(contract).some((o) => o.key === l.operation))
+    .map(linkedView);
   return { resources: out, unplaced };
 }
 
-function summaries(fc: FakeContracts, wb: FakeWorkbench): ContractSummary[] {
+export function summaries(fc: FakeContracts, wb: FakeWorkbench): ContractSummary[] {
   return [...fc.files]
     .map(([path, contract]) => ({
       deduced: contract.deduced ?? false,
@@ -206,8 +209,8 @@ function summaries(fc: FakeContracts, wb: FakeWorkbench): ContractSummary[] {
       path,
       name: contract.name,
       version: contract.version,
-      operationCount: contract.operations.length,
-      error: null,
+      operationCount: operationsOf(contract).length,
+      error: contract.error ?? null,
       ...resources(contract, linkedRequests(wb, path)),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -370,8 +373,12 @@ export function handleContracts(
         (args.environment as string | null) ?? null,
       );
     case "contract_run": {
-      const paths = [...linked(wb, path).values()];
-      const run = { ...runOf(wb, "", paths), contract: fc.files.get(path)?.name ?? path };
+      // Toutes les requêtes liées (`contract::file::linked_paths`), hors contrat comprises.
+      const paths = linkedRequests(wb, path).map((l) => l.path);
+      const run = {
+        ...runOf(wb, "", paths, String(args.project)),
+        contract: fc.files.get(path)?.name ?? path,
+      };
       wb.lastRun = run;
       return structuredClone(run);
     }

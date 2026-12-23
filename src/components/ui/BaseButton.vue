@@ -1,17 +1,26 @@
 <script setup lang="ts">
-/** Bouton de l'application : principal (accent), secondaire, danger ou lien. */
+/**
+ * Bouton de l'application : principal (accent), secondaire, danger ou lien. `small` : dans une ligne
+ * de titre, une barre d'outils ou une liste.
+ */
 withDefaults(
   defineProps<{
     variant?: "primary" | "secondary" | "danger" | "link";
     type?: "button" | "submit";
     disabled?: boolean;
+    small?: boolean;
   }>(),
-  { variant: "secondary", type: "button", disabled: false },
+  { variant: "secondary", type: "button", disabled: false, small: false },
 );
 </script>
 
 <template>
-  <button :type="type" class="button" :class="`button--${variant}`" :disabled="disabled">
+  <button
+    :type="type"
+    class="button"
+    :class="[`button--${variant}`, { 'button--small': small }]"
+    :disabled="disabled"
+  >
     <slot />
   </button>
 </template>
@@ -34,6 +43,11 @@ withDefaults(
     background-color 120ms ease,
     border-color 120ms ease,
     transform 160ms var(--ease-settle);
+}
+
+.button--small {
+  min-height: var(--control-sm);
+  padding: 0 0.625rem;
 }
 
 .button:not(:disabled):active {

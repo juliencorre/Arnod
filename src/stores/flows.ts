@@ -27,7 +27,6 @@ import type {
   FolderProperty,
   HookPhase,
   HooksView,
-  ShownStep,
   StepKind,
   StepPlacement,
   TestView,
@@ -53,11 +52,6 @@ export const useFlowsStore = defineStore("flows", () => {
   const drafts = ref<Record<string, Flow>>({});
   /** Étape choisie (docs/plan-test-une-page.md, R5) ; sans choix, `useShownStep` dit laquelle voir. */
   const selected = ref<Record<string, string | null>>({});
-  /**
-   * Étape que cette fenêtre a demandé au cœur de montrer, par onglet : celle qu'il donne et qui en
-   * diffère a été choisie ailleurs (barre latérale, recherche, run).
-   */
-  const asked = ref<Record<string, ShownStep | null>>({});
   /** Page de chaque test ouvert : ses étapes, sauf choix contraire. */
   const pages = ref<Record<string, TestPage>>({});
   /** Vue de chaque onglet : liste (4.3-a) ou schéma (4.3-b). */
@@ -502,7 +496,6 @@ export const useFlowsStore = defineStore("flows", () => {
     saveProperties,
     drafts,
     selected,
-    asked,
     inserted,
     panelTab,
     key,

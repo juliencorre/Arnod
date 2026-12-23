@@ -1,6 +1,7 @@
 //! Tests des contrats, règle par règle (docs/plan-contrats-services.md).
 
 use std::fs;
+use std::path::Path;
 
 use serde_json::json;
 
@@ -716,13 +717,47 @@ fn r4_une_operation_ne_cree_qu_une_requete() {
         report.skipped[0].reason,
         "une requête existe déjà pour cette opération"
     );
-    let view = file::view(dir.path(), &path).unwrap();
-    let op = view
-        .operations
+    assert_eq!(
+        requests_of(dir.path(), &path, "GET /pets"),
+        ["Ailleurs/ma-liste.yml"]
+    );
+}
+
+/// Chemins des requêtes d'une opération dans la vue du contrat.
+fn requests_of(root: &Path, contract: &str, key: &str) -> Vec<String> {
+    let view = file::view(root, contract).unwrap();
+    let operation = view.operations.iter().find(|o| o.key == key).unwrap();
+    operation.requests.iter().map(|r| r.path.clone()).collect()
+}
+
+/// Contrat sur une page (`docs/plan-contrat-une-page.md`, CO2) : l'endpoint d'abord, puis les
+/// autres requêtes de la même opération, dans l'ordre de la barre latérale.
+#[test]
+fn co2_la_vue_donne_toutes_les_requetes_d_une_operation() {
+    let dir = project();
+    let root = dir.path();
+    let path = file::add(root, PETSTORE).unwrap();
+    assert!(requests_of(root, &path, "GET /pets").is_empty());
+    let keys = vec!["GET /pets".to_owned()];
+    file::generate(root, &path, &keys, None).unwrap();
+    let first = "Petstore/animaux/lister-les-animaux.yml";
+    let second = tree::duplicate(root, first).unwrap();
+    assert_eq!(
+        requests_of(root, &path, "GET /pets"),
+        [first, second.as_str()]
+    );
+
+    let view = file::view(root, &path).unwrap();
+    let summary = &file::list(root)[0];
+    let node = summary
+        .resources
         .iter()
+        .flat_map(|r| &r.operations)
         .find(|o| o.key == "GET /pets")
         .unwrap();
-    assert_eq!(op.request.as_deref(), Some("Ailleurs/ma-liste.yml"));
+    let shown = view.operations.iter().find(|o| o.key == node.key).unwrap();
+    assert_eq!(shown.requests, node.requests);
+    assert_eq!(shown.requests[0].name, "Lister les animaux");
 }
 
 #[test]
@@ -1130,8 +1165,13 @@ fn rc_r4_contrat_illisible_ses_requetes_hors_contrat() {
     assert!(summary.error.is_some());
     assert!(summary.resources.is_empty());
     assert_eq!(summary.unplaced.len(), 1);
-    // Le fichier existe encore : ses requêtes restent rangées sous lui.
+    // Le fichier existe encore : ses requêtes restent rangées sous lui, dans sa page aussi.
     assert!(file::paths(dir.path()).contains(&path));
+    let view = file::view(dir.path(), &path).unwrap();
+    assert!(view.error.is_some());
+    assert_eq!(view.orphans.len(), 1);
+    assert_eq!(view.orphans[0].path, summary.unplaced[0].path);
+    assert_eq!(view.orphans[0].operation, "GET /pets");
 }
 
 #[test]

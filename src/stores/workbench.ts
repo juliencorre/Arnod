@@ -4,6 +4,7 @@ import { computed, reactive, ref, watch, type ComputedRef } from "vue";
 import { events, ipc, IpcError } from "@/lib/ipc";
 import { movedPath, parentPath, stepTestOf } from "@/lib/tree";
 import { targetOf } from "@/lib/url";
+import { useContractsStore } from "@/stores/contracts";
 import { useDatasetsStore } from "@/stores/datasets";
 import { useEditorViewStore } from "@/stores/editorView";
 import { useFlowsStore } from "@/stores/flows";
@@ -119,9 +120,9 @@ function canonical(value: unknown): string {
 /** Action en attente de la confirmation d'un environnement protégé (R8). */
 export type PendingConfirmation =
   | { kind: "send"; key: string }
-  /** `stay` : lancé depuis l'onglet d'un test, le run s'y affiche (T10, E9). */
+  /** `stay` : lancé depuis la page d'un test ou d'un contrat, le run s'y affiche (T10, E9). */
   | { kind: "run"; projectId: string; folder: string; stay?: boolean }
-  | { kind: "contractRun"; projectId: string; path: string }
+  | { kind: "contractRun"; projectId: string; path: string; stay?: boolean }
   | { kind: "retry"; projectId: string }
   /** Sélection multiple (4.1-a quater). */
   | { kind: "selection"; projectId: string; paths: string[] };
@@ -869,7 +870,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
 
   /**
    * Les requêtes ouvertes suivent un renommage ou un déplacement, avec leurs onglets d'envoi et de
-   * réponse ; le schéma des tests affichés aussi.
+   * réponse ; le schéma des tests et les endpoints des contrats affichés aussi.
    */
   function moveEditors(projectId: string, from: string, to: string): void {
     windows.followMove(projectId, from, to);
@@ -883,6 +884,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
       useEditorViewStore().move(key, next);
     }
     useFlowsStore().follow(projectId, from, to);
+    useContractsStore().follow(projectId, from, to);
   }
 
   /** Renomme ; rend le nouveau chemin (un dossier ou un nom de fichier dérivé change, R3). */
@@ -899,11 +901,13 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     return next;
   }
 
-  async function duplicate(projectId: string, path: string): Promise<void> {
+  /** Duplique une requête et ouvre sa copie ; `open` faux : l'appelant la montre où elle est. */
+  async function duplicate(projectId: string, path: string, open = true): Promise<string> {
     await saveUnder(projectId, path);
     const copy = await ipc.treeDuplicate(projectId, path);
     await refreshTree(projectId);
-    await openRequest(projectId, copy);
+    if (open) await openRequest(projectId, copy);
+    return copy;
   }
 
   /** Réordonne le contenu du dossier `folder` dans l'ordre `order` (4.1-a ter, AM38). */
@@ -1122,17 +1126,26 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     }
   }
 
-  /** Exécute les requêtes liées au contrat `path` (C10) et ouvre l'onglet du run. */
-  async function runContract(projectId: string, path: string, confirmed = false): Promise<void> {
+  /**
+   * Exécute les requêtes liées au contrat `path` (C10) et ouvre l'onglet du run. `stay` : lancé
+   * depuis la page du contrat, le run s'y affiche, sur ses endpoints (docs/plan-contrat-une-page.md,
+   * CO5).
+   */
+  async function runContract(
+    projectId: string,
+    path: string,
+    confirmed = false,
+    stay = false,
+  ): Promise<void> {
     const environment = activeEnvironment(projectId);
     if (environment === null) return;
     await saveAll();
     try {
       follow(projectId, await ipc.contractRun(projectId, path, environment, confirmed));
-      await windows.openSelection({ kind: "run", projectId });
+      if (!stay) await windows.openSelection({ kind: "run", projectId });
     } catch (caught) {
       if (caught instanceof IpcError && caught.kind === "protectedEnvironment") {
-        pending.value = { kind: "contractRun", projectId, path };
+        pending.value = { kind: "contractRun", projectId, path, stay };
       } else throw caught;
     }
   }
@@ -1181,7 +1194,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     if (action.kind === "send") await send(action.key, true);
     else if (action.kind === "run")
       await runFolder(action.projectId, action.folder, true, action.stay ?? false);
-    else if (action.kind === "contractRun") await runContract(action.projectId, action.path, true);
+    else if (action.kind === "contractRun")
+      await runContract(action.projectId, action.path, true, action.stay ?? false);
     else if (action.kind === "selection") await runSelection(action.projectId, action.paths, true);
     else await retryFailures(action.projectId, true);
   }
@@ -1277,19 +1291,26 @@ export const useWorkbenchStore = defineStore("workbench", () => {
    * Oublie les requêtes ouvertes qu'aucun onglet de la fenêtre ne montre plus : onglet fermé ou
    * remplacé par le cœur, aperçu remplacé (IN6). Un brouillon non enregistré est gardé ; la
    * requête active, que montre l'onglet de résultat, aussi. L'onglet d'un test garde les étapes
-   * qu'il a montrées : revenir à l'une d'elles ne la relit pas (docs/plan-test-une-page.md, PT16).
+   * qu'il a montrées, celui d'un contrat ses endpoints : revenir à l'un d'eux ne le relit pas
+   * (docs/plan-test-une-page.md, PT16 ; docs/plan-contrat-une-page.md, CO12).
    */
   function pruneEditors(): void {
     const requests = new Set<string>();
-    const tests = new Set<string>();
-    for (const { content } of windows.zones.flatMap((zone) => zone.tabs)) {
+    /** Dossier des étapes de chaque test affiché, contrat des endpoints de chaque contrat affiché. */
+    const pages = new Set<string>();
+    for (const { content, step } of windows.zones.flatMap((zone) => zone.tabs)) {
       if (content.kind === "request") requests.add(requestKey(content.projectId, content.path));
-      if (content.kind === "test") tests.add(requestKey(content.projectId, content.path));
+      if (content.kind !== "test" && content.kind !== "contract") continue;
+      pages.add(requestKey(content.projectId, content.path));
+      if (step?.kind === "request") requests.add(requestKey(content.projectId, step.path));
     }
     const active = windows.activeRequest;
     if (active) requests.add(requestKey(active.projectId, active.path));
-    for (const [key, { projectId, path }] of Object.entries(editors)) {
-      if (!requests.has(key) && !tests.has(requestKey(projectId, parentPath(path)))) release(key);
+    for (const [key, { projectId, path, draft }] of Object.entries(editors)) {
+      const shown = [parentPath(path), draft?.contract?.file ?? ""].some((page) =>
+        pages.has(requestKey(projectId, page)),
+      );
+      if (!shown && !requests.has(key)) release(key);
     }
   }
 
@@ -1297,6 +1318,19 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   function stepEditors(projectId: string, test: string): Editor[] {
     return Object.values(editors).filter(
       (editor) => editor.projectId === projectId && parentPath(editor.path) === test,
+    );
+  }
+
+  /**
+   * Requêtes ouvertes par la page du contrat `contract` : liées à lui, sans onglet à elles dans la
+   * fenêtre (docs/plan-contrat-une-page.md, CO12).
+   */
+  function contractEditors(projectId: string, contract: string): Editor[] {
+    return Object.values(editors).filter(
+      ({ projectId: project, path, draft }) =>
+        project === projectId &&
+        draft?.contract?.file === contract &&
+        windows.tabFor({ kind: "request", projectId, path }) === null,
     );
   }
 
@@ -1583,6 +1617,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     removeCheck,
     editors,
     stepEditors,
+    contractEditors,
+    pruneEditors,
     expanded,
     pending,
     loadProject,

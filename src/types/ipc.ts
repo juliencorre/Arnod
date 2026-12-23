@@ -1359,8 +1359,10 @@ export type ContentRef =
   | { kind: "load"; projectId: string; test: string };
 
 /**
- * Étape que montre l'onglet d'un test (docs/plan-test-une-page.md, R1) : une étape requête par le
- * chemin de sa requête, une autre nature par son identifiant dans le schéma.
+ * Ce que montre l'onglet d'un test ou d'un contrat à côté de sa liste. Un test : une étape requête
+ * par le chemin de sa requête, une autre nature par son identifiant dans le schéma
+ * (docs/plan-test-une-page.md, R1). Un contrat : un endpoint par le chemin de sa requête, une
+ * opération sans requête par sa clé (docs/plan-contrat-une-page.md, R1).
  */
 export type ShownStep = { kind: "request"; path: string } | { kind: "other"; id: string };
 
@@ -1370,7 +1372,7 @@ export interface ContentTab {
   content: ContentRef;
   /** Onglet d'aperçu (1.3-a) : ouvert d'un simple clic, remplacé par le prochain aperçu. */
   preview: boolean;
-  /** Onglet d'un test : l'étape qu'il montre, absente tant qu'aucune n'a été montrée (R1). */
+  /** Onglet d'un test ou d'un contrat : ce qu'il montre, absent tant que rien ne l'a été (R1). */
   step?: ShownStep;
 }
 
@@ -1590,11 +1592,11 @@ export interface OperationView {
   /** Méthode envoyable (TRACE ne l'est pas). */
   supported: boolean;
   externalRefs: boolean;
-  /** Requête liée (R4), s'il y en a une. */
-  request: string | null;
+  /** Requêtes liées, dans l'ordre de l'arborescence : la première est l'endpoint (R4). */
+  requests: LinkedView[];
 }
 
-/** Requête liée dont l'opération n'est plus dans le contrat (R11). */
+/** Requête liée dont l'opération n'est plus dans le contrat (R11), ou dont le contrat est illisible. */
 export interface OrphanView {
   path: string;
   name: string;
@@ -3012,8 +3014,12 @@ export interface SearchHit {
   method: string | null;
   /** Ce qui s'ouvre : requête, test, dossier, contrat, endpoint d'une opération. */
   path: string | null;
-  /** Contrat d'une opération, ouvert quand elle n'a pas d'endpoint. */
+  /**
+   * Contrat d'une opération, ouvert quand elle n'a pas d'endpoint, et la clé de l'opération, que sa
+   * page montre (docs/plan-contrat-une-page.md, CO7).
+   */
   contract: string | null;
+  operation: string | null;
   /** Passages du libellé à surligner, en caractères `[début, fin)`. */
   highlight: [number, number][];
 }

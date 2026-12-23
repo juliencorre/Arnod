@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { MARKS, SEVERITIES } from "@/lib/security";
 
+import { barAction } from "../contracts/helpers";
 import type { FakeCore } from "../fakeCore";
 import { PETSTORE_SOURCE } from "../fakeContracts";
 import { boutique } from "../fakeRecette";
@@ -65,7 +66,7 @@ async function click(app: AppWrapper, selector: string, text: string): Promise<v
 
 async function openSecurity(app: AppWrapper): Promise<void> {
   await click(app, ".contract-row__main", "API Commandes");
-  await click(app, ".contract__head button", "Sécurité…");
+  await barAction(app, "Sécurité…");
 }
 
 describe("libellés de la sécurité", () => {

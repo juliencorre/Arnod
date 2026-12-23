@@ -226,11 +226,15 @@ fn r2_une_adresse_trouve_l_operation_ses_voisines_et_ses_appels() {
             ),
         ]
     );
-    // L'opération ouvre son endpoint ; sans endpoint, le contrat.
+    // L'opération ouvre son endpoint ; sans endpoint, le contrat, qui la montre par sa clé.
     let exact = &results.groups[0].hits[0];
     assert_eq!(exact.path.as_deref(), Some("c/creer.yml"));
     assert_eq!(exact.method.as_deref(), Some("POST"));
     assert_eq!(exact.detail, "/orders · API Commandes v2.4.0");
+    let bare = &results.groups[1].hits[0];
+    assert_eq!(bare.path, None);
+    assert_eq!(bare.contract.as_deref(), Some("contracts/commandes.yaml"));
+    assert_eq!(bare.operation.as_deref(), Some("patch /orders/{id}/status"));
 }
 
 #[test]

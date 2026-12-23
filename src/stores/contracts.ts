@@ -2,9 +2,10 @@ import { defineStore } from "pinia";
 import { reactive, ref, watch } from "vue";
 
 import { events, ipc } from "@/lib/ipc";
+import { movedPath } from "@/lib/tree";
 import { contentKey, useWindowsStore } from "@/stores/windows";
 import { useToastStore } from "@/stores/toasts";
-import { useWorkbenchStore } from "@/stores/workbench";
+import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type {
   ContractSource,
   ContractSummary,
@@ -12,6 +13,8 @@ import type {
   FiledTrials,
   GenerateReport,
   ProjectChange,
+  RunView,
+  ShownStep,
 } from "@/types/ipc";
 
 /**
@@ -27,14 +30,15 @@ export interface OpenContract {
   view: ContractView | null;
   /** Lecture impossible (contrat supprimé). */
   loadError: string | null;
-  /** Source modifiée dans la vue « Source » (C9). */
+  /** Source modifiée dans la page « Source » (C9). */
   draft: string;
   saveError: string | null;
-  /** Clés des opérations cochées pour « Créer les requêtes » (C6). */
-  selected: string[];
+  /** Des requêtes sont en cours de création. */
   busy: boolean;
-  /** Vue affichée dans l'onglet. */
-  tab: "operations" | "source";
+  /** Ses endpoints, ou sa source (docs/plan-contrat-une-page.md, CO8). */
+  page: "endpoints" | "source";
+  /** Endpoint choisi (R5) ; sans choix, `defaultEndpoint` dit lequel voir. */
+  chosen: ShownStep | null;
 }
 
 /** Clé d'un contrat ouvert. */
@@ -57,6 +61,11 @@ export function nodeKey(projectId: string, node: ContractNode): string {
   const part =
     node.kind === "resource" ? node.resource : node.kind === "operation" ? node.operation : "";
   return [projectId, node.kind, node.path, part].join("\u0000");
+}
+
+/** Requêtes liées à un contrat, celles qui n'ont plus d'opération comprises. */
+function linkedRequests(view: ContractView): { path: string }[] {
+  return [...view.operations.flatMap((operation) => operation.requests), ...view.orphans];
 }
 
 /** Message d'une erreur, prêt à afficher. */
@@ -110,6 +119,31 @@ export const useContractsStore = defineStore("contracts", () => {
     }
   }
 
+  /** Contrats ouverts d'un projet, par clé. */
+  function openOf(projectId: string): [string, OpenContract][] {
+    return Object.entries(open).filter(([, entry]) => entry.projectId === projectId);
+  }
+
+  /** Relit les contrats ouverts d'un projet. */
+  async function reloadOpen(projectId: string): Promise<void> {
+    await Promise.all(openOf(projectId).map(([key]) => reload(key)));
+  }
+
+  /**
+   * Relit les requêtes rangées sous les contrats d'un projet, et les contrats ouverts dont elles ont
+   * changé : enregistrer une requête relit l'arborescence, sans rien changer à ses contrats.
+   */
+  async function refreshLinks(projectId: string): Promise<void> {
+    const before = lists.value[projectId];
+    if (before) await loadList(projectId);
+    const summary = (list: ContractSummary[] | undefined, path: string): string =>
+      JSON.stringify(list?.find((contract) => contract.path === path) ?? null);
+    const changed = openOf(projectId).filter(
+      ([, { path }]) => !before || summary(before, path) !== summary(lists.value[projectId], path),
+    );
+    await Promise.all(changed.map(([key]) => reload(key)));
+  }
+
   // Arborescence relue (requête créée, renommée, déplacée, supprimée, ici ou ailleurs) : les
   // requêtes rangées sous les contrats aussi (RC9).
   watch(
@@ -118,8 +152,8 @@ export const useContractsStore = defineStore("contracts", () => {
       for (const [projectId, tree] of Object.entries(now)) {
         const previous = before[projectId];
         if (previous === undefined || previous === tree) continue;
-        if (syncing.delete(projectId) || !lists.value[projectId]) continue;
-        loadList(projectId).catch((caught: unknown) => {
+        if (syncing.delete(projectId)) continue;
+        refreshLinks(projectId).catch((caught: unknown) => {
           toasts.showError(caught);
         });
       }
@@ -169,35 +203,94 @@ export const useContractsStore = defineStore("contracts", () => {
     return false;
   }
 
-  /** Ouvre un contrat en onglet, dans la fenêtre qui suit la sélection (Z5) ; en aperçu si `preview`. */
-  function show(projectId: string, path: string, preview = false): Promise<boolean> {
-    return windows.openSelection({ kind: "contract", projectId, path }, preview);
+  /**
+   * Ouvre un contrat en onglet, dans la fenêtre qui suit la sélection (Z5) ; en aperçu si `preview`.
+   * `shown` : l'endpoint que sa page montre (docs/plan-contrat-une-page.md, CO7).
+   */
+  function show(
+    projectId: string,
+    path: string,
+    preview = false,
+    shown?: ShownStep,
+  ): Promise<boolean> {
+    return windows.openSelection({ kind: "contract", projectId, path }, preview, shown);
   }
 
+  /** Sa source a changé sans être enregistrée. */
   function isDirty(key: string): boolean {
     const entry = open[key];
     return !!entry?.view && entry.draft !== entry.view.source;
   }
 
-  /** Nouvelle vue du cœur ; une source modifiée ici est gardée. */
+  /** Nouvelle vue du cœur ; une source modifiée ici est gardée, l'endpoint choisi aussi. */
   function apply(key: string, view: ContractView): void {
     const entry = open[key];
     if (!entry) return;
     const keepDraft = isDirty(key);
-    const before = entry.view;
+    entry.chosen = keptChoice(entry, view);
     entry.view = view;
     entry.loadError = null;
     if (!keepDraft) entry.draft = view.source;
-    // Cochées par défaut : les opérations sans requête (C6).
-    const creatable = view.operations
-      .filter((o) => o.supported && o.request === null)
-      .map((o) => o.key);
-    entry.selected =
-      before === null
-        ? creatable
-        : entry.selected
-            .filter((k) => creatable.includes(k))
-            .concat(creatable.filter((k) => !before.operations.some((o) => o.key === k)));
+  }
+
+  /**
+   * L'endpoint choisi, le contrat relu. Sa requête l'a quitté (corbeille, lien retiré, déplacée) : son
+   * opération reste montrée, et la retrouve si on annule (R5). Supprimée hors d'Arnod avec un
+   * brouillon, la requête attend une décision (CO12).
+   */
+  function keptChoice(entry: OpenContract, view: ContractView): ShownStep | null {
+    const { projectId, chosen } = entry;
+    if (chosen?.kind !== "request" || linkedRequests(view).some((r) => r.path === chosen.path))
+      return chosen;
+    if (workbench.editors[requestKey(projectId, chosen.path)]?.removedOnDisk) return chosen;
+    const left = entry.view?.operations.find((o) => o.requests.some((r) => r.path === chosen.path));
+    return left && view.operations.some((o) => o.key === left.key)
+      ? { kind: "other", id: left.key }
+      : chosen;
+  }
+
+  /** Choisit l'endpoint montré par la page d'un contrat (R5). */
+  function choose(key: string, shown: ShownStep): void {
+    const entry = open[key];
+    if (entry) entry.chosen = shown;
+  }
+
+  /** Montre les endpoints d'un contrat, ou sa source (CO8). */
+  function setPage(key: string, page: OpenContract["page"]): void {
+    const entry = open[key];
+    if (entry) entry.page = page;
+  }
+
+  /**
+   * Une requête renommée ou déplacée garde sa place dans les contrats affichés, et reste choisie,
+   * avant qu'ils ne soient relus.
+   */
+  function follow(projectId: string, from: string, to: string): void {
+    for (const [, { view, chosen }] of openOf(projectId)) {
+      const paths = view ? linkedRequests(view) : [];
+      if (chosen?.kind === "request") paths.push(chosen);
+      for (const item of paths) item.path = movedPath(item.path, from, to) ?? item.path;
+    }
+  }
+
+  /** Requêtes liées à un contrat, d'après son onglet, sinon d'après la barre latérale. */
+  function requestsOf(projectId: string, path: string): ReadonlySet<string> {
+    const view = open[contractKey(projectId, path)]?.view;
+    if (view) return new Set(linkedRequests(view).map((request) => request.path));
+    const summary = lists.value[projectId]?.find((contract) => contract.path === path);
+    const linked = [
+      ...(summary?.resources ?? []).flatMap((r) => r.operations).flatMap((o) => o.requests),
+      ...(summary?.unplaced ?? []),
+    ];
+    return new Set(linked.map((request) => request.path));
+  }
+
+  /** Dernier run du projet, si c'est celui de ce contrat ; sinon `null`. */
+  function runOf(projectId: string, path: string): RunView | null {
+    const run = workbench.runs[projectId];
+    if (!run || run.contract === null) return null;
+    const linked = requestsOf(projectId, path);
+    return run.items.some((item) => linked.has(item.path)) ? run : null;
   }
 
   /** Contrat d'un onglet, lu une fois. */
@@ -212,13 +305,13 @@ export const useContractsStore = defineStore("contracts", () => {
       loadError: null,
       draft: "",
       saveError: null,
-      selected: [],
       busy: false,
-      tab: sourceFirst.delete(key) ? "source" : "operations",
+      page: sourceFirst.delete(key) ? "source" : "endpoints",
+      chosen: null,
     };
     await reload(key);
     const entry = open[key];
-    if (entry.view?.error) entry.tab = "source";
+    if (entry.view?.error) entry.page = "source";
     return entry;
   }
 
@@ -295,10 +388,9 @@ export const useContractsStore = defineStore("contracts", () => {
   }
 
   /**
-   * Met un contrat à la corbeille (C11) ; ses onglets se ferment partout et ses requêtes reviennent
-   * dans le référentiel de tests (R6).
+   * Met un contrat à la corbeille (C11), avec « Annuler » dans la notification (ER1) ; ses onglets se
+   * ferment partout et ses requêtes reviennent dans le référentiel de tests (R6).
    */
-  /** Met un contrat à la corbeille, avec « Annuler » dans la notification (ER1). */
   async function remove(projectId: string, path: string, name: string): Promise<void> {
     const undoToken = await ipc.contractDelete(projectId, path, false);
     await windows.load();
@@ -313,19 +405,6 @@ export const useContractsStore = defineStore("contracts", () => {
         },
       },
     });
-  }
-
-  function toggle(key: string, operation: string): void {
-    const entry = open[key];
-    if (!entry) return;
-    entry.selected = entry.selected.includes(operation)
-      ? entry.selected.filter((k) => k !== operation)
-      : [...entry.selected, operation];
-  }
-
-  function setSelection(key: string, operations: string[]): void {
-    const entry = open[key];
-    if (entry) entry.selected = operations;
   }
 
   /**
@@ -365,13 +444,13 @@ export const useContractsStore = defineStore("contracts", () => {
     return report;
   }
 
-  /** Crée les requêtes des opérations cochées (C6) et en fait le bilan. */
-  async function generate(key: string): Promise<GenerateReport | null> {
+  /** Crée les requêtes de ces opérations du contrat `key` (C6, CO4) et en fait le bilan. */
+  async function generate(key: string, operations: string[]): Promise<GenerateReport | null> {
     const entry = open[key];
-    if (!entry?.view || entry.busy || entry.selected.length === 0) return null;
+    if (!entry?.view || entry.busy || operations.length === 0) return null;
     entry.busy = true;
     try {
-      const report = await createRequests(entry.projectId, entry.path, entry.selected);
+      const report = await createRequests(entry.projectId, entry.path, operations);
       const count = report.created.length;
       let message =
         count === 0
@@ -403,6 +482,28 @@ export const useContractsStore = defineStore("contracts", () => {
     return created;
   }
 
+  /** « Créer » dans la page du contrat `key` (CO4) : l'endpoint est créé, puis montré sur place. */
+  async function createShown(key: string, operation: string): Promise<void> {
+    const entry = open[key];
+    if (!entry || entry.busy) return;
+    entry.busy = true;
+    try {
+      const path = await createRequest(entry.projectId, entry.path, operation);
+      choose(key, { kind: "request", path });
+    } finally {
+      entry.busy = false;
+    }
+  }
+
+  /** « Dupliquer » dans la page du contrat `key` : la copie y prend la place de l'original. */
+  async function duplicateShown(key: string, request: string): Promise<void> {
+    const entry = open[key];
+    if (!entry) return;
+    const copy = await workbench.duplicate(entry.projectId, request, false);
+    await reload(key);
+    choose(key, { kind: "request", path: copy });
+  }
+
   /** Opération sans requête cliquée dans la barre latérale : crée sa requête et l'ouvre (RC3). */
   async function createForOperation(
     projectId: string,
@@ -418,18 +519,12 @@ export const useContractsStore = defineStore("contracts", () => {
     }
   }
 
-  /** Exécute les requêtes du contrat de l'onglet `key` (C10). */
-  async function run(key: string): Promise<void> {
-    const entry = open[key];
-    if (entry) await runContract(entry.projectId, entry.path);
-  }
-
   /**
-   * Exécute les requêtes liées au contrat `path` (C10), depuis son onglet ou la ▶ de sa ligne
-   * (étude des parcours, S4, X7). Sans environnement actif, le run ne part pas et la notification
-   * le dit, avec la page des environnements pour en choisir un.
+   * Exécute les requêtes liées au contrat `path` (C10) : depuis sa page, où le run s'affiche
+   * (`stay`), ou par la ▶ de sa ligne (étude des parcours, S4, X7). Sans environnement actif, le run
+   * ne part pas et la notification le dit, avec la page des environnements pour en choisir un.
    */
-  async function runContract(projectId: string, path: string): Promise<void> {
+  async function runContract(projectId: string, path: string, stay = false): Promise<void> {
     try {
       await workbench.peekEnvironments(projectId);
       if (!workbench.activeEnvironment(projectId)) {
@@ -439,31 +534,22 @@ export const useContractsStore = defineStore("contracts", () => {
         });
         return;
       }
-      await workbench.runContract(projectId, path);
+      await workbench.runContract(projectId, path, false, stay);
     } catch (caught) {
       toasts.showError(caught);
     }
   }
 
-  /** Opération à montrer dans l'onglet de son contrat (« Voir l'opération », S4). */
-  const operationFocus = ref<{ key: string; operation: string } | null>(null);
-
   /**
-   * « Voir l'opération » d'une ligne du run d'un contrat (3.1-g, S4) : ouvre l'onglet du contrat
-   * de la requête `request` sur son opération. Une requête hors de toute opération est signalée.
+   * « Voir l'opération » d'une ligne du run d'un contrat (3.1-g, S4) : ouvre la page du contrat de la
+   * requête `request` sur cet endpoint. Une requête hors de toute opération est signalée.
    */
   async function showOperation(projectId: string, request: string): Promise<void> {
     if (!lists.value[projectId]) await loadList(projectId);
     for (const contract of lists.value[projectId] ?? []) {
-      const operation = contract.resources
-        .flatMap((resource) => resource.operations)
-        .find((o) => o.requests.some((r) => r.path === request));
-      if (!operation) continue;
-      operationFocus.value = {
-        key: contractKey(projectId, contract.path),
-        operation: operation.key,
-      };
-      await show(projectId, contract.path);
+      const operations = contract.resources.flatMap((resource) => resource.operations);
+      if (!operations.some((o) => o.requests.some((r) => r.path === request))) continue;
+      await show(projectId, contract.path, false, { kind: "request", path: request });
       return;
     }
     toasts.show("Cette requête n'est liée à aucune opération d'un contrat.", { tone: "error" });
@@ -471,17 +557,15 @@ export const useContractsStore = defineStore("contracts", () => {
 
   /**
    * Modification faite dans une autre fenêtre (F11). Une arborescence relue relit les contrats
-   * (observateur ci-dessus) ; un contrat ajouté ou supprimé relit aussi l'arborescence (RC9).
+   * (observateur ci-dessus) ; un contrat ajouté, modifié ou supprimé relit aussi l'arborescence (RC9).
    */
   async function onProjectChange(change: ProjectChange): Promise<void> {
     if (change.origin === windows.label) return;
-    if (change.scope !== "contracts" && change.scope !== "tree") return;
-    const { projectId } = change;
-    if (change.scope === "contracts") await sync(projectId);
-    // Arborescence ou contrat changé : les liens des onglets ouverts aussi.
-    for (const [key, entry] of Object.entries(open)) {
-      if (entry.projectId === projectId) await reload(key);
-    }
+    const { projectId, scope } = change;
+    if (scope === "contracts") await sync(projectId);
+    // Sans arborescence chargée ici, l'observateur n'a rien vu : les liens ont pu changer.
+    if (scope === "contracts" || (scope === "tree" && !workbench.trees[projectId]))
+      await reloadOpen(projectId);
   }
 
   async function subscribe(): Promise<void> {
@@ -502,14 +586,20 @@ export const useContractsStore = defineStore("contracts", () => {
     into: string | null,
   ): Promise<FiledTrials> {
     const filed = await ipc.trialFile(inbox, contract, target, into);
-    await Promise.all([sync(inbox), workbench.trees[target] ? sync(target) : Promise.resolve()]);
+    await syncFiling(inbox, target);
     return filed;
+  }
+
+  /** Relit les deux projets d'un rangement, leurs contrats ouverts compris. */
+  async function syncFiling(inbox: string, target: string): Promise<void> {
+    await Promise.all([sync(inbox), workbench.trees[target] ? sync(target) : Promise.resolve()]);
+    await Promise.all([reloadOpen(inbox), reloadOpen(target)]);
   }
 
   /** « Annuler » un rangement : les essais reviennent dans « Non classés ». */
   async function undoFiling(inbox: string, target: string, token: string): Promise<void> {
     await ipc.trialFileUndo(token);
-    await Promise.all([sync(inbox), workbench.trees[target] ? sync(target) : Promise.resolve()]);
+    await syncFiling(inbox, target);
   }
 
   return {
@@ -527,19 +617,22 @@ export const useContractsStore = defineStore("contracts", () => {
     openTab,
     reload,
     release,
+    choose,
+    setPage,
+    follow,
+    requestsOf,
+    runOf,
     add,
     importFile,
     replaceFromFile,
     save,
     remove,
-    toggle,
-    setSelection,
     generate,
     createRequest,
+    createShown,
+    duplicateShown,
     createForOperation,
-    run,
     runContract,
-    operationFocus,
     showOperation,
     onProjectChange,
     subscribe,

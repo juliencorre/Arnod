@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
  * Une requête et sa réponse (docs/plan-requete-allegee.md, RA1, RA12 ; docs/plan-test-une-page.md,
- * PT3, PT15) : tout l'onglet d'une requête, ou le détail d'une étape dans l'onglet de son test
- * (`step`). L'éditeur tient la ligne de titre et l'adresse sur toute la largeur, puis l'envoi et la
+ * PT3, PT15 ; docs/plan-contrat-une-page.md, CO3) : tout l'onglet d'une requête, ou le détail d'une
+ * étape dans la page de son test (`step`), d'un endpoint dans celle de son contrat (`inContract`).
+ * L'éditeur tient la ligne de titre et l'adresse sur toute la largeur, puis l'envoi et la
  * réponse, côte à côte ou l'un sous l'autre (F6). En automatique, la réponse passe dessous quand il
  * reste moins de 53,75 rem de large (860 px par défaut). Quand la réponse a sa fenêtre, seul l'envoi
  * est montré (docs/plan-resultat-detachable.md, R3).
@@ -35,6 +36,8 @@ const props = defineProps<{
   placement: Placement;
   /** Étape montrée par l'onglet de son test ; absente dans l'onglet d'une requête. */
   step?: StepPlace;
+  /** Endpoint montré par la page de son contrat. */
+  inContract?: boolean;
 }>();
 /** « Fermer l'onglet » (`removed` : fichier supprimé hors d'Arnod, brouillon abandonné). */
 const emit = defineEmits<{ close: [removed: boolean] }>();
@@ -90,15 +93,17 @@ onBeforeUnmount(() => {
   <div ref="root" class="request-pane">
     <div v-if="editor?.loadError" class="request-pane__missing" role="alert">
       <p>{{ editor.loadError }}</p>
-      <!-- Une étape illisible laisse la page de son test ouverte (PT16). -->
-      <BaseButton v-if="!step" @click="emit('close', false)">Fermer l'onglet</BaseButton>
+      <!-- Illisible, elle laisse ouverte la page qui la montre (PT16, CO12). -->
+      <BaseButton v-if="!step && !inContract" @click="emit('close', false)"
+        >Fermer l'onglet</BaseButton
+      >
     </div>
     <p v-else-if="!editor?.draft" class="request-pane__loading">Chargement…</p>
     <!-- Lot I : brouillon en conflit avec le disque, ou fichier supprimé hors d'Arnod. -->
     <ConflictPanel
       v-else-if="editor.conflict || editor.removedOnDisk"
       :editor-key="key"
-      :in-test="step !== undefined"
+      :page="step ? 'test' : inContract ? 'contract' : undefined"
       @close="emit('close', true)"
     />
     <!-- Une autre requête recrée l'éditeur ; la même, renommée ou déplacée, le garde. -->
@@ -109,6 +114,7 @@ onBeforeUnmount(() => {
       :stacked="below"
       :alone="windows.resultDetached"
       :step="step"
+      :in-contract="inContract"
     >
       <template #response>
         <component

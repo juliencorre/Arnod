@@ -3,7 +3,7 @@
  * qui tiennent dans la barre (1.3-b), ordre d'utilisation (1.3-c), exécution en cours (◐, 1.3-a).
  * Fonctions pures : l'ordre et l'état viennent du cœur, l'interface ne fait que les montrer.
  */
-import type { ContentRef, RunView } from "@/types/ipc";
+import type { ContentRef, ContentTab, RunView } from "@/types/ipc";
 
 /**
  * Indices des onglets visibles quand la barre mesure `available` pixels : les premiers qui
@@ -50,24 +50,37 @@ export function byUse<T extends { id: string }>(
   return [...ordered, ...tabs.filter((tab) => !recent.includes(tab.id))];
 }
 
+/**
+ * Requête de ce projet que montre un onglet : la sienne, ou l'endpoint choisi dans la page de son
+ * contrat (docs/plan-contrat-une-page.md, CO7).
+ */
+export function requestShown(tab: ContentTab | null, projectId: string): string | null {
+  const content = tab?.content;
+  if (content?.kind === "request") return content.projectId === projectId ? content.path : null;
+  if (content?.kind !== "contract" || content.projectId !== projectId) return null;
+  return tab?.step?.kind === "request" ? tab.step.path : null;
+}
+
 /** Ce que l'interface sait des exécutions en cours, pour ◐. */
 export interface Activity {
-  /** Envoi en cours de cette requête, ou d'une étape de ce test. */
+  /** Envoi en cours de cette requête, d'une étape de ce test ou d'un endpoint de ce contrat. */
   sending: (projectId: string, path: string) => boolean;
   /** Run du projet, ou `null`. */
   run: (projectId: string) => RunView | null | undefined;
   /** Run lancé par une campagne (V7 C1), ou `null`. */
   campaignRun?: (projectId: string, version: string, id: string) => string | null;
+  /** Requêtes liées à ce contrat. */
+  linked?: (projectId: string, contract: string) => ReadonlySet<string>;
 }
 
 /**
  * Le contenu s'exécute-t-il (◐, 1.3-a) ? Une requête en cours d'envoi ou jouée par un run en
- * cours, un test dont une étape est envoyée ou jouée, le run d'un projet tant qu'il n'est pas fini.
+ * cours, un test dont une étape est envoyée ou jouée, un contrat dont un endpoint l'est, le run d'un
+ * projet tant qu'il n'est pas fini.
  */
 export function isRunning(content: ContentRef, activity: Activity): boolean {
   if (
     content.kind === "result" ||
-    content.kind === "contract" ||
     content.kind === "importReport" ||
     content.kind === "environments" ||
     content.kind === "mock" ||
@@ -100,6 +113,17 @@ export function isRunning(content: ContentRef, activity: Activity): boolean {
         ) ??
           false)
       );
+    case "contract": {
+      const linked = activity.linked?.(content.projectId, content.path);
+      return (
+        activity.sending(content.projectId, content.path) ||
+        (live?.items.some(
+          (item) =>
+            linked?.has(item.path) && (item.status === "running" || item.status === "pending"),
+        ) ??
+          false)
+      );
+    }
     case "request":
       return (
         activity.sending(content.projectId, content.path) ||
