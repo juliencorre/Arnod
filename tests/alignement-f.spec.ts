@@ -13,6 +13,7 @@ import { brunoReport, brunoSource } from "./fakeImports";
 import { newRequest } from "./fakeWorkbench";
 import { BOUTIQUE, BOUTIQUE_TESTS, boutiqueSnapshot } from "./fixtures";
 import { type AppWrapper, mountApp } from "./mountApp";
+import { chooseWorkspaceCommand } from "./switcher";
 import { openProject } from "./workbench/helpers";
 
 let app: AppWrapper | undefined;
@@ -43,8 +44,7 @@ describe("« Importer… » d'« Ajouter un projet » par l'import unique (AM40,
     core.imports.sources[BRUNO] = brunoSource(BRUNO);
     core.imports.picked = BRUNO;
     app = await mountApp();
-    await app.get("main .add-card").trigger("click");
-    await flushPromises();
+    await chooseWorkspaceCommand(app, "Ajouter un projet existant…");
 
     const choice = app
       .findAll("dialog[open] .choice")

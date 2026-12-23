@@ -296,6 +296,19 @@ export const useCampaignsStore = defineStore("campaigns", () => {
 
   // --- Campagnes -----------------------------------------------------------------------------
 
+  /**
+   * « Nouvelle campagne… » de l'accueil du projet (docs/plan-accueil-du-projet.md, PA2) : dans la
+   * validation de la version en cours, sinon dans la dernière ; sans validation, elle se crée
+   * d'abord.
+   */
+  async function startCampaign(projectId: string): Promise<void> {
+    const known = (lists.value[projectId] ?? (await load(projectId))).validations;
+    const target = known.find((v) => v.state === "inProgress") ?? known.at(-1);
+    dialog.value = target
+      ? { kind: "newCampaign", projectId, version: target.version, plan: null }
+      : { kind: "newValidation", projectId, version: null };
+  }
+
   async function createCampaign(
     projectId: string,
     version: string,
@@ -475,6 +488,7 @@ export const useCampaignsStore = defineStore("campaigns", () => {
     openPlan,
     createValidation,
     removeValidation,
+    startCampaign,
     createCampaign,
     edit,
     removeCampaign,

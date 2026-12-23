@@ -11,5 +11,7 @@ pub mod render;
 #[cfg(test)]
 mod tests;
 
-pub use parse::{CurlRequest, Ignored, Secret, parse, take_secrets};
+pub use parse::{
+    CurlRequest, Ignored, Secret, identifies, is_curl, parse, take_secrets, take_secrets_among,
+};
 pub use render::{command, render};

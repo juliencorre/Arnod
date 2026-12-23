@@ -37,8 +37,8 @@ import CampaignTab from "@/components/campaigns/CampaignTab.vue";
 import PlanTab from "@/components/campaigns/PlanTab.vue";
 import ValidationTab from "@/components/campaigns/ValidationTab.vue";
 import RequirementsTab from "@/components/recette/RequirementsTab.vue";
+import ProjectHome from "@/components/projects/ProjectHome.vue";
 import FolderTab from "@/components/zones/FolderTab.vue";
-import ProjectWelcome from "@/components/zones/ProjectWelcome.vue";
 import RequestTab from "@/components/zones/RequestTab.vue";
 import ResultTab from "@/components/zones/ResultTab.vue";
 import TestTab from "@/components/zones/TestTab.vue";
@@ -126,6 +126,7 @@ function where(tab: ContentTab): string {
     return folder === "" ? project : folder;
   }
   if (content.kind === "contract") return "Contrats de service";
+  if (content.kind === "home") return "Accueil du projet";
   return project;
 }
 
@@ -726,11 +727,17 @@ const welcome = computed(
           :requirement-id="activeTab.content.id"
           :folder="activeTab.content.folder"
         />
+        <ProjectHome
+          v-else-if="activeTab.content.kind === 'home'"
+          :key="activeTab.id"
+          tab
+          :project-id="activeTab.content.projectId"
+        />
         <div v-else class="zone__run">
           <RunPanel :project-id="activeTab.content.projectId" />
         </div>
       </template>
-      <ProjectWelcome v-else-if="welcome && projectId" :project-id="projectId" />
+      <ProjectHome v-else-if="welcome && projectId" :key="projectId" :project-id="projectId" />
       <p v-else class="zone__empty">
         Zone vide : ouvrez une requête dans la barre latérale, ou glissez un onglet ici.
       </p>

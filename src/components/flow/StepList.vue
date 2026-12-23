@@ -22,6 +22,7 @@ import {
   stepMark,
   stepName,
   stepRequest,
+  stepStatus,
   type ChainLink,
   type PaletteEntry,
   type StepMark,
@@ -70,11 +71,14 @@ interface Row {
 function rowOf(step: FlowStep, index: number): Row {
   const { steps, info } = props.view;
   const request = step.kind === "request" ? stepRequest(step, steps) : null;
-  const status = request ? workbench.statuses[props.projectId]?.[request.path] : null;
+  const statuses = workbench.statuses[props.projectId];
   return {
     id: step.id,
     name: stepName(step, steps),
-    mark: stepMark(stepItem(props.items, props.path, step.id), status),
+    mark: stepMark(
+      stepItem(props.items, props.path, step.id),
+      stepStatus(step, steps, props.path, statuses),
+    ),
     step,
     gives: request?.extractions ?? info.find((i) => i.id === step.id)?.extracts ?? [],
     links: chainLinks(props.flow, index),

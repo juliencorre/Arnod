@@ -539,6 +539,42 @@ impl Notifier for Recorder {
     }
 }
 
+/// Notificateur lent à la première diffusion des statuts, le temps qu'une autre la rattrape.
+#[derive(Default)]
+struct SlowFirst {
+    calls: std::sync::atomic::AtomicUsize,
+    shown: Mutex<Statuses>,
+}
+
+impl Notifier for SlowFirst {
+    fn run_changed(&self, _project: Uuid, _run: &RunView) {}
+
+    fn statuses_changed(&self, _project: Uuid, statuses: &Statuses) {
+        if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        *self.shown.lock().unwrap() = statuses.clone();
+    }
+}
+
+/// R4 : deux requêtes d'un run qui finissent presque ensemble ; la dernière diffusion est la plus
+/// récente, sinon une marque manque dans la fenêtre jusqu'au changement suivant.
+#[test]
+fn r4_deux_statuts_simultanes_se_diffusent_dans_l_ordre() {
+    let f = fixture();
+    let window = Arc::new(SlowFirst::default());
+    f.bench.set_notifier(window.clone());
+    std::thread::scope(|scope| {
+        scope.spawn(|| f.bench.record_status(&f.ctx, "a.yml", true, Some(200)));
+        scope.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            f.bench.record_status(&f.ctx, "b.yml", true, Some(201));
+        });
+    });
+    let shown = window.shown.lock().unwrap();
+    assert_eq!(shown.keys().collect::<Vec<_>>(), ["a.yml", "b.yml"]);
+}
+
 /// Serveur qui répond 200 sur `/ok` et 500 sur `/ko`.
 async fn ok_ko_server() -> MockServer {
     let server = MockServer::start().await;
@@ -828,13 +864,23 @@ fn r5_les_statuts_suivent_renommage_et_suppression() {
     f.bench.record_status(&f.ctx, "D/a.yml", true, Some(200));
     f.bench.record_status(&f.ctx, "D/b.yml", false, None);
     f.bench.rename_status(&f.ctx, "D", "E");
-    let statuses = f.bench.statuses(&f.ctx);
+    // Le dossier porte le verdict de ses requêtes (`docs/plan-accueil-du-projet.md`, R1).
+    let shown = |f: &Fixture| -> Vec<(String, bool)> {
+        f.bench
+            .statuses(&f.ctx)
+            .into_iter()
+            .map(|(path, status)| (path, status.passed))
+            .collect()
+    };
+    let expected = |list: &[(&str, bool)]| -> Vec<(String, bool)> {
+        list.iter().map(|(p, ok)| ((*p).to_owned(), *ok)).collect()
+    };
     assert_eq!(
-        statuses.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["E/a.yml", "E/b.yml"]
+        shown(&f),
+        expected(&[("E", false), ("E/a.yml", true), ("E/b.yml", false)])
     );
     f.bench.remove_status(&f.ctx, "E/b.yml");
-    assert_eq!(f.bench.statuses(&f.ctx).len(), 1);
+    assert_eq!(shown(&f), expected(&[("E", true), ("E/a.yml", true)]));
     // Rien ne change : rien n'est diffusé.
     f.bench.rename_status(&f.ctx, "absent", "ailleurs");
     assert_eq!(recorder.statuses.lock().unwrap().len(), 4);

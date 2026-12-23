@@ -596,8 +596,20 @@ describe("Arnod, de bout en bout", () => {
     await closeSwitcher();
   });
 
-  it("ajoute un projet existant au workspace (2c, W6)", async () => {
-    await browser.$("main .add-card").click();
+  it("ajoute un projet existant au workspace, depuis « ⋯ » (1.1-a ter, W6, PA9)", async () => {
+    // Un seul bouton plein, « + Nouveau projet » : le reste de la page est sous « ⋯ ».
+    await browser.$(".workspace-home__more").click();
+    const entries = '.workspace-home [role="menuitem"]';
+    await waitForAny(entries, "menu « ⋯ » du workspace attendu");
+    expect(await browser.$$(entries).map((entry) => entry.getText())).toEqual([
+      expect.stringContaining("Renommer"),
+      expect.stringContaining("Changer la couleur"),
+      "Ajouter un projet existant…",
+      "Ouvrir un dossier…",
+      "Importer…",
+    ]);
+    await screenshot(browser, "03b-workspace-actions");
+    await clickText(entries, "Ajouter un projet existant…");
     const dialog = browser.$("dialog[open]");
     await dialog.waitForDisplayed();
     expect(await dialog.$("h2").getText()).toBe("Ajouter un projet à « Boutique »");
@@ -1281,6 +1293,7 @@ describe("Contrats de services", () => {
     );
     await browser.$(".source__state").waitForExist({ reverse: true, timeout: 10_000 });
     await browser.$(".source__back").click();
+    expect(await endpoints()).toHaveLength(3);
   });
 
   it("exécute le contrat dans sa page : réponses conformes (C10, CO5)", async () => {
@@ -1772,23 +1785,20 @@ describe("Premier usage : assertions, run et statuts", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
 
   /**
-   * Ligne de l'arborescence (référentiel de tests) dont le nom est `name`. `countTone` : jeton de
-   * couleur de la marque du compteur (`success`, `danger`, `muted`), comparé à la couleur
-   * calculée ; le rapport « réussies / exécutées » reste estompé (1.2-h).
+   * Ligne de l'arborescence (référentiel de tests) dont le nom est `name` : sa marque et le jeton de
+   * sa couleur (`success`, `danger`), comparé à la couleur calculée.
    */
-  async function treeRow(
-    name: string,
-  ): Promise<{ status: string; count: string; countTone: string } | null> {
+  async function treeRow(name: string): Promise<{ status: string; tone: string } | null> {
     return browser.execute((label) => {
       const item = Array.from(document.querySelectorAll('aside [role="treeitem"]')).find(
         (row) => row.querySelector(".row__name")?.textContent.trim() === label,
       );
       if (!item) return null;
-      const count = item.querySelector(".row__count");
+      const mark = item.querySelector(".row__status");
       const tone = (el: Element | null): string => {
         if (!el) return "";
         const color = getComputedStyle(el).color;
-        for (const token of ["success", "danger", "muted"]) {
+        for (const token of ["success", "danger"]) {
           const probe = document.createElement("span");
           probe.style.color = `var(--color-${token})`;
           document.body.append(probe);
@@ -1798,11 +1808,7 @@ describe("Premier usage : assertions, run et statuts", () => {
         }
         return color;
       };
-      return {
-        status: item.querySelector(".row__status")?.textContent.trim() ?? "",
-        count: count?.getAttribute("title") ?? "",
-        countTone: tone(count?.querySelector(".status-count__mark") ?? null),
-      };
+      return { status: mark?.textContent.trim() ?? "", tone: tone(mark) };
     }, name);
   }
 
@@ -2022,10 +2028,9 @@ describe("Premier usage : assertions, run et statuts", () => {
       async () => (await browser.$(".run__side .run__code").getText()).startsWith("201"),
       { timeoutMsg: "réponse de la ligne du run attendue" },
     );
-    // La barre latérale suit le run (R4, R6) ; l'étape non jouée garde son statut (lot E, R3).
-    expect((await treeRow("Commandes"))?.count).toBe("1 réussie sur 2 exécutées (2 requêtes)");
-    // Un échec colore la marque du compteur en rouge, jamais grise (ST2, R6 ; 1.2-h).
-    expect((await treeRow("Commandes"))?.countTone).toBe("danger");
+    // La barre latérale suit le run (R4, R6) : le test n'a qu'une marque, celle de sa dernière
+    // exécution, rouge en échec (PA10, ST2, 1.2-h).
+    expect(await treeRow("Commandes")).toEqual({ status: "✕, en échec", tone: "danger" });
     expect((await treeRow("Créer une commande"))?.status).toBe("✕, en échec");
     await screenshot(browser, "20-run-dossier");
 
@@ -2033,8 +2038,7 @@ describe("Premier usage : assertions, run et statuts", () => {
     await browser.waitUntil(async () => (await progress.getText()).includes("non jouée"), {
       timeoutMsg: "échec ignoré attendu",
     });
-    expect((await treeRow("Commandes"))?.count).toBe("2 réussies sur 2 exécutées (2 requêtes)");
-    expect((await treeRow("Commandes"))?.countTone).toBe("success");
+    expect(await treeRow("Commandes")).toEqual({ status: "✓, réussi", tone: "success" });
   });
 
   it("au redémarrage, les statuts et le dernier run sont relus (ST4)", async () => {
@@ -2047,7 +2051,7 @@ describe("Premier usage : assertions, run et statuts", () => {
     });
     expect((await treeRow("Créer une commande"))?.status).toBe("✓, réussie");
     expect((await treeRow("Lister les commandes"))?.status).toBe("✓, réussie");
-    expect((await treeRow("Commandes"))?.count).toBe("2 réussies sur 2 exécutées (2 requêtes)");
+    expect((await treeRow("Commandes"))?.status).toBe("✓, réussi");
   });
 });
 
@@ -3653,6 +3657,214 @@ describe("Créer en glissant - Ajouter un endpoint à un test (3.2-c à 3.2-c te
   });
 });
 
+describe("Accueil d'un projet (1.2-d, 1.2-d ter à 1.2-d septies)", () => {
+  const NAME = "suivi-clients";
+  const TEST = "GET clients 42";
+  const project = () => path.join(sandbox.home, "arnod", NAME);
+  let server: Server;
+  let url = "";
+  /** Faux : `GET /clients/42` répond 404, et le test qui attend son client casse. */
+  let known = true;
+  /** Réponses retenues, le temps de voir une exécution en cours ; `null` : rien n'attend. */
+  let held: (() => void)[] | null = null;
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      const answer = (): void => {
+        const found = request.url === "/clients/42" && known;
+        response.writeHead(found ? 200 : 404, { "Content-Type": "application/json" });
+        response.end(JSON.stringify(found ? { id: 42 } : { message: "client inconnu" }));
+      };
+      if (held) held.push(answer);
+      else answer();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  });
+
+  afterAll(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+    });
+  });
+
+  /** Listes de l'accueil : leur titre, puis « nom | détail | date » de chaque ligne. */
+  function lists(): Promise<Record<string, string[]>> {
+    return browser.execute(() => {
+      const text = (root: Element, css: string): string =>
+        root.querySelector(css)?.textContent.trim() ?? "";
+      return Object.fromEntries(
+        Array.from(document.querySelectorAll(".home-list")).map((list) => [
+          text(list, ".home-list__title"),
+          Array.from(list.querySelectorAll("[data-home-row]")).map((row) =>
+            [".home-list__name", ".home-list__detail", ".home-list__when"]
+              .map((css) => text(row, css))
+              .join(" | "),
+          ),
+        ]),
+      );
+    });
+  }
+
+  async function waitForLists(expected: Record<string, string[]>): Promise<void> {
+    let shown: Record<string, string[]> = {};
+    try {
+      await browser.waitUntil(
+        async () => {
+          shown = await lists();
+          return JSON.stringify(shown) === JSON.stringify(expected);
+        },
+        { timeout: 15_000 },
+      );
+    } catch {
+      throw new Error(
+        `listes de l'accueil ${JSON.stringify(expected)} attendues, ${JSON.stringify(shown)} montrées`,
+      );
+    }
+  }
+
+  /** Un clic sur le nom du projet, dans la barre latérale. */
+  async function showHome(): Promise<void> {
+    await browser.execute((name) => {
+      const row = Array.from(document.querySelectorAll<HTMLElement>("aside .project__main")).find(
+        (button) => button.querySelector(".project__name")?.textContent.trim() === name,
+      );
+      if (!row) throw new Error(`projet « ${name} » absent de la barre latérale`);
+      row.click();
+    }, NAME);
+    await browser.$(".home-bar").waitForDisplayed({ timeout: 10_000 });
+  }
+
+  /**
+   * Met `text` dans le champ de l'accueil et valide. Le presse-papiers ne se pilote pas : comme le
+   * navigateur au collage dans un champ d'une ligne, chaque retour à la ligne devient un espace.
+   */
+  async function paste(text: string): Promise<void> {
+    await browser.$(".paste__input").setValue(text.replaceAll("\n", " "));
+    await browser.keys("Enter");
+  }
+
+  it("un projet vide s'ouvre sur ses quatre départs ; une saisie refusée le dit sur place (PA3, PA7)", async () => {
+    // Des onglets sont ouverts : l'accueil du nouveau projet en prend un, sans en fermer.
+    await chooseWorkspace("Tous les projets");
+    await browser.$("aside .sidebar__add").click();
+    await clickText('aside [role="menuitem"]', "Nouveau projet…");
+    const dialog = browser.$("dialog[open]");
+    await dialog.waitForDisplayed();
+    await dialog.$("input").setValue(NAME);
+    await dialog.$("button=Créer le projet").click();
+    await browser.$(".home .starts").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$(".home-bar__title").getText()).toBe(NAME);
+    expect(await browser.$$(".starts__action").map((action) => action.getText())).toEqual([
+      "Importer…",
+      "+ Contrat",
+      "+ Test",
+      "+ Environnement",
+    ]);
+
+    await paste("bonjour");
+    await browser.$(".paste__error").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$(".paste__error").getText()).toBe(
+      "« bonjour » n'est ni une adresse complète (https://…) ni une commande cURL.",
+    );
+    await screenshot(browser, "36b-accueil-saisie-refusee");
+  });
+
+  it("une commande cURL collée y crée un test, qui s'ouvre et part aussitôt (PA3)", async () => {
+    await paste(`curl '${url}/clients/42' \\\n  -H 'X-Tenant: demo'`);
+    await browser.$(".test__bar").waitForDisplayed({ timeout: 10_000 });
+    await browser.waitUntil(
+      async () => (await browser.$(".result__code").getText()).startsWith("200"),
+      { timeout: 15_000, timeoutMsg: "réponse 200 attendue sans clic de plus" },
+    );
+    const file = path.join(project(), TEST, "get-clients-42.yml");
+    const step = readFileSync(file, "utf8");
+    expect(step).toContain(`url: ${url}/clients/42`);
+    expect(step).toContain("X-Tenant");
+
+    // Le code reçu devient une assertion : sans elle, un 404 réussirait.
+    await clickText(".result__tab", "Assertions");
+    await clickText(".result button", "Proposer des assertions");
+    await browser.waitUntil(() => readFileSync(file, "utf8").includes("res.status"), {
+      timeout: 10_000,
+      timeoutMsg: "assertion sur le code enregistrée attendue",
+    });
+    // Une réponse retenue plus bas (PA6) dépasserait la durée que toute requête nouvelle accepte.
+    writeFileSync(file, readFileSync(file, "utf8").replace('value: "500"', 'value: "60000"'));
+    expect(readFileSync(file, "utf8")).toContain('value: "60000"');
+  });
+
+  it("le nom du projet y ramène ; un test qui casse y dit son étape et la raison (PA1, PA2, PA5)", async () => {
+    await showHome();
+    await waitForLists({ Récents: [`${TEST} | Référentiel | à l'instant`] });
+    // ▶ d'une ligne, au survol ou au focus : rejoué sur place.
+    known = false;
+    await clickHidden(`.home-list__run[aria-label="Relancer « ${TEST} »"]`);
+    await waitForLists({ "À corriger · 1": [`${TEST} | Étape 1 · code 404 | à l'instant`] });
+    await dismissToast();
+    await browser.$(".toast").waitForExist({ reverse: true, timeout: 15_000 });
+    await screenshot(browser, "36-accueil-projet");
+
+    await browser.$(".home-bar__more").click();
+    const entries = '.home-bar [role="menuitem"]';
+    await waitForAny(entries, "menu « ⋯ » de l'accueil attendu");
+    expect(await browser.$$(entries).map((entry) => entry.getText())).toEqual([
+      "Dernier run",
+      "Ajouter un contrat…",
+      "Importer…",
+      "Nouvel environnement…",
+    ]);
+    await screenshot(browser, "36c-accueil-actions");
+    await browser.keys("Escape");
+    await browser.$('.home-bar [role="menu"]').waitForExist({ reverse: true });
+  });
+
+  it("« Relancer » rejoue le test sur place, sa ligne suit l'exécution (PA6)", async () => {
+    known = true;
+    held = [];
+    await clickText(".home-list button", "Relancer");
+    await waitForLists({ "À corriger · 1": [`${TEST} | Étape 1 · code 404 | en cours`] });
+    await screenshot(browser, "36d-accueil-relance");
+
+    const waiting = held;
+    held = null;
+    for (const answer of waiting) answer();
+    // L'exécution finie, les listes se refont : corrigé, il rejoint « Récents » (R7).
+    await waitForLists({ Récents: [`${TEST} | Référentiel | à l'instant`] });
+    expect(await browser.$(".home").isDisplayed()).toBe(true);
+  });
+
+  it("un contrat glissé sur l'accueil s'ajoute et s'ouvre (PA4)", async () => {
+    const drag = (type: string): Promise<void> =>
+      browser.execute((kind) => {
+        const text =
+          'openapi: 3.0.3\ninfo:\n  title: API Clients\n  version: 1.0.0\npaths:\n  /clients:\n    get:\n      responses:\n        "200": { description: ok }\n';
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([text], "clients.yaml"));
+        document
+          .querySelector(".home__page")
+          ?.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer }));
+      }, type);
+    await drag("dragover");
+    await browser.$(".paste__drop").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$(".paste__drop").getText()).toBe(
+      `Déposez pour ajouter ce contrat à « ${NAME} »`,
+    );
+    await screenshot(browser, "36e-accueil-contrat-glisse");
+    await drag("drop");
+    await browser.$(".contract-bar__name").waitForDisplayed({ timeout: 10_000 });
+    expect(await textOf(".contract-bar__name")).toBe("API Clients");
+    expect(readdirSync(path.join(project(), "contracts"))).toEqual(["api-clients.yaml"]);
+
+    // Le contrat s'est ouvert dans un onglet à lui : l'accueil est toujours là.
+    await showHome();
+    await waitForLists({ Récents: [`${TEST} | Référentiel | à l'instant`] });
+  });
+});
+
 describe("Lot L allégé - Mises à jour (1.6-g)", () => {
   it("la section dit la version installée, la vérification et le canal", async () => {
     await browser.execute(() => {
@@ -3810,6 +4022,9 @@ describe("Version 2 - Étiquettes partagées (4.9-b)", () => {
   });
 
   it("une étiquette de dossier vaut pour ses requêtes ; le filtre estompe les autres", async () => {
+    // Le parcours précédent a pu ouvrir la requête du même nom d'un projet importé.
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
     await browser.waitUntil(
       () =>
         browser.execute(

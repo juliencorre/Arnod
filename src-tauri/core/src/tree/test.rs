@@ -250,8 +250,9 @@ pub fn create_test_named(
 }
 
 /// V9 lot A (`docs/plan-v9.md`, R2) : test `name` dans `parent`, fait des étapes données dans
-/// l'ordre (rangs 1 à n). L'authentification d'une étape qui vise le projet est héritée. Un nom
-/// déjà pris reçoit « 2 », « 3 »… ; rien n'est écrit pour un test sans étape.
+/// l'ordre (rangs 1 à n). L'authentification d'une étape qui vise le projet est héritée, sauf si ses
+/// en-têtes portent déjà la sienne : les deux partiraient. Un nom déjà pris reçoit « 2 », « 3 »… ;
+/// rien n'est écrit pour un test sans étape, et rien ne reste d'un test qui n'a pas pu l'être.
 pub fn create_test_from(
     root: &Path,
     parent: &str,
@@ -277,23 +278,40 @@ pub fn create_test_from(
     }
     let folder = create_folder(root, parent, &free)?;
     let dir = resolve(root, &folder)?;
+    match write_steps(root, &dir, steps) {
+        Ok(step) => Ok(CreatedTest { folder, step }),
+        Err(error) => {
+            let _ = fs::remove_dir_all(&dir);
+            crate::watch::settle(&dir);
+            Err(error)
+        }
+    }
+}
+
+/// Écrit les étapes d'un nouveau test dans `dir` ; rend le chemin de la première.
+fn write_steps(
+    root: &Path,
+    dir: &Path,
+    steps: Vec<crate::request::model::Request>,
+) -> Result<String, CommandError> {
     let mut first = String::new();
     for (index, step) in steps.into_iter().enumerate() {
         let mut request = step;
-        if crate::environment::targets_project(root, &request.url) {
+        let identified = request
+            .headers
+            .iter()
+            .any(|header| crate::curl::identifies(&header.name));
+        if !identified && crate::environment::targets_project(root, &request.url) {
             request.auth.kind = crate::request::model::AuthKind::Inherit;
         }
         request.seq = Some((index + 1) as f64);
-        let path = dir.join(free_file_name(&dir, &slug(&request.name)));
+        let path = dir.join(free_file_name(dir, &slug(&request.name)));
         file::write(&path, &request)?;
         if index == 0 {
             first = relative_path(root, &path);
         }
     }
-    Ok(CreatedTest {
-        folder,
-        step: first,
-    })
+    Ok(first)
 }
 
 /// « + Étape » (R11) : « Étape N » après la dernière étape du test. Les étapes

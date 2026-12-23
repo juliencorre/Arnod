@@ -931,3 +931,17 @@ fn v3_gq1_requete_graphql_creee_dans_le_projet() {
     assert_eq!(request.protocol, crate::request::model::Protocol::Graphql);
     assert_eq!(request.name, "Nouvelle requête GraphQL");
 }
+
+/// Un test dont une étape ne peut pas être écrite n'est pas créé à moitié
+/// (`docs/plan-accueil-du-projet.md`, R2).
+#[test]
+fn un_test_impossible_a_ecrire_ne_laisse_aucun_dossier() {
+    let dir = project();
+    let steps = vec![
+        crate::request::model::Request::new("Lire"),
+        // Trop long pour un nom de fichier, sous Linux comme sous Windows.
+        crate::request::model::Request::new("a".repeat(300)),
+    ];
+    assert!(create_test_from(dir.path(), "", "Commande", steps).is_err());
+    assert!(!dir.path().join("Commande").exists());
+}

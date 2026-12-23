@@ -180,10 +180,10 @@ describe("reprendre l'existant (2.3-b)", () => {
       withBruno(c);
     });
     wrapper = app;
-    const start = app.get(".start");
+    const start = app.get(".starts");
     expect(start.text()).toContain("Reprendre l'existant");
 
-    await clickButton(app, ".start", "Importer…");
+    await clickButton(app, ".starts", "Importer…");
     await clickButton(app, "dialog[open]", "Choisir un dossier…");
     const radios = dialog(app).findAll<HTMLInputElement>("input[type=radio]");
     expect(radios.map((r) => r.element.checked)).toEqual([true, false]);
@@ -212,7 +212,7 @@ describe("reprendre l'existant (2.3-b)", () => {
       withBruno(c);
     });
     wrapper = app;
-    await clickButton(app, ".start", "Importer…");
+    await clickButton(app, ".starts", "Importer…");
     await clickButton(app, "dialog[open]", "Choisir un dossier…");
     await dialog(app).findAll("input[type=radio]")[1]?.setValue(true);
     await clickButton(app, "dialog[open]", "Importer");

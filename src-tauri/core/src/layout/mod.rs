@@ -28,6 +28,10 @@ pub const MAX_RATIO: f64 = 0.9;
 #[cfg_attr(feature = "ts", ts(rename = "ContentRef"))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Content {
+    /// L'accueil d'un projet (1.2-d ter, `docs/plan-accueil-du-projet.md`, PA1). Sans aucun onglet,
+    /// la fenêtre principale le montre sans lui en donner un.
+    #[serde(rename_all = "camelCase")]
+    Home { project_id: Uuid },
     /// Une requête du projet, par son chemin relatif.
     #[serde(rename_all = "camelCase")]
     Request { project_id: Uuid, path: String },
@@ -137,7 +141,8 @@ impl Content {
     /// Projet du contenu ; aucun pour le résultat, qui suit la requête active.
     pub fn project_id(&self) -> Option<Uuid> {
         match self {
-            Self::Request { project_id, .. }
+            Self::Home { project_id }
+            | Self::Request { project_id, .. }
             | Self::Run { project_id }
             | Self::Contract { project_id, .. }
             | Self::ImportReport { project_id }
@@ -1031,7 +1036,8 @@ impl Layout {
                     project_id: id,
                     path: tab_path,
                 } => *id == project_id && within(tab_path, path).is_some(),
-                Content::Run { .. }
+                Content::Home { .. }
+                | Content::Run { .. }
                 | Content::Result
                 | Content::ImportReport { .. }
                 | Content::Environments { .. }

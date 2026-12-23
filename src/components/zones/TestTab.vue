@@ -42,7 +42,7 @@ import {
   linksToNext,
   stepItem,
   stepMark,
-  stepRequest,
+  stepStatus,
   withDraft,
   type PaletteEntry,
   type StepMark,
@@ -127,9 +127,11 @@ const items = computed(() => run.value?.items.filter((i) => i.test === props.pat
 const end = computed(() => run.value?.ends.find((e) => e.test === props.path) ?? null);
 
 function markOf(step: FlowStep): StepMark | null {
-  const request = step.kind === "request" ? stepRequest(step, view.value?.steps ?? []) : null;
-  const status = request ? workbench.statuses[props.projectId]?.[request.path] : null;
-  return stepMark(stepItem(items.value, props.path, step.id), status);
+  const statuses = workbench.statuses[props.projectId];
+  return stepMark(
+    stepItem(items.value, props.path, step.id),
+    stepStatus(step, view.value?.steps ?? [], props.path, statuses),
+  );
 }
 
 // --- Étape montrée (R1, R5) ------------------------------------------------------------------

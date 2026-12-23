@@ -30,6 +30,7 @@ import type {
 } from "@/types/ipc";
 
 import type { FakeRecette } from "./fakeRecette";
+import { publishedStatuses } from "./fakeStatuses";
 import { handleWorkbench, newRequest, type FakeWorkbench } from "./fakeWorkbench";
 
 interface Entry {
@@ -443,16 +444,9 @@ export function boutiqueRequirements(r: FakeRequirements, project: string): void
   l.set("clients/Isolation", ["exig:EX-SEC-007#C1"]);
 }
 
-/** Dernier résultat d'un test : ses requêtes jouées (`req_links::test_result`). */
+/** Dernier résultat d'un test (`req_links::test_result`) ; `null` : jamais joué. */
 function testResult(wb: FakeWorkbench | undefined, test: string): boolean | null {
-  if (!wb) return null;
-  let any = false;
-  for (const [path, st] of Object.entries(wb.statuses)) {
-    if (!path.startsWith(`${test}/`) || path.slice(test.length + 1).includes("/")) continue;
-    if (!st.passed) return false;
-    any = true;
-  }
-  return any ? true : null;
+  return (wb && publishedStatuses(wb)[test]?.passed) ?? null;
 }
 
 function inForce(p: Product, req: Requirement, version: string): boolean {

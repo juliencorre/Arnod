@@ -28,6 +28,7 @@ import { useContractsStore } from "@/stores/contracts";
 import { useImportStore } from "@/stores/imports";
 import { useNavigationStore } from "@/stores/navigation";
 import { useToastStore } from "@/stores/toasts";
+import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { ImportSource, ImportTarget, SourceEnvironment } from "@/types/ipc";
 
@@ -37,6 +38,7 @@ const navigation = useNavigationStore();
 const workbench = useWorkbenchStore();
 const contracts = useContractsStore();
 const toasts = useToastStore();
+const windows = useWindowsStore();
 const { announceCreated } = useProjectActions();
 const ids = { destination: useId(), folder: useId(), environments: useId() };
 
@@ -260,10 +262,11 @@ async function submit(): Promise<void> {
     if (s.format === "openCollection") {
       // Projet ajouté tel quel (P12) : ouvert et annoncé, sans rapport.
       navigation.showProject(done.projectId, current.workspaceId);
+      void windows.openHome(done.projectId, true);
       const where = ws ? `« ${ALL_PROJECTS} » et à « ${ws.name} »` : `« ${ALL_PROJECTS} »`;
       toasts.show(`« ${catalog.projectById(done.projectId)?.name ?? s.name} » ajouté à ${where}.`);
     } else if (target.kind === "newProject") {
-      announceCreated(done.projectId, current.workspaceId);
+      announceCreated(done.projectId, current.workspaceId, false);
     } else {
       navigation.showProject(done.projectId, navigation.currentWorkspaceId);
       await Promise.all([

@@ -12,7 +12,7 @@ fn method_of(text: &str) -> Option<Method> {
     serde_json::from_value(serde_json::Value::String(text.to_uppercase())).ok()
 }
 
-fn body_kind(label: &str) -> BodyKind {
+pub(crate) fn body_kind(label: &str) -> BodyKind {
     match label {
         "XML" => BodyKind::Xml,
         "Texte" => BodyKind::Text,

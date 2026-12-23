@@ -485,9 +485,12 @@ export function handleSteps(fs: FakeSteps, cmd: string, args: Record<string, unk
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
-/** Mots d'une commande, guillemets simples ou doubles retirés (version simplifiée du cœur). */
+/**
+ * Mots d'une commande, guillemets simples ou doubles retirés, fins de ligne échappées comprises,
+ * même devenues des espaces dans un champ d'une ligne (version simplifiée du cœur).
+ */
 function words(text: string): string[] {
-  return [...text.replace(/\\\n/g, " ").matchAll(/'([^']*)'|"([^"]*)"|(\S+)/g)].map(
+  return [...text.replace(/(^|\s)\\(?=\s|$)/g, "$1").matchAll(/'([^']*)'|"([^"]*)"|(\S+)/g)].map(
     (m) => m[1] ?? m[2] ?? m[3] ?? "",
   );
 }

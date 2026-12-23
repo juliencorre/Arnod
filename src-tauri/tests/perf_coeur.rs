@@ -903,6 +903,7 @@ fn seed_statuses(project: &Project, paths: &[String]) {
                     passed: true,
                     at: 1_800_000_000_000,
                     http_status: Some(200),
+                    failure: None,
                 },
             )
         })
@@ -912,7 +913,7 @@ fn seed_statuses(project: &Project, paths: &[String]) {
         project.ctx.id,
         &StatusBook {
             requests,
-            read_only: false,
+            ..StatusBook::default()
         },
     )
     .expect("statuts");

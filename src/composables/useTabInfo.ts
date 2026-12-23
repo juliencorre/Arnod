@@ -53,6 +53,13 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
     if (content.kind === "environments") {
       return { name: "Environnements", badge: "ENV", dirty: false };
     }
+    if (content.kind === "home") {
+      return {
+        name: catalog.projectById(content.projectId)?.name ?? "Accueil",
+        badge: "⌂",
+        dirty: false,
+      };
+    }
     if (content.kind === "mock") {
       return { name: content.name, badge: "MOCK", dirty: false };
     }

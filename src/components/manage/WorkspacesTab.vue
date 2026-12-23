@@ -8,14 +8,13 @@ import { computed, ref, useId, watch } from "vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import ColorDot from "@/components/ui/ColorDot.vue";
-import type { MenuItem } from "@/components/ui/menu";
 import { ALL_PROJECTS, useProjectActions } from "@/composables/useProjectActions";
-import { COLOR_LABELS, countLabel } from "@/lib/format";
+import { countLabel } from "@/lib/format";
+import { colorItems, itemColor } from "@/lib/workspaceColors";
 import { useCatalogStore } from "@/stores/catalog";
 import { useDialogStore } from "@/stores/dialogs";
 import { useNavigationStore } from "@/stores/navigation";
 import { useToastStore } from "@/stores/toasts";
-import type { WorkspaceColor } from "@/types/ipc";
 
 const props = defineProps<{ workspaceId: string | null }>();
 
@@ -33,13 +32,7 @@ const workspace = computed(() =>
   props.workspaceId === null ? null : catalog.workspaceById(props.workspaceId),
 );
 const projects = computed(() => (workspace.value ? catalog.projectsOf(workspace.value.id) : []));
-const colorItems = computed<MenuItem[]>(() =>
-  (Object.keys(COLOR_LABELS) as WorkspaceColor[]).map((color) => ({
-    id: color,
-    label: COLOR_LABELS[color],
-    checked: workspace.value?.color === color,
-  })),
-);
+const colors = computed(() => colorItems(workspace.value?.color));
 
 const name = ref("");
 const nameError = ref<string | null>(null);
@@ -67,10 +60,11 @@ async function saveName(): Promise<void> {
   }
 }
 
-async function setColor(color: string): Promise<void> {
-  if (!workspace.value) return;
+async function setColor(id: string): Promise<void> {
+  const color = itemColor(id);
+  if (!workspace.value || !color) return;
   try {
-    await catalog.setWorkspaceColor(workspace.value.id, color as WorkspaceColor);
+    await catalog.setWorkspaceColor(workspace.value.id, color);
   } catch (error) {
     toasts.showError(error);
   }
@@ -134,7 +128,7 @@ async function setColor(color: string): Promise<void> {
               @blur="saveName"
             />
           </span>
-          <BaseMenu :items="colorItems" label="Couleur du workspace" @select="setColor">
+          <BaseMenu :items="colors" label="Couleur du workspace" @select="setColor">
             <template #trigger="{ attrs }">
               <button v-bind="attrs" type="button" class="detail__color">Couleur ▾</button>
             </template>

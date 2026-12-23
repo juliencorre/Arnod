@@ -17,6 +17,7 @@ import {
 } from "../fakeWorkbench";
 import { boutiqueSchema, paymentSocket, scoringCert, socketOutcome } from "../fakeV3";
 import { newWindow, tab, zonesIn } from "../fakeWindows";
+import { replayed, seedHome, TO_FIX } from "../fakeHome";
 import IHM_CAPTURE from "./ihm-paiement.png?inline";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import { emptyOAuth2 } from "@/lib/auth";
@@ -218,6 +219,29 @@ function ajouterContratCommandes(core: FakeCore): void {
 
 async function ouvrirProjet(g: Gestes): Promise<void> {
   await g.cliquer("main article button", "Ouvrir");
+}
+
+/** Cartes des projets d'un workspace, avec leur nombre de contrats (1.1-a). */
+function cartes(): FakeCore {
+  const core = boutique();
+  core.contracts.counts = { [BOUTIQUE_TESTS]: 3, [AUTH_SSO]: 0 };
+  return core;
+}
+
+/** Projet dont trois tests sont à corriger et cinq ont réussi (1.2-d ter). */
+function projetJoue(): FakeCore {
+  const core = largeur(installFakeCore(boutiqueSnapshot()), 320);
+  seedHome(core);
+  return core;
+}
+
+/** Ouvre un test, puis l'accueil du projet par son nom dans la barre latérale (PA1). */
+async function ouvrirAccueil(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer(".home-list__open", "Lister les commandes");
+  await g.cliquer(".project__main", "boutique-tests");
+  // À la souris, le focus serait sur le nom du projet, sans contour.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
 
 /** Une vue rangée dans le « ⋯ » de la réponse : envoyé, chronologie, historique. */
@@ -1134,6 +1158,67 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
     play: ouvrirProjet,
   },
+  "1.2-d-ter": {
+    description: "Accueil d'un projet : à corriger, puis récents, à côté d'un onglet (1.2-d ter)",
+    setup: projetJoue,
+    play: ouvrirAccueil,
+  },
+  "1.2-d-quater": {
+    description: "« ⋯ » de l'accueil d'un projet (1.2-d quater)",
+    setup: projetJoue,
+    play: async (g) => {
+      await ouvrirAccueil(g);
+      await g.cliquer(".home-bar__more");
+    },
+  },
+  "1.2-d-quinquies": {
+    description:
+      "Tests en échec relancés depuis l'accueil, le premier déjà réussi (1.2-d quinquies)",
+    setup: projetJoue,
+    play: async (g, core) => {
+      await ouvrirAccueil(g);
+      const [first = "", ...others] = TO_FIX;
+      const running = Object.fromEntries(others.map((path) => [path, "running" as const]));
+      await replayed(core, { [first]: "running", ...running });
+      await replayed(core, { [first]: "passed", ...running }, 2);
+      await g.attendre();
+    },
+  },
+  "1.2-d-sexies": {
+    description: "Contrat glissé depuis l'explorateur sur l'accueil d'un projet (1.2-d sexies)",
+    setup: projetJoue,
+    play: async (g) => {
+      await ouvrirAccueil(g);
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([""], "paiements.openapi.yaml"));
+      document
+        .querySelector(".home")
+        ?.dispatchEvent(
+          new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }),
+        );
+      await g.attendre();
+    },
+  },
+  "1.2-d-septies": {
+    description: "Commande cURL collée dans l'accueil d'un projet (1.2-d septies)",
+    setup: projetJoue,
+    play: async (g) => {
+      await ouvrirAccueil(g);
+      await g.saisir(
+        ".paste__input",
+        `curl -X POST 'https://api.boutique.dev/orders' -H 'Accept: application/json' -d '{"customerId":"c-42","items":[{"sku":"LAMPE-01","quantity":2}]}'`,
+      );
+    },
+  },
+  "1.2-d-septies-refus": {
+    description: "Saisie refusée dans l'accueil d'un projet (1.2-d septies)",
+    setup: projetJoue,
+    play: async (g) => {
+      await ouvrirAccueil(g);
+      await g.saisir(".paste__input", "bonjour");
+      await g.cliquer(".paste button[type=submit]");
+    },
+  },
   "1.2-a-ter": {
     description: "Projet vide et menu « + » ouvert, avec ses raccourcis (1.2-a ter)",
     setup: () => largeur(installFakeCore(boutiqueSnapshot()), 320),
@@ -1197,10 +1282,21 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   "1.1-a": {
     description: "Workspace « Boutique » : cartes avec leur nombre de contrats (1.1-a)",
+    setup: cartes,
+  },
+  "1.1-a-ter": {
+    description: "« ⋯ » de la page d'un workspace (1.1-a ter)",
+    setup: cartes,
+    play: async (g) => {
+      await g.cliquer(".workspace-home__more");
+    },
+  },
+  "1.1-a-vide": {
+    description: "Workspace sans projet (1.1-a)",
     setup: () => {
-      const core = boutique();
-      core.contracts.counts = { [BOUTIQUE_TESTS]: 3, [AUTH_SSO]: 0 };
-      return core;
+      const snapshot = boutiqueSnapshot();
+      for (const workspace of snapshot.workspaces) workspace.projectIds = [];
+      return installFakeCore(snapshot);
     },
   },
   "1.2-e-etroite": {
@@ -1368,7 +1464,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
     play: async (g) => {
       await ouvrirProjet(g);
-      await g.cliquer(".start button", "Importer…");
+      await g.cliquer(".starts button", "Importer…");
       await g.cliquer("dialog[open] button", "Choisir un dossier…");
       await g.attendre(100);
     },

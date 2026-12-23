@@ -22,13 +22,11 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import { useGuard } from "@/composables/useGuard";
+import { useTrialSend } from "@/composables/useTrialSend";
 import { IpcError } from "@/lib/ipc";
-import { useCatalogStore } from "@/stores/catalog";
-import { useContractsStore } from "@/stores/contracts";
 import { useNavigationStore } from "@/stores/navigation";
 import { useStepsStore } from "@/stores/steps";
 import { useToastStore } from "@/stores/toasts";
-import { useWorkbenchStore } from "@/stores/workbench";
 import type { CurlImport, Detection, StepRunResult } from "@/types/ipc";
 
 /**
@@ -42,12 +40,10 @@ const props = withDefaults(
 const emit = defineEmits<{ open: [boolean] }>();
 
 const steps = useStepsStore();
-const catalog = useCatalogStore();
-const contracts = useContractsStore();
 const navigation = useNavigationStore();
-const workbench = useWorkbenchStore();
 const toasts = useToastStore();
 const guard = useGuard();
+const sendTrial = useTrialSend();
 const ids = { title: useId(), status: useId(), error: useId(), help: useId() };
 /** Aide de l'entrée, derrière « ? » (X3). */
 const helpOpen = ref(false);
@@ -213,17 +209,7 @@ async function send(): Promise<void> {
     return;
   }
   try {
-    const secrets = Object.fromEntries(
-      (imported.value?.secrets ?? []).map((secret) => [secret.name, secret.value]),
-    );
-    const result = await steps.send(current.id, text.value.trim(), values.value, secrets);
-    // L'instantané d'abord : « Non classés » existe avant d'être ouvert.
-    catalog.apply(result.snapshot);
-    // « Non classés » déjà affiché : l'essai paraît sous le contrat déduit (RC8).
-    await contracts.sync(result.projectId);
-    navigation.showProject(result.projectId, null);
-    await workbench.openRequest(result.projectId, result.path);
-    toasts.show("✓ Essai gardé dans « Non classés »");
+    await sendTrial(current.id, text.value.trim(), values.value, imported.value);
     reset();
   } catch (cause) {
     if (!(cause instanceof IpcError && cause.kind === "cancelled")) {

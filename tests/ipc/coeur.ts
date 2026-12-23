@@ -177,7 +177,7 @@ export type ConflictItem = { key: string, label: string, disk: string | null, dr
 
 export type ConflictSide = "disk" | "draft";
 
-export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, } | { "kind": "agent", projectId: string, generation: string, title: string, } | { "kind": "security", projectId: string, contract: string, } | { "kind": "load", projectId: string, test: string, };
+export type ContentRef = { "kind": "home", projectId: string, } | { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, } | { "kind": "agent", projectId: string, generation: string, title: string, } | { "kind": "security", projectId: string, contract: string, } | { "kind": "load", projectId: string, test: string, };
 
 export type ContentTab = { id: string, content: ContentRef, preview: boolean, step?: ShownStep, };
 
@@ -189,7 +189,7 @@ export type ContractLink = { file: string, operation: string, };
 
 export type ContractPin = { file: string, version: string, };
 
-export type ContractSource = { "kind": "text", text: string, } | { "kind": "url", url: string, } | { "kind": "template", name: string, };
+export type ContractSource = { "kind": "text", text: string, } | { "kind": "file", name: string, text: string, } | { "kind": "url", url: string, } | { "kind": "template", name: string, };
 
 export type ContractSummary = { deduced: boolean, wsdl: boolean, path: string, name: string, version: string, operationCount: number, error: string | null, resources: Array<ResourceView>, unplaced: Array<LinkedView>, };
 
@@ -475,6 +475,8 @@ export type Jar = { cookies: Array<StoredCookie>, disabledDomains: Array<string>
 
 export type JournalEntry = { author: string, at: number, detail: string, message: string, before: string | null, after: string | null, };
 
+export type KeptSecret = { name: string, header: string, };
+
 export type KindCoverage = { type: RequirementKind, total: number, covered: number, failed: number, };
 
 export type KindShare = { type: RequirementKind, total: number, covered: number, failed: number, };
@@ -603,6 +605,8 @@ export type ParamKind = "query" | "path";
 
 export type ParamValue = { name: string, value: string, effective: string, origin: ValueOrigin, default: string, description: string, };
 
+export type PastedTest = { folder: string, step: string, secrets: Array<KeptSecret>, ignored: Array<CurlIgnored>, };
+
 export type PathGeneralization = { path: string, template: Template, contract: string, };
 
 export type PathParam = { name: string, value: string, };
@@ -701,7 +705,7 @@ export type RequestResult = { projectId: string, path: string, sending: boolean,
 
 export type RequestSettings = { timeoutMs: number | null, followRedirects: boolean | null, maxRedirects: number | null, encodeUrl: boolean | null, };
 
-export type RequestStatus = { passed: boolean, at: number, httpStatus?: number, };
+export type RequestStatus = { passed: boolean, at: number, httpStatus?: number, failure?: StatusFailure, };
 
 export type Requirement = { format: number, id: string, title: string, description: string, product: string, type: RequirementKind, criticality: Criticality, criteria: Array<Criterion>, lastCriterion: number, since: string, until?: string, replaces?: string, replacedBy?: string, source: string, endpoints: Array<string>, };
 
@@ -844,6 +848,8 @@ export type StartupOption = { action: StartupAction, title: string, description:
 export type StartupProblem = { nature: ProblemNature, file: string, title: string, message: string, intactLead: string, intactText: string, options: Array<StartupOption>, pathLabel: string, path: string, retry: RetryPlan | null, details: Array<DetailRow>, supportText: string, issueUrl: string, footer: string, };
 
 export type StartupTarget = "folder" | "releases" | "issue";
+
+export type StatusFailure = { step: string | null, reason: string | null, };
 
 export type StatusMapping = { arnod: AnomalyStatus, tracker: string, };
 
@@ -1183,6 +1189,7 @@ export type CheckCaseResult = Check<Same<Ipc.CaseResult, CaseResult>>;
 export type CheckTestEnd = Check<Same<Ipc.TestEnd, TestEnd>>;
 export type CheckRunGroup = Check<Same<Ipc.RunGroup, RunGroup>>;
 export type CheckRunView = Check<Same<Ipc.RunView, RunView>>;
+export type CheckStatusFailure = Check<Same<Ipc.StatusFailure, StatusFailure>>;
 export type CheckRequestStatus = Check<Same<Ipc.RequestStatus, RequestStatus>>;
 export type CheckStatusesChange = Check<Same<Ipc.StatusesChange, StatusesChange>>;
 export type CheckProposeInput = Check<Same<Ipc.ProposeInput, ProposeInput>>;
@@ -1292,6 +1299,8 @@ export type CheckStepView = Check<Same<Ipc.StepView, StepView>>;
 export type CheckTestView = Check<Same<Ipc.TestView, TestView>>;
 export type CheckStepRemoved = Check<Same<Ipc.StepRemoved, StepRemoved>>;
 export type CheckCreatedTest = Check<Same<Ipc.CreatedTest, CreatedTest>>;
+export type CheckKeptSecret = Check<Same<Ipc.KeptSecret, KeptSecret>>;
+export type CheckPastedTest = Check<Same<Ipc.PastedTest, PastedTest>>;
 export type CheckVariableUser = Check<Same<Ipc.VariableUser, VariableUser>>;
 export type CheckPathParam = Check<Same<Ipc.PathParam, PathParam>>;
 export type CheckPathGeneralization = Check<Same<Ipc.PathGeneralization, PathGeneralization>>;

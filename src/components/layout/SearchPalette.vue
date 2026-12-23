@@ -148,7 +148,8 @@ async function openHit(hit: SearchHit, elsewhere: boolean): Promise<void> {
       const ws = navigation.currentWorkspaceId;
       const inside =
         ws !== null && (catalog.projectById(hit.projectId)?.workspaceIds.includes(ws) ?? false);
-      await projectActions.openProject(hit.projectId, inside ? ws : null);
+      if (elsewhere) await openElsewhere({ kind: "home", projectId: hit.projectId });
+      else await projectActions.showHome(hit.projectId, inside ? ws : null, false);
     }
   } catch (caught) {
     toasts.showError(caught);
