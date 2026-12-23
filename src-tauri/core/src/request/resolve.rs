@@ -683,6 +683,7 @@ pub fn prepare_with(
         _ if graphql.is_some() => (graphql, Some("application/json")),
         _ if websocket.is_some() => (websocket.filter(|m| !m.is_empty()), None),
         BodyKind::None | BodyKind::Other => (None, None),
+        _ if body.is_blank() && soap.is_none() => (None, None),
         BodyKind::Multipart | BodyKind::File => (None, Some(upload_type.as_str())),
         BodyKind::Xml => (Some(sub(body.content())), Some("application/xml")),
         BodyKind::Json => (Some(sub(body.content())), Some("application/json")),
@@ -932,6 +933,46 @@ mod tests {
                 .filter(|(k, _)| k.eq_ignore_ascii_case("content-type"))
                 .count(),
             1
+        );
+    }
+
+    /// `docs/plan-requete-allegee.md`, R1.
+    #[test]
+    fn ra4_un_corps_json_ou_xml_vide_ne_part_pas() {
+        let v = vars(&[("baseUrl", "https://api.test")], &[]);
+        let mut r = request("{{baseUrl}}/x");
+        r.method = Method::Post;
+        let typed = |p: &Prepared| {
+            p.headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+        };
+        for kind in [BodyKind::Json, BodyKind::Xml] {
+            for blank in ["", " \n\t"] {
+                r.body = Body::raw(kind, blank);
+                let p = prepare(&r, &v).unwrap();
+                assert_eq!(p.body, None, "{kind:?}");
+                assert!(!typed(&p), "{kind:?}");
+            }
+        }
+        // Un type écrit à la main reste ; un texte vide est un choix : il part.
+        r.headers
+            .push(Pair::new("Content-Type", "application/json"));
+        assert!(typed(&prepare(&r, &v).unwrap()));
+        r.headers.clear();
+        r.body = Body::raw(BodyKind::Text, "");
+        let p = prepare(&r, &v).unwrap();
+        assert_eq!(p.body.as_deref(), Some(""));
+        assert!(typed(&p));
+        // Une enveloppe SOAP vidée garde son type : le service dira ce qui manque.
+        let mut soap = Request::soap("s");
+        soap.url = "https://api.test/soap".to_owned();
+        soap.body = Body::raw(BodyKind::Xml, "");
+        let p = prepare(&soap, &v).unwrap();
+        assert_eq!(p.body.as_deref(), Some(""));
+        assert!(
+            p.headers
+                .contains(&("Content-Type".into(), "text/xml; charset=utf-8".into()))
         );
     }
 

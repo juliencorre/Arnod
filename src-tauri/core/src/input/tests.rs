@@ -200,6 +200,26 @@ fn r3_ajoutes_par_arnod() {
     assert_eq!(get[2].value, "d'après l'adresse");
 }
 
+/// `docs/plan-requete-allegee.md`, R1 : ce qui est annoncé est ce qui part.
+#[test]
+fn ra4_un_corps_vide_n_annonce_ni_type_ni_longueur() {
+    let mut request = Request::new("t");
+    request.method = Method::Post;
+    for kind in [BodyKind::Json, BodyKind::Xml] {
+        request.body = Body::raw(kind, " \n");
+        assert_eq!(
+            names(&added_headers(&request, &BTreeMap::new())),
+            ["User-Agent", "Accept", "Host"],
+            "{kind:?}"
+        );
+    }
+    request.body = Body::raw(BodyKind::Text, "");
+    assert_eq!(
+        added_headers(&request, &BTreeMap::new())[0].name,
+        "Content-Type"
+    );
+}
+
 #[test]
 fn r3_un_en_tete_saisi_ou_herite_remplace_celui_d_arnod() {
     let mut request = Request::new("t");
