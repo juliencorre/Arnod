@@ -273,18 +273,40 @@ async function waitForAny(selector: string, timeoutMsg: string): Promise<void> {
   await browser.waitUntil(async () => (await browser.$$(selector).length) > 0, { timeoutMsg });
 }
 
-/** Clique, depuis la page, le premier élément `selector` dont le texte contient `text`. */
+/**
+ * Clique, depuis la page, le premier élément `selector` dont le texte contient `text`, une fois
+ * qu'il est là : un fichier vu sur disque précède parfois l'écran qui le montre.
+ */
 async function clickText(selector: string, text: string): Promise<void> {
-  await browser.execute(
-    (css, label) => {
-      const target = Array.from(document.querySelectorAll<HTMLElement>(css)).find((element) =>
-        element.textContent.includes(label),
-      );
-      if (!target) throw new Error(`« ${label} » introuvable dans ${css}`);
-      target.click();
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (css, label) => {
+          const target = Array.from(document.querySelectorAll<HTMLElement>(css)).find((element) =>
+            element.textContent.includes(label),
+          );
+          target?.click();
+          return target !== undefined;
+        },
+        selector,
+        text,
+      ),
+    { timeout: 5_000, timeoutMsg: `« ${text} » introuvable dans ${selector}` },
+  );
+}
+
+/**
+ * Choisit un bouton radio, et recommence tant qu'il ne l'est pas : le clic simulé par le pilote
+ * s'est déjà perdu sur la CI, sans jamais se reproduire en local.
+ */
+async function choose(selector: string): Promise<void> {
+  await browser.waitUntil(
+    async () => {
+      const radio = browser.$(selector);
+      if (!(await radio.isSelected())) await radio.click();
+      return radio.isSelected();
     },
-    selector,
-    text,
+    { timeout: 10_000, timeoutMsg: `bouton radio à choisir : ${selector}` },
   );
 }
 
@@ -6314,7 +6336,7 @@ describe("Version 7, lot B1 - Exigences (6.2-a à 6.2-b quater)", () => {
     await browser.$("main .req__form").waitForDisplayed({ timeout: 10_000 });
     await fill("main .reqform__criterion:nth-child(2) input", "Commande de 150 € minimum");
     await browser.$("main .req__meaning").waitForDisplayed({ timeout: 10_000 });
-    await browser.$("main .req__meaning input[value='replace']").click();
+    await choose("main .req__meaning input[value='replace']");
     await browser.waitUntil(
       async () =>
         (await browser.$("main .req__replace").getText()).includes("à partir de Lot remboursement"),
@@ -6347,7 +6369,7 @@ describe("Version 7, lot B1 - Exigences (6.2-a à 6.2-b quater)", () => {
     await browser.$("dialog[open] .reqdlg").waitForDisplayed({ timeout: 10_000 });
     expect(await browser.$("dialog[open]").getText()).toContain("couverte par 1 test");
     await screenshot(browser, "v7-exigence-supprimer");
-    await browser.$("dialog[open] input[value='delete']").click();
+    await choose("dialog[open] input[value='delete']");
     await clickText("dialog[open] button", "Supprimer définitivement");
     await browser.waitUntil(() => !existsSync(next), {
       timeout: 10_000,
@@ -7294,7 +7316,7 @@ describe("Version 8, lot C - Analyse d'impact (6.6-a à 6.6-e)", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await browser.$("main .req__meaning").waitForDisplayed({ timeout: 10_000 });
-    await browser.$("main .req__meaning input[value='review']").click();
+    await choose("main .req__meaning input[value='review']");
     await clickText("main .req__head button", "Enregistrer");
     await browser.waitUntil(() => existsSync(revoir()), {
       timeout: 10_000,
