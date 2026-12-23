@@ -80,7 +80,7 @@ afterAll(async () => {
   } finally {
     await stopDriver(driver);
     await claude?.close();
-    removeSandbox(sandbox);
+    await removeSandbox(sandbox);
   }
 });
 
