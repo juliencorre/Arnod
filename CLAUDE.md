@@ -66,8 +66,8 @@ trait entre les sections ; la maquette suit.
 request chacun (liste dans `docs/plan-creer-en-glissant.md`). Lot 1 « Créer en glissant » livré
 (sections « Copier et déplacer », « Tests en schéma » et « Anomalies »). Les pages requête, test et
 contrat sont refaites sur une même forme : une barre, une liste, un détail. Lot 2 « Requête
-allégée » livré (section « Page d'une requête ») ; suivent le test, puis le contrat. La barre
-latérale garde son organisation.
+allégée » livré (section « Page d'une requête »). Lot 3 « Test sur une page » livré (section
+« Page d'un test ») ; suit le contrat. La barre latérale garde son organisation.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
@@ -172,6 +172,8 @@ src/                    Frontend Vue
   lib/editorTabs.ts     Onglets de l'envoi d'une requête et sections de son « ⋯ » (pur)
   lib/resultTabs.ts     Onglets de la réponse et sections de son « ⋯ », place de la réponse (pur)
   lib/body.ts           Corps d'une requête vu par l'éditeur : variante vide, corps encore vide
+  lib/valueDrag.ts      Valeur reçue en cours de glissé, refusée partout où rien ne la prend
+  lib/undoChange.ts     « Annuler » une modification sans perdre celles faites depuis (pur)
   stores/               catalog (instantané), navigation (onglet, vue, titre), toasts (notifications),
                         windows (fenêtres, zones, onglets de contenu), workbench (par projet :
                         arborescence, environnements, run, statuts ; par onglet : brouillon,
@@ -187,21 +189,24 @@ src/                    Frontend Vue
                         en attente), anomalies (anomalies, création, rejeu)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts), ligne prête d'un tableau
-                        (useReadyRow), barre latérale affichée (useSidebarVisible)
+                        (useReadyRow), barre latérale affichée (useSidebarVisible), étape montrée
+                        par un test (useShownStep), valeur déposée dans un test (useValueDrop)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
                         choix court (SegmentedControl), faits nom et valeur (FactsList), en-tête et
                         icônes des sections (SectionHeading, SectionIcon)
   components/layout/    Coquille : sélecteur de workspace (WorkspaceSwitcher), barre latérale (un
                         SidebarProject par projet), zone principale
-  components/zones/     Zones : arbre, onglets, séparations (SplitHandle), onglet de requête,
-                        réponse dans l'onglet ou dans sa fenêtre (ResultSide, ResultTab)
+  components/zones/     Zones : arbre, onglets, séparations (SplitHandle), requête et sa réponse
+                        (RequestPane), onglet d'une requête, d'un test (TestTab), réponse dans
+                        l'onglet ou dans sa fenêtre (ResultSide, ResultTab)
   components/windows/   Fenêtres détachées : contenu, barre latérale
   components/contracts/ Contrats : section de la barre latérale, dialogue d'ajout, onglet
   components/projects/  Vues des projets (premier lancement...)
   components/home/      « Essayer une étape » (TryStep) et formulaire déclaratif d'une nature
   components/steps/     Catalogue des étapes, pastille de nature (couleur de sa famille)
-  components/flow/      Test en liste (FlowList) et en schéma (FlowDiagram), choix de la nature
-                        (StepPicker), panneau de l'étape (StepPanel)
+  components/flow/      Page d'un test : barre (TestBar), étapes en liste (StepList) ou en schéma
+                        (FlowDiagram), « + Étape ▾ » (StepAdd, StepPicker), étape qui n'est pas une
+                        requête (StepPanel), enchaînement (StepLinks)
   components/templates/ Section Templates, « Plus », template, utilisation, création
   components/mocks/     Section Mocks, « Nouveau mock », onglet du mock, journal, barre d'état
   components/campaigns/ Campagnes (V7 C1) : section, validation, campagne et compte rendu, plan de
@@ -658,6 +663,36 @@ Référence : `docs/plan-requete-allegee.md` (cas RA1 à RA12, règles R1 à R7)
   qu'à la première lettre, sans perdre le curseur ; une ligne redevenue vide s'en va quand le
   tableau perd le focus.
 
+## Page d'un test
+
+Référence : `docs/plan-test-une-page.md` (cas PT1 à PT17, règles R1 à R9), écrans 4.2-a à 4.2-c,
+4.3-a à 4.3-i, 4.6-a, 4.6-b et 4.11-a.
+
+- `TestTab.vue` est la seule page d'une étape (R2) : `TestBar` (dossier, nom, dernier résultat,
+  étiquettes, « ⋯ », puis « ▶ Exécuter », seul bouton plein), `StepList` ou `FlowDiagram` à gauche,
+  l'étape montrée à droite : `RequestPane` (partagé avec `RequestTab`) pour une requête, `StepPanel`
+  pour une autre nature. « Propriétés » et « Qualité », sous « ⋯ », prennent la place des étapes.
+- L'étape montrée appartient à l'onglet et vit dans le cœur (`Tab.step` : `ShownStep`, une requête
+  par son chemin, une autre nature par son identifiant ; `layout_show_step`) : elle suit les
+  renommages, et sa requête est la requête active. Sans choix, la première en échec, sinon la
+  première (`defaultStep` de `lib/flow.ts`) ; ni un envoi ni une exécution n'en change, sauf une
+  étape manuelle qui attend (R5).
+- N'ouvrez jamais une étape dans un onglet de requête : `workbench.openRequest` ouvre son test,
+  l'étape montrée. `useStepTabs` (monté par `App`) change en onglet de test celui d'une requête
+  devenue étape, et l'inverse (`layout_become_test`, `layout_become_request`).
+- Chaque étape d'un test ouvert garde son brouillon et s'enregistre seule, montrée ou non ; fermer,
+  déplacer ou détacher l'onglet passe par `useDrafts.saveTest`.
+- Valeur reçue (PT8 à PT10) : une valeur du corps ou d'un en-tête se glisse (`lib/valueDrag.ts`,
+  type `application/x-arnod-value`, refusée partout par défaut) vers une étape qui suit celle qui
+  l'a reçue (`useValueDrop`, R6), sur « Assertions » ou « Variables » (`ResultSide`) ; un clic ouvre
+  les mêmes actions (`ValueMenu`). La variable qui la lit déjà est reprise, sinon créée
+  (`workbench.addExtraction`, R7) ; « Annuler » passe par `undoChange`. Un champ où le cœur remplace
+  les variables porte `data-variables` (posé par `v-variables`, ou écrit sur le champ d'une étape) :
+  c'est ce qui lui fait recevoir la valeur, jamais au milieu d'une variable (`besideReference`).
+- Dans la page d'un test, seul « Exécuter » est plein (R3) : « Envoyer » d'une étape et les actions
+  d'un conflit avec le disque (`ConflictPanel`, `inTest`) sont en contour ; pendant une étape
+  manuelle, « Arrêter » l'est, « Réussi » est plein.
+
 ## Barre latérale du projet
 
 Référence : `docs/plan-barre-laterale-projet.md` (cas B1 à B6), maquette « Arnod - Barre latérale
@@ -745,8 +780,9 @@ Référence : `docs/plan-mvp-a-reponse.md` (lot A, cas F1 à F8, règles R1 à R
   (`$.items[0].sku`) : l'interface surligne en comparant des chemins, jamais en relisant le JSON.
 - Une correspondance porte la vérification qu'elle donne (`FilterMatch.assertion`, cible
   `body.…` sans joker) ; le store `response` l'ajoute au brouillon, qui s'enregistre seul. Un clic
-  sur une valeur du corps propose « Extraire dans une variable » : `response.extractAt` relit son
-  chemin canonique par `response_filter` (AM32) ; la valeur extraite est marquée « → nom ».
+  sur une valeur du corps ou d'un en-tête ouvre `ValueMenu` (assertion, variable, étape qui suit),
+  qui relit son chemin canonique par `response_filter` (AM32) ; elle se glisse aussi (« Page d'un
+  test »). La valeur extraite est marquée « → nom ».
 - Filtrer et copier sont des icônes au bout de la rangée « Corps | En-têtes » ; format, retour à la
   ligne, enregistrer et effacer sont sous son « ⋯ » (`ReceivedResponse`, RA7). Le filtre ne porte que
   sur le corps, jamais sur l'aperçu HTML.
@@ -875,9 +911,9 @@ MV1, MV2 ; règles R1 à R12), maquettes 4.2-a, 4.2-b bis, 5.1-h, 4.1-b.
 - Le cœur garde la requête envoyée avec le résultat (`RequestResult.request`) ; le store compare le
   brouillon (JSON aux clés triées) pour « Modifié depuis l'envoi · Revenir », dans la ligne de titre
   (`isChangedSinceSent`, `revertToSent`).
-- Onglets : contenu `test` (`TestTab.vue`), étapes du test en tête du titre d'une étape
-  (`StepBar.vue`), onglet « Variables » de la réponse (`VariablesEditor.vue`, « Utilisée par » :
-  `request_variable_users` ; une source XPath pour une requête SOAP).
+- Contenu `test` : section « Page d'un test ». Onglet « Variables » de la réponse
+  (`VariablesEditor.vue`, « Utilisée par » : `request_variable_users` ; une source XPath pour une
+  requête SOAP).
 - Les variables extraites par les étapes précédentes du test (`tree::extracted_before`) et les
   variables d'exécution de la session sont connues de `request_input` : jamais soulignées
   inconnues. Une valeur `$…` fournie par l'appelant (copie cURL) n'est pas tirée.
@@ -1440,24 +1476,28 @@ Référence : `docs/plan-v4.md`, lots A à C (cas SC1 à SC10 ; règles R1 à R8
   « Ignorer pour ce run » d'une étape qui avait arrêté le test retire cette fin : le test se lit
   alors sur ses lignes, les étapes suivantes restent « non jouées ».
 - Édition par le cœur (`flow/edit.rs`) : `flow_add_step` (place `start`, `link`, `end` ou `free`,
-  les liens sont reconnectés, R3), `flow_remove_step`, `flow_save` (brouillon du store `flows`,
-  enregistré par `useAutosave`). `TestTab.vue` : « Liste » (`FlowList`, ⋮⋮ réordonne) ou
-  « Schéma » (`FlowDiagram`, disposition par `lib/flowLayout.ts`), « + Étape ▾ »
-  (`StepPicker`, combobox), « + » sur un lien, dépôt depuis la palette, panneau `StepPanel`,
-  « Annuler l'insertion · Ctrl+Z », « Si une étape échoue » (Arrêter le test, Continuer).
+  les liens sont reconnectés, R3), `flow_remove_step` (rend de quoi « Annuler »), `flow_save`
+  (brouillon du store `flows`, enregistré par `useAutosave`). Page : liste (`StepList` : la ligne se
+  glisse, Alt+↑ et Alt+↓ la déplacent) ou schéma (`FlowDiagram`, « Voir en schéma » du « ⋯ »,
+  disposition par `lib/flowLayout.ts`) ; « + Étape » ajoute une requête, son « ▾ » une autre nature
+  (`StepPicker`, combobox) ; « + » entre deux étapes ou sur un lien, dépôt depuis la palette ;
+  « Annuler l'insertion » (Ctrl+Z) et « Supprimer l'étape » dans le « ⋯ » de l'étape
+  (`useStepMenu`), « Si une étape échoue » (Arrêter le test, Continuer) dans celui du test.
 - Requête ou endpoint de la barre latérale déposé dans l'onglet du test (CG1 à CG3) : `TestTab`
-  lit la place sous le pointeur (`FlowList.placeAt`, trait entre deux étapes) ou la reçoit du
+  lit la place sous le pointeur (`StepList.placeAt`, trait entre deux étapes) ou la reçoit du
   schéma (`FlowDiagram`, `receive` : le lien visé est mis en avant, le vide pose l'étape libre) ;
   un test sans étape montre une zone de dépôt. Un dépôt qui ne changerait rien se refuse au survol
   (`movedStep`, `linksToNext`).
 - Une étape requête prend l'identifiant de son fichier (`request_id`) : un schéma linéaire n'est
   pas écrit, sa relecture redonne le même. Une variable sans nom, un test existant ou un template
   à choisir s'enregistrent « à configurer » ; l'étape échoue à l'exécution
-  (`reconcile::incomplete`). Insérée, elle propose « Service » (contrats du projet)
-  et « Opération » (`flow_step_operation` : la requête de l'opération, jamais liée au contrat), les
-  données disponibles à ce point (`FlowStepInfo.available`, aussi connues de `request_input` par
-  `tree::extracted_before`) et l'enchaînement reconnecté. « Parcourir le catalogue… » de la
-  palette ouvre le catalogue des étapes.
+  (`reconcile::incomplete`). Tant que l'adresse d'une étape requête n'est pas écrite, elle propose
+  « Service » (contrats du projet) et « Opération » (`StepOperation`, `flow_step_operation` : la
+  requête de l'opération, jamais liée au contrat). Les données disponibles à ce point
+  (`FlowStepInfo.available`, aussi connues de `request_input` par `tree::extracted_before`) et
+  l'étape suivante sont dans « Enchaînement » (`StepLinks` : « ⋯ » de l'envoi d'une requête, bas du
+  panneau d'une autre nature). « Parcourir le catalogue… » de la palette ouvre le catalogue des
+  étapes.
 
 ## Scripts
 
@@ -1680,8 +1720,8 @@ Référence : `docs/plan-v5.md`, lot A (cas SO1 à SO5, règles R1 à R6 ; déci
   `multipart/related` XOP (`Upload::Related`).
 - Interface : marque `SOAP`, onglet « Enveloppe » (`SoapEditor.vue` : enveloppe, options ; les
   extractions XPath sont dans « Variables ») ; « Requête SOAP » des menus « + » ; « + Étape › SOAP » (`PaletteEntry` de
-  `lib/flow.ts`, famille Appels), panneau de l'étape : service (contrats WSDL), opération
-  (`flows.fromOperation`), enveloppe, options.
+  `lib/flow.ts`, famille Appels), qui garde « Service » (contrats WSDL) et « Opération » sous
+  l'adresse (`StepOperation`, `flows.fromOperation`).
 
 ## WS-Security
 
@@ -1700,9 +1740,8 @@ Référence : `docs/plan-v5.md`, lot B (cas WS1, règles R7, R8), écran 3.4-c.
   (SHA-256), RSA-SHA256 ou ECDSA P-256 / P-384 par `ring`, `BinarySecurityToken` X.509 ; clé du
   certificat client de l'environnement pour l'hôte (V3 lot D), sinon l'envoi s'arrête et le dit.
   Vérifiée par `xmlsec1` (test `xmlsec_…` avec `ARNOD_WSSE_SORTIE`). Chiffrement : « à venir ».
-- Interface : « WS-Security » du « Type » d'`AuthEditor` (`v-model:security`), panneau de l'étape
-  SOAP en lecture (« Authentification · remplace celle du projet », « Ajouté à l'enveloppe »,
-  `StepView.wsseUser`).
+- Interface : « WS-Security » du « Type » d'`AuthEditor` (`v-model:security`), dans « Auth » de la
+  requête, étape d'un test comprise.
 
 ## Import SoapUI
 
@@ -1999,8 +2038,8 @@ Référence : `docs/plan-v7.md`, lots B1 et B2 (cas EX1 à EX4, règles R3 à R5
   version (couvertes, en échec, sans test, par type, priorités) et `coverage_csv`. Le dernier
   résultat d'un test vient des statuts du poste (`test_result`). Import CSV (`req_import.rs`) :
   colonnes reconnues sans casse ni accents, aperçu (`plan`) puis écriture (`apply`, « Annuler »).
-  Interface : `CoversField` (`TestTab`, `RequestEditor` d'une étape ; seulement si la section
-  « Exigences » est affichée ou si le test porte un lien), `RequirementLinkDialogs`,
+  Interface : `CoversField` (sous la barre d'un test ; seulement si la section « Exigences » est
+  affichée ou si le test porte un lien), `RequirementLinkDialogs`,
   `RequirementsCoverage` (onglet « Couverture » du référentiel).
 
 ## Campagnes
@@ -2172,7 +2211,7 @@ Référence : `docs/plan-v8.md`, lot C (cas IM1 à IM4, règles R7, R8 ; décisi
   tests).
 - Interface : store `review` (affichage dans `lib/review.ts`, pur), contenu `review`
   (`ReviewTab`, 6.6-e), ligne « ⟲ N À revoir » du référentiel (`TreePanel`), ⟲ sur la ligne d'un
-  test (`TreeRow`), `ReviewBanner` dans `TestTab` et `RequestEditor` (6.6-b), comparaison dans
+  test (`TreeRow`), `ReviewBanner` sous la barre d'un test (6.6-b), comparaison dans
   `ContractTab` (6.6-c), bandeau, ancienne version et anomalies dans `RequirementTab` (6.6-a).
   Faux cœur : `tests/fakeReview.ts`.
 
@@ -2212,7 +2251,7 @@ Référence : `docs/plan-v9.md`, lot B (cas NQ1, NQ2), écrans 4.11-a et 4.11-b.
   (`search::path_served`) ; la durée par défaut (5 s) ne vaut que la moitié.
 - Commandes `quality_test` et `quality_folder` (dossier : moyenne, répartition A à E, tests
   récursifs). Interface : store `quality` (relu sur `arnod://projet`, portées tree, request,
-  contracts), pastille et onglet « Qualité » de `TestTab` (`QualityPanel`), vue « Qualité » de
+  contracts), « Qualité » du « ⋯ » d'un test, note comprise (`QualityPanel`), vue « Qualité » de
   `FolderTab` (`FolderQualityView`) ; affichage dans `lib/quality.ts` (pur). Faux cœur :
   `tests/fakeQuality.ts`.
 

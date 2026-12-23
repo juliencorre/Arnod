@@ -231,6 +231,21 @@ Cas RA1 à RA12 de [`docs/plan-requete-allegee.md`](docs/plan-requete-allegee.md
 | RA10, RA11 | Variable inconnue ajoutée sur une ligne ; attente d'un message WebSocket écrite en une phrase.                                                                                      |
 | RA12       | « Mettre la réponse dessous » ou « à côté », ou l'ouvrir dans sa fenêtre.                                                                                                           |
 
+### Page d'un test
+
+Cas PT1 à PT17 de [`docs/plan-test-une-page.md`](docs/plan-test-une-page.md) (écrans 4.2, 4.3, 4.6
+et 4.11-a).
+
+| ID        | Comportement                                                                                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PT1, PT14 | Une barre : dossier, nom, dernier résultat, étiquettes, « ▶ Exécuter » ; « ⋯ » garde le schéma, le dernier run, les propriétés, la qualité et « Copier la commande ». |
+| PT2, PT3  | Les étapes à gauche, l'étape choisie à droite : sa requête et sa réponse se modifient sur place, sans changer de page.                                                |
+| PT4, PT12 | Une condition, un script, une page web ou une étape manuelle se lisent à la même place ; une étape manuelle qui attend montre la réponse à donner.                    |
+| PT5       | Une étape s'ouvre toujours dans son test, depuis la barre latérale, la recherche ou un run.                                                                           |
+| PT7, PT13 | « + Étape » ajoute une requête, curseur dans l'adresse ; « ▾ » propose les autres natures.                                                                            |
+| PT8, PT10 | Une valeur reçue se glisse dans un champ d'une étape qui suit, ou s'y utilise d'un clic : la variable est créée et insérée, « Annuler » défait les deux.              |
+| PT9       | Glissée sur « Assertions » ou « Variables », elle devient une assertion ou une variable.                                                                              |
+
 ### Barre latérale du projet
 
 Cas B1 à B6 de [`docs/plan-barre-laterale-projet.md`](docs/plan-barre-laterale-projet.md).
