@@ -247,11 +247,12 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
     return trimmed;
   }
 
+  /** Exécutions : ce qu'elles jouent devient le dernier résultat de chaque requête (E9). */
+  const RUNS = new Set(["run_start", "run_retry_failures", "contract_run"]);
   /** Commandes après lesquelles le cœur diffuse les statuts des requêtes (R4). */
   const STATUS_CHANGES = new Set([
+    ...RUNS,
     "request_send",
-    "run_start",
-    "run_retry_failures",
     "run_ignore_check",
     "result_ignore_check",
     "result_unignore_check",
@@ -626,7 +627,8 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         const iface = handleInterface(core.interface, cmd, args);
         if (iface !== undefined) return iface;
         // Version 2, lot A : recherche Ctrl+K.
-        if (cmd === "search_query") return fakeSearch(core.workbench, String(args.text));
+        if (cmd === "search_query")
+          return fakeSearch(core.workbench, core.contracts, String(args.text));
         // Version 2, lots E et F : synchronisation Git.
         const synced = handleSync(core.sync, cmd, args);
         if (synced !== undefined) return synced;
@@ -789,7 +791,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           renamePath(core.windows, String(args.project), String(args.path), handled);
           void core.emitWindows();
         }
-        if (cmd === "run_start" || cmd === "run_retry_failures") {
+        if (RUNS.has(cmd)) {
           // E9 : chaque requête jouée devient le dernier résultat de sa requête, diffusé.
           for (const item of (handled as RunView).items) {
             const result = core.workbench.results.get(item.path);

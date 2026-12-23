@@ -15,6 +15,7 @@ import { newRequest } from "../fakeWorkbench";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
 import { click, openProject } from "../workbench/helpers";
+import { detailAction, openEndpoint } from "./helpers";
 
 let app: AppWrapper | undefined;
 
@@ -205,14 +206,14 @@ describe("ouvrir et créer depuis une opération (RC2 à RC4)", () => {
     expect(testItems().some((t) => t.includes("Petstore"))).toBe(false);
   });
 
-  it("une requête ouverte depuis l'onglet du contrat est révélée dans la barre latérale (RC4)", async () => {
+  it("une requête ouverte depuis la page du contrat est révélée dans la barre latérale (RC4)", async () => {
     await setup();
     await click(wrapper(), ".contract-row__main", "Petstore");
     expect(
       wrapper().get('[aria-label="Déplier le contrat Petstore"]').attributes("aria-expanded"),
     ).toBe("false");
 
-    await press('[aria-label="Ouvrir la requête de GET /pets"]');
+    await detailAction(wrapper(), "Ouvrir dans un onglet");
     expect(
       wrapper().get('[aria-label="Replier le contrat Petstore"]').attributes("aria-expanded"),
     ).toBe("true");
@@ -220,6 +221,27 @@ describe("ouvrir et créer depuis une opération (RC2 à RC4)", () => {
       "true",
     );
     expect(wrapper().get(".crow--selected").text()).toContain("/pets");
+  });
+
+  it("la page du contrat : la ligne de l'endpoint montré, à défaut celle du contrat (CO7)", async () => {
+    await setup();
+    await click(wrapper(), ".contract-row__main", "Petstore");
+    // Contrat replié : sa ligne ; parcourir ses endpoints ne déplie rien.
+    expect(wrapper().find(".contract-row--selected").exists()).toBe(true);
+    await openEndpoint(wrapper(), "Petstore/animaux/b-page-2.yml");
+    expect(wrapper().find(".crow").exists()).toBe(false);
+    expect(wrapper().find(".contract-row--selected").exists()).toBe(true);
+
+    // Dépliée jusqu'à elle, la ligne de la requête prend le relais.
+    await expandPets();
+    expect(wrapper().find(".contract-row--selected").exists()).toBe(true);
+    await press('[aria-label="Déplier GET /pets"]');
+    expect(wrapper().get(".linked__row--selected").text()).toContain("Page 2");
+    expect(wrapper().find(".contract-row--selected").exists()).toBe(false);
+    await openEndpoint(wrapper(), "GET /pets");
+    expect(wrapper().get(".crow--selected").text()).toContain("GET");
+    expect(wrapper().find(".linked__row--selected").exists()).toBe(false);
+    expect(wrapper().find(".contract-row--selected").exists()).toBe(false);
   });
 });
 

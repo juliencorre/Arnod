@@ -12,6 +12,7 @@ import { computed } from "vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import StatusMark from "@/components/workbench/StatusMark.vue";
+import { requestShown } from "@/lib/tabs";
 import { vTitleIfCut } from "@/lib/truncate";
 import { startRequestDrag } from "@/lib/requestDrag";
 import { useToastStore } from "@/stores/toasts";
@@ -43,15 +44,10 @@ const items = computed<MenuItem[]>(() => [
   { id: "delete", label: "Mettre à la corbeille", tone: "danger", separatorBefore: true },
 ]);
 
-/** Requête affichée dans l'onglet actif de cette fenêtre. */
-const selected = computed(() => {
-  const content = windows.activeTab?.content;
-  return (
-    content?.kind === "request" &&
-    content.projectId === props.projectId &&
-    content.path === props.request.path
-  );
-});
+/** Montrée par l'onglet actif de cette fenêtre : le sien, ou la page de son contrat. */
+const selected = computed(
+  () => requestShown(windows.activeTab, props.projectId) === props.request.path,
+);
 const dirty = computed(() => workbench.isDirty(requestKey(props.projectId, props.request.path)));
 // Lot J : Ctrl+C, Ctrl+X et Ctrl+Z sur la ligne, glisser (Ctrl : copier).
 const transfer = useTransferStore();

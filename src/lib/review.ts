@@ -2,7 +2,7 @@
  * Affichage de l'analyse d'impact (docs/plan-v8.md, lot C, 6.6-a à 6.6-e) : dates, comptes et
  * phrases. Pur : le cœur compare et marque, ceci ne fait que dire.
  */
-import type { EndpointChangeKind, ReviewCause, ReviewTest } from "@/types/ipc";
+import type { ContractComparison, EndpointChangeKind, ReviewCause, ReviewTest } from "@/types/ipc";
 
 const two = (n: number): string => String(n).padStart(2, "0");
 
@@ -57,20 +57,17 @@ export function endpointTests(cause: ReviewCause | null, key: string): number {
 }
 
 /**
- * Résumé d'une comparaison (6.6-c) : « Comparée à v2.4.0 · 2 endpoints modifiés · 1 ajouté ·
- * aucun retiré · 2 changements cassants · ⟲ 5 tests à revoir ».
+ * Ce qui change entre deux versions d'un contrat (6.6-c) : « 2 endpoints modifiés · 1 ajouté · aucun
+ * retiré · 2 changements cassants ».
  */
-export function comparisonSummary(cause: ReviewCause): string {
-  const c = cause.comparison;
-  if (!c) return cause.summary;
+export function comparisonText({ endpoints }: ContractComparison): string {
   const count = (kind: EndpointChangeKind): number =>
-    c.endpoints.filter((e) => e.kind === kind).length;
+    endpoints.filter((e) => e.kind === kind).length;
   const part = (n: number, one: string, many: string): string =>
     n === 0 ? `aucun ${one}` : `${String(n)} ${n > 1 ? many : one}`;
   const modified = count("modified");
-  const breaking = c.endpoints.filter((e) => e.breaking).length;
-  const parts = [
-    `Comparée à v${c.previous}`,
+  const breaking = endpoints.filter((e) => e.breaking).length;
+  return [
     modified === 0
       ? "aucun endpoint modifié"
       : `${String(modified)} ${modified > 1 ? "endpoints modifiés" : "endpoint modifié"}`,
@@ -79,9 +76,7 @@ export function comparisonSummary(cause: ReviewCause): string {
     breaking === 0
       ? "aucun changement cassant"
       : `${String(breaking)} ${breaking > 1 ? "changements cassants" : "changement cassant"}`,
-  ];
-  if (cause.tests.length > 0) parts.push(`⟲ ${testsText(cause.tests.length)} à revoir`);
-  return parts.join(" · ");
+  ].join(" · ");
 }
 
 /** Titre d'un groupe (6.6-e) : « EX-PAI-012 Paiement en plusieurs fois », « commandes v2.5.0 ». */

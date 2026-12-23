@@ -17,7 +17,6 @@ import {
 } from "../fakeWorkbench";
 import { boutiqueSchema, paymentSocket, scoringCert, socketOutcome } from "../fakeV3";
 import { newWindow, tab, zonesIn } from "../fakeWindows";
-import { PETSTORE_SOURCE } from "../fakeContracts";
 import IHM_CAPTURE from "./ihm-paiement.png?inline";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import { emptyOAuth2 } from "@/lib/auth";
@@ -129,6 +128,34 @@ function commandes(): FakeCore {
   return core;
 }
 
+/** Source de ce contrat, montrée par sa page (3.1-e quater). */
+const COMMANDES_SOURCE = `openapi: 3.0.3
+info:
+  title: API Commandes
+  version: 2.4.0
+  description: Catalogue et commandes de la boutique
+servers:
+  - url: https://api.boutique.dev/v2
+paths:
+  /products:
+    get:
+      operationId: listProducts
+      summary: Lister les produits
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: category
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Produits de la catégorie
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductPage" }
+`;
+
 /** Lot D : contrat « API Commandes » et son endpoint `POST /orders` (3.2-a3). */
 function ajouterContratCommandes(core: FakeCore): void {
   const file = "contracts/commandes.yaml";
@@ -142,7 +169,7 @@ function ajouterContratCommandes(core: FakeCore): void {
   core.contracts.files.set(file, {
     name: "API Commandes",
     version: "2.4.0",
-    source: PETSTORE_SOURCE,
+    source: COMMANDES_SOURCE,
     operations: [
       op("GET", "/products", "Lister les produits"),
       op("GET", "/products/{id}", "Lire un produit"),
@@ -2982,11 +3009,15 @@ Object.assign(SCENARIOS, {
 
 // --- Lot C+Y - Contrats et synchronisation (3.1-e, 3.1-g, 7.1-b, 7.1-c, 7.1-e) -------------
 
-/** « API Commandes » dont chaque opération a sa requête, sur « Recette fonctionnelle » (3.1-e). */
-function contratCommandesComplet(): FakeCore {
+/**
+ * « API Commandes » dont chaque opération a sa requête, sur « Recette fonctionnelle » (3.1-e), jouée
+ * il y a `minutes`.
+ */
+function contratCommandesComplet(minutes = 12): FakeCore {
   const core = commandes();
   ajouterContratCommandes(core);
   const wb = core.workbench;
+  wb.now = Date.now() - minutes * 60_000;
   wb.envs = [
     {
       name: "Recette fonctionnelle",
@@ -3000,9 +3031,27 @@ function contratCommandesComplet(): FakeCore {
   const file = "contracts/commandes.yaml";
   const lie = (name: string, method: "GET" | "PATCH", url: string, operation: string) =>
     newRequest(name, { method, url, contract: { file, operation } });
-  wb.requests.set(
+  const parametre = (name: string, value: string) => ({
+    name,
+    value,
+    enabled: true,
+    kind: "query" as const,
+    description: "",
+  });
+  wb.requests.set("API Commandes/produits.yml", {
+    ...lie("Lister les produits", "GET", "{{baseUrl}}/products", "GET /products"),
+    params: [parametre("limit", "20"), parametre("category", "textile")],
+  });
+  wb.runBodies.set(
     "API Commandes/produits.yml",
-    lie("Lister les produits", "GET", "{{baseUrl}}/products", "GET /products"),
+    JSON.stringify({
+      items: [
+        { id: "prd_12", sku: "TSH-BLU-M", price: 29.9 },
+        { id: "prd_13", sku: "TSH-BLU-L", price: 29.9 },
+        { id: "prd_27", sku: "MUG-NOIR", price: 12.5 },
+      ],
+      total: 42,
+    }),
   );
   wb.requests.set(
     "API Commandes/produit.yml",
@@ -3025,6 +3074,12 @@ async function ouvrirContratCommandes(g: Gestes): Promise<void> {
   await g.cliquer('[aria-label="Déplier le contrat API Commandes"]');
   await g.cliquer(".contract-row__main", "API Commandes");
   await g.attendre(100);
+}
+
+/** Commande du « ⋯ » de la page d'un contrat (3.1-e ter). */
+async function actionContrat(g: Gestes, action: string): Promise<void> {
+  await g.cliquer(".contract-bar__more");
+  await g.cliquer('[role="menuitem"]', action);
 }
 
 /** Projet relié à son dépôt, avec ce qui arrive des collègues et mes modifications (7.1). */
@@ -3054,32 +3109,81 @@ function equipe(incoming: number, outgoing: number): FakeCore {
 
 Object.assign(SCENARIOS, {
   "3.1-e": {
-    description: "Onglet du contrat « API Commandes », toutes les requêtes créées (3.1-e)",
+    description: "Page du contrat « API Commandes » : ses endpoints, l'un montré en entier (3.1-e)",
     setup: contratCommandesComplet,
-    play: ouvrirContratCommandes,
+    play: async (g: Gestes) => {
+      await ouvrirContratCommandes(g);
+      await g.cliquer(".contract-bar__run");
+      await g.attendre(200);
+    },
   },
-  "3.1-g": {
-    description: "Run du contrat : un écart au contrat, la ligne choisie à droite (3.1-g)",
+  "3.1-e-bis": {
+    description: "Page du contrat : opérations sans requête, « Créer » (3.1-e bis)",
     setup: () => {
       const core = contratCommandesComplet();
       const wb = core.workbench;
-      wb.runStatus.set("API Commandes/creer.yml", "failed");
-      wb.runCodes.set("API Commandes/creer.yml", 201);
-      wb.runChecks.set("API Commandes/creer.yml", [
-        echec(
-          "contrat",
-          "contrat",
-          "headers.Location : absent, présent dans la réponse attendue 201",
-        ),
-      ]);
+      wb.requests.delete("API Commandes/produit.yml");
+      wb.requests.delete("API Commandes/statut.yml");
       return core;
     },
     play: async (g: Gestes) => {
       await ouvrirContratCommandes(g);
-      await g.cliquer(".contract__run");
+      await g.touche("End", { selecteur: '.endpoint__row[tabindex="0"]' });
+      await g.attendre(100);
+    },
+  },
+  "3.1-e-ter": {
+    description: "Page du contrat : ce que range « ⋯ » (3.1-e ter)",
+    setup: contratCommandesComplet,
+    play: async (g: Gestes) => {
+      await ouvrirContratCommandes(g);
+      await g.cliquer(".contract-bar__run");
       await g.attendre(200);
-      await g.cliquer(".run__tab", "Tous");
-      await g.cliquer(".run__name", "Créer une commande");
+      await g.cliquer(".contract-bar__more");
+    },
+  },
+  "3.1-e-quater": {
+    description: "Page du contrat : sa source, modifiée (3.1-e quater)",
+    setup: contratCommandesComplet,
+    play: async (g: Gestes) => {
+      await ouvrirContratCommandes(g);
+      await actionContrat(g, "Source");
+      await g.saisir(".source__editor", COMMANDES_SOURCE.replace("limit", "page"));
+      await g.attendre(100);
+    },
+  },
+  "3.1-g": {
+    description: "Exécution du contrat dans sa page : deux échecs, le premier montré (3.1-g)",
+    setup: () => {
+      const core = contratCommandesComplet(1);
+      const wb = core.workbench;
+      const creer = "API Commandes/creer.yml";
+      const statut = "API Commandes/statut.yml";
+      for (const path of [creer, statut]) wb.runStatus.set(path, "failed");
+      wb.runCodes.set(creer, 201);
+      wb.runCodes.set(statut, 409);
+      wb.runChecks.set(creer, [
+        echec("contrat", "contrat", "body.coupon : champ non prévu par le contrat"),
+      ]);
+      wb.runChecks.set(statut, [
+        echec("contrat", "contrat", "statut 409 non prévu par le contrat (prévus : 200)"),
+      ]);
+      wb.runBodies.set(
+        creer,
+        JSON.stringify({
+          id: "ord_1042",
+          customerId: "cus_31",
+          status: "pending",
+          items: [{ sku: "TSH-BLU-M", qty: 2 }],
+          coupon: "BIENVENUE",
+          total: 59.8,
+        }),
+      );
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirContratCommandes(g);
+      await g.cliquer(".contract-bar__run");
       await g.attendre(200);
     },
   },
@@ -3465,9 +3569,8 @@ Object.assign(SCENARIOS, {
     play: async (g: Gestes) => {
       await ouvrirProjet(g);
       await g.cliquer(".contract-row__main", "API Paiements");
-      await g.attendre(200);
-      await g.attendre(150);
-      await g.cliquer("button", "Créer un mock");
+      await g.attendre(350);
+      await actionContrat(g, "Créer un mock");
       await g.attendre(200);
     },
   },
@@ -4353,7 +4456,17 @@ function impact(): FakeCore {
   const core = sortie();
   ajouterContratCommandes(core);
   const contract = core.contracts.files.get("contracts/commandes.yaml");
-  if (contract) contract.version = "2.5.0";
+  if (contract) {
+    contract.version = "2.5.0";
+    // L'endpoint que la comparaison dit ajouté.
+    contract.operations.push({
+      key: "GET /orders/{id}/tracking",
+      method: "GET",
+      path: "/orders/{id}/tracking",
+      summary: "Suivre une commande",
+      tag: "commandes",
+    });
+  }
   const anomalies = core.anomalies.projects[BOUTIQUE_TESTS];
   const tie = (id: string, test: string): void => {
     const a = anomalies?.get(id);
@@ -4448,7 +4561,7 @@ async function genererContrat(g: Gestes): Promise<void> {
   await ouvrirProjet(g);
   await g.cliquer(".contract-row__main", "API Commandes");
   await g.attendre(150);
-  await g.cliquer(".contract__head button", "Générer des tests…");
+  await actionContrat(g, "Générer des tests…");
   await g.attendre(150);
 }
 
@@ -4652,7 +4765,7 @@ async function securite(g: Gestes): Promise<void> {
   await ouvrirProjet(g);
   await g.cliquer(".contract-row__main", "API Commandes");
   await g.attendre(150);
-  await g.cliquer(".contract__head button", "Sécurité…");
+  await actionContrat(g, "Sécurité…");
   await g.attendre(200);
 }
 

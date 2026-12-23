@@ -12,7 +12,7 @@ import { useCampaignsStore } from "@/stores/campaigns";
 import { useRequirementsStore } from "@/stores/requirements";
 import { useSecurityStore } from "@/stores/security";
 import { useFlowsStore } from "@/stores/flows";
-import { findRequest, requestKey, useWorkbenchStore } from "@/stores/workbench";
+import { findRequest, requestKey, useWorkbenchStore, type Editor } from "@/stores/workbench";
 import type { ContentTab } from "@/types/ipc";
 
 export interface TabInfo {
@@ -34,14 +34,9 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
   const security = useSecurityStore();
   const flows = useFlowsStore();
 
-  /** Le schéma d'un test, ou l'une de ses étapes ouvertes, a changé sans être encore enregistré. */
-  function isTestDirty(projectId: string, path: string): boolean {
-    return (
-      flows.isDirty(projectId, path) ||
-      workbench
-        .stepEditors(projectId, path)
-        .some((editor) => workbench.isDirty(requestKey(projectId, editor.path)))
-    );
+  /** L'une de ces requêtes ouvertes a changé sans être encore enregistrée. */
+  function anyDirty(editors: Editor[]): boolean {
+    return editors.some(({ projectId, path }) => workbench.isDirty(requestKey(projectId, path)));
   }
 
   /** Libellé, méthode et état d'un onglet. */
@@ -116,14 +111,18 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
           content.path.split("/").at(-1) ??
           content.path,
         badge: "API",
-        dirty: contracts.isDirty(key),
+        dirty:
+          contracts.isDirty(key) ||
+          anyDirty(workbench.contractEditors(content.projectId, content.path)),
       };
     }
     if (content.kind === "test") {
       return {
         name: content.path.split("/").at(-1) ?? content.path,
         badge: "TEST",
-        dirty: isTestDirty(content.projectId, content.path),
+        dirty:
+          flows.isDirty(content.projectId, content.path) ||
+          anyDirty(workbench.stepEditors(content.projectId, content.path)),
       };
     }
     if (content.kind === "folder") {

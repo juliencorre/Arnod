@@ -255,6 +255,11 @@ export const useWindowsStore = defineStore("windows", () => {
   const maximizedZone = ref<string | null>(null);
   /** Place du résultat montrée dans chaque zone de cette fenêtre (affichage, Ctrl+J). */
   const shownPlacements = ref<Record<string, ShownPlacement>>({});
+  /**
+   * Étape ou endpoint que cette fenêtre a demandé au cœur de montrer, par onglet : celui qu'il donne
+   * et qui en diffère a été choisi ailleurs (barre latérale, recherche, run ; `useShownItem`).
+   */
+  const askedSteps = ref<Record<string, ShownStep | null>>({});
   /** Liste de Ctrl+Tab ouverte (1.3-c) : zone et onglet choisi dans l'ordre d'utilisation. */
   const tabSwitcher = ref<{ zone: string; index: number } | null>(null);
   let subscribed = false;
@@ -337,9 +342,9 @@ export const useWindowsStore = defineStore("windows", () => {
    */
   function followMove(projectId: string, from: string, to: string): void {
     for (const { content, step } of zones.value.flatMap((zone) => zone.tabs)) {
-      if (content.kind !== "request" && content.kind !== "test") continue;
-      if (content.projectId !== projectId) continue;
-      content.path = movedPath(content.path, from, to) ?? content.path;
+      if (contentProject(content) !== projectId) continue;
+      if (content.kind === "request" || content.kind === "test")
+        content.path = movedPath(content.path, from, to) ?? content.path;
       if (step?.kind === "request") step.path = movedPath(step.path, from, to) ?? step.path;
     }
   }
@@ -496,8 +501,8 @@ export const useWindowsStore = defineStore("windows", () => {
       run(() => ipc.layoutOpen(content, zone, step)),
     openSelection: (content: ContentRef, preview = false, step?: ShownStep) =>
       run(() => ipc.layoutOpenSelection(content, preview, step)),
-    // Test sur une page (docs/plan-test-une-page.md, R1, R2). L'étape montrée suit la page : un
-    // onglet fermé entre-temps n'a rien à dire.
+    // Test et contrat sur une page (docs/plan-test-une-page.md et plan-contrat-une-page.md, R1, R2).
+    // L'élément montré suit la page : un onglet fermé entre-temps n'a rien à dire.
     showStep: (tab: string, step: ShownStep | null) =>
       run(() => ipc.layoutShowStep(tab, step), true),
     becomeTest: (tab: string, test: string, step: ShownStep) =>
@@ -528,6 +533,7 @@ export const useWindowsStore = defineStore("windows", () => {
     // Lot F : onglets et clavier.
     sidebarHidden,
     shownPlacements,
+    askedSteps,
     pin: (tab: string) => run(() => ipc.layoutPin(tab)),
     closeTabs: (tabs: string[]) => run(() => ipc.layoutCloseTabs(tabs)),
     toggleSidebar,

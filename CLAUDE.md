@@ -67,7 +67,8 @@ request chacun (liste dans `docs/plan-creer-en-glissant.md`). Lot 1 « Créer en
 (sections « Copier et déplacer », « Tests en schéma » et « Anomalies »). Les pages requête, test et
 contrat sont refaites sur une même forme : une barre, une liste, un détail. Lot 2 « Requête
 allégée » livré (section « Page d'une requête »). Lot 3 « Test sur une page » livré (section
-« Page d'un test ») ; suit le contrat. La barre latérale garde son organisation.
+« Page d'un test »). Lot 4 « Contrat sur une page » livré (section « Page d'un contrat »). La barre
+latérale garde son organisation.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
@@ -174,6 +175,7 @@ src/                    Frontend Vue
   lib/body.ts           Corps d'une requête vu par l'éditeur : variante vide, corps encore vide
   lib/valueDrag.ts      Valeur reçue en cours de glissé, refusée partout où rien ne la prend
   lib/undoChange.ts     « Annuler » une modification sans perdre celles faites depuis (pur)
+  lib/endpoints.ts      Endpoints d'un contrat dans sa page : lignes, groupes, filtre, marques (pur)
   stores/               catalog (instantané), navigation (onglet, vue, titre), toasts (notifications),
                         windows (fenêtres, zones, onglets de contenu), workbench (par projet :
                         arborescence, environnements, run, statuts ; par onglet : brouillon,
@@ -189,8 +191,9 @@ src/                    Frontend Vue
                         en attente), anomalies (anomalies, création, rejeu)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts), ligne prête d'un tableau
-                        (useReadyRow), barre latérale affichée (useSidebarVisible), étape montrée
-                        par un test (useShownStep), valeur déposée dans un test (useValueDrop)
+                        (useReadyRow), barre latérale affichée (useSidebarVisible), élément montré
+                        par une page en liste et détail (useShownItem ; pour un test, useShownStep),
+                        valeur déposée dans un test (useValueDrop)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
                         choix court (SegmentedControl), faits nom et valeur (FactsList), en-tête et
                         icônes des sections (SectionHeading, SectionIcon)
@@ -200,7 +203,10 @@ src/                    Frontend Vue
                         (RequestPane), onglet d'une requête, d'un test (TestTab), réponse dans
                         l'onglet ou dans sa fenêtre (ResultSide, ResultTab)
   components/windows/   Fenêtres détachées : contenu, barre latérale
-  components/contracts/ Contrats : section de la barre latérale, dialogue d'ajout, onglet
+  components/contracts/ Contrats : section de la barre latérale, dialogue d'ajout ; page d'un contrat
+                        (ContractTab) : barre (ContractBar), endpoints (EndpointList), opération sans
+                        requête (OperationPanel), source (ContractSource), version d'avant
+                        (ContractChanges)
   components/projects/  Vues des projets (premier lancement...)
   components/home/      « Essayer une étape » (TryStep) et formulaire déclaratif d'une nature
   components/steps/     Catalogue des étapes, pastille de nature (couleur de sa famille)
@@ -445,9 +451,9 @@ R8), maquettes `docs/maquettes/1e-requete-assertions-reponse.png` et `1f-run.png
   store `runs`) et l'éditeur relisent sans renvoyer.
 - En-tête du run (5.2-f) : « N en échec sur M », l'environnement du run écrit sans pastille,
   « Copier la commande » (environnement du run), « Exporter ▾ » (`run_export` : JUnit, Allure ou
-  HTML de `core/src/report/`, sélecteur natif appelé depuis Rust). Lancé depuis l'onglet d'un test
-  (`runFolder(…, stay)`), le run reste dans l'onglet du test : marques, durées et un lien vers le
-  run.
+  HTML de `core/src/report/`, sélecteur natif appelé depuis Rust). Lancé depuis la page d'un test
+  (`runFolder(…, stay)`) ou d'un contrat (`runContract(…, stay)`), le run reste dans cette page :
+  marques et un lien vers le run.
 - Statut d'une requête : dernière exécution, envoi seul ou ligne de run, réussie ou en échec
   (erreur comprise, annulation ignorée) et son code HTTP (`httpStatus`, absent sans réponse), gardé
   dans `projects/<id>/statuses.json` (poste, jamais le projet) et diffusé par `arnod://statuts`. Il
@@ -581,12 +587,10 @@ Référence : `docs/plan-contrats-services.md` (cas C1 à C12, règles R1 à R12
   (`resources`, `unplaced`) et `TreeView.tests` (`tree::tests_view`). Sur disque, rien ne change
   (`<contrat>/<tag>/`). Côté interface, relire l'arborescence relit les contrats du projet (et
   inversement, `contracts.sync`) ; l'état déplié est en mémoire (store `contracts`).
-- Onglet d'un contrat (3.1-e, 3.1-g) : chemin du fichier en infobulle du nom ; « Créer les
-  requêtes (N) » masqué une fois tout créé ; « ▶ Exécuter » (secondaire, aussi sur la ligne du
-  contrat dans la barre latérale) précédé de la pastille d'environnement, refusé par une
-  notification sans environnement actif ; filtre des opérations au-delà de 15. Dans le run d'un
-  contrat, la conformité de la ligne choisie s'écrit une fois, à droite, avec « Voir
-  l'opération ».
+- Page d'un contrat : section « Page d'un contrat ». ▶ sur sa ligne de la barre latérale ouvre
+  l'onglet du run ; sans environnement actif, une notification refuse l'exécution. Dans cet onglet,
+  la conformité de la ligne choisie s'écrit une fois, à droite, avec « Voir l'opération », qui ouvre
+  la page du contrat sur cet endpoint.
 
 ## Format OpenCollection
 
@@ -692,6 +696,39 @@ Référence : `docs/plan-test-une-page.md` (cas PT1 à PT17, règles R1 à R9), 
 - Dans la page d'un test, seul « Exécuter » est plein (R3) : « Envoyer » d'une étape et les actions
   d'un conflit avec le disque (`ConflictPanel`, `inTest`) sont en contour ; pendant une étape
   manuelle, « Arrêter » l'est, « Réussi » est plein.
+
+## Page d'un contrat
+
+Référence : `docs/plan-contrat-une-page.md` (cas CO1 à CO12, règles R1 à R8), écrans 3.1-e à 3.1-g et
+6.6-c.
+
+- `ContractTab.vue` : `ContractBar` (« Contrats › », nom, version, dernière exécution, « ⋯ »,
+  « ▶ Exécuter tout »), `EndpointList` à gauche, l'endpoint montré à droite : `RequestPane`
+  (`in-contract`) pour une requête, `OperationPanel` pour une opération qui n'en a pas.
+  `ContractSource` (« Source », sous « ⋯ ») prend la place des deux ; un contrat vide ou illisible
+  s'ouvre dessus. « Générer des tests… », « Créer un mock » et « Sécurité… » sont aussi sous « ⋯ ».
+- Un endpoint garde son onglet, au contraire d'une étape (R2) : la barre latérale et la recherche
+  l'y ouvrent, la page du contrat le montre sur place (« Ouvrir dans un onglet » sous son « ⋯ »). Le
+  brouillon et la réponse sont les mêmes, par la clé de la requête : deux éditeurs peuvent la montrer
+  à la fois.
+- L'endpoint montré vit dans le cœur (`Tab.step` : une requête par son chemin, une opération sans
+  requête par sa clé, `ShownStep::Other`) et donne la requête active. `useShownItem`, commun au test
+  et au contrat, accorde l'onglet et la page ; l'endpoint choisi (store `contracts`) le reste, ni un
+  envoi ni une exécution n'en change ; sans choix, le premier en échec, sinon le premier qui a une
+  requête (`defaultEndpoint`, R5). Agir dans l'endpoint montré le choisit.
+- Rien ne s'écrit sans un geste qui le dit (R6) : un clic sur une ligne « Créer » crée la requête et la
+  montre (`createShown`), « + Créer les requêtes (N) » crée celles qui manquent ; ↑ ↓, Début et Fin ne
+  font que choisir.
+- L'exécution reste dans la page (CO5) : `contracts.runOf` rend le dernier run du projet s'il est celui
+  du contrat, chaque ligne porte son résultat, le détail montre la réponse jouée.
+- Un endpoint se glisse dans un test, ou s'y ajoute par « Ajouter à un test ▾ » (`AddToTestMenu`) :
+  il est copié (« Copier et déplacer »). Une requête supprimée hors d'Arnod avec un brouillon garde sa
+  ligne jusqu'à la décision (CO12).
+- `useDrafts.saveContract` enregistre les endpoints et la source d'un contrat avant de fermer, déplacer
+  ou détacher son onglet ; `pruneEditors`, `useTabInfo` et `isRunning` comptent ses endpoints
+  (`workbench.contractEditors`, `contracts.requestsOf`).
+- « Envoyer » est le seul bouton plein (R3) ; quand il n'y a rien à envoyer, c'est ce qui manque :
+  « Créer les requêtes », ou « Enregistrer » de la source.
 
 ## Barre latérale du projet
 
@@ -1367,7 +1404,8 @@ Référence : `docs/plan-v2.md`, lot A (cas RH1 à RH6, règles R1 à R3), écra
   frappes suivantes ne relisent rien.
 - Interface : `SearchPalette.vue` (montée par `AppShell`, motif combobox, Entrée, Ctrl+Entrée
   dans une autre zone, Échap rend le focus), store `search` (150 ms après la dernière frappe, une
-  réponse dépassée est ignorée) ; raccourci « Rechercher » (Ctrl+K) des raccourcis modifiables.
+  réponse dépassée est ignorée) ; raccourci « Rechercher » (Ctrl+K) des raccourcis modifiables. Une
+  opération sans requête (`SearchHit.operation`, sa clé) ouvre la page de son contrat sur elle.
 - Portée changée dans la palette (Tab ou clic : workspace affiché ou tous les projets,
   `search.allProjects`) sans changer de workspace. Après « > », des commandes
   (`lib/paletteCommands.ts`, liste déclarative et pure) : exécuter le test ou le dossier de
@@ -1975,7 +2013,7 @@ Référence : `docs/plan-v5.md`, lot D (cas MK1 à MK3, règle R10), écrans 3.5
   généralisé (`trial::generalize`).
 - Interface : `MocksSection` (barre latérale, section dépliable, « Plus » la propose), contenu
   `mock` (`MockTab` : endpoints, règles enregistrées seules, port ; vue « Journal » avec le
-  dernier run du projet et `MockJournal`), `NewMockDialog` (aussi depuis l'onglet d'un contrat),
+  dernier run du projet et `MockJournal`), `NewMockDialog` (aussi par le « ⋯ » d'un contrat),
   `MocksStatus` dans la barre d'état ; store `mocks`, affichage dans `lib/mocks.ts` (pur). Faux
   cœur : `tests/fakeMocks.ts`.
 
@@ -2211,8 +2249,8 @@ Référence : `docs/plan-v8.md`, lot C (cas IM1 à IM4, règles R7, R8 ; décisi
   tests).
 - Interface : store `review` (affichage dans `lib/review.ts`, pur), contenu `review`
   (`ReviewTab`, 6.6-e), ligne « ⟲ N À revoir » du référentiel (`TreePanel`), ⟲ sur la ligne d'un
-  test (`TreeRow`), `ReviewBanner` sous la barre d'un test (6.6-b), comparaison dans
-  `ContractTab` (6.6-c), bandeau, ancienne version et anomalies dans `RequirementTab` (6.6-a).
+  test (`TreeRow`), `ReviewBanner` sous la barre d'un test (6.6-b), `ContractChanges` sous
+  celle d'un contrat (6.6-c), bandeau, ancienne version et anomalies dans `RequirementTab` (6.6-a).
   Faux cœur : `tests/fakeReview.ts`.
 
 ## Agent
@@ -2236,7 +2274,7 @@ Référence : `docs/plan-v9.md`, lot A (cas AG1 à AG4, règles R1 à R3), écra
   confiance et actions (`fixAssertion` écrit par `agent_fix_assertion`, `anomaly` ouvre la création
   d'une anomalie, `rerun`). `AgentAnalysis` dans le côté droit du run (`RunPanel`).
 - Interface : store `agent`, affichage dans `lib/agent.ts` (pur), `AgentGenerateDialog`
-  (`SharedDialogs`, depuis l'onglet d'un contrat), « Générer des tests » de `RequirementTab`,
+  (`SharedDialogs`, depuis le « ⋯ » d'un contrat), « Générer des tests » de `RequirementTab`,
   section « Agent » des préférences (`AgentSection`). Faux cœur : `tests/fakeAgent.ts`.
 
 ## Note de qualité
@@ -2273,7 +2311,7 @@ Référence : `docs/plan-v9.md`, lot C (cas SE1, SE2, règles R5, R6 ; décision
   export HTML ou PDF par `report::doc` ; un constat devient une anomalie préremplie
   (`ano_files::propose_finding`, `anomalies.startCreateFrom`).
 - Commandes `security_plan`, `security_run`, `security_export`, `security_anomaly_proposal`.
-  Interface : contenu `security` (`SecurityTab`, ouvert par « Sécurité… » de `ContractTab`), store
+  Interface : contenu `security` (`SecurityTab`, ouvert par « Sécurité… » du « ⋯ » d'un contrat), store
   `security`, affichage dans `lib/security.ts`. Faux cœur : `tests/fakeSecurity.ts` ; e2e :
   `e2e/fakeSecure.ts`.
 

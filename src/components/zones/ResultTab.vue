@@ -43,21 +43,12 @@ const heading = computed(() => {
 // La requête active précédente est oubliée si rien d'autre ne l'affiche ici.
 watch(
   key,
-  (next, previous) => {
+  () => {
     if (active.value) void workbench.openEditor(active.value.projectId, active.value.path);
-    if (previous && previous !== next && !windows.zones.some((z) => hasRequest(z, previous))) {
-      workbench.release(previous);
-    }
+    workbench.pruneEditors();
   },
   { immediate: true },
 );
-
-function hasRequest(zone: (typeof windows.zones)[number], wanted: string): boolean {
-  return zone.tabs.some(
-    (t) =>
-      t.content.kind === "request" && requestKey(t.content.projectId, t.content.path) === wanted,
-  );
-}
 </script>
 
 <template>

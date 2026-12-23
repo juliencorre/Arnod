@@ -11,6 +11,7 @@ import { createLabel, sentSummary, stepSummary } from "@/lib/agent";
 import { useNetworkStore } from "@/stores/network";
 import { useWorkbenchStore } from "@/stores/workbench";
 
+import { barAction } from "../contracts/helpers";
 import type { FakeCore } from "../fakeCore";
 import { PETSTORE_SOURCE } from "../fakeContracts";
 import { boutique } from "../fakeRecette";
@@ -91,7 +92,7 @@ describe("générer des tests depuis un contrat (AG1, 4.10-a, 4.10-b)", () => {
   it("opérations cochées, propositions, « Créer 3 tests » puis « Annuler »", async () => {
     const { app, core } = await open();
     await click(app, ".contract-row__main", "API Commandes");
-    await click(app, ".contract__head button", "Générer des tests…");
+    await barAction(app, "Générer des tests…");
     const d = dialog(app);
     expect(d.findAll(".gen__op input:checked")).toHaveLength(3);
     // R1 : la fenêtre dit ce qui part.
@@ -149,7 +150,7 @@ describe("générer des tests depuis un contrat (AG1, 4.10-a, 4.10-b)", () => {
       c.agent.key = null;
     });
     await click(app, ".contract-row__main", "API Commandes");
-    await click(app, ".contract__head button", "Générer des tests…");
+    await barAction(app, "Générer des tests…");
     const d = dialog(app);
     expect(d.text()).toContain("Aucune clé de l'API Anthropic sur ce poste.");
     expect(
@@ -178,7 +179,7 @@ describe("générer des tests depuis un contrat (AG1, 4.10-a, 4.10-b)", () => {
       ];
     });
     await click(app, ".contract-row__main", "API Commandes");
-    await click(app, ".contract__head button", "Générer des tests…");
+    await barAction(app, "Générer des tests…");
     await dialog(app)
       .findAll("button")
       .find((b) => b.text() === "Générer")

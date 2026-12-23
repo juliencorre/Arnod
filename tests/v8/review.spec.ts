@@ -8,7 +8,7 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { bannerText, comparisonSummary, when, whenInSentence } from "@/lib/review";
+import { bannerText, comparisonText, when, whenInSentence } from "@/lib/review";
 
 import { boutiqueAnomalies } from "../fakeAnomalies";
 import type { FakeCore } from "../fakeCore";
@@ -81,9 +81,9 @@ describe("libellés de l'analyse d'impact", () => {
       COMMANDES_COMPARISON,
       [["commandes/Créer une commande", "POST /orders"]],
     );
-    if (!cause) throw new Error("cause absente");
-    expect(comparisonSummary(cause)).toBe(
-      "Comparée à v2.4.0 · 2 endpoints modifiés · 1 ajouté · aucun retiré · 2 changements cassants · ⟲ 1 test à revoir",
+    if (!cause?.comparison) throw new Error("comparaison absente");
+    expect(comparisonText(cause.comparison)).toBe(
+      "2 endpoints modifiés · 1 ajouté · aucun retiré · 2 changements cassants",
     );
     const test = cause.tests[0];
     if (!test) throw new Error("test absent");
@@ -234,14 +234,27 @@ describe("tests à revoir (6.6-b, 6.6-e, IM3, R7)", () => {
       });
     });
     await click(app, ".contract-row__main", "API Commandes");
-    const compare = app.find(".compare");
-    expect(compare.find(".compare__summary").text()).toBe(
-      "Comparée à v2.4.0 · 2 endpoints modifiés · 1 ajouté · aucun retiré · 2 changements cassants · ⟲ 1 test à revoir",
+    // Une bande sous la barre (docs/plan-contrat-une-page.md, CO9) ; « Détail » la déplie.
+    const changes = app.get(".changes");
+    expect(changes.get(".changes__summary").text()).toBe(
+      "Comparée à v2.4.0 · 2 endpoints modifiés · 1 ajouté · aucun retiré · 2 changements cassants",
     );
-    const rows = compare.findAll("tbody tr");
+    expect(changes.findAll("button").map((b) => b.text())).toEqual([
+      "⟲ 1 test à revoir",
+      "Détail ▾",
+    ]);
+    expect(changes.find(".change").exists()).toBe(false);
+    await click(app, ".changes__link", "Détail");
+    const rows = app.findAll(".change");
     expect(rows).toHaveLength(3);
     expect(rows[0]?.text()).toContain("cassant");
     expect(rows[0]?.text()).toContain("⟲ 1 à revoir");
     expect(rows[2]?.text()).toContain("ajouté");
+    // Dans la liste, chaque endpoint changé le dit aussi.
+    expect(app.findAll(".endpoint__flag").map((f) => f.text())).toEqual(["modifié", "cassant"]);
+
+    // « ⟲ 1 test à revoir » ouvre la liste des tests à revoir.
+    await click(app, ".changes__link", "⟲ 1 test à revoir");
+    expect(app.get(".rev__title").text()).toContain("À revoir");
   });
 });

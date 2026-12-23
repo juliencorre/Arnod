@@ -1459,3 +1459,136 @@ fn r1_une_etape_incoherente_est_oubliee_a_la_lecture() {
     assert_eq!(step_of(&read, test), None);
     assert_eq!(step_of(&read, free), None);
 }
+
+// Contrat sur une page : docs/plan-contrat-une-page.md (R1)
+
+const CONTRACT: &str = "contracts/api-commandes.yaml";
+
+fn contract_content(path: &str) -> Content {
+    Content::Contract {
+        project_id: PROJECT,
+        path: path.into(),
+    }
+}
+
+#[test]
+fn co7_un_contrat_s_ouvre_sur_un_endpoint_et_le_retient() {
+    let mut windows = Windows::default();
+    let open = |windows: &mut Windows, step| {
+        windows
+            .open_selection(contract_content(CONTRACT), true, step)
+            .unwrap();
+    };
+    open(&mut windows, None);
+    let tab = main_layout(&mut windows).tabs()[0].id;
+    assert_eq!(step_of(main_layout(&mut windows), tab), None);
+
+    // La requête d'un endpoint est rangée où l'on veut dans le projet.
+    for path in [
+        "API Commandes/Commandes/creer.yml",
+        "Ailleurs/creer.yml",
+        "creer.yml",
+    ] {
+        open(&mut windows, Some(request_step(path)));
+        assert_eq!(
+            step_of(main_layout(&mut windows), tab),
+            Some(request_step(path))
+        );
+    }
+    // Rouvert sans endpoint, le contrat garde celui qu'il montre.
+    open(&mut windows, None);
+    assert_eq!(
+        step_of(main_layout(&mut windows), tab),
+        Some(request_step("creer.yml"))
+    );
+    main_layout(&mut windows).show_step(tab, None).unwrap();
+    assert_eq!(step_of(main_layout(&mut windows), tab), None);
+    assert_eq!(
+        tab_names(&windows, MAIN),
+        [["contrat:contracts/api-commandes.yaml"]]
+    );
+}
+
+#[test]
+fn r1_l_endpoint_montre_suit_sa_requete_puis_s_oublie() {
+    let mut layout = Layout::single(Vec::new());
+    let tab = layout.open(contract_content(CONTRACT), None).unwrap();
+    layout
+        .show_step(tab, Some(request_step("API Commandes/creer.yml")))
+        .unwrap();
+
+    // Renommée, son dossier renommé, puis rangée ailleurs : c'est toujours le même endpoint.
+    for (from, to) in [
+        ("API Commandes/creer.yml", "API Commandes/passer.yml"),
+        ("API Commandes", "Commandes"),
+        ("Commandes/passer.yml", "passer.yml"),
+    ] {
+        layout.rename_path(PROJECT, from, to);
+    }
+    assert_eq!(step_of(&layout, tab), Some(request_step("passer.yml")));
+    assert_eq!(names(&layout), [["contrat:contracts/api-commandes.yaml"]]);
+    // Un autre projet, une autre requête : rien ne change.
+    layout.rename_path(Uuid::from_u128(2), "passer.yml", "autre.yml");
+    layout.close_path(PROJECT, "lire.yml");
+    assert_eq!(step_of(&layout, tab), Some(request_step("passer.yml")));
+
+    // Supprimée : l'onglet du contrat reste.
+    layout.close_path(PROJECT, "passer.yml");
+    assert_eq!(names(&layout), [["contrat:contracts/api-commandes.yaml"]]);
+    assert_eq!(step_of(&layout, tab), None);
+
+    // Une opération sans requête ne dépend d'aucun fichier.
+    layout
+        .show_step(tab, Some(other_step("GET /orders")))
+        .unwrap();
+    layout.rename_path(PROJECT, "GET ", "Autre");
+    layout.close_path(PROJECT, "GET ");
+    assert_eq!(step_of(&layout, tab), Some(other_step("GET /orders")));
+
+    // Le fichier du contrat supprimé ferme son onglet.
+    layout.close_path(PROJECT, CONTRACT);
+    assert!(layout.zones()[0].tabs.is_empty());
+}
+
+#[test]
+fn r1_la_requete_de_l_endpoint_montre_est_la_requete_active() {
+    let mut windows = Windows::default();
+    let open = |windows: &mut Windows, step| {
+        windows
+            .open_selection(contract_content(CONTRACT), false, step)
+            .unwrap();
+    };
+    open(&mut windows, None);
+    assert_eq!(windows.active_request(), None);
+    open(&mut windows, Some(request_step("API Commandes/creer.yml")));
+    assert_eq!(
+        windows.active_request(),
+        Some(ActiveRequest {
+            project_id: PROJECT,
+            path: "API Commandes/creer.yml".into(),
+        })
+    );
+    // Une opération sans requête n'a rien reçu.
+    open(&mut windows, Some(other_step("GET /orders")));
+    assert_eq!(windows.active_request(), None);
+}
+
+#[test]
+fn r1_l_endpoint_montre_se_relit_et_ne_devient_pas_un_onglet_de_test() {
+    let mut layout = Layout::single(Vec::new());
+    let tab = layout.open(contract_content(CONTRACT), None).unwrap();
+    layout
+        .show_step(tab, Some(request_step("API Commandes/creer.yml")))
+        .unwrap();
+    let json = serde_json::to_value(&layout).unwrap();
+    let mut read: Layout = serde_json::from_value(json).unwrap();
+    read.repair();
+    assert_eq!(
+        step_of(&read, tab),
+        Some(request_step("API Commandes/creer.yml"))
+    );
+    assert_eq!(
+        kind(read.become_request(tab)),
+        CommandErrorKind::InvalidRequest
+    );
+}

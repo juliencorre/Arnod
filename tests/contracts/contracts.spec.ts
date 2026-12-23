@@ -11,6 +11,14 @@ import { PETSTORE_OPERATIONS, PETSTORE_SOURCE } from "../fakeContracts";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
 import { click, openProject, openResponseTab } from "../workbench/helpers";
+import {
+  barAction,
+  createAll,
+  detailAction,
+  endpointIds,
+  openEndpoint,
+  shownName,
+} from "./helpers";
 
 let app: AppWrapper | undefined;
 
@@ -47,14 +55,6 @@ async function openContract(wrapper: AppWrapper, name = "Petstore"): Promise<voi
   await click(wrapper, ".contract-row__main", name);
 }
 
-function operationRows(wrapper: AppWrapper): string[] {
-  return wrapper
-    .findAll(".op")
-    .map((row) =>
-      [".op__method", ".op__path", ".op__summary"].map((part) => row.get(part).text()).join(" "),
-    );
-}
-
 describe("ajouter un contrat (C1 à C4)", () => {
   it("colle un contrat : refusé avec la raison, puis ajouté et ouvert", async () => {
     const { core } = await setup();
@@ -89,7 +89,7 @@ describe("ajouter un contrat (C1 à C4)", () => {
     expect(app?.get(".contract-row").text()).toContain("Petstore");
     // 1.2-h : la version en texte estompé au bord droit, sans pastille ni « v ».
     expect(app?.get(".contract-row__version").text()).toBe("1.0.0");
-    expect(app?.get(".contract__name").text()).toBe("Petstore");
+    expect(app?.get(".contract-bar__name").text()).toBe("Petstore");
     expect(app?.get(".zone__tab-button[aria-selected='true']").text()).toContain("Petstore");
     expect(app?.get(".toast").text()).toContain("Contrat « Petstore » ajouté.");
   });
@@ -116,9 +116,9 @@ describe("ajouter un contrat (C1 à C4)", () => {
     await app?.get("dialog[open] input").setValue("Paiements");
     await app?.get("dialog[open] form").trigger("submit");
     await flushPromises();
-    expect(app?.get(".contract__name").text()).toBe("Paiements");
-    expect(app?.get('.contract__tab[aria-selected="true"]').text()).toContain("Source");
-    expect((app?.get(".contract__source").element as HTMLTextAreaElement).value).toContain(
+    expect(app?.get(".contract-bar__name").text()).toBe("Paiements");
+    expect(app?.get(".source__title").text()).toBe("Source");
+    expect((app?.get(".source__editor").element as HTMLTextAreaElement).value).toContain(
       'title: "Paiements"',
     );
   });
@@ -137,38 +137,16 @@ describe("ajouter un contrat (C1 à C4)", () => {
       replace: null,
     });
     expect(app?.find("dialog[open]").exists()).toBe(false);
-    expect(app?.get(".contract__name").text()).toBe("Petstore");
+    expect(app?.get(".contract-bar__name").text()).toBe("Petstore");
   });
 });
 
-describe("onglet du contrat (C5, C6, C10)", () => {
-  it("présente les opérations groupées par tag, toutes cochées", async () => {
-    await setup(true);
-    await openContract(app as AppWrapper);
-
-    expect(app?.get(".contract__version").text()).toBe("Contrat v1.0.0");
-    expect(app?.get(".contract__kind").text()).toBe("OpenAPI 3.0.3");
-    expect(app?.findAll(".group__title").map((t) => t.text())).toEqual(["animaux", "Sans tag"]);
-    expect(operationRows(app as AppWrapper)).toEqual([
-      "GET /pets Lister les animaux",
-      "POST /pets Créer un animal",
-      "GET /health Santé",
-    ]);
-    expect(app?.get(".contract__coverage").text()).toBe("3 opérations · 0 avec requête");
-    expect(
-      app
-        ?.findAll("button")
-        .find((b) => b.text().startsWith("Créer les requêtes"))
-        ?.text(),
-    ).toBe("Créer les requêtes (3)");
-  });
-
-  it("crée les requêtes cochées, renseigne baseUrl, puis ne propose plus que les autres", async () => {
+describe("page du contrat (C5, C6, C10)", () => {
+  it("crée les requêtes d'un tag, renseigne baseUrl, puis ne propose plus que les autres", async () => {
     const { core } = await setup(true);
     await openContract(app as AppWrapper);
 
-    await app?.get('[aria-label="Créer la requête de GET /health"]').trigger("change");
-    await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes (2)");
+    await click(app as AppWrapper, ".endpoints__create", "Créer (2)");
 
     expect(core.calls.find((c) => c.cmd === "contract_generate")?.args).toEqual({
       project: BOUTIQUE_TESTS,
@@ -179,9 +157,9 @@ describe("onglet du contrat (C5, C6, C10)", () => {
     expect(app?.get(".toast").text()).toBe(
       "2 requêtes créées sous le contrat « Petstore ». baseUrl de « Local » : http://127.0.0.1:8080.",
     );
-    expect(app?.get(".contract__coverage").text()).toBe("3 opérations · 2 avec requête");
-    expect(app?.findAll(".op__open")).toHaveLength(2);
-    expect(app?.get(".contract__actions").text()).toContain("Créer les requêtes (0)");
+    // Reste une opération : sa ligne porte « Créer », aucun bouton n'en crée plusieurs.
+    expect(app?.findAll(".endpoint__create").map((c) => c.text())).toEqual(["Créer sa requête"]);
+    expect(app?.find(".endpoints__create, .endpoints__generate").exists()).toBe(false);
     // Les requêtes créées apparaissent sous le contrat, qui se déplie, pas dans le référentiel
     // de tests (RC7).
     expect(app?.get('[aria-label="Replier le contrat Petstore"]').attributes("aria-expanded")).toBe(
@@ -192,18 +170,20 @@ describe("onglet du contrat (C5, C6, C10)", () => {
       false,
     );
 
-    // Cocher à nouveau l'opération restante : une seule requête de plus.
-    await app?.get('[aria-label="Créer la requête de GET /health"]').trigger("change");
-    expect(app?.get(".contract__actions").text()).toContain("Créer les requêtes (1)");
+    // L'opération restante, d'un clic sur sa ligne : une seule requête de plus.
+    await openEndpoint(app as AppWrapper, "GET /health");
+    expect(core.calls.filter((c) => c.cmd === "contract_generate").at(-1)?.args).toMatchObject({
+      operations: ["GET /health"],
+    });
+    expect(app?.find(".endpoint__create").exists()).toBe(false);
   });
 
   it("ouvre la requête liée, qui renvoie au contrat (C7)", async () => {
     const { core } = await setup(true);
     await openContract(app as AppWrapper);
-    await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes");
+    await createAll(app as AppWrapper);
 
-    await app?.get('[aria-label="Ouvrir la requête de GET /pets"]').trigger("click");
-    await flushPromises();
+    await detailAction(app as AppWrapper, "Ouvrir dans un onglet");
     const chip = app?.get(".editor__contract");
     expect(chip?.text()).toBe("Petstore · GET /pets");
 
@@ -220,18 +200,19 @@ describe("onglet du contrat (C5, C6, C10)", () => {
 
     await chip?.trigger("click");
     await flushPromises();
-    expect(app?.get(".contract__name").text()).toBe("Petstore");
+    expect(app?.get(".contract-bar__name").text()).toBe("Petstore");
+    // La page du contrat s'ouvre sur cet endpoint (docs/plan-contrat-une-page.md, CO7).
     expect(core.calls.filter((c) => c.cmd === "layout_open_selection").at(-1)?.args).toEqual({
       content: { kind: "contract", projectId: BOUTIQUE_TESTS, path: "contracts/petstore.yaml" },
+      step: { kind: "request", path: "Petstore/animaux/lister-les-animaux.yml" },
     });
   });
 
   it("délie la requête du contrat (R8)", async () => {
     const { core } = await setup(true);
     await openContract(app as AppWrapper);
-    await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes");
-    await app?.get('[aria-label="Ouvrir la requête de GET /pets"]').trigger("click");
-    await flushPromises();
+    await createAll(app as AppWrapper);
+    await detailAction(app as AppWrapper, "Ouvrir dans un onglet");
 
     // S6 : « Délier » est dans le menu ⋯ de la ligne de titre, avec « Annuler ».
     await app?.get(".editor__menu").trigger("click");
@@ -268,23 +249,16 @@ describe("onglet du contrat (C5, C6, C10)", () => {
   it("exécute les requêtes du contrat (C10)", async () => {
     const { core } = await setup(true);
     await openContract(app as AppWrapper);
-    expect(app?.get(".contract__run").attributes("disabled")).toBeDefined();
+    const run = app?.get(".contract-bar__run");
+    expect(run?.attributes("disabled")).toBeDefined();
+    expect(run?.attributes("title")).toBe("Créez d'abord une requête");
 
-    await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes");
-    // S3 : tout créé, « Créer les requêtes » disparaît (pas de bouton plein à « (0) ») ; X8 :
-    // « ▶ Exécuter » reste à sa place, précédé de la pastille d'environnement.
-    expect(app?.findAll("button").some((b) => b.text().startsWith("Créer les requêtes"))).toBe(
-      false,
-    );
-    const title = app?.get(".contract__title");
-    expect(title?.find(".env-chip, [aria-label^='Environnement de boutique-tests']").exists()).toBe(
-      true,
-    );
-    expect(title?.get(".contract__run").text()).toBe("▶ Exécuter (3)");
-    expect(title?.get(".contract__run").attributes("title")).toBe(
-      "Exécuter les requêtes du contrat sur Local",
-    );
-    await click(app as AppWrapper, ".contract__run");
+    await createAll(app as AppWrapper);
+    // S3 : tout créé, « Créer les requêtes » disparaît (pas de bouton plein à « (0) »).
+    expect(app?.findAll("button").some((b) => b.text().includes("Créer les requêtes"))).toBe(false);
+    expect(run?.text()).toBe("▶ Exécuter tout");
+    expect(run?.attributes("title")).toBe("Exécuter les 3 requêtes du contrat sur Local");
+    await click(app as AppWrapper, ".contract-bar__run");
 
     expect(core.calls.find((c) => c.cmd === "contract_run")?.args).toEqual({
       project: BOUTIQUE_TESTS,
@@ -292,6 +266,9 @@ describe("onglet du contrat (C5, C6, C10)", () => {
       environment: "Local",
       confirmed: false,
     });
+    // Le run reste dans la page (docs/plan-contrat-une-page.md, CO5) ; la barre y mène.
+    expect(app?.find(".run__title").exists()).toBe(false);
+    await click(app as AppWrapper, ".contract-bar__last");
     expect(app?.get(".run__title").text()).toContain("Contrats de service / Petstore /");
     expect(app?.findAll(".run__item")).toHaveLength(3);
   });
@@ -301,10 +278,10 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
   it("3.1-e : le chemin du fichier est hors de l'en-tête, en infobulle du nom", async () => {
     await setup(true);
     await openContract(app as AppWrapper);
-    const name = app?.get(".contract__name");
+    const name = app?.get(".contract-bar__name");
     expect(name?.text()).toBe("Petstore");
-    expect(name?.attributes("title")).toBe("contracts/petstore.yaml");
-    expect(app?.get(".contract__title").text()).not.toContain("contracts/petstore.yaml");
+    expect(name?.attributes("title")).toBe("contracts/petstore.yaml · OpenAPI 3.0.3");
+    expect(app?.get(".contract-bar").text()).not.toContain("contracts/petstore.yaml");
   });
 
   it("3.1-e : au-delà de 15 opérations, un filtre par chemin, résumé, méthode ou #tag", async () => {
@@ -324,20 +301,19 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
     }).then((opened) => (app = opened.app));
     await openContract(app as AppWrapper, "Grand");
     const filter = app?.get('.contract input[aria-label="Filtrer les opérations"]');
-    expect(app?.findAll(".op")).toHaveLength(16);
+    expect(endpointIds(app as AppWrapper)).toHaveLength(16);
     await filter?.setValue("créer");
-    expect(operationRows(app as AppWrapper)).toEqual(["POST /res3 Créer un panier"]);
+    expect(endpointIds(app as AppWrapper)).toEqual(["POST /res3"]);
     await filter?.setValue("GET #paniers");
-    expect(operationRows(app as AppWrapper)).toEqual([
-      "GET /res0 Ressource 0",
-      "GET /res2 Ressource 2",
-    ]);
+    expect(endpointIds(app as AppWrapper)).toEqual(["GET /res0", "GET /res2"]);
+    // Ce que le filtre montre se crée d'un coup (CO4).
+    expect(app?.get(".endpoints__create").text()).toBe("Créer (2)");
     await filter?.setValue("introuvable");
-    expect(app?.get(".contract__hint").text()).toBe("Aucune opération ne correspond au filtre.");
+    expect(app?.get(".endpoints__empty").text()).toBe("Aucune opération ne correspond au filtre.");
     // Au clavier : Échap vide le filtre.
     await filter?.trigger("keydown", { key: "Escape" });
     await flushPromises();
-    expect(app?.findAll(".op")).toHaveLength(16);
+    expect(endpointIds(app as AppWrapper)).toHaveLength(16);
   });
 
   it("3.1-e : un contrat de 15 opérations au plus n'a pas de filtre", async () => {
@@ -351,7 +327,7 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
     // Sans requête liée, pas de ▶.
     expect(app?.find(".contract-row__run").exists()).toBe(false);
     await openContract(app as AppWrapper);
-    await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes");
+    await createAll(app as AppWrapper);
     const run = app?.get(".contract-row__run");
     expect(run?.attributes("aria-label")).toBe("Exécuter le contrat Petstore sur Local");
     expect(run?.element.tagName).toBe("BUTTON");
@@ -362,6 +338,8 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
       path: "contracts/petstore.yaml",
       environment: "Local",
     });
+    // Depuis la barre latérale, le run s'ouvre dans son onglet, comme avant.
+    expect(app?.get(".run__title").text()).toContain("Contrats de service / Petstore /");
   });
 
   it("3.1-g : sans environnement actif, l'exécution le dit au lieu de ne rien faire", async () => {
@@ -377,8 +355,8 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
       c.workbench.active = "";
     }));
     await openContract(app);
-    await click(app, ".contract__actions button", "Créer les requêtes");
-    await click(app, ".contract__run");
+    await createAll(app);
+    await click(app, ".contract-bar__run");
     expect(core.commands()).not.toContain("contract_run");
     const toast = app.get(".toast");
     expect(toast.text()).toContain("Aucun environnement actif");
@@ -388,7 +366,7 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
   it("3.1-g : la conformité est écrite une fois, à droite, avec « Voir l'opération »", async () => {
     const { core } = await setup(true);
     await openContract(app as AppWrapper);
-    await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes");
+    await createAll(app as AppWrapper);
     const failed: AssertionResult = {
       id: "contrat",
       target: "contrat",
@@ -399,7 +377,7 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
     };
     core.workbench.runStatus.set("Petstore/animaux/creer-un-animal.yml", "failed");
     core.workbench.runChecks.set("Petstore/animaux/creer-un-animal.yml", [failed]);
-    await click(app as AppWrapper, ".contract__run");
+    await click(app as AppWrapper, ".contract-row__run");
 
     // S4 : la ligne en échec ne répète pas « conformité au contrat ».
     const line = app?.get(".run__item--failed");
@@ -409,17 +387,18 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
     expect(side?.get(".run__conformity").text()).toContain("Conformité au contrat");
     expect(side?.get(".run__conformity").text()).toContain("✕ headers.Location : absent");
 
-    // « Voir l'opération » : l'onglet du contrat, l'opération marquée et focalisée.
+    // « Voir l'opération » : la page du contrat, sur cet endpoint et sa réponse
+    // (docs/plan-contrat-une-page.md, CO7).
     await click(app as AppWrapper, ".run__side button", "Voir l'opération");
-    const row = app?.get('.op[aria-current="true"]');
-    expect(row?.attributes("data-operation")).toBe("POST /pets");
-    expect(document.activeElement).toBe(row?.element);
+    const row = app?.get('.endpoint__row[aria-current="true"]');
+    expect(row?.attributes("data-endpoint")).toBe("POST /pets");
+    expect(shownName(app as AppWrapper)).toBe("Créer un animal");
   });
 
   it("3.1-g : une ligne conforme le dit à droite", async () => {
     const { core } = await setup(true);
     await openContract(app as AppWrapper);
-    await click(app as AppWrapper, ".contract__actions button", "Créer les requêtes");
+    await createAll(app as AppWrapper);
     core.workbench.runChecks.set("Petstore/sante.yml", [
       {
         id: "contrat",
@@ -430,7 +409,7 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
         ignored: false,
       },
     ]);
-    await click(app as AppWrapper, ".contract__run");
+    await click(app as AppWrapper, ".contract-row__run");
     await click(app as AppWrapper, ".run__name", "Santé");
     expect(app?.get(".run__conformity").text()).toContain("✓ Conforme");
   });
@@ -440,28 +419,29 @@ describe("source et suppression (C9, C11)", () => {
   it("enregistre une source lisible, refuse une source illisible", async () => {
     const { core } = await setup(true);
     await openContract(app as AppWrapper);
-    await click(app as AppWrapper, ".contract__tab", "Source");
-    const source = app?.get(".contract__source");
+    await barAction(app as AppWrapper, "Source");
+    const source = app?.get(".source__editor");
 
     await source?.setValue("pas un contrat");
-    expect(app?.get('.contract__tab[aria-selected="true"]').text()).toContain("●");
-    await click(app as AppWrapper, ".contract__actions button", "Enregistrer");
-    expect(app?.get(".contract__panel [role='alert']").text()).toContain("pas un contrat lisible");
+    expect(app?.get(".source__state").text()).toBe("● Modifiée");
+    await click(app as AppWrapper, ".source__head button", "Enregistrer");
+    expect(app?.get(".source__error").text()).toContain("pas un contrat lisible");
 
     await source?.setValue(PETSTORE_SOURCE.replace("1.0.0", "1.1.0"));
     await source?.trigger("keydown", { key: "s", ctrlKey: true });
     await flushPromises();
     expect(core.calls.filter((c) => c.cmd === "contract_save")).toHaveLength(2);
-    expect(app?.find(".contract__panel [role='alert']").exists()).toBe(false);
-    expect(app?.get(".contract__version").text()).toBe("Contrat v1.1.0");
+    expect(app?.find(".source__error").exists()).toBe(false);
+    expect(app?.find(".source__state").exists()).toBe(false);
+    expect(app?.get(".contract-bar__version").text()).toBe("v1.1.0");
     expect(app?.get(".contract-row__version").text()).toBe("1.1.0");
   });
 
   it("une source illisible n'est pas perdue à la fermeture de l'onglet", async () => {
     await setup(true);
     await openContract(app as AppWrapper);
-    await click(app as AppWrapper, ".contract__tab", "Source");
-    await app?.get(".contract__source").setValue("pas un contrat");
+    await barAction(app as AppWrapper, "Source");
+    await app?.get(".source__editor").setValue("pas un contrat");
 
     await app?.get('[aria-label="Fermer Petstore"]').trigger("click");
     await flushPromises();

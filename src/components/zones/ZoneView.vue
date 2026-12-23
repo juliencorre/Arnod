@@ -54,6 +54,7 @@ import {
 } from "@/lib/dnd";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useCatalogStore } from "@/stores/catalog";
+import { useContractsStore } from "@/stores/contracts";
 import { byUse, fitTabs, isRunning } from "@/lib/tabs";
 import { useWindowsStore, zonesOf } from "@/stores/windows";
 import { requestKey, useWorkbenchStore } from "@/stores/workbench";
@@ -65,6 +66,7 @@ const windows = useWindowsStore();
 const workbench = useWorkbenchStore();
 const campaigns = useCampaignsStore();
 const catalog = useCatalogStore();
+const contracts = useContractsStore();
 const actions = useTabActions();
 const strip = useTemplateRef<HTMLElement>("strip");
 const body = useTemplateRef<HTMLElement>("body");
@@ -87,14 +89,16 @@ function activate(tab: ContentTab): void {
 
 // --- Aperçu et exécution (1.3-a) ------------------------------------------------
 
-/** ◐ : le contenu de l'onglet s'exécute (envoi, run du test, du dossier ou du projet). */
+/** ◐ : le contenu de l'onglet s'exécute (envoi, run du test, du contrat, du dossier ou du projet). */
 function running(tab: ContentTab): boolean {
   return isRunning(tab.content, {
     sending: (projectId, path) =>
       workbench.editors[requestKey(projectId, path)]?.sending === true ||
-      workbench.stepEditors(projectId, path).some((editor) => editor.sending),
+      workbench.stepEditors(projectId, path).some((editor) => editor.sending) ||
+      workbench.contractEditors(projectId, path).some((editor) => editor.sending),
     run: (projectId) => workbench.runs[projectId],
     campaignRun: (projectId, version, id) => campaigns.runningRun(projectId, version, id),
+    linked: (projectId, contract) => contracts.requestsOf(projectId, contract),
   });
 }
 
@@ -595,8 +599,12 @@ const welcome = computed(
         <ContractTab
           v-else-if="activeTab.content.kind === 'contract'"
           :key="activeTab.id"
+          :tab-id="activeTab.id"
+          :zone-id="zone.id"
           :project-id="activeTab.content.projectId"
           :path="activeTab.content.path"
+          :placement="zone.placement"
+          :step="activeTab.step ?? null"
         />
         <ResultTab v-else-if="activeTab.content.kind === 'result'" :key="activeTab.id" />
         <TestTab

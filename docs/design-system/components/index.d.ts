@@ -10,6 +10,8 @@ export interface ButtonProps {
   /** Par défaut `button`. */
   type?: "button" | "submit";
   disabled?: boolean;
+  /** Dans une ligne de titre, une barre d'outils ou une liste : hauteur `control-sm`. */
+  small?: boolean;
 }
 
 /** Interrupteur (ToggleSwitch.vue). Libellé dans le contenu, état par `v-model`. */
