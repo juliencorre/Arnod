@@ -18,7 +18,7 @@ use crate::flow::edit::{FlowStepInfo, info as flow_info, test_flow};
 use crate::flow::store::Extensions;
 use crate::flow::{Action, Flow};
 use crate::request::file;
-use crate::request::model::{Assertion, BodyKind, Extraction, Method, Protocol, Request, SoapSpec};
+use crate::request::model::{BodyKind, Method, Protocol, Request, SoapSpec};
 use crate::request::resolve::variable_names;
 
 /// Nom d'un test créé par « Nouveau test » (R11).
@@ -56,12 +56,8 @@ pub struct StepView {
     pub name: String,
     pub method: Option<Method>,
     pub url: String,
-    pub assertion_count: usize,
     /// Noms des variables extraites par l'étape.
     pub extractions: Vec<String>,
-    /// Assertions actives et extractions, pour le panneau de l'étape (4.3-c).
-    pub assertions: Vec<Assertion>,
-    pub extracts: Vec<Extraction>,
     /// Fichier illisible.
     pub invalid: bool,
     /// V5 : protocole de la requête (« SOAP » sur la ligne de l'étape, 4.3-f).
@@ -70,15 +66,6 @@ pub struct StepView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub soap: Option<SoapSpec>,
-    /// V5 : enveloppe d'une étape SOAP, montrée par le panneau de l'étape (4.3-f).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts", ts(optional))]
-    pub envelope: Option<String>,
-    /// V5 lot B (3.4-c) : identifiant WS-Security d'une étape SOAP dont l'authentification est
-    /// `wsse` ; absent sinon.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts", ts(optional))]
-    pub wsse_user: Option<String>,
 }
 
 /// Test ouvert dans un onglet (4.2-a, 4.3-a).
@@ -145,28 +132,15 @@ pub fn step_view(root: &Path, path: &str, fallback: &str) -> StepView {
             name: request.name.clone(),
             method: Some(request.method),
             url: request.url.clone(),
-            assertion_count: request.assertions.len(),
             extractions: request
                 .extractions
                 .iter()
                 .filter(|e| e.enabled)
                 .map(|e| e.name.clone())
                 .collect(),
-            assertions: request
-                .assertions
-                .iter()
-                .filter(|a| a.enabled)
-                .cloned()
-                .collect(),
-            extracts: request.extractions.clone(),
             invalid: false,
             protocol: request.protocol,
             soap: (request.protocol == Protocol::Soap).then(|| request.soap.clone()),
-            envelope: (request.protocol == Protocol::Soap)
-                .then(|| request.body.content().to_owned()),
-            wsse_user: (request.protocol == Protocol::Soap
-                && request.auth.kind == crate::request::model::AuthKind::Wsse)
-                .then(|| request.auth.username.clone()),
         },
         None => StepView {
             path: path.to_owned(),
@@ -174,15 +148,10 @@ pub fn step_view(root: &Path, path: &str, fallback: &str) -> StepView {
             name: fallback.to_owned(),
             method: None,
             url: String::new(),
-            assertion_count: 0,
             extractions: Vec::new(),
-            assertions: Vec::new(),
-            extracts: Vec::new(),
             invalid: true,
             protocol: Protocol::Http,
             soap: None,
-            envelope: None,
-            wsse_user: None,
         },
     }
 }

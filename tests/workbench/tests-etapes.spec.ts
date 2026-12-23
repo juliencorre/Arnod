@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AUTOSAVE_MS } from "@/stores/workbench";
 import type { RequestDoc } from "@/types/ipc";
 
-import { cssValue } from "../css";
 import { newRequest, okOutcome } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
 import { click, openProject, openResponseTab } from "./helpers";
@@ -48,11 +47,10 @@ describe("test = dossier d'étapes (4.2-a)", () => {
 
     const tab = app.get(".test");
     expect(tab.get<HTMLInputElement>(".test__title input").element.value).toBe("Clients");
-    expect(tab.get(".zone__badge, .test__badge").text()).toBe("TEST");
     const steps = tab.findAll(".step").map((s) => s.text().replace(/\s+/g, " "));
-    expect(steps[0]).toContain("1POSTCréer");
+    expect(steps[0]).toMatch(/^1\s*Créer.*POST/);
     expect(steps[0]).toContain("→ client.id");
-    expect(steps[1]).toContain("2GETLister");
+    expect(steps[1]).toMatch(/^2\s*Lister.*GET \/clients/);
     expect(app.findAll(".zone__badge").map((b) => b.text())).toContain("TEST");
 
     await click(app, ".test button", "Exécuter le test");
@@ -61,50 +59,26 @@ describe("test = dossier d'étapes (4.2-a)", () => {
     });
     // Le run s'affiche dans l'onglet du test (T10) : l'étape 2 est « non jouée ».
     const marks = app.findAll(".step__mark").map((m) => m.text());
-    expect(marks[0]).toMatch(/^✕ 500 · 12 ms/);
+    expect(marks[0]).toMatch(/^✕ 500/);
     expect(marks[1]).toBe("non jouée");
     expect(app.get(".test__last").text()).toContain("En échec à l'étape 1");
   });
 
-  it("« + Étape ▾ » › Requête ajoute l'étape suivante et l'ouvre, curseur dans l'adresse", async () => {
+  it("« + Étape » ajoute la requête suivante et l'ouvre dans la page, curseur dans l'adresse", async () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Clients");
     await click(app, ".test button", "+ Étape");
-    // V4 (4.3-e) : le choix de la nature, au clavier ; « REST » est la première.
-    await app.get(".picker__input").trigger("keydown", { key: "Enter" });
-    await flushPromises();
     expect(core.calls.find((c) => c.cmd === "tree_add_step")?.args).toMatchObject({
       test: "Clients",
     });
-    const title = app.get('.editor input[aria-label="Nom de la requête"]');
+    const title = app.get(".test__detail .editor__title input");
     expect((title.element as HTMLInputElement).value).toBe("Étape 3");
     expect(document.activeElement).toBe(app.get(".editor__url").element);
-    // X1 : la barre des étapes est la ligne de titre : le test, la place de l'étape, ‹ et ›.
-    const steps = app.get(".editor__title .steps");
-    expect(steps.get(".steps__test").text()).toBe("TESTClients");
-    expect(steps.get('[aria-current="step"]').text()).toContain("3/3");
-    expect(steps.get('[aria-label^="Étape précédente"]').attributes("aria-label")).toBe(
-      "Étape précédente : Lister",
+    // Sa place se lit dans la liste, à gauche : la page n'a pas changé.
+    expect(app.get('.steps [aria-current="true"]').attributes("aria-label")).toBe(
+      "Étape 3 : Étape 3",
     );
-    expect(steps.get('[aria-label^="Étape suivante"]').attributes("disabled")).toBeDefined();
-  });
-
-  it("X1 : ‹ et › de la ligne de titre passent d'une étape à l'autre", async () => {
-    ({ app } = await openProject());
-    await click(app, '[role="treeitem"]', "Lister");
-    const previous = app.get('.steps [aria-label="Étape précédente : Créer"]');
-    expect(previous.element.tagName).toBe("BUTTON");
-    await previous.trigger("click");
-    await flushPromises();
-    expect(
-      (app.get('.editor input[aria-label="Nom de la requête"]').element as HTMLInputElement).value,
-    ).toBe("Créer");
-    expect(app.get(".steps__count").text()).toContain("1/2");
-    // Plus de rangée au-dessus de l'éditeur ni d'aide permanente (DE8 n'a plus lieu d'être).
-    expect(app.find(".steps__hint").exists()).toBe(false);
-    expect(app.find(".steps__list").exists()).toBe(false);
-    expect(cssValue("src/components/workbench/StepBar.vue", ".steps", "flex-wrap")).toBe("nowrap");
   });
 });
 
@@ -134,8 +108,9 @@ describe("nouveau test (4.1-b)", () => {
     expect(names).toContain("Nouveau test");
     expect(names).toContain("1Étape 1");
     expect(document.activeElement).toBe(app.get(".editor__url").element);
-    // X1 : la barre des étapes est la ligne de titre (« TEST Nouveau test › ‹ 1/1 › »).
-    expect(app.get(".steps__count").text()).toContain("1/1");
+    // La page du test s'ouvre sur elle (PT13).
+    expect(app.get<HTMLInputElement>(".test__title input").element.value).toBe("Nouveau test");
+    expect(app.findAll(".steps .step__name").map((n) => n.text())).toEqual(["Étape 1"]);
   });
 });
 

@@ -286,28 +286,31 @@ export const useResponseStore = defineStore("response", () => {
       toasts.show(`L'assertion sur ${assertion.target} existe déjà.`);
       return false;
     }
-    const taken = new Set(draft.assertions.map((a) => a.id));
-    draft.assertions = [
-      ...draft.assertions,
-      taken.has(assertion.id)
-        ? { ...assertion, id: `${assertion.id}-${crypto.randomUUID().slice(0, 8)}` }
-        : { ...assertion },
-    ];
-    toasts.show(`Assertion ajoutée sur ${assertion.target}.`);
+    const id = draft.assertions.some((a) => a.id === assertion.id)
+      ? `${assertion.id}-${crypto.randomUUID().slice(0, 8)}`
+      : assertion.id;
+    draft.assertions = [...draft.assertions, { ...assertion, id }];
+    toasts.show(`Assertion ajoutée sur ${assertion.target}.`, {
+      action: { label: "Annuler", run: () => workbench.removeCheck(key, id) },
+    });
     return true;
   }
 
   /**
-   * « Extraire dans une variable » (lot E, 4.2-b bis) : la valeur trouvée devient une extraction
-   * de la requête, que les étapes suivantes du test lisent. `name` : le nom saisi, sinon celui
-   * tiré de la place de la valeur.
+   * « Extraire dans une variable » (lot E, 4.2-b bis) : la valeur `source` (`body.id`) devient une
+   * extraction de la requête, que les étapes suivantes du test lisent. `name` : le nom saisi, sinon
+   * celui tiré de la place de la valeur.
    */
-  function addExtraction(key: string, found: FilterMatch, name?: string): string | null {
-    const target = found.assertion?.target;
-    if (target === undefined) return null;
-    const added = workbench.addExtraction(key, target, name);
-    if (added !== null) toasts.show(`Variable « ${added} » extraite de ${target}.`);
-    return added;
+  function addExtraction(key: string, source: string, name?: string): void {
+    const kept = workbench.addExtraction(key, source, name);
+    if (kept === null) return;
+    if (kept.undo === null) {
+      toasts.show(`La variable « ${kept.name} » lit déjà ${source}.`);
+      return;
+    }
+    toasts.show(`Variable « ${kept.name} » extraite de ${source}.`, {
+      action: { label: "Annuler", run: kept.undo },
+    });
   }
 
   /**
@@ -320,12 +323,6 @@ export const useResponseStore = defineStore("response", () => {
     if (!received) return null;
     const result = await ipc.responseFilter(received.body, path);
     return result.matches[0] ?? null;
-  }
-
-  /** « Extraire dans une variable » d'une valeur cliquée dans le corps (AM32). */
-  async function extractAt(key: string, path: string, name?: string): Promise<string | null> {
-    const found = await matchAt(key, path);
-    return found ? addExtraction(key, found, name) : null;
   }
 
   /**
@@ -378,7 +375,6 @@ export const useResponseStore = defineStore("response", () => {
     addAssertion,
     addExtraction,
     matchAt,
-    extractAt,
     removeAssertion,
     phases,
     followProgress,

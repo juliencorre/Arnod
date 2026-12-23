@@ -207,19 +207,19 @@ describe("assertion ou extraction depuis une valeur du corps (AM32, E4, 4.2-b bi
     const value = app.get('.code [data-path="$.id"]');
     await value.trigger("click");
     await flushPromises();
-    const pick = app.get('.body__pick[role="dialog"]');
+    const pick = app.get('.value-menu[role="dialog"]');
     // « + Assertion » d'abord, qui reçoit le focus, avec l'égalité tirée par le cœur.
-    const assertion = pick.get(".body__pick-item");
+    const assertion = pick.get(".value-menu__item");
     expect(document.activeElement).toBe(assertion.element);
     expect(assertion.text().replace(/\s+/g, " ")).toBe("+ Assertion égal à « cus_7 »");
     // Le nom proposé vient de la place de la valeur ; il se modifie avant « Extraire ».
-    const name = pick.get<HTMLInputElement>(".body__pick-name");
+    const name = pick.get<HTMLInputElement>(".value-menu__name");
     expect(name.element.value).toBe("id");
     await name.setValue("client.id");
     await pick.get("form").trigger("submit");
     await flushPromises();
     expect(app.get(".toast").text()).toContain("Variable « client.id » extraite de body.id");
-    expect(app.find(".body__pick").exists()).toBe(false);
+    expect(app.find(".value-menu").exists()).toBe(false);
     expect(app.get(".tok__extracted").text()).toBe("→ client.id");
     // Une clé ne se propose pas : seules les valeurs portent leur chemin.
     expect(app.findAll(".code .tok--key[data-path]")).toHaveLength(0);
@@ -244,13 +244,13 @@ describe("assertion ou extraction depuis une valeur du corps (AM32, E4, 4.2-b bi
     // Échap ferme la proposition et rend le focus au corps.
     await app.get('.code [data-path="$.items[0].sku"]').trigger("click");
     await flushPromises();
-    await app.get(".body__pick").trigger("keydown", { key: "Escape" });
-    expect(app.find(".body__pick").exists()).toBe(false);
+    await app.get(".value-menu").trigger("keydown", { key: "Escape" });
+    expect(app.find(".value-menu").exists()).toBe(false);
     expect(document.activeElement).toBe(app.get(".code").element);
     // « + Assertion » : l'égalité rejoint les assertions de la requête, enregistrée.
     await app.get('.code [data-path="$.items[0].sku"]').trigger("click");
     await flushPromises();
-    await app.get(".body__pick-item").trigger("click");
+    await app.get(".value-menu__item").trigger("click");
     await flushPromises();
     expect(app.get(".toast").text()).toContain("Assertion ajoutée sur body.items[0].sku");
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));

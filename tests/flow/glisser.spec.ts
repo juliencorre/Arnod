@@ -125,8 +125,16 @@ function line(): string | null {
   return null;
 }
 
-const main = () => page().get(".test__main").element;
+/** Les étapes en liste, où l'endpoint se dépose. */
+const main = () => page().get(".test__steps").element;
 const toast = () => page().findAll(".toast").at(-1);
+
+/** Joue une entrée du « ⋯ » du test, puis au besoin un choix de son sous-menu. */
+async function inMenu(entry: string, choice?: string): Promise<void> {
+  await click(page(), '[aria-label="Actions du test Clients"][aria-haspopup="menu"]');
+  await click(page(), '[role="menuitem"]', entry);
+  if (choice !== undefined) await click(page(), '.menu__list--sub [role="menuitemradio"]', choice);
+}
 
 /** Fichier de la copie de l'endpoint dans le test. */
 function copies(folder = "Clients/"): string[] {
@@ -152,7 +160,7 @@ describe("endpoint glissé dans la liste du test (CG1)", () => {
       lines,
       effect,
       names: names(),
-      selected: page().find(".step--selected .step__name").text(),
+      selected: page().find(".step--shown .step__name").text(),
       linked: core.workbench.requests.get(ENDPOINT)?.contract?.operation,
       copyLinked: core.workbench.requests.get(copy)?.contract ?? null,
       line: line(),
@@ -269,7 +277,7 @@ describe("endpoint glissé dans la liste du test (CG1)", () => {
   it("une modification en attente du schéma est enregistrée avant, et gardée", async () => {
     await openTest();
     layOut();
-    await click(page(), ".test__segment", "Continuer");
+    await inMenu("Si une étape échoue", "Continuer");
     const data = await grabEndpoint();
     await drag(main(), "drop", data, { clientY: 45 });
     const flow = core.workbench.flows.get("Clients");
@@ -299,7 +307,7 @@ describe("annuler le dépôt (CG7)", () => {
     await openTest();
     layOut();
     await drag(main(), "drop", await grabEndpoint(), { clientY: 45 });
-    const focused = document.activeElement?.textContent.trim();
+    const focused = document.activeElement?.getAttribute("aria-label");
     document.activeElement?.dispatchEvent(
       Object.assign(new KeyboardEvent("keydown", { bubbles: true, ctrlKey: true }), {
         code: "KeyZ",
@@ -307,7 +315,7 @@ describe("annuler le dépôt (CG7)", () => {
     );
     await flushPromises();
     expect({ focused, names: names(), copies: copies() }).toEqual({
-      focused: "Relire un client",
+      focused: "Étape 2 : Relire un client",
       names: ["Créer", "Lister"],
       copies: [],
     });
@@ -317,13 +325,13 @@ describe("annuler le dépôt (CG7)", () => {
     await openTest();
     layOut();
     await drag(main(), "drop", await grabEndpoint(), { clientY: 45 });
-    await click(page(), ".test__add-menu button", "+ Étape ▾");
+    await click(page(), '[aria-label="Choisir une autre nature d\'étape"]');
     const input = page().get(".picker__input");
     await input.setValue("attente");
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
     // L'étape insérée prend le focus, puis disparaît : Ctrl+Z reste dans l'onglet du test.
-    page().get<HTMLElement>(".step--selected .step__name").element.focus();
+    page().get<HTMLElement>(".step--shown .step__row").element.focus();
     const undo = async (): Promise<number> => {
       document.activeElement?.dispatchEvent(
         Object.assign(new KeyboardEvent("keydown", { bubbles: true, ctrlKey: true }), {
@@ -344,8 +352,7 @@ describe("annuler le dépôt (CG7)", () => {
 describe("endpoint glissé dans le schéma (CG2)", () => {
   async function openDiagram(): Promise<void> {
     await openTest((c) => c.workbench.flows.set("Clients", structuredClone(FLOW)));
-    await page().findAll(".test__mode")[1]?.trigger("click");
-    await flushPromises();
+    await inMenu("Voir en schéma");
   }
 
   const canvas = () => page().get(".canvas").element;
@@ -457,8 +464,8 @@ describe("test encore vide (CG3)", () => {
   async function empty(): Promise<void> {
     await openTest();
     for (const name of ["Créer", "Lister"]) {
-      await click(page(), ".step__name", name);
-      await click(page(), ".panel button", "Supprimer l'étape");
+      await click(page(), `[aria-label="Actions de l'étape ${name}"]`);
+      await click(page(), '[role="menuitem"]', "Supprimer");
     }
   }
 
@@ -466,11 +473,11 @@ describe("test encore vide (CG3)", () => {
     await empty();
     const before = {
       hint: page().get(".test__empty").text(),
-      add: page().find(".test__add-menu").exists(),
+      add: page().find(".test__start .add__request").exists(),
       wrong: page().text().includes("Ce dossier range des dossiers"),
       run: page()
-        .findAll(".test__head button")
-        .find((b) => b.text().includes("Exécuter le test"))
+        .findAll(".test__bar button")
+        .find((b) => b.text().includes("Exécuter"))
         ?.attributes("disabled"),
     };
     const data = await grabEndpoint();

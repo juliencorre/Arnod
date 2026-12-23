@@ -164,6 +164,17 @@ impl Content {
     }
 }
 
+/// Étape que montre l'onglet d'un test (`docs/plan-test-une-page.md`, R1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ShownStep {
+    /// Une étape requête, par le chemin de sa requête dans le projet.
+    Request { path: String },
+    /// Une étape d'une autre nature, par son identifiant dans le schéma du test.
+    Other { id: String },
+}
+
 /// Onglet de contenu.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -176,6 +187,11 @@ pub struct Tab {
     /// simple clic, il est remplacé par le prochain aperçu de sa zone.
     #[serde(default)]
     pub preview: bool,
+    /// Onglet d'un test : l'étape qu'il montre, absente tant qu'aucune n'a été montrée
+    /// (`docs/plan-test-une-page.md`, R1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub step: Option<ShownStep>,
 }
 
 impl Tab {
@@ -184,6 +200,33 @@ impl Tab {
             id: Uuid::new_v4(),
             content,
             preview: false,
+            step: None,
+        }
+    }
+
+    /// Une étape n'est montrée que par l'onglet de son test (R1) : l'onglet d'un autre contenu
+    /// n'en a pas, et la requête d'une étape est rangée dans le dossier du test.
+    fn check_step(&self, step: &ShownStep) -> Result<(), CommandError> {
+        let Content::Test { path: test, .. } = &self.content else {
+            return Err(refused("Seul l'onglet d'un test montre une étape."));
+        };
+        match step {
+            ShownStep::Request { path } if parent(path) != Some(test.as_str()) => {
+                Err(refused("Cette requête n'est pas une étape de ce test."))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Oublie une étape qui n'est plus celle de ce test : requête déplacée ou supprimée,
+    /// `windows.json` incohérent.
+    fn repair_step(&mut self) {
+        if self
+            .step
+            .as_ref()
+            .is_some_and(|step| self.check_step(step).is_err())
+        {
+            self.step = None;
         }
     }
 }
@@ -252,8 +295,8 @@ impl Zone {
     }
 
     /// Remet la zone en ordre : ordre d'utilisation complet et sans intrus (R5), un seul
-    /// aperçu au plus (R2), onglet actif valide. Sert après une fusion et à la lecture
-    /// de `windows.json`.
+    /// aperçu au plus (R2), étape montrée rangée dans son test, onglet actif valide. Sert après
+    /// une fusion et à la lecture de `windows.json`.
     fn repair(&mut self) {
         let ids: Vec<Uuid> = self.tabs.iter().map(|tab| tab.id).collect();
         self.recent.retain(|id| ids.contains(id));
@@ -269,6 +312,7 @@ impl Zone {
             if tab.preview && std::mem::replace(&mut preview_kept, true) {
                 tab.preview = false;
             }
+            tab.repair_step();
         }
         if !self.active_tab.is_some_and(|id| ids.contains(&id)) {
             self.active_tab = self.recent.first().copied();
@@ -426,6 +470,11 @@ fn within<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {
     (rest.is_empty() || rest.starts_with('/')).then_some(rest)
 }
 
+/// Dossier qui contient `path`, s'il n'est pas à la racine du projet.
+fn parent(path: &str) -> Option<&str> {
+    path.rsplit_once('/').map(|(folder, _)| folder)
+}
+
 /// Nœud provisoire, remplacé aussitôt (évite un `Option` dans l'arbre).
 fn placeholder() -> Node {
     Node::Zone(Zone::new(Vec::new()))
@@ -570,20 +619,119 @@ impl Layout {
         Ok(id)
     }
 
+    /// [`Self::open_tab`], sur l'étape `step` d'un test si elle est donnée
+    /// (`docs/plan-test-une-page.md`, R2) ; sinon, il garde celle qu'il montrait.
+    pub fn open_on(
+        &mut self,
+        content: Content,
+        zone: Option<Uuid>,
+        preview: bool,
+        step: Option<ShownStep>,
+    ) -> Result<Uuid, CommandError> {
+        let tab = self.open_tab(content, zone, preview)?;
+        if step.is_some() {
+            self.show_step(tab, step)?;
+        }
+        Ok(tab)
+    }
+
+    fn tab_mut(&mut self, tab: Uuid) -> Result<&mut Tab, CommandError> {
+        let zone = self
+            .zone_of(tab)
+            .ok_or_else(|| not_found("Cet onglet n'existe plus."))?;
+        self.zone_mut(zone)?
+            .tabs
+            .iter_mut()
+            .find(|t| t.id == tab)
+            .ok_or_else(|| not_found("Cet onglet n'existe plus."))
+    }
+
     /// L'onglet devient permanent : double-clic, modification, glisser (R3).
     pub fn pin(&mut self, tab: Uuid) -> Result<(), CommandError> {
-        let mut found = false;
-        self.root.for_each_zone_mut(&mut |zone| {
-            if let Some(t) = zone.tabs.iter_mut().find(|t| t.id == tab) {
-                t.preview = false;
-                found = true;
+        self.tab_mut(tab)?.preview = false;
+        Ok(())
+    }
+
+    /// L'onglet d'un test montre cette étape ; `None` : aucune en particulier
+    /// (`docs/plan-test-une-page.md`, R1).
+    pub fn show_step(&mut self, tab: Uuid, step: Option<ShownStep>) -> Result<(), CommandError> {
+        let found = self.tab_mut(tab)?;
+        match &step {
+            Some(shown) => found.check_step(shown)?,
+            None if !matches!(found.content, Content::Test { .. }) => {
+                return Err(refused("Seul l'onglet d'un test montre une étape."));
             }
-        });
-        if found {
-            Ok(())
-        } else {
-            Err(not_found("Cet onglet n'existe plus."))
+            None => {}
         }
+        found.step = step;
+        Ok(())
+    }
+
+    /// L'onglet d'une requête devenue l'étape d'un test devient celui du test, sur cette étape :
+    /// une étape n'a pas de page à elle (`docs/plan-test-une-page.md`, R2). Renvoie l'onglet du
+    /// test.
+    pub fn become_test(
+        &mut self,
+        tab: Uuid,
+        test: &str,
+        step: ShownStep,
+    ) -> Result<Uuid, CommandError> {
+        let Content::Request { project_id, .. } = &self.tab_mut(tab)?.content else {
+            return Err(refused("Cet onglet n'est pas celui d'une requête."));
+        };
+        let mut wanted = Tab::new(Content::Test {
+            project_id: *project_id,
+            path: test.to_owned(),
+        });
+        wanted.check_step(&step)?;
+        wanted.step = Some(step);
+        self.replace(tab, wanted)
+    }
+
+    /// L'inverse : la requête que montre l'onglet d'un test n'en est plus une étape (reliée à son
+    /// contrat, test devenu un dossier ordinaire), l'onglet devient le sien (R2). Renvoie l'onglet
+    /// de la requête.
+    pub fn become_request(&mut self, tab: Uuid) -> Result<Uuid, CommandError> {
+        let found = self.tab_mut(tab)?;
+        let (Content::Test { project_id, .. }, Some(ShownStep::Request { path })) =
+            (&found.content, &found.step)
+        else {
+            return Err(refused("Cet onglet ne montre pas la requête d'un test."));
+        };
+        let wanted = Tab::new(Content::Request {
+            project_id: *project_id,
+            path: path.clone(),
+        });
+        self.replace(tab, wanted)
+    }
+
+    /// L'onglet `tab` montre ce que montre `wanted`, à la même place. Si c'est déjà ouvert dans la
+    /// fenêtre, il se ferme et, s'il était affiché, l'autre onglet prend sa place à l'écran.
+    /// Renvoie l'onglet qui montre `wanted`.
+    fn replace(&mut self, tab: Uuid, wanted: Tab) -> Result<Uuid, CommandError> {
+        let zone_id = self
+            .zone_of(tab)
+            .ok_or_else(|| not_found("Cet onglet n'existe plus."))?;
+        let Some((open_zone, open)) = self.find_content(&wanted.content) else {
+            let found = self.tab_mut(tab)?;
+            found.content = wanted.content;
+            found.step = wanted.step;
+            return Ok(tab);
+        };
+        let shown = self.zone(zone_id)?.active_tab == Some(tab);
+        let active_zone = self.active_zone;
+        self.take(tab)?;
+        if shown {
+            if wanted.step.is_some() {
+                self.show_step(open, wanted.step)?;
+            }
+            self.activate(open_zone, open)?;
+            // Une autre zone avait le focus : elle le garde.
+            if active_zone != zone_id && self.zone(active_zone).is_ok() {
+                self.active_zone = active_zone;
+            }
+        }
+        Ok(open)
     }
 
     /// Remet chaque zone en ordre (lecture de `windows.json`).
@@ -607,7 +755,8 @@ impl Layout {
     }
 
     /// Range un onglet dans une zone, à `index` ou à la fin, et l'active. Un
-    /// contenu déjà ouvert ailleurs dans la fenêtre est seulement activé (Z3).
+    /// contenu déjà ouvert ailleurs dans la fenêtre est seulement activé (Z3), sur l'étape que
+    /// montrait l'onglet.
     pub fn insert(
         &mut self,
         zone: Uuid,
@@ -616,6 +765,9 @@ impl Layout {
     ) -> Result<(), CommandError> {
         self.zone(zone)?;
         if let Some((zone_id, tab_id)) = self.find_content(&tab.content) {
+            if tab.step.is_some() {
+                self.show_step(tab_id, tab.step)?;
+            }
             return self.activate(zone_id, tab_id);
         }
         let target = self.zone_mut(zone)?;
@@ -803,42 +955,53 @@ impl Layout {
         Ok(())
     }
 
-    /// Renomme le chemin des requêtes `from` (fichier ou dossier) en `to`.
+    /// Renomme le chemin des requêtes `from` (fichier ou dossier) en `to`. L'étape montrée par
+    /// l'onglet d'un test suit ; sa requête sortie du test, elle est oubliée (R1).
     pub fn rename_path(&mut self, project_id: Uuid, from: &str, to: &str) {
-        fn visit(node: &mut Node, project_id: Uuid, from: &str, to: &str) {
-            match node {
-                Node::Zone(zone) => {
-                    for tab in &mut zone.tabs {
-                        if let Content::Request {
-                            project_id: id,
-                            path,
-                        }
-                        | Content::Test {
-                            project_id: id,
-                            path,
-                        }
-                        | Content::Folder {
-                            project_id: id,
-                            path,
-                        } = &mut tab.content
-                            && *id == project_id
-                            && let Some(rest) = within(path, from)
-                        {
-                            *path = format!("{to}{rest}");
-                        }
-                    }
+        let renamed = |path: &mut String| {
+            if let Some(rest) = within(path, from) {
+                *path = format!("{to}{rest}");
+            }
+        };
+        self.root.for_each_zone_mut(&mut |zone| {
+            for tab in &mut zone.tabs {
+                if let Content::Request {
+                    project_id: id,
+                    path,
                 }
-                Node::Split { first, second, .. } => {
-                    visit(first, project_id, from, to);
-                    visit(second, project_id, from, to);
+                | Content::Test {
+                    project_id: id,
+                    path,
+                }
+                | Content::Folder {
+                    project_id: id,
+                    path,
+                } = &mut tab.content
+                    && *id == project_id
+                {
+                    renamed(path);
+                    if let Some(ShownStep::Request { path }) = &mut tab.step {
+                        renamed(path);
+                    }
+                    tab.repair_step();
                 }
             }
-        }
-        visit(&mut self.root, project_id, from, to);
+        });
     }
 
-    /// Ferme les onglets des requêtes ou du contrat situés à `path` (fichier ou dossier).
+    /// Ferme les onglets des requêtes ou du contrat situés à `path` (fichier ou dossier) ;
+    /// l'onglet d'un test oublie l'étape dont la requête a disparu (R1).
     pub fn close_path(&mut self, project_id: Uuid, path: &str) {
+        self.root.for_each_zone_mut(&mut |zone| {
+            for tab in &mut zone.tabs {
+                if tab.content.project_id() == Some(project_id)
+                    && matches!(&tab.step, Some(ShownStep::Request { path: shown })
+                        if within(shown, path).is_some())
+                {
+                    tab.step = None;
+                }
+            }
+        });
         let ids: Vec<Uuid> = self
             .tabs()
             .into_iter()

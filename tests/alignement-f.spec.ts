@@ -6,6 +6,8 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { parentPath } from "@/lib/tree";
+
 import { type FakeCore, installFakeCore } from "./fakeCore";
 import { brunoReport, brunoSource } from "./fakeImports";
 import { newRequest } from "./fakeWorkbench";
@@ -232,7 +234,7 @@ describe("scripts Bruno remplacés ou acceptés (AM42, 2.3-f)", () => {
     );
   });
 
-  it("« Remplacer par une assertion… » ouvre la requête sur une assertion ajoutée", async () => {
+  it("« Remplacer par une assertion… » ouvre l'étape sur une assertion ajoutée", async () => {
     const opened = await openReport();
     app = opened.app;
     await clickButton(app, ".report__actions", "Remplacer par une assertion…");
@@ -241,7 +243,10 @@ describe("scripts Bruno remplacés ou acceptés (AM42, 2.3-f)", () => {
       choice: "replace",
     });
     expect(opened.core.calls.filter((c) => c.cmd === "layout_open_selection").at(-1)?.args).toEqual(
-      { content: { kind: "request", projectId: BOUTIQUE_TESTS, path: CREATE } },
+      {
+        content: { kind: "test", projectId: BOUTIQUE_TESTS, path: parentPath(CREATE) },
+        step: { kind: "request", path: CREATE },
+      },
     );
     const selected = app.get(".result__tab[aria-selected='true']");
     expect(selected.text()).toContain("Assertions");

@@ -8,7 +8,7 @@ import { TAB_DRAG_TYPE } from "@/lib/dnd";
 import { newRequest } from "../fakeWorkbench";
 import { zonesIn } from "../fakeWindows";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openProject, plainClients } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -69,7 +69,7 @@ function transfer(): DataTransfer {
 describe("onglets de contenu (F1, Z3)", () => {
   it("ouvre chaque requête en onglet, une seule fois par fenêtre", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     expect(app.get("main h1").text()).toBe("boutique-tests");
 
     await openRequests(app, "Lister", "Santé");
@@ -84,7 +84,7 @@ describe("onglets de contenu (F1, Z3)", () => {
 
   it("ferme un onglet par ×, par Suppr et par Ctrl+W, en enregistrant", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Créer", "Santé");
 
     await app.get('[aria-label="Fermer Créer"]').trigger("click");
@@ -107,7 +107,7 @@ describe("onglets de contenu (F1, Z3)", () => {
   });
 
   it("parcourt les onglets au clavier", async () => {
-    ({ app } = await openProject());
+    ({ app } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
     const tabs = app.findAll(".zone__tab-button");
     expect(tabs.map((t) => t.attributes("tabindex"))).toEqual(["-1", "0"]);
@@ -121,7 +121,7 @@ describe("onglets de contenu (F1, Z3)", () => {
 describe("zones (F2 à F5, F14, Z1)", () => {
   it("divise à droite, puis redimensionne au clavier et au double-clic", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
 
     await app.get('[aria-label="Diviser à droite"]').trigger("click");
@@ -152,7 +152,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
 
   it("Alt+Maj+flèches règle la séparation de la zone active (F4)", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
     await app.get('[aria-label="Diviser à droite"]').trigger("click");
     await flushPromises();
@@ -180,7 +180,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
 
   it("divise en dessous par le menu de l'onglet, ouvert au clavier", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
 
     await app.get('.zone__tab-button[aria-selected="true"]').trigger("keydown", {
@@ -198,7 +198,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
 
   it("déplace un onglet vers une autre zone par le menu (F3)", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Créer", "Santé");
     await app.get('[aria-label="Diviser à droite"]').trigger("click");
     await flushPromises();
@@ -221,7 +221,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
 
   it("glisser un onglet sur le bord droit d'une zone l'ouvre à droite (F2)", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
     fakeGeometry();
 
@@ -245,6 +245,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
 
   it("au plus quatre zones : la division n'est plus proposée (Z1)", async () => {
     ({ app } = await openProject((core) => {
+      plainClients(core);
       core.workbench.requests.set("ping.yml", newRequest("Ping"));
     }));
     await openRequests(app, "Lister", "Créer", "Santé", "Ping");
@@ -259,7 +260,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
   });
 
   it("agrandit une zone puis la rétablit (F14)", async () => {
-    ({ app } = await openProject());
+    ({ app } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
     expect(app.find('[aria-label="Agrandir la zone"]').exists()).toBe(false);
     await app.get('[aria-label="Diviser à droite"]').trigger("click");
@@ -276,7 +277,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
 
   it("⋯ met la réponse dessous ou à côté, puis revient à l'automatique (F6, 1.4-j)", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     const view = app;
     await openRequests(view, "Lister");
     /** L'entrée de ⋯ nomme la place où la réponse irait, et rappelle son raccourci. */
@@ -312,7 +313,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
 describe("fenêtres détachées (F8, F9)", () => {
   it("ouvre la zone dans une fenêtre de contenu", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
 
     await app.get('[aria-label="Ouvrir la zone dans une fenêtre"]').trigger("click");
@@ -339,7 +340,7 @@ describe("fenêtres détachées (F8, F9)", () => {
 
   it("un onglet glissé hors de la fenêtre devient une fenêtre à cet endroit", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
 
     const dataTransfer = transfer();
@@ -362,7 +363,7 @@ describe("fenêtres détachées (F8, F9)", () => {
 
   it("détache la barre latérale, qui quitte la fenêtre principale", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     expect(app.find("aside").exists()).toBe(true);
 
     await app.get('[aria-label="Détacher la barre latérale dans une fenêtre"]').trigger("click");
@@ -376,7 +377,7 @@ describe("fenêtres détachées (F8, F9)", () => {
   it("règle la largeur de la barre latérale au clavier (F5)", async () => {
     fakeGeometry(1000);
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     const handle = app.get('[role="separator"][aria-label="Largeur de la barre latérale"]');
     expect(handle.attributes("aria-valuenow")).toBe("26");
 

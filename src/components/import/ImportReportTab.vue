@@ -36,7 +36,7 @@ import { useCatalogStore } from "@/stores/catalog";
 import { useImportStore } from "@/stores/imports";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useToastStore } from "@/stores/toasts";
-import { useWindowsStore } from "@/stores/windows";
+import { useWorkbenchStore } from "@/stores/workbench";
 import type { ImportReportItem } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string }>();
@@ -46,7 +46,7 @@ const SHOWN = 5;
 
 const imports = useImportStore();
 const catalog = useCatalogStore();
-const windows = useWindowsStore();
+const workbench = useWorkbenchStore();
 const toasts = useToastStore();
 const sidebar = useSidebarStore();
 const guard = useGuard();
@@ -183,7 +183,7 @@ function onKeydown(event: KeyboardEvent, position: number): void {
 }
 
 async function openRequest(path: string): Promise<void> {
-  await windows.openSelection({ kind: "request", projectId: props.projectId, path });
+  await workbench.openRequest(props.projectId, path);
 }
 
 const postman = computed(() => report.value?.format === "postman");

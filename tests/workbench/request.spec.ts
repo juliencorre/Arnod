@@ -9,7 +9,7 @@ import { BOUTIQUE_TESTS } from "../fixtures";
 import { newRequest, okOutcome } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
 import type { RequestDoc } from "@/types/ipc";
-import { click, openEditorTab, openProject, openResponseTab } from "./helpers";
+import { click, openEditorTab, openProject, openResponseTab, plainClients } from "./helpers";
 
 let app: AppWrapper | undefined;
 
@@ -208,7 +208,7 @@ describe("éditer et envoyer une requête", () => {
 
   it("X1 : le nom est le titre, renommé par « Renommer » à Entrée, jamais pendant la frappe", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await click(app, '[role="treeitem"]', "Lister");
     // Le dossier précède le titre ; plus de champ « Nom ».
     expect(app.get(".editor__title").text()).toContain("Clients");
@@ -235,7 +235,7 @@ describe("éditer et envoyer une requête", () => {
 
   it("X1 : un renommage refusé rend le nom d'origine et le dit", async () => {
     let core: FakeCore;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await click(app, '[role="treeitem"]', "Lister");
     core.failNext("tree_rename", {
       kind: "nameTaken",

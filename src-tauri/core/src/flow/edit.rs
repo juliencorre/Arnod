@@ -3,6 +3,7 @@
 //! extrait (4.3-a « Données », 4.3-c « Entrées »).
 
 use std::collections::{BTreeMap, HashSet};
+use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -740,8 +741,23 @@ pub fn from_operation(
 }
 
 /// Retire l'étape `id` du test `path` (« Supprimer l'étape », « Annuler l'insertion », 4.3-b
-/// quater) : ses renvois passent à sa suite (R3) ; sa requête va à la corbeille.
-pub fn remove_step(root: &Path, path: &str, id: &str) -> Result<(), CommandError> {
+/// quater) : ses renvois passent à sa suite (R3) ; sa requête va à la corbeille. Rend cette requête
+/// et de quoi remettre l'étape à sa place (« Annuler »), sans toucher à ce qui a changé depuis.
+pub fn remove_step(
+    root: &Path,
+    path: &str,
+    id: &str,
+) -> Result<(Option<String>, Undo), CommandError> {
+    remove_step_with(root, path, id, false)
+}
+
+/// [`remove_step`], la requête supprimée sans corbeille si `permanent` (tests).
+pub(crate) fn remove_step_with(
+    root: &Path,
+    path: &str,
+    id: &str,
+    permanent: bool,
+) -> Result<(Option<String>, Undo), CommandError> {
     let mut flow = read_flow(root, path)?;
     let Some(step) = flow.steps.iter().find(|s| s.id == id).cloned() else {
         return Err(CommandError::new(
@@ -749,15 +765,29 @@ pub fn remove_step(root: &Path, path: &str, id: &str) -> Result<(), CommandError
             "Cette étape n'existe plus.",
         ));
     };
+    let mut undo = Undo::default();
+    undo.flows(root, &[path]);
     remove(&mut flow, id);
-    save(root, path, &flow)?;
+    save_with(root, path, &flow, &mut undo)?;
+    let mut removed = None;
     if let Some(file) = step.file() {
         let request = format!("{path}/{file}");
-        if tree::resolve(root, &request).is_ok_and(|p| p.is_file()) {
-            tree::delete(root, &request, false)?;
+        let full = tree::resolve(root, &request).ok().filter(|p| p.is_file());
+        if let Some(full) = full {
+            let text = fs::read_to_string(&full).ok();
+            if let Err(error) = tree::delete(root, &request, permanent) {
+                // La requête reste : l'étape aussi.
+                let _ = undo.apply();
+                return Err(error);
+            }
+            if let Some(text) = text {
+                undo.restored(full, text);
+            }
+            removed = Some(request);
         }
     }
-    Ok(())
+    undo.seal();
+    Ok((removed, undo))
 }
 
 /// Retire l'étape `id` de la phase `phase` du dossier `path` ; sa requête va à la corbeille.

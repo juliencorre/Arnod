@@ -3,12 +3,14 @@
 
 use std::sync::Arc;
 
+use serde::Serialize;
 use tauri::{Manager, State, WebviewWindow};
 use uuid::Uuid;
 
 use crate::error::CommandError;
 use crate::flow::edit::{self, FolderProperty, HooksView, Placement, StepAdded};
 use crate::flow::{Flow, FolderHooks, HookPhase, StepKind};
+use crate::layout::windows::Windows;
 use crate::request::model::Protocol;
 use crate::state::AppState;
 use crate::tree::{self, TestView};
@@ -84,20 +86,46 @@ pub fn flow_add_step(
     Ok(added)
 }
 
+/// Étape retirée d'un test : le test relu, et le jeton de « Annuler » (`tree_batch_undo`).
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct StepRemoved {
+    pub view: TestView,
+    pub undo_token: Uuid,
+}
+
 /// « Supprimer l'étape » ou « Annuler l'insertion » (4.3-b quater) : ses renvois passent à sa
-/// suite, sa requête va à la corbeille.
+/// suite, sa requête va à la corbeille ; « Annuler » la remet à sa place (ER1).
 #[tauri::command]
 pub fn flow_remove_step(
     window: WebviewWindow,
     state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
     project: Uuid,
     path: String,
     step: String,
-) -> Result<TestView, CommandError> {
+) -> Result<StepRemoved, CommandError> {
     let ctx = state.project_ctx(project)?;
-    edit::remove_step(&ctx.root, &path, &step)?;
-    tree_changed(&window, project);
-    tree::test_view(&ctx.root, &path)
+    let (request, undo) = edit::remove_step(&ctx.root, &path, &step)?;
+    if let Some(request) = &request {
+        bench.remove_status(&ctx, request);
+        let _ = windows::apply(window.app_handle(), |w: &mut Windows| {
+            w.close_path(project, request);
+            Ok(())
+        });
+    }
+    windows::paths_changed(
+        window.app_handle(),
+        window.label(),
+        project,
+        Vec::new(),
+        request.into_iter().collect(),
+    );
+    Ok(StepRemoved {
+        view: tree::test_view(&ctx.root, &path)?,
+        undo_token: super::batch::remember(project, undo),
+    })
 }
 
 /// Donne à une étape requête insérée la requête d'une opération d'un contrat du projet

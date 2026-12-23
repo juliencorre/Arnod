@@ -99,6 +99,7 @@ import type {
   InstanceView,
   Literal,
   StepAdded,
+  StepRemoved,
   StepKind,
   StepPlacement,
   TemplateCandidate,
@@ -139,6 +140,7 @@ import type {
   LayoutPreset,
   Placement,
   ProjectChange,
+  ShownStep,
   Side,
   WindowBounds,
   WindowContext,
@@ -671,20 +673,44 @@ export const ipc = {
   /** Étiquette de la fenêtre appelante et état de toutes les fenêtres. */
   windowsLoad: (): Promise<WindowContext> => call<WindowContext>("windows_load"),
 
-  /** Ouvre un contenu dans cette fenêtre, dans `zone` ou la zone active (F1). */
-  layoutOpen: (content: ContentRef, zone: string | null): Promise<WindowsSnapshot> =>
-    call<WindowsSnapshot>("layout_open", { content, zone }),
+  /**
+   * Ouvre un contenu dans cette fenêtre, dans `zone` ou la zone active (F1) ; un test, sur
+   * `step` si elle est donnée (docs/plan-test-une-page.md, R2).
+   */
+  layoutOpen: (
+    content: ContentRef,
+    zone: string | null,
+    step?: ShownStep,
+  ): Promise<WindowsSnapshot> =>
+    call<WindowsSnapshot>("layout_open", { content, zone, ...(step && { step }) }),
 
   /**
    * Ouvre la sélection de la barre latérale dans la fenêtre qui la suit (Z5) ; en aperçu si
-   * `preview` (simple clic, 1.3-a).
+   * `preview` (simple clic, 1.3-a) ; un test, sur `step` si elle est donnée.
    */
-  layoutOpenSelection: (content: ContentRef, preview = false): Promise<WindowsSnapshot> =>
-    call<WindowsSnapshot>(
-      "layout_open_selection",
-      // Sans aperçu, l'argument est omis : le cœur le prend à `false`.
-      preview ? { content, preview } : { content },
-    ),
+  layoutOpenSelection: (
+    content: ContentRef,
+    preview = false,
+    step?: ShownStep,
+  ): Promise<WindowsSnapshot> =>
+    // Un argument sans effet est omis : le cœur le prend à `false`, ou à rien.
+    call<WindowsSnapshot>("layout_open_selection", {
+      content,
+      ...(preview && { preview }),
+      ...(step && { step }),
+    }),
+
+  /** L'onglet d'un test de cette fenêtre montre cette étape, ou aucune (R1). */
+  layoutShowStep: (tab: string, step: ShownStep | null): Promise<WindowsSnapshot> =>
+    call<WindowsSnapshot>("layout_show_step", { tab, step }),
+
+  /** L'onglet d'une requête devenue l'étape de `test` devient celui du test (R2). */
+  layoutBecomeTest: (tab: string, test: string, step: ShownStep): Promise<WindowsSnapshot> =>
+    call<WindowsSnapshot>("layout_become_test", { tab, test, step }),
+
+  /** L'onglet d'un test dont la requête montrée n'est plus une étape devient le sien (R2). */
+  layoutBecomeRequest: (tab: string): Promise<WindowsSnapshot> =>
+    call<WindowsSnapshot>("layout_become_request", { tab }),
 
   layoutActivate: (zone: string, tab: string): Promise<WindowsSnapshot> =>
     call<WindowsSnapshot>("layout_activate", { zone, tab }),
@@ -838,9 +864,9 @@ export const ipc = {
     nature: string | null = null,
   ): Promise<StepAdded> =>
     call<StepAdded>("flow_add_step", { project, path, kind, placement, name, protocol, nature }),
-  /** Retire une étape (« Supprimer l'étape », « Annuler l'insertion ») ; rend le test. */
-  flowRemoveStep: (project: string, path: string, step: string): Promise<TestView> =>
-    call<TestView>("flow_remove_step", { project, path, step }),
+  /** Retire une étape (« Supprimer l'étape », « Annuler l'insertion ») ; « Annuler » la remet. */
+  flowRemoveStep: (project: string, path: string, step: string): Promise<StepRemoved> =>
+    call<StepRemoved>("flow_remove_step", { project, path, step }),
   /** Réécrit une étape importée (Groovy de SoapUI, 2.3-e) ; rend le rapport d'import à jour. */
   flowRewrite: (
     project: string,

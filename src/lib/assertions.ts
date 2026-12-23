@@ -7,6 +7,7 @@ import type {
   Assertion,
   AssertionOperator,
   AssertionResult,
+  FilterMatch,
   RequestDoc,
   Scalar,
 } from "@/types/ipc";
@@ -91,6 +92,12 @@ export function manualAssertion(): Assertion {
     origin: "manual",
     enabled: true,
   };
+}
+
+/** Valeur d'un en-tête reçu, avec l'assertion d'égalité qu'elle donne. */
+export function headerMatch(name: string, value: string): FilterMatch {
+  const target = `headers.${name}`;
+  return { path: target, value, assertion: { ...manualAssertion(), target, value } };
 }
 
 /** « responseTime inférieur à 500 ms » : l'assertion de durée, sans le « est » du menu (5.1-c). */

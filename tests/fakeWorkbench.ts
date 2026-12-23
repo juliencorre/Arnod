@@ -31,6 +31,7 @@ import type {
   RunTest,
   SendOutcome,
   StepView,
+  TestEnd,
   TestView,
   TreeNode,
   TreeStep,
@@ -181,13 +182,18 @@ export interface FakeWorkbench {
    * reste en cours, l'étape en attente, jusqu'à `run_manual_answer`.
    */
   manualAnswers: Map<string, { verdict: "passed" | "failed" | "blocked"; comment: string }>;
+  /**
+   * Exécution d'un test en schéma telle que le cœur la rend : sa fin, et ce que chaque étape
+   * (par identifiant) change à une ligne réussie. Sans elle, seules ses requêtes sont jouées.
+   */
+  flowRuns: Map<string, { end: Omit<TestEnd, "test">; items: Record<string, Partial<RunItem>> }>;
   /** Captures IHM rendues par `ui_capture`, par fichier (sinon une image vide). */
   uiCaptures: Map<string, string>;
   /** Rapports exportés (`run_export`) : chemin rendu, `null` pour un export annulé. */
   exportPath: string | null;
   /** Numéro du dernier run. */
   runNumber: number;
-  /** Heure des statuts écrits par un run (aperçu : l'heure réelle), sinon 1. */
+  /** Heure des statuts écrits (aperçu : l'heure réelle), sinon 1. */
   now?: number;
   // V4 (docs/plan-v4.md) : schémas, Avant / Après, propriétés, jeux de données, templates.
   /** Schéma écrit de chaque test (`extensions.arnod.tests`). */
@@ -235,6 +241,7 @@ export function createFakeWorkbench(): FakeWorkbench {
     runCodes: new Map(),
     uiRuns: new Map(),
     manualAnswers: new Map(),
+    flowRuns: new Map(),
     uiCaptures: new Map(),
     exportPath: "/home/julien/rapports/rapport",
     runNumber: 0,
@@ -574,9 +581,12 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[], projec
       cases: casesOf(wb, path, status),
     };
   });
+  items.push(...uiItems(wb, folder, stopped));
+  items.push(...manualItems(wb, folder, stopped));
+  const ends = playFlows(wb, items);
   const startedAt = (wb.now ?? 0) + wb.runNumber;
   for (const item of items) {
-    if (item.status === "skipped") continue;
+    if (item.status === "skipped" || !wb.requests.has(item.path)) continue;
     wb.statuses[item.path] = {
       passed: item.status === "passed",
       at: wb.now ?? 1,
@@ -609,8 +619,7 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[], projec
       request: structuredClone(wb.requests.get(item.path) ?? null),
     });
   }
-  items.push(...uiItems(wb, folder, stopped));
-  items.push(...manualItems(wb, folder, stopped));
+  holdAfterManual(wb, items);
   const waiting = items.some((i) => i.manual?.waiting === true);
   return {
     id: `run-${String(entries.length)}-${Math.random().toString(36).slice(2, 7)}`,
@@ -627,8 +636,44 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[], projec
     revision: 1,
     groups: groupsOf(folder, items),
     tests: testsOf(items),
-    ends: [],
+    ends,
   };
+}
+
+/** Lignes et fin de chaque test en schéma dont l'exécution est donnée (`flowRuns`). */
+function playFlows(wb: FakeWorkbench, items: RunItem[]): TestEnd[] {
+  const ends: TestEnd[] = [];
+  for (const [test, given] of wb.flowRuns) {
+    const at = items.findIndex((i) => i.test === test);
+    if (at < 0) continue;
+    const played = items.filter((i) => i.test === test);
+    const steps = wb.flows.get(test)?.steps ?? [];
+    const lines = steps.map((step, index): RunItem => {
+      const request = played.find((i) => i.stepId === step.id);
+      return {
+        path: request?.path ?? `${test}#${step.id}`,
+        name: request?.name ?? step.name,
+        method: request?.method ?? "GET",
+        status: "passed",
+        httpStatus: request?.httpStatus ?? null,
+        durationMs: request?.durationMs ?? 1,
+        slow: false,
+        assertions: request?.assertions ?? [],
+        error: null,
+        test,
+        step: index + 1,
+        extracted: [],
+        ...runItemFlow(),
+        kind: step.kind,
+        stepId: step.id,
+        ...given.items[step.id],
+      };
+    });
+    for (const item of played) items.splice(items.indexOf(item), 1);
+    items.splice(at, 0, ...lines);
+    ends.push({ test, ...given.end });
+  }
+  return ends;
 }
 
 /** Ce que montre une ligne d'étape manuelle après sa réponse, comme `flow::engine`. */
@@ -650,6 +695,42 @@ export function answerManual(
   if (item.manual) {
     item.manual = { ...item.manual, waiting: false, verdict: answer.verdict, comment };
   }
+}
+
+/** Lignes « à venir » d'un test qui attend une réponse : leur issue, rendue avec la réponse. */
+const held = new WeakMap<RunItem, RunItem>();
+
+/** Un test joue ses étapes une à une : celles d'après une étape manuelle qui attend sont à venir. */
+function holdAfterManual(wb: FakeWorkbench, items: RunItem[]): void {
+  for (const asked of items) {
+    if (!asked.manual?.waiting) continue;
+    for (const item of itemsAfter(wb, items, asked)) {
+      held.set(item, structuredClone(item));
+      delete item.manual;
+      delete item.ui;
+      Object.assign(item, { status: "pending", httpStatus: null, durationMs: null, detail: null });
+      Object.assign(item, { error: null, assertions: [], extracted: [], cases: [] });
+    }
+  }
+}
+
+/** Lignes du même test après l'étape `asked`, dans l'ordre du schéma. */
+function itemsAfter(wb: FakeWorkbench, items: RunItem[], asked: RunItem): RunItem[] {
+  const order = wb.flows.get(asked.test ?? "")?.steps.map((s) => s.id) ?? [];
+  const rank = (item: RunItem): number => order.indexOf(item.stepId ?? "");
+  return items.filter((i) => i.test === asked.test && rank(i) > rank(asked));
+}
+
+/** Après la réponse, le test reprend jusqu'à la prochaine étape manuelle, ou s'arrête. */
+function resumeAfterManual(wb: FakeWorkbench, items: RunItem[], asked: RunItem): void {
+  for (const item of itemsAfter(wb, items, asked)) {
+    const played = held.get(item);
+    if (!played) continue;
+    held.delete(item);
+    if (asked.status === "passed") Object.assign(item, played);
+    else item.status = "skipped";
+  }
+  holdAfterManual(wb, items);
 }
 
 /** V7 lot D1 : lignes des étapes manuelles des tests du dossier, comme `Runner::manual`. */
@@ -841,19 +922,10 @@ export function stepViewOf(path: string, request: RequestDoc): StepView {
     name: request.name,
     method: request.method,
     url: request.url,
-    assertionCount: request.assertions.length,
     extractions: request.extractions.filter((e) => e.enabled).map((e) => e.name),
-    assertions: request.assertions.filter((a) => a.enabled),
-    extracts: request.extractions,
     invalid: false,
     protocol: request.protocol,
-    ...(request.protocol === "soap"
-      ? {
-          soap: request.soap,
-          envelope: request.body.variants[request.body.selected]?.content ?? "",
-          ...(request.auth.type === "wsse" ? { wsseUser: request.auth.username } : {}),
-        }
-      : {}),
+    ...(request.protocol === "soap" ? { soap: request.soap } : {}),
   };
 }
 
@@ -1100,10 +1172,23 @@ export function handleWorkbench(
         wb.folders.delete(folder);
         wb.folders.add(moved(folder));
       }
-      for (const [p, r] of [...wb.requests].filter(([p]) => moved(p) !== p)) {
-        wb.requests.delete(p);
-        wb.requests.set(moved(p), r);
+      const kept: Map<string, unknown>[] = [
+        wb.requests,
+        wb.flows,
+        wb.hooks,
+        wb.folderVars,
+        wb.folderTags,
+        wb.folderSeq,
+      ];
+      for (const map of kept) {
+        for (const [p, value] of [...map].filter(([p]) => moved(p) !== p)) {
+          map.delete(p);
+          map.set(moved(p), value);
+        }
       }
+      wb.statuses = Object.fromEntries(
+        Object.entries(wb.statuses).map(([p, status]) => [moved(p), status]),
+      );
       return next;
     }
     case "tree_duplicate": {
@@ -1125,12 +1210,16 @@ export function handleWorkbench(
     case "request_send": {
       const path = args.path as string | null;
       if ("kind" in wb.nextSend) {
-        if (path !== null) wb.statuses[path] = { passed: false, at: 1 };
+        if (path !== null) wb.statuses[path] = { passed: false, at: wb.now ?? 1 };
         throw wb.nextSend;
       }
       const outcome = structuredClone(wb.nextSend);
       if (path !== null) {
-        wb.statuses[path] = { passed: outcome.passed, at: 1, httpStatus: outcome.response.status };
+        wb.statuses[path] = {
+          passed: outcome.passed,
+          at: wb.now ?? 1,
+          httpStatus: outcome.response.status,
+        };
         wb.results.set(path, {
           projectId: String(args.project),
           path,
@@ -1301,6 +1390,7 @@ export function handleWorkbench(
         item,
         args.answer as { verdict: "passed" | "failed" | "blocked"; comment: string },
       );
+      resumeAfterManual(wb, run.items, item);
       if (!run.items.some((i) => i.manual?.waiting === true)) {
         run.finished = true;
         run.finishedAt = run.startedAt + 4100;

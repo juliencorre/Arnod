@@ -179,7 +179,7 @@ export type ConflictSide = "disk" | "draft";
 
 export type ContentRef = { "kind": "request", projectId: string, path: string, } | { "kind": "run", projectId: string, } | { "kind": "contract", projectId: string, path: string, } | { "kind": "result" } | { "kind": "importReport", projectId: string, } | { "kind": "test", projectId: string, path: string, } | { "kind": "folder", projectId: string, path: string, } | { "kind": "environments", projectId: string, } | { "kind": "mock", projectId: string, name: string, } | { "kind": "product", projectId: string, product: string, version: string | null, } | { "kind": "requirements", projectId: string, folder: string, } | { "kind": "requirement", projectId: string, id: string | null, folder: string, } | { "kind": "validation", projectId: string, version: string, } | { "kind": "campaign", projectId: string, version: string, id: string, } | { "kind": "testPlan", projectId: string, id: string | null, } | { "kind": "anomalies", projectId: string, version: string | null, environment: string | null, } | { "kind": "anomaly", projectId: string, id: string, } | { "kind": "pv", projectId: string, version: string, number: number, } | { "kind": "dashboard", projectId: string, } | { "kind": "review", projectId: string, } | { "kind": "agent", projectId: string, generation: string, title: string, } | { "kind": "security", projectId: string, contract: string, } | { "kind": "load", projectId: string, test: string, };
 
-export type ContentTab = { id: string, content: ContentRef, preview: boolean, };
+export type ContentTab = { id: string, content: ContentRef, preview: boolean, step?: ShownStep, };
 
 export type ContextContract = { name: string, version: string, };
 
@@ -821,6 +821,8 @@ export type ShortcutScope = "global" | "editor" | "response" | "sidebar" | "cont
 
 export type ShortcutView = { id: string, label: string, group: ShortcutGroup, scope: ShortcutScope, keys: Array<string>, defaults: Array<string>, editable: boolean, };
 
+export type ShownStep = { "kind": "request", path: string, } | { "kind": "other", id: string, };
+
 export type Side = "right" | "bottom";
 
 export type SignedPv = { file: string, original: string, date: string, author: string, };
@@ -879,6 +881,8 @@ export type StepOrigin = "builtin" | "catalog";
 
 export type StepPlacement = { "kind": "end" } | { "kind": "free" } | { "kind": "start" } | { "kind": "link", after: string, otherwise: boolean, };
 
+export type StepRemoved = { view: TestView, undoToken: string, };
+
 export type StepRule = { "kind": "url", schemes: Array<string>, methodField: string | null, } | { "kind": "keywords", words: Array<string>, } | { "kind": "prefix", text: string, } | { "kind": "suffix", text: string, } | { "kind": "curl" };
 
 export type StepRunResult = { ok: boolean, summary: string, message?: string, code?: string, table?: StepTable, output?: string, durationMs: number, };
@@ -887,7 +891,7 @@ export type StepSubject = { key: string, label: string, placeholder: string, };
 
 export type StepTable = { columns: Array<string>, rows: Array<Array<string | null>>, total: number, truncated: boolean, };
 
-export type StepView = { path: string, file: string, name: string, method: HttpMethod | null, url: string, assertionCount: number, extractions: Array<string>, assertions: Array<Assertion>, extracts: Array<Extraction>, invalid: boolean, protocol: Protocol, soap?: SoapSpec, envelope?: string, wsseUser?: string, };
+export type StepView = { path: string, file: string, name: string, method: HttpMethod | null, url: string, extractions: Array<string>, invalid: boolean, protocol: Protocol, soap?: SoapSpec, };
 
 export type StepVisibleWhen = { key: string, in: Array<string>, };
 
@@ -1184,6 +1188,7 @@ export type CheckStatusesChange = Check<Same<Ipc.StatusesChange, StatusesChange>
 export type CheckProposeInput = Check<Same<Ipc.ProposeInput, ProposeInput>>;
 export type CheckExampleInput = Check<Same<Ipc.ExampleInput, ExampleInput>>;
 export type CheckContentRef = Check<Same<Ipc.ContentRef, ContentRef>>;
+export type CheckShownStep = Check<Same<Ipc.ShownStep, ShownStep>>;
 export type CheckContentTab = Check<Same<Ipc.ContentTab, ContentTab>>;
 export type CheckPlacement = Check<Same<Ipc.Placement, Placement>>;
 export type CheckAxis = Check<Same<Ipc.Axis, Axis>>;
@@ -1285,6 +1290,7 @@ export type CheckSentToken = Check<Same<Ipc.SentToken, SentToken>>;
 export type CheckRunTest = Check<Same<Ipc.RunTest, RunTest>>;
 export type CheckStepView = Check<Same<Ipc.StepView, StepView>>;
 export type CheckTestView = Check<Same<Ipc.TestView, TestView>>;
+export type CheckStepRemoved = Check<Same<Ipc.StepRemoved, StepRemoved>>;
 export type CheckCreatedTest = Check<Same<Ipc.CreatedTest, CreatedTest>>;
 export type CheckVariableUser = Check<Same<Ipc.VariableUser, VariableUser>>;
 export type CheckPathParam = Check<Same<Ipc.PathParam, PathParam>>;

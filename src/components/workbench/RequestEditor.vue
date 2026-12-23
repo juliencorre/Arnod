@@ -7,7 +7,12 @@
  * la place et garde les assertions et les variables. Tout se modifie sur place et s'enregistre seul
  * (docs/plan-configuration-endpoint.md, EP1 à EP7).
  *
- * - Titre (X1) : ce qui précède le nom (étapes du test, contrat ou dossier), le nom modifiable, les
+ * Étape d'un test (`step`, docs/plan-test-une-page.md, PT3, PT6, PT7) : le même éditeur, à droite de
+ * la liste des étapes. Son numéro précède son nom, « Envoyer » est en contour (« ▶ Exécuter » du
+ * test est le bouton plein), son enchaînement est sous le « ⋯ » de l'envoi. Ce que la barre du test
+ * dit déjà (environnement, exigences, « à revoir ») n'est pas répété.
+ *
+ * - Titre (X1) : ce qui précède le nom (contrat, dossier ou test), le nom modifiable, les
  *   étiquettes ; à droite, seulement ce qui est utile (R7) : l'environnement si la barre latérale
  *   ne le montre pas, « Modifié depuis l'envoi · Revenir », un enregistrement en échec ou suspendu ;
  *   puis ⋯, dont « Copier en cURL » (Ctrl+Maj+C).
@@ -22,7 +27,6 @@ import {
   computed,
   nextTick,
   onBeforeUnmount,
-  onMounted,
   provide,
   ref,
   useId,
@@ -30,8 +34,8 @@ import {
   watch,
 } from "vue";
 
-import CoversField from "@/components/recette/CoversField.vue";
-import ReviewBanner from "@/components/review/ReviewBanner.vue";
+import StepLinks from "@/components/flow/StepLinks.vue";
+import StepOperation from "@/components/flow/StepOperation.vue";
 import TeamHistory from "@/components/sync/TeamHistory.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
@@ -51,7 +55,6 @@ import PairsEditor from "@/components/workbench/PairsEditor.vue";
 import SecretNotice from "@/components/workbench/SecretNotice.vue";
 import SettingsEditor from "@/components/workbench/SettingsEditor.vue";
 import SoapEditor from "@/components/workbench/SoapEditor.vue";
-import StepBar from "@/components/workbench/StepBar.vue";
 import TagsEditor from "@/components/workbench/TagsEditor.vue";
 import TemplateTransferDialog from "@/components/workbench/TemplateTransferDialog.vue";
 import TrialFiling from "@/components/workbench/TrialFiling.vue";
@@ -61,7 +64,9 @@ import VariablesEditor from "@/components/workbench/VariablesEditor.vue";
 import WebsocketEditor from "@/components/workbench/WebsocketEditor.vue";
 import { useAddToTest } from "@/composables/useAddToTest";
 import { useGuard } from "@/composables/useGuard";
+import { useNarrow } from "@/composables/useNarrow";
 import { useSidebarVisible } from "@/composables/useSidebarVisible";
+import { useStepMenu } from "@/composables/useStepMenu";
 import { emptyVariant, isBlankBody } from "@/lib/body";
 import {
   carriesBody,
@@ -71,6 +76,7 @@ import {
   type EditorNature,
   type EditorTab,
 } from "@/lib/editorTabs";
+import { awaitsOperation, chainLinks, type StepPlace } from "@/lib/flow";
 import { formatCombo } from "@/lib/shortcuts";
 import { onTablistKeydown } from "@/lib/tablist";
 import { findFolder, testOf } from "@/lib/tree";
@@ -80,6 +86,7 @@ import { useCatalogStore } from "@/stores/catalog";
 import { useContractsStore } from "@/stores/contracts";
 import { useDatasetsStore } from "@/stores/datasets";
 import { useEditorViewStore } from "@/stores/editorView";
+import { useFlowsStore } from "@/stores/flows";
 import { useInputStore } from "@/stores/input";
 import { useInterfaceStore } from "@/stores/interface";
 import { useSidebarStore } from "@/stores/sidebar";
@@ -87,7 +94,7 @@ import { useSyncStore } from "@/stores/sync";
 import { useToastStore } from "@/stores/toasts";
 import { useTransferStore } from "@/stores/transfer";
 import { useWindowsStore } from "@/stores/windows";
-import { requestKey, useWorkbenchStore } from "@/stores/workbench";
+import { useWorkbenchStore } from "@/stores/workbench";
 import type { HttpMethod, Pair, RequestDoc, TreeNode, UnknownVariable } from "@/types/ipc";
 
 const props = defineProps<{
@@ -96,6 +103,8 @@ const props = defineProps<{
   stacked?: boolean;
   /** La réponse est dans sa propre fenêtre : pas de volet de réponse ici (RA12). */
   alone?: boolean;
+  /** Étape montrée par la page de son test ; absente dans l'onglet d'une requête. */
+  step?: StepPlace;
 }>();
 defineSlots<{ response?(): unknown }>();
 /** Racine de l'éditeur : la liste des valeurs dynamiques écoute ses champs (5.1-h). */
@@ -110,13 +119,14 @@ const sidebar = useSidebarStore();
 const datasets = useDatasetsStore();
 const transfer = useTransferStore();
 const editorView = useEditorViewStore();
+const flows = useFlowsStore();
 const windows = useWindowsStore();
 const toasts = useToastStore();
 const guard = useGuard();
 const editor = computed(() => workbench.editors[props.editorKey] ?? null);
 const sync = useSyncStore();
 /** Projet relié à un dépôt : l'onglet « Équipe » montre l'historique (7.1-d). */
-const linked = computed(() =>
+const hasTeam = computed(() =>
   editor.value ? Boolean(sync.views[editor.value.projectId]?.remote) : false,
 );
 const request = computed<RequestDoc | null>(() => editor.value?.draft ?? null);
@@ -141,17 +151,18 @@ const ids = {
 
 // --- Nature et ligne de titre (X1) --------------------------------------------------
 
-/** Étape d'un test : la barre des étapes devient la ligne de titre (§ 12). */
-const stepTest = computed(() =>
-  editor.value === null ? null : (testOf(nodes.value, editor.value.path)?.path ?? null),
-);
-const isStep = computed(
-  () => editor.value !== null && testOf(nodes.value, editor.value.path) !== null,
-);
 /** Une requête liée à un contrat n'est jamais une étape (lot E, R1). */
 const nature = computed<EditorNature>(() =>
-  request.value?.contract ? "endpoint" : isStep.value ? "step" : "request",
+  request.value?.contract ? "endpoint" : props.step ? "step" : "request",
 );
+/** La requête d'une attente est rangée dans un test : son dossier s'ouvre d'un clic. */
+const inTest = computed(
+  () => editor.value !== null && testOf(nodes.value, editor.value.path) !== null,
+);
+
+function openFolder(): void {
+  if (editor.value) void workbench.openTest(editor.value.projectId, folder.value);
+}
 
 /** Nom du dossier qui précède le titre (« Clients › »). */
 const folderName = computed(() => {
@@ -162,6 +173,10 @@ const folderName = computed(() => {
   );
 });
 
+/** Ce que la page appelle son contenu : « Nom de l'étape », « Actions de la requête Lister… ». */
+const subject = computed(() => (props.step ? "l'étape" : "la requête"));
+const actionsLabel = computed(() => `Actions de ${subject.value} ${request.value?.name ?? ""}`);
+
 const title = useTemplateRef<InstanceType<typeof EditableTitle>>("title");
 
 /** Renomme par la commande de « Renommer », validé par Entrée ou à la sortie du champ (X1). */
@@ -169,8 +184,7 @@ async function renameTo(name: string): Promise<void> {
   const current = editor.value;
   if (!current) return;
   try {
-    const next = await workbench.rename(current.projectId, current.path, name);
-    editorView.move(props.editorKey, requestKey(current.projectId, next));
+    await workbench.rename(current.projectId, current.path, name);
   } catch (cause) {
     title.value?.reset();
     toasts.showError(cause);
@@ -178,33 +192,22 @@ async function renameTo(name: string): Promise<void> {
 }
 
 /** Page étroite (Q13) : la ligne de titre abrège ce qui précède le nom et ce qui le suit. */
-const NARROW_REM = 35;
-const narrow = ref(false);
-let observer: ResizeObserver | null = null;
-onMounted(() => {
-  if (typeof ResizeObserver === "undefined") return;
-  observer = new ResizeObserver((entries) => {
-    const width = entries[0]?.contentRect.width;
-    if (width === undefined || width <= 0) return;
-    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    narrow.value = width < NARROW_REM * rem;
-  });
-  watch(
-    editorRoot,
-    (root, previous) => {
-      if (previous) observer?.unobserve(previous);
-      if (root) observer?.observe(root);
-    },
-    { immediate: true },
-  );
-});
-onBeforeUnmount(() => observer?.disconnect());
+const narrow = useNarrow(() => editorRoot.value, 35);
 
-/** L'environnement se lit déjà sous le projet, ou dans l'en-tête d'une fenêtre détachée (R7). */
+/**
+ * L'environnement se lit déjà sous le projet, dans l'en-tête d'une fenêtre détachée (R7) ou, pour
+ * une étape, dans la barre du test.
+ */
 const { shows } = useSidebarVisible();
 const showEnvironment = computed(
-  () => editor.value !== null && windows.kind === "main" && !shows(editor.value.projectId),
+  () =>
+    editor.value !== null &&
+    !props.step &&
+    windows.kind === "main" &&
+    !shows(editor.value.projectId),
 );
+
+const tagsEditor = useTemplateRef<InstanceType<typeof TagsEditor>>("tagsEditor");
 
 // --- Description (X1) : sous le titre quand elle existe ------------------------------
 
@@ -290,6 +293,13 @@ const folders = computed(() => {
   return found;
 });
 
+/** Place d'une étape : « Monter », « Descendre », « Supprimer l'étape » (PT6). */
+const stepMenu = useStepMenu(() =>
+  editor.value && props.step
+    ? { projectId: editor.value.projectId, test: props.step.test, id: props.step.id }
+    : null,
+);
+
 const menuItems = computed<MenuItem[]>(() => {
   const draft = request.value;
   if (!draft) return [];
@@ -303,7 +313,8 @@ const menuItems = computed<MenuItem[]>(() => {
   });
   const additions: MenuItem[] = [];
   if (!showDescription.value) additions.push({ id: "describe", label: "Ajouter une description" });
-  if (nature.value === "step") additions.push({ id: "add-step", label: "Ajouter une étape" });
+  // La page d'une étape ne montre ses étiquettes que si elle en a (PT3).
+  if (props.step) additions.push({ id: "tags", label: "Étiquettes…" });
   items.push(...additions.map((item, index) => ({ ...item, separatorBefore: index === 0 })));
   items.push(
     { id: "rename", label: "Renommer", separatorBefore: true },
@@ -321,22 +332,27 @@ const menuItems = computed<MenuItem[]>(() => {
       });
     items.push({ id: "unlink", label: "Délier du contrat", separatorBefore: true });
   } else {
-    items.push({
-      id: "move",
-      label: "Déplacer vers",
-      separatorBefore: true,
-      children: [
-        { id: MOVE, label: "Racine du projet" },
-        ...folders.value.map((f) => ({ id: `${MOVE}${f.path}`, label: f.path })),
-      ],
-    });
+    const moves: MenuItem[] = [
+      ...stepMenu.moves.value,
+      {
+        id: "move",
+        label: "Déplacer vers",
+        children: [
+          { id: MOVE, label: "Racine du projet" },
+          ...folders.value.map((f) => ({ id: `${MOVE}${f.path}`, label: f.path })),
+        ],
+      },
+    ];
+    items.push(...moves.map((item, index) => ({ ...item, separatorBefore: index === 0 })));
   }
-  items.push({
-    id: "delete",
-    label: "Mettre à la corbeille",
-    tone: "danger",
-    separatorBefore: true,
-  });
+  if (props.step) items.push(...stepMenu.removal.value);
+  else
+    items.push({
+      id: "delete",
+      label: "Mettre à la corbeille",
+      tone: "danger",
+      separatorBefore: true,
+    });
   return items;
 });
 
@@ -353,6 +369,7 @@ function onMenu(id: string): void {
   if (!current || !draft) return;
   const { projectId, path } = current;
   if (selectTest(id, { kind: "request", projectId, path, name: draft.name, mode: "copy" })) return;
+  if (stepMenu.select(id)) return;
   if (id.startsWith(MOVE)) {
     guard(() => workbench.move(projectId, path, id.slice(MOVE.length)));
     return;
@@ -364,8 +381,8 @@ function onMenu(id: string): void {
     case "describe":
       void addDescription();
       break;
-    case "add-step":
-      guard(() => workbench.addStep(projectId, folder.value));
+    case "tags":
+      void nextTick(() => tagsEditor.value?.start());
       break;
     case "rename":
       void nextTick(() => title.value?.focus());
@@ -555,20 +572,38 @@ const isSoap = computed(() => request.value?.protocol === "soap");
 const protocol = computed(() => request.value?.protocol ?? "http");
 const tabSet = computed(() =>
   editorTabs(nature.value, {
-    team: linked.value,
+    team: hasTeam.value,
     protocol: protocol.value,
     alone: props.alone,
   }),
 );
+/** L'étape vient d'être insérée dans le schéma. */
+const justInserted = computed(
+  () =>
+    props.step !== undefined &&
+    editor.value !== null &&
+    flows.inserted[flows.key(editor.value.projectId, props.step.test)] === props.step.id,
+);
+/** Son enchaînement diffère du plus simple : une autre suite, ou un réglage d'échec à elle. */
+const linked = computed(() => {
+  const step = props.step;
+  const flow = step && editor.value ? flows.draft(editor.value.projectId, step.test) : null;
+  const index = flow?.steps.findIndex((s) => s.id === step?.id) ?? -1;
+  return (
+    flow !== null &&
+    (chainLinks(flow, index).length > 0 || flow.steps[index]?.onFailure !== undefined)
+  );
+});
 /** L'onglet ouvert est gardé pour la requête (X9). */
 const viewKey = computed(() => props.editorKey);
 const tab = computed<EditorTab>({
   get: () => {
     const chosen = editorView.tabOf(viewKey.value);
     const all = [...tabSet.value.shown, ...tabSet.value.more];
-    return chosen !== null && all.includes(chosen)
-      ? chosen
-      : defaultTab(request.value?.method ?? "GET", protocol.value);
+    if (chosen !== null && all.includes(chosen)) return chosen;
+    // Insérée et pas encore réglée (4.3-b quater) : d'abord ce qu'elle reçoit et où elle mène.
+    if (justInserted.value && request.value?.url.trim() === "") return "flow";
+    return defaultTab(request.value?.method ?? "GET", protocol.value);
   },
   set: (value) => {
     editorView.setTab(viewKey.value, value);
@@ -641,6 +676,8 @@ function isEmpty(id: EditorTab): boolean {
       return Object.values(r.settings).every((value) => value === null);
     case "data":
       return r.data === undefined;
+    case "flow":
+      return !linked.value;
     case "team":
       return false;
     default:
@@ -735,50 +772,54 @@ watch(
     @keydown="onKeydown"
   >
     <!-- Titre pour les lecteurs d'écran : les sections de l'éditeur (h3) ont un parent (DI5). -->
-    <h2 class="visually-hidden">Requête {{ request.name }}</h2>
+    <h2 class="visually-hidden">
+      {{ step ? `Étape ${step.number} : ${request.name}` : `Requête ${request.name}` }}
+    </h2>
     <div class="editor__head">
       <!-- Ligne de titre (X1, RA1) : ce qui précède, le nom, les étiquettes ; à droite, ce qui est
            utile, puis ⋯. -->
       <div class="editor__title">
-        <StepBar
-          v-if="nature === 'step' && editor"
-          :project-id="editor.projectId"
-          :path="editor.path"
-          :compact="narrow"
-        />
-        <template v-else-if="contract">
-          <button
-            type="button"
-            class="editor__prefix editor__contract"
-            :title="`Ouvrir le contrat (${contract.file}) · ${contract.operation}`"
-            @click="openContract"
-          >
-            {{ contract.name }}<span class="visually-hidden"> · {{ contract.operation }}</span>
-          </button>
-        </template>
+        <span v-if="step" class="editor__number" aria-hidden="true">{{ step.number }}</span>
+        <button
+          v-else-if="contract"
+          type="button"
+          class="editor__prefix editor__opener editor__contract"
+          :title="`Ouvrir le contrat (${contract.file}) · ${contract.operation}`"
+          @click="openContract"
+        >
+          {{ contract.name }}<span class="visually-hidden"> · {{ contract.operation }}</span>
+        </button>
+        <button
+          v-else-if="inTest"
+          type="button"
+          class="editor__prefix editor__opener"
+          :title="`Ouvrir le test « ${folderName} »`"
+          @click="openFolder"
+        >
+          {{ folderName }}
+        </button>
         <span v-else-if="folderName" class="editor__prefix editor__folder" :title="folder">
           {{ folderName }}
         </span>
-        <span
-          v-if="nature !== 'step' && (contract || folderName)"
-          class="editor__sep"
-          aria-hidden="true"
+        <span v-if="!step && (contract || folderName)" class="editor__sep" aria-hidden="true"
           >›</span
         >
         <EditableTitle
           ref="title"
           class="editor__name"
           :name="request.name"
-          label="Nom de la requête"
+          :label="`Nom de ${subject}`"
           @commit="renameTo"
         />
         <TagsEditor
           v-if="editor"
+          ref="tagsEditor"
           v-model="request.tags"
           class="editor__tags"
           compact
+          :quiet="step !== undefined"
           :project-id="editor.projectId"
-          label="Étiquettes de la requête"
+          :label="`Étiquettes de ${subject}`"
         />
         <span class="editor__spacer" />
         <TrialFiling v-if="inbox && request.contract" :editor-key="editorKey" />
@@ -811,20 +852,15 @@ watch(
             </button>
           </p>
         </div>
-        <BaseMenu
-          :items="menuItems"
-          :label="`Actions de la requête ${request.name}`"
-          align="end"
-          @select="onMenu"
-        >
+        <BaseMenu :items="menuItems" :label="actionsLabel" align="end" @select="onMenu">
           <template #trigger="{ attrs }">
             <button
               v-bind="attrs"
               ref="menuButton"
               type="button"
               class="editor__menu"
-              :aria-label="`Actions de la requête ${request.name}`"
-              :title="`Actions de la requête ${request.name}`"
+              :aria-label="actionsLabel"
+              :title="actionsLabel"
             >
               ⋯
             </button>
@@ -832,18 +868,6 @@ watch(
         </BaseMenu>
         <CurlWindow ref="curlWindow" :editor-key="editorKey" />
       </div>
-      <!-- V8 lot C (6.6-b) : l'étape d'un test à revoir. -->
-      <ReviewBanner
-        v-if="isStep && editor && stepTest"
-        :project-id="editor.projectId"
-        :path="stepTest"
-      />
-      <CoversField
-        v-if="isStep && editor && stepTest"
-        :project-id="editor.projectId"
-        :test="stepTest"
-        class="editor__covers"
-      />
       <p v-if="showDescription" class="editor__about">
         <input
           ref="descriptionInput"
@@ -909,7 +933,7 @@ watch(
              reste demandée à chaque envoi. -->
         <BaseButton
           v-else
-          variant="primary"
+          :variant="step ? 'secondary' : 'primary'"
           type="submit"
           :disabled="request.url.trim() === ''"
           :aria-label="protectedEnvironment ? `Envoyer vers ${protectedEnvironment}` : undefined"
@@ -939,6 +963,15 @@ watch(
         </BaseButton>
       </form>
       <TrialGeneralize :editor-key="editorKey" />
+      <!-- PT7 : la requête d'une opération, tant que l'adresse n'est pas écrite ; toujours en SOAP. -->
+      <StepOperation
+        v-if="step && editor && (isSoap || awaitsOperation(request))"
+        :project-id="editor.projectId"
+        :test="step.test"
+        :step="step.id"
+        :soap="isSoap ? request.soap : undefined"
+        @filled="urlInput?.focus()"
+      />
       <!-- 5.1-b ter (S9) : valeur et portée d'une variable inconnue saisies sur place. -->
       <UnknownVariables
         v-if="unknown.length > 0 && editor"
@@ -1136,6 +1169,14 @@ watch(
 
           <DataEditor v-else-if="tab === 'data'" :editor-key="editorKey" />
 
+          <StepLinks
+            v-else-if="tab === 'flow' && step && editor"
+            :project-id="editor.projectId"
+            :path="step.test"
+            :step="step.id"
+            inputs
+          />
+
           <AssertionsEditor v-else :editor-key="editorKey" />
 
           <p v-if="request.preserved.length > 0" class="editor__preserved" role="note">
@@ -1208,7 +1249,15 @@ watch(
   color: var(--color-muted);
 }
 
-.editor__contract {
+/* Le numéro de l'étape, celui de sa ligne dans la liste. */
+.editor__number {
+  flex: none;
+  min-width: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}
+
+.editor__opener {
   min-height: 1.5rem;
   padding: 0;
   border: 0;
@@ -1218,7 +1267,7 @@ watch(
   cursor: pointer;
 }
 
-.editor__contract:hover {
+.editor__opener:hover {
   color: var(--color-text);
 }
 
@@ -1304,11 +1353,6 @@ watch(
 /* La description, sous le titre quand elle existe : un clic la modifie. */
 .editor__about {
   margin: -0.375rem 0 0 -0.25rem;
-}
-
-/* « Couvre » d'une étape : les exigences de son test (6.2-c). */
-.editor__covers {
-  margin-top: -0.375rem;
 }
 
 .editor__description {
@@ -1665,7 +1709,7 @@ watch(
   .path-param__input,
   .editor__more,
   .editor__menu,
-  .editor__contract,
+  .editor__opener,
   .link
 ):focus-visible {
   outline: 2px solid var(--color-focus);

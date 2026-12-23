@@ -77,8 +77,8 @@ function add(): void {
 
 /** Lot E : la valeur trouvée devient une variable (extraction). */
 function extract(): void {
-  const found = current.value;
-  if (found) store.addExtraction(props.editorKey, found);
+  const source = current.value?.assertion?.target;
+  if (source !== undefined) store.addExtraction(props.editorKey, source);
 }
 
 defineExpose({

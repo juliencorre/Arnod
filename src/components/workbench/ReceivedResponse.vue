@@ -8,19 +8,24 @@
  *   ouvre l'onglet « Assertions » ;
  * - « Corps » ou « En-têtes » (« Aperçu » pour du HTML, « Messages » pour une connexion WebSocket) ;
  *   à droite, filtrer et copier, puis « ⋯ » : format, retour à la ligne, enregistrer, effacer.
+ *
+ * Une valeur du corps ou d'un en-tête se clique et se glisse là où elle sert
+ * (docs/plan-test-une-page.md, PT8 à PT10).
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
 import BaseMenu from "@/components/ui/BaseMenu.vue";
 import FactsList from "@/components/ui/FactsList.vue";
-import type { MenuItem } from "@/components/ui/menu";
+import type { Box, MenuItem } from "@/components/ui/menu";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import ResponseBody from "@/components/workbench/ResponseBody.vue";
+import ValueMenu from "@/components/workbench/ValueMenu.vue";
 import WebsocketMessages from "@/components/workbench/WebsocketMessages.vue";
 import { useGuard } from "@/composables/useGuard";
-import { checkText, receivedText } from "@/lib/assertions";
+import { checkText, headerMatch, receivedText } from "@/lib/assertions";
 import { countLabel } from "@/lib/format";
 import { formatCombo } from "@/lib/shortcuts";
+import { startValueDrag } from "@/lib/valueDrag";
 import { useInterfaceStore } from "@/stores/interface";
 import { useResponseStore, type ResponsePart } from "@/stores/response";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -99,6 +104,50 @@ const part = computed<ResponsePart>({
 
 /** Lot H (3.4-g) : la réponse pose un cookie, gardé pour l'environnement. */
 const setsCookie = computed(() => headers.value.some(([n]) => n.toLowerCase() === "set-cookie"));
+
+/** Le cœur lit le premier en-tête de ce nom (`headers.Nom`) : lui seul se clique et se glisse. */
+function isFirst(index: number): boolean {
+  const names = headers.value.map(([name]) => name.toLowerCase());
+  return names.indexOf(names[index] ?? "") === index;
+}
+
+function headerValue(name: string, text: string) {
+  return {
+    editorKey: props.editorKey,
+    source: `headers.${name}`,
+    text,
+    match: () => Promise.resolve(headerMatch(name, text)),
+  };
+}
+
+/** Valeur d'en-tête cliquée ; `button` reprend le focus. */
+const picked = ref<{
+  value: ReturnType<typeof headerValue>;
+  anchor: Box;
+  button: HTMLElement;
+} | null>(null);
+
+function onHeaderClick(event: MouseEvent, name: string, text: string): void {
+  const button = event.currentTarget as HTMLElement;
+  picked.value = {
+    value: headerValue(name, text),
+    anchor: button.getBoundingClientRect(),
+    button,
+  };
+}
+
+function closePicked(back: boolean): void {
+  const button = picked.value?.button;
+  picked.value = null;
+  if (back) button?.focus();
+}
+
+function onHeaderDragStart(event: DragEvent, header: string, text: string): void {
+  picked.value = null;
+  const value = headerValue(header, text);
+  const name = workbench.extractionName(value.editorKey, value.source);
+  if (name !== null) startValueDrag(event, { ...value, name });
+}
 
 // --- Filtre JSONPath (E3, X3) ------------------------------------------------------------
 
@@ -256,10 +305,33 @@ function onAction(id: string): void {
       </span>
     </div>
     <template v-if="part === 'headers'">
-      <!-- Lot H (3.4-g) : le cookie reçu est gardé pour l'environnement. -->
-      <FactsList v-slot="{ fact }" class="received__headers" :facts="headers">
-        <span v-if="fact.name.toLowerCase() === 'set-cookie'" class="received__kept">gardé</span>
+      <FactsList class="received__headers" :facts="headers">
+        <template #value="{ fact, index }">
+          <button
+            v-if="isFirst(index)"
+            type="button"
+            class="received__value"
+            draggable="true"
+            aria-haspopup="dialog"
+            @click="onHeaderClick($event, fact.name, fact.value)"
+            @dragstart="onHeaderDragStart($event, fact.name, fact.value)"
+          >
+            {{ fact.value }}
+          </button>
+          <template v-else>{{ fact.value }}</template>
+        </template>
+        <!-- Lot H (3.4-g) : le cookie reçu est gardé pour l'environnement. -->
+        <template #default="{ fact }">
+          <span v-if="fact.name.toLowerCase() === 'set-cookie'" class="received__kept">gardé</span>
+        </template>
       </FactsList>
+      <ValueMenu
+        v-if="picked"
+        :key="picked.value.source"
+        :value="picked.value"
+        :anchor="picked.anchor"
+        @close="closePicked"
+      />
       <p v-if="setsCookie" class="received__note">
         Les cookies reçus rejoignent ceux de l'environnement : ils seront renvoyés aux requêtes
         suivantes vers ce domaine.
@@ -421,6 +493,24 @@ function onAction(id: string): void {
   background-color: var(--color-chip);
 }
 
+/* Un texte qui se clique et se glisse : 24 px de haut, sans écarter les lignes. */
+.received__value {
+  min-height: 1.5rem;
+  margin: -0.25rem 0;
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.received__value:hover {
+  text-decoration: underline dotted;
+}
+
 .received__kept {
   padding: 0 0.375rem;
   border-radius: var(--radius-pill);
@@ -428,7 +518,7 @@ function onAction(id: string): void {
   background: var(--color-accent-soft);
 }
 
-:is(.received__failure, .received__others, .received__tool):focus-visible {
+:is(.received__failure, .received__others, .received__tool, .received__value):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }

@@ -53,7 +53,13 @@ import {
   startSelectionDrag,
   stepDropMode,
 } from "@/lib/requestDrag";
-import { firstChildItem, parentItem, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
+import {
+  firstChildItem,
+  parentItem,
+  STEP_KEY,
+  TREE_OPEN_ROW,
+  TREE_TAB_STOP,
+} from "@/lib/treeKeyboard";
 import { TREE_NAMING } from "@/lib/treeNaming";
 import { vTitleIfCut } from "@/lib/truncate";
 import { useRecetteStore } from "@/stores/recette";
@@ -153,15 +159,9 @@ const byUrl = computed(
     (props.filter ?? null) !== null &&
     matchedByUrl(props.node, props.filter as TreeFilter),
 );
-/** Requête, test ou dossier affiché dans l'onglet actif de cette fenêtre. */
-const isSelected = computed(() => {
-  const content = windows.activeTab?.content;
-  return (
-    (content?.kind === "request" || content?.kind === "test" || content?.kind === "folder") &&
-    content.projectId === props.projectId &&
-    content.path === props.node.path
-  );
-});
+const openRow = inject(TREE_OPEN_ROW, null);
+/** Requête, étape, test ou dossier que montre l'onglet actif de cette fenêtre. */
+const isSelected = computed(() => openRow?.value === props.node.path);
 /** Dernière exécution de la requête, ou des requêtes du dossier (ST1, ST2). */
 const status = computed(() =>
   props.node.kind === "request"
@@ -657,13 +657,11 @@ function openStep(flowStep: TreeStep, preview = true): void {
   void workbench.openTest(props.projectId, props.node.path, preview);
 }
 
-/** Élément ouvert dans l'onglet actif : départ d'une plage (Maj+clic) sans dernier choisi. */
+/** Ligne de l'onglet actif : départ d'une plage (Maj+clic) sans dernier choisi. */
 function currentPath(): string | null {
-  const content = windows.activeTab?.content;
-  return (content?.kind === "request" || content?.kind === "test") &&
-    content.projectId === props.projectId
-    ? content.path
-    : null;
+  const row = openRow?.value ?? null;
+  const isElement = windows.activeTab?.content.kind !== "folder" && !row?.includes(STEP_KEY);
+  return isElement ? row : null;
 }
 
 /** Ordre affiché des éléments de l'arborescence, pour une plage (Maj+clic). */
@@ -943,8 +941,11 @@ function toggleFromChevron(): void {
         <!-- 4.2-a : une étape template, condition, script… a sa ligne, à son numéro. -->
         <li v-else role="presentation" class="item">
           <div
-            class="row"
-            :class="{ 'row--drop-after': stepOver === entry.flowStep.id }"
+            class="row row--bare"
+            :class="{
+              'row--selected': openRow === stepKey(entry.flowStep),
+              'row--drop-after': stepOver === entry.flowStep.id,
+            }"
             :style="{ '--depth': depth + 3 }"
             @dragover="onStepDragOver($event, entry.flowStep)"
             @dragleave="stepOver = null"
@@ -954,7 +955,7 @@ function toggleFromChevron(): void {
               type="button"
               class="row__main"
               role="treeitem"
-              aria-selected="false"
+              :aria-selected="openRow === stepKey(entry.flowStep)"
               :aria-level="depth + 2"
               :tabindex="stepTabIndex(entry.flowStep)"
               :data-tree-key="stepKey(entry.flowStep)"
@@ -995,6 +996,11 @@ function toggleFromChevron(): void {
 
 .row--folder .row__main {
   font-weight: 600;
+}
+
+/* Étape qui n'est pas une requête : rien au bout de sa ligne, son nom ne touche pas le bord. */
+.row--bare {
+  padding-right: var(--tree-gap);
 }
 
 .row:hover {

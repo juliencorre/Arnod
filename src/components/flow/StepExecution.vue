@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /**
- * Exécution d'une étape choisie (4.3-d, panneau de l'étape après un run ; d'après l'étape IHM de
- * 4.3 : « ✓ Réussie », la durée, puis des onglets) : ce que la ligne du run donne (statut, erreur,
- * assertions avec la valeur reçue, valeurs extraites, détail d'une condition ou d'une boucle) et,
- * pour une étape qui joue une requête, l'échange gardé par le cœur (`ResultBook`, E9) : la
+ * Exécution d'une étape qui n'est pas une requête choisie (docs/plan-test-une-page.md, PT5 ;
+ * 4.3-d, 4.3-g) : ce que la ligne du run donne (erreur, assertions avec la valeur reçue, valeurs
+ * extraites, tours, cas) et, pour une attente, l'échange gardé par le cœur (`ResultBook`, E9) : la
  * requête telle qu'elle est partie (URL résolue, en-têtes, corps, variables lues) et la réponse
  * (code, durée, taille, en-têtes, corps mis en forme par le cœur). Rien n'est calculé ici :
  * l'interface relit et affiche.
@@ -19,6 +18,8 @@ const props = defineProps<{
   projectId: string;
   item: RunItem;
   tab: "result" | "sent" | "response";
+  /** Au-dessus d'une définition : le verdict et son détail sont déjà dits à côté du nom. */
+  brief?: boolean;
   /** Fin du run qui a joué l'étape : un envoi plus récent de la requête est signalé. */
   finishedAt: number | null;
   /** Révision du run, pour relire l'échange quand il avance. */
@@ -139,34 +140,30 @@ function checkState(check: AssertionResult): string {
   return check.passed ? "Réussie" : "En échec";
 }
 
-const passedCases = computed(() => props.item.cases.filter((c) => c.status === "passed").length);
+/** Sortie d'une nature du catalogue : ce qui suit la première ligne, dite à côté du nom. */
+const output = computed(() => {
+  const detail = props.item.detail ?? "";
+  const cut = detail.indexOf("\n");
+  return cut < 0 ? "" : detail.slice(cut + 1);
+});
 </script>
 
 <template>
   <div class="exec">
     <!-- Résultat : erreur, détail, assertions avec la valeur reçue, valeurs extraites. -->
     <template v-if="tab === 'result'">
-      <p v-if="item.status === 'skipped'" class="exec__muted">
-        Non jouée : le test s'est arrêté avant cette étape, ou elle n'est pas sur le chemin suivi.
-      </p>
-      <p v-else-if="item.status === 'pending' || item.status === 'running'" class="exec__muted">
-        {{ item.status === "running" ? "Exécution en cours…" : "En attente d'exécution." }}
-      </p>
       <div v-if="item.error" class="exec__error" role="note">
         <p class="exec__error-title">{{ failure?.title ?? "Erreur" }}</p>
         <p class="exec__error-text">{{ item.error }}</p>
         <p v-if="failure?.explanation" class="exec__error-text">{{ failure.explanation }}</p>
       </div>
 
-      <dl
-        v-if="item.detail !== null || item.branch !== null || item.passes > 1"
-        class="exec__facts"
-      >
-        <template v-if="item.branch !== null">
-          <dt>Branche prise</dt>
-          <dd>{{ item.branch ? "oui" : "non" }}</dd>
-        </template>
-        <template v-if="item.detail !== null && item.branch === null">
+      <template v-if="output !== ''">
+        <p class="exec__label">Sortie</p>
+        <pre class="exec__code" tabindex="0" aria-label="Sortie de l'étape">{{ output }}</pre>
+      </template>
+      <dl v-if="(!brief && item.detail && output === '') || item.passes > 1" class="exec__facts">
+        <template v-if="!brief && item.detail && output === ''">
           <dt>Détail</dt>
           <dd>{{ item.detail }}</dd>
         </template>
@@ -175,28 +172,6 @@ const passedCases = computed(() => props.item.cases.filter((c) => c.status === "
           <dd>{{ item.passes }}</dd>
         </template>
       </dl>
-
-      <div v-if="item.cases.length > 0" class="exec__block">
-        <p class="exec__label">Cas · {{ passedCases }} / {{ item.cases.length }} réussis</p>
-        <ul class="exec__list" aria-label="Cas du jeu de données">
-          <li
-            v-for="c in item.cases"
-            :key="c.number"
-            class="exec__check"
-            :class="c.status === 'passed' ? 'exec__check--ok' : 'exec__check--ko'"
-          >
-            <span class="exec__mark" aria-hidden="true">{{
-              c.status === "passed" ? "✓" : "✕"
-            }}</span>
-            <span>Cas {{ c.number }}</span>
-            <span class="exec__muted">
-              {{ c.httpStatus ?? "" }}
-              {{ c.durationMs === null ? "" : formatDuration(c.durationMs) }}
-            </span>
-            <p v-if="c.error" class="exec__detail">{{ c.error }}</p>
-          </li>
-        </ul>
-      </div>
 
       <div v-if="item.assertions.length > 0" class="exec__block">
         <p class="exec__label">
@@ -231,21 +206,11 @@ const passedCases = computed(() => props.item.cases.filter((c) => c.status === "
           </li>
         </ul>
       </div>
-      <p
-        v-else-if="
-          item.kind === 'request' && !['skipped', 'pending', 'running'].includes(item.status)
-        "
-        class="exec__muted"
-      >
-        Aucune assertion : l'étape réussit si le statut est inférieur à 400.
-      </p>
-
       <div v-if="item.extracted.length > 0" class="exec__block">
-        <p class="exec__label">Extrait pour les étapes suivantes</p>
+        <p class="exec__label">Donne aux étapes suivantes</p>
         <ul class="exec__list" aria-label="Valeurs extraites">
-          <li v-for="value in item.extracted" :key="value.name" class="exec__pair">
+          <li v-for="value in item.extracted" :key="value.name" class="exec__given">
             <code class="exec__target">{{ value.name }}</code>
-            <span class="exec__muted">← {{ value.source }}</span>
             <pre v-if="pretty(value.value)" class="exec__pretty">{{ pretty(value.value) }}</pre>
             <code
               v-else
@@ -254,6 +219,7 @@ const passedCases = computed(() => props.item.cases.filter((c) => c.status === "
               :title="value.message ?? value.value ?? ''"
               >{{ value.value ?? "absente" }}</code
             >
+            <span class="exec__muted">{{ value.source }}</span>
             <p v-if="value.value === null && value.message" class="exec__detail">
               {{ value.message }}
             </p>
@@ -474,6 +440,17 @@ const passedCases = computed(() => props.item.cases.filter((c) => c.status === "
   align-items: baseline;
   gap: 0.375rem;
   min-width: 0;
+}
+
+/* Une valeur donnée : son nom, sa valeur, d'où elle est lue. */
+.exec__given {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr) auto;
+  gap: 0 0.5rem;
+  align-items: baseline;
+  min-height: 1.75rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .exec__mark {

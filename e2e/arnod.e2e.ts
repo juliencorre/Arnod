@@ -327,12 +327,10 @@ async function chooseInRow(row: keyof typeof ROWS, label: string, owner = ""): P
     () =>
       browser.execute(
         ({ tabs, more }, text, name) => {
-          const page = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find(
+          const page = Array.from(document.querySelectorAll<HTMLElement>(".request-pane")).find(
             (tab) =>
-              tab
-                .querySelector<HTMLInputElement>('input[aria-label="Nom de la requête"]')
-                ?.value.includes(name) === true ||
-              tab.querySelector(".editor__contract")?.textContent.includes(name) === true,
+              tab.querySelector<HTMLInputElement>(".editor__name input")?.value.includes(name) ===
+                true || tab.querySelector(".editor__contract")?.textContent.includes(name) === true,
           );
           const target = Array.from(
             page?.querySelectorAll<HTMLElement>(`${tabs}, [role^="menuitem"]`) ?? [],
@@ -347,6 +345,31 @@ async function chooseInRow(row: keyof typeof ROWS, label: string, owner = ""): P
       ),
     { timeout: 10_000, timeoutMsg: `« ${label} » introuvable dans la page de la requête` },
   );
+}
+
+/**
+ * Étape montrée à droite, d'après la liste du test. Lue dans la page : `getText` du pilote WebKit
+ * rend un texte vide pour le nom d'une ligne, pourtant affiché.
+ */
+function shownStep(): Promise<string> {
+  return browser.execute(
+    () => document.querySelector(".step--shown .step__name")?.textContent.trim() ?? "",
+  );
+}
+
+/** Ajoute une étape d'une autre nature qu'une requête au test ouvert, cherchée au clavier. */
+async function addStep(nature: string): Promise<void> {
+  await browser.$(".test .add__other").click();
+  await browser.$(".picker__input").waitForDisplayed();
+  await browser.$(".picker__input").setValue(nature);
+  await browser.keys("Enter");
+  await browser.$(".picker").waitForExist({ reverse: true, timeout: 10_000 });
+}
+
+/** Choisit `label` dans le « ⋯ » de la barre du test. */
+async function chooseInTestMenu(label: string): Promise<void> {
+  await browser.$(".test__more").click();
+  await clickText('.test__bar [role^="menuitem"]', label);
 }
 
 /** Choisit le produit `name` dans le filtre du référentiel des exigences (le premier par défaut). */
@@ -416,7 +439,7 @@ async function openTreeRequest(name: string): Promise<void> {
       .find((i) => i.textContent.includes(n))
       ?.click();
   }, name);
-  await browser.$(".request-tab .editor__url").waitForExist({ timeout: 10_000 });
+  await browser.$(".request-pane .editor__url").waitForExist({ timeout: 10_000 });
 }
 
 /** Ferme un serveur de test, connexions gardées ouvertes par le client de l'application comprises. */
@@ -1201,7 +1224,7 @@ describe("Contrats de services", () => {
     // Page de la requête liée, dans sa zone (d'autres zones peuvent en afficher d'autres).
     const inTab = (step: "back" | "ten" | "state") =>
       browser.execute((action) => {
-        const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find((t) =>
+        const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-pane")).find((t) =>
           t.querySelector(".editor__contract")?.textContent.includes("GET /pets/{petId}"),
         );
         if (!tab) throw new Error("onglet de la requête liée introuvable");
@@ -1253,7 +1276,7 @@ describe("Contrats de services", () => {
     // Dans la page de la requête liée : l'envoi, et le volet de la réponse.
     const linked = (action: "send" | "state") =>
       browser.execute((step) => {
-        const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find((t) =>
+        const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-pane")).find((t) =>
           t.querySelector(".editor__contract")?.textContent.includes("GET /pets/{petId}"),
         );
         if (!tab) throw new Error("onglet de la requête liée introuvable");
@@ -1438,7 +1461,7 @@ describe("Accueil, catalogue des étapes et Non classés", () => {
 
     // La réponse est déjà dans l'onglet, vérifications proposées comprises.
     const status = await browser.execute(() => {
-      const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find((t) =>
+      const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-pane")).find((t) =>
         t.querySelector(".editor__contract")?.textContent.includes("GET /sante"),
       );
       return tab?.querySelector(".result__code")?.textContent.trim() ?? "";
@@ -1478,9 +1501,8 @@ describe("Accueil, catalogue des étapes et Non classés", () => {
   /** Marque l'onglet de l'essai `name` (`data-essai`), les autres essais restant ouverts. */
   async function markTrial(name: string): Promise<boolean> {
     return browser.execute((n) => {
-      const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find(
-        (t) =>
-          t.querySelector<HTMLInputElement>('input[aria-label="Nom de la requête"]')?.value === n,
+      const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-pane")).find(
+        (t) => t.querySelector<HTMLInputElement>(".editor__name input")?.value === n,
       );
       tab?.setAttribute("data-essai", "");
       return tab !== undefined;
@@ -1663,10 +1685,8 @@ describe("Premier usage : assertions, run et statuts", () => {
   function inRequest(name: string, step: Step) {
     return browser.execute(
       (label, action) => {
-        const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find(
-          (t) =>
-            t.querySelector<HTMLInputElement>('input[aria-label="Nom de la requête"]')?.value ===
-            label,
+        const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-pane")).find(
+          (t) => t.querySelector<HTMLInputElement>(".editor__name input")?.value === label,
         );
         if (!tab) throw new Error(`onglet « ${label} » introuvable`);
         const input = (el: HTMLInputElement | HTMLSelectElement | null, value: string): void => {
@@ -1735,10 +1755,11 @@ describe("Premier usage : assertions, run et statuts", () => {
       await clickText('aside [role="menuitem"]', "Requête libre");
     } else await rowAction("Commandes", "Nouvelle requête");
     await nameIt(name);
-    await browser.waitUntil(async () => (await zoneTabs()).flat().includes(name), {
-      timeout: 10_000,
-      timeoutMsg: `onglet « ${name} » attendu`,
-    });
+    // Le dossier est un test dès sa première requête : elle s'ouvre dans la page du test (PT1).
+    await browser.waitUntil(
+      async () => (await zoneTabs()).flat().includes("Commandes") && (await shownStep()) === name,
+      { timeout: 10_000, timeoutMsg: `étape « ${name} » montrée par le test attendue` },
+    );
   }
 
   async function sendAndWait(name: string, status: string): Promise<void> {
@@ -1927,18 +1948,18 @@ describe("Lot A - Réponse : format, aperçu, filtre JSONPath (5.1-b bis)", () =
       if (!row) throw new Error("requête « Lister les commandes » introuvable");
       row.click();
     });
-    await browser.$(".request-tab .editor__url").waitForExist({ timeout: 10_000 });
+    await browser.$(".request-pane .editor__url").waitForExist({ timeout: 10_000 });
   }
 
   /** Envoie la requête ouverte à `target` et attend la réponse. */
   async function sendTo(target: string, status: string): Promise<void> {
     await browser.execute((address) => {
-      const input = document.querySelector<HTMLInputElement>(".request-tab .editor__url");
+      const input = document.querySelector<HTMLInputElement>(".request-pane .editor__url");
       if (!input) throw new Error("adresse introuvable");
       input.value = address;
       input.dispatchEvent(new Event("input"));
     }, target);
-    await clickText(".request-tab button", "Envoyer");
+    await clickText(".request-pane button", "Envoyer");
     await browser.waitUntil(
       async () => (await browser.$(".result__code").getText()).startsWith(status),
       { timeout: 15_000, timeoutMsg: `réponse ${status} attendue` },
@@ -2171,10 +2192,8 @@ describe("Lot B : saisie, texte et cURL", () => {
   ) {
     return browser.execute(
       (label, step) => {
-        const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find(
-          (t) =>
-            t.querySelector<HTMLInputElement>('input[aria-label="Nom de la requête"]')?.value ===
-            label,
+        const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-pane")).find(
+          (t) => t.querySelector<HTMLInputElement>(".editor__name input")?.value === label,
         );
         if (!tab) throw new Error(`onglet « ${label} » introuvable`);
         const set = (field: HTMLInputElement | HTMLTextAreaElement, value: string): void => {
@@ -2259,18 +2278,15 @@ describe("Lot B : saisie, texte et cURL", () => {
         /^Essai \d+$/.test(
           await browser.execute(
             () =>
-              document.querySelector<HTMLInputElement>(
-                '.request-tab input[aria-label="Nom de la requête"]',
-              )?.value ?? "",
+              document.querySelector<HTMLInputElement>(".request-pane .editor__name input")
+                ?.value ?? "",
           ),
         ),
       { timeout: 15_000, timeoutMsg: "onglet de l'essai envoyé attendu" },
     );
     essai = await browser.execute(
       () =>
-        document.querySelector<HTMLInputElement>(
-          '.request-tab input[aria-label="Nom de la requête"]',
-        )?.value ?? "",
+        document.querySelector<HTMLInputElement>(".request-pane .editor__name input")?.value ?? "",
     );
     // Le serveur a reçu les en-têtes de la commande.
     await browser.waitUntil(
@@ -2661,11 +2677,17 @@ describe("Lot E - tests et étapes", () => {
     await screenshot(browser, "22-test-arrete");
   });
 
-  it("l'onglet « Variables » montre l'extraction et sa dernière valeur (4.2-b bis)", async () => {
+  it("une étape s'ouvre à côté de la liste ; « Variables » montre l'extraction et sa dernière valeur (4.2-a, 4.2-b bis)", async () => {
     await clickText('aside [role="treeitem"]', "Créer le client");
-    const tab = browser.$(".request-tab");
-    await tab.waitForDisplayed();
-    await clickText(".request-tab .editor__line button", "Envoyer");
+    await browser.$(".request-pane").waitForDisplayed();
+    // Une seule page (PT1, PT2) : la liste des étapes reste à gauche, celle-ci est marquée.
+    expect((await steps()).map((s) => s.name)).toEqual([
+      "Créer le client",
+      "Lire le client",
+      "Supprimer le client",
+    ]);
+    expect(await shownStep()).toBe("Créer le client");
+    await clickText(".request-pane .editor__line button", "Envoyer");
     await browser.waitUntil(
       async () => (await browser.$(".result__code").getText()).startsWith("201"),
       { timeout: 15_000, timeoutMsg: "réponse 201 attendue" },
@@ -2729,24 +2751,21 @@ describe("Lot E - tests et étapes", () => {
           browser.execute(
             (n) =>
               Array.from(
-                document.querySelectorAll<HTMLInputElement>(
-                  '.request-tab input[aria-label="Nom de la requête"]',
-                ),
-              ).some((input) => input.value === n) &&
-              document.querySelector(".request-tab .tag__add") !== null,
+                document.querySelectorAll<HTMLInputElement>(".request-pane .editor__name input"),
+              ).some((input) => input.value === n),
             name,
           ),
         { timeoutMsg: `éditeur de « ${name} » attendu` },
       );
     };
     await open("Lire le client");
-    await clickText(".request-tab .tag__add", "+");
+    await chooseInRow("title", "Étiquettes…");
     await browser.keys([..."parcours".split(""), "Enter"]);
     await browser.waitUntil(() => readFileSync(file("lire.yml"), "utf8").includes("parcours"), {
       timeoutMsg: "étiquette enregistrée attendue",
     });
     await open("Supprimer le client");
-    await clickText(".request-tab .tag__add", "+");
+    await chooseInRow("title", "Étiquettes…");
     await browser.keys("par".split(""));
     await browser.waitUntil(
       async () =>
@@ -2810,14 +2829,14 @@ describe("Lot H - Réseau et authentification", () => {
       if (!row) throw new Error("requête « Lister les commandes » introuvable");
       row.click();
     });
-    await browser.$(".request-tab .editor__url").waitForExist({ timeout: 10_000 });
+    await browser.$(".request-pane .editor__url").waitForExist({ timeout: 10_000 });
     await browser.execute((address) => {
-      const input = document.querySelector<HTMLInputElement>(".request-tab .editor__url");
+      const input = document.querySelector<HTMLInputElement>(".request-pane .editor__url");
       if (!input) throw new Error("adresse introuvable");
       input.value = address;
       input.dispatchEvent(new Event("input"));
     }, target);
-    await clickText(".request-tab button", "Envoyer");
+    await clickText(".request-pane button", "Envoyer");
   }
 
   it("Ctrl+, ouvre les préférences : proxy et autorités du poste (1.6-e)", async () => {
@@ -2869,7 +2888,7 @@ describe("Lot H - Réseau et authentification", () => {
         timeoutMsg: "valeur du cookie masquée attendue",
       },
     );
-    await clickText(".request-tab .editor__tab", "En-têtes");
+    await clickText(".request-pane .editor__tab", "En-têtes");
     const cookies = browser.$('[aria-label="Cookies gardés de 127.0.0.1"]');
     await cookies.waitForExist({ timeout: 10_000 });
     expect(await cookies.getText()).toContain("GET /login");
@@ -2910,6 +2929,17 @@ describe("Lot H - Réseau et authentification", () => {
 });
 
 describe("Lot F - onglets et clavier", () => {
+  /** Requêtes libres écrites pour remplir la barre d'onglets : nom et fichier. */
+  const extra = Array.from({ length: 6 }, (_, index) => ({
+    name: `Onglet en trop ${String(index + 1)}`,
+    file: `onglet-en-trop-${String(index + 1)}.yml`,
+  }));
+  const extraPath = (file: string) => path.join(sandbox.home, "arnod", "boutique-tests", file);
+
+  afterAll(() => {
+    for (const { file } of extra) rmSync(extraPath(file), { force: true });
+  });
+
   /** Onglets de la zone active : nom et aperçu (titre en italique). */
   async function activeZoneTabs(): Promise<{ name: string; preview: boolean }[]> {
     return browser.execute(() =>
@@ -3005,29 +3035,47 @@ describe("Lot F - onglets et clavier", () => {
     await waitForTabs([]);
 
     await clickText('aside [role="treeitem"]', "Créer le client");
-    await waitForTabs([{ name: "Créer le client", preview: true }]);
+    await waitForTabs([{ name: "Créer puis lire", preview: true }]);
+    // Une autre étape du même test s'ouvre dans la même page (PT1).
     await clickText('aside [role="treeitem"]', "Lire le client");
-    await waitForTabs([{ name: "Lire le client", preview: true }]);
+    await browser.waitUntil(async () => (await shownStep()) === "Lire le client", {
+      timeoutMsg: "étape « Lire le client » montrée attendue",
+    });
+    await waitForTabs([{ name: "Créer puis lire", preview: true }]);
+    await clickText('aside [role="treeitem"]', "Nouveau test");
+    await waitForTabs([{ name: "Nouveau test", preview: true }]);
     await dblclickRow("Supprimer le client");
-    await waitForTabs([{ name: "Supprimer le client", preview: false }]);
-    await clickText('aside [role="treeitem"]', "Lire le client");
+    await waitForTabs([{ name: "Créer puis lire", preview: false }]);
+    await clickText('aside [role="treeitem"]', "Nouveau test");
     await waitForTabs([
-      { name: "Supprimer le client", preview: false },
-      { name: "Lire le client", preview: true },
+      { name: "Créer puis lire", preview: false },
+      { name: "Nouveau test", preview: true },
     ]);
     expect(await activeZoneTabs()).toHaveLength(2);
     await screenshot(browser, "25-onglet-apercu");
   });
 
   it("« +N » liste les onglets en trop et ferme les autres (1.3-b)", async () => {
-    const requests: string[] = await browser.execute(() =>
-      Array.from(document.querySelectorAll('aside [role="treeitem"]:not([aria-expanded])')).map(
-        (r) => r.querySelector(".row__name")?.textContent.trim() ?? "",
-      ),
-    );
-    for (const name of requests) {
+    // Des requêtes libres, chacune dans son onglet : les étapes d'un test partagent le sien.
+    for (const { name, file } of extra)
+      writeFileSync(
+        extraPath(file),
+        `info:\n  name: ${name}\n  type: http\nhttp:\n  method: GET\n  url: http://localhost/onglets\n`,
+      );
+    for (const { name } of extra) {
+      await browser.waitUntil(
+        () =>
+          browser.execute(
+            (label) =>
+              Array.from(document.querySelectorAll('aside [role="treeitem"]')).some((row) =>
+                row.textContent.includes(label),
+              ),
+            name,
+          ),
+        { timeout: 10_000, timeoutMsg: `« ${name} » attendue dans l'arborescence` },
+      );
       if (await browser.$(".zone__more").isExisting()) break;
-      if (name !== "") await dblclickRow(name);
+      await dblclickRow(name);
     }
     const more = browser.$(".zone__more");
     await more.waitForExist({ timeout: 10_000, timeoutMsg: "bouton « +N » attendu" });
@@ -3046,7 +3094,7 @@ describe("Lot F - onglets et clavier", () => {
 
   it("Ctrl+Tab passe à l'onglet utilisé juste avant (1.3-c)", async () => {
     const [first] = (await activeZoneTabs()).map((t) => t.name);
-    await dblclickRow(first === "Lire le client" ? "Créer le client" : "Lire le client");
+    await dblclickRow(first === "Créer puis lire" ? "Nouveau test" : "Lire le client");
     await browser.waitUntil(async () => (await activeZoneTabs()).length === 2);
 
     await shortcut("Tab");
@@ -3061,7 +3109,7 @@ describe("Lot F - onglets et clavier", () => {
 
   it("Ctrl+J met la réponse dessous, Ctrl+\\ masque la barre latérale (1.4-j)", async () => {
     await dblclickRow("Lire le client");
-    await browser.$(".request-tab").waitForDisplayed();
+    await browser.$(".request-pane").waitForDisplayed();
     const below = () => browser.$(".editor--stacked").isExisting();
     const before = await below();
     await shortcut("KeyJ");
@@ -3446,16 +3494,7 @@ describe("Créer en glissant - Ajouter un endpoint à un test (3.2-c à 3.2-c te
   });
 
   it("un test vidé de ses étapes dit quoi y glisser (4.2-a bis)", async () => {
-    await browser.waitUntil(
-      () =>
-        browser.execute(() => {
-          if (document.querySelector(".panel__foot")) return true;
-          document.querySelector<HTMLElement>(".test .step__name")?.click();
-          return false;
-        }),
-      { timeoutMsg: "panneau de l'étape attendu" },
-    );
-    await clickText(".panel__foot button", "Supprimer l'étape");
+    await chooseInRow("title", "Supprimer l'étape");
     await browser.$(".test__empty").waitForDisplayed({
       timeout: 10_000,
       timeoutMsg: "zone de dépôt d'un test vide attendue",
@@ -3594,17 +3633,12 @@ describe("Version 2 - Recherche Ctrl+K (1.5-a, 1.5-b)", () => {
       input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     await browser.$(".palette").waitForExist({ reverse: true, timeout: 5_000 });
-    const opened = () =>
-      browser.execute(() =>
-        Array.from(document.querySelectorAll(".zone__tab")).some((t) =>
-          t.textContent.includes("Lister les commandes"),
-        ),
-      );
-    await browser.waitUntil(opened, {
+    // C'est une étape de « Commandes » : la page du test s'ouvre, l'étape montrée (PT1).
+    await browser.waitUntil(async () => (await shownStep()) === "Lister les commandes", {
       timeout: 10_000,
-      timeoutMsg: "onglet « Lister les commandes » attendu",
+      timeoutMsg: "étape « Lister les commandes » montrée par son test attendue",
     });
-    expect(await opened()).toBe(true);
+    expect((await zoneTabs()).flat()).toContain("Commandes");
     expect(await browser.$(".palette").isExisting()).toBe(false);
   });
 });
@@ -3766,7 +3800,7 @@ describe("Version 2 - Synchronisation (7.1-a, 7.1-b, 7.1-c, 7.1-d)", () => {
       projectId,
       smoke,
     );
-    await browser.$(".request-tab .editor__url").waitForExist({ timeout: 10_000 });
+    await browser.$(".request-pane .editor__url").waitForExist({ timeout: 10_000 });
     await statusIs("Pas encore partagé");
     await clickHidden(".statusbar__sync");
     await browser.$("dialog[open] .link__forges").waitForDisplayed({ timeout: 10_000 });
@@ -3874,7 +3908,7 @@ describe("Lot K - Vocabulaire et finitions (4.2-c, 5.1-c)", () => {
 
   it("l'onglet Chronologie dit où le temps est passé (5.1-c)", async () => {
     await openTreeRequest("Chrono K");
-    await clickText(".request-tab button", "Envoyer");
+    await clickText(".request-pane button", "Envoyer");
     await browser.waitUntil(
       () =>
         browser.execute(() =>
@@ -3896,7 +3930,7 @@ describe("Lot K - Vocabulaire et finitions (4.2-c, 5.1-c)", () => {
   });
 
   it("chaque envoi rejoint l'historique de la requête, comparé au précédent (5.1-c bis)", async () => {
-    await clickText(".request-tab button", "Envoyer");
+    await clickText(".request-pane button", "Envoyer");
     await browser.waitUntil(
       () => browser.execute(() => document.querySelector(".result__sending") === null),
       { timeout: 15_000, timeoutMsg: "réponse attendue" },
@@ -3915,17 +3949,17 @@ describe("Lot K - Vocabulaire et finitions (4.2-c, 5.1-c)", () => {
   });
 
   it("un jeton saisi en clair est proposé en variable locale, rien n'est écrit avant (4.2-c)", async () => {
-    await clickText(".request-tab .editor__tab", "Auth");
+    await clickText(".request-pane .editor__tab", "Auth");
     await browser.execute(() => {
-      const select = document.querySelector<HTMLSelectElement>(".request-tab .auth select");
+      const select = document.querySelector<HTMLSelectElement>(".request-pane .auth select");
       if (!select) throw new Error("mode d'authentification introuvable");
       select.value = "bearer";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await browser.$('.request-tab .auth input[type="text"]').waitForExist();
+    await browser.$('.request-pane .auth input[type="text"]').waitForExist();
     await browser.execute(() => {
       const input = document.querySelector<HTMLInputElement>(
-        '.request-tab .auth input[type="text"]',
+        '.request-pane .auth input[type="text"]',
       );
       if (!input) throw new Error("jeton introuvable");
       input.value = "eyJhbGciOiJIUzI1NiJ9.e2e";
@@ -4059,16 +4093,16 @@ describe("Plan qualité, lot A - Corps choisi dans l'éditeur (IN1)", () => {
 
   it("le corps JSON choisi dans l'éditeur est enregistré et part au serveur", async () => {
     await openTreeRequest("Corps IN1");
-    await clickText(".request-tab .editor__tab", "Corps");
+    await clickText(".request-pane .editor__tab", "Corps");
     await browser.execute(() => {
-      const select = document.querySelector<HTMLSelectElement>(".request-tab .body__type");
+      const select = document.querySelector<HTMLSelectElement>(".request-pane .body__type");
       if (!select) throw new Error("type de corps introuvable");
       select.value = "json";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await browser.$(".request-tab .body__content").waitForExist({ timeout: 10_000 });
+    await browser.$(".request-pane .body__content").waitForExist({ timeout: 10_000 });
     await browser.execute(() => {
-      const area = document.querySelector<HTMLTextAreaElement>(".request-tab .body__content");
+      const area = document.querySelector<HTMLTextAreaElement>(".request-pane .body__content");
       if (!area) throw new Error("contenu du corps introuvable");
       area.value = '{"sku": "TSH-BLU-M"}';
       area.dispatchEvent(new Event("input", { bubbles: true }));
@@ -4078,7 +4112,7 @@ describe("Plan qualité, lot A - Corps choisi dans l'éditeur (IN1)", () => {
       timeout: 10_000,
       timeoutMsg: "type du corps écrit dans le fichier attendu",
     });
-    await clickText(".request-tab button", "Envoyer");
+    await clickText(".request-pane button", "Envoyer");
     await browser.waitUntil(() => received.length > 0, {
       timeout: 15_000,
       timeoutMsg: "requête reçue par le serveur attendue",
@@ -4120,14 +4154,14 @@ describe("Version 3, lot B - Envoi de fichiers (4.5-b)", () => {
 
   it("le formulaire multipart part avec le fichier du projet ; « Envoyé » montre sa taille", async () => {
     await openTreeRequest("Joindre une facture");
-    await clickText(".request-tab .editor__tab", "Corps");
-    await browser.$(".request-tab .multipart").waitForExist({ timeout: 10_000 });
+    await clickText(".request-pane .editor__tab", "Corps");
+    await browser.$(".request-pane .multipart").waitForExist({ timeout: 10_000 });
     await browser.waitUntil(
-      async () => (await browser.$(".request-tab .file__size").getText()) === "16 o",
+      async () => (await browser.$(".request-pane .file__size").getText()) === "16 o",
       { timeout: 10_000, timeoutMsg: "taille du fichier attendue" },
     );
     await screenshot(browser, "v3-multipart");
-    await clickText(".request-tab button", "Envoyer");
+    await clickText(".request-pane button", "Envoyer");
     await browser.waitUntil(() => received.length > 0, {
       timeout: 15_000,
       timeoutMsg: "requête reçue par le serveur attendue",
@@ -4141,7 +4175,7 @@ describe("Version 3, lot B - Envoi de fichiers (4.5-b)", () => {
   it("un champ texte devient un fichier, puis redevient un texte, sur sa ligne (4.5-b)", async () => {
     const setKind = (kind: "file" | "text") =>
       browser.execute((value) => {
-        const select = document.querySelector<HTMLSelectElement>(".request-tab .multipart__kind");
+        const select = document.querySelector<HTMLSelectElement>(".request-pane .multipart__kind");
         if (!select) throw new Error("type du premier champ introuvable");
         select.value = value;
         select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -4149,11 +4183,11 @@ describe("Version 3, lot B - Envoi de fichiers (4.5-b)", () => {
     /** Ce que montre la première ligne : son champ de texte, ou le choix d'un fichier. */
     const firstRow = () =>
       browser.execute(() => {
-        const row = document.querySelector(".request-tab .multipart__row");
+        const row = document.querySelector(".request-pane .multipart__row");
         return {
           text: row?.querySelector(".multipart__value > .multipart__input") !== null,
           file: row?.querySelector(".multipart__value .file") !== null,
-          rows: document.querySelectorAll(".request-tab .multipart__row").length,
+          rows: document.querySelectorAll(".request-pane .multipart__row").length,
         };
       });
     const before = await firstRow();
@@ -4226,18 +4260,18 @@ describe("Version 3, lot A - GraphQL (4.5-a)", () => {
 
   it("la requête GraphQL lit le schéma par introspection et part en JSON", async () => {
     await openTreeRequest("Lire une commande (GraphQL)");
-    await browser.$(".request-tab .graphql").waitForExist({ timeout: 10_000 });
-    await clickText(".request-tab .graphql__schema button", "Lire le schéma");
+    await browser.$(".request-pane .graphql").waitForExist({ timeout: 10_000 });
+    await clickText(".request-pane .graphql__schema button", "Lire le schéma");
     await browser.waitUntil(
       async () =>
-        (await browser.$(".request-tab .graphql__schema").getText()).includes(
+        (await browser.$(".request-pane .graphql__schema").getText()).includes(
           "lu par introspection · 2 types",
         ),
       { timeout: 15_000, timeoutMsg: "schéma lu attendu" },
     );
     await screenshot(browser, "v3-graphql");
     const before = received.length;
-    await clickText(".request-tab button", "Envoyer");
+    await clickText(".request-pane button", "Envoyer");
     await browser.waitUntil(() => received.length > before, {
       timeout: 15_000,
       timeoutMsg: "requête reçue par le serveur attendue",
@@ -4311,18 +4345,20 @@ describe("Version 3, lot C - WebSocket (4.5-c)", () => {
 
   it("la connexion envoie son message, attend order.paid et montre le fil", async () => {
     await openTreeRequest("Suivre le paiement");
-    await browser.$(".request-tab .ws").waitForExist({ timeout: 10_000 });
+    await browser.$(".request-pane .ws").waitForExist({ timeout: 10_000 });
     // Première case de la phrase : « Attendre » (la dernière ferme la connexion).
-    const checks = await browser.$$(".request-tab .ws__sentence .ws__check input[type='checkbox']");
+    const checks = await browser.$$(
+      ".request-pane .ws__sentence .ws__check input[type='checkbox']",
+    );
     await checks[0]?.click();
-    await browser.$(".request-tab [aria-label='Champ du message attendu']").setValue("event");
-    await browser.$(".request-tab [aria-label='Valeur attendue']").setValue("order.paid");
+    await browser.$(".request-pane [aria-label='Champ du message attendu']").setValue("event");
+    await browser.$(".request-pane [aria-label='Valeur attendue']").setValue("order.paid");
     // L'attente s'enregistre dans extensions.arnod de la racine (Q3).
     await browser.waitUntil(
       () => readFileSync(path.join(project(), "opencollection.yml"), "utf8").includes("order.paid"),
       { timeout: 15_000, timeoutMsg: "attente enregistrée attendue" },
     );
-    await clickText(".request-tab button", "Connecter");
+    await clickText(".request-pane button", "Connecter");
     await browser.waitUntil(
       async () =>
         (await browser.$(".wsm__end").isExisting()) &&
@@ -4518,7 +4554,7 @@ describe("Version 6, lot A - Catalogue des étapes (4.4-a à 4.4-d)", () => {
         }),
       projectId,
     );
-    await browser.$(".request-tab .editor__url").waitForExist({ timeout: 10_000 });
+    await browser.$(".request-pane .editor__url").waitForExist({ timeout: 10_000 });
     await screenshot(browser, "v6-catalogue-nouveautes");
     await clickText(".statusbar button", "Catalogue ·");
     await browser.$(".catalog__table").waitForDisplayed({ timeout: 10_000 });
@@ -4925,9 +4961,9 @@ describe("Version 6, lot B2 - Nature Batch et étape du catalogue (2.1-a quinqui
       { timeout: 15_000, timeoutMsg: "étape Batch du test attendue" },
     );
     await clickText(".step__name", "Batch");
-    await browser.$(".panel textarea.panel__code").waitForDisplayed({ timeout: 10_000 });
+    await browser.$(".panel textarea.def__code").waitForDisplayed({ timeout: 10_000 });
     await browser.execute(() => {
-      const area = document.querySelector<HTMLTextAreaElement>(".panel textarea.panel__code");
+      const area = document.querySelector<HTMLTextAreaElement>(".panel textarea.def__code");
       if (!area) throw new Error("commande de l'étape introuvable");
       area.value = "echo lot de nuit traité";
       area.dispatchEvent(new Event("input", { bubbles: true }));
@@ -5356,50 +5392,35 @@ describe("Version 5, lot A - Étape SOAP (4.3-f)", () => {
     await clickHidden('aside [role="treeitem"][data-path="Crédit V5"]');
     await browser.$(".test").waitForDisplayed({ timeout: 10_000 });
 
-    // Q3 : la nature SOAP est une étape requête, choisie dans la famille Appels.
-    await clickText(".test button", "+ Étape");
-    await browser.$(".picker__input").waitForDisplayed();
-    await browser.$(".picker__input").setValue("soap");
-    await browser.keys("Enter");
-    await browser.$(".panel").waitForExist({ timeout: 10_000 });
-    await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          Array.from(document.querySelectorAll(".panel select option")).some((o) =>
-            o.textContent.includes("contrat WSDL"),
+    // Q3 : la nature SOAP est une étape requête, choisie dans la famille Appels ; son service et
+    // son opération se choisissent sous l'adresse, tant qu'elle n'est pas écrite (PT7).
+    await addStep("soap");
+    /** Choisit `value` dans la liste de libellé `label`, une fois qu'elle la propose. */
+    const chooseOption = (label: string, value: string) =>
+      browser.waitUntil(
+        () =>
+          browser.execute(
+            (l, v) => {
+              const named = Array.from(
+                document.querySelectorAll<HTMLLabelElement>(".test .operation__label"),
+              ).find((e) => e.textContent.trim() === l);
+              const select = named?.control;
+              if (!(select instanceof HTMLSelectElement)) return false;
+              if (!Array.from(select.options).some((o) => o.value === v)) return false;
+              select.value = v;
+              select.dispatchEvent(new Event("change", { bubbles: true }));
+              return true;
+            },
+            label,
+            value,
           ),
-        ),
-      { timeout: 10_000, timeoutMsg: "contrat WSDL proposé dans « Service »" },
-    );
-    /** Choisit une valeur d'une liste du panneau, repérée par son libellé. */
-    const choose = (label: string, value: string) =>
-      browser.execute(
-        (l, v) => {
-          const field = Array.from(document.querySelectorAll(".panel .panel__field")).find(
-            (f) => f.querySelector(".panel__label")?.textContent.trim() === l,
-          );
-          const select = field?.querySelector("select");
-          if (!select) throw new Error(`liste « ${l} » introuvable`);
-          select.value = v;
-          select.dispatchEvent(new Event("change", { bubbles: true }));
-        },
-        label,
-        value,
+        { timeout: 10_000, timeoutMsg: `« ${value} » attendu dans « ${label} »` },
       );
-    await choose("Service", "contracts/scoring.wsdl");
+    await chooseOption("Service", "contracts/scoring.wsdl");
+    await chooseOption("Opération", "CheckCredit");
     await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          Array.from(document.querySelectorAll(".panel select option")).some(
-            (o) => o.textContent.trim() === "CheckCredit",
-          ),
-        ),
-      { timeout: 10_000, timeoutMsg: "opérations du WSDL attendues" },
-    );
-    await choose("Opération", "CheckCredit");
-    await browser.waitUntil(
-      async () => (await browser.$(".panel").getText()).includes("CheckCredit"),
-      { timeout: 10_000, timeoutMsg: "enveloppe de CheckCredit attendue" },
+      async () => (await browser.$(".test .editor__name input").getValue()) === "CheckCredit",
+      { timeout: 10_000, timeoutMsg: "requête de CheckCredit attendue" },
     );
 
     // Le fichier reste une requête OpenCollection http ; la partie SOAP va dans extensions.arnod.
@@ -5431,30 +5452,30 @@ describe("Version 5, lot A - Étape SOAP (4.3-f)", () => {
 
   it("WS-Security remplace l'authentification et s'ajoute à l'enveloppe envoyée (3.4-c)", async () => {
     await openTreeRequest("CheckCredit");
-    await clickText(".request-tab .editor__tab", "Auth");
-    await browser.$(".request-tab .auth select").waitForExist({ timeout: 10_000 });
+    await clickText(".request-pane .editor__tab", "Auth");
+    await browser.$(".request-pane .auth select").waitForExist({ timeout: 10_000 });
     await browser.execute(() => {
-      const select = document.querySelector<HTMLSelectElement>(".request-tab .auth select");
+      const select = document.querySelector<HTMLSelectElement>(".request-pane .auth select");
       if (!select) throw new Error("type d'authentification introuvable");
       select.value = "wsse";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await browser.$(".request-tab .wsse").waitForExist({ timeout: 5_000 });
-    const fields = await browser.$$(".request-tab .auth .field input");
+    await browser.$(".request-pane .wsse").waitForExist({ timeout: 5_000 });
+    const fields = await browser.$$(".request-pane .auth .field input");
     await fields[0]?.setValue("agence");
     await fields[1]?.setValue("pa55-agence");
     const file = path.join(folder(), soapFile() ?? "");
     // Un mot de passe en clair n'est écrit qu'une fois le choix fait (4.2-c).
-    await browser.$(".request-tab .secret").waitForDisplayed({ timeout: 10_000 });
+    await browser.$(".request-pane .secret").waitForDisplayed({ timeout: 10_000 });
     expect(readFileSync(file, "utf8")).not.toContain("pa55-agence");
-    await clickText(".request-tab .secret button", "Laisser dans");
+    await clickText(".request-pane .secret button", "Laisser dans");
     await browser.waitUntil(() => readFileSync(file, "utf8").includes("type: wsse"), {
       timeout: 10_000,
       timeoutMsg: "authentification wsse enregistrée attendue",
     });
     await screenshot(browser, "v5-ws-security");
     const before = envelopes.length;
-    await clickText(".request-tab button", "Envoyer");
+    await clickText(".request-pane button", "Envoyer");
     await browser.waitUntil(() => envelopes.length > before, {
       timeout: 15_000,
       timeoutMsg: "enveloppe reçue attendue",
@@ -5580,14 +5601,11 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
       timeoutMsg: "deux étapes attendues",
     });
 
-    // T10 : un seul « + Étape ▾ », sous la liste ; la nature se cherche au clavier.
-    await clickText(".test button", "+ Étape");
-    await browser.$(".picker__input").waitForDisplayed();
-    await browser.$(".picker__input").setValue("script");
-    await browser.keys("Enter");
-    await browser.$(".panel__code").waitForExist({ timeout: 10_000 });
+    // « + Étape » ajoute une requête ; son « ▾ », une autre nature, cherchée au clavier (PT6).
+    await addStep("script");
+    await browser.$(".panel .def__code").waitForExist({ timeout: 10_000 });
     await fill(
-      ".panel__code",
+      ".panel .def__code",
       'assert(response.body.statut === "payée", "commande payée");\nvars.set("verifiee", vars["cmd.id"]);\n',
     );
     await browser.waitUntil(() => rootFile().includes("verifiee"), {
@@ -5612,33 +5630,72 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
     });
     await screenshot(browser, "v4-test-liste");
 
+    // Une étape requête s'ouvre dans l'éditeur, réponse du run comprise (PT3, PT4 ; 4.3-c, 4.3-d).
     await clickText(".test .step__name", "Lire la commande");
-    // Étape exécutée (4.3-d) : son exécution d'abord, avec l'onglet Définition (4.3-c).
     await browser.waitUntil(
-      async () => (await browser.$(".panel__verdict").getText()).includes("Réussie"),
-      { timeoutMsg: "verdict de l'étape exécutée attendu" },
+      async () =>
+        (await browser.$(".test .editor__name input").getValue()) === "Lire la commande" &&
+        (await browser.$(".test .result__code").getText()).startsWith("200"),
+      { timeout: 10_000, timeoutMsg: "réponse de l'étape au dernier run attendue" },
     );
-    await clickText(".panel [role='tab']", "Envoyé");
-    await browser.waitUntil(async () => (await browser.$(".panel").getText()).includes("cmd.id"), {
-      timeoutMsg: "variable cmd.id envoyée par l'étape attendue",
-    });
-    await screenshot(browser, "v4-etape-executee");
-    await clickText(".panel [role='tab']", "Définition");
-    await browser.waitUntil(async () => (await browser.$(".panel").getText()).includes("cmd.id"), {
-      timeoutMsg: "entrée cmd.id de l'étape choisie attendue",
-    });
     await screenshot(browser, "v4-etape-choisie");
+    await chooseInRow("response", "Envoyé");
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () => document.querySelector(".test .sent")?.textContent.includes("cmd.id") === true,
+        ),
+      { timeoutMsg: "variable cmd.id envoyée par l'étape attendue" },
+    );
+    await screenshot(browser, "v4-etape-executee");
+    await chooseInRow("response", "Réponse");
+  });
+
+  it("« Utiliser dans » passe une valeur reçue à une étape qui suit, la variable qui la lit déjà reprise (PT10, R7)", async () => {
+    const file = () => readFileSync(path.join(project(), "Parcours V4", "creer.yml"), "utf8");
+    await clickText(".test .step__name", "Créer la commande");
+    await browser.$('.test .code [data-path="$.id"]').waitForDisplayed({ timeout: 10_000 });
+    // La valeur est déjà lue par « cmd.id » : elle est reprise, rien n'est créé (R7).
+    await browser.$('.test .code [data-path="$.id"]').click();
+    await browser.$(".value-menu").waitForDisplayed();
+    await screenshot(browser, "v4-valeur-menu");
+    // Un vrai clic : le presse-papiers n'accepte que pendant un geste.
+    await browser.$(".value-menu__steps").$("button*=Lire la commande").click();
+    await browser.waitUntil(
+      async () =>
+        (await toastText(browser)).includes(
+          "{{cmd.id}} copiée : collez-la dans « Lire la commande »",
+        ),
+      { timeoutMsg: "variable copiée annoncée attendue" },
+    );
+    // L'étape s'ouvre, le curseur au bout de son adresse, prête à recevoir la variable copiée.
+    await browser.waitUntil(
+      () =>
+        browser.execute(() => {
+          const field = document.activeElement as HTMLInputElement | null;
+          return (
+            field?.classList.contains("editor__url") === true &&
+            field.value.endsWith("/commandes/{{cmd.id}}")
+          );
+        }),
+      { timeout: 10_000, timeoutMsg: "curseur dans l'adresse de l'étape suivante attendu" },
+    );
+    expect(await shownStep()).toBe("Lire la commande");
+    expect(file().match(/name: cmd\.id/g)).toHaveLength(1);
   });
 
   it("le schéma montre le chemin suivi ; « + » sur un lien insère une étape, annulable (4.3-b, 4.3-d, 4.3-b bis, 4.3-b quater)", async () => {
-    await clickText(".test__mode", "Schéma");
+    await browser.$(".test__more").click();
+    await browser.$('.test__bar [role="menu"]').waitForDisplayed({ timeout: 5_000 });
+    await screenshot(browser, "v4-test-menu");
+    await clickText('.test__bar [role^="menuitem"]', "Voir en schéma");
     await browser.$(".diagram").waitForDisplayed({ timeout: 10_000 });
     expect(await browser.$$(".node").length).toBe(3);
     await browser.waitUntil(
       () =>
         browser.execute(() =>
-          Array.from(document.querySelectorAll(".node__mark")).every((m) =>
-            m.textContent.includes("✓"),
+          Array.from(document.querySelectorAll(".node")).every((n) =>
+            n.classList.contains("node--ok"),
           ),
         ),
       { timeoutMsg: "nœuds réussis attendus" },
@@ -5651,13 +5708,14 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
     await browser.waitUntil(async () => (await browser.$$(".node").length) === 4, {
       timeoutMsg: "étape insérée attendue",
     });
-    await browser.$(".panel__new").waitForExist({ timeout: 5_000 });
+    await browser.$(".panel").waitForExist({ timeout: 5_000 });
     await screenshot(browser, "v4-insere");
-    await clickText(".panel button", "Annuler l'insertion");
+    await browser.$(".panel__menu").click();
+    await clickText('.panel [role="menuitem"]', "Annuler l'insertion");
     await browser.waitUntil(async () => (await browser.$$(".node").length) === 3, {
       timeoutMsg: "insertion annulée attendue",
     });
-    await clickText(".test__mode", "Liste");
+    await chooseInTestMenu("Voir en liste");
   });
 
   it("un jeu de données joue la requête une fois par cas, avec le résultat de chaque cas (4.7-a, 4.7-b)", async () => {
@@ -5670,12 +5728,12 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
     await browser.pause(500);
     expect(
       await browser.execute(() =>
-        (document.querySelector(".request-tab")?.textContent ?? "").includes("est inconnue"),
+        (document.querySelector(".request-pane")?.textContent ?? "").includes("est inconnue"),
       ),
     ).toBe(false);
     await screenshot(browser, "v4-donnees");
 
-    await clickText(".request-tab .editor__line button", "Envoyer");
+    await clickText(".request-pane .editor__line button", "Envoyer");
     await browser.$(".cases").waitForExist({ timeout: 15_000 });
     await browser.waitUntil(
       async () => (await browser.$(".cases__head").getText()).includes("✕ 1"),
@@ -6740,16 +6798,13 @@ describe("Version 7, lot D1 - Étapes manuelles (4.6-a à 4.6-c)", () => {
     await clickHidden('aside [role="treeitem"][data-path="Parcours manuel"]');
     await browser.$(".test").waitForDisplayed({ timeout: 10_000 });
 
-    await clickText(".test button", "+ Étape");
-    await browser.$(".picker__input").waitForDisplayed();
-    await browser.$(".picker__input").setValue("manuelle");
-    await browser.keys("Enter");
+    await addStep("manuelle");
     await browser.waitUntil(
-      async () => (await browser.$$(".panel textarea.panel__input").length) === 2,
+      async () => (await browser.$$(".panel textarea.def__text").length) === 2,
       { timeout: 10_000, timeoutMsg: "champs de l'étape manuelle attendus" },
     );
-    await fill(".panel textarea.panel__input", 0, "Ouvrir le SMS reçu sur le téléphone de test.");
-    await fill(".panel textarea.panel__input", 1, "Le SMS cite la commande {{cmd.id}}.");
+    await fill(".panel textarea.def__text", 0, "Ouvrir le SMS reçu sur le téléphone de test.");
+    await fill(".panel textarea.def__text", 1, "Le SMS cite la commande {{cmd.id}}.");
     await browser.waitUntil(() => rootFile().includes("kind: manual"), {
       timeout: 10_000,
       timeoutMsg: "étape manuelle écrite dans opencollection.yml attendue",
@@ -6757,6 +6812,7 @@ describe("Version 7, lot D1 - Étapes manuelles (4.6-a à 4.6-c)", () => {
     await screenshot(browser, "v7-etape-manuelle");
 
     await clickText(".test button", "Exécuter le test");
+    // L'étape qui attend s'ouvre seule dans la page (PT12).
     await browser.$(".test .manual").waitForDisplayed({ timeout: 15_000 });
     // Les variables des étapes précédentes sont remplacées dans ce qui est montré.
     expect(await browser.$(".test .manual").getText()).toContain("cmd_7");
@@ -6922,9 +6978,10 @@ describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
     await invoke("layout_open_selection", {
       content: { kind: "request", projectId, path: "Commandes/creer.yml" },
     });
-    await browser.waitUntil(async () => (await zoneTabs()).flat().includes("Créer la commande"), {
+    // Ouverte par son chemin, cette étape l'est dans la page de son test (R2).
+    await browser.waitUntil(async () => (await shownStep()) === "Créer la commande", {
       timeout: 15_000,
-      timeoutMsg: "onglet « Créer la commande » attendu",
+      timeoutMsg: "étape « Créer la commande » montrée par son test attendue",
     });
     await browser.$(".editor__line button[type='submit']").waitForDisplayed({ timeout: 10_000 });
     await browser.$(".editor__line button[type='submit']").click();
@@ -7667,9 +7724,11 @@ describe("Version 9, lot B - Note de qualité (4.11-a, 4.11-b)", () => {
     await screenshot(browser, "v9-qualite-dossier");
 
     await clickText("main .fq__open", "Commander");
+    // La note est dans le « ⋯ » du test, qui ouvre sa page « Qualité » (PT14).
+    await browser.$("main .test__more").waitForDisplayed({ timeout: 10_000 });
+    await chooseInTestMenu("Qualité");
     await browser.$("main .test__grade").waitForDisplayed({ timeout: 10_000 });
-    expect(await browser.$("main .test__grade").getText()).toMatch(/^[A-E] \d+ \/ 100$/);
-    await browser.$("main .test__grade").click();
+    expect(await browser.$("main .test__grade").getText()).toMatch(/^[A-E] · \d+\/100$/);
     await browser.waitUntil(async () => (await browser.$$("main .qual__row").length) === 6, {
       timeout: 10_000,
       timeoutMsg: "six critères attendus",
@@ -7686,8 +7745,8 @@ describe("Version 9, lot B - Note de qualité (4.11-a, 4.11-b)", () => {
     await browser.waitUntil(
       () =>
         browser.execute(() =>
-          Array.from(document.querySelectorAll('[role="tab"]')).some((t) =>
-            t.textContent.includes("Créer la commande"),
+          Array.from(document.querySelectorAll("main .step--shown .step__name")).some(
+            (n) => n.textContent.trim() === "Créer la commande",
           ),
         ),
       { timeout: 10_000, timeoutMsg: "étape « Créer la commande » ouverte attendue" },
