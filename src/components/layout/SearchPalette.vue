@@ -26,7 +26,7 @@ import { useSearchStore } from "@/stores/search";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { ContentRef, SearchHit, SearchKind } from "@/types/ipc";
+import type { ContentRef, SearchHit, SearchKind, ShownStep } from "@/types/ipc";
 
 const search = useSearchStore();
 const shortcuts = useInterfaceStore();
@@ -99,18 +99,15 @@ function indexOf(group: number, hit: number): number {
   return groups.slice(0, group).reduce((n, g) => n + g.hits.length, 0) + hit;
 }
 
-/** Contenu qu'ouvre un résultat ; `null` pour un projet ou un environnement. */
+/** Contenu qu'ouvre un résultat ; `null` pour une requête, un projet ou un environnement. */
 function contentOf(hit: SearchHit): ContentRef | null {
   const projectId = hit.projectId;
   switch (hit.kind) {
-    case "request":
-      return hit.path === null ? null : { kind: "request", projectId, path: hit.path };
     case "test":
       return hit.path === null ? null : { kind: "test", projectId, path: hit.path };
     case "folder":
       return hit.path === null ? null : { kind: "folder", projectId, path: hit.path };
     case "operation":
-      if (hit.path !== null) return { kind: "request", projectId, path: hit.path };
       return hit.contract === null ? null : { kind: "contract", projectId, path: hit.contract };
     case "contract":
       return hit.path === null ? null : { kind: "contract", projectId, path: hit.path };
@@ -120,25 +117,26 @@ function contentOf(hit: SearchHit): ContentRef | null {
 }
 
 /** Ctrl+Entrée : une autre zone de la fenêtre, ou une nouvelle à droite de la zone active. */
-async function openElsewhere(content: ContentRef): Promise<void> {
+async function openElsewhere(content: ContentRef, step?: ShownStep): Promise<boolean> {
   const active = windows.activeZone;
   const other = windows.zones.find((zone) => zone.id !== active?.id);
-  if (other) {
-    await windows.open(content, other.id);
-    return;
-  }
-  await windows.open(content, active?.id ?? null);
+  if (other) return windows.open(content, other.id, step);
+  if (!(await windows.open(content, active?.id ?? null, step))) return false;
   const tab = windows.tabFor(content);
   if (active && tab) await windows.split(active.id, tab.id, "right");
+  return true;
 }
 
 async function openHit(hit: SearchHit, elsewhere: boolean): Promise<void> {
   close(false);
+  const open = (content: ContentRef, step?: ShownStep): Promise<boolean> =>
+    elsewhere ? openElsewhere(content, step) : windows.open(content, null, step);
   const content = contentOf(hit);
   try {
-    if (content !== null) {
-      if (elsewhere) await openElsewhere(content);
-      else await windows.open(content);
+    if (hit.path !== null && (hit.kind === "request" || hit.kind === "operation")) {
+      await workbench.showRequest(hit.projectId, hit.path, open);
+    } else if (content !== null) {
+      await open(content);
     } else if (hit.kind === "environment") {
       await workbench.openEnvironments(hit.projectId, hit.label);
     } else if (hit.kind === "project") {

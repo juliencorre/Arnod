@@ -18,9 +18,12 @@ transverses:
   - texte: "Projets 1.1-a et 1.2-a. Les cartes regroupent le nom, le chemin et les compteurs. L’accueil d’un projet propose jusqu’à six accès directs aux éléments du référentiel et aux contrats. Dans un projet vide, les quatre actions occupent une, deux ou quatre colonnes selon la largeur disponible."
     aligner: maquette
     page: "1.2"
-  - texte: "Éditeur 4.2-a. Un sélecteur à deux segments indique la vue active, Liste ou Schéma. La sélection se déplace sans animation si la réduction des mouvements est activée."
+  - texte: "Page d'un test (plan-test-une-page) : une barre (dossier, nom, dernier résultat, étiquettes, « ⋯ », « ▶ Exécuter »), les étapes à gauche, l'étape choisie à droite, sa requête et sa réponse modifiables sur place. Redessinée sur les écrans qui la montrent en 1.2-a, 4.1-e à g, 4.2, 4.3, 4.6-a et b, 4.11-a, 5.1-h, 6.2-c et 6.6-b. Les écrans qui n'en montrent qu'un fond (1.3, 1.5, 4.9-a, 0.4-a) gardent l'ancienne forme."
     aligner: maquette
     page: "4.2"
+  - texte: "Natures d'étape : la maquette range la palette par famille (REST, SOAP, IHM, Script, Manuelle, puis la logique, puis ce qui se réutilise) et colore un template en violet ; l'application suit l'ordre du catalogue (REST, SOAP, Condition, Boucle, Attente, Variable, Script, Test existant, Template, Manuelle, puis les natures ajoutées au projet) et les couleurs des familles du design system."
+    aligner: maquette
+    page: "4.3"
   - texte: "Réponse 5.1-b. Le corps revient à la ligne par défaut. « Retour à la ligne », sous le « ⋯ » de la réponse, désactive ce comportement pour l’onglet en cours."
     aligner: maquette
     page: "5.1"
@@ -40,9 +43,9 @@ transverses:
   - texte: "Cases à cocher et boutons radio cochés : noirs (#1d1b18) dans la maquette, à la couleur d'accent dans l'application (accent-color: var(--color-accent), styles.css), dont l'habillage vaut pour toute case (CLAUDE.md) ; vu en 1.6-e, 1.6-g et 2.3-b."
     aligner: maquette
     page: "0.5"
-  - texte: "Page d'une requête (plan-requete-allegee) : titre et adresse sur toute la largeur, envoi à gauche, réponse à droite, le reste sous « ⋯ ». Redessinée sur les écrans qui la montrent en 1.4-j, 2.2, 3.2-a à a3, 3.3-0 et c, 3.4-b et g, 4.2, 4.5, 4.7-a à b, 5.1, 7.1-d et e. Les écrans qui n'en montrent qu'un fond (1.4-a à i, 3.4-c, 4.7-b bis, 7.1-b et c) gardent l'ancienne forme."
+  - texte: "Page d'une requête (plan-requete-allegee) : titre et adresse sur toute la largeur, envoi à gauche, réponse à droite, le reste sous « ⋯ ». Redessinée sur les écrans qui la montrent en 1.4-j, 2.2, 3.2-a à a3, 3.3-0 et c, 3.4-b et g, 4.2, 4.3, 4.5, 4.7-a à b, 5.1, 7.1-d et e. Les écrans qui n'en montrent qu'un fond (1.4-a à i, 3.4-c, 4.7-b bis, 7.1-b et c) gardent l'ancienne forme."
     aligner: maquette
-  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : juste avant « ▶ Exécuter… » dans les en-têtes de test, de dossier et de contrat. Dans la ligne de titre d'une requête, elle ne paraît que si la barre latérale de la fenêtre ne montre pas déjà l'environnement (plan-requete-allegee, R7)."
+  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : juste avant « ▶ Exécuter… » dans les en-têtes de dossier et de contrat. Dans la ligne de titre d'une requête et dans la barre d'un test, elle ne paraît que si la barre latérale de la fenêtre ne montre pas déjà l'environnement (plan-requete-allegee, R7 ; plan-test-une-page, PT1)."
     aligner: maquette
   - texte: "En-têtes (sections, groupes d'un menu, colonnes d'un tableau, libellés) : la maquette les écrit en capitales, police à chasse fixe de 11 px ; l'application les écrit comme une phrase, police système de 12 px en 600, selon les recommandations d'Apple. Les natures d'étape (« Requête », « Condition ») perdent aussi leurs capitales."
     aligner: maquette
@@ -290,6 +293,7 @@ pages:
       - "2026-12-06 : h : code aligné sur la variante en bandes : nom du projet en 15 px avec + et ⋯, sélecteur d'environnement sous le projet ouvert (plus de pastille sur sa ligne), contrats, référentiel et templates dépliés en bandes (--color-bg, 6 px des bords) à tête marquée (--color-chip) collée au défilement avec un trait dessous, survol en voile, traits de rattachement, « réussies / exécutées » en texte au bord droit avec ✓ / ✕ ; restent les pages sans chevron."
       - "2026-12-06 : h : code repris d'après le balisage de la maquette : chevrons dessinés (12 px dans 14 px), plus de pastille-lettre ni de « Projets · N » visible, pastille d'environnement d'un projet replié à droite de son nom, en-tête de section icône puis nom puis chevron (nombre au bord droit replié, « + » déplié), bandes et têtes débordant de 4 px, lignes de 28 px à 2 px d'écart et retrait de 20 px par niveau, traits (--color-border-strong) sous l'icône de la section puis sous chaque chevron, ni dossier ni fiole, dossier en 600 et test en 400, contrat sans « API » ni pastille de version, méthodes neutres sur 40 px, compte estompé puis colonne ✓ / ✕ commune (un test : sa marque seule), « Templates » avant les contrats."
       - "2026-12-08 : h : toutes les sections du projet se déplient, comme « Templates » dans l'application (décision de Julien) : la maquette donne un chevron à chacune et retire les traits entre les sections ; plus d'écart `aligner: code`, h passe en livré."
+      - "2026-12-23 : a redessiné : une étape choisie dans la barre latérale s'ouvre dans la page de son test, plus dans un onglet à elle (plan-test-une-page, PT5, PR #188)."
     ecrans:
       a:
         etat: livré
@@ -911,7 +915,7 @@ pages:
         version: V5
         captures: [v5-ws-security]
         ecart:
-          texte: "Chiffrement XML dessiné décoché : signalé « à venir » (plan V5, hors périmètre). L'étape montre WS-Security en lecture ; il se règle dans l'onglet Auth de l'éditeur."
+          texte: "Chiffrement XML dessiné décoché : signalé « à venir » (plan V5, hors périmètre). Dans une étape, WS-Security se règle à sa place, dans l'onglet « Auth »."
           aligner: maquette
       d:
         etat: livré
@@ -1016,6 +1020,7 @@ pages:
       - "2026-12-08 : f : un dossier ou un test se glisse aussi, vers un dossier ou l'en-tête « Référentiel de tests » d'un autre projet ouvert (glisser déplace, Ctrl+glisser copie, « Annuler ») ; la notification dit ce qui manque dans la destination (variables, test appelé, template, contrat) et le jeu de données lié est copié ; un test déposé sur « Templates » en devient un, un template déposé dans le référentiel en devient une utilisation (même projet) ou une copie."
       - "2026-12-09 : a, f : « Copier ou déplacer vers… » du menu ⋯ d'un dossier ou d'un test, « Copier vers… » d'un template (équivalent au clavier du glisser) ; « Annuler » remet aussi les fichiers non texte, les dossiers vides et le nom du dossier, sans réécrire le reste du manifeste ; une utilisation de template n'est jamais une destination."
       - "2026-12-23 : f redessiné selon le code : un endpoint déposé sur un test y est copié à la fin, sur une étape juste après elle, et reste dans son contrat ; une requête du référentiel se déplace (Ctrl copie) ; un trait montre la place du dépôt, dans la barre latérale comme dans le test ouvert ; « Ouvrir le test » et « Annuler » ; un test qui utilise un template refuse le dépôt au survol (plan-creer-en-glissant, CG4, PR #186)."
+      - "2026-12-23 : b, f, g : une étape s'ouvre dans la page de son test, « Nouveau test » compris ; la page redessinée derrière le glisser et la copie. e redessiné : le conflit d'une étape se règle à sa place dans la page de son test, « Exécuter » y reste le seul bouton plein (plan-test-une-page, PT5, PT16, R3, PR #188)."
     ecrans:
       a:
         etat: livré
@@ -1041,11 +1046,9 @@ pages:
         captures: [24-nouveau-test]
       e:
         etat: livré
-        pr: [54]
+        pr: [54, 188]
         captures: [25-recharge-depuis-le-disque, 26-conflit]
         ecart:
-          - texte: "Dit « Cette requête a changé » au lieu de « Ce test » (vocabulaire, lot K) ; pas de fil d'Ariane au-dessus du conflit ni de colonne « Sans conflit, rien à faire » (note de conception) ; un fichier illisible n'est pas ouvert en lecture avec sa ligne fautive : il est listé illisible et l'erreur du cœur la cite."
-            aligner: maquette
           - texte: "Bandeau de conflit en rouge (icône, bord et fond danger) ; la maquette le dessine en ton d'attention (#9a5a0c, bord #f0d9b8), sans jeton d'avertissement dans le design system ; la notification « Rechargé depuis le disque : … » n'a pas d'action « Voir » (FE2 ne la prévoit pas)."
             aligner: à décider
       f:
@@ -1073,6 +1076,7 @@ pages:
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-creer-en-glissant (CG1, CG3, CG7, CG10)"
       - "plan-requete-allegee (RA1, RA6, RA9, RA10)"
+      - "plan-test-une-page (PT1–PT10, PT13–PT17)"
     liees: ["0.2", "4.1", "4.3"]
     reste: "campagnes sous la liste (V7)."
     journal:
@@ -1092,38 +1096,48 @@ pages:
       - "2026-12-02 : a, b bis : en-tête du test commun aux vues de dossier (titre sur place, étiquettes, pastille, « ▶ Exécuter le test », ⋯ avec « Dernier run »), onglets Étapes / Propriétés, un seul « + Étape ▾ » et « + » entre deux étapes, marque avec code et durée, toutes les étapes numérotées, « Si une étape échoue » en choix segmenté ; menu d'une valeur avec « + Assertion » et « Extraire » (nom modifiable), résultat sur une rangée (code aligné selon etude-parcours-utilisateurs, lots T2 et A2)."
       - "2026-12-23 : a bis ajouté : un test encore vide montre une zone de dépôt ; a : un endpoint ou une requête se dépose entre deux étapes, à la place montrée par un trait, Ctrl+Z l'annule ; « Couvre » et « + Exigence » n'y paraissent que dans un projet qui a des exigences (plan-creer-en-glissant, CG1, CG3, CG7, CG10, PR #186)."
       - "2026-12-23 : b, b bis, c redessinés, b ter ajouté : les assertions sont une seule liste à côté de la réponse, chacune modifiable avec son résultat ; en échec, son message, « Ignorer pour ce résultat » et « Créer une anomalie » sous elle ; les variables tirées de la réponse et leurs usages ont leur onglet (b ter) ; c : rien n'est écrit avant le choix (plan-requete-allegee, RA6, RA9, RA10, PR #187)."
+      - "2026-12-23 : a, a bis, b bis, b ter redessinés, a ter et b quater ajoutés, c repris : les étapes à gauche, l'étape choisie à droite, sa requête et sa réponse modifiables sur place, plus de second onglet pour une étape ; « + Étape » ajoute une requête, « ▾ » une autre nature ; le schéma, le dernier run, les propriétés, la qualité, les étiquettes, « Si une étape échoue » et la commande sont dans le « ⋯ » du test (a ter) ; une valeur de la réponse se glisse vers une étape suivante, vers « Assertions » ou « Variables » (b quater), son menu propose aussi « Utiliser dans » (plan-test-une-page, PT1 à PT10, PT13 à PT17, PR #188)."
     ecrans:
       a:
         etat: livré
-        pr: [27, 51, 97]
+        pr: [27, 51, 97, 188]
         captures: [21-test-reussi, 22-test-arrete]
-        ecart:
-          texte: "« Si une étape échoue » est une liste déroulante dans l'application (Arrêter le test, Continuer), deux boutons radio dans la maquette ; pas de campagnes sous la liste (V7)."
-          aligner: maquette
       "a bis":
         etat: livré
         version: MVP
-        pr: [186]
+        pr: [186, 188]
         captures: [21c-test-vide]
+      "a ter":
+        etat: livré
+        version: MVP
+        pr: [188]
+        captures: [v4-test-menu]
       b:
         etat: livré
-        pr: [27, 42, 51, 65, 187]
+        pr: [27, 42, 51, 65, 187, 188]
         captures: [19-verification-en-echec]
         ecart:
           texte: "Écran corrigé ; en 4.9-a et 0.4-a, la liste des assertions n'est pas encore rendue (« {{ a.target }} », « {{ a.op }} »)."
           aligner: maquette
       "b bis":
         etat: livré
-        pr: [51, 187]
-        captures: [23-variables]
+        pr: [51, 187, 188]
+        captures: [v4-valeur-menu]
       "b ter":
         etat: livré
         version: MVP
-        pr: [51, 187]
+        pr: [51, 187, 188]
         captures: [23-variables]
+      "b quater":
+        etat: livré
+        version: MVP
+        pr: [188]
+        ecart:
+          texte: "Sans capture (le glisser-déposer HTML ne se pilote pas par WebDriver ; couvert par Vitest et montré par un vrai glissé dans l'aperçu Playwright). « Utiliser dans » du menu d'une valeur fait la même chose sans glisser."
+          aligner: maquette
       c:
         etat: livré
-        pr: [65, 187]
+        pr: [65, 187, 188]
         captures: [33-secret-en-clair]
   "4.3":
     nom: "Tests en schéma"
@@ -1131,6 +1145,7 @@ pages:
     plans:
       - "plan-v4 (SC1–SC10, JS1–JS3, lots A à C)"
       - "plan-creer-en-glissant (CG1, CG2, CG7)"
+      - "plan-test-une-page (PT2, PT4, PT6, PT7, PT11)"
     liees: ["4.2", "4.4"]
     reste: "trace Playwright de l'étape IHM (i) ; enregistrer depuis une adresse qui garde des variables (h)."
     journal:
@@ -1139,95 +1154,92 @@ pages:
       - "2026-12-09 : Enregistreur IHM (plan-v6, lot D1) : « ● Enregistrer dans le navigateur » ouvre le navigateur du poste, chaque clic et chaque saisie deviennent une action, un mot de passe une variable secrète jamais lue ; « Arrêter » ou la fenêtre fermée les ajoute à l'étape (PR #141)."
       - "2026-12-09 : Étape IHM (plan-v6, lot C1) : actions dans le navigateur du poste (h), capture après chaque action, console et réseau dans le panneau de l'étape exécutée (i) ; ce qu'elle lit passe aux étapes suivantes (PR #140)."
       - "2026-12-23 : a, b ter : un endpoint ou une requête de la barre latérale se dépose dans le test ouvert, en liste (trait à la place du dépôt) comme en schéma (« Insérer ici » sur chaque lien, celui sous le pointeur mis en avant ; dans le vide, l'étape est libre) ; Ctrl+Z annule (plan-creer-en-glissant, CG1, CG2, CG7, PR #186)."
+      - "2026-12-23 : tous les écrans redessinés : le schéma prend la place de la liste, l'étape choisie reste à droite et reçoit plus de la moitié de la page, une requête avec son éditeur entier, une autre nature sur la même forme ; palette au-dessus du schéma, en colonne quand la fenêtre est large ; les deux branches d'une condition côte à côte, un « non » qui reste dans sa colonne passe à droite des étapes ; enchaînement d'une requête sous le « ⋯ » de l'envoi (plan-test-une-page, PT2, PT4, PT6, PT11, PR #188)."
     ecrans:
       a:
         etat: livré
-        pr: [97]
+        pr: [97, 188]
         version: V4
         captures: [v4-test-liste]
-        ecart:
-          texte: "Pas de ligne d'en-tête des colonnes ; une requête montre sa méthode (POST, GET) au lieu de « REQUÊTE » ; en-tête « + Étape ▾ » et « ▶ Exécuter le test » ; les ajouts sous la liste suivent l'ordre de la palette, « + Script » compris ; « Si une étape échoue » (Arrêter le test, Continuer) sous la note ; le dernier résultat de chaque étape en fin de ligne."
-          aligner: maquette
       b:
         etat: livré
-        pr: [97]
+        pr: [97, 188]
         version: V4
-        captures: [v4-test-schema, v4-etape-executee]
+        captures: [v4-test-schema]
         ecart:
-          texte: "Palette en quatre groupes, natures livrées seulement : Appels (REST), Logique (Condition, Boucle, Attente), Données et code (Variable, Script), Réutiliser (Test existant, Template) ; ni SOAP (V5), IHM (V6) ou Manuelle (V7), ni champ « Rechercher… » (la recherche est dans « + Étape ▾ » et le « + » d'un lien) ; « Parcourir le catalogue… » ouvre le catalogue des étapes, en lecture seule."
+          texte: "Liens à angles droits dans l'application, en courbes dans la maquette ; « IHM » n'est dans la palette que si sa nature est dans le projet."
           aligner: maquette
       "b bis":
         etat: livré
-        pr: [97]
+        pr: [97, 188]
         version: V4
         captures: [v4-inserer]
         ecart:
-          texte: "Le sélecteur ne liste que les natures du projet et la logique, sans section « Du catalogue » ; l'exemple « so » → SOAP relève de la V5."
+          texte: "Le choix montre aussi « Catalogue mis à jour · N nouvelles natures » et « Parcourir le catalogue… » ; il ne liste que les natures du projet et la logique."
           aligner: maquette
       "b ter":
         etat: livré
-        pr: [97, 186]
+        pr: [97, 186, 188]
         version: V4
         ecart:
           texte: "Sans capture (le glisser-déposer HTML ne se pilote pas par WebDriver ; couvert par Vitest). Pendant le glisser, chaque lien montre « Insérer ici » en pointillé et celui sous le pointeur est mis en avant ; la maquette n'en montre qu'un."
           aligner: maquette
       "b quater":
         etat: livré
-        pr: [97]
+        pr: [97, 188]
         version: V4
         captures: [v4-insere]
         ecart:
-          texte: "L'exemple insère une étape SOAP (V5) ; pour une requête REST, « Service » liste les contrats OpenAPI du projet et « Opération » donne sa requête à l'étape, sans lien au contrat ; « Utiliser » copie {{nom}} à coller dans la requête ; les autres natures montrent leurs champs."
+          texte: "L'étape insérée s'ouvre sur « Enveloppe » (« Paramètres » pour une requête REST) ; « Enchaînement » est dans le « ⋯ » de l'envoi. « Service » et « Opération » donnent à l'étape la requête d'une opération, sans lien au contrat ; pour une requête REST, ils quittent la page une fois l'adresse écrite."
           aligner: maquette
       c:
         etat: livré
-        pr: [97]
+        pr: [97, 188]
         version: V4
         captures: [v4-etape-choisie]
-        ecart:
-          texte: "Pas de « + Variable » sous les extractions : extractions et assertions se modifient dans l'éditeur de la requête (« Ouvrir dans l'éditeur ») ; « Si cette étape échoue » propose aussi « Réglage du test » ; l'enchaînement (puis →) et « Supprimer l'étape » sont dans le panneau."
-          aligner: maquette
       d:
         etat: livré
-        pr: [97]
+        pr: [97, 188]
         version: V4
-        captures: [v4-test-schema]
+        captures: [v4-test-schema, v4-etape-executee]
         ecart:
-          - texte: "Une étape non empruntée est « non jouée », comme dans les runs (4.2-a) ; sous l'arrêt, « Ouvrir le template » ou « Ouvrir la requête » selon l'étape."
-            aligner: maquette
           - texte: "Pas de « Relancer depuis cette étape » : rejouer la fin d'un test avec les valeurs de la session reste à décider (plan V4, hors périmètre)."
             aligner: à décider
-          - texte: "L'étape exécutée choisie montre son exécution dans le panneau, comme l'étape IHM de la même page : verdict (« ✕ En échec · 200 · 12 ms »), puis onglets Résultat (erreur, assertions et valeur reçue, valeurs extraites, branche ou détail), Envoyé (URL résolue, en-têtes, corps, variables utilisées) et Réponse (code, durée, taille, en-têtes, corps, valeur en échec surlignée), et Définition (le panneau de 4.3-c). L'échange vient du dernier résultat de la requête gardé par le cœur, en mémoire seulement ; le corps envoyé est mis en forme par le cœur, une valeur JSON reçue ou extraite est indentée."
+          - texte: "Une requête exécutée se lit dans sa réponse, à droite (Réponse, Assertions, Variables, et « Envoyé » sous « ⋯ ») ; une attente ou une nature du catalogue garde les onglets « Résultat », « Envoyé », « Réponse » et « Définition ». L'échange vient du dernier résultat de la requête gardé par le cœur, en mémoire seulement."
             aligner: maquette
       e:
         etat: livré
-        pr: [97]
+        pr: [97, 188]
         version: V4
+        captures: [v4-inserer]
         ecart:
-          texte: "Le choix ne propose que les natures livrées : REST, Script, Condition, Boucle, Attente, Variable, Test existant, Template, SOAP (IHM en V6) ; la saisie filtre, Entrée choisit."
+          texte: "Capture du même choix ouvert sur un lien (b bis) ; il montre aussi le bandeau et l'accès au catalogue des étapes."
           aligner: maquette
       f:
         etat: livré
-        pr: [133]
+        pr: [133, 188]
         version: V5
         captures: [v5-etape-soap]
+        ecart:
+          texte: "Version SOAP, WS-Addressing et pièces jointes MTOM sont sous l'enveloppe dans l'application, au-dessus dans la maquette."
+          aligner: maquette
       g:
         etat: livré
-        pr: [97]
+        pr: [97, 188]
         version: V4
         captures: [v4-etape-script]
       h:
         etat: livré
         version: V6
-        pr: [140, 141]
+        pr: [140, 141, 188]
         captures: [v6-ihm-etape, v6-ihm-enregistrement]
         ecart:
-          texte: "Le code joue et enregistre dans le navigateur du poste (Edge, Chrome ou Chromium) par le protocole DevTools, sans Playwright ; l'enregistrement part de la première ouverture, écrite en entier (une adresse qui garde des variables est refusée), et l'état « ● Enregistrement · N gestes » s'affiche sous les actions."
+          texte: "Chaque action se modifie dans sa ligne (geste, cible, valeur, ↑ ↓ ×), la maquette la montre en lecture. Le code joue et enregistre dans le navigateur du poste (Edge, Chrome ou Chromium) par le protocole DevTools, sans Playwright ; l'enregistrement part de la première ouverture, écrite en entier (une adresse qui garde des variables est refusée), et l'état « ● Enregistrement · N gestes » s'affiche sous les actions."
           aligner: maquette
       i:
         etat: livré
         version: V6
-        pr: [140]
+        pr: [140, 188]
         captures: [v6-ihm-execution]
         ecart:
           texte: "Une capture après chaque action, gardée sur le poste (20 dernières exécutions), plutôt qu'une trace Playwright ; onglets Résultat, Actions, Console, Réseau et Définition."
@@ -1312,22 +1324,26 @@ pages:
     liees: ["4.2", "6.3", "5.3"]
     plans:
       - "plan-v7 (lot D1 : MA1)"
+      - "plan-test-une-page (PT4, PT12)"
     journal:
       - "2026-12-09 : Étapes manuelles livrées : nature « Manuelle » de « + Étape » (ce que la personne fait, résultat attendu), le test s'arrête sur l'étape le temps de la réponse (Réussi, Échec, Bloqué, commentaire), les autres tests du run continuent ; réponse dans l'onglet du test, par la barre d'état ou depuis la campagne ; arnod run la demande au terminal (a à c, 5.3-b, plan-v7 lot D1, PR #149)."
+      - "2026-12-23 : a, b redessinés : l'étape manuelle sur la même forme que les autres, à droite de la liste ; pendant l'exécution, la page montre l'étape qui attend et sa réponse (à faire, attendu, commentaire, Bloqué, Échec, Réussi) (plan-test-une-page, PT4, PT12, PR #188)."
     ecrans:
       a:
         etat: livré
         version: V7
-        pr: [149]
+        pr: [149, 188]
         captures: [v7-etape-manuelle]
       b:
         etat: livré
         version: V7
-        pr: [149]
+        pr: [149, 188]
         captures: [v7-manuelle-reponse]
         ecart:
-          texte: "« 📎 Joindre une capture » n'existe pas encore : la réponse porte un verdict et un commentaire."
-          aligner: code
+          - texte: "« Joindre une capture » n'existe pas encore : la réponse porte un verdict et un commentaire."
+            aligner: code
+          - texte: "« Réussi » prend la couleur d'accent, seul bouton plein de la page pendant l'attente ; la maquette le dessine en vert."
+            aligner: maquette
       c:
         etat: livré
         version: V7
@@ -1473,17 +1489,21 @@ pages:
     nom: "Note de qualité"
     version: V9
     liees: ["4.2", "4.1"]
+    plans:
+      - "plan-v9 (lot B : NQ1, NQ2)"
+      - "plan-test-une-page (PT14)"
     journal:
       - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
       - "2026-12-09 : a et b livrés (V9 lot B) : note d'un test calculée par le cœur sur six critères, action de chaque point perdu, vue d'un dossier avec moyenne et répartition."
+      - "2026-12-23 : a redessiné : « Qualité » du « ⋯ » d'un test, sa note écrite en face, prend la place des étapes ; « ‹ Étapes » y ramène (plan-test-une-page, PT14, PR #188)."
     ecrans:
       a:
         etat: livré
         version: V9
-        pr: [156]
+        pr: [156, 188]
         captures: [v9-qualite-test]
         ecart:
-          texte: "Une étape n'est jamais liée à un contrat : « Conformité au contrat » compte les étapes qui appellent une opération d'un contrat du projet, et son action est « Voir le contrat » (pas « Lier à … »). La note s'affiche dans une pastille sous « Exécuter le test », qui ouvre l'onglet « Qualité »."
+          texte: "Une étape n'est jamais liée à un contrat : « Conformité au contrat » compte les étapes qui appellent une opération d'un contrat du projet, et son action est « Voir le contrat ». L'application écrit « + N pts possibles »."
           aligner: maquette
       b: { etat: livré, version: V9, pr: [156], captures: [v9-qualite-dossier] }
   "5.1":
@@ -1522,6 +1542,7 @@ pages:
       - "2026-12-02 : a, i : chronologie remplie en direct pendant l'envoi (arnod://envoi), onglet Envoyé de l'échec réseau avec la requête préparée ; « Effacer » du résultat et « Ignorer pour ce résultat » se rattrapent (code aligné selon etude-parcours-utilisateurs, lot A2)."
       - "2026-12-02 : b ter : « Ajouter » d'une variable inconnue saisit sur place la valeur et la portée (locale proposée pour un nom de secret), rien n'est écrit avant (code aligné selon etude-parcours-utilisateurs, lot E)."
       - "2026-12-23 : Page d'une requête refaite (tous les écrans) : titre et adresse sur toute la largeur, « Envoyer » seul bouton plein ; envoi à gauche (Paramètres, En-têtes, Corps, Auth), réponse à droite (Réponse, Assertions, Variables), les mêmes onglets dans tous les états, le reste sous « ⋯ », où « Copier en cURL » garde Ctrl+Maj+C ; choisir POST, PUT ou PATCH ouvre un corps JSON ; tableaux terminés par une ligne prête ; assertions en échec en bandes au-dessus du corps ; un corps JSON ou XML vide n'est plus envoyé (plan-requete-allegee, RA1 à RA12, PR #187)."
+      - "2026-12-23 : h redessiné : une étape montre ses valeurs dynamiques dans la page de son test (plan-test-une-page, PT5, PR #188)."
     ecrans:
       a:
         etat: livré
@@ -1725,6 +1746,7 @@ pages:
       - "2026-12-09 : Exigences livrées : section « Exigences » de la barre latérale (dossiers à profondeur libre, glisser une exigence ou un dossier), référentiel filtrable, dossier ouvert, nouvelle exigence (identifiant proposé d'après le dossier), fiche, modifier (correction ou changement de sens : fin et remplaçante), terminer, dupliquer, déplacer, supprimer (un identifiant n'est jamais repris) ; fichiers recette/exigences/<dossiers>/<ID>.yml (a à b quater, plan-v7 lot B1, PR #146)."
       - "2026-12-09 : Liens et couverture livrés : « + Créer un test » et « + Test » depuis une exigence ou un critère, « + Lier un test », « Couvre » d'un test ou d'une étape, dernier résultat des tests, onglet « Couverture » d'une version (chiffres, par type, priorités, export CSV), « Importer (CSV) » avec aperçu (b quinquies à d, plan-v7 lot B2, PR #147)."
       - "2026-12-23 : c : « Couvre » et « + Exigence » ne paraissent dans un test ou l'éditeur d'une étape que si le projet a des exigences, ou si un lien y est déjà posé (plan-creer-en-glissant, CG10, PR #186)."
+      - "2026-12-23 : c redessiné : « Couvre » et « + Exigence » sont une bande sous la barre du test, seulement dans un projet qui a des exigences (plan-test-une-page, PT1, PR #188)."
     ecrans:
       a:
         etat: livré
@@ -2001,6 +2023,7 @@ pages:
     journal:
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
       - "2026-12-09 : a à e livrés (V8 lot C) : exigence modifiée « ses tests sont à revoir », bandeau dans le test, comparaison de deux versions d'un contrat, anomalies ouvertes et matrice par environnement, liste « À revoir » et « Toujours valable »."
+      - "2026-12-23 : b redessiné : le bandeau « À revoir » est une bande sous la barre du test, au-dessus des étapes (plan-test-une-page, PT1, PR #188)."
     ecrans:
       a:
         etat: livré
@@ -2013,7 +2036,7 @@ pages:
       b:
         etat: livré
         version: V8
-        pr: [154]
+        pr: [154, 188]
         ecart:
           texte: "Sans capture e2e propre : le bandeau est vérifié par Vitest et l'aperçu Playwright (scénario 6.6-b). Il se retire seul à la prochaine modification enregistrée du test, ou par « Toujours valable »."
           aligner: maquette

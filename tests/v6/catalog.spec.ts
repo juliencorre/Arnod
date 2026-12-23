@@ -170,7 +170,7 @@ describe("fiche d'une nature (4.4-d)", () => {
   });
 });
 
-describe("« + Étape ▾ » et le catalogue (4.4-b, CA4)", () => {
+describe("choix d'une nature d'étape et catalogue (4.4-b, CA4)", () => {
   const FLOW: Flow = {
     onFailure: "stop",
     steps: [{ id: "r:creer.yml", name: "", kind: "request", file: "creer.yml" }],
@@ -184,7 +184,7 @@ describe("« + Étape ▾ » et le catalogue (4.4-b, CA4)", () => {
       c.steps.notReady = ["sftp"];
     });
     await click(page(), '[role="treeitem"]', "Clients");
-    await click(page(), ".test button", "+ Étape ▾");
+    await click(page(), ".add__other");
     const picker = page().get(".picker");
     expect(picker.get(".picker__banner").text()).toContain("3 nouvelles natures");
     const groups = picker.findAll(".picker__group").map((g) => g.text());

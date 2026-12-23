@@ -29,6 +29,14 @@ export async function openProject(
 }
 
 /**
+ * « Clients » range aussi un sous-dossier : c'est un dossier ordinaire, pas un test. Ses requêtes ne
+ * sont pas des étapes, chacune a donc son onglet (docs/plan-test-une-page.md, R2).
+ */
+export function plainClients(core: FakeCore): void {
+  core.workbench.folders.add("Clients/Archives");
+}
+
+/**
  * Lance le run du projet entier (son dossier racine) par le store. La ligne du projet n'a plus de
  * ▶ (1.2-g, 1.2-h) ; l'écran du run se teste encore sur les requêtes de tout le projet.
  */

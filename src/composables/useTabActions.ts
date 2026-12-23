@@ -7,7 +7,7 @@ import { useDrafts } from "@/composables/useDrafts";
 import { useContractsStore } from "@/stores/contracts";
 import { contentKey, useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { ContentTab, Side, WindowBounds } from "@/types/ipc";
+import type { ContentRef, ContentTab, Side, WindowBounds } from "@/types/ipc";
 
 /** Taille d'une fenêtre ouverte à l'endroit d'un dépôt (F8). */
 const DROPPED_WINDOW = { width: 980, height: 720 };
@@ -27,25 +27,29 @@ export function useTabActions() {
   }
 
   /**
-   * Enregistre la requête ou la source du contrat de l'onglet si elle a changé : rien n'est
-   * perdu. `false` (et la raison montrée) si elle n'a pas pu l'être : échec, conflit, secret en
+   * Enregistre la requête, le test ou la source du contrat de l'onglet s'il a changé : rien n'est
+   * perdu. `false` (et la raison montrée) s'il n'a pas pu l'être : échec, conflit, secret en
    * attente, source illisible (R6, R10).
    */
   async function saveTab(id: string): Promise<boolean> {
-    const found = tab(id);
-    if (found?.content.kind === "request") return drafts.saveRequest(contentKey(found.content));
-    if (found?.content.kind === "contract") return drafts.saveContract(contentKey(found.content));
+    const content = tab(id)?.content;
+    if (content?.kind === "request") return drafts.saveRequest(contentKey(content));
+    if (content?.kind === "contract") return drafts.saveContract(contentKey(content));
+    if (content?.kind === "test") return drafts.saveTest(content.projectId, content.path);
     return true;
   }
 
-  /** Ferme un onglet après avoir enregistré sa requête ou son contrat (F1). */
+  /** Oublie ce que montrait un onglet fermé ; les étapes d'un test le sont avec lui (IN6). */
+  function release(content: ContentRef): void {
+    if (content.kind === "request") workbench.release(contentKey(content));
+    if (content.kind === "contract") contracts.release(contentKey(content));
+  }
+
+  /** Ferme un onglet après avoir enregistré sa requête, son test ou son contrat (F1). */
   async function close(id: string): Promise<void> {
     const found = tab(id);
     if (!(await saveTab(id))) return;
-    if (await windows.close(id)) {
-      if (found?.content.kind === "request") workbench.release(contentKey(found.content));
-      if (found?.content.kind === "contract") contracts.release(contentKey(found.content));
-    }
+    if ((await windows.close(id)) && found) release(found.content);
   }
 
   async function split(zone: string, id: string, side: Side): Promise<void> {
@@ -70,16 +74,13 @@ export function useTabActions() {
 
   /**
    * Ferme plusieurs onglets (« Fermer les autres », « Fermer tout », 1.3-b) après avoir
-   * enregistré leurs requêtes et contrats ; un brouillon non enregistré garde tout ouvert.
+   * enregistré leurs requêtes, tests et contrats ; un brouillon non enregistré garde tout ouvert.
    */
   async function closeMany(ids: string[]): Promise<void> {
     const found = ids.map((id) => tab(id)).filter((t): t is ContentTab => t !== null);
     for (const t of found) if (!(await saveTab(t.id))) return;
     if (found.length === 0 || !(await windows.closeTabs(found.map((t) => t.id)))) return;
-    for (const t of found) {
-      if (t.content.kind === "request") workbench.release(contentKey(t.content));
-      if (t.content.kind === "contract") contracts.release(contentKey(t.content));
-    }
+    for (const t of found) release(t.content);
   }
 
   return { tab, close, closeMany, split, detach, detachZone, saveTab };

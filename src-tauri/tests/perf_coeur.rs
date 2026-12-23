@@ -2264,7 +2264,7 @@ fn perf_6_disposition() {
                 path: format!("Autre/apercu-{turn}.yml"),
             };
             let (_, _, file) = state
-                .update(|windows| windows.open_selection(content, true))
+                .update(|windows| windows.open_selection(content, true, None))
                 .expect("aperçu");
             json_len(&file)
         });

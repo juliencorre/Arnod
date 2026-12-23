@@ -19,6 +19,9 @@ import SentPanel from "@/components/workbench/SentPanel.vue";
 import TimelinePanel from "@/components/workbench/TimelinePanel.vue";
 import { useGuard } from "@/composables/useGuard";
 import { durationLabel } from "@/lib/assertions";
+import { awaitsOperation, stepServices } from "@/lib/flow";
+import { stepTestOf } from "@/lib/tree";
+import { useContractsStore } from "@/stores/contracts";
 import { useInputStore } from "@/stores/input";
 import { useResponseStore } from "@/stores/response";
 import { useToastStore } from "@/stores/toasts";
@@ -37,6 +40,7 @@ const props = withDefaults(
 const emit = defineEmits<{ assertions: [] }>();
 
 const workbench = useWorkbenchStore();
+const contracts = useContractsStore();
 const inputs = useInputStore();
 const response = useResponseStore();
 const toasts = useToastStore();
@@ -53,6 +57,20 @@ const durationCheck = computed(() => {
     .sentRequest(props.editorKey)
     ?.assertions.find((a) => a.id === evaluated.id);
   return written ? durationLabel(written) : evaluated.target;
+});
+
+/**
+ * Étape dont l'adresse n'est pas écrite et dont la requête peut venir d'un contrat
+ * (docs/plan-test-une-page.md, PT7 ; 4.3-b quater) : l'invitation dit quoi faire d'abord.
+ */
+const needsOperation = computed(() => {
+  const draft = editor.value?.draft;
+  if (!editor.value || !draft || !awaitsOperation(draft)) return false;
+  const { projectId, path } = editor.value;
+  return (
+    stepServices(contracts.lists[projectId], draft.protocol === "soap").length > 0 &&
+    stepTestOf(workbench.trees[projectId]?.tests ?? [], path) !== null
+  );
 });
 
 // --- Erreur d'envoi et son action (ER6) -------------------------------------------
@@ -135,7 +153,13 @@ async function declareUnknown(): Promise<void> {
           d="M5 8a3 3 0 0 1 3-3h16a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3ZM5 11h22M10 16l3 3-3 3m6 0h5"
         />
       </svg>
-      <p class="response__info">Envoyez la requête pour voir la réponse.</p>
+      <p class="response__info">
+        {{
+          needsOperation
+            ? "Choisissez une opération ou écrivez l'adresse, puis envoyez."
+            : "Envoyez la requête pour voir la réponse."
+        }}
+      </p>
     </div>
   </div>
 </template>

@@ -1,16 +1,25 @@
 /**
  * Tests en schéma (docs/plan-v4.md, lots A et B) : brouillon du schéma de chaque onglet de test,
- * étape choisie, vue (Liste ou Schéma), ajout et retrait d'étapes. Le cœur réconcilie, vérifie et
- * enregistre (`flow_save`, R1 à R3) ; ce store ne garde que l'état d'affichage et le brouillon.
+ * étape choisie, page (étapes, propriétés, qualité) et vue (liste ou schéma), ajout et retrait
+ * d'étapes. Le cœur réconcilie, vérifie et enregistre (`flow_save`, R1 à R3) ; ce store ne garde que
+ * l'état d'affichage et le brouillon.
  */
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
-import { entryKind, entryNature, entryProtocol, type PaletteEntry } from "@/lib/flow";
-import { ipc } from "@/lib/ipc";
+import {
+  entryKind,
+  entryNature,
+  entryProtocol,
+  stepFile,
+  stepName,
+  type PaletteEntry,
+} from "@/lib/flow";
+import { IpcError, ipc } from "@/lib/ipc";
+import { movedPath, parentPath } from "@/lib/tree";
 import { useToastStore } from "@/stores/toasts";
-import { contentKey } from "@/stores/windows";
-import { useWorkbenchStore } from "@/stores/workbench";
+import { contentKey, useWindowsStore } from "@/stores/windows";
+import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type {
   Flow,
   FlowStep,
@@ -18,12 +27,16 @@ import type {
   FolderProperty,
   HookPhase,
   HooksView,
+  ShownStep,
   StepKind,
   StepPlacement,
   TestView,
 } from "@/types/ipc";
 
 export type FlowMode = "list" | "diagram";
+
+/** Ce que montre la page d'un test (docs/plan-test-une-page.md, PT14). */
+export type TestPage = "steps" | "properties" | "quality";
 
 /** Onglet du panneau d'une étape exécutée. */
 export type StepPanelTab =
@@ -38,9 +51,16 @@ export const useFlowsStore = defineStore("flows", () => {
   const workbench = useWorkbenchStore();
   /** Brouillon du schéma de chaque test ouvert, par clé de contenu. */
   const drafts = ref<Record<string, Flow>>({});
-  /** Étape choisie (panneau de droite, 4.3-c). */
+  /** Étape choisie (docs/plan-test-une-page.md, R5) ; sans choix, `useShownStep` dit laquelle voir. */
   const selected = ref<Record<string, string | null>>({});
-  /** Vue de chaque onglet : Liste (4.3-a) ou Schéma (4.3-b). */
+  /**
+   * Étape que cette fenêtre a demandé au cœur de montrer, par onglet : celle qu'il donne et qui en
+   * diffère a été choisie ailleurs (barre latérale, recherche, run).
+   */
+  const asked = ref<Record<string, ShownStep | null>>({});
+  /** Page de chaque test ouvert : ses étapes, sauf choix contraire. */
+  const pages = ref<Record<string, TestPage>>({});
+  /** Vue de chaque onglet : liste (4.3-a) ou schéma (4.3-b). */
   const modes = ref<Record<string, FlowMode>>({});
   /** Dernière étape insérée, pour « Annuler l'insertion » (4.3-b quater). */
   const inserted = ref<Record<string, string | null>>({});
@@ -62,12 +82,30 @@ export const useFlowsStore = defineStore("flows", () => {
    */
   const bases = new Map<string, string>();
 
-  /** Le brouillon part du schéma `flow` du cœur. */
+  /**
+   * Le brouillon part du schéma `flow` du cœur. L'étape choisie et la dernière insérée y sont
+   * retrouvées par leur requête si leur identifiant a changé : une étape requête prend le sien de
+   * son fichier tant que le schéma n'est pas écrit.
+   */
   function start(projectId: string, path: string, flow: Flow): void {
     const k = key(projectId, path);
+    for (const map of [selected.value, inserted.value]) {
+      const id = map[k];
+      if (id === null || id === undefined || flow.steps.some((s) => s.id === id)) continue;
+      const before = drafts.value[k]?.steps.find((s) => s.id === id);
+      const file = before ? stepFile(before) : null;
+      map[k] = file === null ? null : (flow.steps.find((s) => stepFile(s) === file)?.id ?? null);
+    }
     owners.set(k, { projectId, path });
     bases.set(k, JSON.stringify(flow));
     drafts.value[k] = clone(flow);
+  }
+
+  /** Oublie le brouillon d'un test qui n'existe plus. */
+  function forget(k: string): void {
+    owners.delete(k);
+    bases.delete(k);
+    Reflect.deleteProperty(drafts.value, k);
   }
 
   /** Le brouillon a une modification que le cœur n'a pas. */
@@ -76,10 +114,19 @@ export const useFlowsStore = defineStore("flows", () => {
     return flow !== undefined && JSON.stringify(flow) !== bases.get(k);
   }
 
-  /** Reprend le schéma du cœur (lecture, enregistrement, ajout). */
+  /** Le test vient de changer : son onglet en aperçu devient permanent, rien ne le remplacera. */
+  function keepTab(projectId: string, path: string): void {
+    const windows = useWindowsStore();
+    const test = key(projectId, path);
+    for (const tab of windows.zones.flatMap((zone) => zone.tabs))
+      if (tab.preview && contentKey(tab.content) === test) void windows.pin(tab.id);
+  }
+
+  /** Reprend le schéma que le cœur rend après une modification (enregistrement, ajout, retrait). */
   function adopt(projectId: string, path: string, view: TestView): void {
     workbench.tests[key(projectId, path)] = view;
     start(projectId, path, view.flow);
+    keepTab(projectId, path);
   }
 
   /**
@@ -98,6 +145,11 @@ export const useFlowsStore = defineStore("flows", () => {
 
   function draft(projectId: string, path: string): Flow | null {
     return drafts.value[key(projectId, path)] ?? null;
+  }
+
+  /** Le schéma du test a une modification qui n'est pas encore enregistrée. */
+  function isDirty(projectId: string, path: string): boolean {
+    return isModified(key(projectId, path));
   }
 
   /** Modifie le brouillon ; l'onglet l'enregistre seul (`useAutosave`). */
@@ -140,7 +192,8 @@ export const useFlowsStore = defineStore("flows", () => {
   /**
    * Avant une action sur l'arborescence (transférer, glisser) : enregistre le schéma modifié de
    * chaque test que l'action touche (`places` : projet, puis le test ou un dossier qui le
-   * contient ; `""` : tout le projet). Rend le chemin des tests restés non enregistrés.
+   * contient ; `""` : tout le projet). Rend le chemin des tests restés non enregistrés ; un test
+   * supprimé depuis n'a plus rien à enregistrer.
    */
   async function saveTouching(places: { projectId: string; paths: string[] }[]): Promise<string[]> {
     const failed: string[] = [];
@@ -155,11 +208,19 @@ export const useFlowsStore = defineStore("flows", () => {
       if (!touched || !isModified(k)) continue;
       try {
         await save(owner.projectId, owner.path);
-      } catch {
-        failed.push(owner.path);
+      } catch (caught) {
+        if (caught instanceof IpcError && caught.kind === "notFound") forget(k);
+        else failed.push(owner.path);
       }
     }
     return failed;
+  }
+
+  /** Enregistre chaque schéma modifié de la fenêtre ; rend le chemin des tests qui ne le sont pas. */
+  function saveAll(): Promise<string[]> {
+    return saveTouching(
+      Array.from(owners.values(), ({ projectId, path }) => ({ projectId, paths: [path] })),
+    );
   }
 
   /**
@@ -186,20 +247,43 @@ export const useFlowsStore = defineStore("flows", () => {
     const view = await workbench.loadTest(projectId, path);
     adopt(projectId, path, view);
     await workbench.refreshTree(projectId);
-    selected.value[key(projectId, path)] = added.step;
+    select(projectId, path, added.step);
     inserted.value[key(projectId, path)] = added.step;
     return added.step;
   }
 
-  /** « Supprimer l'étape » ou « Annuler l'insertion » : le cœur reconnecte ses liens (R3). */
-  async function remove(projectId: string, path: string, id: string): Promise<void> {
+  /**
+   * « Supprimer l'étape » ou « Annuler l'insertion » : le cœur reconnecte ses liens (R3), sa voisine
+   * devient l'étape choisie si elle l'était. `offer` : une notification propose « Annuler » (ER1).
+   */
+  async function remove(projectId: string, path: string, id: string, offer = true): Promise<void> {
     await save(projectId, path);
-    const view = await ipc.flowRemoveStep(projectId, path, id);
-    adopt(projectId, path, view);
-    await workbench.refreshTree(projectId);
     const k = key(projectId, path);
-    if (selected.value[k] === id) selected.value[k] = null;
+    const steps = drafts.value[k]?.steps ?? [];
+    const at = steps.findIndex((s) => s.id === id);
+    const step = steps[at];
+    const name = step ? stepName(step, workbench.tests[k]?.steps ?? []) : "";
+    // La requête d'une étape s'enregistre avant de partir : « Annuler » la rend telle quelle.
+    const file = step ? stepFile(step) : null;
+    if (file !== null) await workbench.save(requestKey(projectId, `${path}/${file}`));
+    const removed = await ipc.flowRemoveStep(projectId, path, id);
+    if (file !== null) workbench.forgetUnder(projectId, `${path}/${file}`);
+    if (selected.value[k] === id) selected.value[k] = (steps[at + 1] ?? steps[at - 1])?.id ?? null;
     if (inserted.value[k] === id) inserted.value[k] = null;
+    adopt(projectId, path, removed.view);
+    await workbench.refreshTree(projectId);
+    if (!offer) return;
+    useToastStore().show(`« ${name} » supprimée.`, {
+      action: {
+        label: "Annuler",
+        run: async () => {
+          await ipc.treeBatchUndo(removed.undoToken);
+          await workbench.refreshTree(projectId);
+          await load(projectId, path);
+          if (drafts.value[k]?.steps.some((s) => s.id === id)) selected.value[k] = id;
+        },
+      },
+    });
   }
 
   /**
@@ -214,6 +298,10 @@ export const useFlowsStore = defineStore("flows", () => {
     operation: string,
   ): Promise<void> {
     await save(projectId, path);
+    // Ce qui est déjà écrit dans la requête (son nom) part d'abord : le cœur la relit.
+    const step = draft(projectId, path)?.steps.find((s) => s.id === id);
+    const file = step ? stepFile(step) : null;
+    if (file !== null) await workbench.save(requestKey(projectId, `${path}/${file}`));
     const view = await ipc.flowStepOperation(
       projectId,
       path,
@@ -241,20 +329,96 @@ export const useFlowsStore = defineStore("flows", () => {
     await load(projectId, path);
     const k = key(projectId, path);
     const step = drafts.value[k]?.steps.find((s) => s.kind === "request" && s.file === file);
-    selected.value[k] = step?.id ?? null;
+    select(projectId, path, step?.id ?? null);
     inserted.value[k] = null;
+    keepTab(projectId, path);
   }
 
   /** Annule la dernière insertion (Ctrl+Z dans l'onglet du test). */
   async function undoInsert(projectId: string, path: string): Promise<boolean> {
     const id = inserted.value[key(projectId, path)];
     if (id === null || id === undefined) return false;
-    await remove(projectId, path, id);
+    await remove(projectId, path, id, false);
     return true;
   }
 
+  /** Étape choisie du test ; `null` tant qu'aucune ne l'est (R5). */
+  function chosen(projectId: string, path: string): FlowStep | null {
+    const id = selected.value[key(projectId, path)] ?? null;
+    return draft(projectId, path)?.steps.find((step) => step.id === id) ?? null;
+  }
+
+  /** Choisit une étape : elle le reste (R5), et la page la montre. */
   function select(projectId: string, path: string, id: string | null): void {
     selected.value[key(projectId, path)] = id;
+    setPage(projectId, path, "steps");
+  }
+
+  /** Choisit l'étape qui joue la requête `file`, si le schéma du test est déjà lu. */
+  function selectFile(projectId: string, path: string, file: string): void {
+    const step = draft(projectId, path)?.steps.find((s) => s.kind === "request" && s.file === file);
+    if (step) select(projectId, path, step.id);
+  }
+
+  function page(projectId: string, path: string): TestPage {
+    return pages.value[key(projectId, path)] ?? "steps";
+  }
+
+  function setPage(projectId: string, path: string, value: TestPage): void {
+    pages.value[key(projectId, path)] = value;
+  }
+
+  /**
+   * Une requête, un test ou un dossier a changé de chemin : ce qui est affiché du test le suit, étape
+   * choisie, page, vue et modification non enregistrée comprises.
+   */
+  function follow(projectId: string, from: string, to: string): void {
+    for (const [k, owner] of [...owners]) {
+      if (owner.projectId !== projectId) continue;
+      const path = movedPath(owner.path, from, to);
+      if (path === null) renameFile(k, owner.path, from, to);
+      else moveTest(k, projectId, path);
+    }
+  }
+
+  function moveTest(k: string, projectId: string, path: string): void {
+    const next = key(projectId, path);
+    if (next === k) return;
+    for (const map of [
+      drafts.value,
+      selected.value,
+      pages.value,
+      modes.value,
+      inserted.value,
+      workbench.tests,
+    ] as Record<string, unknown>[]) {
+      if (!(k in map)) continue;
+      map[next] = map[k];
+      Reflect.deleteProperty(map, k);
+    }
+    const base = bases.get(k);
+    if (base !== undefined) bases.set(next, base);
+    bases.delete(k);
+    owners.delete(k);
+    owners.set(next, { projectId, path });
+  }
+
+  /** La requête d'une étape a changé de nom dans le test : l'étape la joue toujours. */
+  function renameFile(k: string, test: string, from: string, to: string): void {
+    if (parentPath(from) !== test || parentPath(to) !== test) return;
+    const before = from.slice(test.length + 1);
+    const after = to.slice(test.length + 1);
+    const base = bases.get(k);
+    const stored = base === undefined ? null : (JSON.parse(base) as Flow);
+    for (const flow of [drafts.value[k], stored]) {
+      for (const step of flow?.steps ?? []) {
+        if ("file" in step && step.file === before) step.file = after;
+      }
+    }
+    for (const request of workbench.tests[k]?.steps ?? []) {
+      if (request.file === before) Object.assign(request, { file: after, path: to });
+    }
+    if (stored) bases.set(k, JSON.stringify(stored));
   }
 
   function mode(projectId: string, path: string): FlowMode {
@@ -338,23 +502,31 @@ export const useFlowsStore = defineStore("flows", () => {
     saveProperties,
     drafts,
     selected,
+    asked,
     inserted,
     panelTab,
     key,
     load,
     draft,
+    isDirty,
     edit,
     setStep,
     move,
     save,
     saveTouching,
+    saveAll,
     add,
     remove,
     receive,
     undoInsert,
     fromOperation,
     copyVariable,
+    chosen,
     select,
+    selectFile,
+    page,
+    setPage,
+    follow,
     mode,
     setMode,
   };

@@ -123,7 +123,7 @@ describe("libellés de la note", () => {
 });
 
 describe("4.11-a : note d'un test", () => {
-  it("la pastille ouvre le détail, chaque critère manqué a son action (NQ1, R4)", async () => {
+  it("« Qualité » du menu ⋯ ouvre le détail, chaque critère manqué a son action (NQ1, R4)", async () => {
     const app = await open();
     await useWindowsStore().openSelection({
       kind: "test",
@@ -131,21 +131,23 @@ describe("4.11-a : note d'un test", () => {
       path: "Commandes/Commander et payer",
     });
     await flushPromises();
-    const pill = app.find("main .test__grade");
-    expect(pill.text()).toBe("C 62 / 100");
-    await pill.trigger("click");
-    await flushPromises();
+    // Rien n'est noté sur la page du test : la note se lit sur demande (PT3).
+    expect(app.find("main .test__grade").exists()).toBe(false);
+    await click(app, "main .test__more", "⋯");
+    await click(app, 'main [role="menuitem"]', "Qualité");
+    expect(app.get("main .test__page-title").text()).toBe("Qualité");
+    expect(app.get("main .test__grade").text()).toBe("C · 62/100");
     const rows = app.findAll("main .qual__row");
     expect(rows).toHaveLength(6);
     expect(rows[0]?.text()).toContain("2 / 2 étapes");
     expect(rows[2]?.text()).toContain("l'étape 2 n'appelle aucune opération d'un contrat");
     expect(rows[4]?.text()).toContain("« SKU-42 », « 59.90 »");
-    expect(app.find("main .qual__head").text()).toContain("+38 pts possibles");
+    expect(app.get("main .test__resume").text()).toContain("+38 pts possibles");
 
-    // « Fixer une durée » ouvre la première étape sur une assertion ajoutée.
+    // « Fixer une durée » montre la première étape, dans la page du test, sur une assertion ajoutée.
     await click(app, "main .qual__row button", "Fixer une durée");
-    const tabs = app.findAll('[role="tab"]').map((t) => t.text());
-    expect(tabs.some((t) => t.includes("Créer"))).toBe(true);
+    expect(app.get('main .step__row[aria-current="true"] .step__name').text()).toBe("Créer");
+    expect(app.get("main .result__tab[aria-selected='true']").text()).toContain("Assertions");
   });
 });
 

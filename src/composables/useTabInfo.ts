@@ -11,6 +11,7 @@ import { useDecisionsStore } from "@/stores/decisions";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useRequirementsStore } from "@/stores/requirements";
 import { useSecurityStore } from "@/stores/security";
+import { useFlowsStore } from "@/stores/flows";
 import { findRequest, requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type { ContentTab } from "@/types/ipc";
 
@@ -31,6 +32,17 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
   const anomalies = useAnomaliesStore();
   const decisions = useDecisionsStore();
   const security = useSecurityStore();
+  const flows = useFlowsStore();
+
+  /** Le schéma d'un test, ou l'une de ses étapes ouvertes, a changé sans être encore enregistré. */
+  function isTestDirty(projectId: string, path: string): boolean {
+    return (
+      flows.isDirty(projectId, path) ||
+      workbench
+        .stepEditors(projectId, path)
+        .some((editor) => workbench.isDirty(requestKey(projectId, editor.path)))
+    );
+  }
 
   /** Libellé, méthode et état d'un onglet. */
   return function info(tab: ContentTab): { name: string; badge: string; dirty: boolean } {
@@ -111,7 +123,7 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
       return {
         name: content.path.split("/").at(-1) ?? content.path,
         badge: "TEST",
-        dirty: false,
+        dirty: isTestDirty(content.projectId, content.path),
       };
     }
     if (content.kind === "folder") {

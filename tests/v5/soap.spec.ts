@@ -55,10 +55,10 @@ function lastSaved(core: FakeCore): RequestDoc | undefined {
 }
 
 describe("SOAP : affichage (pur)", () => {
-  it("onglets Enveloppe, En-têtes, Auth, puis Réglages et Documentation sous ⋯ ; ouverte sur Enveloppe", () => {
+  it("onglets Enveloppe, En-têtes, Auth, puis Enchaînement, Réglages et Documentation sous ⋯ ; ouverte sur Enveloppe", () => {
     expect(editorTabs("step", { team: false, protocol: "soap" })).toEqual({
       shown: ["envelope", "headers", "auth"],
-      more: ["settings", "docs"],
+      more: ["flow", "settings", "docs"],
     });
     expect(defaultTab("POST", "soap")).toBe("envelope");
   });
@@ -97,9 +97,9 @@ describe("étape SOAP d'un test (4.3-f)", () => {
     return core;
   }
 
-  it("SO5 : « + Étape ▾ › SOAP », service WSDL et opération, puis la ligne « SOAP »", async () => {
+  it("SO5 : « + Étape », nature SOAP, service WSDL et opération, puis la ligne « SOAP »", async () => {
     const core = await openTest();
-    await click(page(), ".test button", "+ Étape ▾");
+    await click(page(), ".add__other");
     const input = page().get(".picker__input");
     await input.setValue("soap");
     await input.trigger("keydown", { key: "Enter" });
@@ -109,33 +109,38 @@ describe("étape SOAP d'un test (4.3-f)", () => {
       kind: "request",
       protocol: "soap",
     });
-    let panel = page().get(".panel");
-    expect(panel.text()).toContain("Étape · SOAP");
-    expect(panel.text()).toContain("SOAP Fault absent");
-    const [service, operation] = panel.findAll("select.panel__select");
+    // Le détail est l'éditeur de la requête SOAP, dans la page du test (PT1).
+    expect(page().get(".test__detail .editor__title input").element).toHaveProperty(
+      "value",
+      "Nouvelle requête",
+    );
+    await openResponseTab(page(), "Assertions");
+    expect(page().get<HTMLInputElement>(".assertion__target").element.value).toBe("//Fault");
+    const [service, operation] = page().findAll("select.operation__select");
     expect(
       service
         ?.findAll("option")
         .map((o) => o.text())
         .slice(1),
-    ).toEqual(["Scoring v1.2 · contrat WSDL"]);
+    ).toEqual(["Scoring v1.2"]);
     expect(operation?.attributes("disabled")).toBeDefined();
     await service?.setValue("contracts/scoring.wsdl");
-    await page().get(".panel").findAll("select.panel__select")[1]?.setValue("CheckCredit");
+    await page().findAll("select.operation__select")[1]?.setValue("CheckCredit");
     await flushPromises();
     expect(core.calls.find((c) => c.cmd === "flow_step_operation")?.args).toMatchObject({
       contract: "contracts/scoring.wsdl",
       operation: "CheckCredit",
     });
-    panel = page().get(".panel");
-    expect(panel.text()).toContain("Enveloppe");
-    expect(panel.text()).toContain("Options SOAP");
-    expect(panel.text()).toContain("WS-Security se règle dans l'éditeur");
+    expect(
+      page()
+        .findAll(".editor__tab")
+        .map((t) => t.text()),
+    ).toEqual(expect.arrayContaining(["Enveloppe", "En-têtes", "Auth"]));
     const row = page()
       .findAll(".step")
       .find((s) => s.text().includes("CheckCredit"));
-    expect(row?.get(".step__kind").text()).toBe("SOAP");
-    expect(row?.get(".step__url").text()).toBe("Scoring · CheckCredit");
+    expect(row?.get(".summary__nature").text()).toBe("SOAP");
+    expect(row?.get(".summary__detail").text()).toBe("Scoring · CheckCredit");
   });
 });
 

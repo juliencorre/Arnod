@@ -54,3 +54,12 @@ export function bodyPathOf(source: string): string | null {
   if (source.startsWith("body.") || source.startsWith("body[")) return `$${source.slice(4)}`;
   return null;
 }
+
+/**
+ * Inverse de `bodyPathOf` : la source (`body.items[0].sku`) qui lit la valeur au chemin canonique
+ * `path` ; `null` si un de ses noms ne s'écrit pas en notation pointée (`$['mon champ']`), la seule
+ * que lisent une assertion et une extraction.
+ */
+export function bodySourceOf(path: string): string | null {
+  return path.includes("['") ? null : `body${path.slice(1)}`;
+}

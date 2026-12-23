@@ -8,7 +8,7 @@
  * attendu (0.3-a), visible seulement si la fenêtre, créée cachée, est montrée après 300 ms.
  * Chaque fenêtre suit les modifications faites dans les autres (F11).
  */
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AppShell from "@/components/layout/AppShell.vue";
 import StartupProblemScreen from "@/components/startup/StartupProblemScreen.vue";
@@ -17,7 +17,9 @@ import ToastHost from "@/components/ui/ToastHost.vue";
 import ContentWindow from "@/components/windows/ContentWindow.vue";
 import SidebarWindow from "@/components/windows/SidebarWindow.vue";
 import { useDrafts } from "@/composables/useDrafts";
+import { useStepTabs } from "@/composables/useStepTabs";
 import { events, ipc } from "@/lib/ipc";
+import { refuseValue } from "@/lib/valueDrag";
 import { useCatalogStore } from "@/stores/catalog";
 import { useContractsStore } from "@/stores/contracts";
 import { useInterfaceStore } from "@/stores/interface";
@@ -45,6 +47,7 @@ const windows = useWindowsStore();
 const workbench = useWorkbenchStore();
 const contracts = useContractsStore();
 const drafts = useDrafts();
+useStepTabs();
 const ready = ref(false);
 let booting = false;
 
@@ -126,6 +129,14 @@ async function answerQuit(): Promise<void> {
   }
   await ipc.windowQuitReady(saved);
 }
+
+// Une valeur glissée depuis une réponse ne se dépose que là où elle sert.
+onMounted(() => {
+  document.addEventListener("dragover", refuseValue);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("dragover", refuseValue);
+});
 
 onMounted(async () => {
   await events.onQuit(() => {

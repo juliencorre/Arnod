@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Content, Layout, Preset, Tab};
+use super::{Content, Layout, Preset, ShownStep, Tab};
 use crate::error::{CommandError, CommandErrorKind};
 
 /// Étiquette de la fenêtre principale (celle de `tauri.conf.json`).
@@ -277,14 +277,17 @@ impl Windows {
     }
 
     /// Ouvre la sélection de la barre latérale (Z5), en aperçu si `preview`
-    /// (1.3-a, R1). Renvoie la fenêtre choisie.
+    /// (1.3-a, R1) ; un test peut s'ouvrir sur une étape (`docs/plan-test-une-page.md`, R2).
+    /// Renvoie la fenêtre choisie.
     pub fn open_selection(
         &mut self,
         content: Content,
         preview: bool,
+        step: Option<ShownStep>,
     ) -> Result<String, CommandError> {
         let target = self.selection_target();
-        self.layout_mut(&target)?.open_tab(content, None, preview)?;
+        self.layout_mut(&target)?
+            .open_on(content, None, preview, step)?;
         Ok(target)
     }
 
@@ -465,7 +468,8 @@ impl Windows {
 
     /// Requête active (D2) : dans la fenêtre utilisée le plus récemment qui en
     /// montre une, l'onglet actif de la zone active, sinon d'une autre zone
-    /// (le résultat peut occuper la zone active).
+    /// (le résultat peut occuper la zone active). L'onglet d'un test donne celle de l'étape
+    /// qu'il montre (`docs/plan-test-une-page.md`, R1).
     pub fn active_request(&self) -> Option<ActiveRequest> {
         let by_recency = self
             .recent
@@ -486,13 +490,14 @@ impl Windows {
                     .chain(zones.iter().filter(|z| z.id != layout.active_zone));
                 active_first.find_map(|zone| {
                     let tab = zone.tabs.iter().find(|t| Some(t.id) == zone.active_tab)?;
-                    match &tab.content {
-                        Content::Request { project_id, path } => Some(ActiveRequest {
-                            project_id: *project_id,
-                            path: path.clone(),
-                        }),
-                        _ => None,
-                    }
+                    let (project_id, path) = match (&tab.content, &tab.step) {
+                        (Content::Request { project_id, path }, _)
+                        | (Content::Test { project_id, .. }, Some(ShownStep::Request { path })) => {
+                            (*project_id, path.clone())
+                        }
+                        _ => return None,
+                    };
+                    Some(ActiveRequest { project_id, path })
                 })
             })
     }

@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::error::{CommandError, CommandErrorKind};
 use crate::layout::windows::{ActiveRequest, Bounds, Windows, WindowsFile};
-use crate::layout::{Content, Placement, Preset, Side};
+use crate::layout::{Content, Placement, Preset, ShownStep, Side};
 use crate::windows::{self, WindowsState};
 
 /// Nom de l'application, seul titre quand rien n'est ouvert.
@@ -66,30 +66,78 @@ pub fn windows_load(
     })
 }
 
-/// Ouvre un contenu dans la fenêtre appelante (F1, Z3).
+/// Ouvre un contenu dans la fenêtre appelante (F1, Z3) ; un test, sur `step` si elle est donnée
+/// (`docs/plan-test-une-page.md`, R2).
 #[tauri::command]
 pub fn layout_open(
     app: AppHandle,
     window: WebviewWindow,
     content: Content,
     zone: Option<Uuid>,
+    step: Option<ShownStep>,
 ) -> Result<WindowsFile, CommandError> {
     let label = window.label().to_owned();
-    windows::apply(&app, |w| w.layout_mut(&label)?.open(content, zone)).map(|(_, file)| file)
+    windows::apply(&app, |w| {
+        w.layout_mut(&label)?.open_on(content, zone, false, step)
+    })
+    .map(|(_, file)| file)
 }
 
 /// Ouvre la sélection de la barre latérale dans la fenêtre qui la suit (Z5) ; en
-/// aperçu si `preview` (simple clic, 1.3-a).
+/// aperçu si `preview` (simple clic, 1.3-a). Un test s'ouvre sur `step`, si elle est donnée
+/// (`docs/plan-test-une-page.md`, R2).
 #[tauri::command]
 pub fn layout_open_selection(
     app: AppHandle,
     content: Content,
     preview: Option<bool>,
+    step: Option<ShownStep>,
 ) -> Result<WindowsFile, CommandError> {
     windows::apply(&app, |w| {
-        w.open_selection(content, preview.unwrap_or(false))
+        w.open_selection(content, preview.unwrap_or(false), step)
     })
     .map(|(_, file)| file)
+}
+
+/// L'onglet d'un test montre cette étape, ou aucune (`docs/plan-test-une-page.md`, R1).
+#[tauri::command]
+pub fn layout_show_step(
+    app: AppHandle,
+    window: WebviewWindow,
+    tab: Uuid,
+    step: Option<ShownStep>,
+) -> Result<WindowsFile, CommandError> {
+    let label = window.label().to_owned();
+    windows::apply(&app, |w| w.layout_mut(&label)?.show_step(tab, step)).map(|(_, file)| file)
+}
+
+/// L'onglet d'une requête devenue l'étape de `test` devient celui du test
+/// (`docs/plan-test-une-page.md`, R2).
+#[tauri::command]
+pub fn layout_become_test(
+    app: AppHandle,
+    window: WebviewWindow,
+    tab: Uuid,
+    test: String,
+    step: ShownStep,
+) -> Result<WindowsFile, CommandError> {
+    let label = window.label().to_owned();
+    windows::apply(&app, |w| {
+        w.layout_mut(&label)?.become_test(tab, &test, step)
+    })
+    .map(|(_, file)| file)
+}
+
+/// L'onglet d'un test dont la requête montrée n'est plus une étape devient celui de la requête
+/// (`docs/plan-test-une-page.md`, R2).
+#[tauri::command]
+pub fn layout_become_request(
+    app: AppHandle,
+    window: WebviewWindow,
+    tab: Uuid,
+) -> Result<WindowsFile, CommandError> {
+    let label = window.label().to_owned();
+    windows::apply(&app, |w| w.layout_mut(&label)?.become_request(tab)).map(|(_, file)| file)
 }
 
 #[tauri::command]

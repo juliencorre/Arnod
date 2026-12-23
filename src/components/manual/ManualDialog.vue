@@ -37,7 +37,6 @@ const position = computed(() => {
       :run-id="manual.current.runId"
       :index="manual.current.index"
       :manual="manual.current.manual"
-      bare
     />
   </BaseDialog>
 </template>

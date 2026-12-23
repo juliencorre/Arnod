@@ -90,7 +90,9 @@ function activate(tab: ContentTab): void {
 /** ◐ : le contenu de l'onglet s'exécute (envoi, run du test, du dossier ou du projet). */
 function running(tab: ContentTab): boolean {
   return isRunning(tab.content, {
-    sending: (projectId, path) => workbench.editors[requestKey(projectId, path)]?.sending ?? false,
+    sending: (projectId, path) =>
+      workbench.editors[requestKey(projectId, path)]?.sending === true ||
+      workbench.stepEditors(projectId, path).some((editor) => editor.sending),
     run: (projectId) => workbench.runs[projectId],
     campaignRun: (projectId, version, id) => campaigns.runningRun(projectId, version, id),
   });
@@ -363,8 +365,8 @@ async function onMenuSelect(id: string): Promise<void> {
   else if (id === "close-all") await closeOthers(null);
   else if (id.startsWith("move:")) {
     const [, toWindow = "", zone = ""] = id.split(":");
-    await actions.saveTab(tab.id);
-    await windows.move(tab.id, toWindow, zone === "" ? null : zone);
+    if (await actions.saveTab(tab.id))
+      await windows.move(tab.id, toWindow, zone === "" ? null : zone);
   }
 }
 
@@ -600,8 +602,12 @@ const welcome = computed(
         <TestTab
           v-else-if="activeTab.content.kind === 'test'"
           :key="activeTab.id"
+          :tab-id="activeTab.id"
+          :zone-id="zone.id"
           :project-id="activeTab.content.projectId"
           :path="activeTab.content.path"
+          :placement="zone.placement"
+          :step="activeTab.step ?? null"
         />
         <FolderTab
           v-else-if="activeTab.content.kind === 'folder'"

@@ -98,6 +98,7 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::catalog::snapshot::ProjectStatus>();
     v.visit::<crate::catalog::snapshot::WorkspaceView>();
     v.visit::<crate::commands::batch::BatchResult>();
+    v.visit::<crate::commands::flows::StepRemoved>();
     v.visit::<crate::commands::hello::HelloResponse>();
     v.visit::<crate::commands::input::CurlCopy>();
     v.visit::<crate::commands::network::ProjectAuthView>();

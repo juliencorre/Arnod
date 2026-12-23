@@ -10,6 +10,7 @@ import type {
   ContentTab,
   LayoutNode,
   LayoutPreset,
+  ShownStep,
   Side,
   WindowLayout,
   WindowView,
@@ -77,9 +78,17 @@ export function zonesIn(node: LayoutNode): ZoneNode[] {
   return node.kind === "zone" ? [node] : [...zonesIn(node.first), ...zonesIn(node.second)];
 }
 
-export function tab(content: ContentRef, preview = false): ContentTab {
-  return { id: nextId("onglet"), content, preview };
+export function tab(
+  content: ContentRef,
+  preview = false,
+  step: ShownStep | null = null,
+): ContentTab {
+  if (step !== null) checkStep(content, step);
+  return { id: nextId("onglet"), content, preview, ...(step !== null && { step: clone(step) }) };
 }
+
+/** Étape reçue par une commande, absente ou nulle comprises. */
+const shownStep = (value: unknown): ShownStep | null => (value as ShownStep | undefined) ?? null;
 
 function same(a: ContentRef, b: ContentRef): boolean {
   if (a.kind === "result" || b.kind === "result") return a.kind === b.kind;
@@ -151,6 +160,97 @@ function pin(layout: WindowLayout, id: string): void {
   if (found) found.preview = false;
 }
 
+/** Refuse une étape qui n'est pas celle du test de l'onglet (docs/plan-test-une-page.md, R1). */
+function checkStep(content: ContentRef, step: ShownStep | null): void {
+  if (content.kind !== "test") {
+    fail("invalidRequest", "Seul l'onglet d'un test montre une étape.");
+  } else if (step?.kind === "request" && parentOf(step.path) !== content.path) {
+    fail("invalidRequest", "Cette requête n'est pas une étape de ce test.");
+  }
+}
+
+function parentOf(path: string): string {
+  return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+}
+
+/** Étape montrée par l'onglet d'un test (R1). */
+function showStep(layout: WindowLayout, id: string, step: ShownStep | null): void {
+  const found = zoneOfTab(layout, id).tabs.find((t) => t.id === id);
+  if (!found) return;
+  checkStep(found.content, step);
+  if (step === null) delete found.step;
+  else found.step = clone(step);
+}
+
+/** L'onglet d'une requête devenue une étape devient celui de son test (R2). */
+function becomeTest(layout: WindowLayout, id: string, path: string, step: ShownStep): void {
+  const content = zoneOfTab(layout, id).tabs.find((t) => t.id === id)?.content;
+  if (content?.kind !== "request") {
+    fail("invalidRequest", "Cet onglet n'est pas celui d'une requête.");
+    return;
+  }
+  const test: ContentRef = { kind: "test", projectId: content.projectId, path };
+  checkStep(test, step);
+  replaceContent(layout, id, test, step);
+}
+
+/** L'onglet d'un test dont la requête montrée n'est plus une étape devient le sien (R2). */
+function becomeRequest(layout: WindowLayout, id: string): void {
+  const found = zoneOfTab(layout, id).tabs.find((t) => t.id === id);
+  if (found?.content.kind !== "test" || found.step?.kind !== "request") {
+    fail("invalidRequest", "Cet onglet ne montre pas la requête d'un test.");
+    return;
+  }
+  const { projectId } = found.content;
+  replaceContent(layout, id, { kind: "request", projectId, path: found.step.path });
+}
+
+/** Un onglet montre un autre contenu ; déjà ouvert dans la fenêtre, c'est lui qui le montre. */
+function replaceContent(
+  layout: WindowLayout,
+  id: string,
+  content: ContentRef,
+  step?: ShownStep,
+): void {
+  const source = zoneOfTab(layout, id);
+  const found = source.tabs.find((t) => t.id === id);
+  if (!found) return;
+  const zone = zonesIn(layout.root).find((z) => z.tabs.some((t) => same(t.content, content)));
+  const open = zone?.tabs.find((t) => same(t.content, content));
+  if (!zone || !open) {
+    found.content = content;
+    if (step) found.step = clone(step);
+    else delete found.step;
+    return;
+  }
+  const [shown, focused] = [source.activeTab === id, layout.activeZone];
+  take(layout, id);
+  if (!shown) return;
+  if (step) open.step = clone(step);
+  activate(layout, zone.id, open.id);
+  if (focused !== source.id && zonesIn(layout.root).some((z) => z.id === focused)) {
+    layout.activeZone = focused;
+  }
+}
+
+/**
+ * Une requête, un dossier ou un test renommé : ses onglets en prennent le chemin. L'étape montrée
+ * suit sa requête, ou s'oublie si elle a quitté le test (R1).
+ */
+export function renamePath(fw: FakeWindows, projectId: string, from: string, to: string): void {
+  const moved = (path: string): string =>
+    path === from || path.startsWith(`${from}/`) ? `${to}${path.slice(from.length)}` : path;
+  for (const t of fw.windows.flatMap(tabsIn)) {
+    const c = t.content;
+    if (c.kind !== "request" && c.kind !== "test" && c.kind !== "folder") continue;
+    if (c.projectId !== projectId) continue;
+    c.path = moved(c.path);
+    if (t.step?.kind !== "request") continue;
+    t.step = { kind: "request", path: moved(t.step.path) };
+    if (parentOf(t.step.path) !== c.path) delete t.step;
+  }
+}
+
 /** Range un onglet ; un contenu déjà ouvert est seulement activé (Z3). */
 function insert(
   layout: WindowLayout,
@@ -164,6 +264,7 @@ function insert(
     if (existing) {
       activate(layout, z.id, existing.id);
       if (!added.preview) existing.preview = false;
+      if (added.step) existing.step = added.step;
       return;
     }
   }
@@ -330,6 +431,9 @@ export function activeRequest(fw: FakeWindows): ActiveRequest | null {
       if (active?.content.kind === "request") {
         return { projectId: active.content.projectId, path: active.content.path };
       }
+      if (active?.content.kind === "test" && active.step?.kind === "request") {
+        return { projectId: active.content.projectId, path: active.step.path };
+      }
     }
   }
   return null;
@@ -345,6 +449,11 @@ function selectionTarget(fw: FakeWindows): string {
 
 /** Ferme les onglets d'une requête ou d'un contrat supprimé (ou de ce qu'il contenait). */
 export function closePath(fw: FakeWindows, projectId: string, path: string): void {
+  for (const t of fw.windows.flatMap(tabsIn)) {
+    if (t.content.kind !== "test" || t.content.projectId !== projectId) continue;
+    if (t.step?.kind !== "request") continue;
+    if (t.step.path === path || t.step.path.startsWith(`${path}/`)) delete t.step;
+  }
   for (const w of fw.windows) {
     if (!w.layout) continue;
     for (const z of zonesIn(w.layout.root)) {
@@ -402,17 +511,28 @@ export function handleWindows(
       return { label: me, windows: snapshotOf(fw), activeRequest: activeRequest(fw) };
     case "layout_open": {
       const layout = layoutOf(fw, me);
-      insert(layout, opt("zone") ?? layout.activeZone, tab(args.content as ContentRef), null);
+      const added = tab(args.content as ContentRef, false, shownStep(args.step));
+      insert(layout, opt("zone") ?? layout.activeZone, added, null);
       return done();
     }
     case "layout_open_selection": {
       const layout = layoutOf(fw, selectionTarget(fw));
       const preview = args.preview === true;
-      const added = tab(args.content as ContentRef, preview);
+      const added = tab(args.content as ContentRef, preview, shownStep(args.step));
       if (preview) openPreview(layout, layout.activeZone, added);
       else insert(layout, layout.activeZone, added, null);
       return done();
     }
+    // Test sur une page (docs/plan-test-une-page.md, R1, R2).
+    case "layout_show_step":
+      showStep(layoutOf(fw, me), str("tab"), shownStep(args.step));
+      return done();
+    case "layout_become_test":
+      becomeTest(layoutOf(fw, me), str("tab"), str("test"), args.step as ShownStep);
+      return done();
+    case "layout_become_request":
+      becomeRequest(layoutOf(fw, me), str("tab"));
+      return done();
     // Lot F : onglets et clavier.
     case "layout_pin":
       pin(layoutOf(fw, me), str("tab"));

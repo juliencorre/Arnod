@@ -58,6 +58,22 @@ export function variableNames(text: string): string[] {
   return names;
 }
 
+/**
+ * Place la plus proche de `index` qui ne coupe pas une référence `{{nom}}` de `text` (même découpage
+ * que `variableSegments`) : `index` hors d'une référence, sinon son bord le plus proche.
+ */
+export function besideReference(text: string, index: number): number {
+  let from = 0;
+  for (;;) {
+    const start = text.indexOf("{{", from);
+    const close = start < 0 ? -1 : text.indexOf("}}", start + 2);
+    if (close < 0 || start >= index) return index;
+    const end = close + 2;
+    if (index < end) return index - start < end - index ? start : end;
+    from = end;
+  }
+}
+
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
 interface MarkState {

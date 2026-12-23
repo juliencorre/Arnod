@@ -287,6 +287,7 @@ fn format_json_d_une_disposition() {
                 project_id: Uuid::from_u128(1),
             },
             preview: true,
+            step: None,
         }],
         active_tab: Some(Uuid::from_u128(3)),
         placement: Placement::Right,
@@ -344,7 +345,10 @@ fn d1_le_resultat_s_ouvre_dans_sa_fenetre_qui_ne_prend_pas_la_selection() {
     assert!(!window.follow);
     // R2 : la sélection de la barre latérale va dans la principale.
     windows.focus(&label);
-    assert_eq!(windows.open_selection(request("b"), false).unwrap(), MAIN);
+    assert_eq!(
+        windows.open_selection(request("b"), false, None).unwrap(),
+        MAIN
+    );
     assert_eq!(tab_names(&windows, MAIN), [["a", "b"]]);
 }
 
@@ -560,13 +564,16 @@ fn z5_la_selection_va_a_la_derniere_fenetre_qui_la_suit() {
     assert_eq!(windows.selection_target(), following);
     assert_eq!(windows.followers(), 2);
 
-    let target = windows.open_selection(request("c"), false).unwrap();
+    let target = windows.open_selection(request("c"), false, None).unwrap();
     assert_eq!(target, following);
     assert_eq!(tab_names(&windows, &following), [["b", "c"]]);
     assert_eq!(tab_names(&windows, &pinned), [["a"]]);
 
     windows.focus(MAIN);
-    assert_eq!(windows.open_selection(request("d"), false).unwrap(), MAIN);
+    assert_eq!(
+        windows.open_selection(request("d"), false, None).unwrap(),
+        MAIN
+    );
     assert_eq!(
         kind(windows.set_follow(MAIN, false)),
         CommandErrorKind::InvalidRequest
@@ -986,8 +993,8 @@ fn r3_un_onglet_detache_ou_rattache_devient_permanent() {
 #[test]
 fn r4_l_apercu_suit_la_selection_dans_la_fenetre_qui_la_suit() {
     let mut windows = Windows::default();
-    windows.open_selection(request("a"), true).unwrap();
-    windows.open_selection(request("b"), true).unwrap();
+    windows.open_selection(request("a"), true, None).unwrap();
+    windows.open_selection(request("b"), true, None).unwrap();
 
     let main = windows.get(MAIN).unwrap().layout.as_ref().unwrap();
     assert_eq!(names(main), vec![vec!["b"]]);
@@ -1109,4 +1116,346 @@ fn am37_la_vue_d_un_dossier_suit_renommage_et_suppression() {
     );
     layout.close_path(project, "ventes");
     assert!(layout.zones()[0].tabs.is_empty());
+}
+
+// Test sur une page : docs/plan-test-une-page.md (R1, R2)
+
+const PROJECT: Uuid = Uuid::from_u128(1);
+
+fn test_content(path: &str) -> Content {
+    Content::Test {
+        project_id: PROJECT,
+        path: path.into(),
+    }
+}
+
+fn step_content(path: &str) -> Content {
+    Content::Request {
+        project_id: PROJECT,
+        path: path.into(),
+    }
+}
+
+fn request_step(path: &str) -> ShownStep {
+    ShownStep::Request { path: path.into() }
+}
+
+fn other_step(id: &str) -> ShownStep {
+    ShownStep::Other { id: id.into() }
+}
+
+fn step_of(layout: &Layout, tab: Uuid) -> Option<ShownStep> {
+    layout
+        .tabs()
+        .into_iter()
+        .find(|t| t.id == tab)
+        .unwrap()
+        .step
+        .clone()
+}
+
+fn active_tab(layout: &Layout) -> Option<Uuid> {
+    layout.zone(layout.active_zone).unwrap().active_tab
+}
+
+#[test]
+fn r1_l_onglet_d_un_test_retient_l_etape_montree() {
+    let mut layout = Layout::single(Vec::new());
+    let test = layout.open(test_content("Clients/Créer"), None).unwrap();
+    assert_eq!(step_of(&layout, test), None);
+    let json = |layout: &Layout| serde_json::to_value(&layout.zones()[0].tabs[0]).unwrap();
+    assert!(json(&layout).get("step").is_none());
+
+    layout
+        .show_step(test, Some(request_step("Clients/Créer/2.yml")))
+        .unwrap();
+    assert_eq!(
+        json(&layout)["step"],
+        serde_json::json!({ "kind": "request", "path": "Clients/Créer/2.yml" })
+    );
+    layout.show_step(test, Some(other_step("c1"))).unwrap();
+    assert_eq!(
+        json(&layout)["step"],
+        serde_json::json!({ "kind": "other", "id": "c1" })
+    );
+    layout.show_step(test, None).unwrap();
+    assert_eq!(step_of(&layout, test), None);
+}
+
+#[test]
+fn r1_une_etape_n_est_montree_que_par_l_onglet_de_son_test() {
+    let mut layout = Layout::single(Vec::new());
+    let test = layout.open(test_content("Clients/Créer"), None).unwrap();
+    let free = layout.open(step_content("Libre.yml"), None).unwrap();
+    for path in ["Clients/Lire/1.yml", "Clients/Créer/a/1.yml", "1.yml"] {
+        assert_eq!(
+            kind(layout.show_step(test, Some(request_step(path)))),
+            CommandErrorKind::InvalidRequest,
+            "{path}"
+        );
+    }
+    for step in [None, Some(other_step("c1"))] {
+        assert_eq!(
+            kind(layout.show_step(free, step)),
+            CommandErrorKind::InvalidRequest
+        );
+    }
+    assert_eq!(
+        kind(layout.show_step(Uuid::from_u128(99), None)),
+        CommandErrorKind::NotFound
+    );
+    assert_eq!(step_of(&layout, test), None);
+}
+
+#[test]
+fn r1_l_etape_montree_suit_renommages_et_deplacements_puis_s_oublie() {
+    let mut layout = Layout::single(Vec::new());
+    let test = layout.open(test_content("Clients/Créer"), None).unwrap();
+    layout
+        .show_step(test, Some(request_step("Clients/Créer/2.yml")))
+        .unwrap();
+
+    // La requête renommée, puis un dossier au-dessus du test.
+    layout.rename_path(PROJECT, "Clients/Créer/2.yml", "Clients/Créer/lire.yml");
+    layout.rename_path(PROJECT, "Clients", "Comptes");
+    assert_eq!(names(&layout), [["test:Comptes/Créer"]]);
+    assert_eq!(
+        step_of(&layout, test),
+        Some(request_step("Comptes/Créer/lire.yml"))
+    );
+    // Un autre projet, une autre requête : rien ne change.
+    layout.rename_path(Uuid::from_u128(2), "Comptes", "Autre");
+    layout.close_path(PROJECT, "Comptes/Créer/1.yml");
+    assert_eq!(
+        step_of(&layout, test),
+        Some(request_step("Comptes/Créer/lire.yml"))
+    );
+
+    // Sortie du test : l'onglet reste, l'étape est oubliée.
+    layout.rename_path(PROJECT, "Comptes/Créer/lire.yml", "Comptes/lire.yml");
+    assert_eq!(names(&layout), [["test:Comptes/Créer"]]);
+    assert_eq!(step_of(&layout, test), None);
+
+    // Supprimée : de même.
+    layout
+        .show_step(test, Some(request_step("Comptes/Créer/1.yml")))
+        .unwrap();
+    layout.close_path(PROJECT, "Comptes/Créer/1.yml");
+    assert_eq!(names(&layout), [["test:Comptes/Créer"]]);
+    assert_eq!(step_of(&layout, test), None);
+
+    // Une étape d'une autre nature ne dépend d'aucun fichier.
+    layout.show_step(test, Some(other_step("c1"))).unwrap();
+    layout.rename_path(PROJECT, "Comptes/Créer", "Comptes/Nouveau");
+    assert_eq!(step_of(&layout, test), Some(other_step("c1")));
+}
+
+#[test]
+fn r1_la_requete_de_l_etape_montree_est_la_requete_active() {
+    let mut windows = Windows::default();
+    let open = |windows: &mut Windows, step| {
+        windows
+            .open_selection(test_content("Clients/Créer"), true, step)
+            .unwrap();
+    };
+    open(&mut windows, None);
+    assert_eq!(windows.active_request(), None);
+
+    open(&mut windows, Some(request_step("Clients/Créer/2.yml")));
+    assert_eq!(
+        windows.active_request(),
+        Some(ActiveRequest {
+            project_id: PROJECT,
+            path: "Clients/Créer/2.yml".into(),
+        })
+    );
+    // Rouvert sans étape, le test garde celle qu'il montre, en aperçu comme avant.
+    open(&mut windows, None);
+    assert!(windows.active_request().is_some());
+    assert_eq!(preview_of(main_layout(&mut windows)), [true]);
+
+    // Une condition n'a pas de requête.
+    open(&mut windows, Some(other_step("c1")));
+    assert_eq!(windows.active_request(), None);
+}
+
+#[test]
+fn r2_l_onglet_d_une_requete_devient_celui_de_son_test() {
+    let mut layout = Layout::single(Vec::new());
+    let first = layout.open(step_content("a.yml"), None).unwrap();
+    let step = layout
+        .open(step_content("Clients/Créer/2.yml"), None)
+        .unwrap();
+    layout.open(step_content("b.yml"), None).unwrap();
+
+    let test = layout
+        .become_test(step, "Clients/Créer", request_step("Clients/Créer/2.yml"))
+        .unwrap();
+    // Le même onglet, à la même place.
+    assert_eq!(test, step);
+    assert_eq!(names(&layout), [["a", "test:Clients/Créer", "b"]]);
+    assert_eq!(
+        step_of(&layout, test),
+        Some(request_step("Clients/Créer/2.yml"))
+    );
+
+    for (tab, step) in [
+        (test, request_step("Clients/Créer/2.yml")),
+        (first, request_step("Clients/Lire/2.yml")),
+    ] {
+        assert_eq!(
+            kind(layout.become_test(tab, "Clients/Créer", step)),
+            CommandErrorKind::InvalidRequest
+        );
+    }
+    assert_eq!(
+        kind(layout.become_test(Uuid::from_u128(99), "Clients/Créer", other_step("c1"))),
+        CommandErrorKind::NotFound
+    );
+    assert_eq!(names(&layout), [["a", "test:Clients/Créer", "b"]]);
+}
+
+#[test]
+fn r2_la_requete_qui_n_est_plus_une_etape_reprend_son_onglet() {
+    let mut layout = Layout::single(Vec::new());
+    let first = layout.open(step_content("a.yml"), None).unwrap();
+    let test = layout.open(test_content("Clients/Créer"), None).unwrap();
+    layout.open(step_content("b.yml"), None).unwrap();
+
+    // Aucune étape montrée, une étape sans requête, l'onglet d'une requête : rien à montrer.
+    assert_eq!(
+        kind(layout.become_request(test)),
+        CommandErrorKind::InvalidRequest
+    );
+    layout.show_step(test, Some(other_step("c1"))).unwrap();
+    for tab in [test, first] {
+        assert_eq!(
+            kind(layout.become_request(tab)),
+            CommandErrorKind::InvalidRequest
+        );
+    }
+
+    layout
+        .show_step(test, Some(request_step("Clients/Créer/2.yml")))
+        .unwrap();
+    assert_eq!(layout.become_request(test).unwrap(), test);
+    assert_eq!(names(&layout), [["a", "Clients/Créer/2", "b"]]);
+    assert_eq!(step_of(&layout, test), None);
+}
+
+#[test]
+fn r2_un_test_deja_ouvert_prend_la_place_de_l_onglet_de_sa_requete() {
+    let mut layout = Layout::single(Vec::new());
+    let test = layout.open(test_content("Clients/Créer"), None).unwrap();
+    layout
+        .show_step(test, Some(request_step("Clients/Créer/1.yml")))
+        .unwrap();
+    let hidden = layout
+        .open(step_content("Clients/Créer/3.yml"), None)
+        .unwrap();
+    let shown = layout
+        .open(step_content("Clients/Créer/2.yml"), None)
+        .unwrap();
+
+    // Onglet caché : il se ferme, rien ne change à l'écran.
+    assert_eq!(
+        layout
+            .become_test(hidden, "Clients/Créer", request_step("Clients/Créer/3.yml"))
+            .unwrap(),
+        test
+    );
+    assert_eq!(active_tab(&layout), Some(shown));
+    assert_eq!(
+        step_of(&layout, test),
+        Some(request_step("Clients/Créer/1.yml"))
+    );
+
+    // Onglet affiché : le test le remplace, sur cette étape.
+    layout
+        .become_test(shown, "Clients/Créer", request_step("Clients/Créer/2.yml"))
+        .unwrap();
+    assert_eq!(names(&layout), [["test:Clients/Créer"]]);
+    assert_eq!(active_tab(&layout), Some(test));
+    assert_eq!(
+        step_of(&layout, test),
+        Some(request_step("Clients/Créer/2.yml"))
+    );
+}
+
+#[test]
+fn r2_un_onglet_d_une_autre_zone_ne_prend_pas_le_focus() {
+    let mut layout = Layout::single(Vec::new());
+    let test = layout.open(test_content("Clients/Créer"), None).unwrap();
+    layout.open(step_content("a.yml"), None).unwrap();
+    let left = layout.active_zone;
+    let free = layout.open(step_content("b.yml"), None).unwrap();
+    let right = layout.split(left, free, Side::Right).unwrap();
+    let step = layout
+        .open(step_content("Clients/Créer/2.yml"), None)
+        .unwrap();
+    layout.activate(left, test).unwrap();
+
+    layout
+        .become_test(step, "Clients/Créer", request_step("Clients/Créer/2.yml"))
+        .unwrap();
+    assert_eq!(names(&layout), [vec!["test:Clients/Créer", "a"], vec!["b"]]);
+    assert_eq!(layout.active_zone, left);
+
+    // La zone de l'onglet disparaît avec lui : le focus va au test.
+    layout.close(free).unwrap();
+    let step = layout
+        .open(step_content("Clients/Créer/3.yml"), None)
+        .unwrap();
+    layout.split(left, step, Side::Right).unwrap();
+    assert!(layout.zone(right).is_err());
+    layout
+        .become_test(step, "Clients/Créer", request_step("Clients/Créer/3.yml"))
+        .unwrap();
+    assert_eq!(layout.active_zone, left);
+    assert_eq!(active_tab(&layout), Some(test));
+}
+
+#[test]
+fn r1_un_test_deja_ouvert_reprend_l_etape_de_l_onglet_qui_le_rejoint() {
+    let mut windows = Windows::default();
+    windows
+        .open_selection(
+            test_content("Clients/Créer"),
+            false,
+            Some(request_step("Clients/Créer/1.yml")),
+        )
+        .unwrap();
+    let tab = main_layout(&mut windows).tabs()[0].id;
+    let label = windows.detach_tab(MAIN, tab, None).unwrap();
+    windows
+        .layout_mut(&label)
+        .unwrap()
+        .show_step(tab, Some(request_step("Clients/Créer/2.yml")))
+        .unwrap();
+    let again = main_layout(&mut windows)
+        .open(test_content("Clients/Créer"), None)
+        .unwrap();
+
+    windows.reattach(&label).unwrap();
+    assert_eq!(tab_names(&windows, MAIN), [["test:Clients/Créer"]]);
+    assert_eq!(
+        step_of(main_layout(&mut windows), again),
+        Some(request_step("Clients/Créer/2.yml"))
+    );
+}
+
+#[test]
+fn r1_une_etape_incoherente_est_oubliee_a_la_lecture() {
+    let mut layout = Layout::single(Vec::new());
+    let test = layout.open(test_content("Clients/Créer"), None).unwrap();
+    let free = layout.open(step_content("a.yml"), None).unwrap();
+    let mut json = serde_json::to_value(&layout).unwrap();
+    let step = serde_json::json!({ "kind": "request", "path": "a.yml" });
+    for tab in json["root"]["tabs"].as_array_mut().unwrap() {
+        tab["step"] = step.clone();
+    }
+    let mut read: Layout = serde_json::from_value(json).unwrap();
+    read.repair();
+    assert_eq!(step_of(&read, test), None);
+    assert_eq!(step_of(&read, free), None);
 }

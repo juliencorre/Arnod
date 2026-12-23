@@ -39,9 +39,10 @@ import {
   visiblePaths,
 } from "@/lib/tree";
 import { filterTree, parseFilter } from "@/lib/treeFilter";
-import { onTreeKeydown, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
+import { onTreeKeydown, STEP_KEY, TREE_OPEN_ROW, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { namingTexts, TREE_NAMING, type NamingEnd, type NamingKind } from "@/lib/treeNaming";
 import { useCatalogStore } from "@/stores/catalog";
+import { useFlowsStore } from "@/stores/flows";
 import { useReviewStore } from "@/stores/review";
 import { useSelectionStore } from "@/stores/selection";
 import { useSidebarStore } from "@/stores/sidebar";
@@ -112,6 +113,7 @@ const filterShown = computed(
 // --- Clavier de l'arbre (AC1) -------------------------------------------------
 
 const windows = useWindowsStore();
+const flows = useFlowsStore();
 /** Dernière ligne qui a eu le focus. */
 const current = ref<string | null>(null);
 const visible = computed(() =>
@@ -122,36 +124,48 @@ const visible = computed(() =>
       !(workbench.trees[props.projectId]?.collapsed ?? []).includes(folder.path),
   ),
 );
-/** Ligne de l'onglet actif, si elle est dans ce projet. */
-const activePath = computed(() => {
-  const content = windows.activeTab?.content;
-  return (content?.kind === "request" || content?.kind === "test") &&
-    content.projectId === props.projectId
-    ? content.path
-    : null;
-});
 /**
  * Étape d'un test qui n'est pas une requête (4.2-a) : sa clé `<test>#<étape>` vaut tant que son
  * test est déplié, hors filtre (les étapes n'y sont pas montrées).
  */
-function stepShown(key: string, shownPaths: string[]): boolean {
+function isStepShown(key: string): boolean {
   const test = key.slice(0, key.indexOf(STEP_KEY));
   const id = key.slice(key.indexOf(STEP_KEY) + STEP_KEY.length);
   return (
     filter.value === null &&
-    shownPaths.includes(test) &&
+    visible.value.includes(test) &&
     !(workbench.trees[props.projectId]?.collapsed ?? []).includes(test) &&
     // Une étape supprimée depuis ne garde pas l'arrêt : il revient à une ligne montrée.
     (findFolder(shown.value, test)?.flowSteps.some((step) => step.id === id) ?? false)
   );
 }
+/** La ligne `key` (chemin, ou clé d'une étape) est affichée. */
+function isShown(key: string): boolean {
+  return key.includes(STEP_KEY) ? isStepShown(key) : visible.value.includes(key);
+}
+/**
+ * Ligne de l'onglet actif, si elle est dans ce projet : sa requête, son dossier ou son test. L'étape
+ * choisie dans la page d'un test prend la place de son test quand sa ligne est affichée
+ * (docs/plan-test-une-page.md, PT17).
+ */
+const openRow = computed<string | null>(() => {
+  const content = windows.activeTab?.content;
+  if (content?.kind !== "request" && content?.kind !== "test" && content?.kind !== "folder")
+    return null;
+  if (content.projectId !== props.projectId) return null;
+  const step = content.kind === "test" ? flows.chosen(props.projectId, content.path) : null;
+  if (step === null) return content.path;
+  const row =
+    step.kind === "request"
+      ? `${content.path}/${step.file}`
+      : `${content.path}${STEP_KEY}${step.id}`;
+  return isShown(row) ? row : content.path;
+});
+provide(TREE_OPEN_ROW, openRow);
 const tabStop = computed<string | null>(() => {
-  const shownPaths = visible.value;
-  if (current.value?.includes(STEP_KEY) && stepShown(current.value, shownPaths))
-    return current.value;
-  if (current.value !== null && shownPaths.includes(current.value)) return current.value;
-  if (activePath.value !== null && shownPaths.includes(activePath.value)) return activePath.value;
-  return shownPaths[0] ?? null;
+  if (current.value !== null && isShown(current.value)) return current.value;
+  if (openRow.value !== null && isShown(openRow.value)) return openRow.value;
+  return visible.value[0] ?? null;
 });
 provide(TREE_TAB_STOP, tabStop);
 

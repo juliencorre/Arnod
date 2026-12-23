@@ -17,7 +17,7 @@ import { newWindow, tab } from "../fakeWindows";
 import { newRequest } from "../fakeWorkbench";
 import { BOUTIQUE_TESTS, boutiqueSnapshot } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openProject, plainClients } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -268,7 +268,7 @@ describe("éditeurs d'une fenêtre et changements faits dans une autre", () => {
   });
 
   it("les requêtes vues en aperçu puis remplacées sont oubliées", async () => {
-    ({ app } = await openProject());
+    ({ app } = await openProject(plainClients));
     await click(app, '[role="treeitem"]', "Santé");
     await click(app, '[role="treeitem"]', "Lister");
     await click(app, '[role="treeitem"]', "Créer");

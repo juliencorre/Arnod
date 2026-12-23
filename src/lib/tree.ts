@@ -28,6 +28,17 @@ export function testOf(nodes: TreeNode[], path: string): FolderNode | null {
 }
 
 /**
+ * Test dont la requête `path` est une étape : c'est lui qui la montre, elle n'a pas de page à elle
+ * (docs/plan-test-une-page.md, R2). La requête d'une attente, rangée dans le même dossier, n'est pas
+ * une étape.
+ */
+export function stepTestOf(nodes: TreeNode[], path: string): FolderNode | null {
+  const test = testOf(nodes, path);
+  const file = path.split("/").at(-1);
+  return test?.flowSteps.some((s) => s.kind === "request" && s.file === file) ? test : null;
+}
+
+/**
  * Chemins des lignes visibles, dans l'ordre affiché : un dossier replié (`open` faux) cache ses
  * enfants. Sert à garder l'arrêt de tabulation de l'arbre sur une ligne affichée (AC1).
  */
@@ -95,6 +106,12 @@ export function findNode(nodes: TreeNode[], path: string): TreeNode | null {
     }
   }
   return null;
+}
+
+/** Nouveau chemin de `path` quand `from` devient `to` ; `null` s'il n'est ni lui ni dessous. */
+export function movedPath(path: string, from: string, to: string): string | null {
+  if (path === from) return to;
+  return path.startsWith(`${from}/`) ? `${to}${path.slice(from.length)}` : null;
 }
 
 /** Dossier parent d'un chemin (`""` à la racine). */

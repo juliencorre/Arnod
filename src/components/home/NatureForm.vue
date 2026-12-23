@@ -64,12 +64,11 @@ function onRadioKey(event: KeyboardEvent, field: StepField): void {
 
 const origin = computed(() => {
   const n = props.nature;
-  if (props.inStep) {
-    const secret = n.form.some((f) => f.kind === "secret")
-      ? " Un mot de passe va au coffre de ce poste, jamais dans le projet."
+  // Dans une étape, la nature est déjà au projet : reste ce que devient un mot de passe (R6).
+  if (props.inStep)
+    return n.form.some((f) => f.kind === "secret")
+      ? "Un mot de passe va au coffre de ce poste, jamais dans le projet."
       : "";
-    return `Vient du catalogue des étapes (${n.publisher}, ${n.version}), ajoutée au projet.${secret}`;
-  }
   // Nature du catalogue, jouée par son module (V6 lot B, 2.1-a ter) : l'essai n'est pas gardé.
   if (n.engine.kind === "wasm") {
     return `Vient du catalogue des étapes (${n.publisher}, ${n.version}, moteur WASM isolé). L'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.`;
@@ -100,16 +99,14 @@ const origin = computed(() => {
     role="group"
     :aria-label="`Formulaire de la nature ${nature.name}`"
   >
-    <div class="nature-form__head">
+    <div v-if="!inStep" class="nature-form__head">
       <NaturePill :name="nature.name" :family="nature.family" />
       <span class="nature-form__noun">· {{ nature.noun }}</span>
       <span class="nature-form__title">
         {{
           imported
             ? "repris de la commande, à vérifier avant l'envoi"
-            : inStep
-              ? "réglages de l'étape"
-              : "ce qu'il faut pour l'exécuter"
+            : "ce qu'il faut pour l'exécuter"
         }}
       </span>
     </div>
@@ -144,6 +141,7 @@ const origin = computed(() => {
             v-if="field.kind === 'multiline'"
             :id="fieldId(field)"
             class="nature-form__input nature-form__input--multiline"
+            :data-variables="inStep ? '' : undefined"
             rows="4"
             spellcheck="false"
             :placeholder="field.placeholder ?? ''"
@@ -154,6 +152,7 @@ const origin = computed(() => {
             v-else
             :id="fieldId(field)"
             class="nature-form__input"
+            :data-variables="inStep ? '' : undefined"
             :type="field.kind === 'secret' ? 'password' : 'text'"
             :autocomplete="field.kind === 'secret' ? 'off' : undefined"
             spellcheck="false"
@@ -165,7 +164,7 @@ const origin = computed(() => {
         <span v-if="field.hint" class="nature-form__hint">{{ field.hint }}</span>
       </div>
     </div>
-    <p class="nature-form__origin">{{ origin }}</p>
+    <p v-if="origin !== ''" class="nature-form__origin">{{ origin }}</p>
   </div>
 </template>
 
@@ -200,11 +199,6 @@ const origin = computed(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem 0.875rem;
-}
-
-/* Dans le panneau d'une étape, étroit : un champ par ligne. */
-.nature-form--step .nature-form__fields {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .nature-form__field {
@@ -280,5 +274,53 @@ const origin = computed(() => {
 .segmented__option:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+}
+
+/* Dans une étape : ni carte ni tête, un réglage par ligne (la grille de `StepDefinition`). */
+.nature-form--step {
+  gap: 0.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.nature-form--step .nature-form__fields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.375rem;
+}
+
+.nature-form--step .nature-form__field {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+}
+
+.nature-form--step .nature-form__label {
+  font-size: var(--text-body);
+}
+
+.nature-form--step .nature-form__field--wide > .nature-form__label {
+  align-self: start;
+  padding-top: 0.375rem;
+}
+
+.nature-form--step .nature-form__hint {
+  grid-column: 2;
+}
+
+.nature-form--step .nature-form__origin {
+  padding-top: 0;
+  border-top: 0;
+}
+
+@container (max-width: 24rem) {
+  .nature-form--step .nature-form__field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nature-form--step .nature-form__hint {
+    grid-column: 1;
+  }
 }
 </style>

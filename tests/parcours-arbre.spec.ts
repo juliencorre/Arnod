@@ -122,7 +122,8 @@ describe("créer d'abord, nommer sur place (X6, T1, T4 ; 4.1-b)", () => {
       name: "Créer puis lire",
     });
     expect(lastOpened(core)).toMatchObject({
-      content: { kind: "request", path: "commandes/Créer puis lire/etape-1.yml" },
+      content: { kind: "test", path: "commandes/Créer puis lire" },
+      step: { kind: "request", path: "commandes/Créer puis lire/etape-1.yml" },
     });
     expect(document.activeElement).toBe(page().get(".editor__url").element);
   });

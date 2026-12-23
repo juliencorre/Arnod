@@ -32,6 +32,10 @@ export type CommandName =
   | "windows_load"
   | "layout_open"
   | "layout_open_selection"
+  // Test sur une page (docs/plan-test-une-page.md, R1, R2).
+  | "layout_show_step"
+  | "layout_become_test"
+  | "layout_become_request"
   | "layout_activate"
   | "layout_close"
   | "layout_move"
@@ -1354,12 +1358,20 @@ export type ContentRef =
   | { kind: "security"; projectId: string; contract: string }
   | { kind: "load"; projectId: string; test: string };
 
+/**
+ * Étape que montre l'onglet d'un test (docs/plan-test-une-page.md, R1) : une étape requête par le
+ * chemin de sa requête, une autre nature par son identifiant dans le schéma.
+ */
+export type ShownStep = { kind: "request"; path: string } | { kind: "other"; id: string };
+
 /** Onglet de contenu d'une zone (`Tab`). */
 export interface ContentTab {
   id: string;
   content: ContentRef;
   /** Onglet d'aperçu (1.3-a) : ouvert d'un simple clic, remplacé par le prochain aperçu. */
   preview: boolean;
+  /** Onglet d'un test : l'étape qu'il montre, absente tant qu'aucune n'a été montrée (R1). */
+  step?: ShownStep;
 }
 
 /** Place du résultat d'une requête dans sa zone (F6). */
@@ -2269,21 +2281,13 @@ export interface StepView {
   name: string;
   method: HttpMethod | null;
   url: string;
-  assertionCount: number;
   /** Variables extraites par l'étape. */
   extractions: string[];
-  /** Assertions actives et extractions, pour le panneau de l'étape (4.3-c). */
-  assertions: Assertion[];
-  extracts: Extraction[];
   invalid: boolean;
   /** V5 : protocole de la requête (« SOAP » sur la ligne de l'étape, 4.3-f). */
   protocol: Protocol;
   /** V5 : service, opération et options d'une étape SOAP. */
   soap?: SoapSpec;
-  /** V5 : enveloppe d'une étape SOAP (4.3-f). */
-  envelope?: string;
-  /** V5 lot B (3.4-c) : identifiant WS-Security, si l'authentification de l'étape est `wsse`. */
-  wsseUser?: string;
 }
 
 /** Test ouvert dans un onglet (`TestView`, TE2). */
@@ -2298,6 +2302,13 @@ export interface TestView {
   flow: Flow;
   /** Ce que chaque étape du schéma lit et extrait (4.3-a, 4.3-c). */
   info: FlowStepInfo[];
+}
+
+/** Étape retirée d'un test (`commands::flows::StepRemoved`, ER1). */
+export interface StepRemoved {
+  view: TestView;
+  /** Jeton de « Annuler » (`tree_batch_undo`). */
+  undoToken: string;
 }
 
 /** Réponse de `tree_create_test` (`CreatedTest`, NT1). */

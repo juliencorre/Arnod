@@ -92,11 +92,11 @@ describe("étape IHM : libellés (pur)", () => {
 });
 
 describe("écrire une étape IHM (4.3-h, IH1)", () => {
-  it("« + Étape ▾ » insère l'étape IHM du projet, avec une action « Ouvrir »", async () => {
+  it("« ▾ » insère l'étape IHM du projet, avec une action « Ouvrir »", async () => {
     const core = await open((c) => {
       c.steps.pins[BOUTIQUE_TESTS] = { ui: "0.9.0" };
     });
-    await click(page(), ".test button", "+ Étape ▾");
+    await click(page(), ".add__other");
     const option = page()
       .findAll(".picker__option")
       .find((o) => o.text().includes("IHM"));
@@ -108,8 +108,8 @@ describe("écrire une étape IHM (4.3-h, IH1)", () => {
     const added = core.calls.find((c) => c.cmd === "flow_add_step");
     expect(added?.args).toMatchObject({ kind: "nature", nature: "ui" });
     const panel = page().get(".panel");
-    expect(panel.get(".panel__kind").text()).toBe("Étape · IHM");
-    expect(panel.text()).toContain("Actions · 1");
+    expect(panel.get(".panel__kind").text()).toBe("IHM");
+    expect(panel.findAll(".ui-step__action")).toHaveLength(1);
     const address = panel.get<HTMLInputElement>('input[aria-label="Adresse de l\'action 1"]');
     await address.setValue("https://recette.boutique.dev/pay");
     await saved();
@@ -123,9 +123,9 @@ describe("écrire une étape IHM (4.3-h, IH1)", () => {
 
   it("ajoute, change, réordonne et retire des actions", async () => {
     const core = await open();
-    await click(page(), ".step__name", "Payer sur la page de paiement");
+    await click(page(), ".step__row", "Payer sur la page de paiement");
     const panel = page().get(".panel");
-    expect(panel.text()).toContain("Actions · 5");
+    expect(panel.findAll(".ui-step__action")).toHaveLength(5);
     // « Saisir » cible un champ par son libellé.
     await panel.get('select[aria-label="Cible de l\'action 2 par"]').setValue("label");
     await panel.get('input[aria-label="Cible de l\'action 2"]').setValue("Numéro de carte");
@@ -184,14 +184,14 @@ describe("enregistrer dans le navigateur (4.3-h, IH3, R9)", () => {
 
   it("une adresse avec des variables est refusée sans ouvrir le navigateur", async () => {
     const core = await open();
-    await click(page(), ".step__name", "Payer sur la page de paiement");
+    await click(page(), ".step__row", "Payer sur la page de paiement");
     await click(page(), ".panel button", "Enregistrer dans le navigateur");
     expect(core.steps.recording).toBeNull();
     expect(page().get(".toast").text()).toContain("L'adresse contient des variables");
   });
 
   async function recordFrom(core: FakeCore): Promise<UiRecording> {
-    await click(page(), ".step__name", "Payer sur la page de paiement");
+    await click(page(), ".step__row", "Payer sur la page de paiement");
     await page().get('.panel input[aria-label="Adresse de l\'action 1"]').setValue(PAGE);
     await saved();
     await click(page(), ".panel button", "Enregistrer dans le navigateur");
@@ -271,9 +271,8 @@ describe("étape IHM exécutée (4.3-i, IH2)", () => {
 
   it("montre la capture, chaque action, l'extrait, la console et le réseau", async () => {
     const core = await open(executed);
-    await click(page(), ".test button", "Exécuter le test");
-    await click(page(), ".zone__tab-button", "Clients");
-    await click(page(), ".step__name", "Payer sur la page de paiement");
+    await click(page(), ".test__bar button", "Exécuter le test");
+    await click(page(), ".step__row", "Payer sur la page de paiement");
     await flushPromises();
     const panel = page().get(".panel");
     expect(panel.get(".panel__verdict").text()).toBe("✓ Réussie · 2,3 s · 5/5 actions");
@@ -287,9 +286,12 @@ describe("étape IHM exécutée (4.3-i, IH2)", () => {
     const shot = panel.get<HTMLImageElement>(".ui-run__image");
     expect(shot.attributes("src")).toBe("data:image/png;base64,QUFB");
     expect(panel.text()).toContain("Capture après l'action 5");
-    expect(panel.text()).toContain("Boutique · Paiement");
+    expect(panel.get(".ui-run__page").attributes("title")).toBe("Boutique · Paiement");
     expect(panel.text()).toContain("« Payer »");
-    expect(panel.text()).toContain("paymentRef ← PAY-9921");
+    expect(panel.findAll(".ui-run__given code").map((c) => c.text())).toEqual([
+      "paymentRef",
+      "PAY-9921",
+    ]);
     // Pas à pas : la capture après l'action 2.
     await click(page(), ".ui-run__step", "Saisir");
     await flushPromises();
@@ -307,7 +309,9 @@ describe("étape IHM exécutée (4.3-i, IH2)", () => {
       "POST https://recette.boutique.dev/api/pay · 201",
     );
     await click(page(), ".panel [role='tab']", "Définition");
-    expect(page().get(".panel").text()).toContain("✓ 5/5 · 2,3 s");
+    // Les actions se modifient ; le résultat reste à côté du nom.
+    expect(page().findAll(".panel .ui-step__action")).toHaveLength(5);
+    expect(page().get(".panel__verdict").text()).toBe("✓ Réussie · 2,3 s · 5/5 actions");
   });
 
   it("une action en échec dit pourquoi ; les suivantes ne sont pas jouées", async () => {
@@ -335,9 +339,8 @@ describe("étape IHM exécutée (4.3-i, IH2)", () => {
         },
       });
     });
-    await click(page(), ".test button", "Exécuter le test");
-    await click(page(), ".zone__tab-button", "Clients");
-    await click(page(), ".step__name", "Payer sur la page de paiement");
+    await click(page(), ".test__bar button", "Exécuter le test");
+    await click(page(), ".step__row", "Payer sur la page de paiement");
     await flushPromises();
     const panel = page().get(".panel");
     expect(panel.get(".panel__verdict").text()).toContain("En échec");
