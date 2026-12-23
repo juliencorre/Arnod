@@ -72,9 +72,14 @@ fn nature(id: &str, name: &str, nature: &str, subject: &str, values: &[(&str, &s
 }
 
 async fn run(f: &Fixture, folder: &str) -> RunView {
+    run_only(f, folder, None).await
+}
+
+/// Run de `folder`, limité à `only` s'il est donné.
+async fn run_only(f: &Fixture, folder: &str, only: Option<Vec<String>>) -> RunView {
     let started = f
         .bench
-        .start_run(&f.ctx, folder, "Local", None, false)
+        .start_run(&f.ctx, folder, "Local", only, false)
         .unwrap();
     for _ in 0..500 {
         let view = f.bench.run_status(started.id).unwrap();
@@ -94,7 +99,11 @@ fn line<'a>(view: &'a RunView, name: &str) -> &'a RunItem {
 }
 
 /// Un test de « nuit » : `steps` enchaînées dans l'ordre.
-fn save(f: &Fixture, mut steps: Vec<Step>) {
+fn save(f: &Fixture, steps: Vec<Step>) {
+    save_in(f, "nuit", steps);
+}
+
+fn save_in(f: &Fixture, folder: &str, mut steps: Vec<Step>) {
     let ids: Vec<String> = steps.iter().map(|s| s.id.clone()).collect();
     for (i, step) in steps.iter_mut().enumerate() {
         step.next = Some(ids.get(i + 1).cloned().unwrap_or_else(|| END.to_owned()));
@@ -103,7 +112,7 @@ fn save(f: &Fixture, mut steps: Vec<Step>) {
         on_failure: OnFailure::Stop,
         steps,
     };
-    flows::save_flow(&f.ctx.root, "nuit", Some(&flow)).unwrap();
+    flows::save_flow(&f.ctx.root, folder, Some(&flow)).unwrap();
 }
 
 #[test]
@@ -165,6 +174,32 @@ async fn b2_une_etape_batch_joue_sa_commande_avec_les_variables_du_test() {
         check.error
     );
     assert_eq!(view.tests[0].status, ItemStatus::Failed);
+}
+
+/// R4 (`docs/plan-accueil-du-projet.md`) : un test sans requête et l'utilisation d'un template se
+/// jouent depuis une sélection comme les autres, et leur verdict est retenu.
+#[tokio::test]
+async fn r4_une_selection_joue_un_test_sans_requete_et_un_template() {
+    let f = fixture();
+    let root = &f.ctx.root;
+    pin(&f, "batch");
+    save(&f, vec![nature("b", "Lancer", "batch", "echo ok", &[])]);
+    crate::template::create(root, "nuit", "Traiter", "", &[], true).unwrap();
+    tree::create_folder(root, "", "jour").unwrap();
+    save_in(
+        &f,
+        "jour",
+        vec![nature("b", "Lancer", "batch", "exit 3", &[])],
+    );
+
+    let chosen = ["jour".to_owned(), "nuit".to_owned()];
+    let only = tree::batch::playable(root, &chosen).unwrap();
+    let view = run_only(&f, "", Some(only)).await;
+    let played: Vec<&str> = view.items.iter().map(|i| i.path.as_str()).collect();
+    assert_eq!(played, ["jour#b", "nuit"]);
+    let statuses = f.bench.statuses(&f.ctx);
+    assert!(!statuses["jour"].passed);
+    assert!(statuses["nuit"].passed);
 }
 
 #[tokio::test]

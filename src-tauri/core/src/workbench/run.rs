@@ -28,6 +28,7 @@ use crate::request::model::{Method, Pair, Protocol, Request, Scalar, ScriptSourc
 use crate::request::resolve::{self, Variables};
 use crate::request::{file, inherit};
 use crate::script::{self, Phase, ScriptRequest};
+use crate::statuses::StatusFailure;
 use crate::steps::run::StepRunResult;
 use crate::template;
 use crate::tree::{self, TreeNode};
@@ -345,6 +346,16 @@ impl Builder<'_> {
         }
         (kept, self.plan)
     }
+}
+
+/// « 2 étapes réussies sur 3 jouées ».
+fn steps_passed(passed: usize, played: usize) -> String {
+    let s = |n: usize| if n > 1 { "s" } else { "" };
+    format!(
+        "{passed} étape{0} réussie{0} sur {played} jouée{1}",
+        s(passed),
+        s(played)
+    )
 }
 
 fn phase_key(phase: HookPhase) -> &'static str {
@@ -1088,6 +1099,13 @@ impl Workbench {
                 let detail = format!("{}/{}", result.passed_steps, result.total_steps);
                 let passed = result.passed;
                 let cancelled = handle.cancel.is_cancelled();
+                if !cancelled {
+                    let reason = result
+                        .message
+                        .clone()
+                        .unwrap_or_else(|| steps_passed(result.passed_steps, result.total_steps));
+                    self.end_instance(ctx, path, passed, reason);
+                }
                 self.update(ctx, handle, *item, move |i| {
                     i.flow.detail = Some(detail);
                     i.error = result.message;
@@ -1104,7 +1122,8 @@ impl Workbench {
         }
     }
 
-    /// Note la fin d'un test joué par son schéma (R5).
+    /// Note la fin d'un test joué par son schéma (R5) et son verdict (`statuses.json`, R1 de
+    /// l'accueil du projet).
     fn end_test(
         &self,
         ctx: &ProjectCtx,
@@ -1114,9 +1133,23 @@ impl Workbench {
         reason: Option<String>,
         failed_step: Option<String>,
     ) {
+        let mut failure = None;
         // Diffusé avec le changement suivant (ligne d'un autre test, fin du run).
-        let _ = ctx;
         if let Ok(mut view) = handle.view.lock() {
+            if !passed {
+                let line = failed_step.as_ref().and_then(|step| {
+                    view.items.iter().find(|i| {
+                        i.test.as_deref() == Some(path) && i.flow.step_id.as_ref() == Some(step)
+                    })
+                });
+                // Le statut d'une requête dit déjà son échec.
+                if line.is_none_or(|line| line.flow.kind != StepKind::Request) {
+                    failure = Some(StatusFailure {
+                        step: failed_step.clone(),
+                        reason: line.and_then(|l| l.error.clone()).or(reason.clone()),
+                    });
+                }
+            }
             view.ends.retain(|e| e.test != path);
             view.ends.push(TestEnd {
                 test: path.to_owned(),
@@ -1126,17 +1159,30 @@ impl Workbench {
             });
             view.tests = super::run_tests_with(&view.items, &view.ends);
         }
+        self.record_test(ctx, path, passed, failure);
+    }
+
+    /// Verdict d'une utilisation de template : son contenu n'a pas de statut dans le projet.
+    fn end_instance(&self, ctx: &ProjectCtx, path: &str, passed: bool, reason: String) {
+        let failure = (!passed).then_some(StatusFailure {
+            step: None,
+            reason: Some(reason),
+        });
+        self.record_test(ctx, path, passed, failure);
     }
 
     /// Une unité qui n'est pas jouée parce qu'un Avant a échoué (R13).
     fn skip_unit(&self, ctx: &ProjectCtx, handle: &RunHandle, unit: &Unit, reason: &str) {
         match unit {
             Unit::Request { item } | Unit::Instance { item, .. } => {
-                let reason = reason.to_owned();
+                let shown = reason.to_owned();
                 self.update(ctx, handle, *item, move |i| {
                     i.status = ItemStatus::Failed;
-                    i.error = Some(reason);
+                    i.error = Some(shown);
                 });
+                if let Unit::Instance { path, .. } = unit {
+                    self.end_instance(ctx, path, false, reason.to_owned());
+                }
             }
             Unit::Test { path, items, .. } => {
                 for index in items.values() {

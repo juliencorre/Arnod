@@ -198,6 +198,7 @@ import type {
   RenderedBody,
   ResponseFormat,
   CreatedTest,
+  PastedTest,
   TestView,
   VariableUser,
   PathGeneralization,
@@ -844,6 +845,13 @@ export const ipc = {
     parent: string,
     name: string | null = null,
   ): Promise<CreatedTest> => call<CreatedTest>("tree_create_test", { project, parent, name }),
+
+  /**
+   * Test d'une étape d'après une adresse ou une commande cURL collée dans l'accueil d'un projet
+   * (docs/plan-accueil-du-projet.md, PA3) ; ses secrets vont au coffre, dans `environment`.
+   */
+  treeCreateFromText: (project: string, text: string, environment: string): Promise<PastedTest> =>
+    call<PastedTest>("tree_create_from_text", { project, text, environment }),
 
   /** « + Étape » : étape suivante du test ; renvoie son chemin (NT2). */
   treeAddStep: (project: string, test: string): Promise<string> =>

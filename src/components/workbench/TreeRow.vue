@@ -34,7 +34,7 @@ import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import StatusCount from "@/components/workbench/StatusCount.vue";
 import StatusMark from "@/components/workbench/StatusMark.vue";
-import { countStatuses, requestPaths } from "@/lib/status";
+import { countNode, hasVerdict } from "@/lib/status";
 import { initial } from "@/lib/sync";
 import { highlight, matchedByUrl, type TreeFilter } from "@/lib/treeFilter";
 import {
@@ -162,15 +162,15 @@ const byUrl = computed(
 const openRow = inject(TREE_OPEN_ROW, null);
 /** Requête, étape, test ou dossier que montre l'onglet actif de cette fenêtre. */
 const isSelected = computed(() => openRow?.value === props.node.path);
-/** Dernière exécution de la requête, ou des requêtes du dossier (ST1, ST2). */
+/** Le test, ou l'utilisation d'un template, a son propre résultat (PA10 de l'accueil du projet). */
+const judged = computed(() => hasVerdict(props.node));
+/** Dernière exécution de la requête ou du test, sinon compte du dossier (ST1, ST2). */
 const status = computed(() =>
-  props.node.kind === "request"
+  props.node.kind === "request" || judged.value
     ? (workbench.statuses[props.projectId]?.[props.node.path] ?? null)
     : null,
 );
-const folderCount = computed(() =>
-  countStatuses(requestPaths(props.node), workbench.statuses[props.projectId]),
-);
+const folderCount = computed(() => countNode(props.node, workbench.statuses[props.projectId]));
 const dirty = computed(
   () =>
     props.node.kind === "request" && workbench.isDirty(`${props.projectId}::${props.node.path}`),
@@ -827,11 +827,12 @@ function toggleFromChevron(): void {
             ><span aria-hidden="true">⟲</span><span class="visually-hidden">à revoir</span></span
           >
           <!-- 1.2-h : un test se lit comme une requête, sa marque seule ; un dossier, son compte. -->
+          <StatusMark v-if="judged" class="row__status row__count" :status="status" test />
           <StatusCount
+            v-else
             class="row__count"
             :count="folderCount"
             :fallback="node.requestCount"
-            :mark-only="isTest"
           />
         </template>
         <template v-else>
@@ -1107,7 +1108,7 @@ function toggleFromChevron(): void {
   background: var(--color-chip);
 }
 
-/* Compte et marque : StatusCount (texte estompé, puis ✓ ou ✕) ; ne pas les fixer ici. */
+/* Compte et marque : StatusCount et StatusMark (texte estompé, ✓ ou ✕) ; ne pas les fixer ici. */
 .row__count {
   margin-left: auto;
 }

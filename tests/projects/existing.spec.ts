@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { installFakeCore } from "../fakeCore";
 import { BOUTIQUE, boutiqueSnapshot } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
+import { chooseWorkspaceCommand } from "../switcher";
 
 let wrapper: AppWrapper | undefined;
 
@@ -62,8 +63,7 @@ describe("importer un projet existant (P12, par l'import unique AM40)", () => {
     };
     core.imports.picked = path;
     wrapper = await mountApp();
-    await wrapper.get("main .add-card").trigger("click");
-    await flushPromises();
+    await chooseWorkspaceCommand(wrapper, "Ajouter un projet existant…");
 
     await clickChoice(wrapper, "Importer…");
     await chooseFolder(wrapper);
@@ -88,8 +88,7 @@ describe("importer un projet existant (P12, par l'import unique AM40)", () => {
   it("ne fait rien si le sélecteur est annulé", async () => {
     const core = installFakeCore(boutiqueSnapshot());
     wrapper = await mountApp();
-    await wrapper.get("main .add-card").trigger("click");
-    await flushPromises();
+    await chooseWorkspaceCommand(wrapper, "Ajouter un projet existant…");
 
     await clickChoice(wrapper, "Importer…");
     await chooseFolder(wrapper);
@@ -104,8 +103,7 @@ describe("importer un projet existant (P12, par l'import unique AM40)", () => {
     const core = installFakeCore(boutiqueSnapshot());
     core.imports.picked = "/home/julien/vide";
     wrapper = await mountApp();
-    await wrapper.get("main .add-card").trigger("click");
-    await flushPromises();
+    await chooseWorkspaceCommand(wrapper, "Ajouter un projet existant…");
 
     await clickChoice(wrapper, "Importer…");
     await chooseFolder(wrapper);

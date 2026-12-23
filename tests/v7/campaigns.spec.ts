@@ -141,6 +141,23 @@ describe("validation d'une version métier (6.3-a, CP1)", () => {
   });
 });
 
+describe("« Nouvelle campagne… » de l'accueil du projet (PA2)", () => {
+  it("s'ouvre dans la validation de la version en cours ; sans validation, la crée d'abord", async () => {
+    const { core } = await withCampaigns();
+    const store = useCampaignsStore();
+    await store.startCampaign(BOUTIQUE_TESTS);
+    const known = store.lists[BOUTIQUE_TESTS]?.validations ?? [];
+    const current = known.find((v) => v.state === "inProgress") ?? known.at(-1);
+    expect(store.dialog).toMatchObject({ kind: "newCampaign", version: current?.version });
+
+    core.campaigns.projects = {};
+    store.dialog = null;
+    await store.load(BOUTIQUE_TESTS);
+    await store.startCampaign(BOUTIQUE_TESTS);
+    expect(store.dialog).toMatchObject({ kind: "newValidation", version: null });
+  });
+});
+
 describe("campagnes (6.3-b, 4.9-c, 6.3-c, CP2, CP3)", () => {
   it("une campagne par étiquettes prend les tests étiquetés ; « Créer et lancer » la joue", async () => {
     const { app, core } = await withCampaigns();

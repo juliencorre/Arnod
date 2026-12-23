@@ -3,8 +3,10 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { useDialogStore } from "@/stores/dialogs";
+import { useWorkbenchStore } from "@/stores/workbench";
 
 import { DEFAULT_LOCATION, installFakeCore } from "../fakeCore";
+import { newRequest } from "../fakeWorkbench";
 import {
   BOUTIQUE,
   BOUTIQUE_TESTS,
@@ -72,7 +74,7 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
     expect(wrapper.get("main h1").text()).toBe("boutique-tests");
     // Projet vide : quatre points de départ (1.2-d, lot D).
     expect(wrapper.get("main").text()).toContain("Par où commencer ?");
-    expect(wrapper.findAll("main .start__card h3").map((h) => h.text())).toEqual([
+    expect(wrapper.findAll("main .starts__card h3").map((h) => h.text())).toEqual([
       "Reprendre l'existant",
       "Décrire un contrat de service",
       "Écrire un test",
@@ -88,6 +90,22 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
     await toast.get(".toast__action").trigger("click");
     await flushPromises();
     expect(useDialogStore().addToWorkspaces).toEqual({ projectId: "p-boutique-tests" });
+  });
+
+  it("à côté d'onglets ouverts, l'accueil du nouveau projet prend un onglet en aperçu (PA1)", async () => {
+    const core = installFakeCore(boutiqueSnapshot());
+    core.workbench.requests.set("sante.yml", newRequest("Santé"));
+    wrapper = await mountApp();
+    await useWorkbenchStore().openRequest(BOUTIQUE_TESTS, "sante.yml");
+    useDialogStore().openNewProject(null);
+    await flushPromises();
+    await wrapper.get("dialog[open] form input").setValue("paiements");
+    await wrapper.get("dialog[open] form").trigger("submit");
+    await flushPromises();
+
+    expect(wrapper.get(".zone__tab--active .zone__name").text()).toBe("paiements");
+    expect(wrapper.get(".zone__tab--active").classes()).toContain("zone__tab--preview");
+    expect(wrapper.findAll(".zone__tab")).toHaveLength(2);
   });
 
   it("la fenêtre « Nouveau projet » crée un workspace sans se fermer et y range le projet (1.1-a bis)", async () => {

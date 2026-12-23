@@ -113,7 +113,7 @@ const running = computed(() => run.value !== null && !run.value.finished && verd
 
 /**
  * « ✓ Réussi », « il y a 5 min », ou « ◐ En cours · 3/5 » : le run du projet s'il a joué ce test
- * (`link` : un clic l'ouvre), sinon la dernière exécution de ses requêtes.
+ * (`link` : un clic l'ouvre), sinon le résultat gardé de sa dernière exécution.
  */
 const last = computed(() => {
   const current = run.value;
@@ -134,11 +134,10 @@ const last = computed(() => {
     const where = test.failedStep === null ? "" : ` à l'étape ${String(test.failedStep)}`;
     return { text: `✕ En échec${where}`, ago, tone: "ko", link: true };
   }
-  const statuses = workbench.statuses[props.projectId] ?? {};
-  const known = (view.value?.steps ?? []).flatMap((s) => statuses[s.path] ?? []);
-  if (known.length === 0) return null;
-  const ago = formatAgo(Math.max(...known.map((s) => s.at)));
-  return known.every((s) => s.passed)
+  const kept = workbench.statuses[props.projectId]?.[props.path];
+  if (!kept) return null;
+  const ago = formatAgo(kept.at);
+  return kept.passed
     ? { text: "✓ Réussi", ago, tone: "ok", link: false }
     : { text: "✕ En échec", ago, tone: "ko", link: false };
 });

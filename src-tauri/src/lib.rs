@@ -282,6 +282,7 @@ pub fn run() {
             // Lot E : tests et étapes.
             commands::test_steps::test_read,
             commands::test_steps::tree_create_test,
+            commands::test_steps::tree_create_from_text,
             commands::test_steps::tree_add_step,
             commands::test_steps::request_variable_users,
             commands::flows::flow_save,

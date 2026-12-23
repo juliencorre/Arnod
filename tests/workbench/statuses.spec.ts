@@ -1,15 +1,17 @@
 /**
  * Résultat de la dernière exécution dans la barre latérale
- * (`docs/plan-fin-premier-usage.md`, ST1 à ST4 ; règles R4 à R6 testées dans le cœur).
+ * (`docs/plan-fin-premier-usage.md`, ST1 à ST4 ; règles R4 à R6 testées dans le cœur), et résultat
+ * d'un test, donné par son dernier run (`docs/plan-accueil-du-projet.md`, PA10).
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { countStatuses, countTitle } from "@/lib/status";
+import { countNode, countStatuses, countTitle, lastPlayed } from "@/lib/status";
+import type { RequestStatuses, TreeNode } from "@/types/ipc";
 
 import { cssValue } from "../css";
-import { okOutcome } from "../fakeWorkbench";
+import { buildTree, createFakeWorkbench, newRequest, okOutcome } from "../fakeWorkbench";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
 import { click, openProject } from "./helpers";
@@ -39,6 +41,54 @@ describe("comptage des statuts (R6)", () => {
     expect(count).toEqual({ passed: 1, executed: 2, total: 3 });
     expect(countTitle(count)).toBe("1 réussie sur 2 exécutées (3 requêtes)");
     expect(countStatuses(["a"], undefined)).toEqual({ passed: 0, executed: 0, total: 1 });
+  });
+
+  /** « Achats » range deux tests : « Payer » (deux requêtes) et « Relire », sans requête. */
+  function purchases(): TreeNode {
+    const wb = createFakeWorkbench();
+    wb.folders = new Set(["Achats", "Achats/Payer", "Achats/Relire"]);
+    wb.requests.set("Achats/Payer/creer.yml", newRequest("Créer", { seq: 1 }));
+    wb.requests.set("Achats/Payer/payer.yml", newRequest("Payer", { seq: 2 }));
+    const [node] = buildTree(wb);
+    if (node?.kind !== "folder") throw new Error("dossier attendu");
+    // Un dossier dont les étapes sont manuelles est un test pour le cœur.
+    const children = node.children.map((c) => (c.name === "Relire" ? { ...c, test: true } : c));
+    return { ...node, children };
+  }
+  const PLAYED: RequestStatuses = {
+    "Achats/Payer/creer.yml": { passed: true, at: 1 },
+    "Achats/Payer/payer.yml": { passed: true, at: 2 },
+  };
+
+  it("un test arrêté par une étape qui n'est pas une requête compte un échec (PA10)", () => {
+    const statuses: RequestStatuses = {
+      ...PLAYED,
+      "Achats/Payer": { passed: false, at: 3, failure: { step: "s3", reason: "total nul" } },
+    };
+    const count = countNode(purchases(), statuses);
+    expect(count).toEqual({ passed: 2, executed: 3, total: null });
+    expect(countTitle(count)).toBe("2 réussies sur 3 exécutées");
+    expect(lastPlayed(purchases(), statuses)).toEqual({ passed: false, at: 3 });
+  });
+
+  it("un test sans requête compte pour une exécution ; jamais joué, il ne compte pas", () => {
+    expect(countNode(purchases(), PLAYED)).toEqual({ passed: 2, executed: 2, total: 2 });
+    const relu = { ...PLAYED, "Achats/Relire": { passed: true, at: 9 } };
+    expect(countNode(purchases(), relu)).toEqual({ passed: 3, executed: 3, total: null });
+    expect(lastPlayed(purchases(), relu)).toEqual({ passed: true, at: 9 });
+    expect(lastPlayed(purchases(), {})).toBeNull();
+  });
+
+  it("un test réussi l'est en entier, même si une requête d'une autre branche a échoué avant", () => {
+    const statuses: RequestStatuses = {
+      ...PLAYED,
+      "Achats/Payer/payer.yml": { passed: false, at: 2 },
+      "Achats/Payer": { passed: true, at: 5 },
+    };
+    expect(countNode(purchases(), statuses)).toEqual({ passed: 2, executed: 2, total: 2 });
+    // L'échec d'une requête est déjà compté : le résultat du test ne l'ajoute pas une seconde fois.
+    const failed = { ...statuses, "Achats/Payer": { passed: false, at: 2 } };
+    expect(countNode(purchases(), failed)).toEqual({ passed: 1, executed: 2, total: 2 });
   });
 });
 
@@ -70,11 +120,27 @@ describe("statuts dans la barre latérale (ST1 à ST4)", () => {
         "Clients/creer.yml": { passed: true, at: 2 },
       };
     }));
-    const count = row("Clients").get(".row__count");
-    expect(count.find(".status-count__ratio").exists()).toBe(false);
-    expect(count.get(".status-count__mark").text()).toBe("✓");
-    expect(count.classes()).toContain("status-count--ok");
-    expect(count.attributes("title")).toBe("2 réussies sur 2 exécutées (2 requêtes)");
+    const mark = row("Clients").get(".row__count");
+    expect(mark.find(".status-count__ratio").exists()).toBe(false);
+    expect(mark.classes()).toContain("status-mark--ok");
+    expect(mark.text()).toBe("✓, réussi");
+    expect(mark.attributes("title")).toMatch(/^Réussi le /);
+  });
+
+  it("un test dont une étape sans requête a échoué porte ✕, ses requêtes réussies ou non (PA10)", async () => {
+    ({ app } = await openProject((c) => {
+      c.workbench.statuses = {
+        "Clients/lister.yml": { passed: true, at: 1 },
+        "Clients/creer.yml": { passed: true, at: 2 },
+      };
+      c.workbench.testEnds = {
+        Clients: { passed: false, at: 2, failure: { step: "remise", reason: "total nul" } },
+      };
+    }));
+    expect(row("Lister").get(".row__status").classes()).toContain("status-mark--ok");
+    const mark = row("Clients").get(".row__count");
+    expect(mark.classes()).toContain("status-mark--ko");
+    expect(mark.text()).toBe("✕, en échec");
   });
 
   it("1.2-h : le compte en texte estompé, la marque verte ou rouge, sans pastille", () => {
@@ -115,9 +181,8 @@ describe("statuts dans la barre latérale (ST1 à ST4)", () => {
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
     expect(row("Lister").get(".row__status").text()).toContain("✕");
-    expect(row("Clients").get(".row__count").attributes("title")).toBe(
-      "0 réussie sur 1 exécutée (2 requêtes)",
-    );
+    // « Clients » est un test : une étape en échec, renvoyée seule, le met en échec.
+    expect(row("Clients").get(".row__count").attributes("title")).toMatch(/^En échec le /);
   });
 
   it("suit les statuts diffusés par le cœur (ST3)", async () => {

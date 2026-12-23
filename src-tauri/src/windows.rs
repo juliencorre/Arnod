@@ -687,6 +687,7 @@ mod tests {
                     passed: false,
                     at: 7,
                     http_status: Some(500),
+                    failure: None,
                 },
             )]),
         };

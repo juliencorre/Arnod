@@ -46,7 +46,7 @@ struct Hit {
 }
 
 /// Type du corps du formulaire REST d'après le `Content-Type`.
-fn body_type(headers: &[(String, String)]) -> &'static str {
+pub(crate) fn body_type(headers: &[(String, String)]) -> &'static str {
     let content_type = headers
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case("Content-Type"))

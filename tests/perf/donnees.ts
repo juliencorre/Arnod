@@ -24,6 +24,7 @@ import type {
 import { installFakeCore, type FakeCore } from "../fakeCore";
 import { handleContracts } from "../fakeContracts";
 import { handleResponse } from "../fakeResponse";
+import { publishedStatuses } from "../fakeStatuses";
 import { tab } from "../fakeWindows";
 import { groupsOf, handleWorkbench, newRequest, okOutcome, runOf, testsOf } from "../fakeWorkbench";
 import { project, workspace } from "../fixtures";
@@ -250,7 +251,7 @@ export function statutsChanges(core: FakeCore, nombre: number, tour: number): Re
     if (status) statuses[path] = { passed: (i + tour) % 2 === 0, at: status.at + tour + 1 };
     i += 1;
   }
-  return statuses;
+  return publishedStatuses({ statuses, testEnds: core.workbench.testEnds });
 }
 
 // --- Éditeur ---------------------------------------------------------------------

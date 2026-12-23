@@ -25,21 +25,10 @@ const NAME_LENGTH: usize = 60;
 /// Exigences « À traiter en priorité » (6.2-d).
 const MAX_PRIORITIES: usize = 6;
 
-/// Dernier résultat d'un test : ses requêtes jouées (`statuses.json`). Une requête en échec le met
-/// en échec ; aucune requête jouée : aucun résultat.
+/// Dernier résultat d'un test : son verdict dans les statuts du poste
+/// (`docs/plan-accueil-du-projet.md`, R1) ; jamais joué : aucun résultat.
 pub fn test_result(test: &str, statuses: &Statuses) -> Option<bool> {
-    let prefix = format!("{test}/");
-    let mut any = false;
-    for (path, status) in statuses {
-        if !path.starts_with(&prefix) || path[prefix.len()..].contains('/') {
-            continue;
-        }
-        if !status.passed {
-            return Some(false);
-        }
-        any = true;
-    }
-    any.then_some(true)
+    statuses.get(test).map(|status| status.passed)
 }
 
 /// Une exigence que couvre un test (« Couvre », 6.2-c).

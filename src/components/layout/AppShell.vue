@@ -159,7 +159,11 @@ const detachHover = ref(false);
         <MissingSecrets />
         <main ref="main" class="shell__main" tabindex="-1">
           <AllProjects v-if="allView" :highlight-project-id="allView.highlightProjectId" />
-          <WorkspaceHome v-else-if="workspaceView" :workspace-id="workspaceView.workspaceId" />
+          <WorkspaceHome
+            v-else-if="workspaceView"
+            :key="workspaceView.workspaceId"
+            :workspace-id="workspaceView.workspaceId"
+          />
           <ProjectView
             v-else-if="projectView"
             :project-id="projectView.projectId"

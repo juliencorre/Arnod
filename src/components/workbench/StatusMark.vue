@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
- * Résultat de la dernière exécution d'une requête (ST1) : ✓ vert ou ✕ rouge, jamais la couleur
- * seule, avec la date en titre et le résultat lu par les lecteurs d'écran. Dans la colonne des
- * marques de la barre latérale (1.2-h), commune aux dossiers (StatusCount).
+ * Résultat de la dernière exécution d'une requête (ST1) ou d'un test (`test`, PA10) : ✓ vert ou ✕
+ * rouge, jamais la couleur seule, avec la date en titre et le résultat lu par les lecteurs d'écran.
+ * Dans la colonne des marques de la barre latérale (1.2-h), commune aux dossiers (StatusCount).
  */
 import { statusTitle } from "@/lib/status";
 import type { RequestStatus } from "@/types/ipc";
 
-defineProps<{ status: RequestStatus | null }>();
+defineProps<{ status: RequestStatus | null; test?: boolean }>();
 </script>
 
 <template>
@@ -15,10 +15,12 @@ defineProps<{ status: RequestStatus | null }>();
     v-if="status"
     class="status-mark"
     :class="status.passed ? 'status-mark--ok' : 'status-mark--ko'"
-    :title="statusTitle(status)"
+    :title="statusTitle(status, test)"
   >
     <span aria-hidden="true">{{ status.passed ? "✓" : "✕" }}</span>
-    <span class="visually-hidden">, {{ status.passed ? "réussie" : "en échec" }}</span>
+    <span class="visually-hidden"
+      >, {{ !status.passed ? "en échec" : test ? "réussi" : "réussie" }}</span
+    >
   </span>
 </template>
 

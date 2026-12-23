@@ -31,6 +31,8 @@ import { handleInput } from "./fakeInput";
 import { handleTrials } from "./fakeTrials";
 import { handleTransfer } from "./fakeTransfer";
 import { handleBatch } from "./fakeBatch";
+import { handlePaste } from "./fakePaste";
+import { publishedStatuses } from "./fakeStatuses";
 import { handleV3, newUploads, type FakeUploads } from "./fakeV3";
 import { handleV4 } from "./fakeV4";
 import {
@@ -248,11 +250,12 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
   }
 
   /** Exécutions : ce qu'elles jouent devient le dernier résultat de chaque requête (E9). */
-  const RUNS = new Set(["run_start", "run_retry_failures", "contract_run"]);
+  const RUNS = new Set(["run_start", "run_selection", "run_retry_failures", "contract_run"]);
   /** Commandes après lesquelles le cœur diffuse les statuts des requêtes (R4). */
   const STATUS_CHANGES = new Set([
     ...RUNS,
     "request_send",
+    "run_manual_answer",
     "run_ignore_check",
     "result_ignore_check",
     "result_unignore_check",
@@ -627,8 +630,13 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         const iface = handleInterface(core.interface, cmd, args);
         if (iface !== undefined) return iface;
         // Version 2, lot A : recherche Ctrl+K.
-        if (cmd === "search_query")
-          return fakeSearch(core.workbench, core.contracts, String(args.text));
+        if (cmd === "search_query") {
+          const scope = args.workspace as string | null;
+          const projects = state.projects.filter(
+            (p) => scope === null || p.workspaceIds.includes(scope),
+          );
+          return fakeSearch(core.workbench, core.contracts, projects, String(args.text));
+        }
         // Version 2, lots E et F : synchronisation Git.
         const synced = handleSync(core.sync, cmd, args);
         if (synced !== undefined) return synced;
@@ -771,6 +779,9 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         // Version 4 : schémas, Avant / Après, jeux de données, templates, « Plus ».
         const v4 = handleV4(core.workbench, cmd, args);
         if (v4 !== undefined) return v4;
+        // Test créé d'après une adresse ou une commande cURL collée (1.2-d).
+        const pasted = handlePaste(core.workbench, cmd, args);
+        if (pasted !== undefined) return pasted;
         // Sélection multiple (4.1-a quater).
         const batched = handleBatch(core.workbench, cmd, args);
         if (batched !== undefined) {
@@ -803,7 +814,7 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           // Le cœur diffuse les statuts après chaque exécution (R4).
           void core.emit("arnod://statuts", {
             projectId: String(args.project),
-            statuses: structuredClone(core.workbench.statuses),
+            statuses: publishedStatuses(core.workbench),
           });
         }
         if (cmd === "request_send") {

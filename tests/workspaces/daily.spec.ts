@@ -14,6 +14,7 @@ import {
   workspace,
 } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
+import { chooseWorkspace, chooseWorkspaceCommand } from "../switcher";
 
 let wrapper: AppWrapper | undefined;
 
@@ -57,12 +58,24 @@ function richSnapshot() {
 }
 
 describe("vue d'un workspace (2a, W3, W7)", () => {
-  it("affiche ses projets en cartes et la carte d'ajout", async () => {
+  it("affiche ses projets en cartes, un seul bouton plein et le reste sous « ⋯ » (PA9)", async () => {
     installFakeCore(boutiqueSnapshot());
     wrapper = await mountApp();
 
     expect(cardNames(wrapper)).toEqual(["boutique-tests", "auth-sso"]);
-    expect(wrapper.get("main").text()).toContain("+ Ajouter un projet");
+    expect(wrapper.get("main .workspace-home__heading").text()).toBe("Boutique2 projets");
+    const filled = wrapper.findAll("main .button--primary").map((b) => b.text());
+    expect(filled).toEqual(["+ Nouveau projet"]);
+    await wrapper.get(".workspace-home__more").trigger("click");
+    await flushPromises();
+    const labels = wrapper.findAll('main [role="menuitem"] > .menu__text');
+    expect(labels.map((item) => item.text())).toEqual([
+      "Renommer",
+      "Changer la couleur",
+      "Ajouter un projet existant…",
+      "Ouvrir un dossier…",
+      "Importer…",
+    ]);
     const sidebarProjects = wrapper.findAll("aside .project__main").map((b) => b.text());
     // 1.2-h : le nom seul, sans pastille-lettre devant.
     expect(sidebarProjects).toEqual(["boutique-tests", "auth-sso"]);
@@ -72,7 +85,7 @@ describe("vue d'un workspace (2a, W3, W7)", () => {
     const core = installFakeCore(boutiqueSnapshot());
     wrapper = await mountApp();
 
-    await button(wrapper.get("main"), "Renommer").trigger("click");
+    await chooseWorkspaceCommand(wrapper, "Renommer");
     const input = wrapper.get<HTMLInputElement>("main form input");
     expect(input.element.value).toBe("Boutique");
 
@@ -94,15 +107,92 @@ describe("vue d'un workspace (2a, W3, W7)", () => {
     expect(wrapper.find("main form").exists()).toBe(false);
   });
 
-  it("Échap annule le renommage", async () => {
+  it("Échap annule le renommage, le focus revient à « ⋯ »", async () => {
     const core = installFakeCore(boutiqueSnapshot());
     wrapper = await mountApp();
-    await button(wrapper.get("main"), "Renommer").trigger("click");
+    await chooseWorkspaceCommand(wrapper, "Renommer");
 
     await wrapper.get("main form").trigger("keydown", { key: "Escape" });
 
     expect(wrapper.find("main form").exists()).toBe(false);
     expect(core.commands()).not.toContain("workspace_rename");
+    expect(document.activeElement).toBe(wrapper.get(".workspace-home__more").element);
+  });
+
+  it("F2 renomme depuis la page ; « Enregistrer » est alors le seul bouton plein (PA9)", async () => {
+    installFakeCore(boutiqueSnapshot());
+    wrapper = await mountApp();
+
+    (wrapper.get(".workspace-home__more").element as HTMLElement).focus();
+    await press("F2");
+
+    const input = wrapper.get<HTMLInputElement>("main form input");
+    expect(document.activeElement).toBe(input.element);
+    expect(wrapper.findAll("main .button--primary").map((b) => b.text())).toEqual(["Enregistrer"]);
+    // F2 dans le champ ne recommence pas : la saisie reste.
+    await input.setValue("Boutique en ligne");
+    await press("F2");
+    expect(input.element.value).toBe("Boutique en ligne");
+  });
+
+  it("changer de workspace pendant un renommage l'abandonne : le nom saisi n'en touche pas un autre", async () => {
+    const core = installFakeCore(richSnapshot());
+    wrapper = await mountApp();
+    await chooseWorkspaceCommand(wrapper, "Renommer");
+    await wrapper.get("main form input").setValue("Boutique en ligne");
+
+    await chooseWorkspace(wrapper, "Recette sprint 42");
+
+    expect(wrapper.find("main form").exists()).toBe(false);
+    expect(wrapper.get("main h1").text()).toBe("Recette sprint 42");
+    expect(core.commands()).not.toContain("workspace_rename");
+  });
+
+  it("« Changer la couleur ▸ » applique une couleur et coche celle du workspace (PA9)", async () => {
+    const core = installFakeCore(boutiqueSnapshot());
+    wrapper = await mountApp();
+
+    await chooseWorkspaceCommand(wrapper, "Changer la couleur");
+    const colors = wrapper.findAll('main .menu__list--sub [role="menuitemradio"]');
+    const checked = colors.filter((item) => item.attributes("aria-checked") === "true");
+    expect(checked.map((item) => item.get(".menu__label").text())).toEqual(["Orange"]);
+    await colors.find((item) => item.get(".menu__label").text() === "Vert")?.trigger("click");
+    await flushPromises();
+
+    expect(core.calls.find((c) => c.cmd === "workspace_set_color")?.args).toEqual({
+      workspaceId: BOUTIQUE,
+      color: "green",
+    });
+    expect(wrapper.get("main h1 .dot").attributes("style")).toContain("--color-ws-green");
+  });
+
+  it("« Ouvrir un dossier… » et « Importer… » rangent dans ce workspace (PA9)", async () => {
+    const core = installFakeCore(boutiqueSnapshot());
+    core.pickedFolder = "/home/dev/catalogue";
+    wrapper = await mountApp();
+
+    await chooseWorkspaceCommand(wrapper, "Ouvrir un dossier…");
+    expect(core.calls.find((c) => c.cmd === "project_add_existing")?.args).toEqual({
+      path: "/home/dev/catalogue",
+      workspaceId: BOUTIQUE,
+    });
+    expect(cardNames(wrapper)).toEqual(["boutique-tests", "auth-sso", "catalogue"]);
+
+    await chooseWorkspaceCommand(wrapper, "Importer…");
+    expect(wrapper.get("dialog[open] h2").text()).toBe("Importer");
+  });
+
+  it("vide, dit comment ajouter un projet (PA9)", async () => {
+    installFakeCore(richSnapshot());
+    wrapper = await mountApp();
+    await chooseWorkspace(wrapper, "Recette sprint 42");
+
+    expect(wrapper.get("main").text()).toContain(
+      "Aucun projet pour l'instant : ajoutez-en un, ou glissez-en depuis « Tous les projets ».",
+    );
+    await button(wrapper.get("main"), "Ajouter un projet existant…").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("dialog[open] h2").text()).toBe("Ajouter un projet à « Recette sprint 42 »");
   });
 
   it("« + Nouveau projet » ouvre la fenêtre avec ce workspace", async () => {
@@ -227,8 +317,7 @@ describe("projet introuvable (P10)", () => {
 
 describe("ajouter un projet à un workspace (2c, W6)", () => {
   async function openAddProjects(app: AppWrapper) {
-    await app.get("main .add-card").trigger("click");
-    await flushPromises();
+    await chooseWorkspaceCommand(app, "Ajouter un projet existant…");
     return app.get("dialog[open]");
   }
 

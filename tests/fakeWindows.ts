@@ -477,6 +477,7 @@ export function closePath(fw: FakeWindows, projectId: string, path: string): voi
           c.kind !== "result" &&
           c.kind !== "importReport" &&
           c.kind !== "environments" &&
+          c.kind !== "home" &&
           c.kind !== "mock" &&
           c.kind !== "product" &&
           c.kind !== "requirements" &&

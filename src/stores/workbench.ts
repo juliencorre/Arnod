@@ -35,6 +35,7 @@ import type {
   TransferredTrial,
   NetworkFailure,
   NewEnvironment,
+  PastedTest,
   VariableScope,
 } from "@/types/ipc";
 
@@ -120,12 +121,15 @@ function canonical(value: unknown): string {
 /** Action en attente de la confirmation d'un environnement protégé (R8). */
 export type PendingConfirmation =
   | { kind: "send"; key: string }
-  /** `stay` : lancé depuis la page d'un test ou d'un contrat, le run s'y affiche (T10, E9). */
+  /**
+   * `stay` : lancé depuis la page d'un test ou d'un contrat, ou depuis l'accueil du projet, le run
+   * s'y affiche (T10, E9, PA6).
+   */
   | { kind: "run"; projectId: string; folder: string; stay?: boolean }
   | { kind: "contractRun"; projectId: string; path: string; stay?: boolean }
   | { kind: "retry"; projectId: string }
-  /** Sélection multiple (4.1-a quater). */
-  | { kind: "selection"; projectId: string; paths: string[] };
+  /** Sélection multiple (4.1-a quater), ou tests relancés depuis l'accueil. */
+  | { kind: "selection"; projectId: string; paths: string[]; stay?: boolean };
 
 /** Lot I : résumé d'un lot de changements faits hors d'Arnod (« 4 requêtes modifiées, 1 ajoutée »). */
 export function filesSummary(change: FilesChange): string {
@@ -727,6 +731,26 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     return created.step;
   }
 
+  /**
+   * Adresse ou commande cURL collée dans l'accueil du projet (docs/plan-accueil-du-projet.md, PA3) :
+   * le cœur la reconnaît, crée le test à la racine du référentiel et range les secrets lus ; le test
+   * s'ouvre et son étape part aussitôt.
+   */
+  async function createFromText(projectId: string, text: string): Promise<PastedTest> {
+    const created = await ipc.treeCreateFromText(
+      projectId,
+      text,
+      activeEnvironment(projectId) ?? "",
+    );
+    await refreshTree(projectId);
+    // Les secrets rangés sont des variables de l'environnement actif : elles ne sont pas inconnues.
+    if (created.secrets.length > 0) await refreshEnvironments(projectId);
+    await openRequest(projectId, created.step);
+    await openEditor(projectId, created.step);
+    void send(requestKey(projectId, created.step));
+    return created;
+  }
+
   /** Ouvre une requête ou une étape, le curseur dans son adresse (NT1, X6). */
   async function openAtUrl(projectId: string, path: string): Promise<void> {
     focusUrl.value = requestKey(projectId, path);
@@ -1150,21 +1174,26 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     }
   }
 
-  /** Sélection multiple (4.1-a quater) : exécute les éléments choisis et ouvre l'onglet du run. */
+  /**
+   * Sélection multiple (4.1-a quater) : exécute les éléments choisis et ouvre l'onglet du run.
+   * `stay` : relancés depuis l'accueil du projet, le run s'y affiche, sur leurs lignes
+   * (docs/plan-accueil-du-projet.md, PA6).
+   */
   async function runSelection(
     projectId: string,
     paths: string[],
     confirmed = false,
+    stay = false,
   ): Promise<void> {
     const environment = activeEnvironment(projectId);
     if (environment === null) return;
     await saveAll();
     try {
       follow(projectId, await ipc.runSelection(projectId, paths, environment, confirmed));
-      await windows.openSelection({ kind: "run", projectId });
+      if (!stay) await windows.openSelection({ kind: "run", projectId });
     } catch (caught) {
       if (caught instanceof IpcError && caught.kind === "protectedEnvironment") {
-        pending.value = { kind: "selection", projectId, paths };
+        pending.value = { kind: "selection", projectId, paths, stay };
       } else throw caught;
     }
   }
@@ -1196,7 +1225,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
       await runFolder(action.projectId, action.folder, true, action.stay ?? false);
     else if (action.kind === "contractRun")
       await runContract(action.projectId, action.path, true, action.stay ?? false);
-    else if (action.kind === "selection") await runSelection(action.projectId, action.paths, true);
+    else if (action.kind === "selection")
+      await runSelection(action.projectId, action.paths, true, action.stay ?? false);
     else await retryFailures(action.projectId, true);
   }
 
@@ -1685,6 +1715,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     openFolder,
     openAtUrl,
     createTest,
+    createFromText,
     addStep,
     keepDrawn,
     addExtraction,
