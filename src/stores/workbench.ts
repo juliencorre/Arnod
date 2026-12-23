@@ -216,6 +216,14 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     return load;
   }
 
+  /**
+   * Attend la fin de l'ouverture du projet, si elle est en cours. Ce qu'elle a lu peut dater d'avant
+   * un changement reçu entre-temps : il se relit après elle, jamais pendant.
+   */
+  async function whenLoaded(projectId: string): Promise<void> {
+    await loading.get(projectId)?.catch(() => undefined);
+  }
+
   /** Étiquettes d'un dossier (V2, lot B, ET1) : elles valent pour tout ce qu'il contient. */
   async function setFolderTags(projectId: string, path: string, tags: string[]): Promise<void> {
     await ipc.treeSetFolderTags(projectId, path, tags);
@@ -1271,6 +1279,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     if (change.origin === windows.label || change.scope === "contracts") return;
     const { projectId } = change;
     if (change.scope === "environments") {
+      await whenLoaded(projectId);
       if (environments.value[projectId]) await refreshEnvironments(projectId);
       return;
     }
@@ -1278,6 +1287,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     // que l'enregistrement automatique ne réécrive jamais l'ancien chemin (IN5).
     for (const renamed of change.renamed) moveEditors(projectId, renamed.from, renamed.to);
     forgetRemoved(projectId, change.removed);
+    await whenLoaded(projectId);
     if (trees.value[projectId]) await refreshTree(projectId);
     if (change.scope === "request" && change.path !== null) {
       const key = requestKey(projectId, change.path);
@@ -1655,6 +1665,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     refreshTree,
     setFolderTags,
     refreshEnvironments,
+    whenLoaded,
     peekEnvironments,
     isExpanded,
     expand,

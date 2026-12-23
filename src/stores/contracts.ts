@@ -581,6 +581,7 @@ export const useContractsStore = defineStore("contracts", () => {
   async function onProjectChange(change: ProjectChange): Promise<void> {
     if (change.origin === windows.label) return;
     const { projectId, scope } = change;
+    await workbench.whenLoaded(projectId);
     if (scope === "contracts") await sync(projectId);
     // Sans arborescence chargée ici, l'observateur n'a rien vu : les liens ont pu changer.
     if (scope === "contracts" || (scope === "tree" && !workbench.trees[projectId]))
