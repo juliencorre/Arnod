@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::error::{CommandError, CommandErrorKind};
 use crate::recette::ano_files::{
-    self, AnomaliesView, AnomalyProposal, AnomalyStatusChange, AnomalyView,
+    self, AnomaliesView, AnomalyProposal, AnomalyStatusChange, AnomalyView, NewAnomalyPlace,
 };
 use crate::recette::anomalies::{self, AnomalyDraft, Resolution};
 use crate::recette::{self as recette, campaigns, store};
@@ -87,7 +87,8 @@ pub fn recette_anomaly_proposal(
     ano_files::propose(&ctx.root, &products, &result)
 }
 
-/// AN1 : crée l'anomalie ; ses pièces jointes viennent du dernier résultat de la requête.
+/// AN1 : crée l'anomalie ; ses pièces jointes viennent du dernier résultat de la requête. `place` :
+/// le produit et la version à créer avec elle, dans un projet qui n'en a pas.
 #[tauri::command]
 pub fn recette_anomaly_create(
     window: WebviewWindow,
@@ -95,18 +96,15 @@ pub fn recette_anomaly_create(
     results: State<'_, Mutex<ResultBook>>,
     project: Uuid,
     draft: AnomalyDraft,
+    place: Option<NewAnomalyPlace>,
 ) -> Result<String, CommandError> {
-    let ctx = state.project_ctx(project)?;
-    let products = store::read(&ctx.root)?;
+    let root = state.project_ctx(project)?.root;
     let result = last_result(&results, project, &draft.origin.request).ok();
-    let id = ano_files::create(
-        &ctx.root,
-        &products,
-        draft,
-        result.as_ref(),
-        &recette::author(),
-        &now(),
-    )?;
+    let (result, by, at) = (result.as_ref(), recette::author(), now());
+    let id = match place {
+        Some(place) => ano_files::create_in_new_place(&root, &place, draft, result, &by, &at)?,
+        None => ano_files::create(&root, &store::read(&root)?, draft, result, &by, &at)?,
+    };
     changed(&window, project);
     Ok(id)
 }

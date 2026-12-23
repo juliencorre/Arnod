@@ -14,6 +14,7 @@ import type {
   SecurityResult,
 } from "@/types/ipc";
 
+import { newPlaceOf } from "./fakeAnomalies";
 import type { FakeContracts } from "./fakeContracts";
 import type { FakeRecette } from "./fakeRecette";
 import type { FakeWorkbench } from "./fakeWorkbench";
@@ -224,6 +225,7 @@ function proposal(
       obtained: [finding.detail],
     },
     versions,
+    newPlace: newPlaceOf(recette.products[project] ?? []),
     attachments: [],
     existing: null,
   };

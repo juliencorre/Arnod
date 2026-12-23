@@ -470,6 +470,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
   min-height: var(--control-lg);
+  padding: 0;
   border: 0;
   font: inherit;
   font-size: var(--text-body-large);

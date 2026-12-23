@@ -9,7 +9,7 @@ use tauri::{Manager, State, WebviewWindow};
 use uuid::Uuid;
 
 use crate::error::{CommandError, CommandErrorKind};
-use crate::recette::products::{ContractPin, NewVersion, Products, VersionEdit, VersionState};
+use crate::recette::products::{NewVersion, Products, VersionEdit, VersionState};
 use crate::recette::store::{self, ProductsView};
 use crate::recette::versions::{self, Applied};
 use crate::state::AppState;
@@ -120,7 +120,7 @@ pub fn recette_version_create(
     version: NewVersion,
 ) -> Result<ProductsChange, CommandError> {
     let ctx = state.project_ctx(project)?;
-    let current = project_contracts(&ctx.root);
+    let current = store::project_contracts(&ctx.root);
     Ok(update(&window, &state, project, |p| {
         p.add_version(&product, &version, &current).map(Some)
     })?
@@ -277,19 +277,6 @@ pub fn recette_test_new_version(
     changed(&window, project, ProjectScope::Tree);
     changed(&window, project, ProjectScope::Recette);
     Ok(path)
-}
-
-/// Versions actuelles des contrats du projet (« Contrats » de 6.1-c) ; un contrat déduit ou
-/// illisible n'en a pas.
-fn project_contracts(root: &std::path::Path) -> Vec<ContractPin> {
-    crate::contract::file::list(root)
-        .into_iter()
-        .filter(|c| c.error.is_none() && !c.deduced)
-        .map(|c| ContractPin {
-            file: c.path,
-            version: c.version,
-        })
-        .collect()
 }
 
 #[cfg(test)]

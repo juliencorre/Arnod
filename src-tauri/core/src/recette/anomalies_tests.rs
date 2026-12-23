@@ -5,8 +5,9 @@ use std::path::Path;
 
 use uuid::Uuid;
 
-use super::ano_files;
+use super::ano_files::{self, NewAnomalyPlace};
 use super::anomalies::{self, AnomalyStatus, EventKind, Resolution, Severity, next_id, number_of};
+use super::products::Products;
 use super::store;
 use super::tests::{boutique, project};
 use crate::error::CommandErrorKind;
@@ -242,6 +243,143 @@ fn an1_bis_deja_signale_sur_le_meme_test_et_le_meme_environnement() {
             .is_none()
     );
 }
+
+// --- Signaler dans un projet sans version (docs/plan-creer-en-glissant.md, CG9) ---------------
+
+fn place(product: &str, version: &str) -> NewAnomalyPlace {
+    NewAnomalyPlace {
+        product: product.to_owned(),
+        version: version.to_owned(),
+    }
+}
+
+/// Signale [`failed_result`] dans un projet sans version.
+fn report(
+    root: &Path,
+    place: &NewAnomalyPlace,
+    title: &str,
+) -> Result<String, crate::error::CommandError> {
+    let products = store::read(root).unwrap_or_default();
+    let mut draft = ano_files::propose(root, &products, &failed_result())?.draft;
+    draft.title = title.to_owned();
+    ano_files::create_in_new_place(
+        root,
+        place,
+        draft,
+        Some(&failed_result()),
+        "Moi",
+        "2026-11-06T10:47",
+    )
+}
+
+#[test]
+fn cg9_sans_version_la_proposition_demande_un_produit_et_une_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    project(root);
+    let new_place = |products: &Products| {
+        ano_files::propose(root, products, &failed_result())
+            .unwrap()
+            .new_place
+    };
+    let mut products = Products::default();
+    assert_eq!(new_place(&products), Some(place("", "v1")));
+    // Un produit sans version est repris.
+    products.create_product("Boutique").unwrap();
+    assert_eq!(new_place(&products), Some(place("Boutique", "v1")));
+    // Dès qu'une version existe, elle se choisit dans la liste.
+    assert_eq!(new_place(&boutique()), None);
+}
+
+#[test]
+fn cg9_le_produit_et_sa_version_naissent_avec_l_anomalie() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    project(root);
+    fs::create_dir_all(root.join("contracts")).unwrap();
+    fs::write(
+        root.join("contracts/commandes.yaml"),
+        "openapi: 3.1.0\ninfo:\n  title: Commandes\n  version: 2.5.0\npaths: {}\n",
+    )
+    .unwrap();
+    let id = report(root, &place(" Boutique ", "v1"), "Location absent").unwrap();
+    let products = store::read(root).unwrap();
+    let product = &products.products[0];
+    assert_eq!(
+        (product.id.as_str(), product.name.as_str()),
+        ("boutique", "Boutique")
+    );
+    let version = &product.versions[0];
+    assert_eq!(
+        (version.id.as_str(), version.number.as_str()),
+        ("boutique-v1", "v1")
+    );
+    // Les contrats actuels du projet, comme « Nouvelle version » d'un premier produit.
+    assert_eq!(version.contracts[0].file, "contracts/commandes.yaml");
+    assert_eq!(version.contracts[0].version, "2.5.0");
+    let anomaly = ano_files::anomaly(root, &products, &id).unwrap().anomaly;
+    assert_eq!(
+        (anomaly.product.as_str(), anomaly.version.as_str()),
+        ("boutique", "boutique-v1")
+    );
+    assert_eq!(anomaly.attachments.len(), 4, "pièces jointes comprises");
+}
+
+#[test]
+fn cg9_un_produit_ou_une_version_du_meme_nom_sont_repris() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    project(root);
+    store::update(root, |p| p.create_product("Boutique")).unwrap();
+    report(root, &place("boutique", "v1"), "Location absent").unwrap();
+    // Une autre fenêtre a créé la version entre-temps : elle sert aussi.
+    report(root, &place("BOUTIQUE", "V1"), "Location absent encore").unwrap();
+    // Une autre version se place après la dernière.
+    report(root, &place("Boutique", "v2"), "Location absent en v2").unwrap();
+    let products = store::read(root).unwrap();
+    assert_eq!(products.products.len(), 1);
+    let numbers: Vec<_> = products.products[0]
+        .versions
+        .iter()
+        .map(|v| v.number.as_str())
+        .collect();
+    assert_eq!(numbers, ["v1", "v2"]);
+    assert_eq!(ano_files::view(root, &products).anomalies.len(), 3);
+}
+
+#[test]
+fn cg9_un_refus_ne_cree_rien() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    project(root);
+    let refused = |place: &NewAnomalyPlace, title: &str| report(root, place, title).unwrap_err();
+    assert_eq!(
+        refused(&place("  ", "v1"), "Location absent").message,
+        "Donnez un nom de produit."
+    );
+    assert_eq!(
+        refused(&place("Boutique", ""), "Location absent").message,
+        "Donnez un numéro ou libellé de version."
+    );
+    // Le produit serait créé, mais pas l'anomalie : ni l'un ni l'autre.
+    refused(&place("Boutique", "v1"), " ");
+    assert!(!store::path(root).exists());
+    assert!(!root.join("recette/anomalies").exists());
+    // Un fichier déjà là retrouve son texte, à l'octet près.
+    let text = "# À nous\nformat: 1\nproducts:\n- id: boutique\n  name: Boutique\n  versions: []\n";
+    fs::write(store::path(root), text).unwrap();
+    refused(&place("Boutique", "v1"), " ");
+    assert_eq!(fs::read_to_string(store::path(root)).unwrap(), text);
+    // Illisible, il n'est jamais réécrit (R1).
+    fs::write(store::path(root), "products: 12\n").unwrap();
+    refused(&place("Boutique", "v1"), "Location absent");
+    assert_eq!(
+        fs::read_to_string(store::path(root)).unwrap(),
+        "products: 12\n"
+    );
+}
+
+// --- Statuts, rejeu et fichiers (AN2, R1) ---------------------------------------------------
 
 #[test]
 fn an2_statuts_dates_et_signes_cloture_par_le_seul_rejeu_reussi() {

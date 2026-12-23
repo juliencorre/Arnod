@@ -62,6 +62,12 @@ synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre l
 projet »), dont plus aucun écart n'est `aligner: code` : toute section se déplie (chevron), sans
 trait entre les sections ; la maquette suit.
 
+**Refonte de l'ergonomie** (en cours), d'après l'analyse du 22 décembre 2026 : huit lots, une pull
+request chacun (liste dans `docs/plan-creer-en-glissant.md`). Lot 1 « Créer en glissant » livré
+(sections « Copier et déplacer », « Tests en schéma » et « Anomalies »). Suivent les pages requête,
+test et contrat, refaites sur une même forme : une barre, une liste, un détail. La barre latérale
+garde son organisation.
+
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
 « Mocks »).
@@ -342,6 +348,11 @@ Linux : installer d'abord les dépendances système
   défaut, graisses 400 et 600, un seul bouton plein par vue (`BaseButton` `primary`). Une liste
   déroulante ou une case à cocher garde l'habillage de `styles.css` ; un composant qui change le
   fond d'une liste écrit `background-color`, pas `background`.
+- Champ de texte : bord, rayon, hauteur et police viennent de `styles.css`, sans classe ; un
+  composant n'écrit que ce qui diffère (largeur, chasse fixe, `min-height: var(--control-sm)`).
+  Une fenêtre (`BaseDialog`) s'ouvre une fois son contenu affiché, le curseur dans son premier
+  champ, ou dans celui marqué `autofocus` (vérifiés par `tests/formes.spec.ts` et
+  `tests/ui/components.spec.ts`).
 - En-têtes (section, groupe d'un menu, colonne, libellé) : `--text-small`, 600, `--color-muted`,
   police système, écrits comme une phrase ; jamais `text-transform: uppercase` (vérifié par
   `tests/formes.spec.ts`).
@@ -833,11 +844,12 @@ Référence : écrans `2.2-c` et `2.2-b`.
   (fusionnée si le chemin existe) et fait suivre les requêtes liées, `trial_keep_path` l'écarte
   (`x-arnod-path-kept`). Un essai suivant au même chemin rejoint l'opération généralisée
   (`deduce::add_exchange`).
-- Un essai ou un endpoint devient l'étape 1 d'un nouveau test (2.2-b, 3.2-c), sans lien au
-  contrat, par le transfert (`tree/transfer.rs`, destination `NewTest`, annulable) : nom tiré de
-  l'opération (`test_name_from`), dossier proposé d'après les autres tests de l'opération, ou
-  étape d'un test existant qui l'appelle. Un dossier qui ne range que des requêtes liées n'est
-  pas un test (`tree::is_test`). `trial::transfer` (`trial_transfer`) ne sert plus à l'interface.
+- Un essai devient l'étape 1 d'un nouveau test (2.2-b), sans lien au contrat, par le transfert
+  (`tree/transfer.rs`, destination `NewTest`, annulable) : nom tiré de l'opération
+  (`test_name_from`), dossier proposé d'après les autres tests de l'opération, ou étape d'un test
+  existant qui l'appelle. L'essai quitte la boîte ; un endpoint, lui, est copié (« Copier et
+  déplacer »). Un dossier qui ne range que des requêtes liées n'est pas un test
+  (`tree::is_test`). `trial::transfer` (`trial_transfer`) ne sert plus à l'interface.
 - Interface : `TrialGeneralize.vue` sous l'adresse de toute requête liée à un contrat déduit ; un
   seul « Ranger ▾ » dans la ligne de titre d'un essai de « Non classés » (`TrialFiling.vue` :
   « Comme test du référentiel… », `TestTransferDialog.vue` ; « Dans un projet… »,
@@ -992,18 +1004,35 @@ Référence : `docs/plan-alignement-maquette.md`, lot E (AM36 à AM39 ; décisio
 
 ## Copier et déplacer
 
-Référence : écrans 4.1-f, 4.1-g et 3.2-c (lot J).
+Référence : écrans 4.1-f, 4.1-g (lot J), puis `docs/plan-creer-en-glissant.md` (cas CG1 à CG7,
+règles R1 à R8), écrans 3.2-c à 3.2-c ter, 4.2-a bis et 4.3-b ter.
 
 - Le cœur décide (`tree/transfer.rs`) : destinations (`targets` : opérations de même méthode,
-  dossiers, tests et leurs étapes), « Ce qui change » (`preview` : place, lien au contrat,
-  authentification héritée, variables inconnues, ce qui suit) et écriture (`transfer`). Tout le
-  fichier suit (`file::copy_as`), seuls le lien au contrat et `seq` changent : hors d'une opération
-  le lien est retiré (une étape n'est jamais liée), dans un test les étapes sont renumérotées de 1 à
-  n. Copier à côté de l'original nomme « (copie) » ; un autre projet est une destination comme une
-  autre.
+  dossiers, tests et leurs étapes ; `operation_targets` pour une opération sans requête), « Ce qui
+  change » (`preview` : place, lien au contrat, authentification héritée, variables inconnues, ce
+  qui suit) et écriture (`transfer`). Tout le fichier suit (`file::copy_as`), options SOAP et
+  WebSocket du manifeste comprises (`flow::store`) ; seuls le lien au contrat et `seq` changent :
+  hors d'une opération le lien est retiré (une étape n'est jamais liée), dans un test les étapes
+  sont renumérotées de 1 à n. Copier à côté de l'original nomme « (copie) » ; un autre projet est
+  une destination comme une autre.
+- Place dans un test : `Target::Place` (`start`, `link`, `end`, `free` de `flow::edit::Placement`)
+  ou `Target::Step` (rang), toujours comptée sur les étapes du schéma, toutes natures comprises
+  (R2) ; `flow/edit.rs` y insère l'étape, ou y déplace la sienne sans la recréer (`move_step`, R4).
+  Une utilisation de template n'est jamais une destination : le cœur la refuse (R6).
 - `tree::undo::Undo` (partagé avec le rangement des essais) garde chaque fichier touché ;
-  `transfer_undo` l'applique (20 transferts gardés). Commandes `transfer_*` dans
-  `commands/transfer.rs` ; un déplacement fait suivre ou ferme les onglets.
+  `transfer_undo` l'applique (20 transferts gardés). `Undo::seal` retient ce que l'action a
+  laissé : un fichier modifié depuis garde sa modification et ne reprend que son nom, son rang et
+  son lien (R5). Commandes `transfer_*` dans `commands/transfer.rs` ; un déplacement fait suivre
+  ou ferme les onglets.
+- **Un endpoint déposé dans le référentiel est copié**, il reste sous son contrat (R1) ; une
+  requête du référentiel se déplace (Ctrl copie). `lib/requestDrag.ts` le dit au survol
+  (`stepDropMode`, types `ENDPOINT_DRAG` et `OPERATION_DRAG`) ; une opération sans requête en
+  reçoit une d'abord (CG5). Tout dépôt d'une requête comme étape passe par `transfer.drop`, qui
+  recharge le schéma, choisit l'étape (`flows.receive`) et propose « Annuler » ; Ctrl+Z vaut aussi
+  dans l'onglet du test. Couper-coller et « Copier ou déplacer… » restent au choix de l'utilisateur.
+- Sans glisser (R8) : « Ajouter à un test ▸ » (`useAddToTest`), première entrée du menu ⋯ d'un
+  endpoint, d'une opération, d'une requête liée et de l'éditeur : « Nouveau test… », les tests
+  ouverts puis les autres (huit au plus), « Autre test… » (`AddToTestDialog.vue`).
 - Interface : `CopyMoveDialog.vue` (dans `SharedDialogs`, ouvert par « Copier ou déplacer… » du
   menu ⋯ d'une requête), store `transfer` (dialogue, presse-papiers, dernier transfert). Dans la
   barre latérale : Ctrl+C / Ctrl+X sur une requête, Ctrl+V sur un dossier, un test, une étape
@@ -1025,9 +1054,8 @@ Référence : écrans 4.1-f, 4.1-g et 3.2-c (lot J).
   ignorés (`batch::walk`). Au clavier : « Copier ou déplacer vers… » du menu ⋯ d'un dossier ou
   d'un test, « Copier vers… » d'un template (`FolderTransferDialog.vue`). Avant le transfert,
   le schéma modifié d'un test touché est enregistré (`flows.saveTouching`).
-- Le menu ⋯ d'un endpoint porte « Transférer au référentiel de tests… » (`TestTransferDialog.vue`,
-  notification « Ouvrir le test » et « Annuler ») et « Transférer vers les templates… »
-  (`TemplateTransferDialog.vue`).
+- Le menu ⋯ d'un endpoint porte aussi « Transférer vers les templates… »
+  (`TemplateTransferDialog.vue`) ; `TestTransferDialog.vue` ne sert qu'aux essais (« Ranger ▾ »).
 
 ## Mises à jour
 
@@ -1363,6 +1391,11 @@ Référence : `docs/plan-v4.md`, lots A à C (cas SC1 à SC10 ; règles R1 à R8
   « Schéma » (`FlowDiagram`, disposition par `lib/flowLayout.ts`), « + Étape ▾ »
   (`StepPicker`, combobox), « + » sur un lien, dépôt depuis la palette, panneau `StepPanel`,
   « Annuler l'insertion · Ctrl+Z », « Si une étape échoue » (Arrêter le test, Continuer).
+- Requête ou endpoint de la barre latérale déposé dans l'onglet du test (CG1 à CG3) : `TestTab`
+  lit la place sous le pointeur (`FlowList.placeAt`, trait entre deux étapes) ou la reçoit du
+  schéma (`FlowDiagram`, `receive` : le lien visé est mis en avant, le vide pose l'étape libre) ;
+  un test sans étape montre une zone de dépôt. Un dépôt qui ne changerait rien se refuse au survol
+  (`movedStep`, `linksToNext`).
 - Une étape requête prend l'identifiant de son fichier (`request_id`) : un schéma linéaire n'est
   pas écrit, sa relecture redonne le même. Une variable sans nom, un test existant ou un template
   à choisir s'enregistrent « à configurer » ; l'étape échoue à l'exécution
@@ -1866,7 +1899,8 @@ Référence : `docs/plan-v7.md`, lot A (cas PV1 à PV3, règles R1, R2 ; décisi
   stables tirés du nom (une version : `<produit>-<numéro>`, unique dans le projet) ; l'ordre des
   versions est celui de la liste (R2) : « antérieure ou égale » se lit sur la liste, jamais sur le
   texte du numéro. « Marquer livrée » pose la date du jour (`recette::today`). Une suppression rend
-  un jeton pour « Annuler » (`recette_undo`).
+  un jeton pour « Annuler » (`recette_undo`). `Products::ensure_version` retrouve ou crée un produit
+  et sa version par leur nom.
 - Version métier d'un test (Q3, `versions.rs`) : étiquette interne `version:<id>` du `folder.yml` du
   test (`is_internal_tag` : jamais montrée, comme `exig:`) ; sans elle, la première version du
   produit. Les versions d'un test sont des copies sœurs `Nom` et `Nom (v3)`
@@ -1910,7 +1944,8 @@ Référence : `docs/plan-v7.md`, lots B1 et B2 (cas EX1 à EX4, règles R3 à R5
   version (couvertes, en échec, sans test, par type, priorités) et `coverage_csv`. Le dernier
   résultat d'un test vient des statuts du poste (`test_result`). Import CSV (`req_import.rs`) :
   colonnes reconnues sans casse ni accents, aperçu (`plan`) puis écriture (`apply`, « Annuler »).
-  Interface : `CoversField` (`TestTab`, `RequestEditor` d'une étape), `RequirementLinkDialogs`,
+  Interface : `CoversField` (`TestTab`, `RequestEditor` d'une étape ; seulement si la section
+  « Exigences » est affichée ou si le test porte un lien), `RequirementLinkDialogs`,
   `RequirementsCoverage` (onglet « Couverture » du référentiel).
 
 ## Campagnes
@@ -1975,7 +2010,8 @@ Référence : `docs/plan-v7.md`, lot E1 (cas AN1, AN2, règle R7), écrans 6.4-a
   (`ResultBook`) : assertions en échec (attendu et obtenu), environnement de l'envoi, version
   métier du test (sinon la version en cours), exigence (`exig:`), contrat, endpoint ; `existing`
   quand une anomalie ouverte signale déjà ce test sur cet environnement (« Ajouter à ANO-… »,
-  `recette_anomaly_occurrence`).
+  `recette_anomaly_occurrence`). Sans version dans le projet, `newPlace` propose un produit et une
+  version à créer avec elle (6.4-a ter, `ano_files::create_in_new_place`, tout ou rien).
 - Interface : « Créer une anomalie » sur une assertion en échec (`ResultAssertions`),
   `AnomalyDialogs` (`SharedDialogs` : création, pièce jointe, rejeu sur un environnement protégé),
   section `AnomaliesSection` (produit → version → environnement, proposée par « Plus » jusqu'à la

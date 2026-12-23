@@ -390,6 +390,19 @@ export const useContractsStore = defineStore("contracts", () => {
     }
   }
 
+  /** Crée sous le contrat la requête d'une opération qui n'en a pas ; un refus est levé. */
+  async function createRequest(
+    projectId: string,
+    path: string,
+    operation: string,
+  ): Promise<string> {
+    const report = await createRequests(projectId, path, [operation]);
+    const created = report.created[0];
+    if (created === undefined)
+      throw new Error(report.skipped[0]?.reason ?? "Aucune requête créée.");
+    return created;
+  }
+
   /** Opération sans requête cliquée dans la barre latérale : crée sa requête et l'ouvre (RC3). */
   async function createForOperation(
     projectId: string,
@@ -397,12 +410,7 @@ export const useContractsStore = defineStore("contracts", () => {
     operation: string,
   ): Promise<void> {
     try {
-      const report = await createRequests(projectId, path, [operation]);
-      const created = report.created[0];
-      if (created === undefined) {
-        toasts.show(report.skipped[0]?.reason ?? "Aucune requête créée.", { tone: "error" });
-        return;
-      }
+      const created = await createRequest(projectId, path, operation);
       reveal(projectId, created);
       await workbench.openRequest(projectId, created);
     } catch (caught) {
@@ -527,6 +535,7 @@ export const useContractsStore = defineStore("contracts", () => {
     toggle,
     setSelection,
     generate,
+    createRequest,
     createForOperation,
     run,
     runContract,

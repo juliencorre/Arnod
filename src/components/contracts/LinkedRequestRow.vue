@@ -26,19 +26,22 @@ const props = defineProps<{
   depth: number;
   /** Méthode en tête (hors contrat) ; sinon « ↳ », la méthode étant celle de l'opération. */
   showMethod?: boolean;
+  /** « Ajouter à un test ▸ », en tête du menu ⋯ ; aucune dans « Non classés » (R8). */
+  addToTest?: MenuItem | null;
 }>();
 const emit = defineEmits<{ action: [id: string, request: LinkedView] }>();
 
 const workbench = useWorkbenchStore();
 const windows = useWindowsStore();
 
-const ITEMS: MenuItem[] = [
-  { id: "rename", label: "Renommer" },
+const items = computed<MenuItem[]>(() => [
+  ...(props.addToTest ? [props.addToTest] : []),
+  { id: "rename", label: "Renommer", separatorBefore: Boolean(props.addToTest) },
   { id: "duplicate", label: "Dupliquer" },
   // Lot J (4.1-g).
   { id: "copy-move", label: "Copier ou déplacer…" },
   { id: "delete", label: "Mettre à la corbeille", tone: "danger", separatorBefore: true },
-];
+]);
 
 /** Requête affichée dans l'onglet actif de cette fenêtre. */
 const selected = computed(() => {
@@ -88,7 +91,7 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
         class="linked__main"
         :aria-current="selected ? 'page' : undefined"
         draggable="true"
-        @dragstart="startRequestDrag($event, source)"
+        @dragstart="startRequestDrag($event, source, true)"
         @keydown="onKeydown"
         @click="workbench.openRequest(projectId, request.path, true)"
         @dblclick="workbench.openRequest(projectId, request.path)"
@@ -102,7 +105,7 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
         </span>
       </button>
       <BaseMenu
-        :items="ITEMS"
+        :items="items"
         :label="`Actions pour ${request.name}`"
         align="end"
         @select="(id) => emit('action', id, request)"

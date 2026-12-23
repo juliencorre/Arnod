@@ -101,6 +101,22 @@ pub fn copy_as(source: &Path, target: &Path, name: &str) -> Result<(), CommandEr
     write_value(target, &value, name)
 }
 
+/// Retire le rang d'une requête (`info.seq`) : [`write`] garde celui du fichier quand la requête
+/// n'en donne pas.
+pub fn clear_rank(path: &Path) -> Result<(), CommandError> {
+    let name = read(path)?.name;
+    let mut value = yaml::read(path)?;
+    let ranked = value
+        .get_mut("info")
+        .and_then(Value::as_object_mut)
+        .and_then(|info| info.remove("seq"))
+        .is_some();
+    if ranked {
+        write_value(path, &value, &name)?;
+    }
+    Ok(())
+}
+
 /// Renomme une requête dans son fichier, tout le contenu conservé.
 pub fn rename(path: &Path, name: &str) -> Result<(), CommandError> {
     copy_as(path, path, name)

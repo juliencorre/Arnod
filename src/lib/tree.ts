@@ -62,6 +62,17 @@ export function testCount(node: TreeNode): number {
   return node.children.reduce((sum, child) => sum + testCount(child), 0);
 }
 
+/**
+ * Tests du référentiel, dans l'ordre de l'arborescence ; pas les utilisations d'un template, qui ne
+ * jouent que lui (docs/plan-creer-en-glissant.md, R6).
+ */
+export function testsIn(nodes: TreeNode[]): FolderNode[] {
+  return nodes.flatMap((node) => {
+    if (node.kind !== "folder" || node.template !== null) return [];
+    return node.test ? [node] : testsIn(node.children);
+  });
+}
+
 /** Comptage d'affichage d'un dossier : tests, sous-dossiers, requêtes libres, tests au total. */
 export function folderSummary(folder: FolderNode): FolderSummary {
   let tests = 0;

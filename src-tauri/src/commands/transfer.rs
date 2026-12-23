@@ -69,17 +69,22 @@ fn changed(window: &WebviewWindow, project: Uuid) {
     }
 }
 
-/// Destinations de la requête `path` de `project` dans le projet `target` (4.1-g).
+/// Destinations de la requête `path` de `project` dans le projet `target` (4.1-g) ; avec
+/// `operation`, celles d'une opération de contrat qui n'a pas encore de requête (`path` est vide).
 #[tauri::command]
 pub fn transfer_targets(
     state: State<'_, AppState>,
     project: Uuid,
     path: String,
     target: Uuid,
+    operation: Option<String>,
 ) -> Result<Targets, CommandError> {
     let from = state.project_ctx(project)?;
     let to = state.project_ctx(target)?;
-    transfer::targets(&from.root, &path, &to.root, project == target)
+    match operation {
+        Some(key) => transfer::operation_targets(&to.root, &key),
+        None => transfer::targets(&from.root, &path, &to.root, project == target),
+    }
 }
 
 /// « Ce qui change » si la requête va à `destination` du projet `target` (4.1-g).

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * « Transférer au référentiel de tests » (2.2-b, 3.2-c ; étude des parcours D6, S7, X5, X6) : un
- * essai de « Non classés » (« Ranger ▾ › Comme test du référentiel… ») ou la requête d'un endpoint
- * (menu ⋯) devient l'étape 1 d'un nouveau test, ou une étape de plus d'un test existant qui appelle
- * déjà son opération. Le cœur propose le nom (tiré de l'opération) et le dossier (celui des autres
- * tests de l'opération) ; un essai peut rejoindre un autre projet. Une étape n'est jamais liée à un
- * contrat : la requête quitte l'endpoint. La notification propose « Ouvrir le test » et « Annuler ».
+ * « Transférer au référentiel de tests » (2.2-b ; étude des parcours D6, S7, X5, X6) : un essai de
+ * « Non classés » (« Ranger ▾ › Comme test du référentiel… ») devient l'étape 1 d'un nouveau test,
+ * ou une étape de plus d'un test existant qui appelle déjà son opération, dans son projet ou un
+ * autre. Le cœur propose le nom (tiré de l'opération) et le dossier (celui des autres tests de
+ * l'opération). L'essai quitte la boîte ; l'endpoint d'un projet, lui, reste dans son contrat et se
+ * copie par « Ajouter à un test ▸ » (`AddToTestDialog`). La notification propose « Ouvrir le test »
+ * et « Annuler ».
  */
 import { computed, ref, useId, watch } from "vue";
 
@@ -32,7 +33,6 @@ const ids = { name: useId(), place: useId(), error: useId() };
 
 const editor = computed(() => workbench.editors[props.editorKey] ?? null);
 const request = computed(() => editor.value?.draft ?? null);
-const inbox = computed(() => catalog.isInbox(editor.value?.projectId ?? ""));
 
 /** Destinations de chaque projet proposé, dans l'ordre affiché. */
 const loaded = ref<{ projectId: string; targets: TransferTargets }[]>([]);
@@ -43,11 +43,10 @@ const busy = ref(false);
 const ready = ref(false);
 
 /**
- * Projets où ranger : celui de la requête ; pour un essai de « Non classés », aussi ceux du
- * workspace courant (tous sur « Tous les projets »), dossier introuvable exclu (D6).
+ * Projets où ranger l'essai : « Non classés », puis ceux du workspace courant (tous sur « Tous les
+ * projets »), dossier introuvable exclu (D6).
  */
 function projectsToList(own: string): string[] {
-  if (!catalog.isInbox(own)) return [own];
   const workspace = navigation.currentWorkspaceId;
   const others = (workspace === null ? catalog.projects : catalog.projectsOf(workspace)).filter(
     (p) => p.id !== own && p.status !== "missing" && !catalog.isInbox(p.id),
@@ -121,13 +120,9 @@ const choice = computed<{ projectId: string; folder?: string; test?: TestTarget 
   return test ? { projectId, test } : null;
 });
 
-const description = computed(() => {
-  const current = request.value?.name ?? "";
-  if (inbox.value) return `« ${current} » devient l'étape 1 d'un nouveau test.`;
-  return using.value.length > 0
-    ? `La requête « ${current} » devient une étape d'un nouveau test ou d'un test existant.`
-    : `La requête « ${current} » devient l'étape 1 d'un nouveau test.`;
-});
+const description = computed(
+  () => `« ${request.value?.name ?? ""} » devient l'étape 1 d'un nouveau test.`,
+);
 
 const checked = computed(() => request.value?.assertions.filter((a) => a.enabled).length ?? 0);
 /** Ce qui part avec la requête, accordé : « et son assertion », « et ses 3 assertions ». */

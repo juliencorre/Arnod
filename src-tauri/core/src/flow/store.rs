@@ -26,6 +26,17 @@ use crate::opencollection::collection;
 pub const TESTS: &str = "tests";
 /// Clé des Avant / Après des dossiers.
 pub const FOLDERS: &str = "folders";
+/// Sections d'`extensions.arnod` rangées par chemin d'un élément du projet : schémas et Avant /
+/// Après, attentes WebSocket et options SOAP des requêtes. Elles suivent toutes l'élément.
+const BY_PATH: [&str; 4] = [
+    TESTS,
+    FOLDERS,
+    crate::websocket::store::WEBSOCKETS,
+    crate::soap::store::SOAP,
+];
+
+/// Entrée d'une section de [`BY_PATH`] : sa section, son chemin, sa valeur.
+pub type Entry = (String, String, Value);
 
 /// `extensions.arnod` d'un projet, lu une fois pour plusieurs tests.
 #[derive(Debug, Clone, Default)]
@@ -349,12 +360,7 @@ pub fn follow(root: &Path, from: &str, to: &str) -> Result<(), CommandError> {
     let (new_dir, new_file) = split(to);
     let same_dir = old_dir == new_dir && old_file != new_file;
     let mut changed = false;
-    for key in [
-        TESTS,
-        FOLDERS,
-        crate::websocket::store::WEBSOCKETS,
-        crate::soap::store::SOAP,
-    ] {
+    for key in BY_PATH {
         changed |= rewrite(&mut arnod, key, |path, mut value| {
             // Une requête renommée dans son dossier : les étapes qui la jouent suivent.
             if same_dir && path == old_dir {
@@ -383,12 +389,7 @@ pub fn forget(root: &Path, path: &str) -> Result<(), CommandError> {
     };
     let mut arnod = arnod.clone();
     let mut changed = false;
-    for key in [
-        TESTS,
-        FOLDERS,
-        crate::websocket::store::WEBSOCKETS,
-        crate::soap::store::SOAP,
-    ] {
+    for key in BY_PATH {
         changed |= rewrite(&mut arnod, key, |entry, value| {
             if moved(entry, path, path).is_some() {
                 Vec::new()
@@ -422,12 +423,7 @@ pub fn copy(root: &Path, from: &str, to: &str) -> Result<(), CommandError> {
     };
     let mut arnod = arnod.clone();
     let mut changed = false;
-    for key in [
-        TESTS,
-        FOLDERS,
-        crate::websocket::store::WEBSOCKETS,
-        crate::soap::store::SOAP,
-    ] {
+    for key in BY_PATH {
         changed |= rewrite(&mut arnod, key, |path, value| {
             let mut out = vec![(path.to_owned(), value.clone())];
             if let Some(new_path) = moved(path, from, to) {
@@ -456,19 +452,14 @@ pub struct References {
     pub variables: Vec<String>,
 }
 
-/// Entrées (`tests`, `folders`) de `from` et de ses descendants, avec leur nouvelle clé sous
-/// `to` et les renvois internes suivis.
+/// Entrées ([`BY_PATH`]) de `from` et de ses descendants, avec leur nouvelle clé sous `to` et les
+/// renvois internes suivis.
 fn entries_under(ext: &Extensions, from: &str, to: &str) -> Vec<(&'static str, String, Value)> {
     let mut out = Vec::new();
     let Some(arnod) = ext.arnod.as_ref().and_then(Value::as_object) else {
         return out;
     };
-    for key in [
-        TESTS,
-        FOLDERS,
-        crate::websocket::store::WEBSOCKETS,
-        crate::soap::store::SOAP,
-    ] {
+    for key in BY_PATH {
         let Some(section) = arnod.get(key).and_then(Value::as_object) else {
             continue;
         };
@@ -519,15 +510,15 @@ pub fn references(root: &Path, from: &str) -> References {
     refs
 }
 
-/// Entrées (`tests`, `folders`) de `root` sous l'un des `prefixes`, telles quelles : de quoi les
-/// remettre par [`restore_entries`] (« Annuler »).
-pub fn entries_at(root: &Path, prefixes: &[String]) -> Vec<(String, String, Value)> {
+/// Entrées ([`BY_PATH`]) de `root` sous l'un des `prefixes`, telles quelles : de quoi les remettre
+/// par [`restore_entries`] (« Annuler »).
+pub fn entries_at(root: &Path, prefixes: &[String]) -> Vec<Entry> {
     let ext = Extensions::read(root);
     let mut out = Vec::new();
     let Some(arnod) = ext.arnod.as_ref().and_then(Value::as_object) else {
         return out;
     };
-    for key in [TESTS, FOLDERS] {
+    for key in BY_PATH {
         let Some(section) = arnod.get(key).and_then(Value::as_object) else {
             continue;
         };
@@ -540,12 +531,47 @@ pub fn entries_at(root: &Path, prefixes: &[String]) -> Vec<(String, String, Valu
     out
 }
 
+/// Entrées à remettre par « Annuler » quand certaines ont changé depuis l'action, qui les avait
+/// laissées `after` : une entrée inchangée reprend sa valeur d'avant (`before`), une entrée
+/// modifiée depuis reste telle quelle tant que son test ou sa requête existe.
+pub fn entries_since(
+    root: &Path,
+    prefixes: &[String],
+    before: &[Entry],
+    after: &[Entry],
+) -> Vec<Entry> {
+    let now = entries_at(root, prefixes);
+    let value_in = |list: &[Entry], (key, path): (&str, &str)| {
+        list.iter()
+            .find(|(k, p, _)| k == key && p == path)
+            .map(|(_, _, value)| value.clone())
+    };
+    let mut places: Vec<(&str, &str)> = Vec::new();
+    for (key, path, _) in before.iter().chain(&now) {
+        if !places.contains(&(key, path)) {
+            places.push((key, path));
+        }
+    }
+    places
+        .into_iter()
+        .filter_map(|place| {
+            let current = value_in(&now, place);
+            let value = if current == value_in(after, place) {
+                value_in(before, place)
+            } else {
+                current.filter(|_| root.join(place.1).exists())
+            };
+            value.map(|value| (place.0.to_owned(), place.1.to_owned(), value))
+        })
+        .collect()
+}
+
 /// Remet sous `prefixes` exactement les `entries` gardées par [`entries_at`] : les autres
 /// entrées du manifeste, modifiées depuis, ne bougent pas.
 pub fn restore_entries(
     root: &Path,
     prefixes: &[String],
-    entries: &[(String, String, Value)],
+    entries: &[Entry],
 ) -> Result<(), CommandError> {
     if !collection::exists(root) {
         return Ok(());

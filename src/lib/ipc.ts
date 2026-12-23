@@ -68,6 +68,7 @@ import type {
   NewCoveringTest,
   Coverage,
   ImportPreview,
+  NewAnomalyPlace,
   NewVersion,
   ProductVersionState,
   ProductsChange,
@@ -1179,9 +1180,15 @@ export const ipc = {
   /** Brouillon prérempli depuis le dernier résultat d'une requête (6.4-a, a bis). */
   recetteAnomalyProposal: (project: string, path: string): Promise<AnomalyProposal> =>
     call<AnomalyProposal>("recette_anomaly_proposal", { project, path }),
-  /** Crée l'anomalie ; rend son identifiant. */
-  recetteAnomalyCreate: (project: string, draft: AnomalyDraft): Promise<string> =>
-    call<string>("recette_anomaly_create", { project, draft }),
+  /**
+   * Crée l'anomalie ; rend son identifiant. `place` : le produit et la version à créer avec elle,
+   * dans un projet qui n'en a pas.
+   */
+  recetteAnomalyCreate: (
+    project: string,
+    draft: AnomalyDraft,
+    place: NewAnomalyPlace | null,
+  ): Promise<string> => call<string>("recette_anomaly_create", { project, draft, place }),
   /** « Ajouter à ANO-… » : le même échec, constaté à nouveau (6.4-a bis). */
   recetteAnomalyOccurrence: (project: string, id: string, path: string): Promise<AnomalyView> =>
     call<AnomalyView>("recette_anomaly_occurrence", { project, id, path }),
@@ -1716,9 +1723,17 @@ export const ipc = {
   windowReady: (): Promise<null> => call<null>("window_ready"),
 
   // Lot J - Copier et déplacer (4.1-f, 4.1-g).
-  /** Destinations de la requête `path` de `project` dans le projet `target`. */
-  transferTargets: (project: string, path: string, target: string): Promise<TransferTargets> =>
-    call<TransferTargets>("transfer_targets", { project, path, target }),
+  /**
+   * Destinations de la requête `path` de `project` dans le projet `target` ; avec `operation`,
+   * celles d'une opération de contrat qui n'a pas encore de requête (`path` est vide).
+   */
+  transferTargets: (
+    project: string,
+    path: string,
+    target: string,
+    operation: string | null = null,
+  ): Promise<TransferTargets> =>
+    call<TransferTargets>("transfer_targets", { project, path, target, operation }),
   /** « Ce qui change » si la requête va à `destination` du projet `target`. */
   transferPreview: (
     project: string,

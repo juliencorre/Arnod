@@ -11,6 +11,8 @@ import PreferencesDialog from "@/components/preferences/PreferencesDialog.vue";
 import ProjectSettingsDialog from "@/components/projects/ProjectSettingsDialog.vue";
 // Lot J - Copier et déplacer.
 import CopyMoveDialog from "@/components/workbench/CopyMoveDialog.vue";
+// « Ajouter à un test ▸ » : nouveau test, recherche d'un test (3.2-c).
+import AddToTestDialog from "@/components/workbench/AddToTestDialog.vue";
 // V5 lot D : « Nouveau mock » (3.5-a).
 import NewMockDialog from "@/components/mocks/NewMockDialog.vue";
 import AgentGenerateDialog from "@/components/agent/AgentGenerateDialog.vue";
@@ -38,6 +40,7 @@ import SelectionBar from "@/components/workbench/SelectionBar.vue";
   <PreferencesDialog />
   <ProjectSettingsDialog />
   <CopyMoveDialog />
+  <AddToTestDialog />
   <NewMockDialog />
   <AgentGenerateDialog />
   <NewVersionDialog />

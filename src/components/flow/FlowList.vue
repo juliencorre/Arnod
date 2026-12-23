@@ -5,9 +5,10 @@
  * sinon → 6 », « puis → Fin en échec ») et dernier résultat (code HTTP et durée d'une requête).
  * ⋮⋮ réordonne, au glisser ou par ↑ ↓ ; les renvois suivent l'étape, pas son numéro (R3). Entre
  * deux étapes qui se suivent, « + » (au survol et au focus) insère une étape choisie dans
- * `StepPicker` (T10). Affichage seulement : le cœur insère et reconnecte.
+ * `StepPicker` (T10). Une requête glissée dans l'onglet (`incoming`) y montre sa place par le même
+ * trait (plan « Créer en glissant », CG1). Affichage seulement : le cœur insère et reconnecte.
  */
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
 import StepPicker from "@/components/flow/StepPicker.vue";
 import {
@@ -37,6 +38,8 @@ const props = defineProps<{
   flow: Flow;
   items: RunItem[] | undefined;
   selected: string | null;
+  /** Place d'une requête glissée dans l'onglet : 0 avant la première étape ; aucune : `null`. */
+  incoming: number | null;
 }>();
 const emit = defineEmits<{ select: [id: string]; insert: [kind: PaletteEntry, after: string] }>();
 
@@ -135,6 +138,31 @@ function onDragEnd(): void {
   over.value = null;
 }
 
+/** Trait d'accent de la place : celle d'une étape de la liste, ou d'une requête qui arrive. */
+const line = computed(() => {
+  if (over.value) return over.value;
+  const at = props.incoming;
+  const count = props.flow.steps.length;
+  if (at === null || count === 0) return null;
+  return at < count
+    ? { index: at, side: "before" as const }
+    : { index: count - 1, side: "after" as const };
+});
+
+const list = useTemplateRef<HTMLElement>("list");
+
+defineExpose({
+  /** Place sous le pointeur, au milieu près de chaque ligne : 0 avant la première étape. */
+  placeAt(clientY: number): number {
+    const rows = Array.from(list.value?.querySelectorAll(":scope > .step") ?? []);
+    const next = rows.findIndex((row) => {
+      const { top, height } = row.getBoundingClientRect();
+      return clientY < top + height / 2;
+    });
+    return next < 0 ? rows.length : next;
+  },
+});
+
 // --- « + » entre deux étapes (T10) ------------------------------------------------------
 
 /** Étape après laquelle insérer, choix de la nature ouvert. */
@@ -161,15 +189,15 @@ async function closePicker(): Promise<void> {
 </script>
 
 <template>
-  <ol class="steps" aria-label="Étapes du test">
+  <ol ref="list" class="steps" aria-label="Étapes du test">
     <template v-for="(step, index) in flow.steps" :key="step.id">
       <li
         class="step"
         :class="{
           'step--selected': selected === step.id,
           'step--dragged': dragging === step.id,
-          'step--drop-before': over?.index === index && over.side === 'before',
-          'step--drop-after': over?.index === index && over.side === 'after',
+          'step--drop-before': line?.index === index && line.side === 'before',
+          'step--drop-after': line?.index === index && line.side === 'after',
         }"
         @dragover="onDragOver($event, index)"
         @dragleave="onDragLeave"

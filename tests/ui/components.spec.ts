@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
@@ -50,6 +51,33 @@ describe("BaseDialog", () => {
     expect(dialog.attributes("aria-labelledby")).toBe(title.attributes("id"));
     expect(dialog.attributes("aria-describedby")).toBe(wrapper.get("p").attributes("id"));
     expect(wrapper.find("footer").text()).toBe("Annuler");
+    wrapper.unmount();
+  });
+
+  it("s'ouvre une fois son contenu affiché : le curseur va au premier champ, pas à « Annuler »", async () => {
+    // `showModal()` donne le focus au premier élément focalisable présent à cet instant.
+    const first: (string | undefined)[] = [];
+    vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (
+      this: HTMLDialogElement,
+    ) {
+      first.push(this.querySelector("input, button")?.tagName);
+    });
+    const Parent = defineComponent({
+      props: { open: Boolean },
+      setup: (props) => () =>
+        h(
+          BaseDialog,
+          { open: props.open, title: "Nouvelle anomalie" },
+          {
+            default: () => (props.open ? h("input") : null),
+            footer: () => h("button", "Annuler"),
+          },
+        ),
+    });
+    const wrapper = mount(Parent, { attachTo: document.body });
+    await wrapper.setProps({ open: true });
+    expect(first).toEqual(["INPUT"]);
+    vi.restoreAllMocks();
     wrapper.unmount();
   });
 

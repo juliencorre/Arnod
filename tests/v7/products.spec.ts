@@ -6,7 +6,7 @@
  * côté Rust (`core/src/recette/tests.rs`).
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { flushPromises } from "@vue/test-utils";
+import { type DOMWrapper, flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { contractLabel, nextNumber, shortDate, versionDates, versionPosition } from "@/lib/recette";
@@ -43,6 +43,13 @@ async function clickRow(app: AppWrapper, selector: string, text: string): Promis
   const found = app.findAll(selector).find((b) => b.text().trim().startsWith(text));
   if (!found) throw new Error(`« ${text} » introuvable dans ${selector}`);
   await found.trigger("click");
+  await flushPromises();
+}
+
+/** Appuie sur `key`, qui retire le champ : un navigateur envoie alors `blur`, happy-dom non. */
+async function pressAndRemove(input: DOMWrapper<Element>, key: string): Promise<void> {
+  await input.trigger("keydown", { key });
+  input.element.dispatchEvent(new FocusEvent("blur"));
   await flushPromises();
 }
 
@@ -117,6 +124,48 @@ describe("produits et versions : barre latérale (PV1)", () => {
     expect(app.text()).toContain("Aucune version métier");
   });
 
+  // docs/plan-creer-en-glissant.md, CG8 : Entrée ou Échap retire le champ, et le navigateur lui
+  // envoie alors `blur`, qui validait une seconde fois.
+  it("CG8 : Entrée crée le produit une seule fois, sans « existe déjà »", async () => {
+    const { app, core } = await withProducts();
+    await app.find(".products__tool").trigger("click");
+    await flushPromises();
+    const input = app.find(".products__new input");
+    await input.setValue("Back-office");
+    await pressAndRemove(input, "Enter");
+    expect(core.calls.filter((c) => c.cmd === "recette_product_create")).toHaveLength(1);
+    expect(core.recette.products[BOUTIQUE_TESTS]?.map((p) => p.name)).toEqual([
+      "Boutique",
+      "Back-office",
+    ]);
+    expect(app.text()).not.toContain("existe déjà");
+  });
+
+  it("CG8 : Échap ne crée aucun produit", async () => {
+    const { app, core } = await withProducts();
+    await app.find(".products__tool").trigger("click");
+    await flushPromises();
+    const input = app.find(".products__new input");
+    await input.setValue("Back-office");
+    await pressAndRemove(input, "Escape");
+    expect(app.find(".products__new").exists()).toBe(false);
+    expect(core.recette.products[BOUTIQUE_TESTS]?.map((p) => p.name)).toEqual(["Boutique"]);
+  });
+
+  it("CG8 : quitter le champ crée le produit nommé, comme avant", async () => {
+    const { app, core } = await withProducts();
+    await app.find(".products__tool").trigger("click");
+    await flushPromises();
+    const input = app.find(".products__new input");
+    await input.setValue("Back-office");
+    await input.trigger("blur");
+    await flushPromises();
+    expect(core.recette.products[BOUTIQUE_TESTS]?.map((p) => p.name)).toEqual([
+      "Boutique",
+      "Back-office",
+    ]);
+  });
+
   it("un nom déjà pris est refusé par une notification", async () => {
     const { app } = await withProducts();
     await app.find(".products__tool").trigger("click");
@@ -170,6 +219,22 @@ describe("produits et versions : un produit (6.1-a)", () => {
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(core.recette.products[BOUTIQUE_TESTS]?.[0]?.name).toBe("Boutique en ligne");
+    expect(app.find(".product__title").text()).toBe("Boutique en ligne");
+  });
+
+  it("CG8 : Échap garde le nom ; Entrée ne renomme qu'une fois", async () => {
+    const { app, core } = await withProducts();
+    await clickRow(app, ".products__row--product", "Boutique");
+    await clickRow(app, ".product__head button", "Renommer");
+    await app.find(".product__rename").setValue("Boutique en ligne");
+    await pressAndRemove(app.find(".product__rename"), "Escape");
+    expect(core.recette.products[BOUTIQUE_TESTS]?.[0]?.name).toBe("Boutique");
+    expect(app.find(".product__title").text()).toBe("Boutique");
+
+    await clickRow(app, ".product__head button", "Renommer");
+    await app.find(".product__rename").setValue("Boutique en ligne");
+    await pressAndRemove(app.find(".product__rename"), "Enter");
+    expect(core.calls.filter((c) => c.cmd === "recette_product_rename")).toHaveLength(1);
     expect(app.find(".product__title").text()).toBe("Boutique en ligne");
   });
 
