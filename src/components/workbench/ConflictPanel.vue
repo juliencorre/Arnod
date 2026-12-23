@@ -191,13 +191,17 @@ async function restore(): Promise<void> {
 </template>
 
 <style scoped>
+/* Seul dans l'onglet : ses marges et son défilement sont ceux d'un volet de la requête. */
 .conflict {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 0.875rem;
-  max-width: 54rem;
+  max-width: 56.5rem;
   min-width: 0;
+  min-height: 0;
+  padding: 1rem 1.25rem;
+  overflow: auto;
 }
 
 .conflict__alert {

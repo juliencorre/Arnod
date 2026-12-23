@@ -59,14 +59,12 @@ describe("requête GraphQL (4.5-a)", () => {
     expect(created?.protocol).toBe("graphql");
   });
 
-  it("GQ1 : onglets Requête, En-têtes, Auth, Variables, Assertions ; marque GQL, sans méthode", async () => {
+  it("GQ1 : onglets Requête, En-têtes, Auth ; marque GQL, sans méthode", async () => {
     ({ app } = await openOrder());
     expect(app.findAll(".editor__tab").map((t) => t.text().replace(/\d+$/, "").trim())).toEqual([
       "Requête",
       "En-têtes",
       "Auth",
-      "Variables",
-      "Assertions",
     ]);
     expect(app.get(".editor__method--gql").text()).toBe("GQL");
     expect(app.find("select.editor__method").exists()).toBe(false);

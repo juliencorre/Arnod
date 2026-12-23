@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RequestDoc } from "@/types/ipc";
 
 import type { FakeCore } from "../fakeCore";
-import { newRequest } from "../fakeWorkbench";
+import { newRequest, soapRequest } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
 import { click, openProject } from "../workbench/helpers";
 
@@ -52,10 +52,10 @@ describe("secret saisi en clair (4.2-c)", () => {
       title: app.get(".secret__title").text(),
       note: app.get(".secret__note").text(),
       saved: saved(core).filter((r) => r.auth.token === "eyJhbGciOi.xyz").length,
-      label: app.get(".editor__saved").text(),
+      label: app.get(".editor__notice--held").text(),
     }).toEqual({
       title: "Ce jeton serait partagé avec l'équipe",
-      note: "Le champ deviendra {{ token }}, valeur rangée dans le coffre du système, jamais envoyée à l'équipe.",
+      note: "Le champ deviendra {{token}}, valeur rangée dans le coffre du système, jamais envoyée à l'équipe.",
       saved: 0,
       label: "Non enregistré : choisissez où va le jeton",
     });
@@ -99,5 +99,24 @@ describe("secret saisi en clair (4.2-c)", () => {
       kept: "eyJhbGciOi.xyz",
       notice: false,
     });
+  });
+
+  it("le mot de passe WS-Security d'une requête SOAP est retenu comme les autres (RA10)", async () => {
+    let core: FakeCore;
+    ({ app, core } = await openProject((c) => {
+      c.workbench.requests.set("verifier.yml", soapRequest("Vérifier"));
+    }));
+    await click(app, '[role="treeitem"]', "Vérifier");
+    await click(app, ".editor__tab", "Auth");
+    await app.get(".auth select").setValue("wsse");
+    await flushPromises();
+    const password = app.findAll(".auth .field input")[1];
+    await password?.setValue("secret-agence");
+    await settle();
+    expect(app.get(".secret__title").text()).toBe("Ce mot de passe serait partagé avec l'équipe");
+    expect(saved(core).some((r) => r.auth.password === "secret-agence")).toBe(false);
+    await click(app, ".secret button", "Mettre dans une variable locale");
+    await settle();
+    expect(saved(core).at(-1)?.auth.password).toBe("{{password}}");
   });
 });

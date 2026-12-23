@@ -381,6 +381,16 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     return text.value !== editor.sent;
   }
 
+  /**
+   * La requête telle qu'envoyée la dernière fois : c'est elle qu'un résultat a vérifiée, même
+   * modifiée depuis. Avant tout envoi, le brouillon.
+   */
+  function sentRequest(key: string): RequestDoc | null {
+    const editor = editors[key];
+    if (!editor) return null;
+    return editor.sent === null ? editor.draft : (JSON.parse(editor.sent) as RequestDoc);
+  }
+
   /** Reprend la requête telle qu'envoyée ; elle s'enregistre seule (R12). */
   function revertToSent(key: string): void {
     const editor = editors[key];
@@ -997,13 +1007,13 @@ export const useWorkbenchStore = defineStore("workbench", () => {
 
   /**
    * Retire une vérification de la requête (enregistrée comme toute modification) et l'ignore
-   * dans la réponse affichée (R8).
+   * dans la réponse affichée (R8). Ajoutée depuis l'envoi, elle n'y a pas de résultat à ignorer.
    */
   async function removeCheck(key: string, check: string): Promise<void> {
     const editor = editors[key];
     if (!editor?.draft) return;
     editor.draft.assertions = editor.draft.assertions.filter((a) => a.id !== check);
-    await ignoreCheck(key, check);
+    if (editor.outcome?.assertions.some((a) => a.id === check)) await ignoreCheck(key, check);
   }
 
   /**
@@ -1582,6 +1592,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     extractionName,
     variableUsers,
     isChangedSinceSent,
+    sentRequest,
     revertToSent,
     // Essais (2.2-b, 2.2-c).
     generalizations,

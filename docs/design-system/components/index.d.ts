@@ -26,6 +26,15 @@ export interface SearchInputProps {
   placeholder?: string;
 }
 
+/** Choix segmenté (SegmentedControl.vue). Option choisie par `v-model`. */
+export interface SegmentedControlProps {
+  modelValue: string;
+  /** Nom du groupe, pour les lecteurs d'écran. */
+  label: string;
+  /** Deux ou trois options ; `count` s'écrit après le libellé (« En-têtes 4 »). */
+  options: readonly { id: string; label: string; count?: number }[];
+}
+
 /** Entrée d'un menu (menu.ts). */
 export interface MenuItem {
   id: string;
@@ -111,4 +120,9 @@ export interface NaturePillProps {
   name: string;
   /** Par défaut `sm`. */
   size?: "sm" | "md";
+}
+
+/** Liste « nom, valeur » (FactsList.vue). Marque facultative après la valeur dans le contenu. */
+export interface FactsListProps {
+  facts: readonly (readonly [name: string, value: string])[];
 }

@@ -14,7 +14,7 @@ import type { FakeContract } from "../fakeContracts";
 import type { FakeCore } from "../fakeCore";
 import { soapRequest } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openProject, openResponseTab } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -55,14 +55,11 @@ function lastSaved(core: FakeCore): RequestDoc | undefined {
 }
 
 describe("SOAP : affichage (pur)", () => {
-  it("onglets Enveloppe, En-têtes, Auth, Variables, Assertions ; ouverte sur Enveloppe", () => {
-    expect(editorTabs("step", false, "soap").shown).toEqual([
-      "envelope",
-      "headers",
-      "auth",
-      "variables",
-      "assertions",
-    ]);
+  it("onglets Enveloppe, En-têtes, Auth, puis Réglages et Documentation sous ⋯ ; ouverte sur Enveloppe", () => {
+    expect(editorTabs("step", { team: false, protocol: "soap" })).toEqual({
+      shown: ["envelope", "headers", "auth"],
+      more: ["settings", "docs"],
+    });
     expect(defaultTab("POST", "soap")).toBe("envelope");
   });
 
@@ -195,13 +192,19 @@ describe("requête SOAP (4.3-f)", () => {
       page()
         .findAll(".editor__tab")
         .map((t) => t.text().replace(/\d+$/, "").trim()),
-    ).toEqual(["Enveloppe", "En-têtes", "Auth", "Variables", "Assertions"]);
+    ).toEqual(["Enveloppe", "En-têtes", "Auth"]);
     const envelope = page().get<HTMLTextAreaElement>(".soap__envelope");
     expect(envelope.element.value).toContain("{{tplCust}}");
 
-    await click(page(), ".soap button", "+ Extraire");
-    await page().get('[aria-label="Variable extraite 1"]').setValue("creditOk");
-    await page().get('[aria-label="XPath extrait 1"]').setValue("//creditOk");
+    // RA9 : une extraction XPath se règle comme les autres, à côté de la réponse.
+    await openResponseTab(page(), "Variables");
+    expect(page().get(".vars__hint").text()).toContain("//element");
+    await click(page(), ".vars__add", "+ Variable");
+    await page().get('[aria-label="Nom de la variable, ligne 1"]').setValue("creditOk");
+    const source = page().get<HTMLInputElement>('[aria-label="Vient de, ligne 1"]');
+    expect(source.element.value).toBe("//");
+    expect(source.attributes("placeholder")).toBe("//creditOk");
+    await source.setValue("//creditOk");
     await page().get(".soap__check input").setValue(true);
     await page().get(".soap select").setValue("1.2");
     await page()

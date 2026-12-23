@@ -1,25 +1,28 @@
 <script setup lang="ts">
 /**
- * Onglet « Historique » de la réponse (écran 5.1-c bis, version 1, `docs/plan-v1.md`) : les
- * derniers envois de la requête, gardés sur ce poste. Chacun se déplie sur place (corps,
- * en-têtes, envoyé, assertions) et se compare au précédent : le cœur résume ce qui a changé et
- * donne les différences ligne à ligne (« Voir les différences »). « Effacer » se rattrape par
- * « Annuler ».
+ * « Historique » de la réponse, dans son « ⋯ » (écran 5.1-c bis, `docs/plan-v1.md`) : les derniers
+ * envois de la requête, gardés sur ce poste. Chacun se déplie sur place (corps, en-têtes, envoyé,
+ * assertions) et se compare au précédent : le cœur résume ce qui a changé et donne les différences
+ * ligne à ligne (« Voir les différences »). « Effacer » se rattrape par « Annuler ».
  */
 import { computed, ref, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import FactsList from "@/components/ui/FactsList.vue";
 import { useGuard } from "@/composables/useGuard";
+import { envSwatch } from "@/lib/environments";
 import { countLabel, formatBytes, formatDuration, formatSentAt } from "@/lib/format";
 import { onTablistKeydown } from "@/lib/tablist";
 import { useHistoryStore } from "@/stores/history";
 import { useToastStore } from "@/stores/toasts";
+import { useWorkbenchStore } from "@/stores/workbench";
 import type { HistoryItem } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; path: string }>();
 
 const history = useHistoryStore();
 const toasts = useToastStore();
+const workbench = useWorkbenchStore();
 const guard = useGuard();
 
 const view = computed(() => history.viewOf(props.projectId, props.path));
@@ -48,6 +51,12 @@ function toggle(id: string): void {
 function passedOf(item: HistoryItem): string {
   const checks = item.entry.assertions;
   return `${String(checks.filter((c) => c.passed).length)}/${String(checks.length)}`;
+}
+
+/** Couleur de l'environnement d'un envoi ; celle d'un environnement supprimé est neutre. */
+function colorOf(environment: string): string | undefined {
+  const known = workbench.environments[props.projectId]?.environments ?? [];
+  return known.find((env) => env.name === environment)?.color;
 }
 
 function bodyOf(item: HistoryItem): string {
@@ -116,6 +125,15 @@ const PARTS: [Part, string][] = [
           :aria-expanded="open === item.entry.id"
           @click="toggle(item.entry.id)"
         >
+          <svg
+            class="history__chevron"
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            aria-hidden="true"
+          >
+            <path d="M4.5 2.5 8 6l-3.5 3.5" />
+          </svg>
           <span class="history__when">{{ formatSentAt(item.entry.at) }}</span>
           <span
             class="history__status"
@@ -132,9 +150,13 @@ const PARTS: [Part, string][] = [
             <span aria-hidden="true">{{ item.entry.passed ? "✓" : "✕" }}</span>
             {{ passedOf(item) }}
           </span>
-          <span v-if="item.entry.environment" class="history__env">{{
-            item.entry.environment
-          }}</span>
+          <span v-if="item.entry.environment" class="history__env"
+            ><span
+              class="history__swatch"
+              :style="{ background: envSwatch(colorOf(item.entry.environment)) }"
+              aria-hidden="true"
+            />{{ item.entry.environment }}</span
+          >
         </button>
 
         <div v-if="open === item.entry.id" class="history__detail">
@@ -164,23 +186,17 @@ const PARTS: [Part, string][] = [
               gardés ({{ formatBytes(item.entry.sizeBytes) }} reçus).
             </p>
           </template>
-          <dl v-else-if="part === 'headers'" class="history__pairs">
-            <template v-for="[name, value] in item.entry.headers" :key="name + value">
-              <dt>{{ name }}</dt>
-              <dd>{{ value }}</dd>
-            </template>
-          </dl>
+          <FactsList
+            v-else-if="part === 'headers'"
+            class="history__pairs"
+            :facts="item.entry.headers"
+          />
           <div v-else-if="part === 'sent'" class="history__sent">
             <template v-if="item.entry.sent">
               <p class="history__line">
                 <b>{{ item.entry.sent.method }}</b> {{ item.entry.sent.url }}
               </p>
-              <dl class="history__pairs">
-                <template v-for="[name, value] in item.entry.sent.headers" :key="name + value">
-                  <dt>{{ name }}</dt>
-                  <dd>{{ value }}</dd>
-                </template>
-              </dl>
+              <FactsList class="history__pairs" :facts="item.entry.sent.headers" />
               <pre v-if="item.entry.sent.body" class="history__code">{{
                 item.entry.sent.body
               }}</pre>
@@ -240,8 +256,7 @@ const PARTS: [Part, string][] = [
 
     <p class="history__footer">
       Les {{ view?.max ?? 20 }} derniers envois de chaque requête restent sur ce poste ; rien n'est
-      partagé avec l'équipe. L'horloge de l'en-tête ouvre cet onglet ; un envoi déplié se compare au
-      précédent.
+      partagé avec l'équipe. Un envoi déplié se compare au précédent.
     </p>
   </div>
 </template>
@@ -249,6 +264,7 @@ const PARTS: [Part, string][] = [
 <style scoped>
 .history {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 0.5rem;
 }
@@ -268,30 +284,37 @@ const PARTS: [Part, string][] = [
   color: var(--color-muted);
 }
 
+/* La note reste en bas du volet. */
+.history__footer {
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
 .history__list {
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--color-border);
+}
+
+.history__item {
   border-radius: var(--radius-md);
 }
 
-.history__item + .history__item {
-  border-top: 1px solid var(--color-border);
-}
-
 .history__item--open {
-  background-color: var(--color-surface);
+  background-color: var(--color-bg);
 }
 
+/* Date, code, durée, assertions, environnement : les mêmes colonnes sur toutes les lignes. */
 .history__row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 0.875rem 6.5rem 2.75rem 3.75rem 3rem minmax(0, 1fr);
+  gap: 0.5rem;
   align-items: center;
-  gap: 0.75rem;
   width: 100%;
   min-height: var(--control-md);
-  padding: 0 0.625rem;
+  padding: 0 0.625rem 0 0.375rem;
   border: 0;
+  border-radius: var(--radius-md);
   font: inherit;
   text-align: left;
   color: var(--color-text);
@@ -300,7 +323,7 @@ const PARTS: [Part, string][] = [
 }
 
 .history__row:hover {
-  background-color: var(--color-sidebar);
+  background-color: var(--color-chip);
 }
 
 .history__row:focus-visible {
@@ -308,15 +331,32 @@ const PARTS: [Part, string][] = [
   outline-offset: -2px;
 }
 
+.history__chevron {
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.history__row[aria-expanded="true"] .history__chevron {
+  transform: rotate(90deg);
+}
+
 .history__when {
-  min-width: 6.5rem;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.history__item--open .history__when {
+  font-weight: 600;
 }
 
 .history__status {
+  justify-self: start;
   padding: 0 0.375rem;
-  border-radius: var(--radius-pill);
-  font: 600 var(--text-small) var(--font-mono);
+  border-radius: var(--radius-md);
+  font: 600 var(--text-small) / 1.25rem var(--font-mono);
 }
 
 .history__status--ok {
@@ -330,13 +370,14 @@ const PARTS: [Part, string][] = [
 }
 
 .history__time {
-  min-width: 3.5rem;
   color: var(--color-muted);
+  font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
 }
 
 .history__checks {
   font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
 }
 
 .history__checks--ok,
@@ -350,32 +391,49 @@ const PARTS: [Part, string][] = [
 }
 
 .history__env {
-  margin-left: auto;
+  grid-column: 6;
+  overflow: hidden;
   font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-muted);
 }
 
+.history__swatch {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.375rem;
+  border-radius: var(--radius-sm);
+}
+
+/* Le détail s'aligne sur la date de son envoi. */
 .history__detail {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  padding: 0 0.625rem 0.625rem;
+  padding: 0 0.625rem 0.625rem 1.75rem;
 }
 
 .history__parts {
   display: flex;
-  gap: 0.25rem;
-  border-bottom: 1px solid var(--color-border);
+  gap: 0.8125rem;
 }
 
 .history__part {
-  padding: 0.25rem 0.375rem;
+  min-height: 1.75rem;
+  padding: 0;
   border: 0;
   border-bottom: 2px solid transparent;
   font: inherit;
+  font-size: var(--text-small);
   color: var(--color-muted);
   background: none;
   cursor: pointer;
+}
+
+.history__part:hover {
+  color: var(--color-text);
 }
 
 .history__part[aria-selected="true"] {
@@ -396,23 +454,6 @@ const PARTS: [Part, string][] = [
   overflow: auto;
   font: var(--editor-font-size) / 1.5 var(--editor-font);
   white-space: pre-wrap;
-}
-
-.history__pairs {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.125rem 1rem;
-  margin: 0;
-  font: var(--text-small) var(--font-mono);
-}
-
-.history__pairs dt {
-  font-weight: 600;
-}
-
-.history__pairs dd {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .history__line {
@@ -444,10 +485,7 @@ const PARTS: [Part, string][] = [
 
 .history__compare {
   margin: 0;
-  padding: 0.375rem 0.625rem;
-  border-radius: var(--radius-md);
   font-size: var(--text-small);
-  background-color: var(--color-chip);
 }
 
 .history__link {
@@ -455,9 +493,14 @@ const PARTS: [Part, string][] = [
   padding: 0;
   border: 0;
   font: inherit;
+  font-weight: 600;
   color: var(--color-link);
   background: none;
   cursor: pointer;
+}
+
+.history__link:hover {
+  text-decoration: underline;
 }
 
 .history__diff {

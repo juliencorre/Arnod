@@ -18,7 +18,7 @@ import { boutique } from "../fakeRecette";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
 import { newRequest, okOutcome } from "../fakeWorkbench";
-import { click, openProject } from "../workbench/helpers";
+import { click, openProject, openResponseTab } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 const RECETTE = "Recette fonctionnelle";
@@ -54,7 +54,7 @@ async function open(seed: boolean, extra?: (core: FakeCore) => void): Promise<Fa
   return core;
 }
 
-/** « Créer » de « Clients » échoue sur `headers.Location` (6.4-a). */
+/** « Créer » de « Clients » échoue sur `headers.Location` (6.4-a) ; ses assertions sont ouvertes. */
 async function sendFailing(seed = false, products = [boutique()]): Promise<FakeCore> {
   const core = await open(seed, (c) => {
     c.recette.products[BOUTIQUE_TESTS] = products;
@@ -97,6 +97,7 @@ async function sendFailing(seed = false, products = [boutique()]): Promise<FakeC
   await click(page(), '[role="treeitem"]', "Créer");
   await page().get(".editor__line").trigger("submit");
   await flushPromises();
+  await openResponseTab(page(), "Assertions");
   return core;
 }
 

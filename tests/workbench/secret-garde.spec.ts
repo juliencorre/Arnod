@@ -77,8 +77,8 @@ describe("« Laisser dans la requête » (4.2-c, IN4)", () => {
 
     expect({
       notice: app.find(".secret").exists(),
-      label: app.get(".editor__saved").text(),
+      state: app.get(".editor__state").attributes("data-save"),
       savedAfterEdit: saved(core).length - before,
-    }).toEqual({ notice: false, label: "✓ Enregistré", savedAfterEdit: 1 });
+    }).toEqual({ notice: false, state: "saved", savedAfterEdit: 1 });
   });
 });

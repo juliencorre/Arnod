@@ -127,8 +127,19 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     return view;
   }
 
+  /** Lectures en cours, par projet : plusieurs échecs affichés d'un coup n'en font qu'une. */
+  const loading = new Map<string, Promise<unknown>>();
+
   async function ensure(projectId: string): Promise<void> {
-    if (!lists.value[projectId]) await load(projectId).catch(() => undefined);
+    if (lists.value[projectId]) return;
+    let pending = loading.get(projectId);
+    if (!pending) {
+      pending = load(projectId)
+        .catch(() => undefined)
+        .finally(() => loading.delete(projectId));
+      loading.set(projectId, pending);
+    }
+    await pending;
   }
 
   async function loadAnomaly(projectId: string, id: string): Promise<AnomalyView> {

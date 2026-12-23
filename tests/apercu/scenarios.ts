@@ -16,11 +16,12 @@ import {
   websocketRequest,
 } from "../fakeWorkbench";
 import { boutiqueSchema, paymentSocket, scoringCert, socketOutcome } from "../fakeV3";
+import { newWindow, tab } from "../fakeWindows";
 import { PETSTORE_SOURCE } from "../fakeContracts";
 import IHM_CAPTURE from "./ihm-paiement.png?inline";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import { emptyOAuth2 } from "@/lib/auth";
-import type { Example, FilesChange, ProjectChange } from "@/types/ipc";
+import type { Example, FilesChange, HistoryEntry, ProjectChange } from "@/types/ipc";
 import { brunoSource, postmanSource, soapuiSource } from "../fakeImports";
 // V5 lot D : mocks.
 import { seedPaiements } from "../fakeMocks";
@@ -189,6 +190,12 @@ function ajouterContratCommandes(core: FakeCore): void {
 
 async function ouvrirProjet(g: Gestes): Promise<void> {
   await g.cliquer("main article button", "Ouvrir");
+}
+
+/** Une vue rangée dans le « ⋯ » de la réponse : envoyé, chronologie, historique. */
+async function ouvrirVueReponse(g: Gestes, nom: string): Promise<void> {
+  await g.cliquer(".result__more");
+  await g.cliquer('.menu__list [role^="menuitem"]', nom);
 }
 
 // --- Lot B : saisie, texte et cURL (docs/plan-mvp-b-saisie-curl.md) -----------------
@@ -669,6 +676,16 @@ const LOT_E: Record<string, Scenario> = {
       await g.attendre(150);
     },
   },
+  "4.3-f-editeur": {
+    description: "Requête SOAP : l'enveloppe, ses options, l'extraction XPath dans « Variables »",
+    setup: boutiqueTestSoap,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Vérifier la solvabilité");
+      await g.cliquer(".result__tab", "Variables");
+      await g.attendre(150);
+    },
+  },
   "3.4-c-editeur": {
     description: "Requête SOAP, onglet Auth : WS-Security et ce qu'il ajoute à l'enveloppe (3.4-c)",
     setup: boutiqueTestSoapWsse,
@@ -700,15 +717,28 @@ const LOT_E: Record<string, Scenario> = {
       await g.attendre(100);
     },
   },
-  "4.2-b-bis": {
-    description: "Onglet « Variables » avec une extraction (4.2-b bis), modifié depuis l'envoi",
+  "4.2-b-ter": {
+    description: "Onglet « Variables » de la réponse : l'extraction et qui s'en sert (4.2-b ter)",
     setup: commandesLotE,
     play: async (g) => {
       await ouvrirProjet(g);
       await g.cliquer('[role="treeitem"]', "Créer une commande");
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
-      await g.cliquer(".editor__tab", "Variables");
+      await g.cliquer(".result__tab", "Variables");
+      await g.attendre(200);
+    },
+  },
+  "4.2-b-bis": {
+    description:
+      "Une valeur de la réponse choisie : assertion ou extraction, modifié depuis l'envoi",
+    setup: commandesLotE,
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer une commande");
+      await g.cliquer(".editor__line button[type='submit']");
+      await g.attendre(100);
+      await g.cliquer(".result__tab", "Réponse");
       // Le nom se renomme par Entrée (X1) : une adresse modifiée suffit à « Modifié depuis l'envoi ».
       await g.saisir(".editor__url", "{{baseUrl}}/orders?v=3");
       await g.attendre(200);
@@ -726,7 +756,7 @@ const LOT_E: Record<string, Scenario> = {
       await g.cliquer(".editor__tab", "Corps");
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
-      await g.cliquer(".result__tab", "Envoyé");
+      await ouvrirVueReponse(g, "Envoyé");
       await g.cliquer(".sent__keep");
       await g.attendre(100);
     },
@@ -828,6 +858,41 @@ export const SCENARIOS: Record<string, Scenario> = {
       await g.cliquer('[aria-label="Ajouter au projet boutique-tests"]');
     },
   },
+  "3.2-a2": {
+    description: "Réponse attendue ouverte, paramètres décrits de l'endpoint (3.2-a2)",
+    setup: () => {
+      const core = commandes();
+      ajouterContratCommandes(core);
+      const creer = core.workbench.requests.get("API Commandes/creer.yml");
+      creer?.params.push(
+        {
+          name: "notify",
+          value: "true",
+          enabled: true,
+          kind: "query",
+          description: "Envoie l'e-mail de confirmation au client",
+        },
+        {
+          name: "dryRun",
+          value: "true",
+          enabled: false,
+          kind: "query",
+          description: "Valide la commande sans l'enregistrer",
+        },
+      );
+      return largeur(core, 320);
+    },
+    play: async (g) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[aria-label="Déplier le contrat API Commandes"]');
+      await g.cliquer(".crow__resource", "/orders");
+      await g.cliquer('[aria-label="Déplier POST /orders"]');
+      await g.cliquer(".crow__example", "Commande créée");
+      await g.attendre(100);
+      await g.cliquer(".editor__tab", "Paramètres");
+      await g.attendre(100);
+    },
+  },
   "3.2-a3": {
     description: "Endpoint déplié sur ses réponses attendues, la 201 ouverte (3.2-a3)",
     setup: () => {
@@ -883,12 +948,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     play: async (g) => {
       await ouvrirCommande(g);
       await g.cliquer('[role="tab"]', "En-têtes");
-      await g.cliquer(".pairs__mode", "Éditer en texte");
+      await g.cliquer(".pairs__mode");
       await g.saisir(
         ".pairs__textarea",
         "Content-Type: application/json\nX-Client: arnod-tests\n# X-Debug: true\nAccept-Language: fr-FR\nCache-Control no-cache",
       );
-      await g.cliquer(".editor__curl-button");
+      await g.cliquer(".editor__menu");
+      await g.cliquer('[role="menuitem"]', "Copier en cURL");
       await g.attendre(200);
     },
   },
@@ -1144,8 +1210,8 @@ async function envoyerCommande(g: Gestes): Promise<void> {
 }
 
 async function filtrer(g: Gestes, expression: string): Promise<void> {
-  // Étude des parcours (E3) : le filtre s'ouvre par l'entonnoir de la barre du corps.
-  await g.cliquer('.body__tool[aria-label="Filtrer en JSONPath"]');
+  // Étude des parcours (E3) : le filtre s'ouvre par l'entonnoir de la barre de la réponse.
+  await g.cliquer('.received__tool[aria-label="Filtrer en JSONPath"]');
   await g.attendre(50);
   await g.saisir(".filter__input", expression);
   await g.attendre(300);
@@ -1188,7 +1254,7 @@ Object.assign(SCENARIOS, {
       ),
     play: async (g: Gestes) => {
       await envoyerCommande(g);
-      await g.cliquer(".body__bar [role='switch']");
+      await g.cliquer(".received__bar .segments__item", "Aperçu");
       await g.attendre(100);
     },
   },
@@ -1231,7 +1297,7 @@ Object.assign(SCENARIOS, {
     },
   },
   "1.4-j": {
-    description: "Ctrl+J : résultat dessous, Ctrl+\\ : barre latérale masquée (1.4-j)",
+    description: "Ctrl+J : réponse dessous, Ctrl+\\ : barre latérale masquée (1.4-j)",
     setup: () => {
       const core = ongletsLotF();
       core.workbench.nextSend = okOutcome();
@@ -1243,6 +1309,42 @@ Object.assign(SCENARIOS, {
       await g.attendre(100);
       await g.touche("j", { code: "KeyJ", ctrlKey: true });
       await g.touche("\\", { code: "Backslash", ctrlKey: true });
+      await g.attendre(100);
+    },
+  },
+  "1.4-j-fenetre": {
+    description:
+      "Réponse dans sa fenêtre, qui suit la requête active : ses assertions (1.4-j ; --largeur 620)",
+    setup: () => {
+      const core = anomalies({ seed: false });
+      const path = "commandes/creer.yml";
+      const main = core.windows.windows[0];
+      if (main?.layout?.root.kind === "zone") {
+        const opened = tab({ kind: "request", projectId: BOUTIQUE_TESTS, path });
+        main.layout.root.tabs.push(opened);
+        main.layout.root.activeTab = opened.id;
+      }
+      const outcome = core.workbench.nextSend;
+      if (!("kind" in outcome)) {
+        core.workbench.results.set(path, {
+          projectId: BOUTIQUE_TESTS,
+          path,
+          sending: false,
+          outcome,
+          error: null,
+          receivedAt: Date.now(),
+          request: null,
+        });
+      }
+      const window = newWindow("content", [tab({ kind: "result" })]);
+      window.follow = false;
+      core.windows.windows.push(window);
+      core.windows.label = window.label;
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await g.attendre(150);
+      await g.cliquer(".result__tab", "Assertions");
       await g.attendre(100);
     },
   },
@@ -1647,6 +1749,39 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
     },
   },
+  "3.4-b": {
+    description: "Authentification héritée du projet : sa carte, le jeton OAuth 2 (3.4-b)",
+    setup: () => {
+      const core = commandeLotH();
+      core.network.token = {
+        obtainedAt: Date.now() - 8 * 60_000,
+        expiresAt: Date.now() + 52 * 60_000,
+      };
+      const request = core.workbench.requests.get("commandes/creer.yml");
+      if (request) {
+        request.auth = { ...request.auth, type: "inherit" };
+        request.inherited.auth = {
+          source: "projet « boutique-tests »",
+          auth: {
+            ...request.auth,
+            type: "oauth2",
+            oauth2: {
+              ...emptyOAuth2(),
+              accessTokenUrl: "{{authUrl}}/oauth/token",
+              clientId: "{{oauthClientId}}",
+              clientSecret: "{{oauth2ClientSecret}}",
+            },
+          },
+        };
+      }
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirCommandeLotH(g);
+      await g.cliquer(".editor__tab", "Auth");
+      await g.attendre(150);
+    },
+  },
   "3.4-g": {
     description: "Cookies gardés de l'environnement, sous les en-têtes (3.4-g)",
     setup: () => {
@@ -1714,7 +1849,7 @@ Object.assign(SCENARIOS, {
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
       await g.cliquer(".editor__tab", "En-têtes");
-      await g.cliquer(".result__tab", "En-têtes");
+      await g.cliquer(".received__bar .segments__item", "En-têtes");
       await g.attendre(150);
     },
   },
@@ -1938,7 +2073,7 @@ Object.assign(SCENARIOS, {
       await g.cliquer('[role="treeitem"]', "Créer une commande");
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(100);
-      await g.cliquer(".result__tab", "Envoyé");
+      await ouvrirVueReponse(g, "Envoyé");
       await g.cliquer(".editor__tab", "Corps");
       await g.saisir(
         ".body__content",
@@ -2473,13 +2608,88 @@ function chronologie(): FakeCore {
   return core;
 }
 
+/** Envoi retenu par le cœur : la connexion est faite, le serveur n'a pas encore répondu (5.1-a). */
+function envoiEnCours(): FakeCore {
+  const core = chronologie();
+  core.holdNext("request_send");
+  const progress = { connecting: true, dnsMs: 2, connectMs: 23, firstByteMs: null, secure: true };
+  const diffuser = () =>
+    void core.emit("arnod://envoi", {
+      projectId: BOUTIQUE_TESTS,
+      path: "Commandes/creer.yml",
+      progress,
+    });
+  // Le cœur diffuse l'avancement pendant l'envoi : ici, jusqu'à la capture.
+  setInterval(diffuser, 100);
+  return core;
+}
+
+/** Quatre envois gardés de « Créer une commande » (5.1-c bis). */
+function historiqueCommande(): FakeCore {
+  const core = commande('{"id":"ord_8F2kQ","status":"pending"}', "application/json");
+  const minute = 60_000;
+  const envoi = (
+    rang: number,
+    avant: number,
+    status: number,
+    statusText: string,
+    totalMs: number,
+    extra: Partial<HistoryEntry> = {},
+  ): HistoryEntry => ({
+    id: `envoi-passe-${String(rang)}`,
+    at: Date.now() - avant * minute,
+    environment: "Recette fonctionnelle",
+    status,
+    statusText,
+    totalMs,
+    sizeBytes: 412,
+    passed: status === 201,
+    assertions: [],
+    headers: [["Content-Type", "application/json"]],
+    body: '{"id":"ord_8F2kQ","status":"pending"}',
+    truncated: false,
+    sent: null,
+    ...extra,
+  });
+  core.interface.history.set(`${BOUTIQUE_TESTS}|Commandes/creer.yml`, [
+    envoi(4, 2, 201, "Created", 42),
+    envoi(3, 9, 201, "Created", 39, {
+      headers: [
+        ["Content-Type", "application/json"],
+        ["Location", "/orders/ord_8F2kP"],
+      ],
+    }),
+    envoi(2, 14, 400, "Bad Request", 18, { body: '{"error":"items est vide"}' }),
+    envoi(1, 60 * 26, 201, "Created", 51),
+  ]);
+  return core;
+}
+
 Object.assign(SCENARIOS, {
+  "5.1-a": {
+    description: "Envoi en cours : l'avancement dans « Réponse », « Annuler » (5.1-a)",
+    setup: envoiEnCours,
+    play: async (g: Gestes) => {
+      await envoyerCommande(g);
+      await g.attendre(700);
+    },
+  },
+  "5.1-c-bis": {
+    description: "Historique des envois, le plus récent ouvert sur ses différences (5.1-c bis)",
+    setup: historiqueCommande,
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Créer une commande");
+      await ouvrirVueReponse(g, "Historique");
+      await g.attendre(350);
+    },
+  },
   "5.1-c": {
     description: "Onglet Chronologie : DNS, connexion et TLS, attente du serveur, réception",
     setup: chronologie,
     play: async (g: Gestes) => {
       await envoyerCommande(g);
-      await g.cliquer('[role="tab"]', "Chronologie");
+      await ouvrirVueReponse(g, "Chronologie");
       await g.attendre(100);
     },
   },
@@ -3451,7 +3661,7 @@ Object.assign(SCENARIOS, {
       await g.cliquer(".editor__tab", "Corps");
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(150);
-      await g.cliquer(".result__tab", "Envoyé");
+      await ouvrirVueReponse(g, "Envoyé");
       await g.attendre(100);
     },
   },
@@ -3664,7 +3874,7 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
       await g.cliquer(".editor__line button[type='submit']");
       await g.attendre(150);
-      await g.cliquer(".result__tab", "Messages");
+      await g.cliquer(".received__bar .segments__item", "Messages");
       await g.attendre(100);
     },
   },
@@ -4396,11 +4606,14 @@ function anomalies(
   return core;
 }
 
+/** Envoie, puis ouvre l'assertion en échec depuis sa bande dans « Réponse ». */
 async function envoyerCreation(g: Gestes): Promise<void> {
   await ouvrirProjet(g);
   await g.cliquer('[role="treeitem"]', "Créer une commande");
   await g.cliquer(".editor__line button[type='submit']");
   await g.attendre(150);
+  await g.cliquer(".received__failure");
+  await g.attendre(100);
 }
 
 async function ouvrirAnomalie(g: Gestes, id: string): Promise<void> {

@@ -1,43 +1,23 @@
 <script setup lang="ts">
 /**
- * Connexion WebSocket (docs/plan-v3.md, lot C, écran 4.5-c, WS2) : le message envoyé après la
- * connexion, puis une phrase « Attendre un message où … en moins de N s, puis extraire …, et
- * fermer la connexion ». Le cœur joue la connexion et juge l'attente (R7) ; ce composant ne fait
- * qu'éditer le brouillon.
+ * Connexion WebSocket (docs/plan-v3.md, lot C, WS2 ; docs/plan-requete-allegee.md, RA11 ; écran
+ * 4.5-c) : le message envoyé après la connexion, puis l'attente en une phrase, « Attendre event
+ * égal à order.paid en 5 s », ce qu'on extrait du message attendu, et la fermeture. Le cœur joue la
+ * connexion et juge l'attente (R7) ; ce composant ne fait qu'éditer le brouillon.
  */
-import { computed, useId } from "vue";
+import { computed, nextTick, useId, useTemplateRef } from "vue";
 
-import BaseButton from "@/components/ui/BaseButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
-import { OPERATORS } from "@/lib/assertions";
+import { NO_VALUE, operatorLabel, OPERATORS, scalarText } from "@/lib/assertions";
 import { useKnownVariables, vVariables } from "@/lib/variables";
-import type { AssertionOperator, Extraction, WebsocketSpec } from "@/types/ipc";
+import type { Extraction, WebsocketSpec } from "@/types/ipc";
 
 const spec = defineModel<WebsocketSpec>({ required: true });
 const extractions = defineModel<Extraction[]>("extractions", { required: true });
 
 const known = useKnownVariables();
 const messageId = useId();
-const waitId = useId();
-
-/** Opérateurs sans valeur : la case de la valeur est masquée. */
-const WITHOUT_VALUE = new Set<AssertionOperator>([
-  "exists",
-  "isUndefined",
-  "isNull",
-  "isEmpty",
-  "isNotEmpty",
-  "isTruthy",
-  "isFalsy",
-  "isNumber",
-  "isText",
-  "isBoolean",
-  "isArray",
-  "isJson",
-]);
-
-/** Le libellé du menu sans « est » : « un message où event égal à … ». */
-const operators = OPERATORS.map((o) => ({ id: o.id, label: o.label.replace(/^est /, "") }));
+const root = useTemplateRef<HTMLElement>("root");
 
 const waiting = computed({
   get: () => spec.value.wait !== undefined,
@@ -66,14 +46,11 @@ const field = computed({
 });
 
 const withValue = computed(
-  () => spec.value.wait !== undefined && !WITHOUT_VALUE.has(spec.value.wait.operator),
+  () => spec.value.wait !== undefined && !NO_VALUE.has(spec.value.wait.operator),
 );
 
 const expected = computed({
-  get: () => {
-    const value = spec.value.wait?.value;
-    return value === null || value === undefined ? "" : String(value);
-  },
+  get: () => scalarText(spec.value.wait?.value),
   set: (value: string) => {
     if (spec.value.wait) spec.value.wait.value = value;
   },
@@ -87,6 +64,11 @@ const seconds = computed({
   },
 });
 
+/** Hauteur du message là où le moteur ne la suit pas seul (`field-sizing`, WebKitGTK). */
+const messageRows = computed(() =>
+  Math.min(Math.max(spec.value.message.split("\n").length, 2), 12),
+);
+
 function sourceOf(extraction: Extraction): string {
   return extraction.source.replace(/^body\.?/, "");
 }
@@ -95,8 +77,12 @@ function setSource(extraction: Extraction, value: string): void {
   extraction.source = value.trim() === "" ? "body" : `body.${value}`;
 }
 
-function addExtraction(): void {
+/** « + Extraire » : le curseur dans le nom de la variable ajoutée (X4). */
+async function addExtraction(): Promise<void> {
   extractions.value.push({ name: "", source: "body", enabled: true, scope: "runtime" });
+  await nextTick();
+  const names = root.value?.querySelectorAll<HTMLInputElement>(".ws__variable");
+  names?.[names.length - 1]?.focus();
 }
 
 function removeExtraction(index: number): void {
@@ -105,46 +91,56 @@ function removeExtraction(index: number): void {
 </script>
 
 <template>
-  <div class="ws">
+  <div ref="root" class="ws">
     <label :for="messageId" class="ws__label">Message à envoyer après la connexion</label>
     <textarea
       :id="messageId"
       v-model="spec.message"
       v-variables="known"
       class="ws__message"
+      :rows="messageRows"
       spellcheck="false"
       placeholder="Aucun message : la connexion écoute seulement."
     />
 
     <p class="ws__sentence">
-      <label class="ws__check">
-        <input :id="waitId" v-model="waiting" type="checkbox" />
-        <span class="ws__keyword">Attendre</span>
+      <!-- Dans un test, l'étape écoute pendant les suivantes : sa place se dit au survol. -->
+      <label
+        class="ws__check"
+        title="Dans un test, placez cette étape avant celle qui déclenche l'événement : elle écoute en parallèle et le test attend son résultat."
+      >
+        <input v-model="waiting" type="checkbox" />
+        Attendre
       </label>
       <template v-if="spec.wait">
-        <span>un message où</span>
         <input
           v-model="field"
-          class="ws__input ws__input--mono"
+          class="ws__input"
           type="text"
           spellcheck="false"
           aria-label="Champ du message attendu"
           placeholder="event"
         />
-        <select v-model="spec.wait.operator" aria-label="Condition du message attendu">
-          <option v-for="o in operators" :key="o.id" :value="o.id">{{ o.label }}</option>
+        <select
+          v-model="spec.wait.operator"
+          class="ws__operator"
+          aria-label="Condition du message attendu"
+        >
+          <option v-for="o in OPERATORS" :key="o.id" :value="o.id">
+            {{ operatorLabel(o.id) }}
+          </option>
         </select>
         <input
           v-if="withValue"
           v-model="expected"
           v-variables="known"
-          class="ws__input ws__input--mono"
+          class="ws__input ws__input--value"
           type="text"
           spellcheck="false"
           aria-label="Valeur attendue"
           placeholder="order.paid"
         />
-        <span>en moins de</span>
+        <span>en</span>
         <input
           v-model.number="seconds"
           class="ws__input ws__input--seconds"
@@ -159,11 +155,11 @@ function removeExtraction(index: number): void {
     </p>
 
     <div class="ws__sentence">
-      <span>puis extraire</span>
+      <span v-if="extractions.length > 0">puis extraire</span>
       <span v-for="(extraction, index) in extractions" :key="index" class="ws__extraction">
         <input
           v-model="extraction.name"
-          class="ws__input ws__input--mono"
+          class="ws__input ws__variable"
           type="text"
           spellcheck="false"
           :aria-label="`Variable extraite ${index + 1}`"
@@ -172,7 +168,7 @@ function removeExtraction(index: number): void {
         <span aria-hidden="true">←</span>
         <input
           :value="sourceOf(extraction)"
-          class="ws__input ws__input--mono"
+          class="ws__input"
           type="text"
           spellcheck="false"
           :aria-label="`Champ extrait ${index + 1}`"
@@ -184,18 +180,13 @@ function removeExtraction(index: number): void {
           @click="removeExtraction(index)"
         />
       </span>
-      <BaseButton @click="addExtraction">+ Extraire</BaseButton>
-      <label class="ws__check">
-        <span>, et</span>
-        <input v-model="spec.close" type="checkbox" />
-        <span>fermer la connexion</span>
-      </label>
+      <button type="button" class="ws__add" @click="addExtraction">+ Extraire</button>
     </div>
 
-    <p class="ws__help">
-      Dans un test, c'est une étape « WebSocket » : on la place avant l'étape qui déclenche
-      l'événement, elle écoute en parallèle et le test attend son résultat.
-    </p>
+    <label class="ws__check">
+      <input v-model="spec.close" type="checkbox" />
+      Fermer la connexion ensuite
+    </label>
   </div>
 </template>
 
@@ -203,90 +194,107 @@ function removeExtraction(index: number): void {
 .ws {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.625rem;
 }
 
 .ws__label {
-  margin-top: 0.25rem;
   font-size: var(--text-small);
   font-weight: 600;
-  line-height: 1.4;
   color: var(--color-muted);
 }
 
+/* Le message garde la hauteur de son texte. */
 .ws__message {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 6rem;
+  max-height: 18rem;
   padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: var(--editor-font-size) var(--editor-font);
-  color: var(--color-text);
-  background-color: var(--color-surface);
-  resize: vertical;
+  font: var(--editor-font-size) / 1.55 var(--editor-font);
+  field-sizing: content;
+  resize: none;
 }
 
-.ws__message:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
+/* « Attendre event égal à order.paid en 5 s » : une ligne, qui se replie si la place manque. */
 .ws__sentence {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
   margin: 0;
-  font-size: var(--text-body);
-  color: var(--color-text);
-}
-
-.ws__sentence select {
-  width: auto;
-  max-width: 10rem;
-}
-
-.ws__keyword {
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
 }
 
 .ws__check {
   display: inline-flex;
   align-items: center;
+  align-self: flex-start;
   gap: 0.375rem;
+  min-height: 1.5rem;
+}
+
+.ws__sentence .ws__check {
+  align-self: auto;
 }
 
 .ws__input {
-  width: 9rem;
+  flex: 1 1 4.5rem;
+  width: 4.5rem;
+  max-width: 14rem;
   min-height: var(--control-sm);
-  padding: 0 0.5rem;
-}
-
-.ws__input--mono {
+  padding: 0.1875rem 0.5rem;
+  border-color: var(--color-border);
   font-family: var(--font-mono);
 }
 
+.ws__input--value {
+  flex: 2 1 6.25rem;
+  max-width: 20rem;
+}
+
 .ws__input--seconds {
-  width: 4.5rem;
+  flex: none;
+  width: 3rem;
+}
+
+/* La liste prend la largeur du choix, là où le moteur le permet (WebView2). */
+.ws__operator {
+  flex: none;
+  width: 6.5rem;
+  min-height: var(--control-sm);
+}
+
+@supports (field-sizing: content) {
+  .ws__operator {
+    width: auto;
+    field-sizing: content;
+  }
 }
 
 .ws__extraction {
   display: inline-flex;
+  flex: 0 1 16rem;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.375rem;
 }
 
-.ws__muted,
-.ws__help {
+.ws__muted {
   color: var(--color-muted);
 }
 
-.ws__help {
-  margin: 0.25rem 0 0;
-  font-size: var(--text-small);
+.ws__add {
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-link);
+  background: none;
+  cursor: pointer;
+}
+
+.ws__add:hover {
+  text-decoration: underline;
+}
+
+:is(.ws__message, .ws__input, .ws__add):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 </style>

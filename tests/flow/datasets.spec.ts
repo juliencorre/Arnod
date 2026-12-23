@@ -37,7 +37,7 @@ describe("onglet « Données » (4.7-a)", () => {
       );
     }));
     await click(app, '[role="treeitem"]', "Lister les commandes");
-    // X1 : « Données » est rangé dans « Plus ▾ » ; choisi, il rejoint la rangée.
+    // R4 : « Données » est dans le ⋯ de l'envoi ; choisi, il rejoint la rangée.
     await openEditorTab(app, "Données");
     expect(app.get(".editor__tab[aria-selected='true']").text()).toBe("Données");
     // T11 : « Tableau | Fichier » est un choix ; « Tableau » met le curseur dans le tableau.
@@ -72,15 +72,16 @@ describe("onglet « Données » (4.7-a)", () => {
         ],
       },
     });
-    // Le cas choisi s'affiche dans la zone du résultat tant qu'il n'est pas envoyé (4.7-a).
+    // Le cas choisi prend la place de la réponse tant qu'il n'est pas envoyé (4.7-a).
     await flushPromises();
-    const view = app.get(".request-tab__response .case");
+    const view = app.get(".editor__receive .case");
     expect(view.text()).toContain("Cas 1 sur 2");
     expect(view.text()).toContain("Ces cas ne sont pas encore envoyés.");
-    expect(app.find(".request-tab__response .side").exists()).toBe(false);
-    // Revenu sur un autre onglet de l'éditeur : le résultat revient.
-    await click(app, ".editor__tab", "Paramètres");
-    expect(app.find(".request-tab__response .case").exists()).toBe(false);
+    expect(app.find(".editor__receive .result").exists()).toBe(false);
+    // Revenu sur un autre onglet de l'envoi : la réponse revient.
+    await openEditorTab(app, "Paramètres");
+    expect(app.find(".editor__receive .case").exists()).toBe(false);
+    expect(app.find(".editor__receive .result").exists()).toBe(true);
   });
 
   it("T11 : Tab et Entrée vont de cellule en cellule, et ajoutent un cas en bas", async () => {
@@ -123,12 +124,12 @@ describe("onglet « Données » (4.7-a)", () => {
   it("T11 : « Données » n'est jamais proposé sur l'étape d'un test", async () => {
     ({ app } = await openProject());
     await click(app, '[role="treeitem"]', "Lister");
-    const shown = app.findAll(".editor__tab").map((t) => t.text().replace(/\d+$/, "").trim());
-    expect(shown).toEqual(["Paramètres", "Corps", "En-têtes", "Auth", "Assertions", "Variables"]);
+    const shown = app.findAll(".editor__tab").map((t) => t.text().split(" ")[0]);
+    expect(shown).toEqual(["Paramètres", "En-têtes", "Corps", "Auth"]);
     await app.get(".editor__more").trigger("click");
     await flushPromises();
     const more = app.findAll('[role="menuitem"]').map((i) => i.text());
-    expect(more).toEqual(["Réglages", "Docs"]);
+    expect(more).toEqual(["Réglages", "Documentation"]);
   });
 
   it("« Envoyer » joue chaque cas ; la réponse montrée est celle du cas choisi (4.7-b)", async () => {
@@ -151,12 +152,17 @@ describe("onglet « Données » (4.7-a)", () => {
     expect(core.calls.some((c) => c.cmd === "request_send_cases")).toBe(true);
     const bar = app.get(".cases");
     expect(bar.text()).toContain("Cas 1 sur 3");
-    expect(bar.text()).toContain("2 ✓");
-    expect(bar.text()).toContain("1 ✕");
+    expect(bar.get(".cases__ok").text()).toBe("✓ 2");
+    expect(bar.get(".cases__ko").text()).toBe("✕ 1");
+    // Les actions d'un cas ne se montrent que sur un cas en échec ; ce qu'il a obtenu se lit dans
+    // la réponse.
+    expect(app.find(".cases__actions").exists()).toBe(false);
     await click(app, ".cases__chip", "2");
-    expect(app.get(".cases__failure").text()).toContain("✕ Cas 2");
-    await click(app, ".cases__failure button", "Ignorer ce cas pour ce résultat");
-    expect(app.find(".cases__failure").exists()).toBe(false);
+    expect(app.get(".cases__chip--current").text()).toBe("✕ 2");
+    await click(app, ".cases__actions button", "Ignorer ce cas pour ce résultat");
+    expect(app.find(".cases__actions").exists()).toBe(false);
+    expect(app.find(".cases__ko").exists()).toBe(false);
+    expect(app.get(".cases__muted").text()).toBe("1 ignoré");
   });
 });
 

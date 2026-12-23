@@ -16,7 +16,7 @@ import { newRequest, okOutcome } from "./fakeWorkbench";
 import { installFakeCore } from "./fakeCore";
 import { firstRunSnapshot } from "./fixtures";
 import { type AppWrapper, mountApp } from "./mountApp";
-import { click, openProject } from "./workbench/helpers";
+import { click, openProject, openResponseTab } from "./workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -101,7 +101,7 @@ describe("onglets de l'éditeur et de la réponse (AC3)", () => {
     await click(app, '[role="treeitem"]', "Lister");
     await click(app, "button", "Envoyer");
     await flushPromises();
-    for (const label of ["Sections de la requête", "Résultat"]) {
+    for (const label of ["Sections de la requête", "Réponse"]) {
       const tabs = app.findAll(`[role="tablist"][aria-label="${label}"] [role="tab"]`);
       expect(tabs.length).toBeGreaterThan(2);
       expect(tabs.filter((t) => t.attributes("tabindex") === "0")).toHaveLength(1);
@@ -149,6 +149,21 @@ describe("garde des actions asynchrones (IN8)", () => {
   it("« Ignorer pour ce résultat » et « Proposer des assertions » disent le refus du cœur", async () => {
     let core;
     ({ app, core } = await openProject((c) => {
+      c.workbench.requests.set(
+        "Clients/lister.yml",
+        newRequest("Lister", {
+          assertions: [
+            {
+              id: "statut",
+              target: "status",
+              operator: "equals",
+              value: 200,
+              origin: "manual",
+              enabled: true,
+            },
+          ],
+        }),
+      );
       c.workbench.nextSend = okOutcome({
         passed: false,
         assertions: [
@@ -170,7 +185,7 @@ describe("garde des actions asynchrones (IN8)", () => {
       kind: "notFound",
       message: "Ce résultat n'existe plus.",
     });
-    // E6 : sur un échec, l'onglet Assertions du résultat s'ouvre de lui-même.
+    await openResponseTab(app, "Assertions");
     await click(app, ".check__link", "Ignorer pour ce résultat");
     await flushPromises();
     expect(app.get(".toast").text()).toContain("Ce résultat n'existe plus.");
@@ -325,20 +340,32 @@ describe("cibles (AC4)", () => {
   });
 });
 
-describe("une forme d'ajout et une de retrait de ligne (ER8)", () => {
-  const EDITORS = [
+describe("ajout et retrait d'une ligne (ER8, R5 de la requête allégée)", () => {
+  /** Tableaux de paires : leur dernière ligne, prête à la saisie, est l'ajout. */
+  const READY = [
     "src/components/workbench/PairsEditor.vue",
+    "src/components/workbench/MultipartEditor.vue",
+    "src/components/workbench/ExpectedResponses.vue",
+  ];
+  /** Listes dont une ligne a plus que deux champs : un bouton « + Nom » dessous. */
+  const ADDED = [
     "src/components/workbench/AssertionsEditor.vue",
     "src/components/workbench/VariablesEditor.vue",
     "src/components/workbench/EnvironmentsTab.vue",
     "src/components/workbench/ExpectedResponses.vue",
   ];
 
-  it("chaque éditeur de lignes retire par RowRemoveButton et ajoute par un BaseButton « + Nom »", () => {
-    for (const file of EDITORS) {
+  it("un tableau de paires finit par une ligne prête, une autre liste par un BaseButton « + Nom »", () => {
+    for (const file of READY) expect(rawSource(file), file).toContain("useReadyRow(");
+    for (const file of ADDED) {
+      expect(rawSource(file), file).toMatch(/<BaseButton[^>]*>\s*\+ \S/);
+    }
+  });
+
+  it("chaque éditeur de lignes retire par RowRemoveButton", () => {
+    for (const file of [...READY, ...ADDED]) {
       const source = rawSource(file);
       expect(source, file).toContain("<RowRemoveButton");
-      expect(source, file).toMatch(/<BaseButton[^>]*>\s*(\{\{ addLabel[^}]*\}\}|\+ \S)/);
       // Plus de ✕ écrit à la main ni de lien « + Ajouter … » pour une ligne.
       expect(source, file).not.toMatch(/>\s*✕\s*</);
       expect(source, file).not.toContain("+ Ajouter une");

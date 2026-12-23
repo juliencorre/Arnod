@@ -235,7 +235,7 @@ pub const ACTIONS: [Action; 16] = [
     ),
     action(
         "togglePlacement",
-        "Résultat dessous ou à côté",
+        "Réponse dessous ou à côté",
         G::Window,
         S::Global,
         &["Ctrl+J"],

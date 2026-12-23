@@ -29,7 +29,7 @@ const keepLabel = computed(() => {
   return step ? "Laisser dans le test" : "Laisser dans la requête";
 });
 /** Ce que le champ deviendra. */
-const reference = computed(() => (secret.value ? `{{ ${secret.value.suggested} }}` : ""));
+const reference = computed(() => (secret.value ? `{{${secret.value.suggested}}}` : ""));
 
 async function toLocal(): Promise<void> {
   const s = secret.value;
@@ -74,9 +74,8 @@ async function toLocal(): Promise<void> {
   flex-direction: column;
   gap: 0.5rem;
   max-width: 40rem;
-  padding: 0.875rem 1rem;
-  border: 1px solid var(--color-accent);
-  border-radius: var(--radius-lg);
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--radius-md);
   background: var(--color-accent-soft);
 }
 
@@ -89,7 +88,6 @@ async function toLocal(): Promise<void> {
 .secret__text,
 .secret__note {
   margin: 0;
-  line-height: 1.5;
 }
 
 .secret__note {

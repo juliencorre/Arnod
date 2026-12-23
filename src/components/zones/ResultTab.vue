@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Onglet de résultat (docs/plan-resultat-detachable.md, D1 à D4) : le résultat de la requête
- * active, celle de la dernière fenêtre utilisée. Il suit les changements d'onglet et de
+ * Réponse dans sa fenêtre (docs/plan-resultat-detachable.md, D1 à D4 ; écran 1.4-j) : celle de la
+ * requête active, dans la dernière fenêtre utilisée. Elle suit les changements d'onglet et de
  * fenêtre, et chaque envoi, d'où qu'il parte.
  */
 import { computed, watch } from "vue";
@@ -61,7 +61,7 @@ function hasRequest(zone: (typeof windows.zones)[number], wanted: string): boole
 </script>
 
 <template>
-  <section class="result-tab" aria-label="Résultat de la requête active">
+  <section class="result-tab" aria-label="Réponse de la requête active">
     <template v-if="heading && key">
       <header class="result-tab__head">
         <span
@@ -78,24 +78,30 @@ function hasRequest(zone: (typeof windows.zones)[number], wanted: string): boole
       <ResultSide v-else :editor-key="key" />
     </template>
     <p v-else class="result-tab__empty">
-      Ouvrez une requête : son résultat s'affiche ici, à chaque envoi.
+      Ouvrez une requête : sa réponse s'affiche ici, à chaque envoi.
     </p>
   </section>
 </template>
 
 <style scoped>
+/* La réponse remplit la fenêtre et défile dans son volet ; mêmes marges que l'onglet d'une requête. */
 .result-tab {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
-  padding: 1rem 1.25rem;
+  min-height: 0;
+  padding: 0.75rem 1.25rem 0;
+  background: var(--color-surface);
 }
 
 .result-tab__head {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.375rem;
 }
 
 .result-tab__method {
