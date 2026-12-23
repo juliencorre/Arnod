@@ -64,9 +64,10 @@ trait entre les sections ; la maquette suit.
 
 **Refonte de l'ergonomie** (en cours), d'après l'analyse du 22 décembre 2026 : huit lots, une pull
 request chacun (liste dans `docs/plan-creer-en-glissant.md`). Lot 1 « Créer en glissant » livré
-(sections « Copier et déplacer », « Tests en schéma » et « Anomalies »). Suivent les pages requête,
-test et contrat, refaites sur une même forme : une barre, une liste, un détail. La barre latérale
-garde son organisation.
+(sections « Copier et déplacer », « Tests en schéma » et « Anomalies »). Les pages requête, test et
+contrat sont refaites sur une même forme : une barre, une liste, un détail. Lot 2 « Requête
+allégée » livré (section « Page d'une requête ») ; suivent le test, puis le contrat. La barre
+latérale garde son organisation.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
@@ -168,10 +169,13 @@ src/                    Frontend Vue
   lib/shortcuts.ts      Raccourcis : touche pressée sous forme canonique, affichage, défauts
   lib/flow.ts           Libellés, résumés et marques des étapes d'un test (V4), pour l'affichage
   lib/flowLayout.ts     Disposition du schéma d'un test : nœuds, liens, renvois (pur)
+  lib/editorTabs.ts     Onglets de l'envoi d'une requête et sections de son « ⋯ » (pur)
+  lib/resultTabs.ts     Onglets de la réponse et sections de son « ⋯ », place de la réponse (pur)
+  lib/body.ts           Corps d'une requête vu par l'éditeur : variante vide, corps encore vide
   stores/               catalog (instantané), navigation (onglet, vue, titre), toasts (notifications),
                         windows (fenêtres, zones, onglets de contenu), workbench (par projet :
                         arborescence, environnements, run, statuts ; par onglet : brouillon,
-                        réponse),
+                        réponse), editorView (onglets ouverts de l'envoi et de la réponse),
                         contracts (contrats par projet, contrats ouverts), steps (catalogue des
                         étapes, reconnaissance, essai), interface (apparence, raccourcis),
                         history (historique des envois), search (recherche Ctrl+K), sync
@@ -182,13 +186,15 @@ src/                    Frontend Vue
                         campaigns (validations, campagnes, plans de test), manual (étapes manuelles
                         en attente), anomalies (anomalies, création, rejeu)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
-                        brouillons avant fermeture ou sortie (useDrafts)
+                        brouillons avant fermeture ou sortie (useDrafts), ligne prête d'un tableau
+                        (useReadyRow), barre latérale affichée (useSidebarVisible)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
-                        en-tête et icônes des sections (SectionHeading, SectionIcon)
+                        choix court (SegmentedControl), faits nom et valeur (FactsList), en-tête et
+                        icônes des sections (SectionHeading, SectionIcon)
   components/layout/    Coquille : sélecteur de workspace (WorkspaceSwitcher), barre latérale (un
                         SidebarProject par projet), zone principale
   components/zones/     Zones : arbre, onglets, séparations (SplitHandle), onglet de requête,
-                        onglet de résultat (ResultTab, ResultSide)
+                        réponse dans l'onglet ou dans sa fenêtre (ResultSide, ResultTab)
   components/windows/   Fenêtres détachées : contenu, barre latérale
   components/contracts/ Contrats : section de la barre latérale, dialogue d'ajout, onglet
   components/projects/  Vues des projets (premier lancement...)
@@ -339,7 +345,8 @@ Linux : installer d'abord les dépendances système
 - TypeScript strict (`strict`, `noUncheckedIndexedAccess`), pas de `any`.
 - Interface : réutiliser les composants de `src/components/ui/` (`BaseButton`, `BaseDialog` sur
   `<dialog>` natif, `BaseMenu` accessible au clavier, `ToggleSwitch`, `SearchInput`,
-  `ColorDot`, `SectionHeading` et `SectionIcon` pour les sections de la barre latérale) ;
+  `ColorDot`, `SegmentedControl` pour un choix court et permanent, `FactsList` pour des faits en
+  lecture, `SectionHeading` et `SectionIcon` pour les sections de la barre latérale) ;
   navigation par le store `navigation` (pas de routeur) ; notifications par le store `toasts`.
   Chaque composant interactif est testé au clavier.
 - Échelles (`docs/plan-qualite-interface.md`, R1 à R8) : tailles de texte, rayons et hauteurs de
@@ -534,11 +541,12 @@ Référence : `docs/plan-fenetres-zones.md` (cas F1 à F14, règles Z1 à Z8).
   enregistre ses requêtes puis appelle `window_reattach`. Fermer la principale quitte (Z7).
 - Toute séparation passe par `SplitHandle` (motif WAI-ARIA « window splitter », minimums en pixels) ;
   toute action glissée (onglet, zone) a son équivalent au clavier ou dans le menu de l'onglet.
-- Résultat détachable (`docs/plan-resultat-detachable.md`, D1 à D7, R1 à R7) : le contenu `result`
-  (un seul dans l'application) montre le résultat de la **requête active**, calculée par le cœur
+- Réponse détachable (`docs/plan-resultat-detachable.md`, D1 à D7, R1 à R7) : le contenu `result`
+  (un seul dans l'application) montre la réponse de la **requête active**, calculée par le cœur
   (`Windows::active_request` : ordre du focus, zones) et diffusée par `arnod://requete-active`. Sa
-  fenêtre ne reçoit pas la sélection ; tant qu'il existe, l'onglet d'une requête ne montre que
-  l'éditeur ; le rattacher le ferme. Le cœur garde le dernier envoi de chaque requête
+  fenêtre ne reçoit pas la sélection et ne montre que ce qui a été reçu ; tant qu'il existe,
+  l'onglet d'une requête ne montre que l'envoi, qui garde les assertions et les variables ; le
+  rattacher le ferme. Le cœur garde le dernier envoi de chaque requête
   (`results.rs`, 50 au plus) et le diffuse par `arnod://resultat` ; un run démarré est diffusé par
   `arnod://run`. Une fenêtre ignore l'écho de ses propres événements (`origin`).
 
@@ -600,11 +608,11 @@ Référence : `docs/plan-configuration-endpoint.md` (cas EP1 à EP10, règles R1
 `docs/maquettes/5a-endpoint.png` et `5b-endpoint-reponse-attendue.png`.
 
 - Un endpoint est une requête du projet. Tout se modifie sur place et s'enregistre seul : le store
-  `workbench` enregistre 600 ms après la dernière modification (`AUTOSAVE_MS`), l'éditeur affiche
-  « ✓ Enregistré », « Non enregistré · Réessayer » sur un échec. Plus de bouton « Enregistrer ».
-- Éditeur : `RequestEditor.vue` (en-tête, nom, description, étiquettes, paramètres, en-têtes, docs)
-  délègue à `BodyEditor`, `AuthEditor`, `SettingsEditor` et `AssertionsEditor` (`defineModel`).
-  Réponses attendues : `ExpectedResponses.vue`, onglet du panneau de résultat (`RequestTab.vue`).
+  `workbench` enregistre 600 ms après la dernière modification (`AUTOSAVE_MS`). La page ne le dit que
+  lorsque quelque chose attend : « Non enregistré · Réessayer » sur un échec. Pas de bouton
+  « Enregistrer » ni de « ✓ Enregistré ».
+- Éditeur et réponse : section « Page d'une requête ». Réponses attendues : `ExpectedResponses.vue`,
+  sous le « ⋯ » de la réponse ; un endpoint jamais envoyé qui en a s'ouvre sur elles.
 - Tout s'écrit dans le fichier OpenCollection : `info.description`, `info.tags` (l'étiquette
   `contract:` n'est jamais montrée), descriptions des lignes, variantes de corps, `settings`
   (absent = hérité), `docs`, `examples` (la partie `request` d'un exemple est conservée).
@@ -613,6 +621,42 @@ Référence : `docs/plan-configuration-endpoint.md` (cas EP1 à EP10, règles R1
   défauts. Calculé à la lecture (`RequestDoc.inherited`) et à l'envoi (`request_send` reçoit `path`).
 - Paramètres de chemin : segments `:nom` ou `{nom}` de l'adresse ; le cœur les aligne sur
   l'adresse à l'enregistrement (`normalize_path_params`), `lib/url.ts` les liste pour l'affichage.
+
+## Page d'une requête
+
+Référence : `docs/plan-requete-allegee.md` (cas RA1 à RA12, règles R1 à R7), écrans 5.1-a à 5.1-i,
+3.2-a, 4.2-b et 4.5-a à c.
+
+- Forme commune aux pages requête, test et contrat : une barre (titre à gauche, « ⋯ » puis un seul
+  bouton plein à droite), une liste, un détail. Une commande rangée sous « ⋯ » garde son nom, son
+  raccourci et ses conditions ; aucune n'est supprimée (R4).
+- `RequestEditor.vue` : ligne de titre, adresse et alertes sur toute la largeur, puis deux volets,
+  « Envoi » et « Réponse » (créneau `response`, rempli par `RequestTab`), côte à côte ou l'un sous
+  l'autre. Ce qui n'aide que dans un cas ne se montre que dans ce cas (R7) : environnement quand la
+  barre latérale de la fenêtre ne le montre pas (`useSidebarVisible`), « Modifié depuis l'envoi ·
+  Revenir », « Non enregistré · Réessayer », variable inconnue, secret en clair.
+- Onglets fixes par nature de requête, jamais selon le contenu (R3 ; vide, un onglet est estompé) :
+  `lib/editorTabs.ts` (Paramètres, En-têtes, Corps, Auth ; sous « ⋯ » : Réglages, Données,
+  Documentation, Équipe) et `lib/resultTabs.ts` (Réponse, Assertions, Variables ; sous « ⋯ » :
+  Envoyé, Chronologie, Historique, Réponses attendues, place de la réponse). Une section choisie
+  sous « ⋯ » rejoint la rangée ; l'onglet choisi est gardé par requête (store `editorView`).
+- Une réponse ne change pas l'onglet choisi (R6) ; seul « Attendues », qui décrit le contrat, laisse
+  sa place à « Réponse ». Une erreur d'envoi passe devant jusqu'au prochain envoi ou au choix d'un
+  autre onglet (`editorView.isAhead`, `followSend`).
+- `ResultSide` tient la rangée et les faits au bout (code, durée, taille), `ResponsePanel` les états
+  (chronologie en direct, échec, réponse), `ReceivedResponse` les assertions en échec en bandes
+  (trois au plus) et la partie montrée (Corps, En-têtes, Aperçu ou Messages).
+- Assertions et variables se règlent à côté de la réponse. `AssertionsEditor` est une seule liste :
+  chaque assertion est modifiable et porte son résultat ; en échec, `AssertionFailure` donne son
+  message, « Ignorer pour ce résultat » et « Créer une anomalie ». L'éditeur les garde quand la
+  réponse a sa fenêtre (`alone`), où `ResultAssertions` ne fait que les lire.
+- Choisir POST, PUT ou PATCH sur un corps « Aucun » ouvre un corps JSON prêt à remplir (RA4,
+  `lib/body.ts`). Un corps JSON ou XML vide ne part jamais, ni son `Content-Type` (R1,
+  `Body::is_blank` dans le cœur ; envoi, en-têtes annoncés, cURL) ; une enveloppe SOAP n'est pas
+  concernée.
+- Tableaux de paires : `useReadyRow` tient la ligne prête du bout (R5). Elle n'entre dans la requête
+  qu'à la première lettre, sans perdre le curseur ; une ligne redevenue vide s'en va quand le
+  tableau perd le focus.
 
 ## Barre latérale du projet
 
@@ -703,6 +747,9 @@ Référence : `docs/plan-mvp-a-reponse.md` (lot A, cas F1 à F8, règles R1 à R
   `body.…` sans joker) ; le store `response` l'ajoute au brouillon, qui s'enregistre seul. Un clic
   sur une valeur du corps propose « Extraire dans une variable » : `response.extractAt` relit son
   chemin canonique par `response_filter` (AM32) ; la valeur extraite est marquée « → nom ».
+- Filtrer et copier sont des icônes au bout de la rangée « Corps | En-têtes » ; format, retour à la
+  ligne, enregistrer et effacer sont sous son « ⋯ » (`ReceivedResponse`, RA7). Le filtre ne porte que
+  sur le corps, jamais sur l'aperçu HTML.
 - Enregistrer passe par `response_save` (sélecteur natif appelé depuis Rust) ; effacer par
   `response_clear` (`ResultBook::clear_undoable`, diffusé par `arnod://resultat`), qui rend un jeton
   pour « Annuler » (`response_clear_undo`, `MAX_CLEARED` réponses gardées, refusé si la requête a
@@ -744,17 +791,20 @@ R13), écrans `5.1-b ter`, `5.1-b quater`, `2.1-a sexies`.
 - Le cœur décide : `input/` (pur) calcule variables connues et inconnues, en-têtes ajoutés à l'envoi
   et listes en texte ; `curl/` (pur) lit une commande cURL (syntaxe bash) et écrit celle d'une
   requête. L'interface ne fait que souligner (`lib/variables.ts`, directive `v-variables`, calque
-  transparent sur le champ) et compter.
+  transparent sur le champ, retiré après lui : `unmounted`, jamais `beforeUnmount`) et compter.
 - `request_input` est appelée 250 ms après une frappe : elle lit environnements et `local.json`,
   jamais le coffre. `request_curl` lit le coffre pour remplacer chaque secret par une variable du
   shell (`$TOKEN`, `$API_KEY`, `-u "user:$PASSWORD"`) : aucun secret dans une commande copiée.
+  « Copier en cURL » (Ctrl+Maj+C) est sous le « ⋯ » de la requête : il copie aussitôt et montre la
+  commande sous « ⋯ » (`CurlWindow`).
 - Une valeur dynamique `{{$…}}` n'est jamais inconnue. Les variables de dossier et de collection
   sont connues ; leur remplacement à l'envoi relève de `request/resolve.rs`.
 - Les variables connues passent de `RequestEditor` aux éditeurs par `provide(KNOWN_VARIABLES)` ; un
   nouveau champ de requête qui accepte `{{…}}` lit `useKnownVariables()` et prend `v-variables`.
-- `PairsEditor` avec `text-format` (`header`, `query`) offre « Éditer en texte » : lecture et écriture
-  par `pairs_from_text` / `pairs_to_text`, descriptions gardées par nom, une ligne illisible bloque
-  le retour au tableau.
+- `PairsEditor` avec `text-format` (`header`, `query`) offre « Éditer en texte » (icône de l'en-tête
+  du tableau) : lecture et écriture par `pairs_from_text` / `pairs_to_text`, descriptions gardées par
+  nom, une ligne illisible bloque le retour au tableau. La description d'une ligne se montre sous
+  elle, remplie ou demandée par son icône.
 - Une commande cURL collée est reconnue par la règle `curl` de la définition REST (champs `method`,
   `headers`, `bodyType`, `body`) : le jeton sort du texte (`{{token}}`), reste en mémoire dans
   l'interface et ne va au coffre (variable locale secrète de « Local » de « Non classés ») qu'à
@@ -817,16 +867,17 @@ MV1, MV2 ; règles R1 à R12), maquettes 4.2-a, 4.2-b bis, 5.1-h, 4.1-b.
 - **Valeurs dynamiques** `{{$nom}}` (noms de Bruno, `request/dynamic.rs`, sans crate ajoutée) :
   tirées par `resolve.rs` à chaque occurrence, jamais inconnues (un nom inconnu part tel quel).
   `SendOutcome.sent` porte ce qui est parti (masqué), les valeurs tirées (avec leur source si elles
-  forment seules une valeur envoyée), les variables lues et les valeurs extraites (onglet « Envoyé »,
-  `SentPanel.vue`) ; « Garder » ajoute l'extraction de la valeur envoyée. `Sent.environment` donne
-  l'environnement de l'envoi (ligne d'état de la réponse) et `UsedVariable.source` l'origine de
+  forment seules une valeur envoyée), les variables lues et les valeurs extraites (« Envoyé », sous
+  le « ⋯ » de la réponse, `SentPanel.vue`) ; « Garder » ajoute l'extraction de la valeur envoyée.
+  `Sent.environment` donne l'environnement de l'envoi (écrit au-dessus de la réponse seulement s'il
+  n'est plus l'environnement actif) et `UsedVariable.source` l'origine de
   chaque variable (`environment`, `local`, `extracted`), calculées par le cœur (AM28, AM29).
 - Le cœur garde la requête envoyée avec le résultat (`RequestResult.request`) ; le store compare le
-  brouillon (JSON aux clés triées) pour « modifié, pas encore envoyé » et « Revenir à la version
-  envoyée » (`isChangedSinceSent`, `revertToSent`).
-- Onglets : contenu `test` (`TestTab.vue`), barre des étapes au-dessus d'une étape (`StepBar.vue`),
-  onglet « Variables » de l'éditeur (`VariablesEditor.vue`, « Utilisée par » :
-  `request_variable_users`).
+  brouillon (JSON aux clés triées) pour « Modifié depuis l'envoi · Revenir », dans la ligne de titre
+  (`isChangedSinceSent`, `revertToSent`).
+- Onglets : contenu `test` (`TestTab.vue`), étapes du test en tête du titre d'une étape
+  (`StepBar.vue`), onglet « Variables » de la réponse (`VariablesEditor.vue`, « Utilisée par » :
+  `request_variable_users` ; une source XPath pour une requête SOAP).
 - Les variables extraites par les étapes précédentes du test (`tree::extracted_before`) et les
   variables d'exécution de la session sont connues de `request_input` : jamais soulignées
   inconnues. Une valeur `$…` fournie par l'appelant (copie cURL) n'est pas tirée.
@@ -940,8 +991,9 @@ CL3 ; règles R1 à R8), écrans 1.3-a, 1.3-b, 1.3-c et 1.4-j.
 - Raccourcis par le code de la touche : Ctrl+Tab / Ctrl+Maj+Tab et Ctrl+J dans `ZoneArea`, Ctrl+\
   dans `AppShell`. Le menu natif « Fenêtre » porte leurs entrées sans accélérateur (il les ferait
   deux fois) et émet `arnod://raccourci` (`MenuShortcut`) vers la fenêtre visée.
-- Place du résultat : l'icône de l'en-tête du résultat et Ctrl+J passent de l'autre côté, ou
-  reviennent à l'automatique (`nextPlacement`) ; barre latérale masquée :
+- Place de la réponse : « Mettre la réponse dessous » ou « à côté » (« ⋯ » de la réponse, menu
+  Fenêtre, Ctrl+J) passe de l'autre côté, ou revient à l'automatique (`nextPlacement`) ; barre
+  latérale masquée :
   `WindowState.sidebarHidden` de la fenêtre principale, gardé dans `windows.json`.
 
 ## Fichiers modifiés hors d'Arnod
@@ -1105,7 +1157,8 @@ Référence : lot K, écrans 1.2-a ter, 4.2-c, 5.1-b bis et 5.1-c.
 - Menu « + » d'un projet ou du référentiel : « Nouveau test » (Ctrl+N), « Requête libre »,
   « Nouveau dossier » (Ctrl+Maj+N) ; un projet vide propose « + Nouveau test ».
 - Secret en clair (4.2-c) : `input::secret::clear_secrets` (pur) repère le jeton, le mot de passe,
-  la clé d'API ou le secret client OAuth 2 qui n'est pas une référence `{{…}}` et propose un nom
+  la clé d'API ou le secret client OAuth 2 qui n'est pas une référence `{{…}}` (Basic, NTLM et
+  WS-Security compris : une nouvelle authentification s'y ajoute avec son test) et propose un nom
   libre ; `RequestInput.secrets` le porte. Tant que l'utilisateur n'a pas choisi,
   `Editor.secretHold` suspend l'enregistrement (`workbench.holdSecret`) ; `SecretNotice.vue`
   range la valeur au coffre (variable locale secrète déclarée dans l'environnement actif) ou la
@@ -1113,11 +1166,11 @@ Référence : lot K, écrans 1.2-a ter, 4.2-c, 5.1-b bis et 5.1-c.
 - Chronologie (5.1-c) : `network::phases` chronomètre le DNS (résolveur `TimedResolver`) et la
   connexion (couche `TimedConnectLayer` autour du connecteur de reqwest, crates `tower-layer` et
   `tower-service`) dans une variable locale à la tâche de l'envoi ; `http::Timeline` (DNS,
-  connexion et TLS, attente du serveur, réception) va dans `HttpResponse.timeline`, onglet
-  « Chronologie » (`TimelinePanel.vue`). Une connexion reprise du pool n'a ni DNS ni connexion.
+  connexion et TLS, attente du serveur, réception) va dans `HttpResponse.timeline`, montrée par
+  « Chronologie » sous le « ⋯ » de la réponse (`TimelinePanel.vue`). Une connexion reprise du pool n'a ni DNS ni connexion.
   Pendant l'envoi, un observateur (`phases::observed`) diffuse l'avancement par `arnod://envoi`
-  (`SendProgress`) : la chronologie se remplit en direct (5.1-a). Un échec réseau garde la requête
-  préparée (`NetworkFailure.sent`), montrée par l'onglet Envoyé (5.1-i).
+  (`SendProgress`) : la chronologie se remplit en direct dans « Réponse » (5.1-a). Un échec réseau
+  garde la requête préparée (`NetworkFailure.sent`), montrée par « Envoyé » (5.1-i).
 
 ## Sélection multiple
 
@@ -1182,7 +1235,8 @@ AC4, AC7, AC8 ; décision Q5).
   portée saisies sur place, écrites dans l'environnement actif). « Utiliser maintenant » de
   « Nouvel environnement » est coché par défaut, jamais suivi pour un environnement protégé
   (`environment::selected_on_create`).
-- Ajouter une ligne : un `BaseButton` « + Nom » ; la retirer : `RowRemoveButton` (×, 24 px).
+- Ajouter une ligne : une ligne prête au bout d'un tableau de paires (`useReadyRow`), ailleurs un
+  `BaseButton` « + Nom » ; la retirer : `RowRemoveButton` (×, 24 px).
 - Arbre du référentiel (T25, AC1) : un seul arrêt de tabulation (`TREE_TAB_STOP`, fourni par
   `TreePanel` : dernière ligne focalisée, sinon celle de l'onglet actif, sinon la première) ;
   haut, bas, Début, Fin dans `lib/treeKeyboard.ts` ; Droite, Gauche, F2, Suppr, Maj+F10 et la
@@ -1261,8 +1315,8 @@ Référence : `docs/plan-v1.md` (version 1 : cas AP1 à AP4, RC1 à RC6, H1 à H
   coupé à 256 Ko) dans `projects/<id>/history/<chemin encodé>.json`, jamais dans le projet ;
   `Workbench::rename_status` et `remove_status` le font suivre. Le cœur compare chaque envoi au
   précédent (`changes`) et donne les différences (`history_diff`) ; « Effacer » se rattrape par
-  `history_restore`. Interface : `HistoryPanel.vue` (onglet « Historique » de la réponse, horloge
-  de la ligne d'état), store `history`.
+  `history_restore`. Interface : `HistoryPanel.vue` (« Historique », sous le « ⋯ » de la réponse),
+  store `history`.
 
 ## Recherche
 
@@ -1354,7 +1408,7 @@ Q1, Q2, Q6, Q8, Q10, Q11), écrans 7.1-a à 7.1-e.
 - Interface : store `sync` (vérification au démarrage, toutes les 5 minutes et au retour sur la
   fenêtre, Q6 ; `arnod://synchro`), `components/sync/` : `StatusBar` (montée par `AppShell`),
   `SyncPanel` (7.1-b), `LinkDialog` (7.1-a), `ConflictDialog` (7.1-c), `MissingSecrets` (7.1-e),
-  `TeamHistory` (onglet « Équipe » de l'éditeur, 7.1-d) ; pastilles dans `TreeRow` et `FolderTab`.
+  `TeamHistory` (« Équipe », sous le « ⋯ » de l'envoi, 7.1-d) ; pastilles dans `TreeRow` et `FolderTab`.
   Une récupération enregistre d'abord les brouillons (`useDrafts`). Barre d'état : sans rien à
   envoyer, un clic récupère, sinon il ouvre le panneau (`lib/sync.ts`, `statusAction` et
   `statusTitle`, purs). Conflit : rien de précoché, « N choix restants », et « Valider et envoyer »
@@ -1436,8 +1490,9 @@ Référence : `docs/plan-v4.md`, lot D (cas JD1 à JD7 ; règles R11, R12), écr
   variables, R15) ; le run la compte pour une ligne (`RunItem.cases`). Les colonnes du tableau
   sont des variables connues de `request_input`. Une étape d'un test ne lit
   jamais de jeu de données : une boucle répète.
-- Interface : onglet « Données » de l'éditeur (`DataEditor.vue`, store `datasets`, `data_*`),
-  coller depuis un tableur, cas choisi et requête du cas (`data_case`) ; `CasesBar.vue` sous la
+- Interface : « Données », sous le « ⋯ » de l'envoi (`DataEditor.vue`, store `datasets`, `data_*`),
+  coller depuis un tableur, cas choisi et requête du cas (`data_case`, montrée à la place de la
+  réponse tant que les cas ne sont pas envoyés : `CaseView.vue`) ; `CasesBar.vue` en tête de la
   réponse ; « Voir les N cas » dans `RunPanel`.
 
 ## Avant / Après et propriétés
@@ -1513,7 +1568,7 @@ Référence : `docs/plan-v3.md`, lot A (cas GQ1 à GQ5, règles R5, R6), écran 
   caractères, rien dans une chaîne). Commandes `graphql_introspect` (même adresse, en-têtes et
   authentification, sans assertion ni script), `graphql_schema`, `graphql_suggest` ; le schéma est
   gardé sous `projects/<id>/graphql/`, par adresse écrite, jamais dans le projet.
-- Interface : onglets Requête, En-têtes, Auth, Variables, Assertions (`editorTabs(…, graphql)`),
+- Interface : onglets Requête (requête puis variables), En-têtes, Auth (`editorTabs`, `protocol`),
   marque `GQL` à la place de la méthode (éditeur et onglet), `GraphqlEditor.vue` (motif combobox,
   Ctrl+Espace), store `graphql`.
 
@@ -1542,9 +1597,9 @@ Référence : `docs/plan-v3.md`, lot C (cas WS1 à WS4, règles R7, R8 ; décisi
   local `websocket/testserver.rs` (WebSocket et HTTP sur un même port : `POST /pay` libère
   `order.paid`).
 - Interface : « Connexion WebSocket » des menus « + », marque `WS`, bouton « Connecter », onglet
-  « Connexion » (`WebsocketEditor.vue` : message, phrase de l'attente, extractions, fermeture),
-  onglet « Messages » du résultat (`WebsocketMessages.vue`, `resultTabs(…, websocket)`), ligne
-  d'état « Connecté depuis … · N messages ».
+  « Connexion » (`WebsocketEditor.vue` : message, attente écrite en une phrase, extractions,
+  fermeture) ; la réponse montre « Messages » (`WebsocketMessages.vue`) à la place de « Corps », et
+  « Connecté depuis … · N messages » au bout de ses onglets.
 
 ## Certificat client
 
@@ -1623,8 +1678,8 @@ Référence : `docs/plan-v5.md`, lot A (cas SO1 à SO5, règles R1 à R6 ; déci
 - Envoi (`soap/envelope.rs`, appelé par `resolve::prepare_with`) : `Content-Type` et `SOAPAction`
   selon la version, en-têtes WS-Addressing ajoutés à l'enveloppe, pièces jointes en
   `multipart/related` XOP (`Upload::Related`).
-- Interface : marque `SOAP`, onglet « Enveloppe » (`SoapEditor.vue` : enveloppe, extractions XPath,
-  options) ; « Requête SOAP » des menus « + » ; « + Étape › SOAP » (`PaletteEntry` de
+- Interface : marque `SOAP`, onglet « Enveloppe » (`SoapEditor.vue` : enveloppe, options ; les
+  extractions XPath sont dans « Variables ») ; « Requête SOAP » des menus « + » ; « + Étape › SOAP » (`PaletteEntry` de
   `lib/flow.ts`, famille Appels), panneau de l'étape : service (contrats WSDL), opération
   (`flows.fromOperation`), enveloppe, options.
 
@@ -2012,7 +2067,7 @@ Référence : `docs/plan-v7.md`, lot E1 (cas AN1, AN2, règle R7), écrans 6.4-a
   quand une anomalie ouverte signale déjà ce test sur cet environnement (« Ajouter à ANO-… »,
   `recette_anomaly_occurrence`). Sans version dans le projet, `newPlace` propose un produit et une
   version à créer avec elle (6.4-a ter, `ano_files::create_in_new_place`, tout ou rien).
-- Interface : « Créer une anomalie » sur une assertion en échec (`ResultAssertions`),
+- Interface : « Créer une anomalie » sur une assertion en échec (`AssertionFailure`),
   `AnomalyDialogs` (`SharedDialogs` : création, pièce jointe, rejeu sur un environnement protégé),
   section `AnomaliesSection` (produit → version → environnement, proposée par « Plus » jusqu'à la
   première anomalie), contenus `anomalies` (`AnomaliesTab`, 6.4-b) et `anomaly` (`AnomalyTab`,

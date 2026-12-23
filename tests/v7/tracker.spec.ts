@@ -15,7 +15,7 @@ import { boutique } from "../fakeRecette";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
 import { newRequest, okOutcome } from "../fakeWorkbench";
-import { click, openProject } from "../workbench/helpers";
+import { click, openProject, openResponseTab } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 const RECETTE = "Recette fonctionnelle";
@@ -162,7 +162,20 @@ describe("ticket d'une anomalie (6.4-a, 6.4-c, AN3)", () => {
       linkJira(c);
       c.workbench.requests.set(
         "Clients/creer.yml",
-        newRequest("Créer", { method: "POST", url: "{{baseUrl}}/orders" }),
+        newRequest("Créer", {
+          method: "POST",
+          url: "{{baseUrl}}/orders",
+          assertions: [
+            {
+              id: "location",
+              target: "headers.Location",
+              operator: "exists",
+              value: null,
+              origin: "manual",
+              enabled: true,
+            },
+          ],
+        }),
       );
       const sent = okOutcome();
       c.workbench.nextSend = okOutcome({
@@ -183,6 +196,7 @@ describe("ticket d'une anomalie (6.4-a, 6.4-c, AN3)", () => {
     await click(page(), '[role="treeitem"]', "Créer");
     await page().get(".editor__line").trigger("submit");
     await flushPromises();
+    await openResponseTab(page(), "Assertions");
     await click(page(), ".check__link", "Créer une anomalie");
     const form = document.querySelector("#anomaly-dialog");
     expect(form?.textContent).toContain("Ticket chez le fabricant");

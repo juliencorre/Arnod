@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * Corps de la réponse (`docs/plan-mvp-a-reponse.md`, écran 5.1-b bis) : format (détecté,
- * modifiable), mise en forme numérotée et colorée par le cœur, aperçu d'un HTML, copier,
- * enregistrer, effacer, et filtre JSONPath dont les valeurs trouvées sont surlignées. Le filtre
- * s'ouvre par l'entonnoir de la barre ou Ctrl+F (étude des parcours, E3, X3).
+ * Corps de la réponse (`docs/plan-mvp-a-reponse.md`, `docs/plan-requete-allegee.md`, RA7 ; écran
+ * 5.1-b bis) : mise en forme numérotée et colorée par le cœur, sans cadre, aperçu d'un HTML, et
+ * filtre JSONPath dont les valeurs trouvées sont surlignées. La barre au-dessus (copier, format…)
+ * est dans `ReceivedResponse`, qui ouvre et ferme le filtre (`filtering`).
  *
  * AM32, E4 (4.2-b bis) : un clic sur une valeur propose « + Assertion » (égalité tirée par le
  * cœur) et « Extraire dans une variable », sous un nom proposé et modifiable ; une valeur lue par
@@ -12,83 +12,38 @@
 import { computed, nextTick, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
-import ToggleSwitch from "@/components/ui/ToggleSwitch.vue";
 import HtmlPreview from "@/components/workbench/HtmlPreview.vue";
 import ResponseFilter from "@/components/workbench/ResponseFilter.vue";
+import { operatorLabel } from "@/lib/assertions";
 import { bodyPathOf } from "@/lib/sent";
-import { useInterfaceStore } from "@/stores/interface";
 import { useResponseStore } from "@/stores/response";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { BodyToken, FilterMatch, ResponseFormat } from "@/types/ipc";
+import type { BodyToken, FilterMatch } from "@/types/ipc";
 
-const props = defineProps<{ editorKey: string }>();
+const props = defineProps<{
+  editorKey: string;
+  /** Le filtre JSONPath est ouvert, au-dessus du corps. */
+  filtering: boolean;
+}>();
+/** `filterClosed` : fermé depuis son champ ; le focus revient à l'entonnoir. */
+const emit = defineEmits<{ filterClosed: [] }>();
 
 const store = useResponseStore();
-const shortcuts = useInterfaceStore();
 const workbench = useWorkbenchStore();
 const received = computed(() => workbench.editors[props.editorKey]?.outcome?.response ?? null);
 const view = computed(() => store.views[props.editorKey] ?? null);
 const rendered = computed(() => view.value?.rendered ?? null);
-const format = computed(() => rendered.value?.format ?? "text");
+const preview = computed(() => view.value?.part === "preview");
 const filter = ref<{ focus: () => void } | null>(null);
 const code = ref<HTMLElement | null>(null);
 const root = ref<HTMLElement | null>(null);
 
-const FORMATS: { id: ResponseFormat; label: string }[] = [
-  { id: "json", label: "JSON" },
-  { id: "xml", label: "XML" },
-  { id: "html", label: "HTML" },
-  { id: "text", label: "Texte brut" },
-];
-const detectedLabel = computed(
-  () => FORMATS.find((f) => f.id === rendered.value?.detected)?.label ?? "",
-);
-
-// Nouvelle réponse (ou autre requête) : mise en forme, et filtre relancé sur le nouveau corps.
-watch(
-  [() => props.editorKey, received],
-  ([key]) => {
-    store.view(key);
-    void store.render(key);
-    if (store.views[key]?.expression) void store.runFilter(key);
+defineExpose({
+  /** Place le focus dans le champ du filtre, une fois ouvert. */
+  focusFilter: () => {
+    filter.value?.focus();
   },
-  { immediate: true },
-);
-
-/** Filtre JSONPath ouvert : par l'entonnoir, Ctrl+F, ou parce qu'une expression est saisie. */
-const filterOpen = computed(
-  () => (view.value?.filterOpen ?? false) || (view.value?.expression ?? "") !== "",
-);
-/** Le filtre ne lit qu'un corps JSON (ou une expression déjà saisie). */
-const filterable = computed(() => format.value === "json" || (view.value?.expression ?? "") !== "");
-const funnel = ref<HTMLButtonElement | null>(null);
-
-async function openFilter(): Promise<void> {
-  store.view(props.editorKey).filterOpen = true;
-  await nextTick();
-  filter.value?.focus();
-}
-
-function toggleFilter(): void {
-  if (filterOpen.value) store.setFilterOpen(props.editorKey, false);
-  else void openFilter();
-}
-
-function onFilterClosed(): void {
-  funnel.value?.focus();
-}
-
-const preview = computed({
-  get: () => view.value?.preview ?? false,
-  set: (on: boolean) => void store.setPreview(props.editorKey, on),
 });
-
-function onFormat(event: Event): void {
-  void store.setFormat(
-    props.editorKey,
-    (event.target as HTMLSelectElement).value as ResponseFormat,
-  );
-}
 
 // --- Surlignage des correspondances (affichage seulement) ------------------------------------
 
@@ -164,14 +119,6 @@ const picked = ref<{
 const pickAction = ref<HTMLButtonElement | null>(null);
 const pickBox = ref<HTMLElement | null>(null);
 
-/** Opérateurs que le cœur tire d'une valeur (R6 du lot A). */
-const PICK_LABELS: Partial<Record<string, string>> = {
-  equals: "égal à",
-  isNull: "est null",
-  length: "a pour longueur",
-  exists: "existe",
-};
-
 /** « égal à « cus_31 » » : l'assertion que « + Assertion » ajoutera. */
 const pickedAssertion = computed(() => {
   const assertion = picked.value?.match?.assertion;
@@ -180,7 +127,7 @@ const pickedAssertion = computed(() => {
     assertion.value === null || assertion.value === undefined
       ? ""
       : ` « ${String(assertion.value)} »`;
-  return `${PICK_LABELS[assertion.operator] ?? assertion.operator}${value}`;
+  return `${operatorLabel(assertion.operator)}${value}`;
 });
 
 async function onCodeClick(event: MouseEvent): Promise<void> {
@@ -209,11 +156,24 @@ async function onCodeClick(event: MouseEvent): Promise<void> {
     name: source === undefined ? "" : (workbench.extractionName(props.editorKey, source) ?? ""),
   };
   await nextTick();
-  // La proposition reste dans le corps : décalée vers la gauche si elle déborde à droite.
-  const width = pickBox.value?.offsetWidth ?? 0;
-  const room = (root.value?.clientWidth ?? 0) - width - 8;
-  if (picked.value.left > room) picked.value.left = Math.max(room, 0);
+  placePick(box, frame);
   pickAction.value?.focus();
+}
+
+/**
+ * La proposition reste dans le corps : décalée vers la gauche si elle déborde à droite, au-dessus
+ * de la valeur quand la place manque dessous et qu'il y en a plus dessus.
+ */
+function placePick(value: DOMRect, frame: DOMRect): void {
+  const current = picked.value;
+  const size = pickBox.value;
+  if (!current || !size) return;
+  current.left = Math.max(Math.min(current.left, frame.width - size.offsetWidth - 8), 0);
+  const below = frame.bottom - value.bottom;
+  const above = value.top - frame.top;
+  if (size.offsetHeight > below && above > below) {
+    current.top = Math.max(value.top - frame.top - size.offsetHeight, 0);
+  }
 }
 
 /** « + Assertion » : l'égalité sur la valeur cliquée rejoint les assertions de la requête. */
@@ -243,114 +203,15 @@ function onPickFocusOut(event: FocusEvent): void {
   if (menu instanceof HTMLElement && next instanceof Node && menu.contains(next)) return;
   picked.value = null;
 }
-
-/** Ctrl+F par défaut (Cmd+F) dans le corps : ouvre le filtre (1.6-f bis). */
-function onKeydown(event: KeyboardEvent): void {
-  if (shortcuts.matches(event, "filterResponse") && filterable.value) {
-    event.preventDefault();
-    void openFilter();
-  }
-}
 </script>
 
 <template>
-  <div ref="root" class="body" @keydown="onKeydown">
-    <div class="body__bar">
-      <select
-        class="body__format"
-        aria-label="Format du corps"
-        :title="detectedLabel ? `Détecté : ${detectedLabel}` : undefined"
-        :value="format"
-        :disabled="!received"
-        @change="onFormat"
-      >
-        <option v-for="f in FORMATS" :key="f.id" :value="f.id">{{ f.label }}</option>
-      </select>
-      <ToggleSwitch
-        v-model="preview"
-        :disabled="format !== 'html'"
-        :title="format === 'html' ? undefined : 'L\'aperçu rend un corps HTML'"
-      >
-        Aperçu
-      </ToggleSwitch>
-      <span class="body__spacer" />
-      <button
-        v-if="view && !preview"
-        type="button"
-        class="body__tool"
-        :class="{ 'body__tool--on': view.wrap }"
-        aria-label="Retour à la ligne automatique"
-        title="Retour à la ligne automatique"
-        :aria-pressed="view.wrap"
-        @click="view.wrap = !view.wrap"
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M2 3.5h12M2 7.5h9.5a2.5 2.5 0 1 1 0 5H8m2-2-2 2 2 2M2 12.5h2.5" />
-        </svg>
-      </button>
-      <button
-        ref="funnel"
-        type="button"
-        class="body__tool"
-        :class="{ 'body__tool--on': filterOpen }"
-        aria-label="Filtrer en JSONPath"
-        :title="
-          filterable ? 'Filtrer en JSONPath (Ctrl+F)' : 'Le filtre JSONPath lit un corps JSON'
-        "
-        :aria-pressed="filterOpen"
-        aria-keyshortcuts="Control+F"
-        :disabled="!received || !filterable"
-        @click="toggleFilter"
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M2.5 3h11l-4.3 5.2v4.3l-2.4 1V8.2L2.5 3Z" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        class="body__tool"
-        aria-label="Copier le corps"
-        title="Copier le corps"
-        :disabled="!received"
-        @click="store.copy(editorKey)"
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M5.5 5.5h7v8h-7z" />
-          <path d="M3.5 10.5v-8h7" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        class="body__tool"
-        aria-label="Enregistrer le corps dans un fichier…"
-        title="Enregistrer le corps dans un fichier…"
-        :disabled="!received"
-        @click="store.save(editorKey)"
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M8 2.5v8M4.8 7.5 8 10.7l3.2-3.2" />
-          <path d="M2.8 11.5v2h10.4v-2" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        class="body__tool"
-        aria-label="Effacer la réponse"
-        title="Effacer la réponse"
-        :disabled="!received"
-        @click="store.clear(editorKey)"
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M3 4.5h10M6.3 4.5V2.8h3.4v1.7" />
-          <path d="M4.3 4.5l.6 8.7h6.2l.6-8.7" />
-        </svg>
-      </button>
-    </div>
+  <div ref="root" class="body">
     <ResponseFilter
-      v-if="filterOpen && filterable"
+      v-if="filtering"
       ref="filter"
       :editor-key="editorKey"
-      @close="onFilterClosed"
+      @close="emit('filterClosed')"
     />
     <p v-if="received?.truncated" class="body__notice">
       Le corps dépasse 5 Mo : seul le début est affiché, copié ou enregistré.
@@ -358,14 +219,14 @@ function onKeydown(event: KeyboardEvent): void {
     <p v-if="rendered?.notice" class="body__notice">{{ rendered.notice }}</p>
     <p v-if="rendered && rendered.lines.length === 0" class="body__empty">Réponse sans corps.</p>
     <HtmlPreview v-else-if="preview && view?.nodes" :nodes="view.nodes" class="body__view" />
-    <!-- Contenu de l'onglet « Corps » (ResponsePanel), focalisable pour défiler au clavier. -->
+    <!-- Focalisable pour défiler au clavier. -->
     <div
       v-else
       ref="code"
       class="body__view code"
       :class="{ 'code--wrap': view?.wrap }"
       :style="{ '--line-number-width': String(rendered?.lines.length ?? 0).length + 'ch' }"
-      role="tabpanel"
+      role="region"
       aria-label="Corps de la réponse"
       tabindex="0"
       @click="onCodeClick"
@@ -417,7 +278,7 @@ function onKeydown(event: KeyboardEvent): void {
         @click="assertPicked"
       >
         + Assertion
-        <span v-if="pickedAssertion" class="body__pick-hint">· {{ pickedAssertion }}</span>
+        <span v-if="pickedAssertion" class="body__pick-hint">{{ pickedAssertion }}</span>
       </button>
       <form class="body__pick-extract" @submit.prevent="extractPicked">
         <label :for="pickIds.name" class="body__pick-label">Extraire dans une variable</label>
@@ -443,96 +304,35 @@ function onKeydown(event: KeyboardEvent): void {
 </template>
 
 <style scoped>
+/* Sans cadre (RA7) : le corps prend la place qui reste et défile lui-même. */
 .body {
   position: relative;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
+  gap: 0.625rem;
   min-width: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  min-height: 0;
 }
 
-.body__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem;
-  border-bottom: 1px solid var(--color-border);
+.body > * {
+  flex: none;
 }
 
-.body__format {
-  /* Largeur du format choisi, là où le moteur le permet (Chromium). */
-  field-sizing: content;
-  min-height: var(--control-sm);
-  font-family: var(--font-mono);
-  font-weight: 600;
-}
-
-.body__bar .toggle {
-  margin-left: 0.25rem;
-  gap: 0.375rem;
-}
-
-.body__spacer {
-  flex: 1;
-}
-
-.body__tool {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-sm);
-  height: var(--control-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.body__tool svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* Le filtre et le retour à la ligne gardent un état visible. */
-.body__tool--on {
-  color: var(--color-link);
-  background-color: var(--color-accent-soft);
-}
-
-.body__tool:hover:not(:disabled) {
-  color: var(--color-text);
-  background-color: var(--color-chip);
-}
-
-.body__tool:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.body__tool:focus-visible,
 .code:focus-visible {
   outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 .body__notice {
   margin: 0;
-  padding: 0.375rem 0.75rem;
-  border-bottom: 1px solid var(--color-border);
   font-size: var(--text-small);
   color: var(--color-muted);
 }
 
-.body__view {
-  max-height: 28rem;
+.body > .body__view {
+  flex: 1 1 auto;
+  min-height: 8rem;
 }
 
 /* Une valeur se clique pour être extraite (AM32). */
@@ -588,8 +388,6 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 .body__pick-hint {
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
@@ -637,7 +435,6 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 .code {
-  padding: 0.75rem 0;
   overflow: auto;
   font: var(--editor-font-size) / 1.55 var(--editor-font);
   color: var(--color-text);
@@ -645,7 +442,6 @@ function onKeydown(event: KeyboardEvent): void {
 
 .body__empty {
   margin: 0;
-  padding: 0.75rem;
   color: var(--color-muted);
 }
 
@@ -656,8 +452,8 @@ function onKeydown(event: KeyboardEvent): void {
 
 .code__number {
   flex: none;
-  min-width: max(2ch, var(--line-number-width));
-  padding: 0 0.75rem;
+  min-width: max(1.25rem, var(--line-number-width));
+  padding-right: 0.75rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
   color: var(--color-subtle);

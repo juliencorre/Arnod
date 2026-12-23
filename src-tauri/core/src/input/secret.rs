@@ -43,7 +43,7 @@ pub fn clear_secrets(request: &Request, known: &[String]) -> Vec<ClearSecret> {
     let auth = &request.auth;
     let found: Option<(&str, &str, &str, &str)> = match auth.kind {
         AuthKind::Bearer => Some(("token", "jeton", auth.token.as_str(), "token")),
-        AuthKind::Basic | AuthKind::Ntlm => Some((
+        AuthKind::Basic | AuthKind::Ntlm | AuthKind::Wsse => Some((
             "password",
             "mot de passe",
             auth.password.as_str(),
@@ -107,9 +107,11 @@ mod tests {
     #[test]
     fn k3_mot_de_passe_cle_d_api_et_secret_client() {
         let basic = with_auth(AuthKind::Basic, |a| a.password = "s3cret".into());
+        let ntlm = with_auth(AuthKind::Ntlm, |a| a.password = "s3cret".into());
+        let wsse = with_auth(AuthKind::Wsse, |a| a.password = "s3cret".into());
         let key = with_auth(AuthKind::ApiKey, |a| a.value = "abc123".into());
         let oauth = with_auth(AuthKind::OAuth2, |a| a.oauth2.client_secret = "xyz".into());
-        let fields: Vec<(String, String)> = [basic, key, oauth]
+        let fields: Vec<(String, String)> = [basic, ntlm, wsse, key, oauth]
             .iter()
             .flat_map(|r| clear_secrets(r, &[]))
             .map(|s| (s.field, s.suggested))
@@ -117,6 +119,8 @@ mod tests {
         assert_eq!(
             fields,
             [
+                ("password".into(), "password".into()),
+                ("password".into(), "password".into()),
                 ("password".into(), "password".into()),
                 ("value".into(), "apiKey".into()),
                 ("oauth2.clientSecret".into(), "clientSecret".into()),

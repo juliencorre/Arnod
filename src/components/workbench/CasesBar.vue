@@ -1,14 +1,15 @@
 <script setup lang="ts">
 /**
- * Résultat d'une requête à jeu de données (4.7-b) : « Cas 4 sur 12 · 11 ✓ 1 ✗ », un bouton par
- * cas, la réponse du cas choisi dessous. Un cas en échec se lit d'une ligne (« ✕ Cas 4 : status
- * attendu 200, reçu 400 ») ; « Ignorer ce cas pour ce résultat » ne vaut que pour l'affichage,
- * « Retirer le cas » le retire du tableau. Comptage d'affichage seulement.
+ * Cas joués d'une requête à jeu de données (4.7-b), en tête de la réponse : « Cas 4 sur 12 » et ses
+ * flèches, les valeurs du cas, « ✓ 11 ✕ 1 », puis un bouton par cas ; la réponse du cas choisi est
+ * dessous, avec ses assertions en échec. « Ignorer ce cas pour ce résultat » ne vaut que pour
+ * l'affichage, « Retirer le cas » le retire du tableau. Comptage d'affichage seulement.
  */
 import { computed } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { useGuard } from "@/composables/useGuard";
+import { countLabel } from "@/lib/format";
 import { useDatasetsStore } from "@/stores/datasets";
 import { useWorkbenchStore } from "@/stores/workbench";
 
@@ -25,24 +26,24 @@ const passed = computed(
   () => outcome.value?.cases.filter((c) => c.outcome?.passed === true).length ?? 0,
 );
 const shown = computed(() => outcome.value?.cases.find((c) => c.number === current.value) ?? null);
+const values = computed(() => shown.value?.values.map(([k, v]) => `${k} ${v}`).join(" · ") ?? "");
+/** Le cas choisi a échoué, et on ne l'a pas ignoré. */
+const failing = computed(
+  () =>
+    shown.value !== null &&
+    shown.value.outcome?.passed !== true &&
+    !ignored.value.includes(current.value),
+);
 
-/** Raison de l'échec du cas choisi : sa première assertion en échec, ou son erreur. */
-const reason = computed(() => {
-  const found = shown.value;
-  if (!found || found.outcome?.passed === true) return null;
-  if (found.error !== null) return found.error;
-  const check = found.outcome?.assertions.find((a) => !a.passed && !a.ignored);
-  if (!check) return "en échec";
-  return check.target === ""
-    ? (check.message ?? "en échec")
-    : `${check.target} ${check.message ?? ""}`;
-});
-
+/** La réponse montrée est celle du cas choisi, ou ce qui a empêché son envoi. */
 function choose(number: number): void {
   datasets.select(props.editorKey, number);
   const found = outcome.value?.cases.find((c) => c.number === number);
   const editor = workbench.editors[props.editorKey];
-  if (editor && found?.outcome) editor.outcome = found.outcome;
+  if (!editor || !found) return;
+  editor.outcome = found.outcome;
+  editor.sendError = found.outcome ? null : (found.error ?? "Cas non envoyé.");
+  editor.sendFailure = null;
 }
 
 async function removeCase(): Promise<void> {
@@ -61,30 +62,37 @@ async function removeCase(): Promise<void> {
 
 <template>
   <div v-if="outcome" class="cases" role="group" aria-label="Cas du jeu de données">
-    <p class="cases__head">
-      <b>Cas {{ current }}</b> sur {{ outcome.cases.length }}
-      <span class="cases__ok">{{ passed }} ✓</span>
-      <span v-if="failures.length > 0" class="cases__ko">{{ failures.length }} ✕</span>
-      <span v-if="ignored.length > 0" class="cases__muted">{{ ignored.length }} ignoré(s)</span>
-      <button
-        type="button"
-        class="cases__arrow"
-        aria-label="Cas précédent"
-        :disabled="current <= 1"
-        @click="choose(current - 1)"
+    <div class="cases__head">
+      <span
+        ><b>Cas {{ current }}</b> sur {{ outcome.cases.length }}</span
       >
-        ‹
-      </button>
-      <button
-        type="button"
-        class="cases__arrow"
-        aria-label="Cas suivant"
-        :disabled="current >= outcome.cases.length"
-        @click="choose(current + 1)"
-      >
-        ›
-      </button>
-    </p>
+      <span class="cases__arrows">
+        <button
+          type="button"
+          class="cases__arrow"
+          aria-label="Cas précédent"
+          :disabled="current <= 1"
+          @click="choose(current - 1)"
+        >
+          ‹
+        </button>
+        <button
+          type="button"
+          class="cases__arrow"
+          aria-label="Cas suivant"
+          :disabled="current >= outcome.cases.length"
+          @click="choose(current + 1)"
+        >
+          ›
+        </button>
+      </span>
+      <span class="cases__values" :title="values">{{ values }}</span>
+      <span v-if="ignored.length > 0" class="cases__muted">{{
+        countLabel(ignored.length, "ignoré", "ignorés")
+      }}</span>
+      <span class="cases__ok">✓ {{ passed }}</span>
+      <span v-if="failures.length > 0" class="cases__ko">✕ {{ failures.length }}</span>
+    </div>
     <div class="cases__list">
       <button
         v-for="c in outcome.cases"
@@ -102,11 +110,7 @@ async function removeCase(): Promise<void> {
         {{ c.outcome?.passed === true ? "✓" : "✕" }} {{ c.number }}
       </button>
     </div>
-    <p v-if="reason && !ignored.includes(current)" class="cases__failure" role="status">
-      <b>✕ Cas {{ current }} : {{ reason }}</b>
-      <span class="cases__values">
-        {{ shown?.values.map(([k, v]) => `${k} ${v}`).join(" · ") }}
-      </span>
+    <p v-if="failing" class="cases__actions">
       <BaseButton variant="link" @click="datasets.ignore(editorKey, current)"
         >Ignorer ce cas pour ce résultat</BaseButton
       >
@@ -123,84 +127,122 @@ async function removeCase(): Promise<void> {
 <style scoped>
 .cases {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 0.375rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  gap: 0.25rem;
+  min-width: 0;
 }
 
 .cases__head {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 0;
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+
+.cases__head b {
+  color: var(--color-text);
+}
+
+/* Les valeurs du cas prennent la place qui reste, entières en infobulle. */
+.cases__values {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-small) var(--font-mono);
+  text-overflow: ellipsis;
+}
+
+.cases__muted {
+  font-size: var(--text-small);
+}
+
+.cases__ok,
+.cases__ko {
+  font-size: var(--text-small);
+  font-weight: 600;
 }
 
 .cases__ok {
   color: var(--color-success);
 }
 
-.cases__ko,
-.cases__failure {
+.cases__ko {
   color: var(--color-danger);
 }
 
-.cases__muted,
-.cases__values {
-  font-size: var(--text-small);
-  color: var(--color-muted);
+.cases__arrows {
+  display: flex;
+}
+
+.cases__arrow,
+.cases__chip {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  color: var(--color-text);
+  background: none;
+  cursor: pointer;
 }
 
 .cases__arrow {
-  min-width: 1.5rem;
-  min-height: 1.5rem;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-sm);
-  font: inherit;
-  background-color: var(--color-surface);
-  cursor: pointer;
+  font-size: var(--text-body-large);
+  line-height: 1;
+}
+
+.cases__arrow:disabled {
+  color: var(--color-subtle);
+  cursor: default;
 }
 
 .cases__list {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
+  margin-inline: -0.375rem;
 }
 
 .cases__chip {
-  min-width: 2.25rem;
-  min-height: 1.5rem;
   padding: 0 0.375rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  font: var(--text-small) var(--font-mono);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
   color: var(--color-success);
-  background-color: var(--color-surface);
-  cursor: pointer;
 }
 
 .cases__chip--ko {
-  border-color: var(--color-danger);
   color: var(--color-danger);
 }
 
+.cases__arrow:hover:not(:disabled),
+.cases__chip:hover {
+  background-color: var(--color-chip);
+}
+
 .cases__chip--current {
-  background-color: var(--color-accent-soft);
+  font-weight: 600;
+  background-color: var(--color-success-soft);
+}
+
+.cases__chip--ko.cases__chip--current {
+  background-color: var(--color-danger-soft);
 }
 
 .cases__arrow:focus-visible,
 .cases__chip:focus-visible {
   outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
-.cases__failure {
+.cases__actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.5rem;
+  gap: 0 1rem;
   margin: 0;
+  font-size: var(--text-small);
 }
 </style>

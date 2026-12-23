@@ -412,6 +412,12 @@ impl Body {
         self.current().map_or("", |v| v.content.as_str())
     }
 
+    /// Corps JSON ou XML sans contenu : ni lui ni son type ne partent, sauf une enveloppe SOAP
+    /// (`docs/plan-requete-allegee.md`, R1).
+    pub fn is_blank(&self) -> bool {
+        matches!(self.kind, BodyKind::Json | BodyKind::Xml) && self.content().trim().is_empty()
+    }
+
     /// Champs de la variante sélectionnée.
     pub fn fields(&self) -> &[Pair] {
         self.current().map_or(&[], |v| v.form.as_slice())

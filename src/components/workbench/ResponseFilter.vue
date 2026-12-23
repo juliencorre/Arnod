@@ -1,19 +1,18 @@
 <script setup lang="ts">
 /**
- * Filtre JSONPath du corps (`docs/plan-mvp-a-reponse.md`, F1 à F4) : le cœur évalue
- * l'expression, les valeurs trouvées sont surlignées dans le corps ; Entrée et Maj+Entrée
- * passent d'une correspondance à l'autre, Échap vide le champ puis ferme le filtre ;
- * « + Assertion » ajoute à la requête l'assertion tirée de la correspondance courante.
- *
- * Étude des parcours (E3, X3 ; 5.1-b bis) : le filtre s'ouvre par l'entonnoir de la barre du
- * corps ou Ctrl+F, sous la barre, sans ligne d'aide permanente : l'assertion ajoutée se lit dans
- * l'infobulle de « + Assertion ».
+ * Filtre JSONPath du corps (`docs/plan-mvp-a-reponse.md`, F1 à F4 ; 5.1-b bis) : le cœur évalue
+ * l'expression, les valeurs trouvées sont surlignées dans le corps ; Entrée et Maj+Entrée (ou
+ * « ↑ 1/2 ↓ ») passent d'une correspondance à l'autre, Échap vide le champ puis ferme le filtre ;
+ * « + Assertion » ajoute à la requête l'assertion tirée de la correspondance courante, qui se lit
+ * dans son infobulle. Il s'ouvre par l'entonnoir de la réponse ou Ctrl+F.
  */
 import { computed, ref } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import { operatorLabel } from "@/lib/assertions";
+import { countLabel } from "@/lib/format";
 import { useResponseStore } from "@/stores/response";
-import type { Assertion, AssertionOperator } from "@/types/ipc";
+import type { Assertion } from "@/types/ipc";
 
 const props = defineProps<{ editorKey: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -34,22 +33,17 @@ const current = computed(() => store.currentMatch(props.editorKey));
 const count = computed(() => {
   const found = result.value;
   if (!found || found.error !== null) return "";
-  if (found.total === 0) return "Aucun résultat";
-  return found.total === 1 ? "1 résultat" : `${String(found.total)} résultats`;
+  return found.total === 0 ? "Aucun résultat" : countLabel(found.total, "résultat", "résultats");
 });
-
-/** Libellés des opérateurs que le cœur tire d'une valeur (R6). */
-const LABELS: Partial<Record<AssertionOperator, string>> = {
-  equals: "égal à",
-  isNull: "est null",
-  length: "a pour longueur",
-  exists: "existe",
-};
+/** « ↑ 1/2 ↓ » : le nombre est déjà dit, sauf quand le cœur ne garde que les premiers. */
+const several = computed(() => (result.value?.matches.length ?? 0) > 1);
+const counted = computed(
+  () => several.value && result.value?.matches.length === result.value?.total,
+);
 
 function describe(assertion: Assertion): string {
-  const label = LABELS[assertion.operator] ?? assertion.operator;
   const value = assertion.value === undefined ? "" : ` ${JSON.stringify(assertion.value)}`;
-  return `${assertion.target} ${label}${value}`;
+  return `${assertion.target} ${operatorLabel(assertion.operator)}${value}`;
 }
 
 /** Infobulle de « + Assertion » : l'assertion ajoutée, ou pourquoi il n'y en a pas. */
@@ -123,8 +117,10 @@ defineExpose({
           ×
         </button>
       </div>
-      <span class="filter__count" aria-live="polite">{{ count }}</span>
-      <template v-if="result && result.matches.length > 1">
+      <span class="filter__count" :class="{ 'visually-hidden': counted }" aria-live="polite">{{
+        count
+      }}</span>
+      <span v-if="result && several" class="filter__steps">
         <button
           type="button"
           class="filter__step"
@@ -134,9 +130,9 @@ defineExpose({
         >
           ↑
         </button>
-        <span class="filter__position">
-          {{ (view?.current ?? 0) + 1 }}/{{ result.matches.length }}
-        </span>
+        <span class="filter__position"
+          >{{ (view?.current ?? 0) + 1 }}/{{ result.matches.length }}</span
+        >
         <button
           type="button"
           class="filter__step"
@@ -146,7 +142,7 @@ defineExpose({
         >
           ↓
         </button>
-      </template>
+      </span>
     </div>
     <p v-if="result?.error" :id="`${editorKey}-filtre-erreur`" class="filter__error" role="alert">
       {{ result.error }}
@@ -158,7 +154,9 @@ defineExpose({
       <BaseButton :disabled="current.assertion === null" @click="extract">
         Extraire dans une variable
       </BaseButton>
-      <span class="filter__target"> sur {{ current.assertion?.target ?? current.path }} </span>
+      <span class="filter__target" :title="current.assertion?.target ?? current.path">{{
+        current.assertion?.target ?? current.path
+      }}</span>
     </div>
   </div>
 </template>
@@ -167,9 +165,7 @@ defineExpose({
 .filter {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.625rem 0.75rem;
-  border-bottom: 1px solid var(--color-border);
+  gap: 0.625rem;
 }
 
 .filter__row,
@@ -190,7 +186,7 @@ defineExpose({
 .filter__input {
   flex: 1;
   min-width: 0;
-  min-height: var(--control-md);
+  min-height: var(--control-sm);
   box-sizing: border-box;
   padding: 0.3125rem 2rem 0.3125rem 0.625rem;
   border: 1px solid var(--color-border);
@@ -260,21 +256,28 @@ defineExpose({
   font-family: var(--font-mono);
 }
 
+.filter__steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
 .filter__step {
   flex: none;
-  width: var(--control-sm);
-  height: var(--control-sm);
+  width: 1.5rem;
+  height: 1.5rem;
   padding: 0;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: var(--radius-md);
   font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
+  color: var(--color-muted);
+  background: none;
   cursor: pointer;
 }
 
 .filter__step:hover {
-  border-color: var(--color-border-strong);
+  color: var(--color-text);
+  background-color: var(--color-chip);
 }
 
 .filter__step:focus-visible {

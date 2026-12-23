@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Authentification d'un endpoint (EP5) : héritée du dossier ou de la collection (R4), aucune,
- * Basic, Bearer ou clé d'API. Une note dit ce qui part.
+ * Basic, Bearer, clé d'API… Une note ne se montre que pour ce que les champs ne disent pas.
  *
  * AM35 (3.4-b) : « Type », dont « Hériter » ; héritée, une carte dit sa nature, d'où elle vient
  * (« Ouvrir » les réglages du projet), son jeton OAuth 2, où elle part et les valeurs lues.
@@ -109,42 +109,33 @@ function openSettings(): void {
   }
 }
 
-const note = computed(() => {
+/** Ce que les champs ne disent pas ; `null` quand ils suffisent. */
+const note = computed<string | null>(() => {
   const current = auth.value;
   switch (current.type) {
-    case "inherit": {
+    case "inherit":
       return props.inherited.auth
-        ? "Pour cette requête seulement, choisir un autre type remplace l'authentification héritée : Aucune, Basic, Bearer, clé d'API ou OAuth 2."
+        ? null
         : "Aucune authentification à reprendre d'un dossier ou du projet : la requête part sans authentification.";
-    }
-    case "none":
-      return "Aucune authentification : la requête part sans en-tête Authorization.";
-    case "basic":
-      return "Identifiant et mot de passe, encodés en Base64 dans l'en-tête Authorization.";
-    case "bearer":
-      return "Jeton envoyé dans l'en-tête Authorization: Bearer … Mettez une variable plutôt qu'une valeur en clair.";
-    case "apiKey":
-      return "Une clé envoyée dans un en-tête ou un paramètre de requête.";
     case "wsse":
-      return "Ajouté à l'enveloppe à chaque envoi, à la place de l'authentification du projet. « Envoyé » montre l'enveloppe complète, mot de passe masqué.";
+      return "Ajouté à l'enveloppe à chaque envoi, à la place de l'authentification du projet. «\u00a0Envoyé\u00a0» montre l'enveloppe complète, mot de passe masqué.";
     case "ntlm":
       return "Compte Windows : Arnod répond au défi NTLM du serveur (401), sur la même connexion. « DOMAINE\\utilisateur » dans l'identifiant remplace le domaine.";
     case "oauth2":
-      if (current.oauth2.flow === "authorizationCode") {
-        return "Connexion dans votre navigateur : « Se connecter… » sur la carte du jeton. Le jeton reste en mémoire sur ce poste et se renouvelle par son jeton de rafraîchissement.";
-      }
-      return props.project
-        ? "Le jeton est demandé au premier envoi, gardé en mémoire et renouvelé avant son expiration."
-        : "Le jeton est demandé au premier envoi, gardé en mémoire et renouvelé avant son expiration. Mettez le secret dans une variable locale secrète.";
-    default:
+      return current.oauth2.flow === "authorizationCode"
+        ? "Connexion dans votre navigateur : « Se connecter… » sur la carte du jeton. Le jeton reste en mémoire sur ce poste et se renouvelle par son jeton de rafraîchissement."
+        : "Le jeton est demandé au premier envoi, gardé en mémoire et renouvelé avant son expiration.";
+    case "other":
       return `Authentification « ${current.other} » conservée dans le fichier ; Arnod ne l'envoie pas.`;
+    default:
+      return null;
   }
 });
 </script>
 
 <template>
   <div class="auth">
-    <div class="field">
+    <div class="field field--type">
       <label :for="ids.mode">Type</label>
       <select :id="ids.mode" v-model="mode">
         <option v-for="m in modes" :key="m.id" :value="m.id">{{ m.label }}</option>
@@ -152,18 +143,21 @@ const note = computed(() => {
       </select>
     </div>
     <section v-if="source" class="inherited" aria-label="Authentification héritée">
-      <p class="inherited__kind">{{ authKindLabel(source.auth) }}</p>
-      <p class="inherited__source">
-        réglée sur le {{ source.source }}
+      <div class="inherited__head">
+        <p class="inherited__kind">
+          <strong>{{ authKindLabel(source.auth) }}</strong>{{ " " }}
+          <span class="inherited__source">du {{ source.source }}</span>
+        </p>
         <button
           v-if="fromProject && projectId"
           type="button"
           class="inherited__open"
+          title="Ouvrir les réglages du projet"
           @click="openSettings"
         >
           Ouvrir
         </button>
-      </p>
+      </div>
       <dl class="inherited__facts">
         <template v-if="source.auth.type === 'oauth2'">
           <dt>Jeton</dt>
@@ -177,11 +171,13 @@ const note = computed(() => {
         </template>
         <template v-if="authVariables(source.auth).length > 0">
           <dt>Valeurs</dt>
-          <dd>{{ authVariables(source.auth).join(", ") }}</dd>
+          <dd>
+            <code>{{ authVariables(source.auth).join(", ") }}</code>
+          </dd>
         </template>
       </dl>
     </section>
-    <p class="note">{{ note }}</p>
+    <p v-if="note" class="note">{{ note }}</p>
     <template v-if="auth.type === 'basic' || auth.type === 'ntlm' || auth.type === 'wsse'">
       <div v-if="auth.type === 'ntlm'" class="field">
         <label :for="ids.domain">Domaine</label>
@@ -274,7 +270,8 @@ const note = computed(() => {
     <OAuth2Fields v-else-if="auth.type === 'oauth2'" v-model="auth.oauth2" :with-secret="!project">
       <template #secret><slot name="secret" /></template>
     </OAuth2Fields>
-    <p v-if="['basic', 'bearer', 'apiKey', 'ntlm', 'wsse'].includes(auth.type)" class="hint">
+    <!-- Une requête signale un secret en clair (SecretNotice, 4.2-c) ; les réglages du projet, non. -->
+    <p v-if="project && ['basic', 'bearer', 'apiKey', 'ntlm'].includes(auth.type)" class="note">
       Utilisez des variables, par exemple <code>{{ TOKEN_EXAMPLE }}</code>, plutôt que des valeurs
       en clair : les secrets restent sur votre poste.
     </p>
@@ -285,7 +282,7 @@ const note = computed(() => {
 .auth {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.625rem;
 }
 
 /* Libellé au-dessus de son champ, comme dans la maquette (3.4-a, 3.4-b). */
@@ -297,7 +294,12 @@ const note = computed(() => {
   font-size: var(--text-body);
 }
 
+.field--type {
+  max-width: 13.75rem;
+}
+
 .field > label {
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
@@ -326,16 +328,9 @@ const note = computed(() => {
 }
 
 .note {
+  max-width: 32rem;
   margin: 0;
-  padding: 0.5rem 0.625rem;
-  border-radius: var(--radius-md);
-  font-size: var(--text-body);
-  background: var(--color-chip);
-}
-
-.hint {
-  margin: 0;
-  font-size: var(--text-body);
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
@@ -394,36 +389,43 @@ const note = computed(() => {
   color: var(--color-muted);
 }
 
-/* Carte de l'authentification héritée (3.4-b, AM35). */
+/* Carte de l'authentification héritée (3.4-b, AM35) : sa nature en tête, puis ce qu'elle envoie. */
 .inherited {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
   max-width: 32rem;
-  padding: 0.75rem 0.875rem;
+  overflow: hidden;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  border-radius: var(--radius-md);
   font-size: var(--text-body);
 }
 
-.inherited p {
-  margin: 0;
+.inherited__head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 2.625rem;
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-sidebar);
 }
 
 .inherited__kind {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.inherited__kind strong {
   font-weight: 600;
 }
 
 .inherited__source {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: baseline;
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
 .inherited__open {
+  flex: none;
+  min-height: 1.5rem;
   padding: 0;
   border: 0;
   background: none;
@@ -431,6 +433,10 @@ const note = computed(() => {
   font-weight: 600;
   color: var(--color-link);
   cursor: pointer;
+}
+
+.inherited__open:hover {
+  text-decoration: underline;
 }
 
 .inherited__open:focus-visible {
@@ -441,12 +447,15 @@ const note = computed(() => {
 
 .inherited__facts {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.25rem 0.75rem;
-  margin: 0.25rem 0 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.375rem 1.5rem;
+  align-items: baseline;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
 }
 
 .inherited__facts dt {
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
@@ -454,5 +463,9 @@ const note = computed(() => {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.inherited__facts code {
+  font: var(--text-small) var(--font-mono);
 }
 </style>

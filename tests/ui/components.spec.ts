@@ -6,7 +6,9 @@ import { defineComponent, h } from "vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
 import ColorDot from "@/components/ui/ColorDot.vue";
+import FactsList from "@/components/ui/FactsList.vue";
 import SearchInput from "@/components/ui/SearchInput.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import ToastHost from "@/components/ui/ToastHost.vue";
 import ToggleSwitch from "@/components/ui/ToggleSwitch.vue";
 import { TOAST_DURATION_MS, useToastStore } from "@/stores/toasts";
@@ -158,6 +160,57 @@ describe("ToggleSwitch", () => {
     await wrapper.get('[role="switch"]').trigger("click");
 
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+  });
+});
+
+describe("SegmentedControl", () => {
+  it("un groupe de boutons radio nommé ; choisir change le modèle, un nombre suit son libellé", async () => {
+    const wrapper = mount(SegmentedControl, {
+      props: {
+        label: "Partie de la réponse",
+        options: [
+          { id: "body", label: "Corps" },
+          { id: "headers", label: "En-têtes", count: 4 },
+        ],
+        modelValue: "body",
+      },
+    });
+    expect(wrapper.get('[role="radiogroup"]').attributes("aria-label")).toBe(
+      "Partie de la réponse",
+    );
+    const radios = wrapper.findAll<HTMLInputElement>('input[type="radio"]');
+    expect(radios.map((r) => r.element.checked)).toEqual([true, false]);
+    // Un même nom de groupe : les flèches du clavier passent de l'un à l'autre.
+    expect(new Set(radios.map((r) => r.element.name)).size).toBe(1);
+    expect(wrapper.findAll("label").map((l) => l.text().replace(/\s+/g, " "))).toEqual([
+      "Corps",
+      "En-têtes 4",
+    ]);
+    await radios[1]?.setValue(true);
+    expect(wrapper.emitted("update:modelValue")).toEqual([["headers"]]);
+  });
+});
+
+describe("FactsList", () => {
+  it("une liste de définitions, avec une marque après la valeur au besoin", () => {
+    const wrapper = mount(FactsList, {
+      props: {
+        facts: [
+          ["content-type", "application/json"],
+          ["set-cookie", "session=••••"],
+        ],
+      },
+      slots: {
+        default: (scope: { fact: { name: string } }) =>
+          scope.fact.name === "set-cookie" ? "gardé" : "",
+      },
+    });
+    expect(wrapper.element.tagName).toBe("DL");
+    expect(wrapper.findAll("dt").map((d) => d.text())).toEqual(["content-type", "set-cookie"]);
+    expect(wrapper.findAll("dd").map((d) => d.text().replace(/\s+/g, " "))).toEqual([
+      "application/json",
+      "session=•••• gardé",
+    ]);
   });
 });
 

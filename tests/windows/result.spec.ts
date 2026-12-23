@@ -10,9 +10,12 @@ import { newWindow, tab } from "../fakeWindows";
 import { newRequest, okOutcome, runOf } from "../fakeWorkbench";
 import { BOUTIQUE_TESTS, boutiqueSnapshot } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openProject, openResponseTab } from "../workbench/helpers";
 
-/** Résultat détachable (docs/plan-resultat-detachable.md, D1 à D7). */
+/**
+ * Réponse détachable (docs/plan-resultat-detachable.md, D1 à D7) ; sa place est dans le ⋯ de la
+ * réponse (docs/plan-requete-allegee.md, RA12).
+ */
 let app: AppWrapper | undefined;
 
 afterEach(() => {
@@ -61,34 +64,40 @@ function resultWindow(): FakeCore {
   return core;
 }
 
-describe("résultat détachable", () => {
-  it("⧉ ouvre le résultat dans sa fenêtre ; l'onglet de la requête garde l'éditeur seul (D1, R3)", async () => {
+describe("réponse détachable", () => {
+  it("⋯ ouvre la réponse dans sa fenêtre ; l'onglet de la requête garde l'envoi seul (D1, R3)", async () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Lister");
-    expect(app.find(".request-tab__response").exists()).toBe(true);
+    expect(app.find(".editor__receive").exists()).toBe(true);
 
-    const detach = app.get('button[aria-label="Ouvrir le résultat dans une fenêtre"]');
-    (detach.element as HTMLButtonElement).focus();
-    expect(document.activeElement).toBe(detach.element);
-    await detach.trigger("click");
-    await flushPromises();
+    await click(app, ".result__more");
+    await click(app, '[role="menuitem"]', "Ouvrir la réponse dans une fenêtre");
 
     expect(core.calls.some((c) => c.cmd === "window_detach_result")).toBe(true);
     const created = core.windows.windows.find((w) => w.kind === "content");
     expect(created?.follow).toBe(false);
-    expect(app.find(".request-tab__response").exists()).toBe(false);
-    expect(app.get(".request-tab").classes()).toContain("request-tab--alone");
+    expect(app.find(".editor__receive").exists()).toBe(false);
+    expect(app.get(".editor").classes()).toContain("editor--alone");
     expect(app.find(".editor__url").exists()).toBe(true);
+    // Les assertions et les variables se règlent encore, à côté de l'envoi.
+    expect(app.findAll(".editor__tab").map((t) => t.text().split(" ")[0])).toEqual([
+      "Paramètres",
+      "En-têtes",
+      "Corps",
+      "Auth",
+      "Assertions",
+      "Variables",
+    ]);
   });
 
-  it("la fenêtre de résultat montre la requête active et « Suit la requête active » (D2)", async () => {
+  it("la fenêtre de la réponse montre la requête active et « Suit la requête active » (D2)", async () => {
     resultWindow();
     app = await mountApp();
 
     expect(app.get(".content-window__follow").text()).toBe("⇆ Suit la requête active");
     expect(app.find("button.content-window__follow").exists()).toBe(false);
-    expect(app.get('nav[aria-label="Emplacement"]').text()).toBe("Résultat");
+    expect(app.get('nav[aria-label="Emplacement"]').text()).toBe("Réponse");
     expect(app.get(".result-tab__name").text()).toBe("Lister");
     expect(app.get(".result-tab__where").text()).toBe("boutique-tests › Clients");
     expect(app.get(".response").text()).toContain("Envoyez la requête pour voir la réponse.");
@@ -103,11 +112,13 @@ describe("résultat détachable", () => {
     await flushPromises();
 
     expect(app.get(".result-tab__name").text()).toBe("Santé");
-    expect(app.get(".result__status").text()).toContain("200 OK");
+    expect(app.get(".result__facts").text()).toContain("200 OK");
 
     await core.emit(EVENTS.activeRequest, null);
     await flushPromises();
-    expect(app.text()).toContain("Ouvrez une requête : son résultat s'affiche ici");
+    expect(app.get(".result-tab__empty").text()).toBe(
+      "Ouvrez une requête : sa réponse s'affiche ici, à chaque envoi.",
+    );
   });
 
   it("un envoi fait dans une autre fenêtre s'affiche : en cours, puis la réponse (D3)", async () => {
@@ -116,12 +127,12 @@ describe("résultat détachable", () => {
 
     await core.emit(EVENTS.result, shared({ sending: true, outcome: null, receivedAt: null }));
     await flushPromises();
-    expect(app.get(".result__status").text()).toContain("Envoi en cours…");
+    expect(app.get(".result__facts").text()).toContain("Envoi en cours…");
 
     await core.emit(EVENTS.result, shared());
     await flushPromises();
-    expect(app.get(".result__status").text()).toContain("200 OK");
-    expect(app.get(".result__verdict").text()).toBe("✓ 1 assertion");
+    expect(app.get(".result__facts").text()).toContain("200 OK");
+    expect(app.get(".result__badge--ok").text()).toBe("✓ 1");
 
     await core.emit(EVENTS.result, shared({ outcome: null, error: "Hôte introuvable." }));
     await flushPromises();
@@ -138,7 +149,7 @@ describe("résultat détachable", () => {
     expect(app.get(".response").text()).toContain("Envoyez la requête pour voir la réponse.");
   });
 
-  it("« Réponses attendues » reste disponible et se parcourt au clavier (D4, X2)", async () => {
+  it("« Réponses attendues » reste dans ⋯ et la rangée se parcourt au clavier (D4, R4)", async () => {
     const core = resultWindow();
     core.workbench.requests.set(
       LISTER,
@@ -159,23 +170,20 @@ describe("résultat détachable", () => {
     );
     app = await mountApp();
 
-    // X2 : une seule rangée ; « Réponses attendues (n) » pour une requête qui en a.
-    const tabs = app.findAll('[role="tablist"][aria-label="Résultat"] [role="tab"]');
-    expect(tabs.map((t) => t.text())).toEqual([
-      "Corps",
-      "En-têtes",
-      "Assertions",
-      "Envoyé",
-      "Historique",
-      "Réponses attendues 1",
-    ]);
-    await tabs[0]?.trigger("keydown", { key: "End" });
-    await flushPromises();
+    // La fenêtre ne montre que ce qu'elle a reçu : les variables se règlent dans l'onglet.
+    const wrapper = app;
+    const row = '[role="tablist"][aria-label="Réponse"] [role="tab"]';
+    const names = () => wrapper.findAll(row).map((t) => t.text().split(" ")[0]);
+    expect(names()).toEqual(["Réponse", "Assertions"]);
+    await openResponseTab(app, "Réponses attendues");
+    expect(names()).toEqual(["Réponse", "Assertions", "Attendues"]);
     const panel = app.get('[role="tabpanel"]');
-    expect(app.get(`#${panel.attributes("aria-labelledby") ?? ""}`).text()).toBe(
-      "Réponses attendues 1",
-    );
+    const label = () => wrapper.get(`#${panel.attributes("aria-labelledby") ?? ""}`).text();
+    expect(label()).toBe("Attendues 1");
     expect(panel.find(".expected").exists()).toBe(true);
+    await app.get(`${row}[aria-selected="true"]`).trigger("keydown", { key: "Home" });
+    await flushPromises();
+    expect(label()).toBe("Réponse");
   });
 
   it("un run démarré dans une autre fenêtre est suivi ici (D7, R7)", async () => {

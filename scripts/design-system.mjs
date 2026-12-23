@@ -161,6 +161,7 @@ const COMPONENTS = {
   Button: "src/components/ui/BaseButton.vue",
   Toggle: "src/components/ui/ToggleSwitch.vue",
   SearchInput: "src/components/ui/SearchInput.vue",
+  SegmentedControl: "src/components/ui/SegmentedControl.vue",
   Menu: "src/components/ui/BaseMenu.vue",
   Dialog: "src/components/ui/BaseDialog.vue",
   Toast: "src/components/ui/ToastHost.vue",
@@ -169,6 +170,7 @@ const COMPONENTS = {
   ColorDot: "src/components/ui/ColorDot.vue",
   StatusMark: "src/components/workbench/StatusMark.vue",
   NaturePill: "src/components/steps/NaturePill.vue",
+  FactsList: "src/components/ui/FactsList.vue",
 };
 
 const read = (file) => readFileSync(file, "utf8");
@@ -435,8 +437,8 @@ const yaml = [
   '    padding: "0 12px"',
   `    height: ${quote(pxOf("control-md"))}`,
   "  address-bar:",
-  '    typography: "{typography.text-body-large}"',
-  `    height: ${quote(pxOf("control-lg"))}`,
+  '    typography: "{typography.text-body}"',
+  `    height: ${quote(pxOf("control-md"))}`,
   "  chip:",
   '    backgroundColor: "{colors.chip}"',
   '    textColor: "{colors.muted}"',
@@ -493,7 +495,7 @@ const designMd = [
   "",
   "## Layout",
   "",
-  "Barre latérale de projets, zones d'onglets redimensionnables (éditeur et résultat côte à côte",
+  "Barre latérale de projets, zones d'onglets redimensionnables (envoi et réponse côte à côte",
   "dès 1280 × 775), fenêtres détachées. Toute ligne de la barre latérale suit la grille",
   "`--tree-*` : une colonne de tête de largeur fixe, le libellé après.",
   "",

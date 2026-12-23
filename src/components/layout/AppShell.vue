@@ -29,6 +29,7 @@ import StatusBar from "@/components/sync/StatusBar.vue";
 import SyncPanel from "@/components/sync/SyncPanel.vue";
 import SplitHandle from "@/components/zones/SplitHandle.vue";
 import { useFocusRescue } from "@/composables/useFocusRescue";
+import { useSidebarVisible } from "@/composables/useSidebarVisible";
 import { useInterfaceStore } from "@/stores/interface";
 import { useNavigationStore } from "@/stores/navigation";
 import { useWindowsStore } from "@/stores/windows";
@@ -47,12 +48,8 @@ const workspaceView = computed(() =>
 const projectView = computed(() => (navigation.view.kind === "project" ? navigation.view : null));
 const manageView = computed(() => (navigation.view.kind === "manage" ? navigation.view : null));
 const stepsView = computed(() => navigation.view.kind === "steps");
-/** Pas de barre latérale dans la gestion, dans le catalogue des étapes, ni détachée. */
-const sidebarPossible = computed(
-  () => !windows.main?.sidebarDetached && !manageView.value && !stepsView.value,
-);
-/** Barre latérale affichée : possible et pas masquée (Ctrl+\, 1.4-j). */
-const withSidebar = computed(() => sidebarPossible.value && !windows.sidebarHidden);
+/** Barre latérale possible dans cette vue, et affichée (pas masquée par Ctrl+\, 1.4-j). */
+const { possible: sidebarPossible, visible: withSidebar } = useSidebarVisible();
 
 /** Ctrl+\ par défaut masque ou affiche la barre latérale (1.4-j, 1.6-f bis). */
 function onKeydown(event: KeyboardEvent): void {

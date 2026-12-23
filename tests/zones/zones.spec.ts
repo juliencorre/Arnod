@@ -274,30 +274,38 @@ describe("zones (F2 à F5, F14, Z1)", () => {
     expect(zoneTabs(app)).toEqual([["Lister"], ["Santé"]]);
   });
 
-  it("place le résultat dessous ou à droite, puis revient à l'automatique (F6, 1.4-j)", async () => {
+  it("⋯ met la réponse dessous ou à côté, puis revient à l'automatique (F6, 1.4-j)", async () => {
     let core;
     ({ app, core } = await openProject());
     const view = app;
     await openRequests(view, "Lister");
-    const button = () => view.get(".placement");
-    expect(button().attributes("aria-label")).toBe("Mettre le résultat dessous");
-    expect(button().attributes("title")).toContain("à côté · auto");
+    /** L'entrée de ⋯ nomme la place où la réponse irait, et rappelle son raccourci. */
+    const entry = async () => {
+      await view.get(".result__more").trigger("click");
+      await flushPromises();
+      const item = view.findAll('[role="menuitem"]').find((i) => i.text().startsWith("Mettre"));
+      if (!item) throw new Error("place de la réponse introuvable");
+      return item;
+    };
+    const below = await entry();
+    expect(below.text()).toBe("Mettre la réponse dessousCtrl+J");
 
-    await button().trigger("click");
+    await below.trigger("click");
     await flushPromises();
     expect(core.calls.find((c) => c.cmd === "layout_set_placement")?.args).toMatchObject({
       placement: "below",
     });
-    expect(app.find(".request-tab--below").exists()).toBe(true);
-    expect(button().attributes("aria-label")).toBe("Mettre le résultat à côté");
+    expect(app.find(".editor--stacked").exists()).toBe(true);
 
     // Revenir au côté que donne l'automatique rend la place automatique.
-    await button().trigger("click");
+    const beside = await entry();
+    expect(beside.text()).toBe("Mettre la réponse à côtéCtrl+J");
+    await beside.trigger("click");
     await flushPromises();
     expect(core.calls.filter((c) => c.cmd === "layout_set_placement").at(-1)?.args).toMatchObject({
       placement: "auto",
     });
-    expect(app.find(".request-tab--below").exists()).toBe(false);
+    expect(app.find(".editor--stacked").exists()).toBe(false);
   });
 });
 

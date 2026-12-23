@@ -195,7 +195,8 @@ export const vVariables: Directive<Field, ReadonlySet<string> | null> = {
     state.known = binding.value ?? null;
     render(field, state);
   },
-  beforeUnmount(field) {
+  // Le calque part après le champ, jamais avant : Vue pose devant lui ce qui prend la place du champ.
+  unmounted(field) {
     const state = states.get(field);
     if (!state) return;
     field.removeEventListener("input", state.sync);

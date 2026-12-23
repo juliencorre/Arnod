@@ -12,7 +12,7 @@ import type { Auth } from "@/types/ipc";
 
 import { certificateFailureLotH, certificateLotH } from "../fakeNetwork";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openProject, openResponseTab } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -106,14 +106,13 @@ describe("lot H - échec réseau expliqué (5.1-i)", () => {
     await click(app, '[role="treeitem"]', "Créer");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    expect(app.findAll(".result__status > span").map((e) => e.text())).toEqual([
-      "✕ Échec · certificat",
-      "312 ms",
-      "0 o",
-    ]);
-    // E7 : l'onglet Erreur est ouvert ; Envoyé et Chronologie restent consultables.
+    const facts = app.get(".result__facts");
+    expect(facts.text()).toBe("✕ Échec · certificat");
+    expect(facts.attributes("title")).toBe("Échec · certificat · 312 ms");
+    // R6 : la rangée ne change pas, la cause se lit dans « Réponse » ; ⋯ garde Envoyé et
+    // Chronologie.
     const tabs = app.findAll(".result__tab");
-    expect(tabs.map((t) => t.text())).toEqual(["Erreur", "Envoyé", "Chronologie"]);
+    expect(tabs.map((t) => t.text().split(" ")[0])).toEqual(["Réponse", "Assertions", "Variables"]);
     expect(tabs[0]?.attributes("aria-selected")).toBe("true");
     const panel = app.get(".net-failure");
     expect(panel.text()).toContain("Le certificat de recette.boutique.local n'est pas reconnu");
@@ -144,7 +143,7 @@ describe("lot H - échec réseau expliqué (5.1-i)", () => {
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
     // La requête préparée, secrets masqués, gardée par le cœur avec l'échec.
-    await click(app, ".result__tab", "Envoyé");
+    await openResponseTab(app, "Envoyé");
     expect(app.get(".result__panel").text()).toContain(
       "Rien n'est parti : la connexion à recette.boutique.local a échoué",
     );
@@ -152,7 +151,7 @@ describe("lot H - échec réseau expliqué (5.1-i)", () => {
     expect(sent.get(".sent__url").text()).toBe("https://recette.boutique.local/orders");
     expect(sent.text()).toContain("Bearer ••••••••");
     expect(sent.get(".sent__body").text()).toContain('"coupon": "BIENVENUE"');
-    await click(app, ".result__tab", "Chronologie");
+    await openResponseTab(app, "Chronologie");
     const rows = app
       .findAll(".timeline__row")
       .map((r) => [r.get(".timeline__label").text(), r.get(".timeline__ms").text()]);
@@ -161,8 +160,8 @@ describe("lot H - échec réseau expliqué (5.1-i)", () => {
       ["Connexion et TLS", "échec · 310 ms"],
     ]);
     expect(app.get(".timeline__total").text()).toBe("Échec après312 ms");
-    // « Réessayer » renvoie la requête depuis l'onglet Erreur.
-    await click(app, ".result__tab", "Erreur");
+    // « Réessayer » renvoie la requête depuis « Réponse », où la cause reste.
+    await openResponseTab(app, "Réponse");
     await click(app, ".net-failure__retry", "Réessayer");
     expect(core.calls.filter((c) => c.cmd === "request_send")).toHaveLength(2);
   });

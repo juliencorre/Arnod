@@ -11,7 +11,7 @@ import { AUTOSAVE_MS } from "@/stores/workbench";
 
 import { newRequest, okOutcome } from "./fakeWorkbench";
 import type { AppWrapper } from "./mountApp";
-import { click, openProject } from "./workbench/helpers";
+import { click, openEditorTab, openProject, openResponseTab } from "./workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -141,12 +141,13 @@ describe("authentification héritée (AM35, 3.4-b)", () => {
       });
     }));
     await click(app, '[role="treeitem"]', "Payer");
-    await click(app, ".editor__tab", "Auth");
+    await openEditorTab(app, "Auth");
     await flushPromises();
     expect(app.get(".auth .field label").text()).toBe("Type");
     expect(app.get(".auth select option[value='inherit']").text()).toBe("Hériter");
     const card = app.get(".inherited");
-    expect(card.get(".inherited__kind").text()).toBe("OAuth 2 · identifiants client");
+    expect(card.get(".inherited__kind strong").text()).toBe("OAuth 2 · identifiants client");
+    expect(card.get(".inherited__source").text()).toBe("du projet « boutique-tests »");
     const facts = card.findAll(".inherited__facts dd").map((d) => d.text());
     expect(facts[0]).toMatch(/^obtenu à \d\d:\d\d · expire dans 52 min$/);
     expect(facts.slice(1)).toEqual([
@@ -160,7 +161,7 @@ describe("authentification héritée (AM35, 3.4-b)", () => {
 
     await click(app, "button", "Envoyer");
     await flushPromises();
-    await click(app, '[role="tab"]', "Envoyé");
+    await openResponseTab(app, "Envoyé");
     expect(app.findAll(".sent__title").map((t) => t.text())).toContain("Jeton OAuth 2");
     expect(app.get(".sent__token").text()).toContain("https://auth.test/oauth/token");
   });

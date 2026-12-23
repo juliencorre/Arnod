@@ -6,7 +6,7 @@ import type { Timeline } from "@/types/ipc";
 
 import { okOutcome } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "./helpers";
+import { click, openProject, openResponseTab } from "./helpers";
 
 /** Lot K (5.1-c) : chronologie d'un envoi, mesurée par le cœur. */
 let app: AppWrapper | undefined;
@@ -28,11 +28,11 @@ async function sentWith(timeline: Timeline): Promise<AppWrapper> {
   await click(opened.app, '[role="treeitem"]', "Lister");
   await click(opened.app, "button", "Envoyer");
   await flushPromises();
-  // Étude des parcours (X2) : la Chronologie est dans « Plus ▾ » de la rangée du résultat.
-  await click(opened.app, ".result__more");
-  await click(opened.app, '[role="menuitemradio"]', "Chronologie");
-  expect(opened.app.get(".result__more").attributes("aria-label")).toBe("Plus : Chronologie");
-  expect(opened.app.get(".result__panel").attributes("aria-label")).toBe("Chronologie");
+  // R4 : la Chronologie est dans le ⋯ de la réponse ; choisie, elle rejoint la rangée.
+  await openResponseTab(opened.app, "Chronologie");
+  const tab = opened.app.get('.result__tab[aria-selected="true"]');
+  expect(tab.text()).toBe("Chronologie");
+  expect(opened.app.get(".result__panel").attributes("aria-labelledby")).toBe(tab.attributes("id"));
   return opened.app;
 }
 

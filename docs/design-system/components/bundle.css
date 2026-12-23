@@ -434,6 +434,50 @@ input[type="search"]::-webkit-search-decoration {
   outline-offset: -1px;
 }
 
+/* src/components/ui/SegmentedControl.vue */
+.segments {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--color-chip);
+}
+
+.segments__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0 0.625rem;
+  border-radius: calc(var(--radius-md) - 2px);
+  font-size: var(--text-small);
+  white-space: nowrap;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.segments__item:hover {
+  color: var(--color-text);
+}
+
+.segments__item:has(:checked) {
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.segments__item:has(:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+@media (forced-colors: active), (prefers-contrast: more) {
+  .segments__item:has(:checked) {
+    outline: 1px solid currentColor;
+  }
+}
+
 /* src/components/ui/BaseMenu.vue */
 .menu {
   display: inline-block;
@@ -1039,4 +1083,28 @@ input[type="search"]::-webkit-search-decoration {
   --pill-bg: var(--color-family-files-bg);
   --pill-border: var(--color-family-files-border);
   --pill-text: var(--color-family-files-text);
+}
+
+/* src/components/ui/FactsList.vue */
+.facts {
+  margin: 0;
+  font: var(--text-small) / 1.4 var(--font-mono);
+}
+
+.facts__row {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 0.625rem;
+  padding: 0.3125rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.facts__name {
+  overflow-wrap: anywhere;
+  color: var(--color-muted);
+}
+
+.facts__value {
+  margin: 0;
+  overflow-wrap: anywhere;
 }

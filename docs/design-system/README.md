@@ -91,8 +91,8 @@ Un en-tête (section, groupe d'un menu, colonne d'un tableau) est en `text-small
 
 - Hauteur des contrôles : `control-md` (32 px) pour les boutons, champs et listes d'un formulaire,
   `control-sm` (28 px) dans une ligne de tableau, un menu ou une barre d'outils, `control-lg`
-  (40 px) pour la seule barre d'adresse d'une requête et son bouton « Envoyer » : c'est le champ
-  principal de l'application.
+  (40 px) pour un champ seul en tête d'une vue (« Essayer une étape », la recherche) et les rangées
+  aérées d'une liste. L'adresse d'une requête et « Envoyer » sont en `control-md`.
 - Pas d'espacement : `space-2` à `space-32`. `space-8` est le plus employé (rembourrage vertical
   des boutons et des champs), `space-24` rembourre une fenêtre modale.
 - Barre latérale : toute ligne suit la grille `tree-pad`, `tree-indent`, `tree-lead`, `tree-gap`
@@ -137,6 +137,7 @@ lieu d'en écrire de nouveaux.
   base.
 - **Toggle** (`ToggleSwitch`) : interrupteur `role="switch"` avec son libellé.
 - **SearchInput** : champ de recherche, Échap le vide.
+- **SegmentedControl** : deux ou trois vues d'un même contenu, ou deux valeurs d'un réglage.
 - **Menu** (`BaseMenu`) : menu accessible au clavier, avec choix, nuanciers, mentions, raccourcis.
 - **Dialog** (`BaseDialog`) : fenêtre modale sur `<dialog>` natif.
 - **Toast** (`ToastHost`) : notification avec une action (« Annuler »).
@@ -144,6 +145,7 @@ lieu d'en écrire de nouveaux.
 - **ColorDot** : pastille de couleur d'un workspace.
 - **StatusMark** : ✓ ou ✕ de la dernière exécution.
 - **NaturePill** : pastille de nature d'étape, couleur de sa famille.
+- **FactsList** : liste « nom, valeur » en lecture seule (en-têtes reçus, valeurs d'un cas).
 
 ## Écarts à résorber
 

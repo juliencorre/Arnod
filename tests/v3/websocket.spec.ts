@@ -3,7 +3,6 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { editorTabs, defaultTab } from "@/lib/editorTabs";
-import { openResultTab, resultTabs } from "@/lib/resultTabs";
 import type { RequestDoc } from "@/types/ipc";
 
 import type { FakeCore } from "../fakeCore";
@@ -47,28 +46,12 @@ function lastSaved(core: FakeCore): RequestDoc | undefined {
 }
 
 describe("onglets d'une connexion WebSocket (pur)", () => {
-  it("Connexion, En-têtes, Auth, Variables, Assertions ; ouverte sur Connexion", () => {
-    expect(editorTabs("request", false, "websocket").shown).toEqual([
-      "connection",
-      "headers",
-      "auth",
-      "variables",
-      "assertions",
-    ]);
-    expect(defaultTab("GET", "websocket")).toBe("connection");
-  });
-
-  it("le résultat : Messages, Assertions, Envoyé, Historique ; Messages à défaut", () => {
-    expect(resultTabs("response", false, true)).toEqual({
-      shown: ["messages", "assertions", "sent", "history"],
-      more: ["headers", "timeline"],
+  it("Connexion, En-têtes, Auth, puis Réglages et Documentation sous ⋯ ; ouverte sur Connexion", () => {
+    expect(editorTabs("request", { team: false, protocol: "websocket" })).toEqual({
+      shown: ["connection", "headers", "auth"],
+      more: ["settings", "docs"],
     });
-    const options = { expected: false, linked: false, received: true, failing: false };
-    expect(openResultTab(null, "response", { ...options, websocket: true })).toBe("messages");
-    expect(openResultTab("body", "response", { ...options, websocket: true })).toBe("messages");
-    expect(openResultTab(null, "response", { ...options, failing: true, websocket: true })).toBe(
-      "assertions",
-    );
+    expect(defaultTab("GET", "websocket")).toBe("connection");
   });
 });
 
@@ -97,8 +80,6 @@ describe("connexion WebSocket (4.5-c)", () => {
       "Connexion",
       "En-têtes",
       "Auth",
-      "Variables",
-      "Assertions",
     ]);
   });
 
@@ -147,8 +128,14 @@ describe("connexion WebSocket (4.5-c)", () => {
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
     expect(core.calls.find((c) => c.cmd === "request_send")).toBeDefined();
-    expect(app.get(".result__status").text()).toContain("Connecté");
-    expect(app.get(".result__status").text()).toContain("depuis 4,2 s · 3 messages");
+    const facts = app.get(".result__facts");
+    expect(facts.text()).toBe("Connecté · 4,2 s");
+    expect(facts.attributes("title")).toBe("Connecté depuis 4,2 s · 3 messages");
+    // Le fil est dans « Réponse », à la place du corps.
+    expect(app.findAll(".received__bar .segments__item").map((i) => i.text())).toEqual([
+      "Messages\u00a03",
+      "En-têtes\u00a01",
+    ]);
     const rows = app.findAll(".wsm__row");
     expect(rows.map((r) => r.get(".wsm__way").text())).toEqual(["↑", "↓", "↓"]);
     expect(rows[2]?.classes()).toContain("wsm__row--matched");
@@ -156,16 +143,23 @@ describe("connexion WebSocket (4.5-c)", () => {
     expect(app.get(".wsm__end").text()).toContain("connexion fermée");
   });
 
-  it("WS3 : une attente dépassée s'explique, l'onglet Assertions s'ouvre", async () => {
+  it("WS3, R6 : une attente dépassée s'explique au-dessus du fil, sans changer d'onglet", async () => {
     ({ app } = await openSocket(false));
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    expect(app.get('.result__tabs [role="tab"][aria-selected="true"]').text()).toContain(
-      "Assertions",
-    );
-    await click(app, '[role="tab"]', "Messages");
-    expect(app.get(".wsm__end").text()).toContain("Aucun message où event");
-    expect(app.get(".wsm__end").classes()).toContain("wsm__end--ko");
+    expect(app.get('.result__tab[aria-selected="true"]').text()).toBe("Réponse");
+    const bands = app.findAll(".received__failure");
+    expect(bands).toHaveLength(1);
+    expect(bands[0]?.get(".received__expected").text()).toBe("event égal à order.paid");
+    expect(bands[0]?.get(".received__got").text()).toBe("aucun message en 5 s (1 reçu)");
+    const end = app.get(".wsm__end");
+    expect(end.text().replace(/\s+/g, " ")).toBe("✕ order.paid non reçu · connexion fermée");
+    expect(end.classes()).toContain("wsm__end--ko");
+    // La bande mène à la liste des assertions, où l'attente est en échec.
+    await bands[0]?.trigger("click");
+    await flushPromises();
+    expect(app.get('.result__tab[aria-selected="true"]').text()).toContain("Assertions");
+    expect(app.get(".assertion--ko.assertion--read").text()).toContain("Aucun message où event");
   });
 
   it("au clavier : la case « Attendre » et les champs de la phrase se suivent", async () => {

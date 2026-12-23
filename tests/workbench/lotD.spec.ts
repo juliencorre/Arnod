@@ -278,10 +278,7 @@ describe("réponses attendues dans l'arborescence (3.2-a3, E1 à E3)", () => {
       content: { kind: "request", projectId: expect.any(String), path: "Petstore/creer.yml" },
     });
     await flushPromises();
-    const tab = wrapper()
-      .findAll('[role="tab"]')
-      .find((t) => t.text().startsWith("Réponses attendues"));
-    expect(tab?.attributes("aria-selected")).toBe("true");
+    expect(wrapper().get('.result__tab[aria-selected="true"]').text()).toBe("Attendues 2");
     const fields = wrapper().findAll(".expected input[type='text']");
     expect(fields.map((f) => (f.element as HTMLInputElement).value)).toContain(
       "Erreur de validation",

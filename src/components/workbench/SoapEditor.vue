@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
  * Requête SOAP (docs/plan-v5.md, lot A, écran 4.3-f) : l'enveloppe XML (le corps `xml`, avec
- * variables), les valeurs à extraire en XPath, puis les options SOAP : version, action,
- * WS-Addressing, pièces jointes MTOM ; WS-Security se règle dans l'onglet Auth. Le cœur ajoute
+ * variables), qui prend la hauteur du volet, puis les options SOAP : version, action,
+ * WS-Addressing, pièces jointes MTOM ; WS-Security se règle dans l'onglet Auth. Les valeurs à
+ * extraire en XPath sont dans « Variables », à côté de la réponse qu'elles lisent. Le cœur ajoute
  * les en-têtes, l'adressage et les pièces jointes à l'envoi (R3, R5, R6) ; ce composant ne fait
  * qu'éditer le brouillon.
  */
@@ -13,18 +14,17 @@ import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import { useKnownVariables, vVariables } from "@/lib/variables";
 import { useToastStore } from "@/stores/toasts";
 import { useUploadsStore } from "@/stores/uploads";
-import type { Body, Extraction, SoapSpec } from "@/types/ipc";
+import type { Body, SoapSpec } from "@/types/ipc";
 
 const spec = defineModel<SoapSpec>({ required: true });
 const body = defineModel<Body>("body", { required: true });
-const extractions = defineModel<Extraction[]>("extractions", { required: true });
 const props = defineProps<{ projectId?: string }>();
 const emit = defineEmits<{ auth: [] }>();
 
 const known = useKnownVariables();
 const uploads = useUploadsStore();
 const toasts = useToastStore();
-const ids = { envelope: useId(), version: useId(), action: useId() };
+const ids = { version: useId(), action: useId() };
 
 /** Enveloppe : la variante du corps qui part à l'envoi. */
 const envelope = computed({
@@ -44,14 +44,6 @@ const envelope = computed({
     body.value.kind = "xml";
   },
 });
-
-function addExtraction(): void {
-  extractions.value.push({ name: "", source: "//", enabled: true, scope: "runtime" });
-}
-
-function removeExtraction(index: number): void {
-  extractions.value.splice(index, 1);
-}
 
 /** Nom de fichier d'un chemin : l'identifiant `cid:` de la pièce jointe (R6). */
 function fileName(path: string): string {
@@ -76,42 +68,13 @@ function removeAttachment(index: number): void {
 
 <template>
   <div class="soap">
-    <label :for="ids.envelope" class="soap__label">Enveloppe</label>
     <textarea
-      :id="ids.envelope"
       v-model="envelope"
       v-variables="known"
       class="soap__envelope"
       spellcheck="false"
+      aria-label="Enveloppe"
     />
-
-    <div class="soap__sentence">
-      <span class="soap__keyword">Extraire</span>
-      <span v-for="(extraction, index) in extractions" :key="index" class="soap__extraction">
-        <input
-          v-model="extraction.name"
-          class="soap__input soap__input--mono"
-          type="text"
-          spellcheck="false"
-          :aria-label="`Variable extraite ${index + 1}`"
-          placeholder="variable"
-        />
-        <span aria-hidden="true">←</span>
-        <input
-          v-model="extraction.source"
-          class="soap__input soap__input--mono"
-          type="text"
-          spellcheck="false"
-          :aria-label="`XPath extrait ${index + 1}`"
-          placeholder="//creditOk"
-        />
-        <RowRemoveButton
-          :label="`Retirer l'extraction ${extraction.name || index + 1}`"
-          @click="removeExtraction(index)"
-        />
-      </span>
-      <BaseButton @click="addExtraction">+ Extraire</BaseButton>
-    </div>
 
     <fieldset class="soap__options">
       <legend class="soap__label">Options SOAP</legend>
@@ -128,7 +91,7 @@ function removeAttachment(index: number): void {
           :id="ids.action"
           v-model="spec.action"
           v-variables="known"
-          class="soap__input soap__input--mono soap__input--wide"
+          class="soap__action"
           type="text"
           spellcheck="false"
           placeholder="urn:service#Operation"
@@ -167,14 +130,25 @@ function removeAttachment(index: number): void {
 </template>
 
 <style scoped>
+/* L'enveloppe prend la hauteur du volet, qui défile s'il manque de place. */
 .soap {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.soap__envelope {
+  flex: 1 0 auto;
+  min-height: 12rem;
+  padding: 0.5rem 0.625rem;
+  font: var(--editor-font-size) / 1.55 var(--editor-font);
+  resize: none;
 }
 
 .soap__label {
-  margin-top: 0.25rem;
+  margin-bottom: 0.375rem;
   padding: 0;
   font-size: var(--text-small);
   font-weight: 600;
@@ -182,40 +156,6 @@ function removeAttachment(index: number): void {
   color: var(--color-muted);
 }
 
-.soap__envelope {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 12rem;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: var(--editor-font-size) var(--editor-font);
-  color: var(--color-text);
-  background-color: var(--color-surface);
-  resize: vertical;
-}
-
-.soap__envelope:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.soap__sentence {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-  font-size: var(--text-body);
-}
-
-.soap__keyword {
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
-}
-
-.soap__extraction,
 .soap__file {
   display: inline-flex;
   align-items: center;
@@ -226,7 +166,7 @@ function removeAttachment(index: number): void {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-  margin: 0.25rem 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
 }
@@ -245,7 +185,6 @@ function removeAttachment(index: number): void {
 
 .soap__name {
   min-width: 8rem;
-  font-weight: 600;
 }
 
 .soap__check {
@@ -261,27 +200,14 @@ function removeAttachment(index: number): void {
 
 .soap__select {
   width: auto;
+  min-height: var(--control-sm);
 }
 
-.soap__input {
-  box-sizing: border-box;
-  width: 9rem;
-  height: var(--control-sm);
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: var(--color-surface);
-}
-
-.soap__input--mono {
+.soap__action {
+  flex: 1 1 12rem;
+  min-width: 0;
+  min-height: var(--control-sm);
   font-family: var(--font-mono);
-}
-
-.soap__input--wide {
-  width: 22rem;
-  max-width: 100%;
 }
 
 .soap__muted {

@@ -23,13 +23,15 @@ import type {
 /** Attente après la dernière frappe avant d'évaluer le filtre. */
 export const FILTER_DEBOUNCE_MS = 150;
 
+/** Ce que montre l'onglet « Réponse » : le corps, ses en-têtes, ou l'aperçu rendu d'un HTML. */
+export type ResponsePart = "body" | "headers" | "preview";
+
 /** État d'affichage du corps d'une réponse, pour un onglet de requête. */
 export interface BodyView {
   /** Format choisi ; `null` : celui détecté par le cœur (R1). */
   format: ResponseFormat | null;
   rendered: RenderedBody | null;
-  /** Aperçu rendu (HTML seulement). */
-  preview: boolean;
+  part: ResponsePart;
   /** Replier les lignes longues à l’écran, sans modifier le contenu reçu. */
   wrap: boolean;
   nodes: HtmlNode[] | null;
@@ -38,7 +40,7 @@ export interface BodyView {
   result: FilterResult | null;
   /** Correspondance courante, surlignée plus fort et cible de « + Vérification ». */
   current: number;
-  /** Filtre ouvert par l'entonnoir de la barre du corps ou Ctrl+F (5.1-b bis, E3). */
+  /** Filtre ouvert par l'entonnoir ou Ctrl+F (5.1-b bis, E3). */
   filterOpen: boolean;
 }
 
@@ -46,7 +48,7 @@ function emptyView(): BodyView {
   return {
     format: null,
     rendered: null,
-    preview: false,
+    part: "body",
     wrap: true,
     nodes: null,
     expression: "",
@@ -91,13 +93,15 @@ export const useResponseStore = defineStore("response", () => {
     if (renderTurn.get(key) !== turn) return;
     current.rendered = rendered;
     current.nodes = null;
-    if (current.preview) await loadPreview(key);
+    if (current.part !== "preview") return;
+    if (rendered.format === "html") await loadPreview(key);
+    else current.part = "body";
   }
 
+  /** Format choisi dans « ⋯ » ; celui que le cœur détecte redevient automatique. */
   async function setFormat(key: string, format: ResponseFormat): Promise<void> {
     const current = view(key);
-    current.format = format;
-    if (format !== "html") current.preview = false;
+    current.format = format === current.rendered?.detected ? null : format;
     await render(key);
   }
 
@@ -108,11 +112,10 @@ export const useResponseStore = defineStore("response", () => {
     current.nodes = await ipc.responsePreview(received.body);
   }
 
-  /** Aperçu rendu d'un corps HTML (R4). */
-  async function setPreview(key: string, on: boolean): Promise<void> {
-    const current = view(key);
-    current.preview = on;
-    if (on) await loadPreview(key);
+  /** Corps, en-têtes, ou aperçu rendu d'un corps HTML (R4). */
+  async function setPart(key: string, part: ResponsePart): Promise<void> {
+    view(key).part = part;
+    if (part === "preview") await loadPreview(key);
   }
 
   /** Évalue le filtre maintenant (R5, R7). */
@@ -326,14 +329,17 @@ export const useResponseStore = defineStore("response", () => {
   }
 
   /**
-   * « Retirer » une assertion depuis le résultat (E6, X11) : elle quitte la requête (enregistrée
-   * comme toute modification) et la notification propose « Annuler », qui la remet à sa place.
+   * Retire une assertion (E6, X11) : elle quitte la requête (enregistrée comme toute modification)
+   * et la notification propose « Annuler », qui la remet à sa place.
    */
   async function removeAssertion(key: string, id: string): Promise<void> {
-    const draft = workbench.editors[key]?.draft;
+    const editor = workbench.editors[key];
+    const draft = editor?.draft;
     const index = draft?.assertions.findIndex((a) => a.id === id) ?? -1;
     const removed = draft?.assertions[index];
     if (!draft || !removed) return;
+    /** Son résultat comptait : retirée, il ne compte plus ; annulé, il compte de nouveau. */
+    const counted = editor.outcome?.assertions.some((a) => a.id === id && !a.ignored) ?? false;
     await workbench.removeCheck(key, id);
     toasts.show(`Assertion ${removed.target} retirée de la requête.`, {
       action: {
@@ -345,7 +351,8 @@ export const useResponseStore = defineStore("response", () => {
           const list = [...current.assertions];
           list.splice(Math.min(index, list.length), 0, removed);
           current.assertions = list;
-          // Le résultat affiché ne l'ignore plus : son échec compte de nouveau.
+          // Renvoyée depuis, la requête n'a plus de résultat pour elle.
+          if (!counted || !editor.outcome?.assertions.some((a) => a.id === removed.id)) return;
           workbench.applyResult(
             await ipc.resultUnignoreCheck(editor.projectId, editor.path, removed.id),
           );
@@ -359,7 +366,7 @@ export const useResponseStore = defineStore("response", () => {
     view,
     render,
     setFormat,
-    setPreview,
+    setPart,
     runFilter,
     setExpression,
     setFilterOpen,

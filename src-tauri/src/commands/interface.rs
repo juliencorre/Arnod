@@ -136,7 +136,7 @@ mod tests {
             conflict: Some(interface::ShortcutConflict {
                 keys: "Ctrl+J".into(),
                 action: "togglePlacement".into(),
-                label: "Résultat dessous ou à côté".into(),
+                label: "Réponse dessous ou à côté".into(),
             }),
         };
         let json = serde_json::to_value(&change).unwrap();

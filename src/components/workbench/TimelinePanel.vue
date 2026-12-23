@@ -153,7 +153,6 @@ function bar(index: number): Record<string, string> {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  padding: 0.75rem 0;
 }
 
 .timeline__rows {
@@ -176,10 +175,13 @@ function bar(index: number): Record<string, string> {
   margin: 0;
 }
 
+.timeline__label {
+  color: var(--color-muted);
+}
+
 .timeline__ms {
   text-align: right;
   font: var(--text-small) / 1.4 var(--font-mono);
-  color: var(--color-muted);
 }
 
 .timeline__track {
@@ -193,16 +195,14 @@ function bar(index: number): Record<string, string> {
   border-radius: var(--radius-sm);
 }
 
-.timeline__bar--network {
-  background: var(--color-muted);
+/* L'attente du serveur se voit d'abord : c'est la seule phase que l'API testée explique (5.1-c). */
+.timeline__bar--network,
+.timeline__bar--receive {
+  background: var(--color-border-strong);
 }
 
 .timeline__bar--server {
   background: var(--color-accent);
-}
-
-.timeline__bar--receive {
-  background: var(--color-success);
 }
 
 .timeline__bar--failed {
