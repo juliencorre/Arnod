@@ -10,7 +10,7 @@ use super::anomalies::{self, AnomalyStatus, EventKind, Resolution, Severity, nex
 use super::products::Products;
 use super::store;
 use super::tests::{boutique, project};
-use crate::error::{CommandError, CommandErrorKind};
+use crate::error::CommandErrorKind;
 use crate::http::HttpResponse;
 use crate::request::assertions::AssertionResult;
 use crate::request::model::{Assertion, Operator, Request, Scalar};
@@ -244,122 +244,6 @@ fn an1_bis_deja_signale_sur_le_meme_test_et_le_meme_environnement() {
     );
 }
 
-#[test]
-fn an2_statuts_dates_et_signes_cloture_par_le_seul_rejeu_reussi() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let products = setup(root);
-    let id = create(root, &products);
-    let step = |to, comment: &str| {
-        ano_files::update(root, &id, |a| {
-            anomalies::set_status(a, to, comment, "Marc", "2026-11-06T14:02")
-        })
-    };
-    step(AnomalyStatus::Acknowledged, "Reproduit").unwrap();
-    step(AnomalyStatus::InProgress, "").unwrap();
-    // Clôturer passe par le rejeu (R7).
-    assert!(step(AnomalyStatus::Closed, "").is_err());
-    step(AnomalyStatus::ToVerify, "").unwrap();
-    let close = |a: &mut anomalies::Anomaly| {
-        anomalies::close(
-            a,
-            Resolution {
-                fixed_in: "livraison 3.0.4".to_owned(),
-                info: "Le contrôleur ajoute l'en-tête.".to_owned(),
-                ..Default::default()
-            },
-            "Julien",
-            "2026-11-08T09:20",
-        )
-    };
-    assert!(ano_files::update(root, &id, close).is_err(), "sans rejeu");
-    // Rejeu en échec : clôture refusée, la réouverture vide le rejeu.
-    ano_files::update(root, &id, |a| {
-        anomalies::record_replay(
-            a,
-            false,
-            vec!["headers.Location absent ✕".into()],
-            "Julien",
-            "2026-11-08T09:15",
-        );
-        Ok(())
-    })
-    .unwrap();
-    let view = ano_files::anomaly(root, &products, &id).unwrap();
-    assert!(!view.can_close);
-    assert!(
-        ano_files::update(root, &id, close).is_err(),
-        "rejeu en échec"
-    );
-    step(AnomalyStatus::InProgress, "Toujours absent").unwrap();
-    assert!(
-        ano_files::anomaly(root, &products, &id)
-            .unwrap()
-            .anomaly
-            .replay
-            .is_none()
-    );
-    // Rejeu réussi : la clôture garde la résolution.
-    ano_files::update(root, &id, |a| {
-        anomalies::record_replay(
-            a,
-            true,
-            vec!["headers.Location existe ✓".into()],
-            "Julien",
-            "2026-11-09T09:15",
-        );
-        Ok(())
-    })
-    .unwrap();
-    assert!(ano_files::anomaly(root, &products, &id).unwrap().can_close);
-    let closed = ano_files::update(root, &id, close).unwrap();
-    assert_eq!(closed.status, AnomalyStatus::Closed);
-    assert_eq!(
-        closed.resolution.as_ref().map(|r| r.fixed_in.as_str()),
-        Some("livraison 3.0.4")
-    );
-    let last = closed.history.last().unwrap();
-    assert_eq!(
-        (last.by.as_str(), last.at.as_str()),
-        ("Julien", "2026-11-08T09:20")
-    );
-    // Clôturée : seule la réouverture en correction reste.
-    assert!(step(AnomalyStatus::Acknowledged, "").is_err());
-    assert!(ano_files::update(root, &id, |a| anomalies::occurrence(a, "", "J", "t")).is_err());
-    let view = ano_files::view(root, &products);
-    let v3 = &products.products[0].versions[3].id;
-    let v = view.products[0]
-        .versions
-        .iter()
-        .find(|x| &x.id == v3)
-        .unwrap();
-    assert_eq!((v.open, v.closed), (0, 1));
-}
-
-#[test]
-fn r1_un_fichier_illisible_est_signale_et_jamais_reecrit() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let products = setup(root);
-    let id = create(root, &products);
-    let file = fs::read_dir(root.join("recette/anomalies/boutique"))
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path()
-        .join("recette-fonctionnelle")
-        .join(format!("{id}.yml"));
-    fs::write(&file, "id: [").unwrap();
-    let view = ano_files::view(root, &products);
-    assert!(view.anomalies.is_empty());
-    assert_eq!(view.problems.len(), 1);
-    assert!(ano_files::update(root, &id, |a| anomalies::comment(a, "x", "J", "t")).is_err());
-    assert_eq!(fs::read_to_string(&file).unwrap(), "id: [");
-    // Son numéro reste pris (R5).
-    assert_eq!(create(root, &products), "ANO-0002");
-}
-
 // --- Signaler dans un projet sans version (docs/plan-creer-en-glissant.md, CG9) ---------------
 
 fn place(product: &str, version: &str) -> NewAnomalyPlace {
@@ -370,7 +254,11 @@ fn place(product: &str, version: &str) -> NewAnomalyPlace {
 }
 
 /// Signale [`failed_result`] dans un projet sans version.
-fn report(root: &Path, place: &NewAnomalyPlace, title: &str) -> Result<String, CommandError> {
+fn report(
+    root: &Path,
+    place: &NewAnomalyPlace,
+    title: &str,
+) -> Result<String, crate::error::CommandError> {
     let products = store::read(root).unwrap_or_default();
     let mut draft = ano_files::propose(root, &products, &failed_result())?.draft;
     draft.title = title.to_owned();
@@ -489,4 +377,122 @@ fn cg9_un_refus_ne_cree_rien() {
         fs::read_to_string(store::path(root)).unwrap(),
         "products: 12\n"
     );
+}
+
+// --- Statuts, rejeu et fichiers (AN2, R1) ---------------------------------------------------
+
+#[test]
+fn an2_statuts_dates_et_signes_cloture_par_le_seul_rejeu_reussi() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let products = setup(root);
+    let id = create(root, &products);
+    let step = |to, comment: &str| {
+        ano_files::update(root, &id, |a| {
+            anomalies::set_status(a, to, comment, "Marc", "2026-11-06T14:02")
+        })
+    };
+    step(AnomalyStatus::Acknowledged, "Reproduit").unwrap();
+    step(AnomalyStatus::InProgress, "").unwrap();
+    // Clôturer passe par le rejeu (R7).
+    assert!(step(AnomalyStatus::Closed, "").is_err());
+    step(AnomalyStatus::ToVerify, "").unwrap();
+    let close = |a: &mut anomalies::Anomaly| {
+        anomalies::close(
+            a,
+            Resolution {
+                fixed_in: "livraison 3.0.4".to_owned(),
+                info: "Le contrôleur ajoute l'en-tête.".to_owned(),
+                ..Default::default()
+            },
+            "Julien",
+            "2026-11-08T09:20",
+        )
+    };
+    assert!(ano_files::update(root, &id, close).is_err(), "sans rejeu");
+    // Rejeu en échec : clôture refusée, la réouverture vide le rejeu.
+    ano_files::update(root, &id, |a| {
+        anomalies::record_replay(
+            a,
+            false,
+            vec!["headers.Location absent ✕".into()],
+            "Julien",
+            "2026-11-08T09:15",
+        );
+        Ok(())
+    })
+    .unwrap();
+    let view = ano_files::anomaly(root, &products, &id).unwrap();
+    assert!(!view.can_close);
+    assert!(
+        ano_files::update(root, &id, close).is_err(),
+        "rejeu en échec"
+    );
+    step(AnomalyStatus::InProgress, "Toujours absent").unwrap();
+    assert!(
+        ano_files::anomaly(root, &products, &id)
+            .unwrap()
+            .anomaly
+            .replay
+            .is_none()
+    );
+    // Rejeu réussi : la clôture garde la résolution.
+    ano_files::update(root, &id, |a| {
+        anomalies::record_replay(
+            a,
+            true,
+            vec!["headers.Location existe ✓".into()],
+            "Julien",
+            "2026-11-09T09:15",
+        );
+        Ok(())
+    })
+    .unwrap();
+    assert!(ano_files::anomaly(root, &products, &id).unwrap().can_close);
+    let closed = ano_files::update(root, &id, close).unwrap();
+    assert_eq!(closed.status, AnomalyStatus::Closed);
+    assert_eq!(
+        closed.resolution.as_ref().map(|r| r.fixed_in.as_str()),
+        Some("livraison 3.0.4")
+    );
+    let last = closed.history.last().unwrap();
+    assert_eq!(
+        (last.by.as_str(), last.at.as_str()),
+        ("Julien", "2026-11-08T09:20")
+    );
+    // Clôturée : seule la réouverture en correction reste.
+    assert!(step(AnomalyStatus::Acknowledged, "").is_err());
+    assert!(ano_files::update(root, &id, |a| anomalies::occurrence(a, "", "J", "t")).is_err());
+    let view = ano_files::view(root, &products);
+    let v3 = &products.products[0].versions[3].id;
+    let v = view.products[0]
+        .versions
+        .iter()
+        .find(|x| &x.id == v3)
+        .unwrap();
+    assert_eq!((v.open, v.closed), (0, 1));
+}
+
+#[test]
+fn r1_un_fichier_illisible_est_signale_et_jamais_reecrit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let products = setup(root);
+    let id = create(root, &products);
+    let file = fs::read_dir(root.join("recette/anomalies/boutique"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join("recette-fonctionnelle")
+        .join(format!("{id}.yml"));
+    fs::write(&file, "id: [").unwrap();
+    let view = ano_files::view(root, &products);
+    assert!(view.anomalies.is_empty());
+    assert_eq!(view.problems.len(), 1);
+    assert!(ano_files::update(root, &id, |a| anomalies::comment(a, "x", "J", "t")).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "id: [");
+    // Son numéro reste pris (R5).
+    assert_eq!(create(root, &products), "ANO-0002");
 }
