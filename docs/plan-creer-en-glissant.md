@@ -6,9 +6,9 @@ Premier lot de la refonte de l'ergonomie, tirée de l'analyse du 22 décembre 20
 joués, 164 écrans mesurés). Il respecte les règles de [`CLAUDE.md`](../CLAUDE.md).
 
 La refonte compte huit lots, une pull request chacun : 1 créer en glissant (ce plan), 2 requête
-allégée, 3 test sur une page, 4 contrat sur une page, 5 accueil du projet, 6 même barre et même
-style, 7 recette courte, 8 glisser partout. La barre latérale garde son organisation actuelle
-(décidé le 23 décembre 2026).
+allégée ([`plan-requete-allegee.md`](plan-requete-allegee.md), livré), 3 test sur une page,
+4 contrat sur une page, 5 accueil du projet, 6 même barre et même style, 7 recette courte,
+8 glisser partout. La barre latérale garde son organisation actuelle (décidé le 23 décembre 2026).
 
 ## 1. Objectif
 

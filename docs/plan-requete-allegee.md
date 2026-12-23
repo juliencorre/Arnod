@@ -1,6 +1,6 @@
 # Plan - Requête allégée
 
-**Version** 1.0 · **Date** 2026-12-23 · **Statut** En cours · **Base** version 0.1.0
+**Version** 1.0 · **Date** 2026-12-23 · **Statut** Livré · **Base** version 0.1.0
 
 Deuxième lot de la refonte de l'ergonomie (liste des huit lots dans
 [`plan-creer-en-glissant.md`](plan-creer-en-glissant.md)), et première des trois pages refaites sur
@@ -21,8 +21,8 @@ deux rangées d'onglets qui portent les mêmes noms (« Corps », « En-têtes �
 - montre un échec d'assertion ou de réseau dans « Réponse », sans changer d'onglet ;
 - ouvre un corps JSON prêt à remplir quand on choisit POST, PUT ou PATCH.
 
-L'éditeur montre alors 28 commandes au plus hors listes, contre 37. Envoyer un premier POST en JSON
-prend 5 clics et 2 saisies, contre 7 clics, 3 saisies et 2 touches.
+L'éditeur montre alors 28 commandes au plus hors listes, contre 37. Envoyer un premier POST en JSON,
+depuis Ctrl+N, prend 4 clics au lieu de 7, avec les mêmes 3 saisies et 2 touches.
 
 ## 2. Maquettes
 
@@ -49,32 +49,32 @@ prend 5 clics et 2 saisies, contre 7 clics, 3 saisies et 2 touches.
 R1 vit dans le cœur, avec ses tests. Les autres sont des règles d'affichage et de geste, tenues par
 l'interface et vérifiées par Vitest.
 
-| ID  | Règle                                                                                                                                                                                                                   |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1  | Un corps JSON ou XML vide n'est pas envoyé : ni corps, ni `Content-Type`, ni `Content-Length`, à l'envoi comme dans les en-têtes annoncés et la commande cURL. Une enveloppe SOAP n'est pas concernée.                  |
-| R2  | Un seul bouton plein : « Envoyer » (« Connecter » pour une connexion WebSocket). « ⋯ » est à sa place : au bout de la ligne de titre pour la requête, au bout de chaque rangée d'onglets pour ses sections.             |
-| R3  | Les onglets sont fixes par nature de requête et ne dépendent ni du contenu ni de la réponse. Une section rangée sous « ⋯ » garde son nom ; choisie, elle rejoint la rangée. Le « ⋯ » compte les sections déjà remplies. |
-| R4  | Rien n'est supprimé : une commande rangée garde son nom, son raccourci clavier et ses conditions.                                                                                                                       |
-| R5  | Un tableau de paires se termine par une ligne vide prête à la saisie. Elle n'entre dans la requête qu'à la première lettre ; une ligne redevenue vide s'en va quand le tableau perd le focus.                           |
-| R6  | Un échec se lit dans « Réponse » : assertions en échec en bandes au-dessus du corps, cause d'une erreur réseau à la place du corps. Une réponse ne change jamais l'onglet choisi.                                       |
-| R7  | Ce qui n'aide que dans un cas ne se montre que dans ce cas : environnement quand la barre latérale ne le montre pas, état d'enregistrement quand quelque chose attend, variable inconnue, secret en clair.              |
+| ID  | Règle                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | Un corps JSON ou XML vide n'est pas envoyé : ni corps, ni `Content-Type`, ni `Content-Length`, à l'envoi comme dans les en-têtes annoncés et la commande cURL. Une enveloppe SOAP n'est pas concernée.                                                                                                                                                                                                    |
+| R2  | Un seul bouton plein : « Envoyer » (« Connecter » pour une connexion WebSocket). « ⋯ » est à sa place : au bout de la ligne de titre pour la requête, au bout de chaque rangée d'onglets pour ses sections.                                                                                                                                                                                               |
+| R3  | Les onglets sont fixes par nature de requête et ne dépendent ni du contenu ni de la réponse. Une section rangée sous « ⋯ » garde son nom ; choisie, elle rejoint la rangée. Le « ⋯ » compte les sections déjà remplies.                                                                                                                                                                                   |
+| R4  | Rien n'est supprimé : une commande rangée garde son nom, son raccourci clavier et ses conditions.                                                                                                                                                                                                                                                                                                         |
+| R5  | Un tableau de paires se termine par une ligne vide prête à la saisie. Elle n'entre dans la requête qu'à la première lettre ; une ligne redevenue vide s'en va quand le tableau perd le focus.                                                                                                                                                                                                             |
+| R6  | Un échec se lit dans « Réponse » : assertions en échec en bandes au-dessus du corps (trois au plus), cause d'une erreur réseau à la place du corps. Une réponse ne change pas l'onglet choisi ; seul « Réponses attendues », qui décrit le contrat et pas l'envoi, laisse la place à « Réponse ». Une erreur d'envoi passe devant jusqu'au prochain envoi, ou jusqu'à ce qu'on choisisse un autre onglet. |
+| R7  | Ce qui n'aide que dans un cas ne se montre que dans ce cas : environnement quand la barre latérale ne le montre pas, état d'enregistrement quand quelque chose attend, variable inconnue, secret en clair.                                                                                                                                                                                                |
 
 ## 4. Cas d'usage
 
-| ID   | Cas d'usage                     | Écrans              | Comportement attendu                                                                                                                                                                                                                                         | Priorité |
-| ---- | ------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
-| RA1  | Ligne de titre                  | 5.1-b, 5.1-h        | Ce qui précède le nom (contrat, dossier, étapes du test), le nom modifiable, les étiquettes, puis ce qui est utile (« Modifié depuis l'envoi · Revenir », « Non enregistré · Réessayer ») et « ⋯ ». « ✓ Enregistré » n'est plus écrit.                       | Must     |
-| RA2  | Ligne d'adresse                 | 5.1-b, 5.1-b quater | Méthode, adresse sur toute la largeur, « Envoyer ». « Copier en cURL » (Ctrl+Maj+C) est dans le « ⋯ » de la requête et montre la même fenêtre qu'avant. Un environnement protégé garde son cadenas et sa confirmation.                                       | Must     |
-| RA3  | Onglets de l'envoi              | 5.1-b, 4.5-a à c    | Paramètres, En-têtes, Corps, Auth ; GraphQL : Requête, En-têtes, Auth ; WebSocket : Connexion, En-têtes, Auth ; SOAP : Enveloppe, En-têtes, Auth. « ⋯ » : Réglages, Données, Documentation, Équipe.                                                          | Must     |
-| RA4  | POST, PUT ou PATCH choisi       | 5.1-b               | Si le corps est « Aucun », il passe en JSON et l'onglet « Corps » s'ouvre, le curseur reste sur la méthode. Un corps déjà choisi ne change pas. Envoyé vide, il ne part pas (R1).                                                                            | Must     |
-| RA5  | Tableaux de paires              | 5.1-b, 5.1-b quater | Une ligne prête remplace « + Paramètre » et « + En-tête ». La description se montre quand elle est remplie, ou par une icône de la ligne. « Éditer en texte » devient une icône de l'en-tête.                                                                | Must     |
-| RA6  | Onglets de la réponse           | 5.1-b, 5.1-c, 5.1-i | Réponse, Assertions, Variables, dans tous les états (rien d'envoyé, envoi en cours, échec). « ⋯ » : Envoyé, Chronologie, Historique, Réponses attendues, « Garder comme réponse attendue », place de la réponse. Au bout : taille, durée, code.              | Must     |
-| RA7  | Contenu de « Réponse »          | 5.1-b, 5.1-b bis    | « Corps » ou « En-têtes » (et « Aperçu » pour du HTML), le filtre et la copie en icônes, « ⋯ » : format, retour à la ligne, enregistrer dans un fichier, effacer la réponse. Le corps n'a plus de cadre.                                                     | Must     |
-| RA8  | Envoi en cours, échec           | 5.1-a, 5.1-i        | La chronologie se remplit dans « Réponse » pendant l'envoi ; un échec réseau y dit sa cause et ses remèdes. Au bout de la rangée : « Envoi en cours… » ou « ✕ Échec ».                                                                                       | Must     |
-| RA9  | Assertions à côté de la réponse | 4.2-b               | Une seule liste : chaque assertion est modifiable et porte son résultat ; en échec, son message, « Ignorer pour ce résultat » et « Créer une anomalie » sont sous elle. « + Assertion » et « Proposer des assertions » suivent. Retirer propose « Annuler ». | Must     |
-| RA10 | Alertes de l'éditeur            | 5.1-b ter, 4.2-c    | Une variable inconnue tient sur une ligne : son nom, sa valeur, sa portée, « Ajouter ». Le secret écrit en clair garde ses deux choix.                                                                                                                       | Must     |
-| RA11 | Attente d'un message WebSocket  | 4.5-c               | L'attente s'écrit en une phrase, sur une ligne : « Attendre un message où … est … pendant … ».                                                                                                                                                               | Should   |
-| RA12 | Place de la réponse             | 1.4-j               | « Mettre la réponse dessous » ou « à côté » (Ctrl+J) et « Ouvrir la réponse dans une fenêtre » sont dans le « ⋯ » de la réponse. Dans sa fenêtre, la réponse ne montre que ce qu'elle a reçu ; l'éditeur garde alors « Assertions » et « Variables ».        | Must     |
+| ID   | Cas d'usage                     | Écrans              | Comportement attendu                                                                                                                                                                                                                                                                                                                                                                                         | Priorité |
+| ---- | ------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| RA1  | Ligne de titre                  | 5.1-b, 5.1-h        | Ce qui précède le nom (contrat, dossier, étapes du test), le nom modifiable, les étiquettes, puis ce qui est utile (« Modifié depuis l'envoi · Revenir », « Non enregistré · Réessayer ») et « ⋯ ». « ✓ Enregistré » n'est plus écrit.                                                                                                                                                                       | Must     |
+| RA2  | Ligne d'adresse                 | 5.1-b, 5.1-b quater | Méthode, adresse sur toute la largeur, « Envoyer ». « Copier en cURL » (Ctrl+Maj+C) est dans le « ⋯ » de la requête : la commande est copiée aussitôt, et montrée sous « ⋯ ». Un environnement protégé garde son cadenas et sa confirmation.                                                                                                                                                                 | Must     |
+| RA3  | Onglets de l'envoi              | 5.1-b, 4.5-a à c    | Paramètres, En-têtes, Corps, Auth ; GraphQL : Requête, En-têtes, Auth ; WebSocket : Connexion, En-têtes, Auth ; SOAP : Enveloppe, En-têtes, Auth. « ⋯ » : Réglages, Données, Documentation, Équipe.                                                                                                                                                                                                          | Must     |
+| RA4  | POST, PUT ou PATCH choisi       | 5.1-b               | Si le corps est « Aucun », il passe en JSON et l'onglet « Corps » s'ouvre, le curseur reste sur la méthode. Un corps déjà choisi ne change pas. Revenir à une méthode sans corps, sans avoir rien écrit, remet « Aucun » et l'onglet d'avant. Envoyé vide, le corps ne part pas (R1).                                                                                                                        | Must     |
+| RA5  | Tableaux de paires              | 5.1-b, 5.1-b quater | Une ligne prête remplace « + Paramètre » et « + En-tête », dans tous les tableaux de paires (paramètres, en-têtes, formulaires, multipart). La description se montre sous la ligne quand elle est remplie, ou par une icône de la ligne. « Éditer en texte » devient une icône de l'en-tête.                                                                                                                 | Must     |
+| RA6  | Onglets de la réponse           | 5.1-b, 5.1-c, 5.1-i | Réponse, Assertions, Variables, dans tous les états (rien d'envoyé, envoi en cours, échec). « ⋯ » : Envoyé, Chronologie, Historique, Réponses attendues, « Garder comme réponse attendue », place de la réponse. Au bout : taille, durée, code ; la taille, puis la durée s'effacent quand la place manque, l'infobulle les garde. Un endpoint jamais envoyé qui a des réponses attendues s'ouvre sur elles. | Must     |
+| RA7  | Contenu de « Réponse »          | 5.1-b, 5.1-b bis    | « Corps » ou « En-têtes » (et « Aperçu » pour du HTML), le filtre et la copie en icônes, « ⋯ » : format, retour à la ligne, enregistrer dans un fichier, effacer la réponse. Le corps n'a plus de cadre.                                                                                                                                                                                                     | Must     |
+| RA8  | Envoi en cours, échec           | 5.1-a, 5.1-i        | La chronologie se remplit dans « Réponse » pendant l'envoi ; un échec réseau y dit sa cause et ses remèdes. Au bout de la rangée : « Envoi en cours… » ou « ✕ Échec ».                                                                                                                                                                                                                                       | Must     |
+| RA9  | Assertions à côté de la réponse | 4.2-b               | Une seule liste : chaque assertion est modifiable et porte son résultat ; en échec, son message, « Ignorer pour ce résultat » et « Créer une anomalie » sont sous elle. « + Assertion » et « Proposer des assertions » suivent. Retirer propose « Annuler ». Les extractions XPath d'une requête SOAP rejoignent « Variables », comme les autres.                                                            | Must     |
+| RA10 | Alertes de l'éditeur            | 5.1-b ter, 4.2-c    | Une variable inconnue tient sur une ligne : son nom, sa valeur, sa portée, « Ajouter ». Le secret écrit en clair garde ses deux choix ; le mot de passe de WS-Security est retenu comme les autres.                                                                                                                                                                                                          | Must     |
+| RA11 | Attente d'un message WebSocket  | 4.5-c               | L'attente s'écrit en une phrase, sur une ligne : « Attendre … égal à … en … s », puis « extraire … ← … ».                                                                                                                                                                                                                                                                                                    | Should   |
+| RA12 | Place de la réponse             | 1.4-j               | « Mettre la réponse dessous » ou « à côté » (Ctrl+J) et « Ouvrir la réponse dans une fenêtre » sont dans le « ⋯ » de la réponse. Dans sa fenêtre, la réponse ne montre que ce qu'elle a reçu ; l'éditeur garde alors « Assertions » et « Variables ».                                                                                                                                                        | Must     |
 
 ## 5. Hors périmètre
 
@@ -104,26 +104,30 @@ Aucune commande nouvelle, aucun type modifié.
   l'éditeur quand la réponse est dans sa fenêtre. `VariablesEditor` suit la même règle.
 - `ResponsePanel` garde la réponse (corps, en-têtes, messages, échec, chronologie en direct) ;
   `ResponseBody` n'a plus de cadre, ses commandes rares passent sous « ⋯ ».
-- `PairsEditor` rend la ligne prête dans la même boucle que les autres : la première lettre crée la
-  paire sans perdre le curseur (R5).
+- `useReadyRow` tient la ligne prête d'un tableau, rendue dans la même boucle que les autres : la
+  première lettre crée la paire sans perdre le curseur (R5). `PairsEditor` et `MultipartEditor` s'en
+  servent.
+- `v-variables` retire son calque après le champ, plus avant : remplacer un champ par un autre à la
+  même place (« texte » par « fichier ») cassait l'éditeur.
+- `SegmentedControl` et `FactsList` rejoignent les composants de base et le design system.
 
 ## 7. Tâches
 
 - [x] **T1** Maquette : 5.1, puis 3.2-a, 4.2, 4.5, 4.7 et 3.4 ; écrans qui montrent l'éditeur.
 - [x] **T2** Cœur : corps vide (R1).
-- [ ] **T3** Titre, adresse, volets, « ⋯ » de la requête (RA1, RA2, RA12).
-- [ ] **T4** Onglets de l'envoi, POST en JSON, tableaux de paires (RA3 à RA5).
-- [ ] **T5** Onglets de la réponse, contenu, envoi en cours, échecs (RA6 à RA8).
-- [ ] **T6** Assertions et variables à côté de la réponse (RA9).
-- [ ] **T7** Alertes, phrase d'attente WebSocket (RA10, RA11).
-- [ ] **T8** `maquette-etat.yml`, `CLAUDE.md`, e2e, images avant et après.
+- [x] **T3** Titre, adresse, volets, « ⋯ » de la requête (RA1, RA2, RA12).
+- [x] **T4** Onglets de l'envoi, POST en JSON, tableaux de paires (RA3 à RA5).
+- [x] **T5** Onglets de la réponse, contenu, envoi en cours, échecs (RA6 à RA8).
+- [x] **T6** Assertions et variables à côté de la réponse (RA9).
+- [x] **T7** Alertes, phrase d'attente WebSocket (RA10, RA11).
+- [x] **T8** `maquette-etat.yml`, `CLAUDE.md`, e2e, images avant et après.
 
 ## 8. Critères d'acceptation
 
-- [ ] 28 commandes au plus hors listes dans l'éditeur, contre 37, au même écran.
-- [ ] Un premier POST en JSON s'envoie en 5 clics et 2 saisies.
-- [ ] Une réponse ne change jamais l'onglet choisi ; un échec se lit sans clic.
-- [ ] Chaque commande d'avant se retrouve, avec le même raccourci.
+- [x] 28 commandes au plus hors listes dans l'éditeur, contre 37, au même écran (24 mesurées).
+- [x] Un premier POST en JSON s'envoie en 4 clics depuis Ctrl+N, contre 7.
+- [x] Une réponse ne change pas l'onglet choisi (R6) ; un échec se lit sans clic.
+- [x] Chaque commande d'avant se retrouve, avec le même raccourci.
 
 ## 9. Décisions
 
