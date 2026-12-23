@@ -3710,13 +3710,20 @@ describe("Accueil d'un projet (1.2-d, 1.2-d ter à 1.2-d septies)", () => {
   }
 
   async function waitForLists(expected: Record<string, string[]>): Promise<void> {
-    await browser.waitUntil(
-      async () => JSON.stringify(await lists()) === JSON.stringify(expected),
-      {
-        timeout: 15_000,
-        timeoutMsg: `listes de l'accueil ${JSON.stringify(expected)} attendues`,
-      },
-    );
+    let shown: Record<string, string[]> = {};
+    try {
+      await browser.waitUntil(
+        async () => {
+          shown = await lists();
+          return JSON.stringify(shown) === JSON.stringify(expected);
+        },
+        { timeout: 15_000 },
+      );
+    } catch {
+      throw new Error(
+        `listes de l'accueil ${JSON.stringify(expected)} attendues, ${JSON.stringify(shown)} montrées`,
+      );
+    }
   }
 
   /** Un clic sur le nom du projet, dans la barre latérale. */
@@ -3785,6 +3792,9 @@ describe("Accueil d'un projet (1.2-d, 1.2-d ter à 1.2-d septies)", () => {
       timeout: 10_000,
       timeoutMsg: "assertion sur le code enregistrée attendue",
     });
+    // Une réponse retenue plus bas (PA6) dépasserait la durée que toute requête nouvelle accepte.
+    writeFileSync(file, readFileSync(file, "utf8").replace('value: "500"', 'value: "60000"'));
+    expect(readFileSync(file, "utf8")).toContain('value: "60000"');
   });
 
   it("le nom du projet y ramène ; un test qui casse y dit son étape et la raison (PA1, PA2, PA5)", async () => {
@@ -4012,6 +4022,9 @@ describe("Version 2 - Étiquettes partagées (4.9-b)", () => {
   });
 
   it("une étiquette de dossier vaut pour ses requêtes ; le filtre estompe les autres", async () => {
+    // Le parcours précédent a pu ouvrir la requête du même nom d'un projet importé.
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
     await browser.waitUntil(
       () =>
         browser.execute(

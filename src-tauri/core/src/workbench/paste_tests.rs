@@ -2,7 +2,7 @@
 //! coffre, et rien qui reste d'un échec.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 
@@ -216,7 +216,7 @@ fn pa3_l_authentification_n_est_jamais_envoyee_en_double() {
 /// Coffre qui accepte `room` valeurs, puis refuse.
 struct FullStore {
     inner: MemorySecretStore,
-    room: std::sync::atomic::AtomicUsize,
+    room: Mutex<usize>,
 }
 
 impl SecretStore for FullStore {
@@ -225,12 +225,14 @@ impl SecretStore for FullStore {
     }
 
     fn set(&self, key: &str, value: &str) -> Result<(), CommandError> {
-        use std::sync::atomic::Ordering::SeqCst;
-        self.room
-            .fetch_update(SeqCst, SeqCst, |room| room.checked_sub(1))
-            .map_err(|_| {
-                CommandError::new(CommandErrorKind::SecretStore, "Le coffre est indisponible.")
-            })?;
+        let mut room = self.room.lock().unwrap();
+        if *room == 0 {
+            return Err(CommandError::new(
+                CommandErrorKind::SecretStore,
+                "Le coffre est indisponible.",
+            ));
+        }
+        *room -= 1;
         self.inner.set(key, value)
     }
 
@@ -242,7 +244,7 @@ impl SecretStore for FullStore {
 fn full_store(room: usize) -> Arc<FullStore> {
     Arc::new(FullStore {
         inner: MemorySecretStore::default(),
-        room: room.into(),
+        room: Mutex::new(room),
     })
 }
 
