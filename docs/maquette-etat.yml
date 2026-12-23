@@ -15,7 +15,10 @@ transverses:
   - texte: "Accueil 2.1-a et 2.1-a bis. L’essai reste en tête. Le bouton Créer un projet révèle le nom et le dossier à la demande. Annuler ou Échap referme le formulaire et rend le focus au bouton."
     aligner: maquette
     page: "2.1"
-  - texte: "Projets 1.1-a et 1.2-a. Les cartes regroupent le nom, le chemin et les compteurs. L’accueil d’un projet propose jusqu’à six accès directs aux éléments du référentiel et aux contrats. Dans un projet vide, les quatre actions occupent une, deux ou quatre colonnes selon la largeur disponible."
+  - texte: "Projets 1.1-a : les cartes regroupent le nom, le chemin et les compteurs."
+    aligner: maquette
+    page: "1.1"
+  - texte: "Accueil d'un projet (plan-accueil-du-projet) : une barre (nom, « ⋯ », « + Nouveau test »), un champ où coller une adresse ou une commande cURL, les tests à corriger, puis les derniers réussis. Redessiné en 1.2-d à d septies ; la page d'un workspace en 1.1-a, a bis, a ter et c. Dans un projet vide, les quatre départs occupent une, deux ou quatre colonnes selon la largeur disponible."
     aligner: maquette
     page: "1.2"
   - texte: "Page d'un test (plan-test-une-page) : une barre (dossier, nom, dernier résultat, étiquettes, « ⋯ », « ▶ Exécuter »), les étapes à gauche, l'étape choisie à droite, sa requête et sa réponse modifiables sur place. Redessinée sur les écrans qui la montrent en 1.2-a, 4.1-e à g, 4.2, 4.3, 4.6-a et b, 4.11-a, 5.1-h, 6.2-c et 6.6-b. Les écrans qui n'en montrent qu'un fond (1.3, 1.5, 4.9-a, 0.4-a) gardent l'ancienne forme."
@@ -186,6 +189,7 @@ pages:
       - "plan-selecteur-workspace (S1–S9)"
       - "plan-mvp-d-barre-laterale (W1)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
+      - "plan-accueil-du-projet (PA9)"
     liees: ["1.2", "2.2"]
     journal:
       - "2026-11-09 : Workspaces en onglets."
@@ -198,22 +202,26 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : e : « Essayer » en bouton secondaire, aide en « ? », sans rangée REST ; les lignes du tableau ouvrent leur projet (O3, O4, X3)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : e : un seul état (une ligne survolée), « Essayer une étape » en ligne comme en 2.1-a, aides permanentes retirées, compteurs en pastille."
       - "2026-12-02 : e : « Essayer » en bouton secondaire, aide derrière « ? », sans rangée REST ; une ligne du tableau ouvre son projet au clic et par Entrée (code aligné selon etude-parcours-utilisateurs, lot S)."
+      - "2026-12-23 : a, a bis et c redessinés, a ter ajouté : la page d'un workspace n'a plus qu'un bouton de création, « + Nouveau projet » ; renommer, changer la couleur, ajouter, ouvrir et importer un projet sont sous son « ⋯ » (a ter) ; la carte « + Ajouter un projet » disparaît (plan-accueil-du-projet, PA9, PR #190)."
     ecrans:
       a:
         etat: livré
-        pr: [9, 27, 48]
+        pr: [9, 27, 48, 190]
         captures: [03-workspace-boutique, 24-cartes-contrats]
         ecart:
-          - texte: "Le menu ⋯ dit « Afficher dans « Tous les projets » » et « Le projet reste dans « Tous les projets ». » au lieu de « le référentiel » (O9)."
-            aligner: maquette
-          - texte: "Chemins : la maquette les abrège (« ~/dev/auth-sso »), l'application montre le chemin absolu, coupé sur deux lignes dans les cartes (aussi 1.1-a bis, 1.1-d, 1.2-d) ; la carte d'un projet introuvable n'a pas de ligne de contrats (maquette : « aucun contrat de service »)."
-            aligner: à décider
+          texte: "Chemins : la maquette les abrège (« ~/dev/auth-sso »), l'application montre le chemin absolu, coupé sur deux lignes dans les cartes (aussi 1.1-a bis, 1.1-d) ; la carte d'un projet introuvable n'a pas de ligne de contrats (maquette : « aucun contrat de service »)."
+          aligner: à décider
       "a bis":
         etat: livré
-        pr: [27]
+        pr: [27, 190]
         ecart:
           texte: "« Rangement » montre des pastilles (« Tous les projets · par défaut », le workspace avec ×, « + Ajouter à un workspace ▾ ») au lieu d'un champ « Workspace » en liste (O8)."
           aligner: maquette
+      "a ter":
+        etat: livré
+        version: MVP
+        pr: [190]
+        captures: [03b-workspace-actions]
       b: { etat: livré, pr: [36], captures: [02b-selecteur-workspace] }
       "b bis":
         etat: livré
@@ -224,7 +232,7 @@ pages:
           aligner: maquette
       c:
         etat: livré
-        pr: [14]
+        pr: [14, 190]
       d:
         etat: livré
         pr: [10]
@@ -248,6 +256,7 @@ pages:
       - "plan-mvp-d-barre-laterale (F1–F5, D1, D2, M1, M2)"
       - "plan-v4 (PL1, PL2, lot G)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
+      - "plan-accueil-du-projet (PA1–PA10)"
     liees: ["3.3", "3.1", "4.1"]
     reste: "les autres sections de « Plus » (d bis), avec leur version ; h dessine une opération dépliable."
     journal:
@@ -297,6 +306,7 @@ pages:
       - "2026-12-06 : h : code repris d'après le balisage de la maquette : chevrons dessinés (12 px dans 14 px), plus de pastille-lettre ni de « Projets · N » visible, pastille d'environnement d'un projet replié à droite de son nom, en-tête de section icône puis nom puis chevron (nombre au bord droit replié, « + » déplié), bandes et têtes débordant de 4 px, lignes de 28 px à 2 px d'écart et retrait de 20 px par niveau, traits (--color-border-strong) sous l'icône de la section puis sous chaque chevron, ni dossier ni fiole, dossier en 600 et test en 400, contrat sans « API » ni pastille de version, méthodes neutres sur 40 px, compte estompé puis colonne ✓ / ✕ commune (un test : sa marque seule), « Templates » avant les contrats."
       - "2026-12-08 : h : toutes les sections du projet se déplient, comme « Templates » dans l'application (décision de Julien) : la maquette donne un chevron à chacune et retire les traits entre les sections ; plus d'écart `aligner: code`, h passe en livré."
       - "2026-12-23 : a redessiné : une étape choisie dans la barre latérale s'ouvre dans la page de son test, plus dans un onglet à elle (plan-test-une-page, PT5, PR #188)."
+      - "2026-12-23 : d et d bis redessinés, d ter à d septies ajoutés : l'accueil d'un projet se retrouve d'un clic sur son nom, dans un onglet dès qu'il y en a ; une adresse ou une commande cURL collée y crée un test et l'envoie, une saisie illisible est refusée sur place (d septies) ; les tests à corriger, avec l'étape fautive, puis les derniers réussis (d ter) ; ils se relancent sur place (d quinquies) ; un contrat glissé rejoint le projet (d sexies) ; le reste est sous « ⋯ » (d quater) (plan-accueil-du-projet, PA1 à PA8, PR #190)."
     ecrans:
       a:
         etat: livré
@@ -321,14 +331,39 @@ pages:
           aligner: maquette
       d:
         etat: livré
-        pr: [36, 40, 48]
+        pr: [36, 40, 48, 190]
         captures: [02-projet-cree]
+      "d ter":
+        etat: livré
+        version: MVP
+        pr: [190]
+        captures: [36-accueil-projet]
         ecart:
-          texte: "L'accueil du projet n'est pas dans un onglet (maquette : onglet « boutique-tests × »)."
-          aligner: à décider
+          texte: "Tant qu'aucun test n'a été joué, l'application montre « Accès rapide » (six éléments au plus : la racine du référentiel, puis les contrats) à la place des deux listes ; au-delà de cinq tests à corriger, « Voir les N autres ». La maquette ne dessine ni l'un ni l'autre."
+          aligner: maquette
+      "d quater":
+        etat: livré
+        version: MVP
+        pr: [190]
+        captures: [36c-accueil-actions]
+      "d quinquies":
+        etat: livré
+        version: MVP
+        pr: [190]
+        captures: [36d-accueil-relance]
+      "d sexies":
+        etat: livré
+        version: MVP
+        pr: [190]
+        captures: [36e-accueil-contrat-glisse]
+      "d septies":
+        etat: livré
+        version: MVP
+        pr: [190]
+        captures: [36b-accueil-saisie-refusee]
       "d bis":
         etat: livré
-        pr: [97]
+        pr: [97, 190]
         version: V4
         captures: [v4-plus]
         ecart:
@@ -2172,7 +2207,7 @@ feuille_de_route:
       titre: "Remplacer Bruno au quotidien"
       fonctions:
         - nom: "Projets et workspaces"
-          texte: "Créer ou reprendre un projet, le ranger dans zéro, un ou plusieurs workspaces ; « Tous les projets » ; la ligne du projet porte ▶, + et ⋯."
+          texte: "Créer ou reprendre un projet, le ranger dans zéro, un ou plusieurs workspaces ; « Tous les projets ». L'accueil d'un projet crée un test d'une adresse collée, dit ce qui est à corriger et le relance."
           ecrans: ["1.1", "1.2"]
         - nom: "Requête d'essai sans projet"
           texte: "Envoyer une première requête sans créer de projet : elle est gardée dans « Non classés », sous le contrat déduit de son serveur et à son opération."

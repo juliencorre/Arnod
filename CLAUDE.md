@@ -67,8 +67,9 @@ request chacun (liste dans `docs/plan-creer-en-glissant.md`). Lot 1 « Créer en
 (sections « Copier et déplacer », « Tests en schéma » et « Anomalies »). Les pages requête, test et
 contrat sont refaites sur une même forme : une barre, une liste, un détail. Lot 2 « Requête
 allégée » livré (section « Page d'une requête »). Lot 3 « Test sur une page » livré (section
-« Page d'un test »). Lot 4 « Contrat sur une page » livré (section « Page d'un contrat »). La barre
-latérale garde son organisation.
+« Page d'un test »). Lot 4 « Contrat sur une page » livré (section « Page d'un contrat »). Lot 5
+« Accueil du projet » livré (section « Accueil d'un projet »). La barre latérale garde son
+organisation.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
@@ -176,6 +177,8 @@ src/                    Frontend Vue
   lib/valueDrag.ts      Valeur reçue en cours de glissé, refusée partout où rien ne la prend
   lib/undoChange.ts     « Annuler » une modification sans perdre celles faites depuis (pur)
   lib/endpoints.ts      Endpoints d'un contrat dans sa page : lignes, groupes, filtre, marques (pur)
+  lib/home.ts           Accueil d'un projet : lignes à corriger et récentes, raisons, avancement (pur)
+  lib/workspaceColors.ts Couleurs d'un workspace dans un menu (pur)
   stores/               catalog (instantané), navigation (onglet, vue, titre), toasts (notifications),
                         windows (fenêtres, zones, onglets de contenu), workbench (par projet :
                         arborescence, environnements, run, statuts ; par onglet : brouillon,
@@ -193,7 +196,8 @@ src/                    Frontend Vue
                         brouillons avant fermeture ou sortie (useDrafts), ligne prête d'un tableau
                         (useReadyRow), barre latérale affichée (useSidebarVisible), élément montré
                         par une page en liste et détail (useShownItem ; pour un test, useShownStep),
-                        valeur déposée dans un test (useValueDrop)
+                        valeur déposée dans un test (useValueDrop), contrat glissé sur l'accueil d'un
+                        projet (useContractDrop), essai sans projet (useTrialSend)
   components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
                         choix court (SegmentedControl), faits nom et valeur (FactsList), en-tête et
                         icônes des sections (SectionHeading, SectionIcon)
@@ -207,7 +211,9 @@ src/                    Frontend Vue
                         (ContractTab) : barre (ContractBar), endpoints (EndpointList), opération sans
                         requête (OperationPanel), source (ContractSource), version d'avant
                         (ContractChanges)
-  components/projects/  Vues des projets (premier lancement...)
+  components/projects/  Vues des projets : premier lancement, cartes ; accueil d'un projet
+                        (ProjectHome) : barre (HomeBar), champ à coller (PasteField), listes
+                        (HomeList), départs d'un projet vide (HomeStarts)
   components/home/      « Essayer une étape » (TryStep) et formulaire déclaratif d'une nature
   components/steps/     Catalogue des étapes, pastille de nature (couleur de sa famille)
   components/flow/      Page d'un test : barre (TestBar), étapes en liste (StepList) ou en schéma
@@ -259,7 +265,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
     src/request/        Requête : modèle, fichier, résolution des variables, vérifications,
                         héritage des dossiers (inherit.rs), réponse attendue (example.rs)
     src/tree/           Arborescence d'un projet sur disque (dossiers, requêtes, corbeille), copier
-                        et déplacer (transfer.rs), annulation (undo.rs)
+                        et déplacer (transfer.rs), annulation (undo.rs), test d'après une saisie
+                        collée (paste.rs)
     src/environment.rs  Environnements d'un projet (fichiers, chaîne, protection)
     src/local.rs        Données locales d'un projet (hors dépôt : local.json)
     src/secrets.rs      Coffre des secrets (trait SecretStore, keyring du système)
@@ -267,7 +274,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
     src/workbench.rs    Établi : envoi, variables, environnements actifs, runs (numéro, groupes,
                         révision, Spawner), statuts, notificateur des événements
     src/results.rs      Derniers résultats des envois, partagés entre fenêtres (pur)
-    src/statuses.rs     Statut de la dernière exécution de chaque requête (statuses.json)
+    src/statuses.rs     Statut de la dernière exécution de chaque requête, résultat de chaque test
+                        (statuses.json)
     src/history.rs      Historique des envois de chaque requête (projects/<id>/history/)
     src/search/         Recherche Ctrl+K : par nom, par adresse, groupes (pur)
     src/layout/         Zones, onglets et fenêtres (pur : ni Tauri, ni disque)
@@ -459,6 +467,13 @@ R8), maquettes `docs/maquettes/1e-requete-assertions-reponse.png` et `1f-run.png
   dans `projects/<id>/statuses.json` (poste, jamais le projet) et diffusé par `arnod://statuts`. Il
   suit renommages, déplacements et suppressions. Barre latérale : `StatusMark` (✓ / ✕, jamais la couleur seule) et `StatusCount`
   (« réussies / exécutées », sinon le nombre de requêtes).
+- Résultat d'un test (`docs/plan-accueil-du-projet.md`, R1) : celui de sa dernière exécution, quelle
+  que soit la nature de l'étape en échec. Le cœur seul le dit : `StatusBook::published` ajoute aux
+  statuts des requêtes celui de chaque test, sous le chemin de son dossier, avec l'étape et la raison
+  (`RequestStatus.failure`) quand ce n'est pas une requête. La barre latérale, la vue d'un dossier, la
+  page du test, l'accueil et la couverture des exigences lisent ce résultat ; aucun ne le recompte.
+- Un statut s'écrit et se diffuse sous le même verrou (`Workbench::with_statuses`) : deux requêtes
+  qui finissent ensemble arrivent dans l'ordre à l'interface.
 - Une vérification ignorée (`AssertionResult.ignored`) ne vaut que pour le résultat affiché
   (`result_ignore_check`, `run_ignore_check`) ; elle reste dans la requête. « Retirer la
   vérification » la retire du brouillon (enregistrement automatique). La conformité au contrat
@@ -730,6 +745,35 @@ Référence : `docs/plan-contrat-une-page.md` (cas CO1 à CO12, règles R1 à R8
 - « Envoyer » est le seul bouton plein (R3) ; quand il n'y a rien à envoyer, c'est ce qui manque :
   « Créer les requêtes », ou « Enregistrer » de la source.
 
+## Accueil d'un projet
+
+Référence : `docs/plan-accueil-du-projet.md` (cas PA1 à PA10, règles R1 à R9), écrans 1.2-d à
+1.2-d septies et 1.1-a à 1.1-a ter.
+
+- Un clic sur le nom d'un projet dans la barre latérale montre son accueil (`showHome` de
+  `useProjectActions`) ; seul le chevron le plie. Sans onglet ouvert, l'accueil prend la zone vide ;
+  sinon, c'est un contenu (`home`, `⌂`) ouvert en aperçu, qu'un double-clic garde. Un projet choisi
+  dans la recherche y mène aussi.
+- `ProjectHome.vue` : `HomeBar` (nom, « ⋯ », « + Nouveau test », seul bouton plein, R5), `PasteField`,
+  puis « À corriger » et « Récents » (`HomeList`), « Accès rapide » tant qu'aucun test n'a été joué,
+  ou les quatre départs d'un projet vide (`HomeStarts`). Rien ne paraît avant que le projet soit lu.
+- Coller crée tout ou rien (R2) : `tree_create_from_text` (`Workbench::create_from_text`).
+  `tree/paste.rs` (pur) comprend une adresse complète, avec ou sans sa méthode, `{{baseUrl}}/…` ou une
+  commande cURL, et nomme le test (« GET orders 42 »), qui s'ouvre et part aussitôt. Une saisie
+  refusée reste dans le champ, sa raison dessous. Dans « Non classés », c'est un essai
+  (`useTrialSend`).
+- Un secret lu dans les en-têtes d'une commande cURL va au coffre (R3, `Workbench::keep_secrets`,
+  commun aux essais), sous un nom qui n'écrase aucune autre valeur (`curl::take_secrets_among`) ; si
+  le coffre refuse, le test n'est pas créé.
+- « Relancer » et ▶ rejouent sur place (`workbench.runSelection(…, stay)`) : pendant l'exécution, les
+  lignes gardent leur place (`frozen`, R7) et les listes se refont à la fin. Un clic sur un test en
+  échec l'ouvre sur l'étape fautive.
+- Un fichier glissé sur la page devient un contrat (`useContractDrop`, `ContractSource::File` : son
+  contenu, jamais pris pour une adresse à lire) ; un glissé interne à Arnod est refusé au survol.
+- Page d'un workspace (`WorkspaceHome.vue`, PA9) : « + Nouveau projet » est son seul bouton plein ;
+  renommer (F2), couleur, ajouter un projet existant, ouvrir un dossier et importer sont sous « ⋯ ».
+- Faux cœur : `tests/fakePaste.ts`, `tests/fakeStatuses.ts`, `tests/fakeHome.ts` (projet déjà joué).
+
 ## Barre latérale du projet
 
 Référence : `docs/plan-barre-laterale-projet.md` (cas B1 à B6), maquette « Arnod - Barre latérale
@@ -848,8 +892,9 @@ R1 à R6), écrans 1.2-e, 1.2-d, 1.2-a ter, 3.2-a3 et 1.1-a.
 - Sous un contrat, la ligne d'une opération **est** son endpoint (première requête liée) : clic,
   statut, nombre de réponses attendues (`LinkedView.examples`) et menu ⋯ ; dépliée, ses réponses
   attendues par code, puis les autres requêtes de l'opération.
-- Projet vide (ni requête ni contrat) : `ProjectWelcome` montre quatre points de départ ; l'ajout
-  d'un contrat passe par `useContractAdd`, partagé avec `ContractsSection` : une seule fenêtre
+- Projet vide (ni requête ni contrat) : son accueil montre quatre points de départ (section
+  « Accueil d'un projet ») ; l'ajout d'un contrat passe par `useContractAdd`, partagé avec
+  `ContractsSection` : une seule fenêtre
   (`ContractDialog`) propose de coller un texte ou une adresse (reconnue par
   `contract::file::pasted_address`), un fichier ou un contrat vide.
 - Menu « + » du projet : Nouveau test (Ctrl+N), Requête libre, Nouveau dossier (Ctrl+Maj+N),
@@ -1253,7 +1298,8 @@ Référence : écran 4.1-a quater.
   dupliquer (« (copie) » pour un dossier), mettre à la corbeille ; un élément sous un dossier choisi
   n'est pris qu'une fois (`normalize`), un échec remet ce qui a été fait. « Annuler »
   (`tree_batch_undo`) reprend `tree::undo::Undo` ; `run_selection` lance un run des requêtes
-  choisies et du contenu des dossiers choisis.
+  choisies et de tout le contenu des dossiers choisis (`batch::playable` : un test sans aucune
+  requête et l'utilisation d'un template compris).
 - Interface : store `selection` (propre à la fenêtre, un seul projet), `TreeRow` (Ctrl+clic,
   Maj+clic dans l'ordre affiché, Ctrl+Espace ou Maj+Espace au clavier), `SelectionBar.vue` (monté
   par `SharedDialogs`, Échap vide la sélection).
