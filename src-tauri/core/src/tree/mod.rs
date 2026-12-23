@@ -635,6 +635,18 @@ fn folder_seq(dir: &Path) -> Option<f64> {
 /// du `folder.yml` d'un dossier, créé au besoin). Un élément absent de `order` garde sa place
 /// après eux ; un chemin qui n'est pas dans le dossier est refusé, rien n'est écrit.
 pub fn reorder(root: &Path, folder: &str, order: &[String]) -> Result<undo::Undo, CommandError> {
+    let mut undo = undo::Undo::default();
+    reorder_with(root, folder, order, &mut undo)?;
+    Ok(undo)
+}
+
+/// [`reorder`], qui retient chaque texte d'avant dans `undo` à mesure qu'il écrit.
+pub(crate) fn reorder_with(
+    root: &Path,
+    folder: &str,
+    order: &[String],
+    undo: &mut undo::Undo,
+) -> Result<(), CommandError> {
     let dir = resolve(root, folder)?;
     if !dir.is_dir() {
         return Err(CommandError::new(
@@ -652,11 +664,10 @@ pub fn reorder(root: &Path, folder: &str, order: &[String]) -> Result<undo::Undo
         }
         targets.push(target);
     }
-    let mut undo = undo::Undo::default();
     for (index, target) in targets.iter().enumerate() {
         let seq = (index + 1) as f64;
         if target.is_dir() {
-            set_folder_seq(target, seq, &mut undo)?;
+            set_folder_seq(target, seq, undo)?;
         } else if let Ok(mut request) = file::read(target) {
             // Un fichier illisible garde sa place : il n'est jamais réécrit.
             if request.seq == Some(seq) {
@@ -669,7 +680,7 @@ pub fn reorder(root: &Path, folder: &str, order: &[String]) -> Result<undo::Undo
             file::write(target, &request)?;
         }
     }
-    Ok(undo)
+    Ok(())
 }
 
 /// Écrit le rang d'un dossier dans son `folder.yml`, créé avec son nom s'il n'existe pas.

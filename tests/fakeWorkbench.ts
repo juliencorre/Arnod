@@ -818,7 +818,11 @@ export function testView(wb: FakeWorkbench, path: string): TestView {
     const request = wb.requests.get(node.path) as RequestDoc;
     return [stepViewOf(node.path, request)];
   });
-  const flow = folder.test ? flowOf(wb, path, steps) : { onFailure: "stop" as const, steps: [] };
+  // Un dossier encore vide a déjà son schéma : il se remplit dans son onglet (CG3).
+  const flow =
+    folder.test || folder.children.length === 0
+      ? flowOf(wb, path, steps)
+      : { onFailure: "stop" as const, steps: [] };
   // Requêtes des attentes : absentes de l'arborescence (R14), montrées dans le test.
   for (const step of flow.steps) {
     if (step.kind !== "wait" || step.file === undefined) continue;

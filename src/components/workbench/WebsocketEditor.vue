@@ -261,15 +261,9 @@ function removeExtraction(index: number): void {
 }
 
 .ws__input {
-  box-sizing: border-box;
   width: 9rem;
-  height: var(--control-sm);
+  min-height: var(--control-sm);
   padding: 0 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 .ws__input--mono {

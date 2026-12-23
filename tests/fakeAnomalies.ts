@@ -15,6 +15,7 @@ import type {
   AnomalySummary,
   AnomalyView,
   CommandError,
+  NewAnomalyPlace,
   Product,
   RunView,
   StatusMapping,
@@ -23,7 +24,7 @@ import type {
   TrackerView,
 } from "@/types/ipc";
 
-import type { FakeRecette } from "./fakeRecette";
+import { ensureVersion, type FakeRecette } from "./fakeRecette";
 import { runOf, type FakeWorkbench } from "./fakeWorkbench";
 
 export interface FakeAnomalies {
@@ -286,6 +287,12 @@ function parent(path: string): string {
   return path.split("/").slice(0, -1).join("/");
 }
 
+/** Produit et version proposés à un projet sans version (`ano_files::new_place`). */
+export function newPlaceOf(products: Product[]): NewAnomalyPlace | null {
+  if (products.some((p) => p.versions.length > 0)) return null;
+  return { product: products[0]?.name ?? "", version: "v1" };
+}
+
 function propose(
   c: FakeAnomalies,
   wb: FakeWorkbench,
@@ -345,6 +352,7 @@ function propose(
       ),
     },
     versions,
+    newPlace: newPlaceOf(products),
     attachments: ["requete-envoyee.txt", "reponse-complete.txt", "chronologie.txt", "test.yml"],
     existing: existing ? { id: existing.id, title: existing.title } : null,
   };
@@ -378,6 +386,24 @@ function create(c: FakeAnomalies, project: string, sent: AnomalyDraft): string {
     resolution: null,
   });
   return id;
+}
+
+/** Crée l'anomalie avec son produit et sa version ; un refus ne laisse rien. */
+function createInNewPlace(
+  c: FakeAnomalies,
+  recette: FakeRecette,
+  project: string,
+  place: NewAnomalyPlace,
+  draft: AnomalyDraft,
+): string {
+  const before = structuredClone(recette.products[project] ?? []);
+  const { product, version } = ensureVersion(recette, project, place.product, place.version);
+  try {
+    return create(c, project, { ...draft, product, version });
+  } catch (error) {
+    recette.products[project] = before;
+    throw error;
+  }
 }
 
 function setStatus(c: FakeAnomalies, a: Anomaly, change: AnomalyStatusChange): void {
@@ -465,8 +491,13 @@ export function handleAnomalies(
       return view(products, get(c, project, id));
     case "recette_anomaly_proposal":
       return propose(c, wb, recette, project, args.path as string);
-    case "recette_anomaly_create":
-      return create(c, project, args.draft as AnomalyDraft);
+    case "recette_anomaly_create": {
+      const draft = args.draft as AnomalyDraft;
+      const place = args.place as NewAnomalyPlace | null;
+      return place === null
+        ? create(c, project, draft)
+        : createInNewPlace(c, recette, project, place, draft);
+    }
     case "recette_anomaly_occurrence": {
       const a = get(c, project, id);
       if (!isOpen(a.status))

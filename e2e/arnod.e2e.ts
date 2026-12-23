@@ -3129,7 +3129,7 @@ describe("Lot I - Fichiers modifiés hors d'Arnod (4.1-e)", () => {
   });
 });
 
-describe("Lot J - Copier et déplacer (4.1-f, 4.1-g, 3.2-c)", () => {
+describe("Lot J - Copier et déplacer (4.1-f, 4.1-g)", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
 
   function step(name: string, method: string, seq: number): string {
@@ -3203,73 +3203,221 @@ describe("Lot J - Copier et déplacer (4.1-f, 4.1-g, 3.2-c)", () => {
     expect(existsSync(moved)).toBe(false);
     expect(readFileSync(path.join(test, "relire.yml"), "utf8")).toContain("seq: 2");
   });
+});
 
-  it("une requête d'un endpoint se transfère au référentiel de tests (3.2-c)", async () => {
-    const contracts = path.join(project(), "contracts");
-    mkdirSync(contracts, { recursive: true });
-    writeFileSync(
-      path.join(contracts, "commandes-j.yaml"),
+describe("Créer en glissant - Ajouter un endpoint à un test (3.2-c à 3.2-c ter, 4.2-a bis)", () => {
+  const TAG = "contract:contracts/commandes-j.yaml#POST /orders";
+  const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
+  /** L'endpoint, rangé sous son contrat : ce parcours n'y touche jamais (R1). */
+  const endpoint = () => path.join(project(), "API Commandes J", "commande-simple.yml");
+  const endpointText = `info:\n  name: Commande simple J\n  type: http\n  tags:\n    - "${TAG}"\nhttp:\n  method: POST\n  url: http://localhost/orders\n`;
+  /** Test créé depuis l'endpoint, dans le dossier proposé par le cœur. */
+  const created = () =>
+    (readdirSync(project(), { recursive: true }) as string[]).find(
+      (file) => path.basename(file) === "POST orders",
+    );
+  const copyIn = (test: string) => path.join(project(), test, "commande-simple-j.yml");
+  /** Entrées du sous-menu seulement : le texte de l'entrée qui l'ouvre contient les leurs. */
+  const SUBMENU = '.menu__list--sub [role="menuitem"]';
+
+  beforeAll(() => {
+    // Écrits hors d'Arnod : un contrat et son endpoint, puis neuf tests ; le menu en montre huit
+    // au plus, « Autre test… » cherche parmi tous.
+    const write = (file: string, text: string): void => {
+      mkdirSync(path.dirname(path.join(project(), file)), { recursive: true });
+      writeFileSync(path.join(project(), file), text);
+    };
+    write(
+      "contracts/commandes-j.yaml",
       'openapi: 3.0.3\ninfo:\n  title: API Commandes J\n  version: 2.4.0\npaths:\n  /orders:\n    post:\n      responses:\n        "201": { description: créée }\n',
     );
-    const folder = path.join(project(), "API Commandes J");
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(
-      path.join(folder, "commande-simple.yml"),
-      'info:\n  name: Commande simple J\n  type: http\n  tags:\n    - "contract:contracts/commandes-j.yaml#POST /orders"\nhttp:\n  method: POST\n  url: http://localhost/orders\n',
-    );
+    write("API Commandes J/commande-simple.yml", endpointText);
+    for (let n = 1; n <= 9; n += 1)
+      write(
+        `Tests glisser/Parcours ${String(n)}/relire.yml`,
+        "info:\n  name: Relire\n  type: http\n  seq: 1\nhttp:\n  method: GET\n  url: http://localhost/stock\n",
+      );
+  });
+
+  afterAll(() => {
+    const test = created();
+    for (const folder of ["Tests glisser", ...(test === undefined ? [] : [test])])
+      rmSync(path.join(project(), folder), { recursive: true, force: true });
+  });
+
+  /** Premier clic : le menu ⋯ de l'endpoint et son sous-menu « Ajouter à un test ▸ ». */
+  async function openAddMenu(): Promise<void> {
+    await clickHidden('aside button[aria-label="Actions pour Commande simple J"]');
+    await waitForAny('[role="menuitem"]', "menu ⋯ de l'endpoint attendu");
+    await clickText('[role="menuitem"]', "Ajouter à un test");
+    await waitForAny(SUBMENU, "sous-menu « Ajouter à un test » attendu");
+  }
+
+  /** Clique l'action `label` de la notification qui contient `text`. */
+  async function clickToast(text: string, label: string): Promise<void> {
     await browser.waitUntil(
       () =>
         browser.execute(
-          () =>
-            document.querySelector('[aria-label="Déplier le contrat API Commandes J"]') !== null,
+          (wanted, action) => {
+            const toast = Array.from(document.querySelectorAll(".toast")).find((t) =>
+              t.textContent.includes(wanted),
+            );
+            const button = Array.from(toast?.querySelectorAll("button") ?? []).find((b) =>
+              b.textContent.includes(action),
+            );
+            button?.click();
+            return button !== undefined;
+          },
+          text,
+          label,
         ),
-      { timeout: 10_000, timeoutMsg: "contrat écrit sur disque attendu" },
+      { timeout: 10_000, timeoutMsg: `« ${label} » attendu dans la notification « ${text} »` },
     );
+  }
+
+  /** Noms des étapes de l'onglet du test. */
+  function steps(): Promise<string[]> {
+    return browser.execute(() =>
+      Array.from(document.querySelectorAll(".test .step__name")).map((s) => s.textContent.trim()),
+    );
+  }
+
+  it("un nouveau test reçoit une copie de l'endpoint, qui reste dans son contrat (3.2-c, c bis)", async () => {
+    await restart();
+    const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
+    if (await expand.isExisting()) await expand.click();
+    // Le contrat, sa ressource et son opération se déplient jusqu'à la ligne de l'endpoint.
+    await browser.waitUntil(
+      () =>
+        browser.execute(() => {
+          const row = document.querySelector('[aria-label="Actions pour Commande simple J"]');
+          if (row) return true;
+          document
+            .querySelector<HTMLElement>('[aria-label="Déplier le contrat API Commandes J"]')
+            ?.click();
+          for (const resource of document.querySelectorAll<HTMLElement>(
+            '.crow__resource[aria-expanded="false"]',
+          )) {
+            if (resource.textContent.includes("/orders")) resource.click();
+          }
+          return false;
+        }),
+      { timeout: 15_000, timeoutMsg: "endpoint « Commande simple J » attendu sous son contrat" },
+    );
+
+    await openAddMenu();
+    await screenshot(browser, "30-ajouter-a-un-test");
+    await clickText(SUBMENU, "Nouveau test…");
+    await browser.$(".add-step").waitForDisplayed({ timeoutMsg: "« Nouveau test » attendue" });
+    // Nom tiré de l'opération, curseur dans le champ (CG12).
+    expect(
+      await browser.execute(() => (document.activeElement as HTMLInputElement | null)?.value),
+    ).toBe("POST orders");
+    await screenshot(browser, "30b-ajouter-a-un-nouveau-test");
+    await clickText(".add-step button", "Créer le test");
+    await browser.waitUntil(() => created() !== undefined, {
+      timeout: 10_000,
+      timeoutMsg: "dossier du test « POST orders » attendu",
+    });
+    const copy = copyIn(created() ?? "");
+    await browser.waitUntil(() => existsSync(copy), { timeoutMsg: "étape copiée attendue" });
+    const text = readFileSync(copy, "utf8");
+    expect(text).toContain("name: Commande simple J");
+    expect(text).not.toContain("contract:");
+    expect(readFileSync(endpoint(), "utf8")).toBe(endpointText);
+
+    await clickToast("« POST orders » créé", "Ouvrir le test");
+    await browser.waitUntil(async () => (await steps()).length === 1, {
+      timeout: 10_000,
+      timeoutMsg: "onglet du test et sa première étape attendus",
+    });
+    expect(await steps()).toEqual(["Commande simple J"]);
+  });
+
+  it("le test ouvert vient en tête ; Ctrl+Z retire l'étape ajoutée (CG6, CG7)", async () => {
+    const test = created() ?? "";
+    await openAddMenu();
+    const names = await browser.execute(
+      (css) => Array.from(document.querySelectorAll(css)).map((i) => i.textContent.trim()),
+      SUBMENU,
+    );
+    expect(names.slice(0, 2)).toEqual(["Nouveau test…", "POST orders"]);
+    await clickText(SUBMENU, "POST orders");
+    await browser.waitUntil(async () => (await steps()).length === 2, {
+      timeout: 10_000,
+      timeoutMsg: "deuxième étape attendue dans l'onglet du test",
+    });
     await browser.execute(() => {
       document
-        .querySelector<HTMLElement>('[aria-label="Déplier le contrat API Commandes J"]')
-        ?.click();
+        .querySelector(".test .step__name")
+        ?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "z", code: "KeyZ", ctrlKey: true, bubbles: true }),
+        );
+    });
+    await browser.waitUntil(async () => (await steps()).length === 1, {
+      timeout: 10_000,
+      timeoutMsg: "étape retirée par Ctrl+Z attendue",
+    });
+    expect(existsSync(copyIn(test))).toBe(true);
+    expect(readFileSync(endpoint(), "utf8")).toBe(endpointText);
+  });
+
+  it("« Autre test… » cherche par le nom ; « Annuler » retire la copie (3.2-c ter)", async () => {
+    await openAddMenu();
+    await clickText(SUBMENU, "Autre test…");
+    await browser.$(".add-step").waitForDisplayed({ timeoutMsg: "« Ajouter à un test » attendue" });
+    await browser.execute(() => {
+      const field = document.querySelector<HTMLInputElement>(".add-step input");
+      if (!field) throw new Error("recherche introuvable");
+      field.value = "parcours 7";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await browser.waitUntil(
       () =>
         browser.execute(() => {
-          // « POST /orders… », ou « POST /orders, créer la requête » si la requête écrite
-          // n'est pas encore rangée sous l'opération : les deux ouvrent une requête liée.
-          const open = document.querySelector<HTMLElement>(
-            '.crow__main[aria-label="POST /orders"], .crow__main[aria-label^="POST /orders,"]',
+          const options = Array.from(document.querySelectorAll('.add-step [role="option"]'));
+          return (
+            options.length === 1 &&
+            options[0]?.getAttribute("aria-selected") === "true" &&
+            options[0].textContent.includes("Parcours 7")
           );
-          if (open) {
-            open.click();
-            return true;
-          }
-          // La ressource /orders, repliée, se déplie d'abord.
-          for (const b of document.querySelectorAll<HTMLElement>(
-            '.crow__main[aria-expanded="false"]',
-          )) {
-            if (b.classList.contains("crow__resource") && b.textContent.includes("/orders"))
-              b.click();
-          }
-          return false;
         }),
-      { timeoutMsg: "opération POST /orders attendue" },
+      { timeoutMsg: "« Parcours 7 » trouvé et choisi attendu" },
     );
-    // 3.2-c : le transfert part du menu ⋯ de la requête liée.
+    await screenshot(browser, "30c-ajouter-a-un-autre-test");
+    await clickText(".add-step button", "Ajouter");
+    const copy = copyIn(path.join("Tests glisser", "Parcours 7"));
+    await browser.waitUntil(() => existsSync(copy), {
+      timeout: 10_000,
+      timeoutMsg: "étape copiée dans « Parcours 7 » attendue",
+    });
+    expect(readFileSync(copy, "utf8")).toContain("seq: 2");
+
+    await clickToast("ajoutée à « Parcours 7 »", "Annuler");
+    await browser.waitUntil(() => !existsSync(copy), {
+      timeout: 10_000,
+      timeoutMsg: "copie retirée attendue",
+    });
+    expect(readFileSync(endpoint(), "utf8")).toBe(endpointText);
+  });
+
+  it("un test vidé de ses étapes dit quoi y glisser (4.2-a bis)", async () => {
     await browser.waitUntil(
       () =>
         browser.execute(() => {
-          const menu = Array.from(document.querySelectorAll<HTMLElement>(".editor__menu")).find(
-            (b) => b.offsetParent !== null,
-          );
-          menu?.click();
-          return menu !== undefined;
+          if (document.querySelector(".panel__foot")) return true;
+          document.querySelector<HTMLElement>(".test .step__name")?.click();
+          return false;
         }),
-      { timeoutMsg: "menu ⋯ de la requête liée attendu" },
+      { timeoutMsg: "panneau de l'étape attendu" },
     );
-    await waitForAny('[role="menuitem"]', "menu ⋯ ouvert attendu");
-    await clickText('[role="menuitem"]', "Transférer au référentiel de tests…");
-    await browser.$(".transfer").waitForDisplayed({ timeoutMsg: "fenêtre de transfert attendue" });
-    await screenshot(browser, "30-transferer-un-endpoint");
-    await clickText(".transfer button", "Annuler");
+    await clickText(".panel__foot button", "Supprimer l'étape");
+    await browser.$(".test__empty").waitForDisplayed({
+      timeout: 10_000,
+      timeoutMsg: "zone de dépôt d'un test vide attendue",
+    });
+    expect(await browser.$(".test__empty").getText()).toContain("Glissez ici un endpoint");
+    await screenshot(browser, "21c-test-vide");
   });
 });
 
@@ -6548,6 +6696,7 @@ describe("Version 7, lot D1 - Étapes manuelles (4.6-a à 4.6-c)", () => {
 
 describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
   let server: Server;
+  let url = "";
   /** Le serveur renvoie l'en-tête `Location` une fois l'anomalie « corrigée ». */
   let fixed = false;
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
@@ -6570,7 +6719,7 @@ describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
       response.end(JSON.stringify({ id: "cmd_9" }));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
     const file = path.join(project(), "Anomalie Location", "creer.yml");
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(
@@ -6664,6 +6813,73 @@ describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
     const file = anomalyFiles()[0] ?? "";
     const yaml = readFileSync(path.join(project(), "recette", "anomalies", file), "utf8");
     expect(yaml).toContain("status: closed");
+  });
+
+  it("dans un projet sans version, crée l'anomalie avec son produit et sa version (6.4-a ter, CG9)", async () => {
+    // Un projet à part, sans produit : il est oublié à la fin, les autres parcours ne le voient pas.
+    const invoke = (cmd: string, args: unknown): Promise<unknown> =>
+      browser.execute(
+        (name, payload) =>
+          (
+            window as unknown as {
+              __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+            }
+          ).__TAURI_INTERNALS__.invoke(name, payload),
+        cmd,
+        args,
+      );
+    const { projectId } = (await invoke("project_create", {
+      name: "Sans version",
+      location: path.join(sandbox.home, "arnod"),
+      workspaceId: null,
+    })) as { projectId: string };
+    const root = path.join(sandbox.home, "arnod", "Sans version");
+    mkdirSync(path.join(root, "Commandes"), { recursive: true });
+    writeFileSync(
+      path.join(root, "Commandes", "creer.yml"),
+      `info:\n  name: Créer la commande\n  type: http\n  seq: 1\nhttp:\n  method: POST\n  url: ${url}/commandes\nruntime:\n  assertions:\n    - expression: res.status\n      operator: eq\n      value: "200"\n`,
+    );
+    await restart();
+    await invoke("layout_open_selection", {
+      content: { kind: "request", projectId, path: "Commandes/creer.yml" },
+    });
+    await browser.waitUntil(async () => (await zoneTabs()).flat().includes("Créer la commande"), {
+      timeout: 15_000,
+      timeoutMsg: "onglet « Créer la commande » attendu",
+    });
+    await browser.$(".editor__line button[type='submit']").waitForDisplayed({ timeout: 10_000 });
+    await browser.$(".editor__line button[type='submit']").click();
+    await browser.$(".check--ko").waitForDisplayed({ timeout: 15_000 });
+    await clickText(".check--ko .check__link", "Créer une anomalie");
+    await browser.$("dialog[open] #anomaly-dialog").waitForDisplayed({ timeout: 10_000 });
+    // Le curseur est dans « Produit », vide ; « Version » propose « v1 ».
+    expect(
+      await browser.execute(() => {
+        const field = document.activeElement;
+        if (!(field instanceof HTMLInputElement)) return null;
+        return [field.labels?.[0]?.textContent.trim(), field.value];
+      }),
+    ).toEqual(["Produit", ""]);
+    // Sans lettre double : le pilote de WebKit peut perdre la seconde.
+    await browser.keys("Paiement");
+    await screenshot(browser, "v7-anomalie-sans-produit");
+    await browser.keys("Enter");
+    const products = path.join(root, "recette", "produits.yml");
+    await browser.waitUntil(() => existsSync(products), {
+      timeout: 15_000,
+      timeoutMsg: "produit créé avec l'anomalie attendu",
+    });
+    expect(readFileSync(products, "utf8")).toContain("name: Paiement");
+    expect(readFileSync(products, "utf8")).toContain("number: v1");
+    const anomaly = path.join(
+      ...[root, "recette", "anomalies", "paiement", "paiement-v1", "local", "ANO-0001.yml"],
+    );
+    await browser.waitUntil(() => existsSync(anomaly), {
+      timeout: 15_000,
+      timeoutMsg: "ANO-0001.yml attendu sous le produit et sa version",
+    });
+    await invoke("project_forget", { projectId });
+    await restart();
   });
 });
 

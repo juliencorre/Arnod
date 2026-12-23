@@ -712,6 +712,96 @@ fn r3_inserer_sur_un_lien_reconnecte_le_lien() {
     );
 }
 
+/// Retirer une étape insérée remet le lien comme avant, même quand l'étape d'avant y menait sans
+/// renvoi écrit : « si oui → Fin » ne devient pas la branche « sinon ».
+#[test]
+fn r3_retirer_une_etape_inseree_remet_le_lien() {
+    use super::edit::{Placement, insert, new_step, remove};
+    let mut flow = Flow {
+        on_failure: OnFailure::Stop,
+        steps: vec![
+            condition("c", "status", 201, END, "s2"),
+            request("s2", "b.yml"),
+        ],
+    };
+    let before = flow.clone();
+    let step = new_step(&flow, StepKind::Script, None);
+    let id = step.id.clone();
+    insert(
+        &mut flow,
+        step,
+        &Placement::Link {
+            after: "c".into(),
+            otherwise: false,
+        },
+    );
+    assert_eq!(flow.following(0), id);
+    assert_eq!(flow.following(1), END);
+    remove(&mut flow, &id);
+    assert_eq!(flow, before);
+}
+
+/// La dernière étape répétée d'une boucle retirée : la boucle s'arrête à celle d'avant, sans
+/// prendre celle d'après.
+#[test]
+fn r3_retirer_la_fin_d_une_boucle_ne_l_agrandit_pas() {
+    use super::edit::remove;
+    let body = |until: &str| {
+        step(
+            "l",
+            Action::Loop {
+                count: Some(2),
+                list: None,
+                item: String::new(),
+                until: Some(until.to_owned()),
+            },
+        )
+    };
+    let stored = Flow {
+        on_failure: OnFailure::Stop,
+        steps: vec![
+            body("s2"),
+            request("s1", "a.yml"),
+            request("s2", "b.yml"),
+            request("s3", "c.yml"),
+        ],
+    };
+    let mut flow = stored.clone();
+    remove(&mut flow, "s2");
+    assert_eq!(flow.steps[0], body("s1"));
+    // Même règle quand le fichier de l'étape a quitté le dossier.
+    let flow = reconcile(Some(&stored), &files(&["a.yml", "c.yml"]), &HashSet::new());
+    assert_eq!(flow.steps[0], body("s1"));
+}
+
+/// Une requête partie du test (déplacée, supprimée) laisse sa suite à l'étape d'avant, même sans
+/// renvoi écrit.
+#[test]
+fn r2_la_suite_d_une_requete_partie_revient_a_l_etape_d_avant() {
+    let mut yes = request("s1", "a.yml");
+    yes.next = Some(END.to_owned());
+    let mut check = condition("c", "status", 201, "s1", "s2");
+    check.next = None;
+    let stored = Flow {
+        on_failure: OnFailure::Stop,
+        steps: vec![check, yes, request("s2", "b.yml")],
+    };
+    let flow = reconcile(Some(&stored), &files(&["b.yml"]), &HashSet::new());
+    assert_eq!(ids(&flow), ["c", "s2"]);
+    assert_eq!(flow.following(0), END, "« si oui » finit toujours le test");
+    // Un fichier renommé hors d'Arnod garde sa place à la suite des autres.
+    let renamed = Flow {
+        on_failure: OnFailure::Continue,
+        steps: vec![request("s1", "a.yml"), request("s2", "b.yml")],
+    };
+    let flow = reconcile(
+        Some(&renamed),
+        &files(&["a.yml", "nouveau.yml"]),
+        &HashSet::new(),
+    );
+    assert_eq!(flow.following(0), "r:nouveau.yml");
+}
+
 #[test]
 fn r1_r3_ajouter_une_etape_cree_sa_requete_et_garde_l_ordre() {
     use super::edit::{Placement, add};

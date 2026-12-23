@@ -195,6 +195,39 @@ export function appliedOf(
   return { version: versionId, tests: out };
 }
 
+/** `Products::ensure_version` : le produit et sa version du même nom, créés s'ils manquent. */
+export function ensureVersion(
+  r: FakeRecette,
+  project: string,
+  name: string,
+  number: string,
+): { product: string; version: string } {
+  const [cleanName, cleanNumber] = [name.trim(), number.trim()];
+  if (cleanName === "") fail("invalidRequest", "Donnez un nom de produit.");
+  if (cleanNumber === "") fail("invalidRequest", "Donnez un numéro ou libellé de version.");
+  const products = list(r, project);
+  let p = products.find((x) => same(x.name, cleanName));
+  if (!p) {
+    p = { id: freeId(r, project, slug(cleanName) || "produit"), name: cleanName, versions: [] };
+    products.push(p);
+  }
+  let v = p.versions.find((x) => same(x.number, cleanNumber));
+  if (!v) {
+    v = {
+      id: freeId(r, project, `${p.id}-${slug(cleanNumber) || "version"}`),
+      number: cleanNumber,
+      label: "",
+      state: "planned",
+      due: "",
+      delivered: "",
+      validated: "",
+      contracts: [],
+    };
+    p.versions.push(v);
+  }
+  return { product: p.id, version: v.id };
+}
+
 export function handleRecette(
   r: FakeRecette,
   wb: FakeWorkbench,

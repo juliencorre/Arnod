@@ -21,9 +21,9 @@ sur le voile `backdrop`. Largeur 36 rem, 46 rem avec `wide`.
 
 ## Clavier et accessibilité
 
-Le focus entre dans la fenêtre et y reste ; Échap ferme. Le titre et la description nomment la
-fenêtre (`aria-labelledby`, `aria-describedby`). Fenêtre basse : le titre et les boutons restent
-visibles, seul le corps défile.
+Le focus va au premier champ (ou à celui marqué `autofocus`) et reste dans la fenêtre ; Échap
+ferme. Le titre et la description nomment la fenêtre (`aria-labelledby`, `aria-describedby`).
+Fenêtre basse : le titre et les boutons restent visibles, seul le corps défile.
 
 ## À éviter
 

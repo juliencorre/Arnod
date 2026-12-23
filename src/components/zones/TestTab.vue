@@ -11,6 +11,10 @@
  * seul lien, qui ouvre le run, et l'état de l'enregistrement. Onglets Étapes et Propriétés, « Liste
  * · Schéma » au bout. Un seul « + Étape ▾ », sous les étapes ; « + » entre deux étapes de la liste.
  * « ▶ Exécuter le test » reste dans l'onglet : marques et durées sur les étapes.
+ *
+ * Créer en glissant (CG1 à CG3, CG7) : un endpoint ou une requête de la barre latérale se dépose
+ * dans la liste, à la place montrée par un trait, dans le schéma ou dans un test encore vide ;
+ * l'étape ajoutée est choisie, et Ctrl+Z la retire.
  */
 import {
   computed,
@@ -37,19 +41,27 @@ import SaveState from "@/components/ui/SaveState.vue";
 import FolderProperties from "@/components/zones/FolderProperties.vue";
 import ViewHeader from "@/components/zones/ViewHeader.vue";
 import { useAutosave } from "@/composables/useAutosave";
-import { stepItem, stepKindLabel } from "@/lib/flow";
+import { linksToNext, stepItem, stepKindLabel } from "@/lib/flow";
 import { formatAgo } from "@/lib/format";
 import { stepPosition } from "@/lib/manual";
 import { scoreText } from "@/lib/quality";
+import {
+  droppedStep,
+  isStepDrag,
+  movedStep,
+  stepDropMode,
+  type StepSource,
+} from "@/lib/requestDrag";
 import { onTablistKeydown } from "@/lib/tablist";
 import { findFolder, parentPath } from "@/lib/tree";
 import { useFlowsStore, type FlowMode } from "@/stores/flows";
 import { useQualityStore } from "@/stores/quality";
 import { useRunsStore } from "@/stores/runs";
 import { useToastStore } from "@/stores/toasts";
+import { useTransferStore } from "@/stores/transfer";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { PaletteEntry } from "@/lib/flow";
-import type { OnFailure } from "@/types/ipc";
+import type { OnFailure, StepPlacement } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; path: string }>();
 
@@ -57,6 +69,7 @@ const workbench = useWorkbenchStore();
 const flows = useFlowsStore();
 const runs = useRunsStore();
 const toasts = useToastStore();
+const transfer = useTransferStore();
 const titleId = useId();
 const key = computed(() => flows.key(props.projectId, props.path));
 const view = computed(() => workbench.tests[key.value] ?? null);
@@ -115,8 +128,12 @@ const running = computed(() => run.value !== null && !run.value.finished && verd
 
 // --- En-tête (T5, T9, X8) ------------------------------------------------------------------
 
-/** Le dossier du test dans l'arborescence : ses étiquettes. */
+/** Le dossier du test dans l'arborescence : ses étiquettes, ses sous-dossiers. */
 const node = computed(() => findFolder(workbench.trees[props.projectId]?.tests ?? [], props.path));
+/** Un test, ou un dossier encore vide, qui en devient un à sa première étape (CG3). */
+const isTest = computed(
+  () => view.value?.test === true || !node.value?.children.some((c) => c.kind === "folder"),
+);
 const name = computed(() => view.value?.name ?? props.path.split("/").at(-1) ?? props.path);
 /** Fil court (T5) : le dossier parent, ou le référentiel pour un test de premier niveau. */
 const parent = computed(() => {
@@ -163,7 +180,7 @@ const menu = computed<MenuItem[]>(() => [
 ]);
 
 const menuLabel = computed(() =>
-  view.value?.test === false ? `Actions pour ${name.value}` : "Plus d'actions sur le test",
+  isTest.value ? "Plus d'actions sur le test" : `Actions pour ${name.value}`,
 );
 
 function onMenu(id: string): void {
@@ -282,6 +299,60 @@ async function insert(kind: PaletteEntry, after: string): Promise<void> {
   });
 }
 
+// --- Requête glissée dans l'onglet (CG1 à CG3) -------------------------------------------------
+
+const list = useTemplateRef<InstanceType<typeof FlowList>>("list");
+/** Place montrée pendant le survol : 0 avant la première étape ; aucune : `null`. */
+const incoming = ref<number | null>(null);
+
+/** Place sous le pointeur ; `null` si ce glisser n'a rien à faire ici (R7). */
+function placeOf(event: DragEvent): number | null {
+  if (!flow.value || mode.value !== "list" || !isStepDrag(event)) return null;
+  const at = list.value?.placeAt(event.clientY) ?? 0;
+  const own = movedStep(event, props.projectId, props.path, flow.value.steps);
+  // Une étape de ce test, déjà à cette place dans l'enchaînement.
+  const still =
+    own >= 0 && (at === own + 1 || (at === own && (own === 0 || linksToNext(flow.value, own - 1))));
+  return still ? null : at;
+}
+
+function onDragOver(event: DragEvent): void {
+  incoming.value = placeOf(event);
+  if (incoming.value === null) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = stepDropMode(event);
+}
+
+function onDragLeave(event: DragEvent): void {
+  const next = event.relatedTarget;
+  if (next instanceof Node && (event.currentTarget as Node | null)?.contains(next)) return;
+  incoming.value = null;
+}
+
+function onDrop(event: DragEvent): void {
+  const at = placeOf(event);
+  incoming.value = null;
+  const source = at === null ? null : droppedStep(event);
+  if (at === null || source === null) return;
+  event.preventDefault();
+  const before = flow.value?.steps[at - 1];
+  void receive(
+    source,
+    before ? { kind: "link", after: before.id, otherwise: false } : { kind: "start" },
+  );
+}
+
+/** La requête déposée devient une étape à cette place ; son nom prend le focus (CG7). */
+async function receive(source: StepSource, placement: StepPlacement): Promise<void> {
+  await guard(async () => {
+    await autosave.flush();
+    await transfer.drop(source, props.projectId, { kind: "place", test: props.path, placement });
+    autosave.reset();
+    await nextTick();
+    root.value?.querySelector<HTMLElement>(".step--selected .step__name, .node--selected")?.focus();
+  });
+}
+
 function select(id: string): void {
   flows.select(props.projectId, props.path, selected.value === id ? null : id);
 }
@@ -335,14 +406,23 @@ function onFailureKeydown(event: KeyboardEvent): void {
   });
 }
 
-/** Ctrl+Z : annule la dernière insertion (4.3-b quater). */
+/** Annule la dernière insertion (4.3-b quater), sinon la dernière requête déposée ici (CG7). */
+async function undo(): Promise<void> {
+  const received = transfer.last?.test;
+  if (await flows.undoInsert(props.projectId, props.path)) autosave.reset();
+  else if (received?.projectId === props.projectId && received.path === props.path)
+    await transfer.undo();
+  // L'étape retirée avait le focus : il reste dans l'onglet, où Ctrl+Z annule encore.
+  await nextTick();
+  if (document.activeElement === document.body) addMenu.value?.querySelector("button")?.focus();
+}
+
+/** Ctrl+Z, hors d'un champ. */
 function onKeydown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement | null;
   if (target?.closest("input, textarea, select, [contenteditable]")) return;
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.code === "KeyZ") {
-    void guard(async () => {
-      if (await flows.undoInsert(props.projectId, props.path)) autosave.reset();
-    }).then(() => undefined);
+    void guard(undo);
     event.preventDefault();
   }
 }
@@ -365,12 +445,13 @@ onBeforeUnmount(() => {
         :project-id="projectId"
         badge="TEST"
         :name="name"
-        :title-label="view.test ? 'Nom du test' : 'Nom du dossier'"
+        :title-label="isTest ? 'Nom du test' : 'Nom du dossier'"
         :title-id="titleId"
         :parent="parent"
-        :tags-label="view.test ? 'Étiquettes du test' : 'Étiquettes du dossier'"
-        :run-label="view.test ? '▶ Exécuter le test' : '▶ Exécuter le dossier'"
+        :tags-label="isTest ? 'Étiquettes du test' : 'Étiquettes du dossier'"
+        :run-label="isTest ? '▶ Exécuter le test' : '▶ Exécuter le dossier'"
         :running="running"
+        :empty="isTest && flow.steps.length === 0"
         :menu="menu"
         :menu-label="menuLabel"
         @rename="rename"
@@ -379,7 +460,7 @@ onBeforeUnmount(() => {
       >
         <template #summary>
           <div class="test__line">
-            <p v-if="!view.test" class="test__summary">
+            <p v-if="!isTest" class="test__summary">
               Ce dossier range des dossiers : ce n'est pas un test.
             </p>
             <template v-else-if="last">
@@ -408,7 +489,7 @@ onBeforeUnmount(() => {
               <b>{{ grade.grade }}</b> {{ scoreText(grade.score) }}
             </button>
             <SaveState
-              v-if="view.test"
+              v-if="isTest"
               :state="autosave.state.value"
               :error="autosave.error.value"
               @retry="autosave.flush()"
@@ -420,7 +501,7 @@ onBeforeUnmount(() => {
         </template>
       </ViewHeader>
 
-      <div v-if="view.test" class="test__bar">
+      <div v-if="isTest" class="test__bar">
         <div class="test__tabs" role="tablist" aria-label="Test" @keydown="onTablistKeydown">
           <button
             v-for="t in TABS"
@@ -458,22 +539,31 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <QualityPanel v-if="view.test && tab === 'quality'" :project-id="projectId" :path="path" />
+      <QualityPanel v-if="isTest && tab === 'quality'" :project-id="projectId" :path="path" />
       <FolderProperties
-        v-else-if="view.test && tab === 'properties'"
+        v-else-if="isTest && tab === 'properties'"
         :project-id="projectId"
         :path="path"
       />
-      <div v-else-if="view.test" class="test__body" :class="{ 'test__body--panel': selectedStep }">
-        <div class="test__main">
+      <div v-else-if="isTest" class="test__body" :class="{ 'test__body--panel': selectedStep }">
+        <div class="test__main" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
+          <p
+            v-if="mode === 'list' && flow.steps.length === 0"
+            class="test__empty"
+            :class="{ 'test__empty--over': incoming !== null }"
+          >
+            Glissez ici un endpoint d'un contrat, ou ajoutez une étape.
+          </p>
           <FlowList
-            v-if="mode === 'list'"
+            v-else-if="mode === 'list'"
+            ref="list"
             :project-id="projectId"
             :path="path"
             :view="view"
             :flow="flow"
             :items="items"
             :selected="selected"
+            :incoming="incoming"
             @select="select"
             @insert="insert"
           />
@@ -487,6 +577,7 @@ onBeforeUnmount(() => {
             :end="end"
             :selected="selected"
             @select="select"
+            @receive="receive"
           />
           <ManualAnswerCard
             v-for="w in waiting"
@@ -540,12 +631,6 @@ onBeforeUnmount(() => {
           :revision="run?.revision ?? 0"
         />
       </div>
-      <p v-if="view.steps.length === 0 && !view.test" class="test__add">
-        <button type="button" class="test__link" @click="addKind('request')">
-          + Ajouter une étape
-        </button>
-        <span class="test__hint">une nouvelle requête, ouverte aussitôt</span>
-      </p>
       <p v-if="selectedStep" class="test__sr" aria-live="polite">
         Étape choisie : {{ stepKindLabel(selectedStep) }}
       </p>
@@ -743,8 +828,7 @@ button.test__last:hover {
 
 .test__tab:focus-visible,
 .test__mode:focus-visible,
-.test__last:focus-visible,
-.test__link:focus-visible {
+.test__last:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -787,20 +871,23 @@ button.test__last:hover {
   min-width: 0;
 }
 
-.test__link {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  cursor: pointer;
+/* Test encore vide (CG3) : la zone entière reçoit l'endpoint glissé. */
+.test__empty {
+  display: grid;
+  place-items: center;
+  min-height: 6rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px dashed var(--color-border-control);
+  border-radius: var(--radius-lg);
+  text-align: center;
+  color: var(--color-muted);
 }
 
-.test__hint {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
+.test__empty--over {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+  background-color: var(--color-accent-soft);
 }
 
 /* « Si une étape échoue », séparé des étapes par un trait (4.2-a). */
@@ -818,15 +905,6 @@ button.test__last:hover {
 .test__segment:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
-}
-
-.test__add {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.75rem;
-  margin: 0.25rem 0 0;
-  padding-left: 0.75rem;
 }
 
 .test__sr {

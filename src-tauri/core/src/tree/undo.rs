@@ -11,6 +11,8 @@ use uuid::Uuid;
 
 use crate::contract::file as contract_file;
 use crate::error::CommandError;
+use crate::flow::store::Entry;
+use crate::request::file;
 
 /// Éléments déplacés, à remettre ; fichiers et dossiers créés, à retirer ; fichiers retirés ou
 /// modifiés, avec leur texte d'avant.
@@ -28,21 +30,33 @@ pub struct Undo {
     /// Schémas et Avant / Après (`extensions.arnod`) à remettre, seulement pour les chemins
     /// touchés : le reste du manifeste, modifié entre-temps, est gardé.
     flows: Vec<FlowUndo>,
+    /// Texte de chaque fichier de `restored` juste après l'action ([`Self::seal`]), dans le même
+    /// ordre ; `None` : elle l'a retiré. Vide : « Annuler » remet tout comme avant.
+    sealed: Vec<Option<String>>,
 }
 
 /// Ce qu'« Annuler » remet dans `extensions.arnod` d'un projet.
 #[derive(Debug, Clone)]
 enum FlowUndo {
-    /// Entrées sous `prefixes` remises comme elles étaient (`entries`).
+    /// Entrées sous `prefixes` remises comme elles étaient (`entries`) ; `after` : ce que l'action
+    /// y a laissé, pour garder ce qui a changé depuis.
     Restore {
         root: PathBuf,
         prefixes: Vec<String>,
-        entries: Vec<(String, String, serde_json::Value)>,
+        entries: Vec<Entry>,
+        after: Option<Vec<Entry>>,
     },
     /// Un déplacement dans le projet, suivi en sens inverse (clés et renvois des autres tests).
     Follow {
         root: PathBuf,
         from: String,
+        to: String,
+    },
+    /// Un déplacement de `from` (projet `source`) vers `to` (projet `target`), ramené.
+    Return {
+        source: PathBuf,
+        from: String,
+        target: PathBuf,
         to: String,
     },
 }
@@ -66,6 +80,13 @@ impl Undo {
     /// Retient un élément déplacé de `from` vers `to`.
     pub fn moved(&mut self, from: PathBuf, to: PathBuf) {
         self.moved.push((from, to));
+    }
+
+    /// Le fichier créé à `to` a remplacé celui de `from`, retiré depuis : c'est un déplacement.
+    /// « Annuler » le ramène au lieu de le retirer, avec ce qui y a changé entre-temps.
+    pub fn relocated(&mut self, from: PathBuf, to: PathBuf) {
+        self.created.retain(|path| *path != to);
+        self.moved(from, to);
     }
 
     /// Retient le texte d'un fichier avant qu'il soit retiré ou modifié (le premier gagne ; un
@@ -101,6 +122,7 @@ impl Undo {
             root: root.to_path_buf(),
             prefixes,
             entries,
+            after: None,
         });
     }
 
@@ -113,8 +135,67 @@ impl Undo {
         });
     }
 
+    /// Retient un déplacement de `from` (projet `source`) vers `to` (projet `target`), ramené par
+    /// « Annuler ».
+    pub fn flows_sent(&mut self, source: &Path, from: &str, target: &Path, to: &str) {
+        self.flows.push(FlowUndo::Return {
+            source: source.to_path_buf(),
+            from: from.to_owned(),
+            target: target.to_path_buf(),
+            to: to.to_owned(),
+        });
+    }
+
+    /// Où est un fichier retenu à `path` : là où l'action l'a déplacé, sinon à sa place.
+    fn current<'a>(&'a self, path: &'a Path) -> &'a Path {
+        self.moved
+            .iter()
+            .find(|(from, _)| from == path)
+            .map_or(path, |(_, to)| to)
+    }
+
+    /// Retient ce que l'action a laissé, une fois finie : « Annuler » ne défera qu'elle
+    /// (`docs/plan-creer-en-glissant.md`, R5). Une requête modifiée depuis garde sa modification
+    /// et ne reprend que son nom, son rang et son lien au contrat d'avant ; un fichier supprimé ou
+    /// déplacé depuis n'est pas recréé.
+    pub fn seal(&mut self) {
+        self.sealed = self
+            .restored
+            .iter()
+            .map(|(path, _)| fs::read_to_string(self.current(path)).ok())
+            .collect();
+        for flow in &mut self.flows {
+            if let FlowUndo::Restore {
+                root,
+                prefixes,
+                after,
+                ..
+            } = flow
+            {
+                *after = Some(crate::flow::store::entries_at(root, prefixes));
+            }
+        }
+    }
+
+    /// Remet le texte du fichier `path`, n° `index` de `restored`.
+    fn restore(&self, index: usize, path: &Path, before: &str) -> Result<(), CommandError> {
+        if let Some(Some(after)) = self.sealed.get(index) {
+            match fs::read_to_string(path) {
+                Ok(now) if now == *after => {}
+                Ok(_) => return put_back(path, before, after),
+                Err(_) if self.current(path) == path => return Ok(()),
+                Err(_) => {}
+            }
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| CommandError::io("Annulation impossible", parent, &e))?;
+        }
+        contract_file::write_text(path, before)
+    }
+
     /// Remet les fichiers : les déplacés reviennent, les créés sont retirés, les autres
-    /// retrouvent leur texte.
+    /// retrouvent leur texte (voir [`Self::seal`] pour ce qui a changé depuis).
     pub fn apply(&self) -> Result<(), CommandError> {
         for path in &self.removed_dirs {
             fs::create_dir_all(path)
@@ -122,7 +203,7 @@ impl Undo {
         }
         for (from, to) in self.moved.iter().rev() {
             if to.exists() && !from.exists() {
-                fs::rename(to, from)
+                bring_back(to, from)
                     .map_err(|e| CommandError::io("Annulation impossible", from, &e))?;
                 crate::watch::settle(to);
                 crate::watch::settle(from);
@@ -146,12 +227,8 @@ impl Undo {
             fs::create_dir_all(path)
                 .map_err(|e| CommandError::io("Annulation impossible", path, &e))?;
         }
-        for (path, text) in &self.restored {
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|e| CommandError::io("Annulation impossible", parent, &e))?;
-            }
-            contract_file::write_text(path, text)?;
+        for (index, (path, text)) in self.restored.iter().enumerate() {
+            self.restore(index, path, text)?;
         }
         for (path, bytes) in &self.restored_files {
             if let Some(parent) = path.parent() {
@@ -168,12 +245,70 @@ impl Undo {
                     root,
                     prefixes,
                     entries,
+                    after: None,
                 } => crate::flow::store::restore_entries(root, prefixes, entries)?,
+                FlowUndo::Restore {
+                    root,
+                    prefixes,
+                    entries,
+                    after: Some(after),
+                } => {
+                    let back = crate::flow::store::entries_since(root, prefixes, entries, after);
+                    crate::flow::store::restore_entries(root, prefixes, &back)?;
+                }
                 FlowUndo::Follow { root, from, to } => crate::flow::store::follow(root, to, from)?,
+                FlowUndo::Return {
+                    source,
+                    from,
+                    target,
+                    to,
+                } => {
+                    crate::flow::store::copy_into(target, to, source, from)?;
+                    crate::flow::store::forget(target, to)?;
+                }
             }
         }
         Ok(())
     }
+}
+
+/// Ramène un élément déplacé ; un fichier parti sur un autre volume (projets de deux disques) est
+/// copié puis retiré.
+fn bring_back(to: &Path, from: &Path) -> std::io::Result<()> {
+    match fs::rename(to, from) {
+        Err(_) if to.is_file() => {
+            fs::copy(to, from)?;
+            fs::remove_file(to)
+        }
+        done => done,
+    }
+}
+
+/// Requête modifiée depuis l'action (`before` et `after` : son texte avant et après elle) : ce que
+/// l'action y avait changé reprend sa valeur d'avant, le reste est gardé. Un fichier devenu
+/// illisible n'est jamais réécrit.
+fn put_back(path: &Path, before: &str, after: &str) -> Result<(), CommandError> {
+    let (Ok(before), Ok(after), Ok(mut now)) = (
+        file::parse(before, path),
+        file::parse(after, path),
+        file::read(path),
+    ) else {
+        return Ok(());
+    };
+    if now.name == after.name {
+        now.name = before.name;
+    }
+    if now.seq == after.seq {
+        now.seq = before.seq;
+    }
+    if now.contract == after.contract {
+        now.contract = before.contract;
+    }
+    file::write(path, &now)?;
+    if now.seq.is_none() {
+        file::clear_rank(path)?;
+    }
+    Ok(())
 }
 
 /// Annulations en attente d'un domaine (sélection, transfert, contrat, environnement) : les

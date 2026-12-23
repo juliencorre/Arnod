@@ -230,6 +230,7 @@ describe("agir sur une requête liée (RC5, R6)", () => {
     await flushPromises();
     const labels = texts('[role="menuitem"]');
     expect(labels).toEqual([
+      "Ajouter à un test▸",
       "Renommer",
       "Dupliquer",
       "Copier ou déplacer…",

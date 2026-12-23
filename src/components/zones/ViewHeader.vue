@@ -37,11 +37,13 @@ withDefaults(
     runLabel: string;
     /** Une exécution est en cours : « ▶ Exécuter… » attend. */
     running?: boolean;
+    /** Rien à exécuter encore (test sans étape). */
+    empty?: boolean;
     menu: MenuItem[];
     /** Nom accessible du menu ⋯ et de son bouton. */
     menuLabel: string;
   }>(),
-  { badge: undefined, running: false },
+  { badge: undefined, running: false, empty: false },
 );
 const tags = defineModel<string[]>("tags", { required: true });
 const emit = defineEmits<{ rename: [name: string]; run: []; menu: [id: string] }>();
@@ -77,7 +79,7 @@ defineExpose({
       <span class="view-head__spacer" :class="`${block}__spacer`" />
       <slot name="actions" />
       <EnvironmentChip :project-id="projectId" />
-      <BaseButton variant="primary" :disabled="running" @click="emit('run')">
+      <BaseButton variant="primary" :disabled="running || empty" @click="emit('run')">
         {{ runLabel }}
       </BaseButton>
       <BaseMenu :items="menu" :label="menuLabel" align="end" @select="emit('menu', $event)">

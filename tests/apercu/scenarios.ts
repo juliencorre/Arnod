@@ -2259,7 +2259,7 @@ function copierDeplacer(): FakeCore {
   wb.folders.add("commandes/v2/Créer une commande");
   wb.requests.set(
     "commandes/v2/Créer une commande/creer.yml",
-    // Appelle POST /orders : le transfert d'un endpoint propose ce dossier et ce test (3.2-c).
+    // Appelle POST /orders : « Ajouter à un test » propose ce dossier et ce test (3.2-c).
     newRequest("Créer la commande", { method: "POST", url: "{{baseUrl}}/orders", seq: 1 }),
   );
   wb.requests.set(
@@ -2292,15 +2292,52 @@ Object.assign(SCENARIOS, {
     },
   },
   "3.2-c": {
-    description: "« Transférer au référentiel de tests… » du menu ⋯ d'un endpoint (3.2-c)",
+    description: "« Ajouter à un test ▸ » du menu ⋯ d'un endpoint, dans la barre latérale (3.2-c)",
     setup: copierDeplacer,
     play: async (g: Gestes) => {
       await ouvrirCommandes(g);
-      await g.cliquer('[aria-label="POST /orders"], [aria-label^="POST /orders,"]');
+      await g.cliquer('button[aria-label="Actions pour Commande simple"]');
+      await g.cliquer('[role="menuitem"]', "Ajouter à un test");
       await g.attendre(150);
-      await g.cliquer(".editor__menu");
-      await g.cliquer('[role="menuitem"]', "Transférer au référentiel de tests…");
-      await g.attendre(150);
+    },
+  },
+  "3.2-c nouveau test": {
+    description: "« Ajouter à un test ▸ Nouveau test… » : nom et dossier proposés (3.2-c)",
+    setup: copierDeplacer,
+    play: async (g: Gestes) => {
+      await ouvrirCommandes(g);
+      await g.cliquer('button[aria-label="Actions pour Commande simple"]');
+      await g.cliquer('[role="menuitem"]', "Ajouter à un test");
+      await g.cliquer('[role="menuitem"][data-level="1"]', "Nouveau test…");
+      await g.attendre(200);
+    },
+  },
+  "3.2-c autre test": {
+    description: "« Ajouter à un test ▸ Autre test… » : recherche parmi tous les tests (3.2-c)",
+    setup: () => {
+      const core = copierDeplacer();
+      for (const [folder, name] of [
+        ["clients", "Créer un client"],
+        ["clients", "Modifier un client"],
+        ["clients", "Supprimer un client"],
+        ["paiements", "Payer par carte"],
+        ["paiements", "Payer en deux fois"],
+        ["paiements", "Rembourser"],
+        ["stock", "Réserver un article"],
+        ["stock", "Libérer un article"],
+      ] as const) {
+        core.workbench.folders.add(folder);
+        core.workbench.folders.add(`${folder}/${name}`);
+        core.workbench.requests.set(`${folder}/${name}/etape.yml`, newRequest(name, { seq: 1 }));
+      }
+      return core;
+    },
+    play: async (g: Gestes) => {
+      await ouvrirCommandes(g);
+      await g.cliquer('button[aria-label="Actions pour Commande simple"]');
+      await g.cliquer('[role="menuitem"]', "Ajouter à un test");
+      await g.cliquer('[role="menuitem"][data-level="1"]', "Autre test…");
+      await g.attendre(200);
     },
   },
   "4.4-a": {
@@ -4378,6 +4415,19 @@ Object.assign(SCENARIOS, {
   "6.4-a": {
     description: "Créer une anomalie depuis l'assertion en échec, préremplie (6.4-a)",
     setup: () => anomalies({ seed: false }),
+    play: async (g: Gestes) => {
+      await envoyerCreation(g);
+      await g.cliquer(".check__link", "Créer une anomalie");
+      await g.attendre(250);
+    },
+  },
+  "6.4-a-produit": {
+    description: "Projet sans version : le produit et sa version naissent avec l'anomalie (6.4-a)",
+    setup: () => {
+      const core = anomalies({ seed: false });
+      core.recette.products[BOUTIQUE_TESTS] = [];
+      return core;
+    },
     play: async (g: Gestes) => {
       await envoyerCreation(g);
       await g.cliquer(".check__link", "Créer une anomalie");

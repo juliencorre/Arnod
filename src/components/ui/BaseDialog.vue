@@ -51,7 +51,9 @@ function sync(open: boolean): void {
   }
 }
 
-watch(() => props.open, sync);
+// Une fois le contenu affiché : le navigateur pose le curseur sur le premier champ, pas sur
+// « Annuler », seul présent avant.
+watch(() => props.open, sync, { flush: "post" });
 onMounted(() => {
   sync(props.open);
 });

@@ -9,7 +9,8 @@ use super::{Action, END, FAIL, Flow, MAX_ATTEMPTS, MAX_INTERVAL_MS, MAX_LOOP, St
 /// (`files`, dans l'ordre du dossier), sans ceux d'un Avant / Après (`owned`, R14) :
 ///
 /// - sans schéma écrit, la liste des requêtes ;
-/// - une étape requête dont le fichier a disparu est retirée, ses renvois passent à sa suite ;
+/// - une étape requête dont le fichier a disparu est retirée, ce qui y menait mène à sa suite ; la
+///   dernière étape répétée d'une boucle est alors celle d'avant ;
 /// - une requête du dossier absente du schéma s'ajoute à la fin ;
 /// - un renvoi vers une étape inconnue vaut « étape suivante » (R2).
 pub fn reconcile(stored: Option<&Flow>, files: &[String], owned: &HashSet<String>) -> Flow {
@@ -100,10 +101,23 @@ pub fn reconcile(stored: Option<&Flow>, files: &[String], owned: &HashSet<String
         }
         index_of.get(target).map(|&index| successor(index))
     };
+    // Suite d'une étape sans renvoi écrit : si celle d'après est partie, c'est la sienne.
+    let implicit = |index: usize| -> Option<String> {
+        if *keep.get(index + 1)? {
+            return None;
+        }
+        let default = (index + 1..keep.len())
+            .find(|&i| keep[i])
+            .map_or(END, |i| stored.steps[i].id.as_str());
+        Some(successor(index + 1)).filter(|target| target != default)
+    };
     let mut steps: Vec<Step> = Vec::new();
-    for (step, _) in stored.steps.iter().zip(&keep).filter(|(_, k)| **k) {
+    for (index, step) in stored.steps.iter().enumerate().filter(|(i, _)| keep[*i]) {
         let mut step = step.clone();
-        step.next = step.next.as_deref().and_then(map_target);
+        step.next = match step.next.as_deref() {
+            Some(target) => map_target(target),
+            None => implicit(index),
+        };
         match &mut step.action {
             Action::Condition { otherwise, .. } => {
                 *otherwise = otherwise.as_deref().and_then(map_target);
@@ -111,8 +125,9 @@ pub fn reconcile(stored: Option<&Flow>, files: &[String], owned: &HashSet<String
             Action::Loop { until, .. } => {
                 *until = until
                     .as_deref()
-                    .and_then(map_target)
-                    .filter(|t| t != END && t != FAIL);
+                    .and_then(|target| index_of.get(target))
+                    .and_then(|&last| (index + 1..=last).rev().find(|&i| keep[i]))
+                    .map(|i| stored.steps[i].id.clone());
             }
             Action::Wait { file, .. } if file.as_deref().is_some_and(|f| !present.contains(f)) => {
                 *file = None;

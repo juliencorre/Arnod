@@ -3,7 +3,8 @@
  * Un test en schéma (4.3-b à 4.3-d) : palette des natures, nœuds, liens « oui » / « non », Départ
  * et fins. Au survol ou au focus d'un lien, un « + » ouvre le choix de la nature (4.3-b bis) ;
  * glisser une nature de la palette sur un lien l'insère à cet endroit, dans le vide elle crée une
- * étape libre (4.3-b ter). Après exécution, le chemin suivi est en vert, la branche non empruntée
+ * étape libre (4.3-b ter) ; un endpoint ou une requête de la barre latérale se dépose de même (plan
+ * « Créer en glissant », CG2). Après exécution, le chemin suivi est en vert, la branche non empruntée
  * en pointillé, les valeurs passées sur les liens (4.3-d). Le cœur insère et reconnecte (R3).
  */
 import { computed, nextTick, ref } from "vue";
@@ -31,6 +32,13 @@ import {
   ZOOM_MIN,
   type LayoutEdge,
 } from "@/lib/flowLayout";
+import {
+  droppedStep,
+  isStepDrag,
+  movedStep,
+  stepDropMode,
+  type StepSource,
+} from "@/lib/requestDrag";
 import { useFlowsStore } from "@/stores/flows";
 import { useNavigationStore } from "@/stores/navigation";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -46,7 +54,11 @@ const props = defineProps<{
   end: TestEnd | null;
   selected: string | null;
 }>();
-const emit = defineEmits<{ select: [id: string] }>();
+const emit = defineEmits<{
+  select: [id: string];
+  /** Requête ou opération déposée sur un lien, ou dans le vide. */
+  receive: [source: StepSource, placement: StepPlacement];
+}>();
 
 const flows = useFlowsStore();
 const navigation = useNavigationStore();
@@ -173,22 +185,60 @@ async function add(kind: PaletteEntry, placement: StepPlacement): Promise<void> 
 }
 
 const dragKind = ref<PaletteEntry | null>(null);
+/** Une requête ou une opération de la barre latérale survole le schéma (CG2). */
+const incoming = ref(false);
+/** Chaque lien montre « Insérer ici ». */
+const dropping = computed(() => dragKind.value !== null || incoming.value);
+/** Lien sous le pointeur pendant le glisser, mis en avant : l'étape ira là (4.3-b ter). */
+const over = ref<string | null>(null);
 
 function onDragStart(event: DragEvent, kind: PaletteEntry): void {
   dragKind.value = kind;
   event.dataTransfer?.setData("text/plain", kind);
 }
 
-function onEdgeDrop(edge: LayoutEdge): void {
-  const kind = dragKind.value;
-  dragKind.value = null;
-  if (kind) void add(kind, placementOf(edge));
+/** L'étape glissée est déjà au bout de ce lien : l'y déposer ne changerait rien (R7). */
+function isOwn(event: DragEvent, edge: LayoutEdge | null): boolean {
+  if (edge === null) return false;
+  const step = props.flow.steps[movedStep(event, props.projectId, props.path, props.flow.steps)];
+  return step !== undefined && (edge.from === step.id || edge.to === step.id);
 }
 
-function onCanvasDrop(): void {
+/**
+ * Survol d'un lien, ou du vide (`edge` nul) : une nature de la palette, une requête ou une
+ * opération s'y dépose ; tout autre glisser est refusé.
+ */
+function onDragOver(event: DragEvent, edge: LayoutEdge | null): void {
+  over.value = null;
+  if (dragKind.value === null) {
+    if (!isStepDrag(event)) return;
+    incoming.value = true;
+    if (isOwn(event, edge)) return;
+    if (event.dataTransfer) event.dataTransfer.dropEffect = stepDropMode(event);
+  }
+  event.preventDefault();
+  over.value = edge?.key ?? null;
+}
+
+function onDragLeave(event: DragEvent): void {
+  const next = event.relatedTarget;
+  if (next instanceof Node && canvas.value?.contains(next)) return;
+  incoming.value = false;
+  over.value = null;
+}
+
+function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
+  const placement: StepPlacement = edge === null ? { kind: "free" } : placementOf(edge);
   const kind = dragKind.value;
   dragKind.value = null;
-  if (kind) void add(kind, { kind: "free" });
+  incoming.value = false;
+  over.value = null;
+  if (kind) {
+    void add(kind, placement);
+    return;
+  }
+  const source = isOwn(event, edge) ? null : droppedStep(event);
+  if (source) emit("receive", source, placement);
 }
 
 /** Résumé d'un test arrêté (4.3-d) : l'étape et la raison. */
@@ -259,13 +309,13 @@ function opener(id: string): { label: string; run: () => void } | null {
       </p>
     </aside>
 
-    <!-- Un dépôt n'est accepté que d'une nature de la palette : tout autre glisser est refusé. -->
     <div
       ref="canvas"
       class="canvas"
       @wheel="onWheel"
-      @dragover="dragKind !== null && $event.preventDefault()"
-      @drop.prevent="onCanvasDrop"
+      @dragover="onDragOver($event, null)"
+      @dragleave="onDragLeave"
+      @drop.prevent="onDrop($event, null)"
     >
       <div
         class="board"
@@ -300,7 +350,7 @@ function opener(id: string): { label: string; run: () => void } | null {
             :key="edge.key"
             :d="edgePath(edge)"
             class="links__path"
-            :class="`links__path--${edgeState(edge)}`"
+            :class="[`links__path--${edgeState(edge)}`, { 'links__path--over': over === edge.key }]"
             marker-end="url(#flow-arrow)"
           />
         </svg>
@@ -378,14 +428,14 @@ function opener(id: string): { label: string; run: () => void } | null {
             v-if="!edge.back"
             type="button"
             class="edge__plus"
-            :class="{ 'edge__plus--drop': dragKind !== null }"
+            :class="{ 'edge__plus--drop': dropping, 'edge__plus--over': over === edge.key }"
             :style="{ left: `${edge.mid[0]}px`, top: `${edge.mid[1]}px` }"
             :aria-label="`Insérer une étape entre « ${label(edge.from)} » et « ${label(edge.to)} »`"
             @click.stop="openPicker(edge)"
-            @dragover.stop="dragKind !== null && $event.preventDefault()"
-            @drop.prevent.stop="onEdgeDrop(edge)"
+            @dragover.stop="onDragOver($event, edge)"
+            @drop.prevent.stop="onDrop($event, edge)"
           >
-            {{ dragKind !== null ? "Insérer ici" : "+" }}
+            {{ dropping ? "Insérer ici" : "+" }}
           </button>
         </template>
 
@@ -594,6 +644,13 @@ function opener(id: string): { label: string; run: () => void } | null {
   stroke-dasharray: 5 4;
 }
 
+/* Lien visé par un glisser : le même accent que le trait de la liste. */
+.links__path--over {
+  stroke: var(--color-accent);
+  stroke-width: 2.5;
+  stroke-dasharray: 5 4;
+}
+
 .links__head {
   fill: var(--color-border-strong);
 }
@@ -737,6 +794,13 @@ function opener(id: string): { label: string; run: () => void } | null {
 .edge__plus--drop {
   border-style: dashed;
   color: var(--color-link);
+}
+
+.edge__plus--over {
+  border-style: solid;
+  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+  background: var(--color-accent);
 }
 
 .board__picker {

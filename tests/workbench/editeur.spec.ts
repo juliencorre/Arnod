@@ -176,12 +176,12 @@ describe("ligne de titre (X1, X8)", () => {
     await app.get(".editor__menu").trigger("click");
     await flushPromises();
     expect(app.findAll('[role="menuitem"]').map((i) => i.text())).toEqual([
+      // 3.2-c : une copie de l'endpoint entre dans un test.
+      "Ajouter à un test▸",
       "Ajouter une description",
       "Renommer",
       "Dupliquer",
       "Copier ou déplacer…",
-      // 3.2-c, 3.2-d : le transfert d'un endpoint part de son menu ⋯.
-      "Transférer au référentiel de tests…",
       "Transférer vers les templates…",
       "Délier du contrat",
       "Mettre à la corbeille",

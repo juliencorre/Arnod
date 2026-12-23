@@ -2683,8 +2683,13 @@ export type TransferMode = "copy" | "move";
 export type TransferTarget =
   /** Dossier du référentiel (`""` : racine du projet). */
   | { kind: "folder"; folder: string }
-  /** Test, à la place `position` (0 : avant la première étape). */
+  /**
+   * Test, à la place `position` parmi toutes les étapes de son schéma, la requête comprise si elle
+   * en est une (0 : avant la première étape).
+   */
   | { kind: "step"; test: string; position: number }
+  /** Test, à la place montrée par le trait du dépôt : au début, sur un lien, à la fin ou libre. */
+  | { kind: "place"; test: string; placement: StepPlacement }
   /** Opération d'un contrat du projet (`contracts/…`, `POST /orders`). */
   | { kind: "operation"; contract: string; operation: string }
   /** Nouveau test `name` créé dans `folder` (`""` : racine), la requête en étape 1 (2.2-b, 3.2-c). */
@@ -2709,6 +2714,7 @@ export interface FolderTarget {
 export interface TestTarget {
   path: string;
   name: string;
+  /** Noms de toutes les étapes du schéma, dans l'ordre (conditions, scripts, templates compris). */
   steps: string[];
   /** Place actuelle de la requête dans ce test. */
   current: number | null;
@@ -4387,10 +4393,15 @@ export type AnomalyVersionChoice = { product: string; version: string; label: st
 
 export type OpenAnomaly = { id: string; title: string };
 
+/** Produit et version à créer avec l'anomalie, dans un projet qui n'a aucune version (6.4-a). */
+export type NewAnomalyPlace = { product: string; version: string };
+
 /** Brouillon prérempli (6.4-a), ou l'anomalie ouverte qui signale déjà l'échec (6.4-a bis). */
 export type AnomalyProposal = {
   draft: AnomalyDraft;
   versions: AnomalyVersionChoice[];
+  /** Aucune version où la ranger : ce que la fenêtre propose à la place de la liste. */
+  newPlace: NewAnomalyPlace | null;
   attachments: string[];
   existing: OpenAnomaly | null;
 };
