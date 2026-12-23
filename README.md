@@ -159,11 +159,11 @@ Cas C1 à C12 de [`docs/plan-contrats-services.md`](docs/plan-contrats-services.
 | ID       | Comportement                                                                                                                                                                           |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | C1 à C4  | « + Ajouter un contrat » : importer un fichier, coller un contrat, le lire à une adresse ou en créer un vide ; OpenAPI 3.0, 3.1 ou Swagger 2.0, JSON ou YAML, rangé dans `contracts/`. |
-| C5       | Onglet du contrat : version, format, serveurs, opérations groupées par tag, couverture « n opérations · m avec requête ».                                                              |
-| C6, C7   | « Créer les requêtes » : une requête prête à envoyer par opération cochée (exemples, authentification, assertions), liée au contrat ; `baseUrl` vide prend le serveur du contrat.      |
+| C5       | Page du contrat : nom et version, ses endpoints à gauche, l'endpoint choisi à droite ; format et serveurs avec sa source.                                                              |
+| C6, C7   | « Créer les requêtes » : une requête prête à envoyer par opération (exemples, authentification, assertions), liée au contrat ; `baseUrl` vide prend le serveur du contrat.             |
 | C8       | Toute requête liée est vérifiée « conforme au contrat » : statut prévu et corps conforme au schéma, avec le chemin du premier écart ; « Délier » retire le lien.                       |
-| C9       | Vue « Source » : texte modifiable, enregistré seulement s'il reste un contrat lisible (Ctrl+S), ou remplacé par un fichier.                                                            |
-| C10      | « Exécuter » lance le run des requêtes du contrat.                                                                                                                                     |
+| C9       | « Source », sous le « ⋯ » du contrat : texte modifiable, enregistré seulement s'il reste un contrat lisible (Ctrl+S), ou remplacé par un fichier.                                      |
+| C10      | « Exécuter tout » joue les requêtes du contrat, dans sa page ; ▶ de la barre latérale ouvre l'onglet du run.                                                                           |
 | C11, C12 | Contrat mis à la corbeille ; requêtes dont l'opération a disparu signalées « hors contrat ».                                                                                           |
 | RC1, RC2 | Dans la barre latérale, un contrat se déplie en ressources, opérations et requêtes ; un clic sur une opération ouvre son endpoint.                                                     |
 | RC3, RC4 | Une opération sans requête est estompée : un clic crée sa requête et l'ouvre ; la requête active est révélée sous son contrat.                                                         |
@@ -245,6 +245,22 @@ et 4.11-a).
 | PT7, PT13 | « + Étape » ajoute une requête, curseur dans l'adresse ; « ▾ » propose les autres natures.                                                                            |
 | PT8, PT10 | Une valeur reçue se glisse dans un champ d'une étape qui suit, ou s'y utilise d'un clic : la variable est créée et insérée, « Annuler » défait les deux.              |
 | PT9       | Glissée sur « Assertions » ou « Variables », elle devient une assertion ou une variable.                                                                              |
+
+### Page d'un contrat
+
+Cas CO1 à CO12 de [`docs/plan-contrat-une-page.md`](docs/plan-contrat-une-page.md) (écrans 3.1-e à
+3.1-g et 6.6-c).
+
+| ID         | Comportement                                                                                                                                          |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CO1, CO8   | Une barre : nom, version, dernière exécution, « ▶ Exécuter tout » ; « ⋯ » garde générer des tests, créer un mock, sécurité et la source.              |
+| CO2, CO3   | Les endpoints à gauche, l'endpoint choisi à droite : sa requête et sa réponse se modifient sur place, deux endpoints s'essaient sans ouvrir d'onglet. |
+| CO4        | Une opération sans requête est estompée : un clic crée sa requête et la montre ; « + Créer les requêtes » crée toutes celles qui manquent.            |
+| CO5        | L'exécution reste dans la page : chaque endpoint porte son résultat, sa réponse se lit à droite.                                                      |
+| CO6        | « Ajouter à un test ▾ », ou glisser l'endpoint dans un test : il y est copié et reste dans son contrat.                                               |
+| CO7        | Un endpoint garde son onglet : la barre latérale et la recherche l'y ouvrent, avec le même brouillon et la même réponse.                              |
+| CO9, CO10  | Quand la version change, une bande compare les deux et mène aux tests à revoir ; au-delà de quinze endpoints, un filtre.                              |
+| CO11, CO12 | Réponse à côté, dessous ou dans sa fenêtre ; fermer l'onglet enregistre d'abord les endpoints et la source.                                           |
 
 ### Barre latérale du projet
 
