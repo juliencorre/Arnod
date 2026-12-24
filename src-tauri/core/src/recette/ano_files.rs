@@ -16,6 +16,7 @@ use super::products::Products;
 use super::{RECETTE_DIR, REQUIREMENT_TAG, store, versions};
 use crate::error::{CommandError, CommandErrorKind};
 use crate::opencollection::yaml;
+use crate::request::assertions::AssertionResult;
 use crate::request::model::{Operator, Request, Scalar};
 use crate::results::RequestResult;
 use crate::tree::{self, undo::Undo};
@@ -443,6 +444,11 @@ fn expected_line(request: Option<&Request>, id: &str, target: &str) -> String {
     }
 }
 
+/// « POST /orders » : ce qu'appelle une requête, sans son serveur.
+pub(super) fn endpoint_of(request: &Request) -> String {
+    format!("{} {}", request.method.as_str(), url_path(&request.url))
+}
+
 /// Chemin d'une adresse : `{{baseUrl}}/orders/{{id}}` → `/orders/{{id}}`.
 fn url_path(url: &str) -> String {
     let rest = url
@@ -570,6 +576,23 @@ pub fn propose_finding(
     }
 }
 
+/// Assertions en échec d'un résultat : ce qu'une anomalie signale (AN1).
+fn failed_checks(result: &RequestResult) -> Vec<&AssertionResult> {
+    result.outcome.as_ref().map_or_else(Vec::new, |outcome| {
+        outcome
+            .assertions
+            .iter()
+            .filter(|a| !a.passed && !a.ignored)
+            .collect()
+    })
+}
+
+/// Une anomalie peut partir de ce résultat, reçu sur `environment`.
+pub fn reportable(result: &RequestResult, environment: &str) -> bool {
+    let sent = result.outcome.as_ref().and_then(|o| o.sent.as_ref());
+    sent.is_some_and(|s| s.environment == environment) && !failed_checks(result).is_empty()
+}
+
 /// Ce que porte un résultat en échec, et le brouillon d'une anomalie (AN1, 6.4-a).
 pub fn propose(
     root: &Path,
@@ -581,11 +604,7 @@ pub fn propose(
             "Envoyez d'abord la requête : l'anomalie part d'un résultat en échec.",
         ));
     };
-    let failed: Vec<_> = outcome
-        .assertions
-        .iter()
-        .filter(|a| !a.passed && !a.ignored)
-        .collect();
+    let failed = failed_checks(result);
     if failed.is_empty() {
         return Err(invalid(
             "Ce résultat n'a pas d'assertion en échec : rien à signaler.",
@@ -618,7 +637,7 @@ pub fn propose(
         .sent
         .as_ref()
         .map(|s| format!("{} {}", s.method, url_path(&s.url)))
-        .or_else(|| request.map(|r| format!("{} {}", r.method.as_str(), url_path(&r.url))));
+        .or_else(|| request.map(endpoint_of));
     let name = test
         .as_ref()
         .map(|t| t.name.clone())

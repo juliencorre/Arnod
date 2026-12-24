@@ -68,12 +68,12 @@ describe("SplitButton", () => {
       props: { label: "+ Variable", other: "Autre variable", items: ITEMS, variant: "primary" },
       attachTo: document.body,
     });
-    expect(wrapper.get(".split__other").classes()).toContain("button--primary");
+    expect(wrapper.get(".split__main").classes()).toContain("button--primary");
     const file = "src/components/ui/SplitButton.vue";
-    const line = ".split__other.button--primary::before";
-    expect(cssValue(file, line, "width")).toBe("1px");
-    expect(cssValue(file, line, "background")).toContain("currentColor");
-    // En contour, le bord droit de l'action fait ce trait : « ▾ » n'en ajoute pas un second.
+    // Le bord droit de l'action fait ce trait, teinté en plein : « ▾ » n'en ajoute pas un second.
+    expect(cssValue(file, ".split__main.button--primary", "border-right-color")).toContain(
+      "currentColor",
+    );
     expect(cssValue(file, ".split__other", "border-left-width")).toBe("0");
   });
 });

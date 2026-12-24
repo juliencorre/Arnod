@@ -10,6 +10,9 @@ use crate::error::{CommandError, CommandErrorKind};
 
 /// Format des fichiers de validation, de campagne, d'exécution et de plan.
 pub const FORMAT: u32 = 1;
+/// Format d'une campagne qui suit des dossiers du référentiel (`docs/plan-recette-courte.md`, R3) :
+/// une version d'Arnod qui ne les connaît pas refuse de la réécrire, au lieu d'en perdre les tests.
+pub const FOLDERS_FORMAT: u32 = 2;
 
 const fn format() -> u32 {
     FORMAT
@@ -54,6 +57,10 @@ pub struct Campaign {
     /// Plan de test d'origine (son identifiant) : ses dossiers et tests sont repris à chaque lecture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
+    /// Dossiers du référentiel suivis en entier, « » (vide) pour tout le référentiel : un test
+    /// ajouté rejoint la prochaine exécution (`docs/plan-recette-courte.md`, R3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<String>,
     /// Tests exclus d'un environnement : nom de l'environnement → chemins.
     #[serde(default)]
     pub excluded: BTreeMap<String, Vec<String>>,
@@ -62,6 +69,22 @@ pub struct Campaign {
     pub conclusions: BTreeMap<String, String>,
     #[serde(default)]
     pub closed: bool,
+}
+
+impl Campaign {
+    /// Le format le plus ancien qui dit tout de cette campagne.
+    pub fn needed_format(&self) -> u32 {
+        if self.folders.is_empty() {
+            FORMAT
+        } else {
+            FOLDERS_FORMAT
+        }
+    }
+
+    /// La campagne joue tout le référentiel.
+    pub fn is_whole(&self) -> bool {
+        self.folders.iter().any(String::is_empty)
+    }
 }
 
 /// Résultat d'un test dans une exécution.
@@ -94,6 +117,10 @@ pub struct ExecutedTest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub step: Option<String>,
+    /// Son numéro dans le test ; absent d'une exécution faite avant qu'il soit gardé.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub step_number: Option<usize>,
     /// Durée du test, en millisecondes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -113,6 +140,7 @@ impl ExecutedTest {
             category: None,
             cause: None,
             step: None,
+            step_number: None,
             duration_ms: None,
             recategorized: None,
         }
@@ -184,6 +212,9 @@ pub struct KnownTest {
     pub name: String,
     pub tags: Vec<String>,
     pub version: Option<String>,
+    /// Le test vaut pour la version métier de la campagne (`versions::applicable`) ; toujours vrai
+    /// quand le référentiel est lu sans version.
+    pub applies: bool,
 }
 
 fn invalid(message: impl Into<String>) -> CommandError {
@@ -223,8 +254,9 @@ fn has_tag(test: &KnownTest, tags: &[String]) -> bool {
     })
 }
 
-/// Tests d'une campagne (CP2, 4.9-c), dans l'ordre du référentiel : choisis, étiquetés, ou du
-/// plan d'origine ; puis les chemins choisis qui n'existent plus (`missing`).
+/// Tests d'une campagne (CP2, 4.9-c), dans l'ordre du référentiel : choisis, étiquetés, du plan
+/// d'origine, ou des dossiers suivis, dont seuls ceux qui valent pour sa version
+/// (`docs/plan-recette-courte.md`, R3) ; puis les chemins choisis qui n'existent plus (`missing`).
 pub fn campaign_tests(
     campaign: &Campaign,
     plan: Option<&Plan>,
@@ -239,6 +271,7 @@ pub fn campaign_tests(
             campaign.tests.contains(&t.path)
                 || from_plan.contains(&t.path)
                 || (!campaign.tags.is_empty() && has_tag(t, &campaign.tags))
+                || (t.applies && campaign.folders.iter().any(|f| under(&t.path, f)))
         })
         .map(|t| t.path.clone())
         .collect();

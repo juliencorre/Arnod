@@ -1,20 +1,21 @@
 /**
  * V7 lot E1 : anomalies (docs/plan-v7.md, 6.4-a à 6.4-e), sur le faux cœur : « Créer une
  * anomalie » depuis une assertion en échec (préremplie), « Ajouter à ANO-… » quand une est
- * ouverte, la section et le tableau par version et environnement, le suivi (statut, commentaire)
- * et la clôture par un rejeu réussi. Les règles sont testées côté Rust
+ * ouverte, puis une anomalie dans son onglet : le suivi (statut, commentaire) et la clôture par un
+ * rejeu réussi. Leur liste est dans `anomaly-page.spec.ts` ; les règles sont testées côté Rust
  * (`core/src/recette/anomalies_tests.rs`).
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { age, matches, nextStatuses, openClosed, shortDate } from "@/lib/anomalies";
-import type { AnomalySummary } from "@/types/ipc";
+import { age, nextStatuses, shortDate } from "@/lib/anomalies";
+import { useAnomaliesStore } from "@/stores/anomalies";
 
 import { boutiqueAnomalies } from "../fakeAnomalies";
 import type { FakeCore } from "../fakeCore";
 import { boutique } from "../fakeRecette";
+import { boutiqueRequirements } from "../fakeRequirements";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
 import { newRequest, okOutcome } from "../fakeWorkbench";
@@ -109,16 +110,10 @@ function dialogButton(label: string): HTMLButtonElement {
   return button;
 }
 
-/** Choisit une option de l'un des deux filtres du tableau, par sa valeur. */
-async function pick(label: string, value: string): Promise<void> {
-  await page().get(`.anl [aria-label="${label}"] input[value="${value}"]`).setValue(true);
-  await flushPromises();
-}
-
+/** Une anomalie dans son onglet, comme l'ouvre un lien. */
 async function openAnomalyTab(id: string): Promise<void> {
-  await click(page(), ".anoms__row", "Toutes les anomalies");
-  await pick("Statut des anomalies", "all");
-  await click(page(), ".anl__id", id);
+  await useAnomaliesStore().openAnomaly(BOUTIQUE_TESTS, id);
+  await flushPromises();
 }
 
 /** Boutons pleins de la page montrée. */
@@ -136,14 +131,7 @@ describe("anomalies : affichage (pur)", () => {
     expect(nextStatuses("rejected")).toEqual(["inProgress"]);
   });
 
-  it("filtre, compte et date comme 6.4-b", () => {
-    const a = { status: "acknowledged" } as AnomalySummary;
-    expect(matches(a, "open")).toBe(true);
-    expect(matches(a, "created")).toBe(true);
-    expect(matches({ ...a, status: "rejected" }, "closed")).toBe(true);
-    expect(openClosed(4, 3)).toBe("4 ouvertes · 3 clôturées");
-    expect(openClosed(0, 0)).toBe("0 ouverte");
-    expect(openClosed(1, 1)).toBe("1 ouverte · 1 clôturée");
+  it("date et dit l'âge comme 6.4-b", () => {
     const now = Date.UTC(2026, 10, 6, 12, 5);
     expect(age("2026-11-06T10:05", now)).toBe("2 h");
     expect(age("2026-11-02T10:05", now)).toBe("4 j");
@@ -281,49 +269,8 @@ describe("signaler sans produit (6.4-a, docs/plan-creer-en-glissant.md, CG9)", (
   });
 });
 
-describe("suivre les anomalies (6.4-b, AN2)", () => {
-  it("la section range par version ; le tableau filtre par statut et par environnement", async () => {
-    await open(true);
-    const section = page().get('section[aria-label="Anomalies de boutique-tests"]');
-    expect(section.text()).toContain("Boutique v3");
-    await click(page(), ".anoms__row", "Boutique v3");
-    const tab = page().get(".anl");
-    expect(tab.get(".page-bar h2").text()).toBe("Boutique v3");
-    expect(tab.get(".page-bar .fact").text()).toBe("3 ouvertes");
-    expect(tab.text()).toContain("3 ouvertes · 1 clôturée");
-    const filters = tab
-      .findAll('[aria-label="Statut des anomalies"] label')
-      .map((f) => f.text().replace(/\s+/g, " "));
-    expect(filters).toEqual([
-      "Ouvertes 3",
-      "Créées 1",
-      "En correction 1",
-      "À vérifier 1",
-      "Clôturées 1",
-      "Toutes",
-    ]);
-    expect(tab.findAll("tbody tr").map((r) => r.get(".anl__id").text())).toEqual([
-      "ANO-0042",
-      "ANO-0040",
-      "ANO-0038",
-    ]);
-    await pick("Statut des anomalies", "closed");
-    expect(page().findAll(".anl tbody tr")).toHaveLength(1);
-    expect(page().get(".anl tbody").text()).toContain("Clôturée");
-    // Un environnement sans anomalie : le tableau le dit ; « Tous » les rend.
-    await pick("Environnement", "Local");
-    expect(page().find(".anl tbody").exists()).toBe(false);
-    expect(page().get(".anl .page__body").text()).toContain("Aucune anomalie ici.");
-    expect(page().get(".page-bar .fact").text()).toBe("aucune ouverte");
-    await pick("Environnement", "");
-    expect(page().findAll(".anl tbody tr")).toHaveLength(1);
-    // Le cycle est derrière « ? » ; « Anomalies › » ramène à toutes les versions.
-    expect(page().get(".page-bar .help__text").text()).toContain("Créée → Prise en compte");
-    await click(page(), ".page-bar__crumb", "Anomalies");
-    expect(page().get(".page-bar h2").text()).toBe("Anomalies");
-  });
-
-  it("change le statut avec le commentaire saisi, puis commente (6.4-c)", async () => {
+describe("suivre une anomalie dans son onglet (6.4-c, AN2)", () => {
+  it("change le statut avec le commentaire saisi, puis commente", async () => {
     const core = await open(true);
     await openAnomalyTab("ANO-0042");
     const tab = page().get(".ano");
@@ -331,11 +278,11 @@ describe("suivre les anomalies (6.4-b, AN2)", () => {
     expect(tab.get(".page-bar .state-tag").text()).toBe("Créée");
     expect(tab.get(".page__facts").text()).toContain(RECETTE);
     expect(filled()).toEqual(["▶ Rejouer le test"]);
-    expect(tab.get(".ano__step--now").text()).toBe("Créée");
+    expect(tab.get(".anosheet__step--now").text()).toBe("Créée");
     expect(tab.text()).toContain("POST /orders");
     // « Commenter » n'est là que lorsqu'il y a de quoi.
-    expect(page().find(".ano__send").exists()).toBe(false);
-    await tab.get(".ano__comment").setValue("Reproduit chez le fabricant.");
+    expect(page().find(".follow__send").exists()).toBe(false);
+    await tab.get(".follow__comment").setValue("Reproduit chez le fabricant.");
     await click(page(), ".page-bar button", "Changer le statut");
     const items = page().findAll('[role="menuitem"]');
     expect(items.map((i) => i.text())).not.toContain("Clôturée");
@@ -343,11 +290,49 @@ describe("suivre les anomalies (6.4-b, AN2)", () => {
     const a = core.anomalies.projects[BOUTIQUE_TESTS]?.get("ANO-0042");
     expect(a?.status).toBe("acknowledged");
     expect(a?.history.at(-1)?.text).toBe("Reproduit chez le fabricant.");
-    expect(page().get(".ano__step--now").text()).toBe("Prise en compte");
+    expect(page().get(".anosheet__step--now").text()).toBe("Prise en compte");
 
-    await page().get(".ano__comment").setValue("Livraison prévue en 3.0.4.");
-    await click(page(), ".ano__send", "Commenter");
-    expect(page().get(".ano__history").text()).toContain("« Livraison prévue en 3.0.4. »");
+    await page().get(".follow__comment").setValue("Livraison prévue en 3.0.4.");
+    await click(page(), ".follow__send", "Commenter");
+    // Le plus récent d'abord ; le champ se vide.
+    expect(page().get(".follow__event").text()).toContain("« Livraison prévue en 3.0.4. »");
+    expect(page().get<HTMLTextAreaElement>(".follow__comment").element.value).toBe("");
+  });
+
+  it("un commentaire en cours survit à un changement d'onglet (R7)", async () => {
+    await open(true);
+    await openAnomalyTab("ANO-0042");
+    await page().get(".follow__comment").setValue("À relire avec le fabricant.");
+    await openAnomalyTab("ANO-0040");
+    expect(page().get<HTMLTextAreaElement>(".follow__comment").element.value).toBe("");
+    await openAnomalyTab("ANO-0042");
+    expect(page().get<HTMLTextAreaElement>(".follow__comment").element.value).toBe(
+      "À relire avec le fabricant.",
+    );
+  });
+
+  it("montre l'exécution d'origine, et l'exigence qu'elle cite s'ouvre", async () => {
+    await open(true, (c) => {
+      const found = c.anomalies.projects[BOUTIQUE_TESTS]?.get("ANO-0042");
+      if (found) found.origin.requirement = "EX-SEC-003";
+      boutiqueRequirements(c.requirements, BOUTIQUE_TESTS);
+    });
+    await openAnomalyTab("ANO-0042");
+    const rows = page()
+      .findAll(".anosheet .page__rows > div")
+      .map((row) => [row.get("dt").text(), row.get("dd").text().replace(/\s+/g, " ")]);
+    expect(rows.map(([name]) => name)).toEqual(["Test", "Endpoint", "Exigence"]);
+    expect(rows[0]?.[1]).toMatch(/^Créer une commande · commandes \/ v2 · 06\/11\/2026 à /);
+    expect(rows[1]?.[1]).toBe("POST /orders commandes v2.4.0");
+    expect(rows[2]?.[1]).toBe("EX-SEC-003 Jeton obligatoire sur toutes les routes");
+    await click(page(), ".anosheet .link", "EX-SEC-003");
+    expect(page().get(".page-bar h2").text()).toBe("Jeton obligatoire sur toutes les routes");
+  });
+
+  it("une anomalie introuvable dit pourquoi, au lieu d'attendre", async () => {
+    await open(true);
+    await openAnomalyTab("ANO-0999");
+    expect(page().get(".ano [role=alert]").text()).toContain("ANO-0999");
   });
 });
 
@@ -384,10 +369,10 @@ describe("clôturer par rejeu (6.4-d, 6.4-e, R7)", () => {
     const a = core.anomalies.projects[BOUTIQUE_TESTS]?.get("ANO-0038");
     expect(a?.status).toBe("closed");
     expect(a?.resolution).toMatchObject({ kind: "fixed", fixedIn: "3.0.4", cause: "code" });
-    expect(page().get(".ano__step--now").text()).toBe("Clôturée");
+    expect(page().get(".anosheet__step--now").text()).toBe("Clôturée");
     expect(page().find(".closing").exists()).toBe(false);
     expect(filled()).toEqual([]);
-    expect(page().get(".ano__resolved").text()).toContain("Corrigée en 3.0.4");
+    expect(page().get(".anosheet__resolved").text()).toContain("Corrigée en 3.0.4");
   });
 
   it("un rejeu en échec refuse la clôture et propose « Réouvrir en correction »", async () => {
@@ -396,12 +381,12 @@ describe("clôturer par rejeu (6.4-d, 6.4-e, R7)", () => {
     });
     await openAnomalyTab("ANO-0038");
     await click(page(), ".page-bar button", "▶ Rejouer le test");
-    const failed = page().get(".ano__failed");
-    expect(failed.text()).toContain("✗ Rejeu en échec");
+    const failed = page().get(".anosheet__failed");
+    expect(failed.text()).toContain("✕ Rejeu en échec");
     expect(failed.text()).toContain("la clôture est refusée");
     expect(page().find(".closing").exists()).toBe(false);
-    await click(page(), ".ano__failed button", "Réouvrir en correction");
+    await click(page(), ".anosheet__failed button", "Réouvrir en correction");
     expect(core.anomalies.projects[BOUTIQUE_TESTS]?.get("ANO-0038")?.status).toBe("inProgress");
-    expect(page().find(".ano__failed").exists()).toBe(false);
+    expect(page().find(".anosheet__failed").exists()).toBe(false);
   });
 });

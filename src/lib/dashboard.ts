@@ -115,12 +115,6 @@ export function filterCounts(rows: FailureRow[]): Record<FailureFilter, number> 
   };
 }
 
-/** En-tête du détail d'un échec : « DÉFAUT PRODUIT · DEPUIS E1 ». */
-export function failureHeading(row: FailureRow): string {
-  const since = row.since === null ? "" : ` · depuis E${String(row.since)}`;
-  return `${CATEGORY_LABELS[row.category]}${since}`;
-}
-
 /** Hauteur d'une barre (0 à 100) d'après une part : 0 donne une barre vide. */
 export function barHeight(value: number, max: number): number {
   if (max <= 0) return 0;

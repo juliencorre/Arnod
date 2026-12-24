@@ -66,7 +66,11 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
       return { name: recette.tabName(content), badge: "PROD", dirty: false };
     }
     if (content.kind === "requirements" || content.kind === "requirement") {
-      return { name: requirements.tabName(content), badge: "EXIG", dirty: false };
+      return {
+        name: requirements.tabName(content),
+        badge: "EXIG",
+        dirty: requirements.hasDraft(content),
+      };
     }
     if (content.kind === "validation" || content.kind === "campaign") {
       return { name: campaigns.tabName(content), badge: "CAMP", dirty: false };

@@ -12,10 +12,12 @@ use serde::{Deserialize, Serialize};
 
 use super::RECETTE_DIR;
 use super::campaigns::{
-    self, Campaign, Evolution, ExecutedTest, Execution, FORMAT, KnownTest, Plan, TestOutcome,
-    Validation, Verdict,
+    self, Campaign, Evolution, ExecutedTest, Execution, FOLDERS_FORMAT, FORMAT, KnownTest, Plan,
+    TestOutcome, Validation, Verdict,
 };
+use super::failures::{self, FailureRow, HistoryPoint};
 use super::products::{Products, VersionState};
+use super::versions::{self, TestTag};
 use crate::error::{CommandError, CommandErrorKind};
 use crate::opencollection::yaml;
 use crate::tree::undo::Undo;
@@ -59,11 +61,20 @@ pub(super) fn validation_dir(root: &Path, version: &str) -> Result<PathBuf, Comm
     Ok(validations_dir(root).join(check_id(version)?))
 }
 
-fn campaign_file(root: &Path, version: &str, id: &str) -> Result<PathBuf, CommandError> {
+/// La version a déjà sa validation.
+pub(super) fn has_validation(root: &Path, version: &str) -> bool {
+    validation_dir(root, version).is_ok_and(|dir| dir.join(VALIDATION_FILE).exists())
+}
+
+pub(super) fn campaign_file(root: &Path, version: &str, id: &str) -> Result<PathBuf, CommandError> {
     Ok(validation_dir(root, version)?.join(format!("{}.yml", check_id(id)?)))
 }
 
-fn executions_dir(root: &Path, version: &str, campaign: &str) -> Result<PathBuf, CommandError> {
+pub(super) fn executions_dir(
+    root: &Path,
+    version: &str,
+    campaign: &str,
+) -> Result<PathBuf, CommandError> {
     Ok(validation_dir(root, version)?
         .join(EXECUTIONS_DIR)
         .join(check_id(campaign)?))
@@ -86,11 +97,24 @@ pub(super) fn relative(root: &Path, path: &Path) -> String {
 
 /// Lit un fichier de la recette ; illisible ou d'un format plus récent : une erreur (R1).
 pub(super) fn read_yaml<T: DeserializeOwned>(root: &Path, path: &Path) -> Result<T, CommandError> {
+    read_up_to(root, path, FORMAT)
+}
+
+/// Lit une campagne, qu'elle suive ou non des dossiers du référentiel.
+fn read_campaign(root: &Path, path: &Path) -> Result<Campaign, CommandError> {
+    read_up_to(root, path, FOLDERS_FORMAT)
+}
+
+fn read_up_to<T: DeserializeOwned>(
+    root: &Path,
+    path: &Path,
+    format: u32,
+) -> Result<T, CommandError> {
     let value = yaml::read(path)?;
     let newer = value
         .get("format")
         .and_then(serde_json::Value::as_u64)
-        .is_some_and(|f| f > u64::from(FORMAT));
+        .is_some_and(|f| f > u64::from(format));
     if newer {
         return Err(CommandError::new(
             CommandErrorKind::NewerVersion,
@@ -143,12 +167,36 @@ fn stem(path: &Path) -> String {
 /// Tests du référentiel, dans l'ordre de l'arborescence, avec leurs étiquettes visibles (celles
 /// de leurs dossiers comprises) et le numéro de leur version métier.
 pub fn known_tests(root: &Path, products: &Products) -> Result<Vec<KnownTest>, CommandError> {
+    Ok(read_known(root, products)?.0)
+}
+
+/// Le référentiel vu d'une version métier : `applies` dit quels tests valent pour elle
+/// (`docs/plan-recette-courte.md`, R3).
+pub(super) fn known_for(
+    root: &Path,
+    products: &Products,
+    version: &str,
+) -> Result<Vec<KnownTest>, CommandError> {
+    let (mut known, tags) = read_known(root, products)?;
+    if products.version(version).is_some() {
+        let applicable = versions::applicable(products, version, &tags)?;
+        for test in &mut known {
+            test.applies = applicable.contains(&test.path);
+        }
+    }
+    Ok(known)
+}
+
+fn read_known(
+    root: &Path,
+    products: &Products,
+) -> Result<(Vec<KnownTest>, Vec<TestTag>), CommandError> {
     fn visit(
         root: &Path,
         products: &Products,
         nodes: &[TreeNode],
         inherited: &[String],
-        out: &mut Vec<KnownTest>,
+        out: &mut (Vec<KnownTest>, Vec<TestTag>),
     ) {
         for node in nodes {
             if let TreeNode::Folder {
@@ -163,25 +211,25 @@ pub fn known_tests(root: &Path, products: &Products) -> Result<Vec<KnownTest>, C
                 let mut all = inherited.to_vec();
                 all.extend(tags.iter().cloned());
                 if *test {
-                    let version = tree::folder_tags_raw(&root.join(path))
-                        .iter()
-                        .find_map(|t| t.strip_prefix(super::VERSION_TAG).map(str::to_owned));
-                    let number = match version {
-                        Some(id) => products.version(&id).map(|(_, v)| v.number.clone()),
-                        None => None,
-                    };
-                    out.push(KnownTest {
+                    let written = versions::test_tag(root, path, name);
+                    out.0.push(KnownTest {
                         path: path.clone(),
                         name: name.clone(),
                         tags: all.clone(),
-                        version: number,
+                        version: written
+                            .version
+                            .as_deref()
+                            .and_then(|id| products.version(id))
+                            .map(|(_, v)| v.number.clone()),
+                        applies: true,
                     });
+                    out.1.push(written);
                 }
                 visit(root, products, children, &all, out);
             }
         }
     }
-    let mut out = Vec::new();
+    let mut out = (Vec::new(), Vec::new());
     visit(root, products, &tree::read(root)?, &[], &mut out);
     Ok(out)
 }
@@ -223,7 +271,7 @@ pub(super) fn load(root: &Path, version: &str) -> Result<Loaded, CommandError> {
         if path.file_name().is_some_and(|n| n == VALIDATION_FILE) {
             continue;
         }
-        match read_yaml::<Campaign>(root, &path) {
+        match read_campaign(root, &path) {
             Ok(c) => campaigns.push((stem(&path), c)),
             Err(e) => problems.push(e.message),
         }
@@ -303,9 +351,16 @@ pub struct EnvResult {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum CampaignSource {
+    /// Tout le référentiel, relu à chaque exécution.
+    All,
     Hand,
-    Plan { id: String, name: String },
-    Tags { tags: Vec<String> },
+    Plan {
+        id: String,
+        name: String,
+    },
+    Tags {
+        tags: Vec<String>,
+    },
 }
 
 /// Exclusions d'un environnement.
@@ -579,6 +634,9 @@ fn source(campaign: &Campaign, plans: &[(String, Plan)]) -> CampaignSource {
             name,
         };
     }
+    if campaign.is_whole() {
+        return CampaignSource::All;
+    }
     if !campaign.tags.is_empty() {
         return CampaignSource::Tags {
             tags: campaign.tags.clone(),
@@ -596,7 +654,7 @@ pub fn validation(
     let loaded = load(root, version)?;
     let mut problems = loaded.problems;
     let envs = environments(root);
-    let known = known_tests(root, products)?;
+    let known = known_for(root, products, version)?;
     let all_plans = plans(root, &mut problems);
     let mut summaries = Vec::new();
     // Chemin → (environnement → (numéro d'exécution, résultat)), toutes campagnes ; puis
@@ -736,9 +794,7 @@ pub fn proposal(
         critical_uncovered: coverage.critical_uncovered as usize,
         tests,
         contracts: contracts_of(products, &v.id),
-        exists: validation_dir(root, version)?
-            .join(VALIDATION_FILE)
-            .exists(),
+        exists: has_validation(root, version),
     })
 }
 
@@ -785,6 +841,13 @@ pub struct EvolutionRow {
     /// Un résultat par exécution, dans l'ordre ; `None` : pas dans cette exécution.
     pub results: Vec<Option<TestOutcome>>,
     pub evolution: Evolution,
+    /// Exigences que le test couvre.
+    pub covers: Vec<String>,
+    /// Ses passages, le plus récent d'abord.
+    pub history: Vec<HistoryPoint>,
+    /// Pourquoi il échoue, tant que son dernier passage est un échec
+    /// (`docs/plan-recette-courte.md`, R4).
+    pub failure: Option<FailureRow>,
 }
 
 /// Une campagne (6.3-c) et ses exécutions sur `environment`.
@@ -833,8 +896,8 @@ fn campaign_data(
     if !file.exists() {
         return Err(not_found("Cette campagne n'existe plus."));
     }
-    let campaign: Campaign = read_yaml(root, &file)?;
-    let known = known_tests(root, products)?;
+    let campaign = read_campaign(root, &file)?;
+    let known = known_for(root, products, version)?;
     let mut problems = Vec::new();
     let plans = plans(root, &mut problems);
     let plan = campaign
@@ -879,21 +942,39 @@ pub fn campaign(
             }
         }
     }
+    let project = failures::Known::read(root, version, Some(environment));
+    let names = d
+        .known
+        .iter()
+        .map(|t| (t.path.clone(), t.name.clone()))
+        .collect();
+    let unstable = super::dashboard::flaky(&mine, &names);
     let mut rows: Vec<EvolutionRow> = paths
         .iter()
         .map(|path| {
-            let results: Vec<Option<TestOutcome>> = mine.iter().map(|e| e.outcome(path)).collect();
-            let numbered: Vec<(u32, Option<TestOutcome>)> = mine
-                .iter()
-                .zip(&results)
-                .map(|(e, r)| (e.number, *r))
-                .collect();
+            let name = test_name(&d.known, path);
+            // Son dernier passage : une exécution arrêtée avant lui ne dit rien de plus.
+            let last = mine.iter().rev().find_map(|e| {
+                e.tests
+                    .iter()
+                    .find(|t| &t.path == path && t.outcome != TestOutcome::NotRun)
+                    .map(|t| (e.number, t))
+            });
+            let failure =
+                last.filter(|(_, t)| t.outcome == TestOutcome::Failed)
+                    .map(|(number, t)| {
+                        let flaky = unstable.iter().any(|f| &f.path == path && !f.recurrent);
+                        project.explain(root, &mine, number, t, name.clone(), flaky)
+                    });
             EvolutionRow {
                 path: path.clone(),
-                name: test_name(&d.known, path),
+                name,
                 version: test_version(&d.known, path),
-                results,
-                evolution: campaigns::evolution(&numbered),
+                results: mine.iter().map(|e| e.outcome(path)).collect(),
+                evolution: failures::evolution_of(&mine, path),
+                covers: project.covers(path),
+                history: failures::history(&mine, path),
+                failure,
             }
         })
         .collect();
@@ -1148,40 +1229,38 @@ fn remove_tree(dir: &Path, undo: &mut Undo) -> Result<(), CommandError> {
     Ok(())
 }
 
-/// D'où partent les tests d'une nouvelle campagne (6.3-b, 4.9-c).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+/// D'où partent les tests d'une nouvelle campagne (6.3-b bis, 4.9-c).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum NewCampaignSource {
-    /// « Partir du plan de test ».
+    /// « Tout le référentiel ».
+    #[default]
+    All,
+    /// « Un plan de test ».
     Plan { id: String },
     /// « Par étiquettes ».
     Tags { tags: Vec<String> },
-    /// « Reprendre la sélection d'une autre campagne ».
+    /// « Comme une autre campagne » de la même validation.
     Campaign { id: String },
-    /// « Choisir les tests à la main ».
+    /// « À la main ».
     Tests { paths: Vec<String> },
 }
 
 /// Nouvelle campagne (6.3-b).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewCampaign {
     pub name: String,
     pub source: NewCampaignSource,
 }
 
-/// Crée une campagne ; rend son identifiant.
-pub fn create_campaign(
-    root: &Path,
-    version: &str,
-    new: &NewCampaign,
+/// Le nom d'une campagne, propre et libre dans sa validation.
+pub(super) fn free_campaign_name(
+    campaigns: &[(String, Campaign)],
+    name: &str,
 ) -> Result<String, CommandError> {
-    let name = campaigns::clean_name(&new.name, "la campagne")?;
-    let loaded = load(root, version)?;
-    if loaded
-        .campaigns
+    let name = campaigns::clean_name(name, "la campagne")?;
+    if campaigns
         .iter()
         .any(|(_, c)| c.name.to_lowercase() == name.to_lowercase())
     {
@@ -1190,13 +1269,23 @@ pub fn create_campaign(
             format!("La campagne « {name} » existe déjà dans cette validation."),
         ));
     }
-    let mut campaign = Campaign {
-        format: FORMAT,
-        name: name.clone(),
-        ..Campaign::default()
-    };
-    match &new.source {
+    Ok(name)
+}
+
+/// Ce que choisit une source, dans une campagne encore sans nom ; `campaigns` : celles de la
+/// validation, dont une peut être reprise.
+pub(super) fn selection(
+    root: &Path,
+    campaigns: &[(String, Campaign)],
+    source: &NewCampaignSource,
+) -> Result<Campaign, CommandError> {
+    let mut campaign = Campaign::default();
+    match source {
+        NewCampaignSource::All => campaign.folders = vec![String::new()],
         NewCampaignSource::Plan { id } => {
+            if id.is_empty() {
+                return Err(invalid("Choisissez un plan de test."));
+            }
             read_plan(root, id)?;
             campaign.plan = Some(id.clone());
         }
@@ -1212,18 +1301,42 @@ pub fn create_campaign(
             campaign.tags = tags;
         }
         NewCampaignSource::Campaign { id } => {
-            let (_, other) = loaded
-                .campaigns
+            if id.is_empty() {
+                return Err(invalid("Choisissez une campagne."));
+            }
+            let (_, other) = campaigns
                 .iter()
                 .find(|(i, _)| i == id)
                 .ok_or_else(|| not_found("Cette campagne n'existe plus."))?;
             campaign.tests = other.tests.clone();
             campaign.tags = other.tags.clone();
             campaign.plan = other.plan.clone();
+            campaign.folders = other.folders.clone();
             campaign.excluded = other.excluded.clone();
         }
-        NewCampaignSource::Tests { paths } => campaign.tests = paths.clone(),
+        NewCampaignSource::Tests { paths } => {
+            if paths.is_empty() {
+                return Err(invalid("Choisissez au moins un test."));
+            }
+            campaign.tests = paths.clone();
+        }
     }
+    campaign.format = campaign.needed_format();
+    Ok(campaign)
+}
+
+/// Crée une campagne ; rend son identifiant.
+pub fn create_campaign(
+    root: &Path,
+    version: &str,
+    new: &NewCampaign,
+) -> Result<String, CommandError> {
+    let loaded = load(root, version)?;
+    let name = free_campaign_name(&loaded.campaigns, &new.name)?;
+    let campaign = Campaign {
+        name: name.clone(),
+        ..selection(root, &loaded.campaigns, &new.source)?
+    };
     let base = tree::slug(&name);
     let base = if base.is_empty() {
         "campagne".to_owned()
@@ -1263,6 +1376,10 @@ pub struct CampaignEdit {
     /// Conclusion du compte rendu sur un environnement.
     #[cfg_attr(feature = "ts", ts(optional))]
     pub conclusion: Option<EnvConclusion>,
+    /// Retire un test choisi qui n'existe plus ; le reste de la sélection ne bouge pas
+    /// (`docs/plan-recette-courte.md`, RE6).
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub drop: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -1292,9 +1409,11 @@ pub fn edit_campaign(
     if !file.exists() {
         return Err(not_found("Cette campagne n'existe plus."));
     }
-    let mut campaign: Campaign = read_yaml(root, &file)?;
+    let mut campaign = read_campaign(root, &file)?;
     if let Some(name) = &edit.name {
-        campaign.name = campaigns::clean_name(name, "la campagne")?;
+        let mut others = load(root, version)?.campaigns;
+        others.retain(|(other, _)| other != id);
+        campaign.name = free_campaign_name(&others, name)?;
     }
     if let Some(tests) = &edit.tests {
         campaign.tests = tests.clone();
@@ -1323,7 +1442,14 @@ pub fn edit_campaign(
                 .insert(c.environment.clone(), c.text.trim().to_owned());
         }
     }
-    campaign.format = FORMAT;
+    if let Some(path) = &edit.drop {
+        campaign.tests.retain(|t| t != path);
+        for tests in campaign.excluded.values_mut() {
+            tests.retain(|t| t != path);
+        }
+        campaign.excluded.retain(|_, tests| !tests.is_empty());
+    }
+    campaign.format = campaign.needed_format();
     write_yaml(&file, &campaign)
 }
 
@@ -1346,6 +1472,13 @@ pub fn delete_campaign(
     Ok(())
 }
 
+/// Refus de lancer une campagne qui n'a rien à jouer sur `environment`.
+pub(super) fn nothing_to_play(environment: &str) -> CommandError {
+    invalid(format!(
+        "Aucun test de cette campagne n'est joué sur « {environment} »."
+    ))
+}
+
 /// Tests à jouer pour lancer la campagne sur `environment` (6.3-c, « Lancer sur … »).
 pub fn launch_tests(
     root: &Path,
@@ -1362,9 +1495,7 @@ pub fn launch_tests(
     }
     let played = campaigns::played_on(&d.campaign, &d.tests, environment);
     if played.is_empty() {
-        return Err(invalid(format!(
-            "Aucun test de cette campagne n'est joué sur « {environment} »."
-        )));
+        return Err(nothing_to_play(environment));
     }
     Ok(played)
 }
@@ -1393,6 +1524,10 @@ pub fn record_execution(
     cancelled: bool,
     tests: Vec<ExecutedTest>,
 ) -> Result<u32, CommandError> {
+    // Campagne retirée pendant son exécution (« Annuler » de sa création) : rien à garder.
+    if !campaign_file(root, version, id)?.exists() {
+        return Err(not_found("Cette campagne n'existe plus."));
+    }
     let number = next_number(root, version, id, environment);
     let env_slug = {
         let s = tree::slug(environment);

@@ -1,34 +1,25 @@
 <script setup lang="ts">
 /**
- * Fenêtres des campagnes (V7 lot C1) :
+ * Fenêtres des campagnes (V7 lot C1), sauf « Nouvelle campagne » (`NewCampaignDialog`) :
  * - « Nouvelle validation » (6.3-0) : le produit et la version métier, puis ce que couvrira la
  *   validation (exigences en vigueur, tests concernés, contrats) ;
- * - « Nouvelle campagne » (6.3-b, 4.9-c) : un nom et d'où partent les tests (plan, étiquettes,
- *   autre campagne ou à la main) ; « Créer et lancer » la joue sur l'environnement du projet ;
  * - suppression d'une validation ou d'une campagne : « Annuler » les remet.
  */
 import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
-import type { ChoiceOption } from "@/components/ui/choice";
-import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
-import { testsOf } from "@/lib/campaigns";
 import { IpcError } from "@/lib/ipc";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useRecetteStore } from "@/stores/recette";
-import { useWorkbenchStore } from "@/stores/workbench";
-import type { NewCampaignSource, TreeNode, ValidationProposal } from "@/types/ipc";
+import type { ValidationProposal } from "@/types/ipc";
 
 const campaigns = useCampaignsStore();
 const recette = useRecetteStore();
-const workbench = useWorkbenchStore();
 const productId = useId();
 const versionId = useId();
-const nameId = useId();
-const validationId = useId();
 
-const dialog = computed(() => campaigns.dialog);
+const dialog = computed(() => (campaigns.dialog?.kind === "newCampaign" ? null : campaigns.dialog));
 const projectId = computed(() => dialog.value?.projectId ?? "");
 const busy = ref(false);
 const error = ref<string | null>(null);
@@ -63,119 +54,35 @@ watch(product, () => {
   version.value = (list.find((v) => v.state === "inProgress") ?? list.at(-1))?.id ?? "";
 });
 
-// --- Nouvelle campagne (6.3-b, 4.9-c) -------------------------------------------------------
-
-type SourceKind = NewCampaignSource["kind"];
-const name = ref("");
-const source = ref<SourceKind>("tests");
-const plan = ref("");
-const other = ref("");
-const tags = ref("");
-const picked = ref<string[]>([]);
-const target = ref("");
-const validationsList = computed(() => campaigns.lists[projectId.value]?.validations ?? []);
-const plans = computed(() => campaigns.lists[projectId.value]?.plans ?? []);
-const otherCampaigns = computed(
-  () => validationsList.value.find((v) => v.version === target.value)?.campaigns ?? [],
-);
-/** D'où viennent ses tests ; ce qui n'existe pas encore n'est pas proposé. */
-const sources = computed<ChoiceOption<SourceKind>[]>(() => [
-  ...(plans.value.length > 0
-    ? [
-        {
-          id: "plan" as const,
-          label: "Partir d'un plan de test",
-          hint: "Sélection réutilisable, modifiable pour cette campagne seulement.",
-        },
-      ]
-    : []),
-  {
-    id: "tags",
-    label: "Par étiquettes",
-    hint: "Un test qui porte l'une d'elles entre seul ; la liste jouée est figée à chaque exécution.",
-  },
-  ...(otherCampaigns.value.length > 0
-    ? [{ id: "campaign" as const, label: "Reprendre la sélection d'une autre campagne" }]
-    : []),
-  { id: "tests", label: "Choisir les tests à la main" },
-]);
-const allTests = computed(() => {
-  const nodes: TreeNode[] = workbench.trees[projectId.value]?.nodes ?? [];
-  return testsOf(nodes);
-});
-/** Étiquettes connues du référentiel, pour la saisie (4.9-c). */
-const knownTags = computed(() => {
-  const out = new Set<string>();
-  const visit = (nodes: TreeNode[]) => {
-    for (const n of nodes) {
-      for (const t of n.tags) if (!t.includes(":")) out.add(t);
-      if (n.kind === "folder") visit(n.children);
-    }
-  };
-  visit(workbench.trees[projectId.value]?.nodes ?? []);
-  return [...out].sort((a, b) => a.localeCompare(b));
-});
-const environment = computed(() => workbench.activeEnvironment(projectId.value));
-
 watch(
   dialog,
   (d) => {
     error.value = null;
     busy.value = false;
-    if (!d) return;
-    if (d.kind === "newValidation") {
-      proposal.value = null;
-      const first = products.value[0];
-      const forVersion =
-        d.version === null
-          ? null
-          : products.value.find((p) => p.versions.some((v) => v.id === d.version));
-      product.value = forVersion?.id ?? first?.id ?? "";
-      const before = version.value;
-      version.value = d.version ?? "";
-      if (d.version === null) {
-        const list = versions.value;
-        version.value = (list.find((v) => v.state === "inProgress") ?? list.at(-1))?.id ?? "";
-      }
-      if (version.value === before) void refreshProposal();
-      if (!(d.projectId in recette.lists)) void recette.load(d.projectId);
-    } else if (d.kind === "newCampaign") {
-      name.value = "";
-      target.value = d.version;
-      source.value = d.plan !== null ? "plan" : plans.value.length > 0 ? "plan" : "tests";
-      plan.value = d.plan ?? plans.value[0]?.id ?? "";
-      other.value = "";
-      tags.value = "";
-      picked.value = [];
-      if (!(d.projectId in workbench.trees)) void workbench.loadProject(d.projectId);
-      if (!(d.projectId in campaigns.lists)) void campaigns.load(d.projectId);
+    if (d?.kind !== "newValidation") return;
+    proposal.value = null;
+    const first = products.value[0];
+    const forVersion =
+      d.version === null
+        ? null
+        : products.value.find((p) => p.versions.some((v) => v.id === d.version));
+    product.value = forVersion?.id ?? first?.id ?? "";
+    const before = version.value;
+    version.value = d.version ?? "";
+    if (d.version === null) {
+      const list = versions.value;
+      version.value = (list.find((v) => v.state === "inProgress") ?? list.at(-1))?.id ?? "";
     }
+    if (version.value === before) void refreshProposal();
+    if (!(d.projectId in recette.lists)) void recette.load(d.projectId);
   },
   { immediate: true },
-);
-
-watch(otherCampaigns, (list) => {
-  if (!list.some((c) => c.id === other.value)) other.value = list[0]?.id ?? "";
-});
-
-/** Une seule validation possible : elle se lit sous le titre au lieu de se choisir. */
-const pickValidation = computed(
-  () =>
-    dialog.value?.kind === "newCampaign" &&
-    (dialog.value.plan !== null || validationsList.value.length > 1),
-);
-const description = computed(() =>
-  dialog.value?.kind === "newCampaign" && !pickValidation.value
-    ? `Pour la validation de ${campaigns.validationTitle(projectId.value, target.value)}`
-    : undefined,
 );
 
 const title = computed(() => {
   switch (dialog.value?.kind) {
     case "newValidation":
       return "Nouvelle validation";
-    case "newCampaign":
-      return "Nouvelle campagne";
     case "deleteValidation":
       return `Supprimer la validation de ${campaigns.validationTitle(projectId.value, dialog.value.version)} ?`;
     case "deleteCampaign":
@@ -185,30 +92,11 @@ const title = computed(() => {
   }
 });
 
-function newSource(): NewCampaignSource {
-  switch (source.value) {
-    case "plan":
-      return { kind: "plan", id: plan.value };
-    case "campaign":
-      return { kind: "campaign", id: other.value };
-    case "tags":
-      return {
-        kind: "tags",
-        tags: tags.value
-          .split(/[\s,]+/)
-          .map((t) => t.replace(/^#/, ""))
-          .filter((t) => t !== ""),
-      };
-    default:
-      return { kind: "tests", paths: [...picked.value] };
-  }
-}
-
 function close(): void {
   campaigns.dialog = null;
 }
 
-async function submit(launchNow = false): Promise<void> {
+async function submit(): Promise<void> {
   const d = dialog.value;
   if (!d || busy.value) return;
   busy.value = true;
@@ -217,14 +105,6 @@ async function submit(launchNow = false): Promise<void> {
     if (d.kind === "newValidation") {
       if (version.value === "") throw new Error("Choisissez la version métier.");
       await campaigns.createValidation(d.projectId, version.value);
-    } else if (d.kind === "newCampaign") {
-      if (target.value === "") throw new Error("Choisissez la validation de la campagne.");
-      await campaigns.createCampaign(
-        d.projectId,
-        target.value,
-        { name: name.value, source: newSource() },
-        launchNow,
-      );
     } else if (d.kind === "deleteValidation") {
       await campaigns.removeValidation(d.projectId, d.version);
     } else {
@@ -237,22 +117,11 @@ async function submit(launchNow = false): Promise<void> {
     busy.value = false;
   }
 }
-
-const submitLabel = computed(() => {
-  switch (dialog.value?.kind) {
-    case "newValidation":
-      return "Créer la validation";
-    case "newCampaign":
-      return "Créer";
-    default:
-      return "Supprimer";
-  }
-});
 </script>
 
 <template>
-  <BaseDialog :open="dialog !== null" :title="title" :description="description" @close="close">
-    <form id="campaign-dialog" class="cdlg" novalidate @submit.prevent="submit()">
+  <BaseDialog :open="dialog !== null" :title="title" @close="close">
+    <form id="campaign-dialog" class="cdlg" novalidate @submit.prevent="submit">
       <template v-if="dialog?.kind === 'newValidation'">
         <p class="cdlg__text">
           Une validation porte sur un produit dans une version métier. Ses campagnes s'y rattachent
@@ -314,55 +183,6 @@ const submitLabel = computed(() => {
         </p>
       </template>
 
-      <template v-else-if="dialog?.kind === 'newCampaign'">
-        <div v-if="pickValidation" class="cdlg__field">
-          <label :for="validationId">Pour la validation</label>
-          <select :id="validationId" v-model="target">
-            <option v-for="v in validationsList" :key="v.version" :value="v.version">
-              {{ v.productName }} {{ v.versionNumber }}
-            </option>
-          </select>
-        </div>
-        <div class="cdlg__field">
-          <label :for="nameId">Nom</label>
-          <input :id="nameId" v-model="name" type="text" autocomplete="off" placeholder="Smoke" />
-          <span class="cdlg__hint">
-            Elle se lancera sur l'environnement du projet ; ses résultats seront gardés
-            environnement par environnement.
-          </span>
-        </div>
-        <ChoiceGroup v-model="source" label="Tests de cette campagne" :options="sources">
-          <template #more="{ option }">
-            <select v-if="option.id === 'plan'" v-model="plan" aria-label="Plan de test">
-              <option v-for="p in plans" :key="p.id" :value="p.id">
-                {{ p.name }} · {{ p.tests }} test{{ p.tests > 1 ? "s" : "" }}
-              </option>
-            </select>
-            <input
-              v-else-if="option.id === 'tags'"
-              v-model="tags"
-              type="text"
-              autocomplete="off"
-              aria-label="Étiquettes"
-              :placeholder="
-                knownTags.length > 0 ? knownTags.map((t) => `#${t}`).join(' ') : '#smoke'
-              "
-            />
-            <select v-else-if="option.id === 'campaign'" v-model="other" aria-label="Campagne">
-              <option v-for="c in otherCampaigns" :key="c.id" :value="c.id">{{ c.name }}</option>
-            </select>
-            <ul v-else class="cdlg__tests" aria-label="Tests du référentiel">
-              <li v-for="t in allTests" :key="t">
-                <label>
-                  <input v-model="picked" type="checkbox" :value="t" />
-                  {{ t }}
-                </label>
-              </li>
-            </ul>
-          </template>
-        </ChoiceGroup>
-      </template>
-
       <template v-else-if="dialog?.kind === 'deleteValidation'">
         <p class="cdlg__text">
           Ses campagnes et leurs exécutions sont supprimées ; « Annuler » les remet.
@@ -380,23 +200,12 @@ const submitLabel = computed(() => {
     <template #footer>
       <BaseButton @click="close">Annuler</BaseButton>
       <BaseButton
-        v-if="dialog?.kind === 'newCampaign'"
-        :disabled="busy || environment === null"
-        @click="submit(true)"
-      >
-        Créer et lancer sur {{ environment ?? "…" }}
-      </BaseButton>
-      <BaseButton
-        :variant="
-          dialog?.kind === 'deleteValidation' || dialog?.kind === 'deleteCampaign'
-            ? 'danger'
-            : 'primary'
-        "
+        :variant="dialog?.kind === 'newValidation' ? 'primary' : 'danger'"
         type="submit"
         form="campaign-dialog"
         :disabled="busy || (dialog?.kind === 'newValidation' && (proposal?.exists ?? false))"
       >
-        {{ submitLabel }}
+        {{ dialog?.kind === "newValidation" ? "Créer la validation" : "Supprimer" }}
       </BaseButton>
     </template>
   </BaseDialog>
@@ -446,24 +255,6 @@ const submitLabel = computed(() => {
   font-weight: 600;
   line-height: 1.4;
   color: var(--color-muted);
-}
-
-.cdlg__tests {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  max-height: 12rem;
-  margin: 0;
-  padding: 0 0 0 1.5rem;
-  overflow: auto;
-  list-style: none;
-}
-
-.cdlg__tests label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 1.5rem;
 }
 
 .cdlg__error {

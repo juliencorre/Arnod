@@ -7,6 +7,9 @@
  *
  * Rien de destructeur n'y est posé : « Supprimer » est la dernière entrée du « ⋯ ».
  *
+ * La même en tête d'un détail, à côté d'une liste (`heading="h3"`, docs/plan-recette-courte.md, R5) :
+ * sans trait dessous, un long titre sur plusieurs lignes.
+ *
  * Quand la place manque, `reduced` puis `narrow` disent au parent de ne garder que l'essentiel ; la
  * provenance se réduit au parent direct, puis s'efface. Le titre garde toujours de quoi se lire : si
  * tout ne tient pas à côté de lui, les commandes passent ensemble sur une seconde ligne.
@@ -26,10 +29,12 @@ const props = withDefaults(
     /** Identifiant du titre, pour `aria-labelledby` de la page. */
     titleId: string;
     title: string;
-    /** Niveau du titre : `h1` pour une vue qui occupe toute la fenêtre. */
-    heading?: "h1" | "h2";
+    /** Niveau du titre : `h1` pour une vue qui occupe toute la fenêtre, `h3` pour un détail. */
+    heading?: "h1" | "h2" | "h3";
     /** Le titre se renomme sur place : nom accessible du champ (« Nom du test »). */
     editable?: string;
+    /** Mot fixe devant un titre modifiable (« Campagne »). */
+    prefix?: string;
     /** Infobulle du titre, si elle dit plus que lui (le chemin d'un fichier). */
     hint?: string;
     /** Identifiant devant le titre (« EX-PAI-012 »). */
@@ -43,6 +48,7 @@ const props = withDefaults(
   {
     heading: "h2",
     editable: undefined,
+    prefix: undefined,
     hint: undefined,
     code: undefined,
     crumbs: () => [],
@@ -106,7 +112,7 @@ defineExpose({
 </script>
 
 <template>
-  <header ref="bar" class="page-bar">
+  <header ref="bar" class="page-bar" :class="{ 'page-bar--detail': heading === 'h3' }">
     <span v-if="shownCrumbs.length > 0" class="page-bar__crumbs">
       <template v-for="(crumb, index) in shownCrumbs" :key="index">
         <button
@@ -127,9 +133,13 @@ defineExpose({
       :is="heading"
       :id="titleId"
       class="page-bar__title"
-      :class="{ 'page-bar__title--field': editable, 'page-bar__title--entry': $slots.title }"
+      :class="{
+        'page-bar__title--field': editable && !prefix,
+        'page-bar__title--entry': $slots.title,
+      }"
     >
       <slot name="title">
+        <span v-if="prefix" class="page-bar__prefix">{{ `${prefix} ` }}</span>
         <EditableTitle
           v-if="editable"
           ref="field"
@@ -252,6 +262,11 @@ defineExpose({
   margin-left: -0.25rem;
 }
 
+/* La marge intérieure du champ le sépare déjà de ce mot. */
+.page-bar__prefix {
+  flex: none;
+}
+
 /* Un titre à saisir (`title`) prend la place libre. */
 .page-bar__title--entry {
   max-width: none;
@@ -267,6 +282,19 @@ defineExpose({
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* En tête d'un détail : rien ne le sépare de ce qui suit, et tout s'aligne sur sa première ligne. */
+.page-bar--detail {
+  align-items: baseline;
+  min-height: 0;
+  padding: 0.75rem 1.25rem 0;
+  border-bottom: 0;
+}
+
+.page-bar--detail .page-bar__name {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Les commandes restent ensemble, au bord droit, sur la première ligne ou la seconde. */

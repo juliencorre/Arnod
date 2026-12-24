@@ -16,7 +16,9 @@ import type {
   LoadSettings,
   SecurityReport,
   ManualAnswer,
+  CampaignDraft,
   CampaignEdit,
+  CampaignProposal,
   CampaignReport,
   CampaignView,
   CampaignsChange,
@@ -48,7 +50,6 @@ import type {
   AnomalyDraft,
   AnomalyStatusChange,
   AnomalyResolution,
-  NewCampaign,
   PlanView,
   TestPlanDraft,
   ValidationProposal,
@@ -1177,12 +1178,12 @@ export const ipc = {
     environment: string,
   ): Promise<CampaignView> =>
     call<CampaignView>("recette_campaign", { project, version, id, environment }),
-  recetteCampaignCreate: (
-    project: string,
-    version: string,
-    campaign: NewCampaign,
-  ): Promise<CampaignsChange> =>
-    call<CampaignsChange>("recette_campaign_create", { project, version, campaign }),
+  /** Ce que donnera la campagne que décrit « Nouvelle campagne » (6.3-b). */
+  recetteCampaignProposal: (project: string, draft: CampaignDraft): Promise<CampaignProposal> =>
+    call<CampaignProposal>("recette_campaign_proposal", { project, draft }),
+  /** Crée la campagne, avec le produit, la version et la validation qui lui manquent ; ou rien. */
+  recetteCampaignCreate: (project: string, draft: CampaignDraft): Promise<CampaignsChange> =>
+    call<CampaignsChange>("recette_campaign_create", { project, draft }),
   recetteCampaignEdit: (
     project: string,
     version: string,
@@ -1192,7 +1193,7 @@ export const ipc = {
     call<CampaignsChange>("recette_campaign_edit", { project, version, id, edit }),
   recetteCampaignDelete: (project: string, version: string, id: string): Promise<CampaignsChange> =>
     call<CampaignsChange>("recette_campaign_delete", { project, version, id }),
-  /** Annule la suppression d'une validation, d'une campagne ou d'un plan. */
+  /** Annule une suppression (validation, campagne, plan) ou la création d'une campagne. */
   recetteCampaignUndo: (project: string, token: string): Promise<CampaignsChange> =>
     call<CampaignsChange>("recette_campaign_undo", { project, token }),
   /** « ▶ Lancer sur … » : le run de l'établi ; l'exécution est écrite à sa fin. */

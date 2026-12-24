@@ -16,6 +16,10 @@ export const useManualStore = defineStore("manual", () => {
   /** Étape montrée par la fenêtre « Répondre » (run, ligne). */
   const shown = ref<{ runId: string; index: number } | null>(null);
 
+  /** Commentaires en cours d'écriture : montrer autre chose ne les perd pas. */
+  const comments = ref<Record<string, string>>({});
+  const stepKey = (runId: string, index: number): string => `${runId}::${String(index)}`;
+
   const pending = computed(() => pendingManual(workbench.runs));
 
   /** L'étape ouverte, tant qu'elle attend encore. */
@@ -39,18 +43,22 @@ export const useManualStore = defineStore("manual", () => {
     shown.value = null;
   }
 
-  async function answer(
-    runId: string,
-    index: number,
-    verdict: ManualVerdict,
-    comment: string,
-  ): Promise<void> {
+  function commentOf(runId: string, index: number): string {
+    return comments.value[stepKey(runId, index)] ?? "";
+  }
+
+  function setComment(runId: string, index: number, text: string): void {
+    comments.value[stepKey(runId, index)] = text;
+  }
+
+  async function answer(runId: string, index: number, verdict: ManualVerdict): Promise<void> {
     const projectId = pending.value.find((p) => p.runId === runId)?.projectId;
-    await ipc.runManualAnswer(runId, index, { verdict, comment });
+    await ipc.runManualAnswer(runId, index, { verdict, comment: commentOf(runId, index) });
+    setComment(runId, index, "");
     if (shown.value?.runId === runId && shown.value.index === index) shown.value = null;
     // L'avancement arrive aussi par `arnod://run` ; relire tout de suite évite d'attendre.
     if (projectId !== undefined) workbench.follow(projectId, await ipc.runStatus(runId));
   }
 
-  return { shown, pending, current, open, openFirst, close, answer };
+  return { shown, pending, current, open, openFirst, close, commentOf, setComment, answer };
 });

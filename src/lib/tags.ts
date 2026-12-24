@@ -5,7 +5,7 @@
  */
 import type { TreeNode } from "@/types/ipc";
 
-/** Étiquette du projet et nombre de requêtes qui la portent. */
+/** Étiquette du projet et nombre d'éléments qui la portent : des requêtes, ou des tests. */
 export interface TagCount {
   tag: string;
   count: number;
@@ -16,28 +16,22 @@ export function foldTag(tag: string): string {
   return tag.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-/** Étiquettes des requêtes de `nodes`, de la plus utilisée à la moins utilisée, puis par nom. */
-export function tagCounts(nodes: readonly TreeNode[]): TagCount[] {
+/**
+ * Étiquettes de plusieurs éléments, de la plus portée à la moins portée, puis par nom. Un élément ne
+ * compte qu'une fois par étiquette ; l'orthographe la plus utilisée est montrée.
+ */
+export function rankTags(items: Iterable<readonly string[]>): TagCount[] {
   const byKey = new Map<string, { count: number; spellings: Map<string, number> }>();
-  const visit = (list: readonly TreeNode[]): void => {
-    for (const node of list) {
-      if (node.kind === "folder") {
-        visit(node.children);
-        continue;
-      }
-      for (const tag of new Set(node.tags)) {
-        const key = foldTag(tag);
-        const entry = byKey.get(key) ?? { count: 0, spellings: new Map<string, number>() };
-        entry.count += 1;
-        entry.spellings.set(tag, (entry.spellings.get(tag) ?? 0) + 1);
-        byKey.set(key, entry);
-      }
+  for (const tags of items) {
+    for (const [key, tag] of new Map(tags.map((t) => [foldTag(t), t]))) {
+      const entry = byKey.get(key) ?? { count: 0, spellings: new Map<string, number>() };
+      entry.count += 1;
+      entry.spellings.set(tag, (entry.spellings.get(tag) ?? 0) + 1);
+      byKey.set(key, entry);
     }
-  };
-  visit(nodes);
+  }
   return [...byKey.values()]
     .map(({ count, spellings }) => {
-      // L'orthographe la plus utilisée est montrée.
       let tag = "";
       let uses = 0;
       for (const [spelling, n] of spellings) {
@@ -49,6 +43,13 @@ export function tagCounts(nodes: readonly TreeNode[]): TagCount[] {
       return { tag, count };
     })
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, "fr"));
+}
+
+/** Étiquettes des requêtes de `nodes`, avec leur nombre de requêtes. */
+export function tagCounts(nodes: readonly TreeNode[]): TagCount[] {
+  const requests = (list: readonly TreeNode[]): string[][] =>
+    list.flatMap((node) => (node.kind === "folder" ? requests(node.children) : [node.tags]));
+  return rankTags(requests(nodes));
 }
 
 /** Propositions pour le texte tapé `query` : début d'étiquette d'abord, puis contenu. */

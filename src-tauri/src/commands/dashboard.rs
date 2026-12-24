@@ -2,17 +2,21 @@
 //! Le travail est dans `recette::dashboard` ; changer une catégorie émet `arnod://projet` en
 //! portée `recette`. L'export passe par le sélecteur du système, appelé depuis Rust.
 
+use std::sync::Mutex;
+
 use serde::Deserialize;
 use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
+use super::campaigns::keep_reportable;
 use super::decision::picked_path;
 use crate::error::{CommandError, CommandErrorKind};
 use crate::recette::dashboard::{
     self, DashboardTarget, DashboardView, FailureCategory, ProductDashboard, VersionDashboard,
 };
 use crate::recette::{camp_files, campaigns, store};
+use crate::results::ResultBook;
 use crate::state::AppState;
 use crate::windows::{self, ProjectScope};
 
@@ -43,13 +47,17 @@ pub fn recette_dashboard_product(
 #[tauri::command]
 pub fn recette_dashboard_version(
     state: State<'_, AppState>,
+    results: State<'_, Mutex<ResultBook>>,
     project: Uuid,
     version: String,
     environment: Option<String>,
 ) -> Result<VersionDashboard, CommandError> {
     let ctx = state.project_ctx(project)?;
     let products = store::read(&ctx.root)?;
-    dashboard::version_view(&ctx.root, &products, &version, environment.as_deref())
+    let mut view = dashboard::version_view(&ctx.root, &products, &version, environment.as_deref())?;
+    let shown = view.environment.clone().unwrap_or_default();
+    keep_reportable(&results, project, &shown, &mut view.failures)?;
+    Ok(view)
 }
 
 /// TB4 : « Changer la catégorie » d'un échec (6.7-d).

@@ -12,7 +12,6 @@ import { useGuard } from "@/composables/useGuard";
 import type { HomeStart } from "@/lib/home";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useCatalogStore } from "@/stores/catalog";
-import { useRecetteStore } from "@/stores/recette";
 import { useRunsStore } from "@/stores/runs";
 import { useSyncStore } from "@/stores/sync";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -29,7 +28,6 @@ const emit = defineEmits<{ start: [id: HomeStart] }>();
 const catalog = useCatalogStore();
 const workbench = useWorkbenchStore();
 const campaigns = useCampaignsStore();
-const recette = useRecetteStore();
 const runs = useRunsStore();
 const sync = useSyncStore();
 const guard = useGuard();
@@ -42,12 +40,10 @@ const menuLabel = computed(() => `Actions du projet ${project.value?.name ?? ""}
 const menu = computed<MenuItem[]>(() => {
   const above: MenuItem[] = [];
   if (workbench.runs[props.projectId]) above.push({ id: "run", label: "Dernier run" });
-  // Une campagne valide la version d'un produit : sans produit, il n'y a rien à valider.
-  if (recette.products(props.projectId).length > 0)
-    above.push({ id: "campaign", label: "Nouvelle campagne…" });
+  above.push({ id: "campaign", label: "Nouvelle campagne…" });
   return [
     ...above,
-    { id: "contract", label: "Ajouter un contrat…", separatorBefore: above.length > 0 },
+    { id: "contract", label: "Ajouter un contrat…", separatorBefore: true },
     { id: "import", label: "Importer…" },
     { id: "environment", label: "Nouvel environnement…" },
     // Une fois partagé, le projet se synchronise dans la barre d'état (MB7).

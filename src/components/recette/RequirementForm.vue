@@ -4,7 +4,9 @@
  * d'acceptation (⋮⋮ réordonne, glisser ou ↑ ↓ sur la poignée ; × retire ; « + Critère »), dossier,
  * type, criticité, source et endpoints concernés. Sert à « Nouvelle exigence » (6.2-a ter) et à
  * « Modifier » (6.2-b ter) ; l'identifiant d'un critère gardé ne change jamais, un nouveau prend le
- * suivant (R5), calculé par le cœur à l'enregistrement. `side` : ce que demande la modification.
+ * suivant (R5), calculé par le cœur à l'enregistrement. `side` : ce que demande la modification ;
+ * `aside` : ce qui se fixe à la création, à côté du dossier. Les champs courts vont par deux quand la
+ * place le permet.
  */
 import { computed, nextTick, useId, useTemplateRef } from "vue";
 
@@ -21,10 +23,15 @@ import {
 } from "@/lib/requirements";
 import type { Requirement, RequirementDraft } from "@/types/ipc";
 
-const props = defineProps<{
-  requirement: Requirement | null;
-  folders: string[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    requirement: Requirement | null;
+    folders: string[];
+    /** Niveau des titres : `h4` sous la barre d'un détail. */
+    level?: "h3" | "h4";
+  }>(),
+  { level: "h3" },
+);
 const draft = defineModel<RequirementDraft>({ required: true });
 defineSlots<{ side?(): unknown; aside?(): unknown }>();
 
@@ -119,7 +126,9 @@ const endpoints = computed({
           @input="update({ description: ($event.target as HTMLTextAreaElement).value })"
         />
       </div>
-      <h3 :id="ids.criteria" class="page__part">Critères d'acceptation</h3>
+      <component :is="level" :id="ids.criteria" class="page__part">
+        Critères d'acceptation
+      </component>
       <p :id="ids.handleHint" class="visually-hidden">
         Flèches haut et bas pour déplacer le critère ; glisser pour réordonner.
       </p>
@@ -162,58 +171,64 @@ const endpoints = computed({
     </div>
     <div class="reqform__column">
       <slot name="side" />
-      <div class="reqform__field">
-        <label :for="ids.folder">Dossier</label>
-        <select
-          :id="ids.folder"
-          :value="draft.folder"
-          @change="update({ folder: ($event.target as HTMLSelectElement).value })"
-        >
-          <option value="">Exigences (racine)</option>
-          <option v-for="f in folders" :key="f" :value="f">{{ folderLabel(f) }}</option>
-        </select>
+      <div class="reqform__pairs">
+        <div class="reqform__field">
+          <label :for="ids.folder">Dossier</label>
+          <select
+            :id="ids.folder"
+            :value="draft.folder"
+            @change="update({ folder: ($event.target as HTMLSelectElement).value })"
+          >
+            <option value="">Exigences (racine)</option>
+            <option v-for="f in folders" :key="f" :value="f">{{ folderLabel(f) }}</option>
+          </select>
+        </div>
+        <slot name="aside" />
       </div>
-      <slot name="aside" />
-      <div class="reqform__field">
-        <span class="field-label" aria-hidden="true">Type</span>
-        <SegmentedControl
-          :model-value="draft.type"
-          class="reqform__type"
-          label="Type"
-          :options="TYPES"
-          @update:model-value="update({ type: $event })"
-        />
+      <div class="reqform__choices">
+        <div class="reqform__field">
+          <span class="field-label" aria-hidden="true">Type</span>
+          <SegmentedControl
+            :model-value="draft.type"
+            class="reqform__type"
+            label="Type"
+            :options="TYPES"
+            @update:model-value="update({ type: $event })"
+          />
+        </div>
+        <div class="reqform__field">
+          <span class="field-label" aria-hidden="true">Criticité</span>
+          <SegmentedControl
+            :model-value="draft.criticality"
+            class="reqform__criticality"
+            label="Criticité"
+            :options="LEVELS"
+            @update:model-value="update({ criticality: $event })"
+          />
+        </div>
       </div>
-      <div class="reqform__field">
-        <span class="field-label" aria-hidden="true">Criticité</span>
-        <SegmentedControl
-          :model-value="draft.criticality"
-          class="reqform__criticality"
-          label="Criticité"
-          :options="LEVELS"
-          @update:model-value="update({ criticality: $event })"
-        />
-      </div>
-      <div class="reqform__field">
-        <label :for="ids.source">Source · facultatif</label>
-        <input
-          :id="ids.source"
-          :value="draft.source"
-          type="text"
-          autocomplete="off"
-          placeholder="SFD Paiement · §4.2"
-          @input="update({ source: ($event.target as HTMLInputElement).value })"
-        />
-      </div>
-      <div class="reqform__field">
-        <label :for="ids.endpoints">Endpoints concernés · facultatif</label>
-        <input
-          :id="ids.endpoints"
-          v-model.lazy="endpoints"
-          type="text"
-          autocomplete="off"
-          placeholder="POST /payments, GET /payments/{id}"
-        />
+      <div class="reqform__pairs">
+        <div class="reqform__field">
+          <label :for="ids.source">Source · facultatif</label>
+          <input
+            :id="ids.source"
+            :value="draft.source"
+            type="text"
+            autocomplete="off"
+            placeholder="SFD Paiement · §4.2"
+            @input="update({ source: ($event.target as HTMLInputElement).value })"
+          />
+        </div>
+        <div class="reqform__field">
+          <label :for="ids.endpoints">Endpoints concernés · facultatif</label>
+          <input
+            :id="ids.endpoints"
+            v-model.lazy="endpoints"
+            type="text"
+            autocomplete="off"
+            placeholder="POST /payments, GET /payments/{id}"
+          />
+        </div>
       </div>
     </div>
   </div>
@@ -234,11 +249,25 @@ const endpoints = computed({
   min-width: 0;
 }
 
+/* Deux par deux, et l'un sous l'autre quand la place manque. */
+.reqform__pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(13rem, 50% - 0.375rem)), 1fr));
+  gap: 0.75rem;
+}
+
+.reqform__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .reqform__field {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
   align-items: start;
+  min-width: 0;
 }
 
 .reqform :is(input[type="text"], select, textarea) {

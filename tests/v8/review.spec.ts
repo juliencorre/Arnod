@@ -13,8 +13,7 @@ import { bannerText, comparisonText, when, whenInSentence } from "@/lib/review";
 import { boutiqueAnomalies } from "../fakeAnomalies";
 import type { FakeCore } from "../fakeCore";
 import { PETSTORE_SOURCE } from "../fakeContracts";
-import { boutique } from "../fakeRecette";
-import { boutiqueRequirements, boutiqueRequirementTests } from "../fakeRequirements";
+import { boutiqueRequirementTests } from "../fakeRequirements";
 import {
   boutiqueReview,
   COMMANDES_COMPARISON,
@@ -23,7 +22,7 @@ import {
 } from "../fakeReview";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
-import { openProject } from "../workbench/helpers";
+import { click, openRequirement, openRequirements } from "../v7/requirementApp";
 
 let wrapper: AppWrapper | undefined;
 
@@ -38,27 +37,12 @@ afterEach(() => {
 async function open(
   seed: (c: FakeCore) => void = () => undefined,
 ): Promise<{ app: AppWrapper; core: FakeCore }> {
-  const opened = await openProject((c) => {
-    c.recette.products[BOUTIQUE_TESTS] = [boutique()];
-    boutiqueRequirements(c.requirements, BOUTIQUE_TESTS);
+  const opened = await openRequirements(true, (c) => {
     boutiqueRequirementTests(c.workbench);
     seed(c);
   });
   wrapper = opened.app;
-  await flushPromises();
   return opened;
-}
-
-async function click(app: AppWrapper, selector: string, text: string): Promise<void> {
-  const found = app.findAll(selector).find((b) => b.text().trim().startsWith(text));
-  if (!found) throw new Error(`« ${text} » introuvable dans ${selector}`);
-  await found.trigger("click");
-  await flushPromises();
-}
-
-async function openRequirement(app: AppWrapper, id: string): Promise<void> {
-  await click(app, ".reqs__row--all", "Toutes les exigences");
-  await click(app, ".reqtab__id", id);
 }
 
 describe("libellés de l'analyse d'impact", () => {

@@ -832,6 +832,30 @@ input[type="search"]::-webkit-search-decoration {
   margin: 0.125rem 0 0;
 }
 
+/* Des faits, un par ligne : leurs noms alignés à gauche, leurs valeurs à droite. */
+.page__rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-auto-rows: minmax(var(--control-xs), auto);
+  gap: 0.125rem 1.5rem;
+  align-items: baseline;
+  margin: 0;
+}
+
+.page__rows > div {
+  display: contents;
+}
+
+.page__rows dt {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.page__rows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Un nom technique et sa version : un contrat, une version métier. */
 .page__chip {
   display: inline-block;
@@ -904,6 +928,11 @@ input[type="search"]::-webkit-search-decoration {
 .page__muted {
   margin: 0;
   color: var(--color-muted);
+}
+
+/* Ce que dit une liste vide s'aligne sur ses lignes. */
+.page__list > .page__muted {
+  padding: 0.25rem 0.625rem;
 }
 
 .page__error {

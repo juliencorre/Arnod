@@ -3,12 +3,30 @@
  * règles (identifiants jamais réutilisés, cycle de vie, dossiers, liens des tests) et écrit sous
  * `recette/exigences/` ; ce store garde ce qui est affiché, ouvre les onglets, propose
  * « Annuler » et suit `arnod://projet` en portée `recette` (et `tree` : les liens des tests).
+ *
+ * Il garde aussi ce que l'on n'a pas fini d'écrire (docs/plan-recette-courte.md, R7) et le filtre de
+ * chaque page : ni l'un ni l'autre ne se perd en changeant de ligne ou d'onglet.
  */
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
 import { events, ipc } from "@/lib/ipc";
-import { folderLabel, folderName, within } from "@/lib/requirements";
+import { createHolds } from "@/lib/holds";
+import {
+  editEntry,
+  entryKey,
+  followFolder,
+  isTouched,
+  newEntry,
+  type RequirementEntry,
+} from "@/lib/requirementEntry";
+import {
+  folderLabel,
+  folderName,
+  parentFolder,
+  within,
+  type RequirementFilter,
+} from "@/lib/requirements";
 import { useReviewStore } from "@/stores/review";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
@@ -19,7 +37,6 @@ import type {
   NewCoveringTest,
   TestCoverage,
   TestProposal,
-  NewRequirement,
   ProjectChange,
   RequirementCheck,
   RequirementDetail,
@@ -27,6 +44,7 @@ import type {
   RequirementRow,
   RequirementsChange,
   RequirementsView,
+  ShownStep,
 } from "@/types/ipc";
 
 /** Fenêtre ouverte depuis un menu : déplacer, terminer, supprimer un dossier ou une exigence. */
@@ -47,6 +65,14 @@ export type RequirementDialog =
       preview: ImportPreview;
     };
 
+/** Page ouverte sur un dossier du référentiel : ce qui la suit quand le dossier change de nom. */
+interface FolderPage {
+  id: string;
+  folder: string;
+  step: ShownStep | undefined;
+  filter: RequirementFilter | undefined;
+}
+
 const detailKey = (projectId: string, id: string): string => `${projectId}::${id}`;
 
 export const useRequirementsStore = defineStore("requirements", () => {
@@ -57,6 +83,12 @@ export const useRequirementsStore = defineStore("requirements", () => {
   /** Exigences ouvertes, par projet et identifiant. */
   const details = ref<Record<string, RequirementDetail>>({});
   const dialog = ref<RequirementDialog | null>(null);
+  /** Saisies en cours, par projet et clé (`entryKey`). */
+  const entries = ref<Record<string, RequirementEntry>>({});
+  /** Saisie qui attend le curseur : on vient de la demander. */
+  const entryToFocus = ref<string | null>(null);
+  /** Filtre de chaque page, par onglet. */
+  const filters = ref<Record<string, RequirementFilter>>({});
   /** « Couvre » des tests ouverts, par projet et chemin du test (6.2-c). */
   const covers = ref<Record<string, TestCoverage>>({});
   /** Couverture affichée, par projet (6.2-d). */
@@ -112,6 +144,12 @@ export const useRequirementsStore = defineStore("requirements", () => {
     return view;
   }
 
+  /** Relit le référentiel et les exigences ouvertes : leurs tests viennent d'être joués. */
+  async function refresh(projectId: string): Promise<void> {
+    await load(projectId);
+    await refreshDetails(projectId);
+  }
+
   async function loadDetail(projectId: string, id: string): Promise<RequirementDetail> {
     const found = await ipc.recetteRequirement(projectId, id);
     details.value[detailKey(projectId, id)] = found;
@@ -129,14 +167,104 @@ export const useRequirementsStore = defineStore("requirements", () => {
     return change;
   }
 
+  /** Exigences affichées : elles seules se relisent. */
+  const holds = createHolds();
+
+  /** Une page montre cette exigence ; rend de quoi la lâcher. */
+  function hold(projectId: string, id: string): () => void {
+    return holds.hold(detailKey(projectId, id));
+  }
+
+  /** Le projet a changé : les exigences affichées sont relues, les autres le seront à leur tour. */
   async function refreshDetails(projectId: string): Promise<void> {
-    const keys = Object.keys(details.value).filter((k) => k.startsWith(`${projectId}::`));
+    const inProject = (key: string): boolean => key.startsWith(`${projectId}::`);
+    details.value = Object.fromEntries(
+      Object.entries(details.value).filter(([key]) => !inProject(key) || holds.has(key)),
+    );
+    const keys = Object.keys(details.value).filter(inProject);
     await Promise.all(
       keys.map(async (key) => {
         const id = key.slice(projectId.length + 2);
         await loadDetail(projectId, id).catch(() => {
           forget(projectId, id);
         });
+      }),
+    );
+  }
+
+  // --- Saisies en cours (RE10) ---------------------------------------------------------------
+
+  function entry(projectId: string, key: string): RequirementEntry | null {
+    return entries.value[detailKey(projectId, key)] ?? null;
+  }
+
+  function entriesOf(projectId: string): { key: string; entry: RequirementEntry }[] {
+    const prefix = detailKey(projectId, "");
+    return Object.entries(entries.value)
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, found]) => ({ key: key.slice(prefix.length), entry: found }));
+  }
+
+  /** « + Exigence » dans `folder` : une nouvelle saisie, ou celle que l'on n'a pas finie. */
+  function startNew(projectId: string, folder: string, product = ""): string {
+    const key = entryKey(null, folder);
+    entries.value[detailKey(projectId, key)] ??= newEntry(folder, product);
+    entryToFocus.value = detailKey(projectId, key);
+    return key;
+  }
+
+  /** « Modifier ». */
+  function startEdit(projectId: string, id: string): void {
+    const found = detail(projectId, id);
+    if (!found) return;
+    entries.value[detailKey(projectId, id)] ??= editEntry(found);
+    entryToFocus.value = detailKey(projectId, id);
+  }
+
+  /** `true` une seule fois : la saisie que l'on vient de demander prend le curseur. */
+  function takeFocus(projectId: string, key: string): boolean {
+    if (entryToFocus.value !== detailKey(projectId, key)) return false;
+    entryToFocus.value = null;
+    return true;
+  }
+
+  function dropEntry(projectId: string, key: string): void {
+    const full = detailKey(projectId, key);
+    entries.value = Object.fromEntries(Object.entries(entries.value).filter(([k]) => k !== full));
+  }
+
+  /** On quitte une saisie : si l'on n'y a pas touché, il n'y a rien à garder. */
+  function leaveEntry(projectId: string, key: string): void {
+    const found = entry(projectId, key);
+    if (found && !isTouched(found)) dropEntry(projectId, key);
+  }
+
+  /** Une saisie n'est pas encore enregistrée dans ce que montre l'onglet. */
+  function hasDraft(
+    content: Extract<ContentRef, { kind: "requirements" } | { kind: "requirement" }>,
+  ): boolean {
+    const { projectId, folder } = content;
+    if (content.kind === "requirement") {
+      const found = entry(projectId, entryKey(content.id, folder));
+      return found !== null && isTouched(found);
+    }
+    return entriesOf(projectId).some(
+      ({ entry: e }) =>
+        isTouched(e) &&
+        (e.id === null
+          ? e.folder === folder
+          : within(row(projectId, e.id)?.folder ?? e.folder, folder)),
+    );
+  }
+
+  /** Les saisies suivent un dossier renommé, déplacé ou supprimé. */
+  function followEntries(projectId: string, moved: (folder: string) => string): void {
+    const prefix = detailKey(projectId, "");
+    entries.value = Object.fromEntries(
+      Object.entries(entries.value).map(([key, found]) => {
+        if (!key.startsWith(prefix)) return [key, found];
+        const next = followFolder(found, moved);
+        return [detailKey(projectId, entryKey(next.id, next.folder)), next];
       }),
     );
   }
@@ -150,8 +278,9 @@ export const useRequirementsStore = defineStore("requirements", () => {
     await windows.openSelection({ kind: "requirement", projectId, id, folder }, preview);
   }
 
-  /** « + Exigence » : la fiche s'ouvre dans le dossier choisi (6.2-a ter). */
+  /** « Nouvelle exigence » dans son onglet : barre latérale, « Couvre » d'un test (6.2-a ter). */
   async function openNew(projectId: string, folder: string): Promise<void> {
+    startNew(projectId, folder);
     await windows.openSelection({ kind: "requirement", projectId, id: null, folder }, false);
   }
 
@@ -184,32 +313,29 @@ export const useRequirementsStore = defineStore("requirements", () => {
     return ipc.recetteRequirementPropose(projectId, folder);
   }
 
-  /** EX1 : « Créer l'exigence » ; la fiche cède la place à l'exigence créée. */
-  async function create(projectId: string, requirement: NewRequirement): Promise<string> {
-    const change = await apply(
-      projectId,
-      await ipc.recetteRequirementCreate(projectId, requirement),
-    );
-    const id = change.id ?? requirement.id;
-    const folder = requirement.draft.folder;
+  /** EX1 : « Créer l'exigence » ; la page montre ensuite celle qui est rendue. */
+  async function create(projectId: string, { newId, ...e }: RequirementEntry): Promise<string> {
+    const change = await ipc.recetteRequirementCreate(projectId, {
+      id: newId,
+      product: e.product,
+      since: e.since,
+      draft: e.draft,
+    });
+    const id = change.id ?? newId;
+    void refreshDetails(projectId);
+    // Lue avant de paraître dans la liste : la page remplace d'un coup la saisie par l'exigence.
+    await loadDetail(projectId, id);
+    lists.value[projectId] = change.view;
     const pending = pendingLink.value;
     if (pending?.projectId === projectId) {
       pendingLink.value = null;
       await link(projectId, pending.test, id);
     }
-    await windows.openSelection({ kind: "requirement", projectId, id, folder }, false);
-    await closeWhere(
-      (c) =>
-        c.kind === "requirement" &&
-        c.projectId === projectId &&
-        c.id === null &&
-        c.folder === folder,
-    );
     return id;
   }
 
-  /** Ferme la fiche « Nouvelle exigence » sans rien créer. */
-  async function cancelNew(projectId: string, folder: string): Promise<void> {
+  /** Ferme l'onglet « Nouvelle exigence » de ce dossier, s'il y en a un. */
+  async function closeNew(projectId: string, folder: string): Promise<void> {
     await closeWhere(
       (c) =>
         c.kind === "requirement" &&
@@ -227,7 +353,7 @@ export const useRequirementsStore = defineStore("requirements", () => {
     return ipc.recetteRequirementCheck(projectId, id, draft);
   }
 
-  /** EX2 : correction, ou fin et remplaçante (ouverte à son tour). */
+  /** EX2 : correction, ou fin et remplaçante, que la page montre à son tour. */
   async function edit(
     projectId: string,
     id: string,
@@ -242,12 +368,9 @@ export const useRequirementsStore = defineStore("requirements", () => {
     );
     // V8 lot C (IM1) : ses tests passent à revoir ; les repères ⟲ suivent.
     if (review) await useReviewStore().load(projectId);
-    const opened = change.id ?? id;
-    if (opened !== id) {
-      await openRequirement(projectId, opened);
-      toasts.show(`${id} prend fin ; ${opened} la remplace.`);
-    }
-    return opened;
+    const shown = change.id ?? id;
+    if (shown !== id) toasts.show(`${id} prend fin ; ${shown} la remplace.`);
+    return shown;
   }
 
   async function terminate(projectId: string, id: string, until: string | null): Promise<void> {
@@ -255,21 +378,35 @@ export const useRequirementsStore = defineStore("requirements", () => {
     dialog.value = null;
   }
 
-  async function duplicate(projectId: string, id: string): Promise<void> {
+  /** « Dupliquer » ; rend la copie, que la page montre à son tour. */
+  async function duplicate(projectId: string, id: string): Promise<string> {
     const change = await apply(projectId, await ipc.recetteRequirementDuplicate(projectId, id));
-    if (change.id) await openRequirement(projectId, change.id);
+    return change.id ?? id;
   }
 
+  /** « Déplacer vers… », ou une ligne déposée sur un dossier ; « Annuler » la remet où elle était. */
   async function move(projectId: string, id: string, folder: string): Promise<void> {
+    const before = row(projectId, id)?.folder;
     await apply(projectId, await ipc.recetteRequirementMove(projectId, id, folder));
     dialog.value = null;
-    toasts.show(`${id} rangée dans « ${folderLabel(folder)} ».`);
+    toasts.show(`${id} rangée dans « ${folderLabel(folder)} ».`, {
+      action:
+        before === undefined || before === folder
+          ? undefined
+          : {
+              label: "Annuler",
+              run: async () => {
+                await apply(projectId, await ipc.recetteRequirementMove(projectId, id, before));
+              },
+            },
+    });
   }
 
   /** « Supprimer définitivement » : fichier et liens des tests, avec « Annuler ». */
   async function remove(projectId: string, id: string): Promise<void> {
     const change = await ipc.recetteRequirementDelete(projectId, id);
     forget(projectId, id);
+    dropEntry(projectId, id);
     await apply(projectId, change);
     dialog.value = null;
     await closeWhere((c) => c.kind === "requirement" && c.projectId === projectId && c.id === id);
@@ -285,33 +422,64 @@ export const useRequirementsStore = defineStore("requirements", () => {
   }
 
   /** Les onglets d'un dossier renommé ou déplacé suivent son nouveau chemin. */
-  async function follow(projectId: string, from: string, to: string): Promise<void> {
-    const shown = tabsWhere(
+  /** La page active si elle montre `folder` ou ce qu'il range, sinon une autre qui le fait. */
+  function pageOn(projectId: string, folder: string): FolderPage | null {
+    const pages = windows.zones
+      .flatMap((zone) => zone.tabs)
+      .flatMap(({ id, content, step }) =>
+        content.kind === "requirements" &&
+        content.projectId === projectId &&
+        within(content.folder, folder)
+          ? [{ id, folder: content.folder, step, filter: filters.value[id] }]
+          : [],
+      );
+    return pages.find((page) => page.id === windows.activeTab?.id) ?? pages[0] ?? null;
+  }
+
+  /** La page suit son dossier, avec son filtre et l'exigence choisie : seul son nom a changé. */
+  async function follow(
+    projectId: string,
+    from: string,
+    to: string,
+    page: FolderPage | null,
+  ): Promise<void> {
+    const moved = (folder: string) =>
+      within(folder, from) ? `${to}${folder.slice(from.length)}` : folder;
+    followEntries(projectId, moved);
+    if (!page || to === from) return;
+    const old = tabsWhere(
       (c) => c.kind === "requirements" && c.projectId === projectId && within(c.folder, from),
     );
-    if (shown.length === 0) return;
-    await windows.openSelection({ kind: "requirements", projectId, folder: to }, false);
-    await windows.closeTabs(shown);
+    await windows.openSelection(
+      { kind: "requirements", projectId, folder: moved(page.folder) },
+      false,
+      page.step,
+    );
+    const tab = windows.activeTab;
+    if (page.filter && tab?.content.kind === "requirements") filters.value[tab.id] = page.filter;
+    await windows.closeTabs(old);
   }
 
   async function renameFolder(projectId: string, folder: string, name: string): Promise<string> {
+    const page = pageOn(projectId, folder);
     const change = await apply(
       projectId,
       await ipc.recetteRequirementFolderRename(projectId, folder, name),
     );
     const to = change.id ?? folder;
-    await follow(projectId, folder, to);
+    await follow(projectId, folder, to, page);
     return to;
   }
 
   async function moveFolder(projectId: string, folder: string, parent: string): Promise<string> {
+    const page = pageOn(projectId, folder);
     const change = await apply(
       projectId,
       await ipc.recetteRequirementFolderMove(projectId, folder, parent),
     );
     dialog.value = null;
     const to = change.id ?? folder;
-    await follow(projectId, folder, to);
+    await follow(projectId, folder, to, page);
     return to;
   }
 
@@ -326,6 +494,7 @@ export const useRequirementsStore = defineStore("requirements", () => {
       await ipc.recetteRequirementFolderDelete(projectId, folder, target),
     );
     dialog.value = null;
+    followEntries(projectId, (f) => (within(f, folder) ? (target ?? parentFolder(folder)) : f));
     await closeWhere(
       (c) => c.kind === "requirements" && c.projectId === projectId && within(c.folder, folder),
     );
@@ -508,13 +677,25 @@ export const useRequirementsStore = defineStore("requirements", () => {
     openNew,
     propose,
     create,
-    cancelNew,
+    closeNew,
     check,
     edit,
     terminate,
     duplicate,
     move,
     remove,
+    entry,
+    entriesOf,
+    startNew,
+    startEdit,
+    takeFocus,
+    dropEntry,
+    leaveEntry,
+    hold,
+    hasDraft,
+    entryToFocus,
+    filters,
+    refresh,
     createFolder,
     renameFolder,
     moveFolder,

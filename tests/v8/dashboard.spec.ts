@@ -7,14 +7,7 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  ago,
-  durationText,
-  failureHeading,
-  filterCounts,
-  filterFailures,
-  percentText,
-} from "@/lib/dashboard";
+import { ago, durationText, filterCounts, filterFailures, percentText } from "@/lib/dashboard";
 
 import { cssValue } from "../css";
 import { boutiqueAnomalies } from "../fakeAnomalies";
@@ -88,9 +81,6 @@ describe("Tableau de bord (6.7, 6.5-b bis)", () => {
       flaky: 1,
     });
     expect(filterFailures(failures, "flaky").map((f) => f.name)).toEqual(["Rembourser"]);
-    const first = failures[0];
-    if (!first) throw new Error("échec attendu");
-    expect(failureHeading(first)).toBe("Défaut produit · depuis E1");
   });
 
   it("TB1 : l'entrée du projet ouvre les produits et l'activité récente (6.7-a)", async () => {
@@ -176,17 +166,23 @@ describe("Tableau de bord (6.7, 6.5-b bis)", () => {
     expect(app.get(".board .page-bar__title").text()).toBe("Échecs");
     expect(app.findAll(".board .fact").map((f) => f.text())).toEqual(["✕ 2 en échec", RECETTE]);
     expect(app.findAll(".fail__row")).toHaveLength(2);
-    expect(app.get(".fail__detail").text()).toContain("Créer une commande");
+    const detail = (): string => app.get(".board .page__side").text().replace(/\s+/g, " ");
+    expect(detail()).toContain("Créer une commande");
+    expect(detail()).toContain("✕ Toujours en échec");
+    expect(detail()).toContain(
+      "Étape 1 · Créer une commande headers.Location — en-tête absent de la réponse",
+    );
+    expect(detail()).toContain("ANO-0042 · Créée");
     await click(app, ".fail__filters label", "Instables");
     expect(app.findAll(".fail__row").map((r) => r.get(".fail__name").text())).toEqual([
       "Rembourser",
     ]);
-    expect(app.get(".fail__detail").text()).toContain("Rembourser");
+    expect(detail()).toContain("Rembourser");
     await click(app, ".fail__filters label", "Tous");
-    await click(app, ".menu-button", "Changer la catégorie");
+    await click(app, ".board .page__side .menu-button", "Défaut produit");
     await click(app, '[role="menuitemradio"]', "Environnement");
     expect(
-      core.dashboard.changed[`${BOUTIQUE_TESTS}::boutique-v3::Commandes/Créer une commande`],
+      core.dashboard.changed[`${BOUTIQUE_TESTS}::boutique-v3::commandes/Créer une commande`],
     ).toBe("environment");
     expect(app.get(".fail__row").text()).toContain("Environnement");
     expect(app.get(".fail__row").text()).toContain("changée");

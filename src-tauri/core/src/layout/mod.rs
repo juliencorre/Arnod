@@ -167,10 +167,23 @@ impl Content {
             Self::Result => None,
         }
     }
+
+    /// La page a une liste, et montre à côté l'élément choisi ([`ShownStep`]).
+    fn has_list(&self) -> bool {
+        matches!(
+            self,
+            Self::Test { .. }
+                | Self::Contract { .. }
+                | Self::Campaign { .. }
+                | Self::Requirements { .. }
+                | Self::Anomalies { .. }
+        )
+    }
 }
 
-/// Ce que montre l'onglet d'un test ou d'un contrat à côté de sa liste : une étape
-/// (`docs/plan-test-une-page.md`, R1), un endpoint (`docs/plan-contrat-une-page.md`, R1).
+/// Ce que montre une page à côté de sa liste : une étape d'un test (`docs/plan-test-une-page.md`,
+/// R1), un endpoint d'un contrat (`docs/plan-contrat-une-page.md`, R1), un test d'une campagne, une
+/// exigence ou une anomalie (`docs/plan-recette-courte.md`, RE12).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -178,7 +191,8 @@ pub enum ShownStep {
     /// Une étape requête ou un endpoint, par le chemin de sa requête dans le projet.
     Request { path: String },
     /// Une étape d'une autre nature, par son identifiant dans le schéma du test ; dans l'onglet
-    /// d'un contrat, une opération sans requête, par sa clé.
+    /// d'un contrat, une opération sans requête, par sa clé ; dans celui d'une campagne, des
+    /// exigences ou des anomalies, la ligne choisie.
     Other { id: String },
 }
 
@@ -194,9 +208,8 @@ pub struct Tab {
     /// simple clic, il est remplacé par le prochain aperçu de sa zone.
     #[serde(default)]
     pub preview: bool,
-    /// Onglet d'un test : l'étape qu'il montre, absente tant qu'aucune n'a été montrée
-    /// (`docs/plan-test-une-page.md`, R1). Onglet d'un contrat : l'endpoint qu'il montre
-    /// (`docs/plan-contrat-une-page.md`, R1).
+    /// Onglet d'une page en liste et détail ([`Content::has_list`]) : l'élément qu'il montre,
+    /// absent tant qu'aucun n'a été montré.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub step: Option<ShownStep>,
@@ -214,8 +227,8 @@ impl Tab {
 
     /// Une étape n'est montrée que par l'onglet de son test (R1) : la requête d'une étape est
     /// rangée dans le dossier du test. Celle d'un endpoint peut être rangée n'importe où dans le
-    /// projet : c'est son lien au contrat, que la disposition ne lit pas, qui la désigne. L'onglet
-    /// d'un autre contenu ne montre rien de tel.
+    /// projet : c'est son lien au contrat, que la disposition ne lit pas, qui la désigne. Les pages
+    /// de la recette n'ont pas de requête à montrer ; un autre contenu n'a pas de liste.
     fn check_step(&self, step: &ShownStep) -> Result<(), CommandError> {
         match (&self.content, step) {
             (Content::Test { path: test, .. }, ShownStep::Request { path })
@@ -224,6 +237,7 @@ impl Tab {
                 Err(refused("Cette requête n'est pas une étape de ce test."))
             }
             (Content::Test { .. } | Content::Contract { .. }, _) => Ok(()),
+            (content, ShownStep::Other { .. }) if content.has_list() => Ok(()),
             _ => Err(only_pages_show()),
         }
     }
@@ -534,9 +548,9 @@ fn refused(message: impl Into<String>) -> CommandError {
     CommandError::new(CommandErrorKind::InvalidRequest, message)
 }
 
-/// Seules les pages d'un test et d'un contrat ont une liste et ce qu'elle montre ([`ShownStep`]).
+/// Seule une page en liste et détail montre un élément choisi ([`ShownStep`]).
 fn only_pages_show() -> CommandError {
-    refused("Seul l'onglet d'un test ou d'un contrat montre une étape ou un endpoint.")
+    refused("Cet onglet n'a pas de liste où choisir cet élément.")
 }
 
 impl Layout {
@@ -667,19 +681,13 @@ impl Layout {
         Ok(())
     }
 
-    /// L'onglet d'un test montre cette étape, celui d'un contrat cet endpoint ; `None` : aucun en
-    /// particulier (`docs/plan-test-une-page.md` et `docs/plan-contrat-une-page.md`, R1).
+    /// L'onglet d'un test montre cette étape, celui d'un contrat cet endpoint, celui d'une campagne,
+    /// des exigences ou des anomalies cette ligne ; `None` : aucun en particulier.
     pub fn show_step(&mut self, tab: Uuid, step: Option<ShownStep>) -> Result<(), CommandError> {
         let found = self.tab_mut(tab)?;
         match &step {
             Some(shown) => found.check_step(shown)?,
-            None if !matches!(
-                found.content,
-                Content::Test { .. } | Content::Contract { .. }
-            ) =>
-            {
-                return Err(only_pages_show());
-            }
+            None if !found.content.has_list() => return Err(only_pages_show()),
             None => {}
         }
         found.step = step;

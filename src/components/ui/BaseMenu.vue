@@ -646,6 +646,11 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
   white-space: nowrap;
 }
 
+/* Ce que l'on a choisi dans un sous-menu (« Type · Sécurité ») se lit comme un texte. */
+.menu__item[aria-haspopup] > .menu__detail {
+  font-family: inherit;
+}
+
 .menu__badge {
   flex: none;
   min-width: 2.25rem;

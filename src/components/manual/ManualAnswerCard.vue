@@ -5,7 +5,7 @@
  * Réussi. Montée dans la page du test, à l'étape qui attend, et dans la fenêtre « Répondre »
  * (4.6-c) : le nom de l'étape est écrit au-dessus.
  */
-import { ref, useId } from "vue";
+import { computed, ref, useId } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { useGuard } from "@/composables/useGuard";
@@ -18,7 +18,12 @@ const emit = defineEmits<{ answered: [] }>();
 
 const manualStore = useManualStore();
 const guard = useGuard();
-const comment = ref("");
+const comment = computed({
+  get: () => manualStore.commentOf(props.runId, props.index),
+  set: (text) => {
+    manualStore.setComment(props.runId, props.index, text);
+  },
+});
 const busy = ref(false);
 const commentId = useId();
 
@@ -33,7 +38,7 @@ function answer(verdict: ManualVerdict): void {
   busy.value = true;
   guard(async () => {
     try {
-      await manualStore.answer(props.runId, props.index, verdict, comment.value);
+      await manualStore.answer(props.runId, props.index, verdict);
       emit("answered");
     } finally {
       busy.value = false;

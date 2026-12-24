@@ -7,6 +7,9 @@ use uuid::Uuid;
 
 use super::ano_files::{self, NewAnomalyPlace};
 use super::anomalies::{self, AnomalyStatus, EventKind, Resolution, Severity, next_id, number_of};
+use super::campaigns::Evolution;
+use super::dashboard::FailureCategory;
+use super::failures::{self, FailureRow};
 use super::products::Products;
 use super::store;
 use super::tests::{boutique, project};
@@ -172,6 +175,46 @@ fn an1_un_resultat_sans_echec_ne_se_signale_pas() {
     }
     let err = ano_files::propose(root, &products, &ok).unwrap_err();
     assert_eq!(err.kind, CommandErrorKind::InvalidRequest);
+    assert!(!ano_files::reportable(&ok, "Recette fonctionnelle"));
+}
+
+/// RE5 : « Créer une anomalie » n'est proposé que si le dernier résultat de la requête a de quoi la
+/// remplir, sur l'environnement de l'exécution.
+#[test]
+fn re5_une_anomalie_ne_se_propose_que_pour_un_resultat_encore_en_echec() {
+    let failed = failed_result();
+    assert!(ano_files::reportable(&failed, "Recette fonctionnelle"));
+    // Reçu ailleurs : il ne dit rien de cette exécution.
+    assert!(!ano_files::reportable(&failed, "Local"));
+    // Sa seule assertion en échec est ignorée : plus rien à signaler.
+    let mut ignored = failed_result();
+    for assertion in &mut ignored.outcome.as_mut().unwrap().assertions {
+        assertion.ignored = true;
+    }
+    assert!(!ano_files::reportable(&ignored, "Recette fonctionnelle"));
+
+    let row = |request: Option<&str>| FailureRow {
+        path: TEST.to_owned(),
+        name: "Créer une commande".to_owned(),
+        number: 1,
+        category: FailureCategory::Product,
+        recategorized: false,
+        cause: "En-tête Location attendu.".to_owned(),
+        step_number: Some(1),
+        step: Some("Créer".to_owned()),
+        request: request.map(str::to_owned),
+        anomaly: None,
+        anomaly_status: None,
+        covers: vec![],
+        endpoint: None,
+        history: vec![],
+        evolution: Evolution::Failing { since: 1 },
+        flaky: false,
+    };
+    let mut rows = [row(Some(REQUEST)), row(Some("autre/a.yml")), row(None)];
+    failures::keep_reportable(&mut rows, |path| path == REQUEST);
+    let kept: Vec<_> = rows.iter().map(|r| r.request.as_deref()).collect();
+    assert_eq!(kept, [Some(REQUEST), None, None]);
 }
 
 #[test]

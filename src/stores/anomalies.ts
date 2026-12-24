@@ -1,14 +1,17 @@
 /**
  * Anomalies (docs/plan-v7.md, lot E1, 6.4-a à 6.4-e). Le cœur préremplit l'anomalie depuis le
  * dernier résultat d'une requête, numérote, range, suit le cycle et refuse la clôture sans rejeu
- * réussi (R7) ; ce store garde ce qui est affiché, ouvre les onglets et la fenêtre de création,
- * lance le rejeu par l'établi et suit `arnod://projet` en portée `recette`.
+ * réussi (R7) ; ce store garde ce qui est affiché, le filtre de chaque liste et les commentaires en
+ * cours, ouvre les onglets et la fenêtre de création, lance le rejeu par l'établi et suit
+ * `arnod://projet` en portée `recette`.
  */
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
 import { events, IpcError, ipc } from "@/lib/ipc";
 import { isOpen } from "@/lib/anomalies";
+import type { AnomalyFilter } from "@/lib/anomalyList";
+import { createHolds } from "@/lib/holds";
 import { useRecetteStore } from "@/stores/recette";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
@@ -46,6 +49,10 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
   const lists = ref<Record<string, AnomaliesView>>({});
   /** Anomalies ouvertes. */
   const open = ref<Record<string, AnomalyView>>({});
+  /** Critères posés sur la liste d'un onglet (6.4-b bis). */
+  const filters = ref<Record<string, AnomalyFilter>>({});
+  /** Commentaires en cours, par anomalie : ils survivent au choix d'une autre ligne (R7). */
+  const comments = ref<Record<string, string>>({});
   const dialog = ref<CreateDialog | null>(null);
   /** Pièce jointe montrée (« 📎 … »). */
   const attachment = ref<{ title: string; text: string } | null>(null);
@@ -146,6 +153,14 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     const view = await ipc.recetteAnomaly(projectId, id);
     open.value[key(projectId, id)] = view;
     return view;
+  }
+
+  /** Anomalies affichées : elles seules se relisent quand le projet change. */
+  const holds = createHolds();
+
+  /** Une page montre cette anomalie ; rend de quoi la lâcher. */
+  function hold(projectId: string, id: string): () => void {
+    return holds.hold(key(projectId, id));
   }
 
   function put(projectId: string, view: AnomalyView): AnomalyView {
@@ -257,9 +272,13 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     }
     if (trackers.value[projectId]) await loadTracker(projectId).catch(() => undefined);
     if (lists.value[projectId]) await load(projectId).catch(() => undefined);
+    const inProject = (k: string): boolean => k.startsWith(`${projectId}::`);
+    open.value = Object.fromEntries(
+      Object.entries(open.value).filter(([k]) => !inProject(k) || holds.has(k)),
+    );
     await Promise.all(
       Object.keys(open.value)
-        .filter((k) => k.startsWith(`${projectId}::`))
+        .filter(inProject)
         .map((k) =>
           loadAnomaly(projectId, k.slice(projectId.length + 2)).catch(() => {
             open.value = Object.fromEntries(Object.entries(open.value).filter(([x]) => x !== k));
@@ -277,6 +296,17 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     preview = false,
   ): Promise<void> {
     await windows.openSelection({ kind: "anomalies", projectId, version, environment }, preview);
+  }
+
+  /** « Version ▸ » du filtre : la liste d'une autre version, avec les mêmes critères. */
+  async function openVersion(
+    projectId: string,
+    version: string | null,
+    filter: AnomalyFilter,
+  ): Promise<void> {
+    await openList(projectId, version, filter.environment, true);
+    const tab = windows.activeTab;
+    if (tab?.content.kind === "anomalies") filters.value[tab.id] = filter;
   }
 
   async function openAnomaly(projectId: string, id: string, preview = false): Promise<void> {
@@ -337,17 +367,36 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
 
   // --- Suivi (6.4-c à e) ---------------------------------------------------------------------
 
-  async function setStatus(
-    projectId: string,
-    id: string,
-    status: AnomalyStatus,
-    comment = "",
-  ): Promise<void> {
-    putAndSync(projectId, await ipc.recetteAnomalyStatus(projectId, id, { status, comment }));
+  /** Commentaire en cours d'une anomalie. */
+  function commentOf(projectId: string, id: string): string {
+    return comments.value[key(projectId, id)] ?? "";
   }
 
-  async function comment(projectId: string, id: string, text: string): Promise<void> {
+  function setComment(projectId: string, id: string, text: string): void {
+    comments.value = Object.fromEntries([
+      ...Object.entries(comments.value).filter(([k]) => k !== key(projectId, id)),
+      ...(text === "" ? [] : [[key(projectId, id), text] as const]),
+    ]);
+  }
+
+  /** Le commentaire envoyé est écrit ; ce que l'on a saisi depuis reste. */
+  function commentSent(projectId: string, id: string, text: string): void {
+    if (commentOf(projectId, id) === text) setComment(projectId, id, "");
+  }
+
+  /** Change le statut ; le commentaire en cours l'accompagne. */
+  async function setStatus(projectId: string, id: string, status: AnomalyStatus): Promise<void> {
+    const comment = commentOf(projectId, id);
+    putAndSync(projectId, await ipc.recetteAnomalyStatus(projectId, id, { status, comment }));
+    commentSent(projectId, id, comment);
+  }
+
+  /** « Commenter » : ajoute le commentaire en cours au suivi. */
+  async function comment(projectId: string, id: string): Promise<void> {
+    const text = commentOf(projectId, id);
+    if (text.trim() === "") return;
     putAndSync(projectId, await ipc.recetteAnomalyComment(projectId, id, text));
+    commentSent(projectId, id, text);
   }
 
   async function close(
@@ -411,6 +460,7 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
   return {
     lists,
     open,
+    filters,
     dialog,
     startCreateFrom,
     attachment,
@@ -426,11 +476,15 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     load,
     ensure,
     loadAnomaly,
+    hold,
     openList,
+    openVersion,
     openAnomaly,
     startCreate,
     create,
     addTo,
+    commentOf,
+    setComment,
     setStatus,
     comment,
     close,

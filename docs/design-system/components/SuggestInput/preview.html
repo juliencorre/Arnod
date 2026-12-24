@@ -1,0 +1,72 @@
+<!-- @dsCard group="Saisie" height=230 subtitle="SuggestInput, TagsField, SuggestList" -->
+<div class="demo">
+  <style>
+    .demo {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 220px));
+      gap: 16px;
+      align-items: start;
+      min-height: 190px;
+      padding: 16px;
+      font: var(--text-body) / 1.5 var(--font-sans);
+      color: var(--color-text);
+      background: var(--color-surface);
+    }
+
+    .demo__field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .demo .suggest {
+      position: static;
+      margin-top: 4px;
+    }
+  </style>
+  <div class="demo__field">
+    <label for="demo-produit">Produit</label>
+    <span class="suggest-field">
+      <input
+        id="demo-produit"
+        class="suggest-field__input suggest-field__input--more"
+        type="text"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="demo-produits"
+        value="Bou"
+      />
+      <button type="button" class="suggest-field__more" tabindex="-1" aria-hidden="true">
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
+      </button>
+    </span>
+    <div class="suggest">
+      <ul id="demo-produits" class="suggest__list" role="listbox" aria-label="Produits du projet">
+        <li role="option" class="suggest__option suggest__option--active" aria-selected="true">
+          <span class="suggest__label">Boutique</span>
+        </li>
+        <li role="option" class="suggest__option" aria-selected="false">
+          <span class="suggest__label">Boutique mobile</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+  <div class="demo__field">
+    <span class="field-label">Étiquettes</span>
+    <div class="tags-field field-group">
+      <span class="tags-field__tag">
+        #smoke
+        <button type="button" class="tags-field__remove" aria-label="Retirer l'étiquette smoke">
+          ×
+        </button>
+      </span>
+      <input
+        class="field--bare tags-field__input"
+        type="text"
+        role="combobox"
+        aria-label="Étiquettes"
+        aria-expanded="false"
+      />
+    </div>
+  </div>
+</div>

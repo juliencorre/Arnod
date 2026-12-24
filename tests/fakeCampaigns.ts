@@ -4,20 +4,22 @@
  * reproduit la forme des réponses du cœur (`recette::camp_files`) et ses refus principaux.
  */
 import type {
+  AnomalyStatus,
+  CampaignDraft,
   CampaignEdit,
   CampaignReport,
   CampaignSource,
   CampaignSummary,
   CampaignView,
   CampaignsChange,
-  CommandError,
   Coverage,
   EnvResult,
   Evolution,
   EvolutionRow,
+  FailureCategory,
+  FailureRow,
   MatrixCell,
   MatrixRow,
-  NewCampaign,
   PlanView,
   Product,
   RunView,
@@ -29,43 +31,45 @@ import type {
   Verdict,
 } from "@/types/ipc";
 
+import {
+  campaignTests,
+  fail,
+  freeId,
+  knownTests,
+  planTests,
+  playedOn,
+  productsOf,
+  same,
+  slug,
+  versionOf,
+  type CampaignStore,
+  type FakeCampaign,
+  type FakeExecuted,
+  type FakeExecution,
+  type FakeValidation,
+} from "./fakeCampaignTests";
+import { createCampaign, proposeCampaign } from "./fakeNewCampaign";
 import type { FakeRecette } from "./fakeRecette";
 import { runOf, type FakeWorkbench } from "./fakeWorkbench";
 
-export interface FakeCampaign {
-  name: string;
-  tests: string[];
-  tags: string[];
-  plan: string | null;
-  excluded: Record<string, string[]>;
-  conclusions: Record<string, string>;
-  closed: boolean;
-}
-
-export interface FakeExecution {
-  environment: string;
-  number: number;
-  started: string;
-  finished: string;
-  cancelled: boolean;
-  tests: { path: string; outcome: TestOutcome }[];
-}
-
-interface Validation {
-  product: string;
-  campaigns: Map<string, FakeCampaign>;
-  /** Exécutions, par campagne. */
-  executions: Map<string, FakeExecution[]>;
-}
-
-interface Store {
-  validations: Map<string, Validation>;
-  plans: Map<string, TestPlanDraft>;
+/** Ce que d'autres faux cœurs savent d'une campagne : exigences et anomalies. */
+export interface CampaignContext {
+  coverage: (project: string, product: string, version: string) => Coverage;
+  /** Exigences que couvre un test. */
+  covers: (project: string, test: string) => string[];
+  /** Anomalie ouverte qui signale un test sur un environnement. */
+  anomaly: (
+    project: string,
+    version: string,
+    environment: string,
+    test: string,
+  ) => { id: string; status: AnomalyStatus; endpoint: string | null } | null;
 }
 
 export interface FakeCampaigns {
-  projects: Record<string, Store>;
-  undo: Map<string, { project: string; store: Store }>;
+  projects: Record<string, CampaignStore>;
+  /** De quoi « Annuler » ; `products` : ceux d'avant une création. */
+  undo: Map<string, { project: string; store: CampaignStore; products?: Product[] }>;
   /** Dernier compte rendu « exporté » (le cœur ouvre un sélecteur natif). */
   exported?: string;
   /** Horodatage des exécutions écrites par le faux cœur. */
@@ -81,109 +85,19 @@ export function createFakeCampaigns(): FakeCampaigns {
   return { projects: {}, undo: new Map(), now: "2026-11-06T10:05" };
 }
 
-const fail = (kind: CommandError["kind"], message: string): never => {
-  throw { kind, message } satisfies CommandError;
-};
-
-const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
-
-function store(c: FakeCampaigns, project: string): Store {
+function store(c: FakeCampaigns, project: string): CampaignStore {
   c.projects[project] ??= { validations: new Map(), plans: new Map() };
   return c.projects[project];
 }
 
-function copyStore(s: Store): Store {
+function copyStore(s: CampaignStore): CampaignStore {
   return structuredClone(s);
-}
-
-function slug(name: string): string {
-  return name
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
 }
 
 function cleanName(text: string, what: string): string {
   const name = text.split(/\s+/).filter(Boolean).join(" ");
   if (name === "") fail("invalidRequest", `Donnez un nom à ${what}.`);
   return name;
-}
-
-// --- Référentiel -----------------------------------------------------------------------------
-
-interface Known {
-  path: string;
-  name: string;
-  tags: string[];
-  version: string | null;
-}
-
-function productsOf(recette: FakeRecette, project: string): Product[] {
-  return recette.products[project] ?? [];
-}
-
-function versionOf(products: Product[], id: string) {
-  for (const p of products) {
-    const v = p.versions.find((x) => x.id === id);
-    if (v) return { product: p, version: v };
-  }
-  return null;
-}
-
-/** Tests du référentiel : dossiers sans sous-dossier qui portent une requête. */
-function knownTests(wb: FakeWorkbench, recette: FakeRecette, project: string): Known[] {
-  const folders = [...wb.folders];
-  const requests = [...wb.requests.keys()];
-  const isTest = (f: string) =>
-    !folders.some((o) => o.startsWith(`${f}/`)) &&
-    requests.some((r) => r.startsWith(`${f}/`) && !r.slice(f.length + 1).includes("/"));
-  const products = productsOf(recette, project);
-  return folders
-    .filter(isTest)
-    .sort((a, b) => a.localeCompare(b))
-    .map((path) => {
-      const parts = path.split("/");
-      const tags = parts.flatMap(
-        (_, i) => wb.folderTags.get(parts.slice(0, i + 1).join("/")) ?? [],
-      );
-      const id = recette.testVersions.get(path);
-      return {
-        path,
-        name: parts[parts.length - 1] ?? path,
-        tags,
-        version: id ? (versionOf(products, id)?.version.number ?? null) : null,
-      };
-    });
-}
-
-function planTests(plan: TestPlanDraft, known: Known[]): string[] {
-  const under = (p: string, f: string) => f === "" || p === f || p.startsWith(`${f}/`);
-  return known
-    .filter((t) => plan.tests.includes(t.path) || plan.folders.some((f) => under(t.path, f)))
-    .map((t) => t.path);
-}
-
-function campaignTests(
-  campaign: FakeCampaign,
-  plan: TestPlanDraft | undefined,
-  known: Known[],
-): { tests: string[]; missing: string[] } {
-  const fromPlan = new Set(plan ? planTests(plan, known) : []);
-  const tagged = (t: Known) =>
-    campaign.tags.length > 0 && campaign.tags.some((w) => t.tags.some((x) => same(x, w)));
-  return {
-    tests: known
-      .filter((t) => campaign.tests.includes(t.path) || fromPlan.has(t.path) || tagged(t))
-      .map((t) => t.path),
-    missing: campaign.tests.filter((p) => !known.some((t) => t.path === p)),
-  };
-}
-
-function playedOn(campaign: FakeCampaign, tests: string[], env: string): string[] {
-  const excluded = campaign.excluded[env] ?? [];
-  return tests.filter((t) => !excluded.includes(t));
 }
 
 export function evolution(results: [number, TestOutcome | null][]): Evolution {
@@ -208,7 +122,7 @@ const changed = (e: Evolution): boolean => e.kind !== "stable" && e.kind !== "no
 
 // --- Vues ------------------------------------------------------------------------------------
 
-function validationOf(c: FakeCampaigns, project: string, version: string): Validation {
+function validationOf(c: FakeCampaigns, project: string, version: string): FakeValidation {
   return (
     store(c, project).validations.get(version) ??
     fail("notFound", "Cette validation n'existe plus.")
@@ -237,6 +151,7 @@ function envResults(
 function sourceOf(c: FakeCampaign, plans: Map<string, TestPlanDraft>): CampaignSource {
   if (c.plan !== null) return { kind: "plan", id: c.plan, name: plans.get(c.plan)?.name ?? c.plan };
   if (c.tags.length > 0) return { kind: "tags", tags: [...c.tags] };
+  if (c.folders.includes("")) return { kind: "all" };
   return { kind: "hand" };
 }
 
@@ -305,7 +220,7 @@ function validationView(
   const v = validationOf(c, project, version);
   const s = store(c, project);
   const envs = envsOf(wb);
-  const known = knownTests(wb, recette, project);
+  const known = knownTests(wb, recette, project, version);
   const latest = new Map<string, Map<string, [string, TestOutcome]>>();
   const planned = new Map<string, string[]>();
   const campaigns: CampaignSummary[] = [];
@@ -380,10 +295,43 @@ function campaignOf(c: FakeCampaigns, project: string, version: string, id: stri
   return { v, cp };
 }
 
+/** Pourquoi `path` échoue : son dernier passage, s'il est en échec (`recette::failures`). */
+function failureOf(
+  context: CampaignContext,
+  series: FakeExecution[],
+  place: { project: string; version: string; environment: string },
+  row: Pick<EvolutionRow, "path" | "name" | "covers" | "history" | "evolution">,
+): FailureRow | null {
+  const { path } = row;
+  const played = series.flatMap((e) => {
+    const test = e.tests.find((t) => t.path === path && t.outcome !== "notRun");
+    return test ? [{ number: e.number, test }] : [];
+  });
+  const last = played.at(-1);
+  if (last?.test.outcome !== "failed") return null;
+  const { test } = last;
+  const anomaly = context.anomaly(place.project, place.version, place.environment, path);
+  return {
+    ...row,
+    number: last.number,
+    category: test.category ?? "product",
+    recategorized: test.recategorized === true,
+    cause: test.cause ?? "",
+    stepNumber: test.stepNumber ?? null,
+    step: test.step ?? null,
+    request: test.request ?? null,
+    anomaly: anomaly?.id ?? null,
+    anomalyStatus: anomaly?.status ?? null,
+    endpoint: anomaly?.endpoint ?? null,
+    flaky: played.some((x) => x.test.outcome === "passed"),
+  };
+}
+
 function campaignView(
   c: FakeCampaigns,
   wb: FakeWorkbench,
   recette: FakeRecette,
+  context: CampaignContext,
   project: string,
   version: string,
   id: string,
@@ -392,7 +340,7 @@ function campaignView(
   const validation = validationView(c, wb, recette, project, version);
   const { v, cp } = campaignOf(c, project, version, id);
   const s = store(c, project);
-  const known = knownTests(wb, recette, project);
+  const known = knownTests(wb, recette, project, version);
   const { tests, missing } = campaignTests(cp, cp.plan ? s.plans.get(cp.plan) : undefined, known);
   const execs = v.executions.get(id) ?? [];
   const mine = execs.filter((e) => e.environment === environment);
@@ -402,12 +350,28 @@ function campaignView(
   const versionOfTest = (p: string) => known.find((t) => t.path === p)?.version ?? null;
   const rows: EvolutionRow[] = paths.map((path) => {
     const results = mine.map((e) => e.tests.find((t) => t.path === path)?.outcome ?? null);
-    return {
+    const history = [...mine].reverse().map((e) => {
+      const test = e.tests.find((t) => t.path === path);
+      return {
+        number: e.number,
+        started: e.started,
+        outcome: test?.outcome ?? null,
+        cause: test?.cause ?? null,
+        durationMs: test?.durationMs ?? null,
+      };
+    });
+    const row = {
       path,
       name: nameOf(path),
+      covers: context.covers(project, path),
+      history,
+      evolution: evolution(mine.map((e, i) => [e.number, results[i] ?? null])),
+    };
+    return {
+      ...row,
       version: versionOfTest(path),
       results,
-      evolution: evolution(mine.map((e, i) => [e.number, results[i] ?? null])),
+      failure: failureOf(context, mine, { project, version, environment }, row),
     };
   });
   rows.sort((a, b) => Number(!changed(a.evolution)) - Number(!changed(b.evolution)));
@@ -455,12 +419,13 @@ function reportOf(
   c: FakeCampaigns,
   wb: FakeWorkbench,
   recette: FakeRecette,
+  context: CampaignContext,
   project: string,
   version: string,
   id: string,
   environment: string,
 ): CampaignReport {
-  const view = campaignView(c, wb, recette, project, version, id, environment);
+  const view = campaignView(c, wb, recette, context, project, version, id, environment);
   const { v, cp } = campaignOf(c, project, version, id);
   const mine = (v.executions.get(id) ?? []).filter((e) => e.environment === environment);
   const last = mine[mine.length - 1];
@@ -507,6 +472,7 @@ function planView(
   c: FakeCampaigns,
   wb: FakeWorkbench,
   recette: FakeRecette,
+  context: CampaignContext,
   project: string,
   id: string,
 ): PlanView {
@@ -517,7 +483,8 @@ function planView(
   for (const [version, v] of s.validations)
     for (const [cid, cp] of v.campaigns) {
       if (cp.plan !== id) continue;
-      const view = campaignView(c, wb, recette, project, version, cid, envsOf(wb)[0] ?? "");
+      const env = envsOf(wb)[0] ?? "";
+      const view = campaignView(c, wb, recette, context, project, version, cid, env);
       usedBy.push({
         version,
         campaign: cid,
@@ -530,18 +497,28 @@ function planView(
 
 // --- Écritures -------------------------------------------------------------------------------
 
-function pushUndo(c: FakeCampaigns, project: string, before: Store): string {
+function pushUndo(
+  c: FakeCampaigns,
+  project: string,
+  before: CampaignStore,
+  products?: Product[],
+): string {
   const token = `annuler-campagne-${String(c.undo.size + 1)}`;
-  c.undo.set(token, { project, store: before });
+  c.undo.set(token, { project, store: before, products });
   return token;
 }
 
-function freeId(base: string, taken: (id: string) => boolean, fallback: string): string {
-  const root = base === "" ? fallback : base;
-  let id = root;
-  let n = 2;
-  while (taken(id)) id = `${root}-${String(n++)}`;
-  return id;
+/** « Changer la catégorie » d'un échec dans l'exécution d'une campagne ; faux si elle n'y est pas. */
+export function recategorize(c: FakeCampaigns, args: Record<string, unknown>): boolean {
+  const validation = store(c, args.project as string).validations.get(args.version as string);
+  const test = validation?.executions
+    .get(args.campaign as string)
+    ?.find((e) => e.environment === args.environment && e.number === args.number)
+    ?.tests.find((t) => t.path === args.path);
+  if (!test) return false;
+  test.category = args.category as FailureCategory;
+  test.recategorized = true;
+  return true;
 }
 
 /** Enregistre une exécution numérotée à l'écriture (R5) ; rend son numéro. */
@@ -570,16 +547,42 @@ export function recordExecution(
   return number;
 }
 
+/** Ce que le run dit d'un test, comme `recette::dashboard::executed_test`. */
+function executed(run: RunView, path: string): FakeExecuted {
+  const test = run.tests.find((t) => t.path === path);
+  if (test?.status === "passed") return { path, outcome: "passed", durationMs: 42 };
+  if (test?.status !== "failed" && test?.status !== "error") return { path, outcome: "notRun" };
+  const { failure } = test;
+  const item = run.items.find(
+    (i) => i.test === path && (i.status === "failed" || i.status === "error"),
+  );
+  const wrong = item?.status === "failed";
+  return {
+    path,
+    outcome: "failed",
+    ...(failure ? { cause: failure.cause } : {}),
+    ...(failure?.step ? { step: failure.step } : {}),
+    ...(failure?.stepNumber ? { stepNumber: failure.stepNumber } : {}),
+    ...(wrong && item.assertions.some((a) => !a.passed && !a.ignored)
+      ? { request: item.path }
+      : {}),
+    category: wrong ? "product" : "test",
+    durationMs: 42,
+  };
+}
+
 function launch(
   c: FakeCampaigns,
   wb: FakeWorkbench,
   recette: FakeRecette,
+  context: CampaignContext,
   project: string,
   version: string,
   id: string,
   environment: string,
+  confirmed: boolean,
 ): RunView {
-  const view = campaignView(c, wb, recette, project, version, id, environment);
+  const view = campaignView(c, wb, recette, context, project, version, id, environment);
   if (view.closed)
     fail("invalidRequest", "Cette campagne est clôturée : rouvrez-la pour la lancer.");
   const { cp } = campaignOf(c, project, version, id);
@@ -590,9 +593,15 @@ function launch(
   );
   if (tests.length === 0)
     fail("invalidRequest", `Aucun test de cette campagne n'est joué sur « ${environment} ».`);
+  if (wb.envs.find((e) => e.name === environment)?.protected === true && !confirmed)
+    fail(
+      "protectedEnvironment",
+      `L'environnement « ${environment} » est protégé : le run demande une confirmation.`,
+    );
   // Un test est pris en entier, ses étapes manuelles comprises, comme `launch_tests`.
   const run = runOf(wb, "", tests, project);
   run.environment = environment;
+  wb.lastRun = run;
   if (c.hold !== undefined) {
     // 6.3-f : le run reste en cours, les tests après `hold` attendent.
     const held = new Set(tests.slice(c.hold));
@@ -608,7 +617,7 @@ function launch(
     run.finishedAt = null;
     for (const t of run.tests)
       if (held.has(t.path)) t.status = t.path === running ? "running" : "pending";
-    return run;
+    return structuredClone(run);
   }
   recordExecution(
     c,
@@ -616,18 +625,9 @@ function launch(
     version,
     id,
     environment,
-    tests.map((path) => {
-      const verdict = run.tests.find((t) => t.path === path)?.status;
-      const outcome: TestOutcome =
-        verdict === "passed"
-          ? "passed"
-          : verdict === "failed" || verdict === "error"
-            ? "failed"
-            : "notRun";
-      return { path, outcome };
-    }),
+    tests.map((path) => executed(run, path)),
   );
-  return run;
+  return structuredClone(run);
 }
 
 export const CAMPAIGN_COMMANDS = new Set([
@@ -637,6 +637,7 @@ export const CAMPAIGN_COMMANDS = new Set([
   "recette_validation_create",
   "recette_validation_delete",
   "recette_campaign",
+  "recette_campaign_proposal",
   "recette_campaign_create",
   "recette_campaign_edit",
   "recette_campaign_delete",
@@ -655,16 +656,19 @@ export function handleCampaigns(
   wb: FakeWorkbench,
   cmd: string,
   args: Record<string, unknown>,
-  coverage: (project: string, product: string, version: string) => Coverage,
+  context: CampaignContext,
 ): unknown {
   if (!CAMPAIGN_COMMANDS.has(cmd)) return undefined;
   const project = args.project as string;
   const s = store(c, project);
   const version = args.version as string;
   const id = args.id as string;
+  const environment = args.environment as string;
+  const products = productsOf(recette, project);
   const change = (created: string | null = null, undo: string | null = null): CampaignsChange => ({
     view: validationsView(c, wb, recette, project),
     id: created,
+    version: null,
     undo,
   });
   switch (cmd) {
@@ -676,7 +680,7 @@ export function handleCampaigns(
       const found =
         versionOf(productsOf(recette, project), version) ??
         fail("notFound", "Cette version métier n'existe plus.");
-      const cov = coverage(project, found.product.id, version);
+      const cov = context.coverage(project, found.product.id, version);
       const first = found.product.versions[0]?.id === version;
       const tests = knownTests(wb, recette, project).filter((t) => {
         const tag = recette.testVersions.get(t.path);
@@ -714,50 +718,33 @@ export function handleCampaigns(
       return change(null, token);
     }
     case "recette_campaign":
-      return campaignView(c, wb, recette, project, version, id, args.environment as string);
+      return campaignView(c, wb, recette, context, project, version, id, environment);
+    case "recette_campaign_proposal":
+      return proposeCampaign({ store: s, recette, wb, project }, args.draft as CampaignDraft);
     case "recette_campaign_create": {
-      const v = validationOf(c, project, version);
-      const asked = args.campaign as NewCampaign;
-      const name = cleanName(asked.name, "la campagne");
-      if ([...v.campaigns.values()].some((x) => same(x.name, name)))
-        fail("nameTaken", `La campagne « ${name} » existe déjà dans cette validation.`);
-      const cp: FakeCampaign = {
-        name,
-        tests: [],
-        tags: [],
-        plan: null,
-        excluded: {},
-        conclusions: {},
-        closed: false,
-      };
-      const source = asked.source;
-      if (source.kind === "plan") {
-        if (!s.plans.has(source.id)) fail("notFound", "Ce plan de test n'existe plus.");
-        cp.plan = source.id;
-      } else if (source.kind === "tags") {
-        cp.tags = source.tags.map((t) => t.trim().replace(/^#+/, "")).filter((t) => t !== "");
-        if (cp.tags.length === 0) fail("invalidRequest", "Choisissez au moins une étiquette.");
-      } else if (source.kind === "campaign") {
-        const other =
-          v.campaigns.get(source.id) ?? fail("notFound", "Cette campagne n'existe plus.");
-        cp.tests = [...other.tests];
-        cp.tags = [...other.tags];
-        cp.plan = other.plan;
-        cp.excluded = structuredClone(other.excluded);
-      } else cp.tests = [...source.paths];
-      const created = freeId(
-        slug(name),
-        (x) => x === "validation" || x === "executions" || v.campaigns.has(x),
-        "campagne",
-      );
-      v.campaigns.set(created, cp);
-      return change(created);
+      const before = { store: copyStore(s), products: structuredClone(products) };
+      const ctx = { store: s, recette, wb, project };
+      const created = createCampaign(ctx, args.draft as CampaignDraft);
+      const token = pushUndo(c, project, before.store, before.products);
+      return { ...change(created.id, token), version: created.version };
     }
     case "recette_campaign_edit": {
       const { cp } = campaignOf(c, project, version, id);
       const edit = args.edit as CampaignEdit;
-      if (edit.name !== undefined) cp.name = cleanName(edit.name, "la campagne");
+      if (edit.name !== undefined) {
+        const name = cleanName(edit.name, "la campagne");
+        const others = [...validationOf(c, project, version).campaigns.values()];
+        if (others.some((other) => other !== cp && same(other.name, name)))
+          fail("nameTaken", `La campagne « ${name} » existe déjà dans cette validation.`);
+        cp.name = name;
+      }
       if (edit.tests !== undefined) cp.tests = [...edit.tests];
+      if (edit.drop !== undefined) {
+        const gone = edit.drop;
+        cp.tests = cp.tests.filter((t) => t !== gone);
+        for (const list of Object.values(cp.excluded))
+          list.splice(0, list.length, ...list.filter((t) => t !== gone));
+      }
       if (edit.tags !== undefined) cp.tags = [...edit.tags];
       if (edit.excluded !== undefined) {
         if (edit.excluded.tests.length === 0) {
@@ -794,22 +781,33 @@ export function handleCampaigns(
     case "recette_campaign_undo": {
       const entry = c.undo.get(args.token as string);
       if (!entry || entry.project !== project)
-        fail("undoExpired", "Cette suppression ne peut plus être annulée.");
+        fail("undoExpired", "Cette action ne peut plus être annulée.");
       c.undo.delete(args.token as string);
       if (entry) c.projects[project] = entry.store;
+      if (entry?.products) recette.products[project] = entry.products;
       return change();
     }
     case "recette_campaign_launch":
-      return launch(c, wb, recette, project, version, id, args.environment as string);
+      return launch(
+        c,
+        wb,
+        recette,
+        context,
+        project,
+        version,
+        id,
+        environment,
+        args.confirmed === true,
+      );
     case "recette_campaign_report":
-      return reportOf(c, wb, recette, project, version, id, args.environment as string);
+      return reportOf(c, wb, recette, context, project, version, id, environment);
     case "recette_campaign_report_export": {
-      const report = reportOf(c, wb, recette, project, version, id, args.environment as string);
+      const report = reportOf(c, wb, recette, context, project, version, id, environment);
       c.exported = `compte-rendu-${report.versionNumber}-${id}-${report.environment}.md`;
       return c.exported;
     }
     case "recette_plan":
-      return planView(c, wb, recette, project, id);
+      return planView(c, wb, recette, context, project, id);
     case "recette_plan_save": {
       const draft = args.plan as TestPlanDraft;
       const name = cleanName(draft.name, "le plan de test");
@@ -856,12 +854,13 @@ export function boutiqueCampaigns(
     folders: ["paiements"],
     tests: ["commandes/Créer une commande"],
   });
-  const known = knownTests(wb, recette, project);
-  const v: Validation = { product: "boutique", campaigns: new Map(), executions: new Map() };
+  const known = knownTests(wb, recette, project, "boutique-v3").filter((t) => t.applies);
+  const v: FakeValidation = { product: "boutique", campaigns: new Map(), executions: new Map() };
   s.validations.set("boutique-v3", v);
   v.campaigns.set("complete", {
     name: "Complète",
-    tests: known.map((t) => t.path),
+    folders: [""],
+    tests: [],
     tags: [],
     plan: null,
     excluded: { Local: known.filter((t) => t.path.startsWith("clients/")).map((t) => t.path) },
@@ -870,6 +869,7 @@ export function boutiqueCampaigns(
   });
   v.campaigns.set("smoke", {
     name: "Smoke",
+    folders: [],
     tests: [],
     tags: [],
     plan: "smoke",
@@ -885,6 +885,42 @@ export function boutiqueCampaigns(
     if (path.endsWith("Échéancier")) return n < 2 ? "failed" : "passed";
     return "passed";
   };
+  /** Pourquoi un test échoue (6.3-c) ; les autres disent seulement leur étape. */
+  const causes: Record<string, { cause: string; stepNumber: number; step: string }> = {
+    "Créer une commande": {
+      cause: "headers.Location — en-tête absent de la réponse",
+      stepNumber: 1,
+      step: "Créer une commande",
+    },
+    Rembourser: {
+      cause: 'body.amount — attendu number, reçu "59.80"',
+      stepNumber: 2,
+      step: "Rembourser la commande",
+    },
+    Refusé: {
+      cause: "status — attendu 402, reçu 200",
+      stepNumber: 1,
+      step: "Payer avec une carte refusée",
+    },
+    "Paiement en 3 fois": {
+      cause: "body.schedule — attendu 3 échéances, reçu 2",
+      stepNumber: 1,
+      step: "Payer en 3 fois",
+    },
+    Échéancier: {
+      cause: "status — attendu 200, reçu 404",
+      stepNumber: 2,
+      step: "Lire l'échéancier",
+    },
+  };
+  const played = (path: string, n: number): FakeExecuted => {
+    const result = outcome(path, n);
+    const durationMs = 60 + ((path.length * 7 + n * 5) % 40);
+    if (result !== "failed") return { path, outcome: result, durationMs };
+    const why = causes[path.split("/").at(-1) ?? ""];
+    const request = [...wb.requests.keys()].find((r) => r.startsWith(`${path}/`));
+    return { path, outcome: result, durationMs, category: "product", ...why, request };
+  };
   const days = ["2026-11-04T09:12", "2026-11-05T14:40", "2026-11-06T10:05"];
   for (const [i, day] of days.entries()) {
     recordExecution(
@@ -893,7 +929,7 @@ export function boutiqueCampaigns(
       "boutique-v3",
       "complete",
       env,
-      known.map((t) => ({ path: t.path, outcome: outcome(t.path, i + 1) })),
+      known.map((t) => played(t.path, i + 1)),
       { started: day, finished: day },
     );
   }

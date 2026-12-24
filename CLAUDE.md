@@ -69,8 +69,9 @@ contrat sont refaites sur une même forme : une barre, une liste, un détail. Lo
 allégée » livré (section « Page d'une requête »). Lot 3 « Test sur une page » livré (section
 « Page d'un test »). Lot 4 « Contrat sur une page » livré (section « Page d'un contrat »). Lot 5
 « Accueil du projet » livré (section « Accueil d'un projet »). Lot 6 « Même barre, même style »
-livré (section « Barre d'une page et contrôles communs »). La barre latérale garde son
-organisation.
+livré (section « Barre d'une page et contrôles communs »). Lot 7 « Recette courte » livré (section
+« Recette en liste et détail » ; campagnes, exigences et anomalies prennent la même forme). La barre
+latérale garde son organisation.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
@@ -196,7 +197,9 @@ src/                    Frontend Vue
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts), ligne prête d'un tableau
                         (useReadyRow), barre latérale affichée (useSidebarVisible), élément montré
-                        par une page en liste et détail (useShownItem ; pour un test, useShownStep),
+                        par une page en liste et détail (useShownItem ; pour un test, useShownStep ;
+                        pour la recette, useShownId, useShownRow), sa fiche (useShownSheet) et le
+                        clavier de sa liste (useRowKeys), propositions d'un champ (useSuggestions),
                         valeur déposée dans un test (useValueDrop), contrat glissé sur l'accueil d'un
                         projet (useContractDrop), essai sans projet (useTrialSend), fil d'une page
                         (usePageCrumbs), étiquettes d'un dossier (useFolderTags), largeur d'une zone
@@ -204,6 +207,8 @@ src/                    Frontend Vue
   components/ui/        Composants de base : barre d'une page (PageBar, BarFact, StateTag), onglets
                         (TabRow), boutons (BaseButton, IconButton) et menus (BaseMenu, MoreMenu,
                         MenuButton, SplitButton), choix (SegmentedControl, ChoiceGroup, ChoiceList),
+                        liste (ItemRow) et son filtre (ListFilter, FilterChip), nom connu ou nouveau
+                        (SuggestInput), étiquettes à choisir (TagsField),
                         aide (HelpButton), dialogue, notification, faits nom et valeur (FactsList),
                         en-tête et icônes des sections (SectionHeading, SectionIcon)
   components/layout/    Coquille : sélecteur de workspace (WorkspaceSwitcher), barre latérale (un
@@ -226,13 +231,17 @@ src/                    Frontend Vue
                         requête (StepPanel), enchaînement (StepLinks)
   components/templates/ Section Templates, « Plus », template, utilisation, création
   components/mocks/     Section Mocks, « Nouveau mock », onglet du mock, journal, barre d'état
-  components/campaigns/ Campagnes (V7 C1) : section, validation, campagne et compte rendu, plan de
-                        test, fenêtres
+  components/campaigns/ Campagnes (V7 C1) : section, « Nouvelle campagne » (NewCampaignDialog),
+                        validation, plan de test ; page d'une campagne (CampaignTab) : tests
+                        (CampaignTests), test choisi (CampaignTestPane, TestDetail), exécutions
+                        (CampaignRuns), tests joués (CampaignPlayed), compte rendu
   components/manual/    Étapes manuelles (V7 D1) : carte de réponse, fenêtre, barre d'état
-  components/anomalies/ Anomalies (V7 E1) : section, tableau, fiche, fenêtres
+  components/anomalies/ Anomalies (V7 E1) : section, liste (AnomaliesTab, AnomalyList), anomalie
+                        (AnomalyTab, AnomalySheet, AnomalyFollowUp), fenêtres
   components/recette/   Recette (V7) : section « Produits et versions », onglet d'un produit ou
-                        d'une version, « Nouvelle version » ; section « Exigences », référentiel,
-                        fiche et formulaire d'une exigence, ses fenêtres
+                        d'une version, « Nouvelle version » ; section « Exigences », référentiel
+                        (RequirementsTab, RequirementList), fiche (RequirementTab) et formulaire
+                        (RequirementEntry) d'une exigence, ses fenêtres
   components/workspaces/ Vues des workspaces
   components/workbench/ Arborescence, éditeur, réponse, environnements, run, statuts (StatusMark,
                         StatusCount)
@@ -310,7 +319,8 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
     src/recette/        Recette (V7) : produits et versions (products.rs, pur), version métier
                         d'un test (versions.rs), recette/produits.yml (store.rs) ; exigences
                         (requirements.rs, pur), fichiers (req_files.rs), vue et liens (req_view.rs) ;
-                        campagnes (campaigns.rs, pur ; camp_files.rs) ; anomalies
+                        campagnes (campaigns.rs, pur ; camp_files.rs), créées d'un coup
+                        (new_campaign.rs), pourquoi un test échoue (failures.rs) ; anomalies
                         (anomalies.rs, pur ; ano_files.rs)
     src/mock/           Mocks (V5 lot D) : déclaration, simulation (respond.rs, pur), serveur HTTP
                         local (server.rs), registre des mocks en cours et journaux
@@ -679,8 +689,9 @@ Référence : `docs/plan-meme-barre.md` (cas MB1 à MB17, règles R1 à R11, con
   `styles.css`.
 - Choisir : `SegmentedControl` (deux à quatre réponses d'un mot ; `buttons` quand le choix agit
   aussitôt ; filtre d'une liste, avec `count`), `ChoiceGroup` (réponses à expliquer, `cards` pour des
-  outils ou des thèmes), `ChoiceList` (longue liste à filtrer), case à cocher (en marche ou arrêté :
-  il n'y a pas d'interrupteur). Un choix qui n'a qu'une réponse ne se pose pas.
+  outils ou des thèmes), `ChoiceList` (longue liste à filtrer), `SuggestInput` (nom connu ou nouveau),
+  case à cocher (en marche ou arrêté : il n'y a pas d'interrupteur). Un choix qui n'a qu'une réponse ne
+  se pose pas. Une liste à plusieurs critères n'a qu'un « Filtrer ▾ » (`ListFilter`).
 - Agir : `BaseButton`, `IconButton` (icône seule, 28 px), `MenuButton` (« Libellé ▾ »), `SplitButton`
   (action, puis « ▾ » pour ses variantes), `MoreMenu` (« ⋯ »). « ▾ » après un libellé annonce toujours
   un menu ; « ▸ » et « ▾ » devant un titre disent plié et déplié. Un nom qui ouvre un élément est un
@@ -2129,6 +2140,34 @@ Référence : `docs/plan-v5.md`, lot D (cas MK1 à MK3, règle R10), écrans 3.5
   `MocksStatus` dans la barre d'état ; store `mocks`, affichage dans `lib/mocks.ts` (pur). Faux
   cœur : `tests/fakeMocks.ts`.
 
+## Recette en liste et détail
+
+Référence : `docs/plan-recette-courte.md` (cas RE1 à RE12, règles R1 à R10), écrans 6.2-a à 6.2-a
+quater, 6.3-b à 6.3-c ter, 6.3-f, 6.4-b, 6.4-b bis, 4.6-c, 4.9-c et 6.7-d.
+
+- Les pages Exigences, Anomalies et d'une campagne ont la forme des pages requête, test et contrat :
+  barre, liste (`page__list`), détail (`page__detail`, sa barre en `h3`). Le détail d'une exigence ou
+  d'une anomalie est le composant de son onglet, avec `in-list` : la barre latérale, un lien et
+  « Ouvrir dans un onglet » l'ouvrent dans cet onglet, sa liste la montre sur place.
+- L'élément montré vit dans le cœur (`Tab.step`, `ShownStep::Other` ; `Content::has_list` dit quels
+  contenus en ont un) : il survit au détachement et à la fermeture d'Arnod (RE12). `useShownId`
+  l'accorde à l'onglet ; `useShownRow` y ajoute la règle d'une liste filtrée : sans choix la première
+  ligne, qui le reste tant que la liste l'affiche, et une liste vide laisse à droite ce qui y était. Ni
+  un filtre, ni une exécution, ni un changement venu d'ailleurs ne choisit (R6).
+- `useRowKeys` : un seul arrêt de tabulation, ↑ ↓, Début et Fin ; chaque ligne porte `data-item`.
+  `useShownSheet` garde la fiche précédente jusqu'à ce que la suivante soit lue ; le store ne relit que
+  les fiches affichées (`lib/holds.ts`).
+- Filtre (R8) : `ListFilter`, premier élément de la liste. Critères, menu et phrase d'une liste vide
+  sont purs (`lib/requirementList.ts`, `lib/anomalyList.ts`), gardés par page dans le store. Une
+  exigence créée ou reliée que le filtre cacherait ne lève que le critère qui la cache
+  (`filterShowing`).
+- Rien de ce qui est saisi ne se perd en changeant de ligne ou d'onglet (R7) : une exigence en cours
+  d'écriture (la ligne dit « brouillon ») et le commentaire d'une anomalie vivent dans leur store, par
+  élément ; la conclusion d'un compte rendu s'enregistre aussi quand son champ disparaît
+  (`onBeforeUnmount` : un champ retiré de la page ne dit pas qu'on le quitte).
+- Un élément lu change de fiche sans perdre le focus : un bouton du détail qui disparaît le rend à la
+  ligne montrée (`focusShown`).
+
 ## Recette : produits et versions
 
 Référence : `docs/plan-v7.md`, lot A (cas PV1 à PV3, règles R1, R2 ; décisions Q1, Q3), écrans
@@ -2177,10 +2216,16 @@ Référence : `docs/plan-v7.md`, lots B1 et B2 (cas EX1 à EX4, règles R3 à R5
   un jeton pour « Annuler » (`recette_requirement_undo`, `tree::undo::Undo`, dossiers retirés
   compris). Contenus `requirements` (référentiel ou dossier) et `requirement` (`id` nul : nouvelle).
 - Interface : `RequirementsSection` (dépliable, proposée par « Plus »), `RequirementsTab` (6.2-a et
-  a bis), `RequirementTab` et `RequirementForm` (a ter, b à b ter : vérification 250 ms après la
-  frappe), `RequirementDialogs` (déplacer, terminer, supprimer : « Terminer » recommandé pour une
-  exigence couverte) ; store `requirements`, affichage dans `lib/requirements.ts` (pur). Faux
-  cœur : `tests/fakeRequirements.ts`.
+  a bis ; `RequirementList` groupe par dossier, un titre de groupe ouvre sa page et reçoit une exigence
+  glissée, `useRequirementDrop`), `RequirementTab` (fiche : `RequirementCriteria`,
+  `RequirementTests`, `RequirementLife`), `RequirementEntry` (« + Exigence » et « Modifier » dans le
+  détail ; formulaire `RequirementForm`, vérification 250 ms après la frappe), `RequirementDialogs`
+  (déplacer, terminer, supprimer : « Terminer » recommandé pour une exigence couverte) ; store
+  `requirements`, affichage dans `lib/requirements.ts`, `requirementList.ts` et `requirementEntry.ts`
+  (purs). La page d'un dossier renommé ou déplacé, et celles de ses sous-dossiers, gardent filtre et
+  exigence choisie. Faux cœur : `tests/fakeRequirements.ts`.
+- `RequirementRow.failed` : un de ses tests est en échec à sa dernière exécution ; la page le relit
+  quand un statut change (`useTestResults`).
 - Liens et couverture (B2, `req_links.rs`, pur sauf l'écriture) : `test_coverage` (« Couvre » :
   liens du test et exigences en vigueur dans sa version métier), `set_links`, `propose_test` et
   `create_test` (« + Créer un test » : nom tiré du critère, dossier où sont la plupart des tests de
@@ -2194,7 +2239,8 @@ Référence : `docs/plan-v7.md`, lots B1 et B2 (cas EX1 à EX4, règles R3 à R5
 
 ## Campagnes
 
-Référence : `docs/plan-v7.md`, lot C1 (cas CP1 à CP3), écrans 6.3-0 à 6.3-f et 4.9-c.
+Référence : `docs/plan-v7.md`, lot C1 (cas CP1 à CP3), et `docs/plan-recette-courte.md` (RE1 à RE7),
+écrans 6.3-0 à 6.3-f et 4.9-c.
 
 - Une validation est celle d'une version métier : `recette/validations/<version>/validation.yml`,
   une campagne par fichier à côté, ses exécutions numérotées par environnement (`E<n>`, écrites à
@@ -2206,12 +2252,26 @@ Référence : `docs/plan-v7.md`, lot C1 (cas CP1 à CP3), écrans 6.3-0 à 6.3-f
   joue ses tests (`Workbench::start_run_then`, un dossier de test dans `only` le prend entier),
   puis le rappel écrit l'exécution et diffuse la portée `recette`. Une campagne par étiquettes
   fige la liste jouée à chaque exécution ; une campagne clôturée ne se lance pas.
+- Une fenêtre crée tout (`NewCampaignDialog`, RE1 à RE3) : `recette/new_campaign.rs` propose
+  (`recette_campaign_proposal` : produit, version, tests, nom, ce qui empêche de créer, par champ),
+  puis `recette_campaign_create` écrit d'un coup le produit, la version, la validation et la campagne,
+  ou rien (R1) ; un seul « Annuler » les retire. N'écrivez pas ces fichiers l'un après l'autre depuis
+  l'interface. Un nom connu est repris sans casse (R2).
+- « Tout le référentiel » (`Campaign.folders` : `""`) est relu à chaque exécution et ne prend, d'un
+  test à plusieurs versions métier, que celle qui s'applique (`versions::applicable`, R3). Une campagne
+  qui a des dossiers s'écrit en format 2, qu'un Arnod plus ancien refuse de réécrire.
+- Pourquoi un test échoue (R4) : `recette/failures.rs` (`FailureRow` : étape, cause, catégorie,
+  endpoint, anomalie ; `HistoryPoint` : ses passages), lu par la campagne (`EvolutionRow`) et par le
+  tableau de bord ; pendant l'exécution, `RunTest.failure`. L'interface n'en a qu'un détail
+  (`TestDetail`, `TestDetailActions`). « Modifier » règle les tests joués par environnement ; un test
+  disparu se retire seul (`CampaignEdit.drop`).
 - Commandes `recette_validation*`, `recette_campaign*` (dont `report`, `report_export` : sélecteur
   natif appelé depuis Rust, Markdown), `recette_plan*` (`commands/campaigns.rs`, « Annuler » par
   `recette_campaign_undo`). Contenus `validation`, `campaign`, `testPlan` ; section
   `CampaignsSection` (proposée par « Plus », `SECTIONS` de `commands/templates.rs` concorde avec
-  `MORE_SECTIONS`, vérifié par un test). Store `campaigns`, affichage dans `lib/campaigns.ts` (pur).
-  Faux cœur : `tests/fakeCampaigns.ts`.
+  `MORE_SECTIONS`, vérifié par un test). Store `campaigns`, affichage dans `lib/campaigns.ts` et
+  `lib/campaignPage.ts` (purs : tests d'une page, exécution en cours, passages).
+  Faux cœur : `tests/fakeCampaigns.ts`, `tests/fakeNewCampaign.ts`.
 - `arnod run --campagne NOM` (ou `version/NOM`) joue les tests d'une campagne sur l'environnement
   choisi, en lecture seule : l'exécution n'est pas enregistrée.
 
@@ -2231,9 +2291,9 @@ Référence : `docs/plan-v7.md`, lot D1 (cas MA1), écrans 4.6-a à 4.6-c et 5.3
   terminal (`TerminalAsker`, `output::manual_prompt`, `parse_manual` : r, é ou b et un
   commentaire, trois essais ; sans terminal, « Bloqué · Pas de réponse au terminal. »).
 - Interface : `StepPanel` (définition, 4.6-a), `components/manual/` : `ManualAnswerCard` (dans
-  l'onglet du test, 4.6-b), `ManualDialog` (`SharedDialogs`), `ManualStatus` (barre d'état) ;
-  campagne en cours : « en attente d'intervention · Répondre » (4.6-c). Store `manual`, affichage
-  dans `lib/manual.ts` (pur).
+  l'onglet du test, 4.6-b, et dans la page de la campagne, à droite du test qui attend, 4.6-c),
+  `ManualDialog` (`SharedDialogs`), `ManualStatus` (barre d'état). Store `manual`, affichage dans
+  `lib/manual.ts` (pur).
 
 ## Anomalies
 
@@ -2259,9 +2319,11 @@ Référence : `docs/plan-v7.md`, lot E1 (cas AN1, AN2, règle R7), écrans 6.4-a
 - Interface : « Créer une anomalie » sur une assertion en échec (`AssertionFailure`),
   `AnomalyDialogs` (`SharedDialogs` : création, pièce jointe, rejeu sur un environnement protégé),
   section `AnomaliesSection` (produit → version → environnement, proposée par « Plus » jusqu'à la
-  première anomalie), contenus `anomalies` (`AnomaliesTab`, 6.4-b) et `anomaly` (`AnomalyTab`,
-  6.4-c à e) ; store `anomalies`, affichage dans `lib/anomalies.ts` (pur). Faux cœur :
-  `tests/fakeAnomalies.ts`.
+  première anomalie), contenus `anomalies` (`AnomaliesTab`, 6.4-b : liste d'une version ou de toutes,
+  filtrée sur les ouvertes au départ) et `anomaly` (`AnomalyTab`, 6.4-c à e) ; la même fiche dans les
+  deux (`AnomalySheet`, `AnomalyFollowUp`). Changer de version dans « Filtrer ▾ » ouvre la page de
+  cette version avec les mêmes critères (`filterIn`). Store `anomalies`, affichage dans
+  `lib/anomalies.ts` et `lib/anomalyList.ts` (purs). Faux cœur : `tests/fakeAnomalies.ts`.
 
 ## Outil du fabricant
 
