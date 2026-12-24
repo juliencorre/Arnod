@@ -134,18 +134,18 @@ et zones »).
 | ![Deux zones, thème clair](docs/screenshot-zones.png)       | ![Fenêtre de contenu, thème clair](docs/screenshot-fenetre.png)       |
 | ![Deux zones, thème sombre](docs/screenshot-zones-dark.png) | ![Fenêtre de contenu, thème sombre](docs/screenshot-fenetre-dark.png) |
 
-| ID       | Comportement                                                                                                                           |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| F1       | Une requête choisie dans la barre latérale s'ouvre en onglet, une seule fois par fenêtre ; ×, Suppr ou `Ctrl+W` la ferme, enregistrée. |
-| F2, F3   | Diviser : glisser un onglet sur le bord droit ou bas d'une zone, ◫, ou le menu de l'onglet (clic droit, Maj+F10) ; au plus 4 zones.    |
-| F4, F5   | Séparations et barre latérale redimensionnables : taille affichée, double-clic pour des parts égales, flèches ou `Alt+Maj+flèches`.    |
-| F6       | Réponse d'une requête à droite ou dessous (`Ctrl+J`) ; en automatique, elle passe dessous quand la zone est étroite.                   |
-| F7       | Menu **Fenêtre › Dispositions** : 1 zone, 2 colonnes, 2 lignes, 3 ou 4 zones, onglets conservés.                                       |
-| F8, F12  | ⧉ ou `Ctrl+Maj+O` ouvre la zone dans sa fenêtre ; un onglet glissé hors de la fenêtre s'ouvre là ; « Rattacher » le ramène.            |
-| F9, F10  | Barre latérale détachable (`Ctrl+Maj+D`) : elle pilote les fenêtres qui suivent la sélection ; une fenêtre peut être épinglée.         |
-| F11      | Catalogue, arborescences, requêtes enregistrées et environnements se mettent à jour dans toutes les fenêtres.                          |
-| F13, F14 | Zones, tailles et fenêtres détachées rouvertes au démarrage (`windows.json`) ; ⤢ agrandit une zone.                                    |
-| D1 à D7  | « Ouvrir la réponse dans une fenêtre » : elle suit la requête active ; l'onglet garde l'envoi, les assertions et les variables.        |
+| ID       | Comportement                                                                                                                                  |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1       | Une requête choisie dans la barre latérale s'ouvre en onglet, une seule fois par fenêtre ; ×, Suppr ou `Ctrl+W` la ferme, enregistrée.        |
+| F2, F3   | Diviser : glisser un onglet sur le bord droit ou bas d'une zone, ou le menu de l'onglet (clic droit, Maj+F10) ; au plus 4 zones.              |
+| F4, F5   | Séparations et barre latérale redimensionnables : taille affichée, double-clic pour des parts égales, flèches ou `Alt+Maj+flèches`.           |
+| F6       | Réponse d'une requête à droite ou dessous (`Ctrl+J`) ; en automatique, elle passe dessous quand la zone est étroite.                          |
+| F7       | Menu **Fenêtre › Dispositions** : 1 zone, 2 colonnes, 2 lignes, 3 ou 4 zones, onglets conservés.                                              |
+| F8, F12  | `Ctrl+Maj+O` ou le menu de l'onglet ouvre la zone dans sa fenêtre ; un onglet glissé hors de la fenêtre s'ouvre là ; « Rattacher » le ramène. |
+| F9, F10  | Barre latérale détachable (`Ctrl+Maj+D`) : elle pilote les fenêtres qui suivent la sélection ; une fenêtre peut être épinglée.                |
+| F11      | Catalogue, arborescences, requêtes enregistrées et environnements se mettent à jour dans toutes les fenêtres.                                 |
+| F13, F14 | Zones, tailles et fenêtres détachées rouvertes au démarrage (`windows.json`) ; ⤢ agrandit une zone.                                           |
+| D1 à D7  | « Ouvrir la réponse dans une fenêtre » : elle suit la requête active ; l'onglet garde l'envoi, les assertions et les variables.               |
 
 ### Contrats de services
 
@@ -276,6 +276,21 @@ Cas PA1 à PA10 de [`docs/plan-accueil-du-projet.md`](docs/plan-accueil-du-proje
 | PA7      | Un projet vide propose quatre départs : importer, décrire un contrat, écrire un test, configurer un environnement.                                                                                   |
 | PA2, PA9 | Un seul bouton plein : « + Nouveau test » dans un projet, « + Nouveau projet » dans un workspace ; le reste est sous « ⋯ ».                                                                          |
 | PA10     | Un test a le résultat de sa dernière exécution, quelle que soit l'étape en échec : le même dans la barre latérale, son dossier et sa page.                                                           |
+
+### Barre d'une page
+
+Cas MB1 à MB17 de [`docs/plan-meme-barre.md`](docs/plan-meme-barre.md).
+
+| ID        | Comportement                                                                                                                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MB1       | Chaque page a la même barre : d'où elle vient, son nom, modifiable sur place, un ou deux faits ; à droite « ⋯ », puis l'action principale, toujours à la même place. « Supprimer » est la dernière entrée du « ⋯ ». |
+| MB2 à MB4 | Un seul style d'onglets, de choix et de filtre, à la souris comme aux flèches.                                                                                                                                      |
+| MB5       | L'aide d'une page est derrière son « ? » ; ce qu'une action entraîne reste écrit.                                                                                                                                   |
+| MB6, MB7  | Diviser une zone ou l'ouvrir dans une fenêtre : menu de l'onglet ou menu **Fenêtre**. La barre d'état ne paraît que si le projet est partagé, qu'un mock tourne ou qu'une étape manuelle attend.                    |
+| MB8       | « Essayer » joue une étape, quelle que soit sa nature.                                                                                                                                                              |
+| MB9       | Environnements : « + Variable ▾ » en action principale ; couleur, certificat et suppression sous le « ⋯ » de l'environnement.                                                                                       |
+| MB14      | Chaque commande est annoncée à un lecteur d'écran par le texte qu'elle affiche.                                                                                                                                     |
+| MB17      | Une page se lit et se commande jusqu'à 280 px de large.                                                                                                                                                             |
 
 ### Barre latérale du projet
 
@@ -500,9 +515,9 @@ commande avec l'environnement actif.
 
 ### Travailler en équipe (Git)
 
-Un projet se relie à un dépôt GitHub, GitLab ou à une adresse Git depuis la barre d'état, en bas
-de la fenêtre ([`docs/plan-v2.md`](docs/plan-v2.md), lots E et F). Arnod récupère toujours avant
-d'envoyer, fusionne élément par élément ce qui ne se chevauche pas et ne demande un choix que pour
+Un projet se relie à un dépôt GitHub, GitLab ou à une adresse Git par « Partager avec l'équipe… »,
+dans son menu « ⋯ » ([`docs/plan-v2.md`](docs/plan-v2.md), lots E et F) ; ses échanges se lisent
+ensuite en bas de la fenêtre. Arnod récupère toujours avant d'envoyer, fusionne élément par élément ce qui ne se chevauche pas et ne demande un choix que pour
 un élément changé des deux côtés. Les secrets et l'état du poste ne voyagent jamais ; le jeton du
 compte est rangé dans le coffre du système. Les échanges passent par le proxy et les autorités
 configurés dans Arnod.
