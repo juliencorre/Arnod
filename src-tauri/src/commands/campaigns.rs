@@ -12,28 +12,31 @@ use uuid::Uuid;
 
 use crate::error::{CommandError, CommandErrorKind};
 use crate::recette::camp_files::{
-    self, CampaignEdit, CampaignReport, CampaignView, NewCampaign, PlanView, ValidationProposal,
-    ValidationView, ValidationsView,
+    self, CampaignEdit, CampaignReport, CampaignView, PlanView, ValidationProposal, ValidationView,
+    ValidationsView,
 };
 use crate::recette::campaigns::{self, ExecutedTest, Plan, TestOutcome};
-use crate::recette::{req_files, req_links, req_view, store};
+use crate::recette::new_campaign::{self, CampaignDraft, CampaignProposal};
+use crate::recette::{ano_files, failures, req_files, req_links, req_view, store};
+use crate::results::ResultBook;
 use crate::state::AppState;
 use crate::tree::undo::{Undo, UndoBook};
 use crate::windows::{self, ProjectScope};
 use crate::workbench::{ItemStatus, RunView, Workbench};
 
-/// Fichiers d'avant une suppression, par projet, pour « Annuler ».
+/// De quoi « Annuler » une suppression ou une création, par projet.
 #[derive(Default)]
 pub struct CampaignUndo(Mutex<UndoBook<(Uuid, Undo)>>);
 
-/// Section « Campagnes » après une modification ; `id` : élément créé ; `undo` : jeton d'une
-/// suppression.
+/// Section « Campagnes » après une modification ; `id` : élément créé ; `version` : la version
+/// métier d'une campagne créée ; `undo` : jeton d'une suppression ou d'une création.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct CampaignsChange {
     pub view: ValidationsView,
     pub id: Option<String>,
+    pub version: Option<String>,
     pub undo: Option<Uuid>,
 }
 
@@ -60,6 +63,7 @@ fn done(
     Ok(CampaignsChange {
         view: camp_files::validations(&ctx.root, &products),
         id,
+        version: None,
         undo,
     })
 }
@@ -158,10 +162,11 @@ pub fn recette_validation_delete(
     done(&window, &state, project, None, Some(token))
 }
 
-/// Campagne vue depuis `environment` (6.3-c).
+/// Campagne vue depuis `environment` (6.3-c), et pourquoi ses tests échouent.
 #[tauri::command]
 pub fn recette_campaign(
     state: State<'_, AppState>,
+    results: State<'_, Mutex<ResultBook>>,
     project: Uuid,
     version: String,
     id: String,
@@ -169,21 +174,59 @@ pub fn recette_campaign(
 ) -> Result<CampaignView, CommandError> {
     let ctx = state.project_ctx(project)?;
     let products = store::read(&ctx.root)?;
-    camp_files::campaign(&ctx.root, &products, &version, &id, &environment)
+    let mut view = camp_files::campaign(&ctx.root, &products, &version, &id, &environment)?;
+    let rows = view.rows.iter_mut().filter_map(|row| row.failure.as_mut());
+    keep_reportable(&results, project, &environment, rows)?;
+    Ok(view)
 }
 
-/// CP2 : « Créer la campagne » (6.3-b, 4.9-c).
+/// « Créer une anomalie » n'est proposé que pour un échec dont le dernier résultat est encore là
+/// (`docs/plan-recette-courte.md`, RE5).
+pub(super) fn keep_reportable<'a>(
+    results: &State<'_, Mutex<ResultBook>>,
+    project: Uuid,
+    environment: &str,
+    rows: impl IntoIterator<Item = &'a mut failures::FailureRow>,
+) -> Result<(), CommandError> {
+    let book = results
+        .lock()
+        .map_err(|_| CommandError::new(CommandErrorKind::Io, "Résultats indisponibles."))?;
+    failures::keep_reportable(rows, |path| {
+        book.get(project, path)
+            .is_some_and(|result| ano_files::reportable(result, environment))
+    });
+    Ok(())
+}
+
+/// Ce que donnera la campagne que décrit la fenêtre (`docs/plan-recette-courte.md`, RE1 à RE3).
+#[tauri::command]
+pub fn recette_campaign_proposal(
+    state: State<'_, AppState>,
+    project: Uuid,
+    draft: CampaignDraft,
+) -> Result<CampaignProposal, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    new_campaign::propose(&ctx.root, &store::read(&ctx.root)?, &draft)
+}
+
+/// CP2, RE1 : crée la campagne (6.3-b, 4.9-c) avec le produit, la version et la validation qui lui
+/// manquent, ou rien.
 #[tauri::command]
 pub fn recette_campaign_create(
     window: WebviewWindow,
     state: State<'_, AppState>,
+    book: State<'_, CampaignUndo>,
     project: Uuid,
-    version: String,
-    campaign: NewCampaign,
+    draft: CampaignDraft,
 ) -> Result<CampaignsChange, CommandError> {
     let ctx = state.project_ctx(project)?;
-    let id = camp_files::create_campaign(&ctx.root, &version, &campaign)?;
-    done(&window, &state, project, Some(id), None)
+    let (created, undo) = new_campaign::create(&ctx.root, &draft, &crate::recette::today())?;
+    let token = push_undo(&book, project, undo)?;
+    let change = done(&window, &state, project, Some(created.id), Some(token))?;
+    Ok(CampaignsChange {
+        version: Some(created.version),
+        ..change
+    })
 }
 
 /// Modifie une campagne : nom, tests, exclusions, clôture, conclusion (6.3-c, 6.3-d).
@@ -218,7 +261,7 @@ pub fn recette_campaign_delete(
     done(&window, &state, project, None, Some(token))
 }
 
-/// Annule une suppression (validation, campagne ou plan).
+/// Annule une suppression (validation, campagne ou plan) ou la création d'une campagne.
 #[tauri::command]
 pub fn recette_campaign_undo(
     window: WebviewWindow,
@@ -235,7 +278,7 @@ pub fn recette_campaign_undo(
     let Some((_, undo)) = entry.filter(|(owner, _)| *owner == project) else {
         return Err(CommandError::new(
             CommandErrorKind::UndoExpired,
-            "Cette suppression ne peut plus être annulée.",
+            "Cette action ne peut plus être annulée.",
         ));
     };
     undo.apply()?;
@@ -256,17 +299,15 @@ pub fn executed(tests: &[String], run: &RunView) -> Vec<ExecutedTest> {
     tests
         .iter()
         .map(|path| {
-            let result = run
-                .tests
-                .iter()
-                .find(|t| &t.path == path)
-                .map_or(TestOutcome::NotRun, |t| outcome(t.status));
+            let test = run.tests.iter().find(|t| &t.path == path);
+            let result = test.map_or(TestOutcome::NotRun, |t| outcome(t.status));
             let items: Vec<&crate::workbench::RunItem> = run
                 .items
                 .iter()
                 .filter(|i| i.test.as_deref() == Some(path.as_str()))
                 .collect();
-            crate::recette::dashboard::executed_test(path, result, &items)
+            let failure = test.and_then(|t| t.failure.as_ref());
+            crate::recette::dashboard::executed_test(path, result, &items, failure)
         })
         .collect()
 }
@@ -418,7 +459,7 @@ pub fn recette_plan_delete(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workbench::RunTest;
+    use crate::workbench::{RunTest, TestFailure};
 
     fn run(tests: Vec<(&str, ItemStatus)>) -> RunView {
         let mut view: RunView = serde_json::from_value(serde_json::json!({
@@ -436,6 +477,11 @@ mod tests {
                 steps: 1,
                 passed: 0,
                 failed_step: None,
+                failure: (s == ItemStatus::Error).then(|| TestFailure {
+                    step_number: Some(2),
+                    step: Some("Payer".to_owned()),
+                    cause: "Délai dépassé".to_owned(),
+                }),
             })
             .collect();
         view
@@ -460,6 +506,11 @@ mod tests {
                 TestOutcome::NotRun
             ]
         );
+        // L'exécution garde ce que le run dit de l'échec.
+        assert_eq!(out[1].cause.as_deref(), Some("Délai dépassé"));
+        assert_eq!(out[1].step.as_deref(), Some("Payer"));
+        assert_eq!(out[1].step_number, Some(2));
+        assert_eq!((&out[0].cause, out[0].category), (&None, None));
     }
 
     #[test]
@@ -471,6 +522,7 @@ mod tests {
                 problems: vec![],
             },
             id: Some("smoke".into()),
+            version: Some("boutique-v3".into()),
             undo: None,
         };
         assert_eq!(
@@ -478,6 +530,7 @@ mod tests {
             serde_json::json!({
                 "view": { "validations": [], "plans": [], "problems": [] },
                 "id": "smoke",
+                "version": "boutique-v3",
                 "undo": null
             })
         );

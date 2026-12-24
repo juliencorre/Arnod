@@ -2,6 +2,7 @@
 //! test, copies sœurs « Nom » et « Nom (v3) ». Pour une version V d'un produit, Arnod retient la
 //! version du test la plus récente antérieure ou égale à V, dans l'ordre de la liste (6.1-b).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde::Serialize;
@@ -57,6 +58,19 @@ pub struct Applied {
     pub tests: Vec<AppliedTest>,
 }
 
+/// Le test `path` et la version métier écrite dans ses étiquettes.
+pub(super) fn test_tag(root: &Path, path: &str, name: &str) -> TestTag {
+    let tags = tree::folder_tags_raw(&root.join(path));
+    TestTag {
+        path: path.to_owned(),
+        name: name.to_owned(),
+        version: tags
+            .iter()
+            .find_map(|t| t.strip_prefix(VERSION_TAG).map(str::to_owned)),
+        tags,
+    }
+}
+
 /// Tests du projet (dossiers d'étapes) et leur version écrite.
 pub fn test_tags(root: &Path) -> Result<Vec<TestTag>, CommandError> {
     fn visit(root: &Path, nodes: &[TreeNode], out: &mut Vec<TestTag>) {
@@ -70,16 +84,7 @@ pub fn test_tags(root: &Path) -> Result<Vec<TestTag>, CommandError> {
             } = node
             {
                 if *test {
-                    let tags = tree::folder_tags_raw(&root.join(path));
-                    let version = tags
-                        .iter()
-                        .find_map(|t| t.strip_prefix(VERSION_TAG).map(str::to_owned));
-                    out.push(TestTag {
-                        path: path.clone(),
-                        name: name.clone(),
-                        version,
-                        tags,
-                    });
+                    out.push(test_tag(root, path, name));
                 }
                 visit(root, children, out);
             }
@@ -196,6 +201,39 @@ pub fn applied(
         version: version.to_owned(),
         tests: out,
     })
+}
+
+/// Tests du référentiel qui valent pour `version` (`docs/plan-recette-courte.md`, R3) : ceux qui
+/// n'ont pas de version métier et, de ceux qui en ont, la version que retient [`applied`]. Un test
+/// d'un autre produit n'en est pas ; une étiquette de version supprimée ne compte pas.
+pub fn applicable(
+    products: &Products,
+    version: &str,
+    tests: &[TestTag],
+) -> Result<BTreeSet<String>, CommandError> {
+    let (product, _) = products.version(version).ok_or_else(|| {
+        CommandError::new(
+            CommandErrorKind::NotFound,
+            "Cette version n'existe plus dans ce projet.",
+        )
+    })?;
+    let listed = applied(product, version, tests)?.tests;
+    Ok(tests
+        .iter()
+        .filter(|test| {
+            match listed
+                .iter()
+                .find(|group| group.versions.iter().any(|v| v.path == test.path))
+            {
+                Some(group) => group.retained.as_ref() == Some(&test.path),
+                None => test
+                    .version
+                    .as_deref()
+                    .is_none_or(|id| products.version(id).is_none()),
+            }
+        })
+        .map(|test| test.path.clone())
+        .collect())
 }
 
 /// Pose la version métier d'un test (`None` la retire) ; les autres étiquettes restent.

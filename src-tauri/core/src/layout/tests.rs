@@ -1208,6 +1208,45 @@ fn r1_une_etape_n_est_montree_que_par_l_onglet_de_son_test() {
     assert_eq!(step_of(&layout, test), None);
 }
 
+/// `docs/plan-recette-courte.md`, RE12 : la ligne choisie dans une campagne, les exigences ou les
+/// anomalies appartient à leur onglet, comme l'étape d'un test.
+#[test]
+fn re12_une_page_de_la_recette_retient_la_ligne_choisie() {
+    let pages = [
+        Content::Campaign {
+            project_id: PROJECT,
+            version: "boutique-v3".into(),
+            id: "complete".into(),
+        },
+        Content::Requirements {
+            project_id: PROJECT,
+            folder: String::new(),
+        },
+        Content::Anomalies {
+            project_id: PROJECT,
+            version: None,
+            environment: None,
+        },
+    ];
+    for page in pages {
+        let mut layout = Layout::single(Vec::new());
+        let tab = layout.open(page.clone(), None).unwrap();
+        layout.show_step(tab, Some(other_step("EX-1"))).unwrap();
+        assert_eq!(step_of(&layout, tab), Some(other_step("EX-1")));
+        // Rouverte, la page garde sa ligne ; relue de `windows.json` aussi.
+        layout.open(page.clone(), None).unwrap();
+        let kept: Layout = serde_json::from_value(serde_json::to_value(&layout).unwrap()).unwrap();
+        assert_eq!(step_of(&kept, tab), Some(other_step("EX-1")), "{page:?}");
+        // Elle n'a pas de requête à montrer.
+        assert_eq!(
+            kind(layout.show_step(tab, Some(request_step("a/1.yml")))),
+            CommandErrorKind::InvalidRequest
+        );
+        layout.show_step(tab, None).unwrap();
+        assert_eq!(step_of(&layout, tab), None);
+    }
+}
+
 #[test]
 fn r1_l_etape_montree_suit_renommages_et_deplacements_puis_s_oublie() {
     let mut layout = Layout::single(Vec::new());

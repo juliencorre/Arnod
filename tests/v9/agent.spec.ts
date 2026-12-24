@@ -200,7 +200,8 @@ describe("générer des tests depuis une exigence (AG2, 4.10-c)", () => {
   it("propositions par critère, créées avec « Couvre » rempli", async () => {
     const { app, core } = await open();
     await click(app, ".reqs__row--all", "Toutes les exigences");
-    await click(app, ".reqtab__id", "EX-PAI-012");
+    await app.get('.reqlist [data-item="EX-PAI-012"]').trigger("click");
+    await flushPromises();
     await click(app, ".req .page-bar button", "⋯");
     await click(app, "[role='menuitem']", "Générer des tests");
     const tab = app.get(".agt");

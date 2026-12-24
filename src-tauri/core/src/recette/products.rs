@@ -158,6 +158,16 @@ fn clean_name(text: &str, what: &str) -> Result<String, CommandError> {
     Ok(text)
 }
 
+/// Nom de produit propre, ou pourquoi il est refusé.
+pub fn product_name(text: &str) -> Result<String, CommandError> {
+    clean_name(text, "nom de produit")
+}
+
+/// Numéro ou libellé de version propre, ou pourquoi il est refusé.
+pub fn version_number(text: &str) -> Result<String, CommandError> {
+    clean_name(text, "numéro ou libellé de version")
+}
+
 /// Date `AAAA-MM-JJ` valide, ou vide.
 pub fn check_date(date: &str) -> Result<String, CommandError> {
     let date = date.trim();
@@ -181,7 +191,19 @@ pub fn check_date(date: &str) -> Result<String, CommandError> {
     }
 }
 
+impl Product {
+    /// Sa version de ce numéro, sans tenir compte de la casse.
+    pub fn version_named(&self, number: &str) -> Option<&Version> {
+        self.versions.iter().find(|v| same(&v.number, number))
+    }
+}
+
 impl Products {
+    /// Le produit de ce nom, sans tenir compte de la casse.
+    pub fn named(&self, name: &str) -> Option<&Product> {
+        self.products.iter().find(|p| same(&p.name, name))
+    }
+
     /// Un produit, par son identifiant.
     pub fn product(&self, id: &str) -> Result<&Product, CommandError> {
         self.products
@@ -222,8 +244,8 @@ impl Products {
 
     /// PV1 : crée un produit (nom unique sans tenir compte de la casse) ; rend son identifiant.
     pub fn create_product(&mut self, name: &str) -> Result<String, CommandError> {
-        let name = clean_name(name, "nom de produit")?;
-        if self.products.iter().any(|p| same(&p.name, &name)) {
+        let name = product_name(name)?;
+        if self.named(&name).is_some() {
             return Err(CommandError::new(
                 CommandErrorKind::NameTaken,
                 format!("Le produit « {name} » existe déjà."),
@@ -240,7 +262,7 @@ impl Products {
 
     /// Renomme un produit ; son identifiant ne change pas.
     pub fn rename_product(&mut self, id: &str, name: &str) -> Result<(), CommandError> {
-        let name = clean_name(name, "nom de produit")?;
+        let name = product_name(name)?;
         if self
             .products
             .iter()
@@ -273,10 +295,10 @@ impl Products {
         new: &NewVersion,
         project: &[ContractPin],
     ) -> Result<String, CommandError> {
-        let number = clean_name(&new.number, "numéro ou libellé de version")?;
+        let number = version_number(&new.number)?;
         let due = check_date(&new.due)?;
         let current = self.product(product)?;
-        if current.versions.iter().any(|v| same(&v.number, &number)) {
+        if current.version_named(&number).is_some() {
             return Err(CommandError::new(
                 CommandErrorKind::NameTaken,
                 format!("La version « {number} » existe déjà dans {}.", current.name),
@@ -331,10 +353,10 @@ impl Products {
         number: &str,
         project: &[ContractPin],
     ) -> Result<(String, String), CommandError> {
-        let name = clean_name(name, "nom de produit")?;
-        let number = clean_name(number, "numéro ou libellé de version")?;
-        let known = self.products.iter().find(|p| same(&p.name, &name));
-        let version = known.and_then(|p| p.versions.iter().find(|v| same(&v.number, &number)));
+        let name = product_name(name)?;
+        let number = version_number(number)?;
+        let known = self.named(&name);
+        let version = known.and_then(|p| p.version_named(&number));
         if let (Some(product), Some(version)) = (known, version) {
             return Ok((product.id.clone(), version.id.clone()));
         }
@@ -369,7 +391,7 @@ impl Products {
         id: &str,
         edit: &VersionEdit,
     ) -> Result<(), CommandError> {
-        let number = clean_name(&edit.number, "numéro ou libellé de version")?;
+        let number = version_number(&edit.number)?;
         let due = check_date(&edit.due)?;
         let current = self.product(product)?;
         if current

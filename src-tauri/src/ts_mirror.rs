@@ -357,7 +357,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::camp_files::CampaignView>();
     v.visit::<crate::recette::camp_files::CampaignReport>();
     v.visit::<crate::recette::camp_files::PlanView>();
-    v.visit::<crate::recette::camp_files::NewCampaign>();
+    v.visit::<crate::recette::new_campaign::CampaignDraft>();
+    v.visit::<crate::recette::new_campaign::CampaignProposal>();
     v.visit::<crate::recette::camp_files::CampaignEdit>();
     v.visit::<crate::commands::campaigns::CampaignsChange>();
     v.visit::<crate::recette::ano_files::AnomaliesView>();

@@ -18,7 +18,10 @@ export interface MenuItem {
   swatch?: string;
   /** Mention courte après le libellé (« protégé »). */
   tag?: string;
-  /** Détail à droite, en police à chasse fixe (« localhost:8080 »). */
+  /**
+   * Détail à droite, en police à chasse fixe (« localhost:8080 ») ; avec un sous-menu, ce que l'on y a
+   * choisi, en police du texte.
+   */
   detail?: string;
   /** Pastille en tête, en police à chasse fixe (« POST », « TEST »), colorée par sa valeur. */
   badge?: string;

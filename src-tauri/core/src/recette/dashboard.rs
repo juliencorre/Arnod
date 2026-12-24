@@ -12,13 +12,13 @@ use serde::{Deserialize, Serialize};
 use super::anomalies::{AnomalyStatus, Severity};
 use super::campaigns::{ExecutedTest, Execution, TestOutcome};
 use super::decision::{self, ExitView};
+use super::failures::{self, FailureRow};
 use super::products::{Products, Version, VersionState};
 use super::requirements::RequirementKind;
 use super::{ano_files, camp_files, req_files, req_links, req_view};
 use crate::error::CommandError;
-use crate::flow::StepKind;
 use crate::statuses::Statuses;
-use crate::workbench::{ItemStatus, RunItem};
+use crate::workbench::{ItemStatus, RunItem, TestFailure};
 
 /// Catégorie d'un échec (R5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -45,74 +45,39 @@ impl FailureCategory {
     }
 }
 
-/// Coupe un texte d'échec à sa première ligne, 160 caractères au plus.
-fn short(text: &str) -> String {
-    let line = text.lines().next().unwrap_or("").trim();
-    if line.chars().count() <= 160 {
-        line.to_owned()
-    } else {
-        let mut out: String = line.chars().take(159).collect();
-        out.push('…');
-        out
-    }
-}
-
-/// R5 : catégorie, cause et étape du premier échec des lignes d'un test, dans l'ordre joué.
-pub fn classify(items: &[&RunItem]) -> Option<(FailureCategory, String, String)> {
-    let item = items
+/// R5 : catégorie d'un test en échec, d'après sa première ligne en échec dans l'ordre joué. Sans
+/// elle, le test est allé jusqu'à une « Fin en échec », ou n'a pas pu commencer.
+pub fn category(items: &[&RunItem]) -> FailureCategory {
+    let failed = items
         .iter()
-        .find(|i| matches!(i.status, ItemStatus::Failed | ItemStatus::Error))?;
-    if item.status == ItemStatus::Failed {
-        let cause = item
-            .assertions
-            .iter()
-            .find(|a| !a.passed && !a.ignored)
-            .map_or_else(
-                || {
-                    item.error
-                        .clone()
-                        .unwrap_or_else(|| "Étape en échec.".to_owned())
-                },
-                |a| {
-                    let detail = a
-                        .message
-                        .clone()
-                        .or_else(|| a.actual.clone().map(|v| format!("reçu {v}")))
-                        .unwrap_or_else(|| "faux".to_owned());
-                    if a.target.is_empty() {
-                        detail
-                    } else {
-                        format!("{} — {detail}", a.target)
-                    }
-                },
-            );
-        return Some((FailureCategory::Product, short(&cause), item.name.clone()));
+        .find(|i| matches!(i.status, ItemStatus::Failed | ItemStatus::Error));
+    match failed {
+        Some(item) if item.status == ItemStatus::Failed => FailureCategory::Product,
+        Some(item) if item.flow.network => FailureCategory::Environment,
+        Some(_) => FailureCategory::Test,
+        None if items.iter().any(|i| i.status == ItemStatus::Passed) => FailureCategory::Product,
+        None => FailureCategory::Test,
     }
-    let category = if item.flow.network {
-        FailureCategory::Environment
-    } else {
-        FailureCategory::Test
-    };
-    let cause = item.error.clone().unwrap_or_else(|| match item.flow.kind {
-        StepKind::Script => "Script en erreur.".to_owned(),
-        _ => "Erreur dans le test.".to_owned(),
-    });
-    Some((category, short(&cause), item.name.clone()))
 }
 
-/// Test d'une exécution de campagne, d'après les lignes du run qui lui appartiennent.
-pub fn executed_test(path: &str, outcome: TestOutcome, items: &[&RunItem]) -> ExecutedTest {
+/// Test d'une exécution de campagne, d'après les lignes du run qui lui appartiennent et ce que le run
+/// dit de son échec.
+pub fn executed_test(
+    path: &str,
+    outcome: TestOutcome,
+    items: &[&RunItem],
+    failure: Option<&TestFailure>,
+) -> ExecutedTest {
     let mut test = ExecutedTest::new(path, outcome);
     let durations: Vec<u64> = items.iter().filter_map(|i| i.duration_ms).collect();
     if !durations.is_empty() {
         test.duration_ms = Some(durations.iter().sum());
     }
-    if outcome == TestOutcome::Failed
-        && let Some((category, cause, step)) = classify(items)
-    {
-        test.category = Some(category);
-        test.cause = Some(cause);
-        test.step = Some(step);
+    if outcome == TestOutcome::Failed {
+        test.category = Some(category(items));
+        test.cause = failure.map(|f| f.cause.clone());
+        test.step = failure.and_then(|f| f.step.clone());
+        test.step_number = failure.and_then(|f| f.step_number);
     }
     test
 }
@@ -356,40 +321,6 @@ pub struct DashboardAnomaly {
     pub title: String,
 }
 
-/// Un passage d'un test dans la campagne (6.7-d, « Historique »).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct HistoryPoint {
-    pub number: u32,
-    pub started: String,
-    pub outcome: Option<TestOutcome>,
-    pub duration_ms: Option<u64>,
-}
-
-/// Un test en échec de l'exécution retenue (TB4, 6.7-d).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct FailureRow {
-    pub path: String,
-    pub name: String,
-    pub category: FailureCategory,
-    pub recategorized: bool,
-    pub cause: String,
-    pub step: Option<String>,
-    /// Anomalie ouverte qui signale ce test sur l'environnement.
-    pub anomaly: Option<String>,
-    /// Exigences que le test couvre (`EX-CMD-004`).
-    pub covers: Vec<String>,
-    /// Endpoint et contrat, d'après l'anomalie (« POST /orders »).
-    pub endpoint: Option<String>,
-    pub history: Vec<HistoryPoint>,
-    /// Première exécution d'une suite d'échecs qui dure encore (« depuis E1 »).
-    pub since: Option<u32>,
-    pub flaky: bool,
-}
-
 /// Une version sur un environnement (TB3, 6.5-b bis) et ses échecs (TB4, 6.7-d).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -555,23 +486,6 @@ pub fn flaky(execs: &[&Execution], names: &BTreeMap<String, String>) -> Vec<Flak
         });
     }
     out
-}
-
-/// Première exécution de la suite d'échecs qui finit à la dernière.
-fn failing_since(history: &[HistoryPoint]) -> Option<u32> {
-    let mut since = None;
-    for h in history {
-        match h.outcome {
-            Some(TestOutcome::Failed) => {
-                if since.is_none() {
-                    since = Some(h.number);
-                }
-            }
-            Some(TestOutcome::Passed) => since = None,
-            _ => {}
-        }
-    }
-    since
 }
 
 // --- Lecture --------------------------------------------------------------------------------
@@ -881,61 +795,14 @@ pub fn version_view(
             })
             .collect(),
     });
-    let open = environment
-        .as_deref()
-        .map(|e| ano_files::open_in(root, version, e))
-        .unwrap_or_default();
-    let anomaly_of = |path: &str| {
-        open.iter().find(|a| {
-            a.origin.test.as_deref() == Some(path)
-                || a.origin.request.starts_with(&format!("{path}/"))
-        })
-    };
-    let links = req_view::test_links(root).unwrap_or_default();
-    let covers_of = |path: &str| -> Vec<String> {
-        let mut out: Vec<String> = links
-            .iter()
-            .filter(|(t, _)| t.path == path)
-            .flat_map(|(_, l)| l.iter().map(|l| l.requirement.clone()))
-            .collect();
-        out.dedup();
-        out
-    };
+    let project = failures::Known::read(root, version, environment.as_deref());
     let failures = last.map_or_else(Vec::new, |(_, _, e)| {
         e.tests
             .iter()
             .filter(|t| t.outcome == TestOutcome::Failed)
             .map(|t| {
-                let history: Vec<HistoryPoint> = series
-                    .iter()
-                    .rev()
-                    .map(|x| {
-                        let found = x.tests.iter().find(|y| y.path == t.path);
-                        HistoryPoint {
-                            number: x.number,
-                            started: x.started.clone(),
-                            outcome: found.map(|y| y.outcome),
-                            duration_ms: found.and_then(|y| y.duration_ms),
-                        }
-                    })
-                    .collect();
-                let mut ordered = history.clone();
-                ordered.reverse();
-                let anomaly = anomaly_of(&t.path);
-                FailureRow {
-                    path: t.path.clone(),
-                    name: name_of(&t.path),
-                    category: t.category.unwrap_or(FailureCategory::Product),
-                    recategorized: t.recategorized == Some(true),
-                    cause: t.cause.clone().unwrap_or_default(),
-                    step: t.step.clone(),
-                    anomaly: anomaly.map(|a| a.id.clone()),
-                    covers: covers_of(&t.path),
-                    endpoint: anomaly.and_then(|a| a.origin.endpoint.clone()),
-                    since: failing_since(&ordered),
-                    flaky: flaky_tests.iter().any(|f| f.path == t.path && !f.recurrent),
-                    history,
-                }
+                let flaky = flaky_tests.iter().any(|f| f.path == t.path && !f.recurrent);
+                project.explain(root, &series, e.number, t, name_of(&t.path), flaky)
             })
             .collect()
     });
@@ -968,7 +835,8 @@ pub fn version_view(
         flaky: flaky_tests,
         exit,
         context,
-        anomalies: open
+        anomalies: project
+            .open
             .iter()
             .map(|a| DashboardAnomaly {
                 id: a.id.clone(),

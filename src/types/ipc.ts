@@ -211,6 +211,7 @@ export type CommandName =
   | "recette_validation_create"
   | "recette_validation_delete"
   | "recette_campaign"
+  | "recette_campaign_proposal"
   | "recette_campaign_create"
   | "recette_campaign_edit"
   | "recette_campaign_delete"
@@ -1391,7 +1392,7 @@ export interface ContentTab {
   content: ContentRef;
   /** Onglet d'aperçu (1.3-a) : ouvert d'un simple clic, remplacé par le prochain aperçu. */
   preview: boolean;
-  /** Onglet d'un test ou d'un contrat : ce qu'il montre, absent tant que rien ne l'a été (R1). */
+  /** Page en liste et détail (test, contrat, campagne…) : élément choisi, absent sans choix (R1). */
   step?: ShownStep;
 }
 
@@ -2294,6 +2295,18 @@ export interface RunTest {
   passed: number;
   /** Étape qui a arrêté le test (R3). */
   failedStep: number | null;
+  /** Pourquoi il est en échec, dès qu'il l'est. */
+  failure?: TestFailure;
+}
+
+/**
+ * Pourquoi un test est en échec (`docs/plan-recette-courte.md`, R4) : son étape fautive, absente si
+ * le test s'est arrêté sans elle, et la cause (« headers.Location — en-tête absent »).
+ */
+export interface TestFailure {
+  stepNumber: number | null;
+  step: string | null;
+  cause: string;
 }
 
 /** Étape d'un test (`StepView`). */
@@ -3871,6 +3884,8 @@ export interface RequirementRow {
   since: string;
   until: string | null;
   tests: number;
+  /** Au moins un de ses tests est en échec à sa dernière exécution. */
+  failed: boolean;
   status: RequirementStatus;
 }
 
@@ -4142,9 +4157,12 @@ export interface CampaignSummary {
   results: EnvResult[];
 }
 
-/** D'où viennent les tests d'une campagne. */
+/** D'où viennent les tests d'une campagne ; `all` : tout le référentiel. */
 export type CampaignSource =
-  { kind: "hand" } | { kind: "plan"; id: string; name: string } | { kind: "tags"; tags: string[] };
+  | { kind: "all" }
+  | { kind: "hand" }
+  | { kind: "plan"; id: string; name: string }
+  | { kind: "tags"; tags: string[] };
 
 /** Tests exclus d'un environnement. */
 export interface EnvCount {
@@ -4219,6 +4237,12 @@ export type EvolutionRow = {
   version: string | null;
   results: (TestOutcome | null)[];
   evolution: Evolution;
+  /** Exigences que le test couvre. */
+  covers: string[];
+  /** Ses passages, le plus récent d'abord. */
+  history: HistoryPoint[];
+  /** Pourquoi il échoue, si sa dernière exécution l'a trouvé en échec. */
+  failure: FailureRow | null;
 };
 
 /** Évolution d'un test d'une exécution à l'autre (6.3-c). */
@@ -4292,23 +4316,57 @@ export interface TestPlanDraft {
   tests: string[];
 }
 
-/** Nouvelle campagne (6.3-b, 4.9-c). */
-export interface NewCampaign {
-  name: string;
+/**
+ * Ce que la fenêtre « Nouvelle campagne » a de rempli (6.3-b, 4.9-c) ; nul : ce que le cœur propose.
+ * `launch` : environnement où la lancer aussitôt (nul : « Créer sans lancer »).
+ */
+export type CampaignDraft = {
+  product: string | null;
+  version: string | null;
+  name: string | null;
   source: NewCampaignSource;
-}
+  launch: string | null;
+};
 
-/** D'où partent les tests d'une nouvelle campagne. */
+/** D'où partent les tests d'une nouvelle campagne ; `all` : tout le référentiel. */
 export type NewCampaignSource =
+  | { kind: "all" }
   | { kind: "plan"; id: string }
   | { kind: "tags"; tags: string[] }
   | { kind: "campaign"; id: string }
   | { kind: "tests"; paths: string[] };
 
+/** Ce que donnera la campagne que décrit la fenêtre (6.3-b). */
+export interface CampaignProposal {
+  product: string;
+  version: string;
+  /** Le produit, la version seront créés avec la campagne. */
+  newProduct: boolean;
+  newVersion: boolean;
+  name: string;
+  /** Tests de la campagne, et tests du référentiel qui valent pour cette version. */
+  tests: number;
+  all: number;
+  /** Autres campagnes de la validation, à reprendre. */
+  campaigns: CampaignChoice[];
+  problems: CampaignProblem[];
+}
+
+/** Une campagne dont la sélection peut être reprise. */
+export type CampaignChoice = { id: string; name: string; tests: number };
+
+/** Ce qui empêche de créer la campagne, écrit sous son champ. */
+export type CampaignProblem = { field: CampaignField; message: string };
+
+/** Champ de « Nouvelle campagne ». */
+export type CampaignField = "product" | "version" | "name" | "tests";
+
 /** Modification d'une campagne (6.3-c, 6.3-d). */
 export interface CampaignEdit {
   name?: string;
   tests?: string[];
+  /** Retire un test qui n'existe plus, sans toucher au reste de la sélection. */
+  drop?: string;
   tags?: string[];
   excluded?: EnvExclusions;
   closed?: boolean;
@@ -4327,8 +4385,16 @@ export interface EnvConclusion {
   text: string;
 }
 
-/** Section « Campagnes » après une modification ; `id` : élément créé ; `undo` : jeton. */
-export type CampaignsChange = { view: ValidationsView; id: string | null; undo: string | null };
+/**
+ * Section « Campagnes » après une modification ; `id` : élément créé ; `version` : version métier
+ * d'une campagne créée ; `undo` : jeton.
+ */
+export type CampaignsChange = {
+  view: ValidationsView;
+  id: string | null;
+  version: string | null;
+  undo: string | null;
+};
 
 // --- Anomalies (V7 lot E1 : 6.4-a à 6.4-e) ----------------------------------------------------
 
@@ -4738,27 +4804,37 @@ export type DashboardAnomaly = {
   title: string;
 };
 
+/** Un passage d'un test dans la campagne ; `cause` : pourquoi il a échoué. */
 export type HistoryPoint = {
   number: number;
   started: string;
   outcome: TestOutcome | null;
+  cause: string | null;
   durationMs: number | null;
 };
 
-/** Un test en échec de l'exécution retenue (TB4, 6.7-d). */
+/** Un test en échec et ce qui l'explique (page d'une campagne, 6.3-c ; tableau de bord, 6.7-d). */
 export type FailureRow = {
   path: string;
   name: string;
+  /** Exécution dont vient cet échec. */
+  number: number;
   category: FailureCategory;
   recategorized: boolean;
   cause: string;
+  /** Étape fautive : son numéro et son nom ; absents si le test s'est arrêté sans elle. */
+  stepNumber: number | null;
   step: string | null;
+  /** Requête de l'étape fautive, si une anomalie peut partir de son dernier résultat. */
+  request: string | null;
+  /** Anomalie ouverte qui le signale déjà, et son statut. */
   anomaly: string | null;
+  anomalyStatus: AnomalyStatus | null;
   covers: string[];
   endpoint: string | null;
   /** Le plus récent d'abord. */
   history: HistoryPoint[];
-  since: number | null;
+  evolution: Evolution;
   flaky: boolean;
 };
 

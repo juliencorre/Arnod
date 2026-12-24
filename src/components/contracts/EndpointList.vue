@@ -8,10 +8,11 @@
  * passent de l'une à l'autre sans rien écrire. Une ligne se glisse dans un test, où elle est copiée
  * (R7). Affichage seulement : `lib/endpoints` donne les lignes et les groupes.
  */
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import SearchInput from "@/components/ui/SearchInput.vue";
+import { useRowKeys } from "@/composables/useRowKeys";
 import {
   creatable,
   endpointFlags,
@@ -80,52 +81,24 @@ function open(row: EndpointRow): void {
 
 const list = useTemplateRef<HTMLElement>("list");
 
-function rowElement(id: string): HTMLElement | null {
-  return list.value?.querySelector(`[data-endpoint="${CSS.escape(id)}"]`) ?? null;
-}
-
-/** Seul arrêt de tabulation de la liste : la ligne montrée, sinon la première. */
-const stop = computed(() => {
-  const ids = visible.value.map((row) => row.id);
-  return props.shown !== null && ids.includes(props.shown) ? props.shown : (ids[0] ?? null);
+const { stop, onKeydown, focusRow, showRow } = useRowKeys({
+  list: () => list.value,
+  ids: () => visible.value.map((row) => row.id),
+  shown: () => props.shown,
+  choose: (id) => {
+    const row = visible.value.find((r) => r.id === id);
+    if (row) emit("choose", row);
+  },
+  attribute: "data-endpoint",
 });
 
-function onKeydown(event: KeyboardEvent, id: string): void {
-  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  const index = visible.value.findIndex((row) => row.id === id);
-  const targets: Record<string, number> = {
-    ArrowUp: index - 1,
-    ArrowDown: index + 1,
-    Home: 0,
-    End: visible.value.length - 1,
-  };
-  const to = targets[event.key];
-  if (to === undefined) return;
-  event.preventDefault();
-  const target = visible.value[to];
-  if (!target) return;
-  emit("choose", target);
-  rowElement(target.id)?.focus();
-}
-
-// La ligne montrée reste visible quand la page en change.
-watch(
-  () => props.shown,
-  (id) => {
-    if (id !== null) rowElement(id)?.scrollIntoView({ block: "nearest" });
-  },
-  { immediate: true, flush: "post" },
-);
-
 defineExpose({
-  focusRow(id: string): void {
-    rowElement(id)?.focus();
-  },
+  focusRow,
   /** Montre la ligne `id`, choisie hors de la liste, même si le filtre la cachait. */
   async reveal(id: string): Promise<void> {
     if (!visible.value.some((row) => row.id === id)) text.value = "";
     await nextTick();
-    rowElement(id)?.scrollIntoView({ block: "nearest" });
+    showRow(id);
   },
 });
 

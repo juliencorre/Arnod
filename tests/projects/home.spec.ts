@@ -132,6 +132,7 @@ describe("barre de l'accueil (PA2)", () => {
     const filled = app.findAll(".home__page .button--primary").map((b) => b.text());
     expect(filled).toEqual(["+ Nouveau test"]);
     expect(await menu()).toEqual([
+      "Nouvelle campagne…",
       "Ajouter un contrat…",
       "Importer…",
       "Nouvel environnement…",
@@ -157,10 +158,8 @@ describe("barre de l'accueil (PA2)", () => {
     });
   });
 
-  it("« Dernier run » dès qu'il y en a un, « Nouvelle campagne… » dès qu'il y a un produit (R6)", async () => {
-    await home((c) => {
-      c.recette.products[BOUTIQUE_TESTS] = [{ id: "boutique", name: "Boutique", versions: [] }];
-    });
+  it("« Dernier run » dès qu'il y en a un (R6), « Nouvelle campagne… » même sans produit (RE1)", async () => {
+    await home();
     await replayed(core, { "Clients/Client inconnu": "passed" });
     await flushPromises();
     expect((await menu()).slice(0, 2)).toEqual(["Dernier run", "Nouvelle campagne…"]);

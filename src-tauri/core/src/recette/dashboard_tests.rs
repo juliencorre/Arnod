@@ -5,11 +5,11 @@ use std::path::Path;
 use serde_json::json;
 
 use super::camp_files;
-use super::campaigns::{ExecutedTest, TestOutcome};
+use super::campaigns::{Evolution, ExecutedTest, TestOutcome};
 use super::dashboard::{self, DashboardTarget, EnvOutcome, FailureCategory, VersionStatus};
 use super::decision_tests::{CREER, PAYER, anomaly, record, setup};
 use super::store;
-use crate::workbench::RunItem;
+use crate::workbench::{RunItem, TestFailure};
 
 fn item(
     status: &str,
@@ -41,32 +41,33 @@ fn r5_categorie_d_un_echec() {
         None,
         false,
     );
-    let (c, cause, step) = dashboard::classify(&[&ko]).unwrap();
-    assert_eq!(c, FailureCategory::Product);
-    assert_eq!(cause, "headers.Location — en-tête absent de la réponse");
-    assert_eq!(step, "Créer");
+    assert_eq!(dashboard::category(&[&ko]), FailureCategory::Product);
     let net = item("error", json!([]), Some("Délai dépassé"), true);
-    assert_eq!(
-        dashboard::classify(&[&net]).unwrap().0,
-        FailureCategory::Environment
-    );
+    assert_eq!(dashboard::category(&[&net]), FailureCategory::Environment);
     let var = item(
         "error",
         json!([]),
         Some("Variable « token » absente"),
         false,
     );
-    assert_eq!(
-        dashboard::classify(&[&var]).unwrap().0,
-        FailureCategory::Test
-    );
+    assert_eq!(dashboard::category(&[&var]), FailureCategory::Test);
+    // Sans ligne en échec : allé jusqu'à une « Fin en échec », ou empêché de commencer.
     let ok = item("passed", json!([]), None, false);
-    assert!(dashboard::classify(&[&ok]).is_none());
+    let skipped = item("skipped", json!([]), None, false);
+    assert_eq!(dashboard::category(&[&ok]), FailureCategory::Product);
+    assert_eq!(dashboard::category(&[&skipped]), FailureCategory::Test);
     // Un test réussi ne garde que sa durée.
-    let t = dashboard::executed_test("t", TestOutcome::Passed, &[&ok]);
+    let t = dashboard::executed_test("t", TestOutcome::Passed, &[&ok], None);
     assert_eq!((t.category, t.duration_ms), (None, Some(64)));
-    let t = dashboard::executed_test("t", TestOutcome::Failed, &[&ok, &ko]);
+    let failure = TestFailure {
+        step_number: Some(2),
+        step: Some("Créer".to_owned()),
+        cause: "headers.Location — en-tête absent de la réponse".to_owned(),
+    };
+    let t = dashboard::executed_test("t", TestOutcome::Failed, &[&ok, &ko], Some(&failure));
     assert_eq!(t.category, Some(FailureCategory::Product));
+    assert_eq!(t.cause, Some(failure.cause));
+    assert_eq!((t.step_number, t.step), (failure.step_number, failure.step));
 }
 
 fn exec(n: u32, outcomes: &[(&str, TestOutcome)]) -> super::campaigns::Execution {
@@ -205,7 +206,7 @@ fn tb3_tb4_une_version_ses_echecs_et_la_categorie_changee() {
     assert_eq!(view.failures.len(), 2);
     let creer = view.failures.iter().find(|f| f.path == CREER).unwrap();
     assert_eq!(creer.anomaly.as_deref(), Some("ANO-0042"));
-    assert_eq!(creer.since, Some(1));
+    assert_eq!(creer.evolution, Evolution::AlwaysFailed);
     assert_eq!(creer.history.len(), 2);
     assert_eq!(creer.history[0].number, 2, "le plus récent d'abord");
     let payer = view.failures.iter().find(|f| f.path == PAYER).unwrap();

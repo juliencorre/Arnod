@@ -70,6 +70,8 @@ pub struct RequirementRow {
     pub until: Option<String>,
     /// Tests qui la couvrent (entière ou un critère).
     pub tests: u32,
+    /// Au moins un de ces tests est en échec à sa dernière exécution.
+    pub failed: bool,
     pub status: RequirementStatus,
 }
 
@@ -193,7 +195,7 @@ fn links_of<'a>(all: &'a [(TestTag, Vec<Link>)], id: &str) -> Vec<(&'a TestTag, 
         .collect()
 }
 
-fn row(entry: &Entry, all: &[(TestTag, Vec<Link>)]) -> RequirementRow {
+fn row(entry: &Entry, all: &[(TestTag, Vec<Link>)], statuses: &Statuses) -> RequirementRow {
     let r = &entry.requirement;
     let tests = links_of(all, &r.id);
     let flat: Vec<&Link> = tests.iter().flat_map(|(_, l)| l.iter().copied()).collect();
@@ -207,21 +209,33 @@ fn row(entry: &Entry, all: &[(TestTag, Vec<Link>)]) -> RequirementRow {
         since: r.since.clone(),
         until: r.until.clone(),
         tests: u32::try_from(tests.len()).unwrap_or(u32::MAX),
+        failed: tests
+            .iter()
+            .any(|(test, _)| req_links::test_result(&test.path, statuses) == Some(false)),
         status: status(r, &flat),
     }
 }
 
-/// Le référentiel ; les tests sont lus une fois pour compter les liens.
-pub fn view(root: &Path) -> RequirementsView {
+/// Le référentiel ; les tests sont lus une fois pour compter les liens. `statuses` : la dernière
+/// exécution de chaque test sur le poste.
+pub fn view(root: &Path, statuses: &Statuses) -> RequirementsView {
     let scan = req_files::scan(root);
     let links = test_links(root).unwrap_or_default();
-    view_of(&scan, &links)
+    view_of(&scan, &links, statuses)
 }
 
-pub fn view_of(scan: &Scan, links: &[(TestTag, Vec<Link>)]) -> RequirementsView {
+pub fn view_of(
+    scan: &Scan,
+    links: &[(TestTag, Vec<Link>)],
+    statuses: &Statuses,
+) -> RequirementsView {
     RequirementsView {
         folders: scan.folders.clone(),
-        requirements: scan.entries.iter().map(|e| row(e, links)).collect(),
+        requirements: scan
+            .entries
+            .iter()
+            .map(|e| row(e, links, statuses))
+            .collect(),
         problems: scan.problems.clone(),
     }
 }
@@ -295,7 +309,7 @@ pub fn detail(
         other
             .as_deref()
             .and_then(|o| scan.find(o))
-            .map(|e| row(e, &all))
+            .map(|e| row(e, &all, statuses))
     };
     let suggested_end = products
         .product(&r.product)

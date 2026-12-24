@@ -22,7 +22,7 @@ use crate::state::AppState;
 use crate::tree::CreatedTest;
 use crate::tree::undo::{Undo, UndoBook};
 use crate::windows::{self, ProjectScope};
-use crate::workbench::Workbench;
+use crate::workbench::{ProjectCtx, Workbench};
 
 /// Fichiers d'avant une suppression, par projet, pour « Annuler ».
 #[derive(Default)]
@@ -64,15 +64,21 @@ fn changed(window: &WebviewWindow, project: Uuid) {
     );
 }
 
+/// Le référentiel relu, avec la dernière exécution de ses tests sur ce poste.
+fn view(window: &WebviewWindow, ctx: &ProjectCtx) -> RequirementsView {
+    let bench = window.state::<Arc<Workbench>>();
+    req_view::view(&ctx.root, &bench.statuses(ctx))
+}
+
 fn done(
     window: &WebviewWindow,
     project: Uuid,
-    root: &Path,
+    ctx: &ProjectCtx,
     id: Option<String>,
 ) -> RequirementsChange {
     changed(window, project);
     RequirementsChange {
-        view: req_view::view(root),
+        view: view(window, ctx),
         id,
         undo: None,
     }
@@ -93,11 +99,12 @@ fn push_undo(
 /// EX1 : le référentiel du projet (barre latérale, 6.2-a).
 #[tauri::command]
 pub fn recette_requirements(
+    window: WebviewWindow,
     state: State<'_, AppState>,
     project: Uuid,
 ) -> Result<RequirementsView, CommandError> {
     let ctx = state.project_ctx(project)?;
-    Ok(req_view::view(&ctx.root))
+    Ok(view(&window, &ctx))
 }
 
 /// EX2 : une exigence (6.2-b).
@@ -139,7 +146,7 @@ pub fn recette_requirement_create(
     let scan = req_files::scan(&ctx.root);
     req_files::check_free(&ctx.root, &scan, &created.id)?;
     req_files::create(&ctx.root, &requirement.draft.folder, &created)?;
-    Ok(done(&window, project, &ctx.root, Some(created.id)))
+    Ok(done(&window, project, &ctx, Some(created.id)))
 }
 
 fn product_of<'a>(
@@ -232,7 +239,7 @@ pub fn recette_requirement_edit(
         )?;
         id
     };
-    Ok(done(&window, project, &ctx.root, Some(opened)))
+    Ok(done(&window, project, &ctx, Some(opened)))
 }
 
 /// « Terminer… à partir d'une version » (6.2-b bis, b quater) ; `None` la remet en vigueur.
@@ -250,7 +257,7 @@ pub fn recette_requirement_terminate(
     let mut requirement = entry.requirement.clone();
     requirement.terminate(product_of(&products, &requirement)?, until.as_deref())?;
     req_files::write_file(&entry.file, &requirement)?;
-    Ok(done(&window, project, &ctx.root, Some(id)))
+    Ok(done(&window, project, &ctx, Some(id)))
 }
 
 /// « Dupliquer » (6.2-b bis) : même dossier, identifiant suivant.
@@ -267,7 +274,7 @@ pub fn recette_requirement_duplicate(
     let new_id = req_files::propose_id(&ctx.root, &scan, &entry.folder);
     let copy = entry.requirement.duplicate(&new_id)?;
     req_files::create(&ctx.root, &entry.folder, &copy)?;
-    Ok(done(&window, project, &ctx.root, Some(copy.id)))
+    Ok(done(&window, project, &ctx, Some(copy.id)))
 }
 
 /// « Déplacer vers… », glisser sur un dossier (6.2-a bis).
@@ -281,7 +288,7 @@ pub fn recette_requirement_move(
 ) -> Result<RequirementsChange, CommandError> {
     let ctx = state.project_ctx(project)?;
     req_files::move_requirement(&ctx.root, &id, &folder)?;
-    Ok(done(&window, project, &ctx.root, Some(id)))
+    Ok(done(&window, project, &ctx, Some(id)))
 }
 
 /// « Supprimer définitivement » (6.2-b quater) : le fichier et les liens des tests ; l'identifiant
@@ -310,7 +317,7 @@ pub fn recette_requirement_delete(
             None,
         );
     }
-    let mut out = done(&window, project, &ctx.root, Some(id));
+    let mut out = done(&window, project, &ctx, Some(id));
     out.undo = Some(push_undo(&book, project, undo)?);
     Ok(out)
 }
@@ -326,7 +333,7 @@ pub fn recette_requirement_folder_create(
 ) -> Result<RequirementsChange, CommandError> {
     let ctx = state.project_ctx(project)?;
     let path = req_files::create_folder(&ctx.root, &parent, &name)?;
-    Ok(done(&window, project, &ctx.root, Some(path)))
+    Ok(done(&window, project, &ctx, Some(path)))
 }
 
 /// « Renommer » un dossier (F2) ; rend son nouveau chemin.
@@ -340,7 +347,7 @@ pub fn recette_requirement_folder_rename(
 ) -> Result<RequirementsChange, CommandError> {
     let ctx = state.project_ctx(project)?;
     let path = req_files::rename_folder(&ctx.root, &folder, &name)?;
-    Ok(done(&window, project, &ctx.root, Some(path)))
+    Ok(done(&window, project, &ctx, Some(path)))
 }
 
 /// « Déplacer vers… » un dossier ; rend son nouveau chemin.
@@ -354,7 +361,7 @@ pub fn recette_requirement_folder_move(
 ) -> Result<RequirementsChange, CommandError> {
     let ctx = state.project_ctx(project)?;
     let path = req_files::move_folder(&ctx.root, &folder, &parent)?;
-    Ok(done(&window, project, &ctx.root, Some(path)))
+    Ok(done(&window, project, &ctx, Some(path)))
 }
 
 /// « Supprimer le dossier… » : ses exigences vont dans `target` (le parent par défaut).
@@ -370,7 +377,7 @@ pub fn recette_requirement_folder_delete(
     let ctx = state.project_ctx(project)?;
     let mut undo = Undo::default();
     req_files::delete_folder(&ctx.root, &folder, target.as_deref(), &mut undo)?;
-    let mut out = done(&window, project, &ctx.root, None);
+    let mut out = done(&window, project, &ctx, None);
     out.undo = Some(push_undo(&book, project, undo)?);
     Ok(out)
 }
@@ -614,7 +621,7 @@ pub fn recette_requirement_import(
     let (_, planned) = import_plan(&ctx.root, &product, &since, &folder, Path::new(&path))?;
     let mut undo = Undo::default();
     let ids = req_import::apply(&ctx.root, &planned, &mut undo)?;
-    let mut out = done(&window, project, &ctx.root, ids.first().cloned());
+    let mut out = done(&window, project, &ctx, ids.first().cloned());
     out.undo = Some(push_undo(&book, project, undo)?);
     Ok(out)
 }
@@ -649,7 +656,7 @@ pub fn recette_requirement_undo(
         ProjectScope::Tree,
         None,
     );
-    Ok(req_view::view(&ctx.root))
+    Ok(view(&window, &ctx))
 }
 
 #[cfg(test)]

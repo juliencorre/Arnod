@@ -54,8 +54,18 @@ import { createFakeAgent, handleAgent, type FakeAgent } from "./fakeAgent";
 import { handleQuality } from "./fakeQuality";
 import { createFakeSecurity, handleSecurity, type FakeSecurity } from "./fakeSecurity";
 import { createFakeLoad, handleLoad, type FakeLoad } from "./fakeLoad";
-import { createFakeAnomalies, handleAnomalies, type FakeAnomalies } from "./fakeAnomalies";
-import { createFakeCampaigns, handleCampaigns, type FakeCampaigns } from "./fakeCampaigns";
+import {
+  createFakeAnomalies,
+  handleAnomalies,
+  openAnomaly,
+  type FakeAnomalies,
+} from "./fakeAnomalies";
+import {
+  createFakeCampaigns,
+  handleCampaigns,
+  recategorize,
+  type FakeCampaigns,
+} from "./fakeCampaigns";
 import { createFakeDashboard, handleDashboard, type FakeDashboard } from "./fakeDashboard";
 import {
   createFakeReview,
@@ -69,6 +79,7 @@ import { createFakeDecisions, handleDecisions, type FakeDecisions } from "./fake
 import {
   createFakeRequirements,
   attachMatrix,
+  coveredBy,
   handleRequirements,
   type FakeRequirements,
 } from "./fakeRequirements";
@@ -710,7 +721,14 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         });
         if (mocked !== undefined) return mocked;
         // Version 7, lot E1 : anomalies.
-        const anomaly = handleAnomalies(core.anomalies, core.recette, core.workbench, cmd, args);
+        const anomaly = handleAnomalies(
+          core.anomalies,
+          core.recette,
+          core.workbench,
+          core.requirements,
+          cmd,
+          args,
+        );
         if (anomaly !== undefined) return anomaly;
         // Version 8, lot A : critères de sortie, décisions et PV.
         const decisionsCtx: Parameters<typeof handleDecisions>[0] = {
@@ -730,6 +748,15 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         };
         // Version 8, lot B : tableau de bord ; les critères de sortie viennent du faux cœur du
         // lot A, comme dans le cœur.
+        if (cmd === "recette_failure_category" && recategorize(core.campaigns, args)) {
+          // La même exécution se lit aussi au tableau de bord, s'il l'a retenue.
+          try {
+            handleDashboard(core.dashboard, cmd, args);
+          } catch {
+            // Elle n'y est pas.
+          }
+          return null;
+        }
         const board = handleDashboard(core.dashboard, cmd, args);
         if (board !== undefined) {
           if (cmd === "recette_dashboard_version") {
@@ -754,14 +781,19 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
           core.workbench,
           cmd,
           args,
-          (project, product, version) =>
-            handleRequirements(
-              core.requirements,
-              core.recette,
-              "recette_coverage",
-              { project, product, version },
-              core.workbench,
-            ) as Coverage,
+          {
+            coverage: (project, product, version) =>
+              handleRequirements(
+                core.requirements,
+                core.recette,
+                "recette_coverage",
+                { project, product, version },
+                core.workbench,
+              ) as Coverage,
+            covers: (project, test) => coveredBy(core.requirements, project, test),
+            anomaly: (project, version, environment, test) =>
+              openAnomaly(core.anomalies, project, version, environment, test),
+          },
         );
         if (campaigned !== undefined) return campaigned;
         // Version 7, lot B : exigences.

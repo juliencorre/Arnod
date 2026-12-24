@@ -1,136 +1,243 @@
 <script setup lang="ts">
 /**
- * Page d'une campagne (6.3-c, V7 lot C1), sous la barre commune : ses exécutions E1…En sur
- * l'environnement choisi et l'évolution test par test (les tests qui ont changé d'abord, les
- * stables repliés). « ▶ Lancer sur … » joue la campagne par l'établi ; l'exécution se suit dans la
- * même page (6.3-f, `CampaignLive`), « Arrêter » à la place de « Lancer ». « Compte rendu », sous
- * « ⋯ », le montre à la place des exécutions (6.3-d, `CampaignReport`).
+ * Page d'une campagne (docs/plan-recette-courte.md, RE4 à RE7 ; 6.3-c à 6.3-c ter, 6.3-f, 4.6-c) : une
+ * barre, ses tests à gauche, et à droite ce que l'on a choisi : un test et pourquoi il échoue, la suite
+ * des exécutions, ou les tests joués (« Modifier »).
+ *
+ * « ▶ Lancer sur … » joue la campagne par l'établi, et l'exécution s'affiche ici : la barre dit où elle
+ * en est, chaque ligne porte son résultat, une étape manuelle se répond dans le détail. « Compte
+ * rendu », sous « ⋯ », prend la place des tests (6.3-d, `CampaignReport`).
  */
-import { computed, onMounted, ref, useId, useTemplateRef } from "vue";
+import { computed, ref, useId, useTemplateRef, watch } from "vue";
 
-import CampaignLive from "@/components/campaigns/CampaignLive.vue";
+import CampaignPlayed from "@/components/campaigns/CampaignPlayed.vue";
 import CampaignReport from "@/components/campaigns/CampaignReport.vue";
+import CampaignRuns from "@/components/campaigns/CampaignRuns.vue";
+import CampaignTestPane from "@/components/campaigns/CampaignTestPane.vue";
+import CampaignTests from "@/components/campaigns/CampaignTests.vue";
 import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
-import HelpButton from "@/components/ui/HelpButton.vue";
 import type { MenuItem } from "@/components/ui/menu";
-import OutcomeBar from "@/components/ui/OutcomeBar.vue";
 import PageBar from "@/components/ui/PageBar.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import StateTag from "@/components/ui/StateTag.vue";
 import { useGuard } from "@/composables/useGuard";
+import { useNarrow } from "@/composables/useNarrow";
 import { usePageCrumbs } from "@/composables/usePageCrumbs";
+import { useShownId } from "@/composables/useShownId";
 import {
-  VERDICT_LABELS,
-  VERDICT_TONES,
+  campaignRows,
+  EXECUTIONS,
+  executionsHead,
+  firstFailing,
+  liveCampaign,
+  liveCounts,
+  liveHead,
+  PLAYED,
+  playedLine,
+  testPane,
+  type LiveCampaign,
+} from "@/lib/campaignPage";
+import {
   campaignState,
   campaignTone,
-  evolutionLabel,
-  evolutionTone,
-  liveRows,
-  outcomeMark,
   resultLabel,
   sourceLabel,
-  stampLabel,
+  VERDICT_LABELS,
+  VERDICT_TONES,
 } from "@/lib/campaigns";
-import { runningText } from "@/lib/status";
 import { useCampaignsStore } from "@/stores/campaigns";
+import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
+import type { ShownStep } from "@/types/ipc";
 
-const props = defineProps<{ projectId: string; version: string; campaignId: string }>();
+const props = defineProps<{
+  tabId: string;
+  projectId: string;
+  version: string;
+  campaignId: string;
+  /** Ce que le cœur retient de la liste pour l'onglet. */
+  step: ShownStep | null;
+}>();
+
+/** Largeur sous laquelle les tests passent au-dessus du détail. */
+const NARROW_REM = 40;
 
 const campaigns = useCampaignsStore();
+const toasts = useToastStore();
 const workbench = useWorkbenchStore();
 const guard = useGuard();
 const pageCrumbs = usePageCrumbs();
-const ids = { title: useId(), tests: useId(), executions: useId(), results: useId() };
+const titleId = useId();
+const root = useTemplateRef<HTMLElement>("root");
 const bar = useTemplateRef<InstanceType<typeof PageBar>>("bar");
+const list = useTemplateRef<InstanceType<typeof CampaignTests>>("list");
+const narrow = useNarrow(() => root.value, NARROW_REM);
 
 const view = computed(() => campaigns.campaignOf(props.projectId, props.version, props.campaignId));
 const report = computed(() => campaigns.reportOf(props.projectId, props.version, props.campaignId));
 const projectEnv = computed(() => workbench.activeEnvironment(props.projectId));
 const launchLabel = computed(() => `▶ Lancer sur ${projectEnv.value ?? "…"}`);
 
-onMounted(() => {
+function load(): void {
   guard(() => campaigns.loadCampaign(props.projectId, props.version, props.campaignId));
-});
+}
+load();
 
-// --- Exécution en cours (6.3-f) -----------------------------------------------------------------
+// --- Exécution en cours (RE7) ------------------------------------------------------------------
 
-const live = computed(() => {
+/** L'exécution lancée d'ici, jusqu'à ce que la campagne relue la contienne. */
+const live = computed<LiveCampaign | null>(() => {
   const launched = campaigns.liveOf(props.projectId, props.version, props.campaignId);
   const run = workbench.runs[props.projectId];
-  if (!launched || !view.value || !run || run.id !== launched.runId || run.finished) return null;
-  const rows = liveRows(view.value, run, launched.environment);
-  const failed = rows.filter((r) => r.now === "failed").length;
-  return {
-    runId: run.id,
-    environment: launched.environment,
-    previous: launched.previous,
-    number: (launched.previous ?? 0) + 1,
-    rows,
-    failed,
-    passed: rows.filter((r) => r.now === "passed").length,
-    done: rows.filter((r) => r.now === "passed").length + failed,
-    waiting: rows.filter((r) => r.waiting !== null).length,
-  };
+  if (!launched || !view.value || run?.id !== launched.runId) return null;
+  const now = liveCampaign(view.value, run, launched);
+  const written =
+    view.value.environment !== launched.environment ||
+    view.value.executions.some((execution) => execution.number === now.number);
+  return now.finished && written ? null : now;
+});
+/** La même, si c'est l'environnement montré. */
+const liveHere = computed(() =>
+  live.value?.environment === view.value?.environment ? live.value : null,
+);
+const progress = computed(() => (live.value ? liveCounts(live.value) : null));
+
+// Fini sans que la campagne le sache encore : on la relit.
+watch(
+  () => live.value?.finished === true,
+  (finished) => {
+    if (finished) load();
+  },
+);
+
+// --- Ce que montre le détail (R6) --------------------------------------------------------------
+
+const rows = computed(
+  () => liveHere.value?.rows ?? (view.value === null ? [] : campaignRows(view.value)),
+);
+
+const { shown, choose, keep } = useShownId(
+  () => ({
+    tabId: props.tabId,
+    given: props.step,
+    ids:
+      view.value === null
+        ? null
+        : [EXECUTIONS, ...(live.value ? [] : [PLAYED]), ...rows.value.map((row) => row.id)],
+  }),
+  () =>
+    liveHere.value
+      ? (liveHere.value.rows.find((row) => row.waiting !== null)?.id ?? EXECUTIONS)
+      : (firstFailing(rows.value) ?? EXECUTIONS),
+);
+
+/** Choisi en agissant dans le détail, pas dans la liste : la réponse à l'étape manuelle le libère. */
+const kept = ref(false);
+
+function show(id: string | null): void {
+  kept.value = false;
+  choose(id);
+}
+
+function keepShown(): void {
+  if (keep()) kept.value = true;
+}
+
+const test = computed(() => {
+  const row = rows.value.find(({ id }) => id === shown.value);
+  return row && view.value ? testPane(view.value, liveHere.value, row.path) : null;
 });
 
-// --- Barre --------------------------------------------------------------------------------------
+/** L'étape a sa réponse : la page suit de nouveau l'exécution. */
+function onAnswered(): void {
+  if (kept.value) show(null);
+  void list.value?.focusShown();
+}
 
-/** Ce que montre la page, et donc sa barre. */
-const mode = computed(() => (report.value ? "report" : live.value ? "live" : "campaign"));
-const name = computed(() => view.value?.name ?? props.campaignId);
-const title = computed(() => {
-  if (mode.value === "report") return "Compte rendu";
-  if (live.value) return `Exécution ${String(live.value.number)}`;
-  return `Campagne ${name.value}`;
-});
-const crumbs = computed(() => {
-  if (mode.value === "report")
-    return [
-      {
-        label: `Campagne ${name.value}`,
-        title: `Revenir à la campagne ${name.value}`,
-        open: () => {
-          campaigns.closeReport(props.projectId, props.version, props.campaignId);
+/** « Terminé » : les tests reprennent leur place. */
+function endPlayed(): void {
+  show(null);
+  void list.value?.focusShown();
+}
+
+/** « 1 en attente » de la barre : le test qui attend, sur son environnement. */
+function showWaiting(): void {
+  const now = live.value;
+  const waiting = now?.rows.find((row) => row.waiting !== null);
+  if (!now || !waiting) return;
+  guard(async () => {
+    if (now !== liveHere.value) await showEnvironment(now.environment);
+    show(waiting.id);
+  });
+}
+
+// --- Barre -------------------------------------------------------------------------------------
+
+const crumbs = computed(() =>
+  report.value
+    ? [
+        {
+          label: `Campagne ${view.value?.name ?? props.campaignId}`,
+          title: "Revenir à la campagne",
+          open: () => {
+            campaigns.closeReport(props.projectId, props.version, props.campaignId);
+          },
         },
-      },
-    ];
-  if (mode.value === "live") return [{ label: `Campagne ${name.value}` }];
-  return [
-    pageCrumbs.ofPage(
-      `Validation de ${campaigns.validationTitle(props.projectId, props.version)}`,
-      { kind: "validation", projectId: props.projectId, version: props.version },
-    ),
-  ];
-});
+      ]
+    : [
+        pageCrumbs.ofPage(
+          `Validation de ${campaigns.validationTitle(props.projectId, props.version)}`,
+          { kind: "validation", projectId: props.projectId, version: props.version },
+        ),
+      ],
+);
 
 const status = computed(() => ({
   closed: view.value?.closed ?? false,
-  launched: view.value?.results.some((r) => r.last !== null) ?? false,
+  launched: view.value?.results.some((result) => result.last !== null) ?? false,
 }));
 const reportable = computed(() => (view.value?.executions.length ?? 0) > 0);
 
 const menu = computed<MenuItem[]>(() => {
-  if (mode.value !== "campaign") return [];
+  if (report.value) return [];
+  const running = live.value !== null;
   return [
-    { id: "report", label: "Compte rendu", disabled: !reportable.value },
-    status.value.closed ? { id: "reopen", label: "Rouvrir" } : { id: "close", label: "Clôturer" },
-    { id: "remove", label: "Supprimer", tone: "danger", separatorBefore: true },
+    { id: "report", label: "Compte rendu", disabled: running || !reportable.value },
+    { id: "rename", label: "Renommer", shortcut: "F2" },
+    status.value.closed
+      ? { id: "reopen", label: "Rouvrir" }
+      : { id: "close", label: "Clôturer", disabled: running },
+    {
+      id: "remove",
+      label: "Supprimer",
+      tone: "danger",
+      separatorBefore: true,
+      disabled: running,
+    },
   ];
 });
 
 function onMenu(id: string): void {
   if (id === "report") openReport();
-  else if (id === "close" || id === "reopen") setClosed(id === "close");
-  else
+  else if (id === "rename") bar.value?.rename();
+  else if (id === "remove")
     campaigns.dialog = {
       kind: "deleteCampaign",
       projectId: props.projectId,
       version: props.version,
       id: props.campaignId,
     };
+  else setClosed(id === "close");
+}
+
+async function rename(name: string): Promise<void> {
+  try {
+    await campaigns.edit(props.projectId, props.version, props.campaignId, { name });
+  } catch (caught) {
+    bar.value?.reset();
+    toasts.showError(caught);
+  }
 }
 
 function openReport(): void {
@@ -141,6 +248,12 @@ function setClosed(closed: boolean): void {
   guard(() => campaigns.edit(props.projectId, props.version, props.campaignId, { closed }));
 }
 
+/** Lancée, la page suit l'exécution : « Modifier » lui rend la place. */
+function launch(): void {
+  if (shown.value === PLAYED) show(null);
+  guard(() => campaigns.launch(props.projectId, props.version, props.campaignId));
+}
+
 /** Lancement à confirmer sur un environnement protégé, pour cette campagne. */
 const confirming = computed(
   () =>
@@ -149,136 +262,73 @@ const confirming = computed(
     campaigns.confirm.id === props.campaignId,
 );
 
-// --- Environnement montré -----------------------------------------------------------------------
+// --- Environnement montré, tests et contrats ---------------------------------------------------
 
-const environment = computed({
-  get: () => view.value?.environment ?? "",
-  set: (chosen: string) => {
-    guard(() =>
-      campaigns.showEnvironment(props.projectId, props.version, props.campaignId, chosen),
-    );
-  },
-});
+function showEnvironment(environment: string): Promise<void> {
+  return campaigns.showEnvironment(props.projectId, props.version, props.campaignId, environment);
+}
+
 const environments = computed(() =>
-  (view.value?.results ?? []).map((r) => ({
-    id: r.environment,
-    label: r.environment,
-    count: resultLabel(r, false),
+  (view.value?.results ?? []).map((result) => ({
+    id: result.environment,
+    label: result.environment,
+    count: resultLabel(result, false),
   })),
 );
-
-// --- Tests de la campagne -----------------------------------------------------------------------
-
-const editing = ref(false);
-const testsLine = computed(() => {
-  const v = view.value;
-  if (!v) return "";
-  const parts = [String(v.tests.length)];
-  for (const env of v.environments) {
-    const n = v.tests.filter((t) => t.excluded.includes(env)).length;
-    if (n > 0) parts.push(`${String(n)} exclu${n > 1 ? "s" : ""} en ${env}`);
-  }
-  const source = sourceLabel(v.source);
-  if (source) parts.push(source);
-  return parts.join(" · ");
-});
-const excludedHere = computed(
-  () => view.value?.tests.filter((t) => t.excluded.includes(environment.value)).length ?? 0,
+const tests = computed(() =>
+  view.value === null
+    ? ""
+    : [playedLine(view.value), sourceLabel(view.value.source)].filter(Boolean).join(" · "),
 );
-
-function toggleExcluded(path: string, event: Event): void {
-  const v = view.value;
-  if (!v) return;
-  const played = (event.target as HTMLInputElement).checked;
-  const current = v.tests.filter((t) => t.excluded.includes(v.environment)).map((t) => t.path);
-  const next = played ? current.filter((p) => p !== path) : [...current, path];
-  guard(() =>
-    campaigns.edit(props.projectId, props.version, props.campaignId, {
-      excluded: { environment: v.environment, tests: next },
-    }),
-  );
-}
-
-function dropMissing(path: string): void {
-  guard(async () => {
-    const current = await campaigns.loadCampaign(props.projectId, props.version, props.campaignId);
-    const kept = current.tests.map((t) => t.path).filter((p) => p !== path);
-    await campaigns.edit(props.projectId, props.version, props.campaignId, {
-      tests: [...kept, ...current.missing.filter((m) => m !== path)],
-    });
-  });
-}
-
-// --- Exécutions et évolution --------------------------------------------------------------------
-
-const showStable = ref(false);
-const changed = computed(() =>
-  (view.value?.rows ?? []).filter(
-    (r) => r.evolution.kind !== "stable" && r.evolution.kind !== "notRun",
-  ),
-);
-const rows = computed(() => (showStable.value ? (view.value?.rows ?? []) : changed.value));
-const stableLine = computed(() => {
-  const n = (view.value?.rows.length ?? 0) - changed.value.length;
-  if (n === 0) return "";
-  if (showStable.value) return "Masquer les tests stables";
-  const s = n > 1 ? "s" : "";
-  return `+ ${String(n)} test${s} stable${s}, toujours réussi${s}`;
-});
 </script>
 
 <template>
-  <section v-if="view" class="page camp" :aria-labelledby="ids.title">
+  <section v-if="view" ref="root" class="page camp" :aria-labelledby="titleId">
     <PageBar
       ref="bar"
-      :title-id="ids.title"
-      :title="title"
+      :title-id="titleId"
+      :title="report ? 'Compte rendu' : view.name"
+      :prefix="report ? undefined : 'Campagne'"
+      :editable="report ? undefined : 'Nom de la campagne'"
       :crumbs="crumbs"
       :menu="menu"
-      :menu-label="`Actions sur la campagne ${name}`"
-      help-label="Aide sur cette exécution"
+      :menu-label="`Actions sur la campagne ${view.name}`"
       @menu="onMenu"
+      @rename="rename"
     >
-      <template #facts="{ reduced, narrow }">
+      <template #facts="{ narrow: tight }">
         <template v-if="report">
           <BarFact
-            v-if="!narrow"
+            v-if="!tight"
             :text="`${report.environment} · ${report.executions} exécution${report.executions > 1 ? 's' : ''}`"
           />
           <StateTag :label="VERDICT_LABELS[report.verdict]" :tone="VERDICT_TONES[report.verdict]" />
         </template>
-        <template v-else-if="live">
-          <BarFact role="status" tone="running" :text="runningText(live.done, live.rows.length)" />
-          <BarFact v-if="live.failed > 0" tone="ko" :text="`${live.failed} en échec`" />
-          <BarFact v-else-if="!narrow" text="aucun échec" />
+        <template v-else-if="live && progress">
           <BarFact
-            v-if="live.waiting > 0"
             role="status"
             tone="running"
-            :text="`${live.waiting} en attente d'intervention`"
+            :text="`◐ Exécution ${live.number}${liveHere ? '' : ` sur ${live.environment}`} · ${progress.done}/${live.rows.length}`"
           />
-          <BarFact v-if="live.waiting > 0 && !reduced" text="les autres continuent" />
+          <BarFact v-if="progress.failed > 0" tone="ko" :text="`${progress.failed} en échec`" />
           <BarFact
-            v-if="live.waiting === 0 && !reduced"
-            :text="[live.environment, view.versionNumber, ...view.contracts].join(' · ')"
+            v-if="progress.waiting > 0"
+            tone="running"
+            :text="`${progress.waiting} en attente`"
+            action="Voir l'étape à jouer"
+            @open="showWaiting"
           />
         </template>
         <StateTag v-else :label="campaignState(status)" :tone="campaignTone(status)" />
       </template>
-      <template v-if="mode === 'live'" #help>
-        <p>
-          Une exécution prend le numéro suivant de la campagne ; il devient définitif une fois
-          envoyée à l'équipe.
-        </p>
-      </template>
-      <template #main="{ narrow }">
+      <template #main="{ narrow: tight }">
         <BaseButton
-          v-if="mode === 'report'"
+          v-if="report"
           variant="primary"
           @click="guard(() => campaigns.exportReport(projectId, version, campaignId))"
           >Exporter en Markdown</BaseButton
         >
-        <BaseButton v-else-if="mode === 'live'" @click="guard(() => workbench.cancelRun(projectId))"
+        <BaseButton v-else-if="live" @click="guard(() => workbench.cancelRun(projectId))"
           >Arrêter</BaseButton
         >
         <!-- Une campagne clôturée ne se lance plus : on lit son compte rendu. -->
@@ -292,9 +342,9 @@ const stableLine = computed(() => {
           v-else
           variant="primary"
           :disabled="projectEnv === null"
-          :aria-label="narrow ? launchLabel : undefined"
-          @click="guard(() => campaigns.launch(projectId, version, campaignId))"
-          >{{ narrow ? "▶ Lancer" : launchLabel }}</BaseButton
+          :aria-label="tight ? launchLabel : undefined"
+          @click="launch"
+          >{{ tight ? "▶ Lancer" : launchLabel }}</BaseButton
         >
       </template>
     </PageBar>
@@ -307,17 +357,36 @@ const stableLine = computed(() => {
       :report="report"
     />
 
-    <div v-else-if="live" class="page__body">
-      <OutcomeBar :passed="live.passed" :failed="live.failed" :total="live.rows.length" />
-      <CampaignLive
-        :rows="live.rows"
-        :run-id="live.runId"
-        :number="live.number"
-        :previous="live.previous"
-      />
-    </div>
+    <template v-else>
+      <div class="camp__scope">
+        <SegmentedControl
+          v-if="environments.length > 1"
+          :model-value="view.environment"
+          label="Résultats par environnement"
+          :options="environments"
+          @update:model-value="(environment) => guard(() => showEnvironment(environment))"
+        />
+        <span v-else-if="environments[0]"
+          >{{ environments[0].label }}
+          <span class="page__muted">{{ environments[0].count }}</span></span
+        >
+        <div class="camp__tests">
+          <span class="page__muted">{{ tests }}</span>
+          <button
+            v-if="!live"
+            type="button"
+            class="link"
+            :aria-expanded="shown === PLAYED"
+            @click="show(shown === PLAYED ? null : PLAYED)"
+          >
+            Modifier<span class="visually-hidden"> les tests joués</span>
+          </button>
+          <span v-for="contract in view.contracts" :key="contract" class="page__chip">{{
+            contract
+          }}</span>
+        </div>
+      </div>
 
-    <div v-else class="page__body">
       <div v-if="confirming" class="page__notice camp__confirm" role="alert">
         <span>{{ projectEnv }} est protégé : la campagne peut modifier ses données.</span>
         <BaseButton @click="campaigns.confirm = null">Annuler</BaseButton>
@@ -326,266 +395,85 @@ const stableLine = computed(() => {
         </BaseButton>
       </div>
 
-      <dl class="page__facts">
-        <div>
-          <dt>Tests</dt>
-          <dd>
-            {{ testsLine }}
-            <button
-              type="button"
-              class="link camp__modify"
-              :aria-expanded="editing"
-              @click="editing = !editing"
-            >
-              {{ editing ? "Fermer" : "Modifier" }}
-            </button>
-          </dd>
+      <div class="page__split camp__split" :class="{ 'page__split--stacked': narrow }">
+        <CampaignTests
+          ref="list"
+          class="page__list"
+          label="Tests de la campagne"
+          :head="liveHere ? liveHead(liveHere) : executionsHead(view.executions)"
+          :rows="rows"
+          :shown="shown"
+          :live="liveHere !== null"
+          @choose="show"
+        />
+        <div class="page__detail" @pointerdown.capture="keepShown" @focusin="keepShown">
+          <CampaignPlayed
+            v-if="shown === PLAYED"
+            :key="view.environment"
+            :project-id="projectId"
+            :version="version"
+            :campaign-id="campaignId"
+            :view="view"
+            @done="endPlayed"
+          />
+          <CampaignTestPane
+            v-else-if="test"
+            :key="test.path"
+            :project-id="projectId"
+            :version="version"
+            :campaign-id="campaignId"
+            :environment="view.environment"
+            :live="liveHere"
+            :test="test"
+            @answered="onAnswered"
+          />
+          <CampaignRuns
+            v-else
+            :view="view"
+            :live="liveHere"
+            :reportable="!status.closed"
+            @report="openReport"
+          />
         </div>
-        <div>
-          <dt>Contrats</dt>
-          <dd>
-            <template v-if="view.contracts.length > 0">
-              <span v-for="c in view.contracts" :key="c" class="page__chip">{{ c }}</span>
-            </template>
-            <template v-else>—</template>
-          </dd>
-        </div>
-      </dl>
-      <SegmentedControl
-        v-if="environments.length > 1"
-        v-model="environment"
-        class="camp__environments"
-        label="Résultats par environnement"
-        :options="environments"
-      />
-
-      <section v-if="editing" class="page__card camp__edit" :aria-labelledby="ids.tests">
-        <h3 :id="ids.tests" class="page__part">
-          Tests joués sur {{ environment }}
-          <span v-if="excludedHere > 0" class="page__count"
-            >{{ excludedHere }} exclu{{ excludedHere > 1 ? "s" : "" }}</span
-          >
-          <HelpButton label="Aide sur les tests joués">
-            <p>Un test décoché n'est plus joué sur {{ environment }} ; il le reste ailleurs.</p>
-          </HelpButton>
-        </h3>
-        <ul class="camp__checks">
-          <li v-for="t in view.tests" :key="t.path">
-            <label>
-              <input
-                type="checkbox"
-                :checked="!t.excluded.includes(environment)"
-                @change="toggleExcluded(t.path, $event)"
-              />
-              {{ t.name }}
-              <span class="camp__quiet">{{ t.path }}</span>
-            </label>
-          </li>
-          <li v-for="m in view.missing" :key="m" class="camp__missing">
-            {{ m }} n'existe plus dans le référentiel.
-            <button type="button" class="link" @click="dropMissing(m)">Retirer</button>
-          </li>
-        </ul>
-      </section>
-
-      <p v-if="view.executions.length === 0" class="page__muted">
-        Jamais lancée sur {{ environment }}.
-      </p>
-      <div v-else class="camp__columns" :class="{ 'camp__columns--stacked': bar?.reduced }">
-        <section class="camp__part" :aria-labelledby="ids.executions">
-          <h3 :id="ids.executions" class="page__part">
-            Exécutions <span class="page__count">{{ view.executions.length }}</span>
-            <HelpButton label="Aide sur les exécutions">
-              <p>
-                Chaque exécution est conservée dans le projet et partagée avec l'équipe :
-                l'évolution compare la dernière aux précédentes.
-              </p>
-            </HelpButton>
-          </h3>
-          <ol class="page__card camp__executions">
-            <li v-for="e in view.executions" :key="e.number">
-              <span class="camp__execution">
-                <strong>Exécution {{ e.number }}</strong>
-                <span class="camp__quiet"
-                  >{{ stampLabel(e.started) }}{{ e.cancelled ? " · arrêtée" : "" }}</span
-                >
-                <span
-                  class="page__end camp__ratio"
-                  :class="e.passed === e.total ? 'camp__tone--success' : 'camp__tone--danger'"
-                  >{{ e.passed }}/{{ e.total }}</span
-                >
-              </span>
-              <OutcomeBar :passed="e.passed" :failed="e.total - e.passed" :total="e.total" />
-            </li>
-          </ol>
-        </section>
-
-        <section v-if="view.rows.length > 0" class="camp__part" :aria-labelledby="ids.results">
-          <h3 :id="ids.results" class="page__part">
-            Résultats par test
-            <span class="page__count">ayant changé au moins une fois, puis stables</span>
-          </h3>
-          <div class="page__card">
-            <table
-              v-if="rows.length > 0"
-              class="page__table camp__table"
-              :aria-labelledby="ids.results"
-            >
-              <thead>
-                <tr>
-                  <th scope="col">Test</th>
-                  <th scope="col">Métier</th>
-                  <th v-for="e in view.executions" :key="e.number" scope="col" class="camp__cell">
-                    E{{ e.number }}
-                  </th>
-                  <th scope="col">Évolution</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="r in rows" :key="r.path">
-                  <th scope="row">{{ r.name }}</th>
-                  <td>
-                    <span v-if="r.version" class="page__chip">{{ r.version }}</span>
-                    <template v-else>—</template>
-                  </td>
-                  <td
-                    v-for="(o, i) in r.results"
-                    :key="i"
-                    class="camp__cell"
-                    :class="`camp__cell--${o}`"
-                  >
-                    <span aria-hidden="true">{{ outcomeMark(o).mark }}</span>
-                    <span class="visually-hidden">{{ outcomeMark(o).text }}</span>
-                  </td>
-                  <td :class="`camp__tone--${evolutionTone(r.evolution)}`">
-                    {{ evolutionLabel(r.evolution) }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <p v-if="stableLine" class="camp__stable">
-              <button
-                type="button"
-                class="link"
-                :aria-expanded="showStable"
-                @click="showStable = !showStable"
-              >
-                {{ stableLine }}
-              </button>
-            </p>
-          </div>
-        </section>
       </div>
-    </div>
+    </template>
   </section>
 </template>
 
 <style scoped>
-.camp__environments {
-  align-self: flex-start;
-}
-
-.camp__modify {
-  margin-left: 0.25rem;
-}
-
-.camp__quiet {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.camp__edit {
+/* Où l'on regarde, et ce qui y est joué. */
+.camp__scope {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
-}
-
-.camp__checks,
-.camp__executions {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.camp__checks label {
-  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.375rem 1rem;
   align-items: center;
-  gap: 0.5rem;
-  min-height: var(--control-sm);
+  min-height: var(--control-md);
+  padding: 0.375rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-surface);
 }
 
-.camp__missing {
-  color: var(--color-danger);
-}
-
-/* Les exécutions, puis leur détail ; à l'étroit, l'un sous l'autre. */
-.camp__columns {
-  display: grid;
-  grid-template-columns: minmax(15rem, 1fr) minmax(0, 3fr);
-  gap: 1rem;
-  align-items: start;
-}
-
-.camp__columns--stacked {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.camp__part {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.camp__executions li {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  padding: 0.625rem 1rem;
-}
-
-.camp__executions li + li {
-  border-top: 1px solid var(--color-border);
-}
-
-.camp__execution {
+.camp__tests {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.5rem;
+  gap: 0.25rem 0.625rem;
+  align-items: center;
+  margin-left: auto;
+  font-size: var(--text-small);
 }
 
-.camp__ratio {
-  font-family: var(--font-mono);
+.camp__tests .page__chip {
+  margin-right: 0;
 }
 
-.camp__table .camp__cell {
-  width: 3rem;
-  text-align: center;
+.camp__confirm {
+  flex: none;
+  margin: 0.75rem 1.25rem;
 }
 
-td.camp__cell,
-.camp__tone--muted {
-  color: var(--color-muted);
-}
-
-td.camp__cell--passed,
-.camp__tone--success {
-  color: var(--color-success);
-}
-
-td.camp__cell--failed,
-.camp__tone--danger {
-  color: var(--color-danger);
-}
-
-.camp__stable {
-  margin: 0;
-  padding: 0.375rem 1rem;
-}
-
-.camp__table + .camp__stable {
-  border-top: 1px solid var(--color-border);
+/* Un peu plus large qu'une autre liste : trois résultats tiennent à côté du nom d'un test. */
+.camp__split:not(.page__split--stacked) > .page__list {
+  width: clamp(15rem, 31%, 22rem);
 }
 </style>

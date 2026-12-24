@@ -992,7 +992,12 @@ fn forme_json_du_run_et_des_statuts() {
     assert_eq!(
         json["tests"],
         serde_json::json!([{
-            "path": "D", "name": "D", "status": "failed", "steps": 1, "passed": 0, "failedStep": 1
+            "path": "D", "name": "D", "status": "failed", "steps": 1, "passed": 0, "failedStep": 1,
+            "failure": {
+                "stepNumber": 1,
+                "step": "a",
+                "cause": "body.amount — attendu number, reçu \"129.90\""
+            }
         }])
     );
     assert_eq!(json["items"][0]["test"], "D");
@@ -1263,6 +1268,96 @@ fn lot_e_unites_et_verdicts() {
     assert_eq!(tests[0].status, ItemStatus::Running);
     assert_eq!(tests[1].status, ItemStatus::Pending);
     assert_eq!(tests[0].failed_step, None);
+    assert_eq!(tests[0].failure, None);
+}
+
+/// `docs/plan-recette-courte.md`, R4 : le run dit pourquoi un test est en échec, dès qu'il l'est.
+#[test]
+fn re7_le_run_dit_pourquoi_un_test_echoue() {
+    let item = |test: &str, name: &str, status, step, error: Option<&str>| RunItem {
+        path: format!("{test}/{name}.yml"),
+        name: name.to_owned(),
+        method: Method::Get,
+        status,
+        http_status: None,
+        duration_ms: None,
+        slow: false,
+        assertions: Vec::new(),
+        error: error.map(str::to_owned),
+        test: Some(test.to_owned()),
+        step: Some(step),
+        extracted: Vec::new(),
+        flow: Default::default(),
+    };
+    let check =
+        |target: &str, ignored, message: Option<&str>, actual: Option<&str>| AssertionResult {
+            id: target.to_owned(),
+            target: target.to_owned(),
+            passed: false,
+            ignored,
+            actual: actual.map(str::to_owned),
+            message: message.map(str::to_owned),
+        };
+    let mut wrong = item("t", "Lire", ItemStatus::Failed, 2, None);
+    wrong.assertions = vec![
+        check("status", true, Some("404 reçu"), None),
+        check("body.total", false, None, Some("49.90")),
+        check("body.id", false, Some("absent"), None),
+    ];
+    let long = format!("{}\nseconde ligne", "x".repeat(MAX_CAUSE + 1));
+    let items = [
+        item("t", "Créer", ItemStatus::Passed, 1, None),
+        wrong,
+        item("t", "Payer", ItemStatus::Running, 3, None),
+        item("u", "Appeler", ItemStatus::Error, 1, Some(&long)),
+        item("v", "Suivre", ItemStatus::Skipped, 1, None),
+        item("w", "Valider", ItemStatus::Passed, 1, None),
+    ];
+    let ends = [
+        TestEnd {
+            test: "v".to_owned(),
+            passed: false,
+            reason: Some("Avant en échec".to_owned()),
+            failed_step: None,
+        },
+        TestEnd {
+            test: "w".to_owned(),
+            passed: true,
+            reason: None,
+            failed_step: None,
+        },
+    ];
+    let tests = run_tests_with(&items, &ends);
+    let failure = |path: &str| {
+        tests
+            .iter()
+            .find(|t| t.path == path)
+            .and_then(|t| t.failure.clone())
+    };
+    // Encore en cours (« Continuer après un échec »), le test dit déjà sa première étape en échec ;
+    // une assertion ignorée n'est pas une cause.
+    assert_eq!(
+        failure("t"),
+        Some(TestFailure {
+            step_number: Some(2),
+            step: Some("Lire".to_owned()),
+            cause: "body.total — reçu 49.90".to_owned(),
+        })
+    );
+    // Une erreur ne garde que sa première ligne, coupée.
+    let cut = failure("u").unwrap();
+    assert_eq!(cut.cause.chars().count(), MAX_CAUSE);
+    assert!(cut.cause.ends_with('…'), "{}", cut.cause);
+    // Aucune étape n'est en cause : ce qui a empêché le test.
+    assert_eq!(
+        failure("v"),
+        Some(TestFailure {
+            step_number: None,
+            step: None,
+            cause: "Avant en échec".to_owned(),
+        })
+    );
+    assert_eq!(failure("w"), None);
 }
 
 /// AM35 (3.4-b) : un envoi par OAuth 2 dit, dans « Envoyé », le serveur de jetons et quand le
