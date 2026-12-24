@@ -7,8 +7,11 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { EVENTS } from "@/lib/ipc";
+
 import type { FakeCore } from "./fakeCore";
 import { newRequest } from "./fakeWorkbench";
+import { BOUTIQUE_TESTS } from "./fixtures";
 import type { AppWrapper } from "./mountApp";
 import { click, openProject } from "./workbench/helpers";
 
@@ -425,6 +428,78 @@ describe("Avant / Après dans son onglet (4.7-c, T12)", () => {
         .findAll(".hooks__new")
         .map((b) => b.text()),
     ).toEqual(["+ Avant chaque test ▾", "+ Après chaque test ▾"]);
+  });
+
+  /** L'étape « Variable » d'un « Avant le dossier », ouverte et encore vide. */
+  async function openVariable(): Promise<FakeCore> {
+    const core = await openHooks((c) => {
+      c.workbench.hooks.set("commandes", {
+        beforeAll: [{ id: "h1", name: "", kind: "variable", variable: "", value: "" }],
+        beforeEach: [],
+        afterEach: [],
+        afterAll: [],
+      });
+    });
+    await click(page(), ".hooks__name");
+    return core;
+  }
+  const field = (label: string) =>
+    page().get<HTMLInputElement>(`.hooks__edit input[aria-label="${label}"]`);
+
+  it("deux champs remplis à la suite sont gardés tous les deux, même si le cœur tarde", async () => {
+    const core = await openVariable();
+    const release = core.holdNext("hooks_save");
+    await field("Variable").setValue("jeton");
+    await field("Valeur").setValue("abc");
+    // L'écran montre ce qui est saisi, sans attendre l'écriture.
+    expect(page().get(".hooks__content").text()).toBe("jeton = abc");
+    release();
+    await flushPromises();
+    expect(core.workbench.hooks.get("commandes")?.beforeAll).toMatchObject([
+      { variable: "jeton", value: "abc" },
+    ]);
+    expect(page().get(".hooks__content").text()).toBe("jeton = abc");
+  });
+
+  it("la réponse du cœur n'efface pas une frappe en cours dans le champ suivant", async () => {
+    const core = await openVariable();
+    const release = core.holdNext("hooks_save");
+    await field("Variable").setValue("jeton");
+    // Une frappe, sans quitter le champ : rien n'est encore à enregistrer.
+    field("Valeur").element.value = "ab";
+    await field("Valeur").trigger("input");
+    release();
+    await flushPromises();
+    expect(core.workbench.hooks.get("commandes")?.beforeAll).toMatchObject([
+      { variable: "jeton", value: "" },
+    ]);
+    expect(field("Valeur").element.value).toBe("ab");
+    // Frappe effacée, champ quitté : une valeur écrite ailleurs y paraît.
+    field("Valeur").element.value = "";
+    await field("Valeur").trigger("input");
+    await field("Valeur").trigger("blur");
+    const [step] = core.workbench.hooks.get("commandes")?.beforeAll ?? [];
+    if (step?.kind === "variable") step.value = "écrite ailleurs";
+    await core.emit(EVENTS.project, {
+      projectId: BOUTIQUE_TESTS,
+      scope: "tree",
+      path: null,
+      origin: "autre",
+      renamed: [],
+      removed: [],
+    });
+    await flushPromises();
+    expect(field("Valeur").element.value).toBe("écrite ailleurs");
+  });
+
+  it("une modification refusée le dit, et l'écran revient à ce qui est écrit", async () => {
+    const core = await openVariable();
+    core.failNext("hooks_save", { kind: "io", message: "Disque plein." });
+    await field("Variable").setValue("jeton");
+    await flushPromises();
+    expect(page().get(".toast").text()).toContain("Disque plein.");
+    expect(page().get(".hooks__content").text()).toBe("à nommer");
+    expect(field("Variable").element.value).toBe("");
   });
 
   it("« + Étape » ne propose que les natures jouées avant ou après des tests", async () => {

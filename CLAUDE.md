@@ -1691,7 +1691,10 @@ Référence : `docs/plan-v4.md`, lot E (cas AV1 à AV4, PR1, PR2 ; règles R13 �
   `afterEach`, `afterAll`), des étapes comme celles d'un test. Le run les groupe (R13) : « Avant le
   dossier » une fois avant ses tests directs (en échec : tests « non joués », comptés en échec),
   « Avant / Après chaque test » autour de chacun, « Après » joué même après un échec ;
-  `RunItem.hook` et `RunItem.folder` les désignent. Commandes `hooks_*`, `FolderHooks.vue`.
+  `RunItem.hook` et `RunItem.folder` les désignent. Commandes `hooks_*`, `FolderHooks.vue`. Une
+  modification passe par `flows.editHook` : montrée aussitôt, enregistrée à son tour (un appel à la
+  fois par dossier) et remise sur toute réponse qui ne la connaît pas encore ; n'écrivez jamais
+  d'après la dernière réponse du cœur.
 - Propriétés : `request.variables` du `folder.yml` (`folder_properties`, `folder_set_properties`,
   `FolderProperties.vue`), avec leur origine (ici, dossier parent, projet, environnement). Ordre à
   l'envoi (R15) : cas, variables d'exécution, valeurs du template, propriétés du plus proche au

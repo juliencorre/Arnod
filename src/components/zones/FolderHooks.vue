@@ -147,18 +147,42 @@ function open(step: FlowStep): void {
 /** Étape en cours de modification sur place (script, variable, test, template). */
 const editing = ref<string | null>(null);
 
-function update(phase: HookPhase, step: FlowStep): void {
-  const current = view.value;
-  if (!current) return;
-  const hooks = JSON.parse(JSON.stringify(current.hooks)) as typeof current.hooks;
-  hooks[phase] = hooks[phase].map((s) => (s.id === step.id ? step : s));
-  guard(() => flows.saveHooks(props.projectId, props.path, hooks));
+function edited(phase: HookPhase, step: FlowStep, change: (s: FlowStep) => void): void {
+  guard(() => flows.editHook(props.projectId, props.path, phase, step.id, change));
 }
 
-function edited(phase: HookPhase, step: FlowStep, change: (s: FlowStep) => void): void {
-  const copy = JSON.parse(JSON.stringify(step)) as FlowStep;
-  change(copy);
-  update(phase, copy);
+/** Textes en cours de frappe, par étape et champ : une relecture du dossier ne les efface pas. */
+const typing = ref<Record<string, string>>({});
+
+/** Champ de texte d'une étape (`stored` : ce qui est écrit), enregistré quand on le quitte. */
+function textField(
+  phase: HookPhase,
+  step: FlowStep,
+  name: "code" | "variable" | "value",
+  stored: string,
+) {
+  const field = `${step.id}:${name}`;
+  const text = (event: Event): string =>
+    (event.target as HTMLInputElement | HTMLTextAreaElement).value;
+  /** Frappe finie : ce qui est écrit compte de nouveau. */
+  const done = (): void => {
+    Reflect.deleteProperty(typing.value, field);
+  };
+  return {
+    value: typing.value[field] ?? stored,
+    onInput: (event: Event) => {
+      typing.value[field] = text(event);
+    },
+    onChange: (event: Event) => {
+      const value = text(event);
+      edited(phase, step, (s) => {
+        if (s.kind === "script" && name === "code") s.code = value;
+        else if (s.kind === "variable" && name !== "code") s[name] = value;
+      });
+      done();
+    },
+    onBlur: done,
+  };
 }
 
 const tests = computed(() => {
@@ -226,36 +250,18 @@ const templateList = computed(() => templates.list(props.projectId));
                   v-if="step.kind === 'script'"
                   class="hooks__code"
                   :aria-label="`JavaScript de ${stepName(step, view.requests)}`"
-                  :value="step.code"
-                  @change="
-                    edited(phase, step, (s) => {
-                      if (s.kind === 'script')
-                        s.code = ($event.target as HTMLTextAreaElement).value;
-                    })
-                  "
+                  v-bind="textField(phase, step, 'code', step.code)"
                 />
                 <template v-else-if="step.kind === 'variable'">
                   <input
                     class="hooks__input"
                     aria-label="Variable"
-                    :value="step.variable"
-                    @change="
-                      edited(phase, step, (s) => {
-                        if (s.kind === 'variable')
-                          s.variable = ($event.target as HTMLInputElement).value;
-                      })
-                    "
+                    v-bind="textField(phase, step, 'variable', step.variable)"
                   />
                   <input
                     class="hooks__input"
                     aria-label="Valeur"
-                    :value="step.value"
-                    @change="
-                      edited(phase, step, (s) => {
-                        if (s.kind === 'variable')
-                          s.value = ($event.target as HTMLInputElement).value;
-                      })
-                    "
+                    v-bind="textField(phase, step, 'value', step.value)"
                   />
                 </template>
                 <select
