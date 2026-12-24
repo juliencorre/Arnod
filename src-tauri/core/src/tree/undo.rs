@@ -156,8 +156,8 @@ impl Undo {
 
     /// Retient ce que l'action a laissé, une fois finie : « Annuler » ne défera qu'elle
     /// (`docs/plan-creer-en-glissant.md`, R5). Une requête modifiée depuis garde sa modification
-    /// et ne reprend que son nom, son rang et son lien au contrat d'avant ; un fichier supprimé ou
-    /// déplacé depuis n'est pas recréé.
+    /// et ne reprend que son nom, son rang, son lien au contrat et son jeu de données d'avant ; un
+    /// fichier supprimé ou déplacé depuis n'est pas recréé.
     pub fn seal(&mut self) {
         self.sealed = self
             .restored
@@ -303,6 +303,9 @@ fn put_back(path: &Path, before: &str, after: &str) -> Result<(), CommandError> 
     }
     if now.contract == after.contract {
         now.contract = before.contract;
+    }
+    if now.data == after.data {
+        now.data = before.data;
     }
     file::write(path, &now)?;
     if now.seq.is_none() {

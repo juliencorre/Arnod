@@ -11,8 +11,12 @@
  * fond de la zone principale, défini par `AppSidebar`) dont l'en-tête est la tête, sur le fond
  * des pastilles, coins du haut arrondis ; au défilement, la tête reste collée en haut de la liste,
  * avec un trait dessous (`section-head--stuck`).
+ *
+ * Repliée, elle se déplie quand on s'y arrête en glissant (`v-spring`).
  */
 import { onBeforeUnmount, useTemplateRef, watch } from "vue";
+
+import { vSpring } from "@/composables/useSpringOpen";
 
 import SectionIcon from "./SectionIcon.vue";
 import type { SectionIconName } from "./sectionIcons";
@@ -23,7 +27,7 @@ const props = defineProps<{
   count?: number;
   expanded?: boolean;
 }>();
-defineEmits<{ toggle: [] }>();
+const emit = defineEmits<{ toggle: [] }>();
 defineSlots<{ default?(): unknown }>();
 
 const head = useTemplateRef<HTMLElement>("head");
@@ -69,6 +73,13 @@ onBeforeUnmount(() => observer?.disconnect());
 <template>
   <div
     ref="head"
+    v-spring="
+      expanded === false
+        ? () => {
+            emit('toggle');
+          }
+        : null
+    "
     class="section-head"
     :class="{
       'section-head--open': expanded === true,
@@ -80,7 +91,7 @@ onBeforeUnmount(() => observer?.disconnect());
       type="button"
       class="section-head__toggle"
       :aria-expanded="expanded"
-      @click="$emit('toggle')"
+      @click="emit('toggle')"
     >
       <span class="section-head__lead" aria-hidden="true">
         <SectionIcon :name="icon" />

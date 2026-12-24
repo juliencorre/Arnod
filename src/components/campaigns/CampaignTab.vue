@@ -7,6 +7,9 @@
  * « ▶ Lancer sur … » joue la campagne par l'établi, et l'exécution s'affiche ici : la barre dit où elle
  * en est, chaque ligne porte son résultat, une étape manuelle se répond dans le détail. « Compte
  * rendu », sous « ⋯ », prend la place des tests (6.3-d, `CampaignReport`).
+ *
+ * Un test ou un dossier déposé n'importe où sur la page rejoint la campagne ; la prochaine exécution
+ * le joue (docs/plan-glisser-partout.md, GP4 ; 6.3-e bis).
  */
 import { computed, ref, useId, useTemplateRef, watch } from "vue";
 
@@ -17,6 +20,7 @@ import CampaignTestPane from "@/components/campaigns/CampaignTestPane.vue";
 import CampaignTests from "@/components/campaigns/CampaignTests.vue";
 import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import DropFrame from "@/components/ui/DropFrame.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import PageBar from "@/components/ui/PageBar.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
@@ -24,6 +28,7 @@ import StateTag from "@/components/ui/StateTag.vue";
 import { useGuard } from "@/composables/useGuard";
 import { useNarrow } from "@/composables/useNarrow";
 import { usePageCrumbs } from "@/composables/usePageCrumbs";
+import { useRecetteDrop } from "@/composables/useRecetteDrop";
 import { useShownId } from "@/composables/useShownId";
 import {
   campaignRows,
@@ -49,7 +54,7 @@ import {
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { ShownStep } from "@/types/ipc";
+import type { SelectionTarget, ShownStep } from "@/types/ipc";
 
 const props = defineProps<{
   tabId: string;
@@ -262,6 +267,15 @@ const confirming = computed(
     campaigns.confirm.id === props.campaignId,
 );
 
+// --- Tests et dossiers déposés -----------------------------------------------------------------
+
+const drop = useRecetteDrop(() => props.projectId);
+const target = computed<SelectionTarget>(() => ({
+  kind: "campaign",
+  version: props.version,
+  id: props.campaignId,
+}));
+
 // --- Environnement montré, tests et contrats ---------------------------------------------------
 
 function showEnvironment(environment: string): Promise<void> {
@@ -283,7 +297,20 @@ const tests = computed(() =>
 </script>
 
 <template>
-  <section v-if="view" ref="root" class="page camp" :aria-labelledby="titleId">
+  <section
+    v-if="view"
+    ref="root"
+    class="page camp"
+    :aria-labelledby="titleId"
+    @dragover="drop.onDragOver($event, target)"
+    @dragleave="drop.onDragLeave"
+    @drop="drop.onDrop($event, target)"
+  >
+    <DropFrame
+      v-if="drop.isOver(target)"
+      :text="`Déposez pour ajouter à la campagne « ${view.name} »`"
+      detail="Joué à la prochaine exécution"
+    />
     <PageBar
       ref="bar"
       :title-id="titleId"
@@ -442,6 +469,11 @@ const tests = computed(() =>
 
 <style scoped>
 /* Où l'on regarde, et ce qui y est joué. */
+/* Porte le cadre d'un dépôt. */
+.camp {
+  position: relative;
+}
+
 .camp__scope {
   display: flex;
   flex: none;

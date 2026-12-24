@@ -4,14 +4,18 @@
  * exigences » ouvre le référentiel (6.2-a), puis les dossiers, sans limite de profondeur, et les
  * exigences qu'ils rangent. Un clic ouvre un dossier (6.2-a bis) ou une exigence (6.2-b) ; glisser
  * une exigence ou un dossier sur un dossier l'y range (au clavier : « Déplacer vers… » de son
- * menu). Dépliable comme toutes les sections (1.2-h) ; elle s'affiche dès la première exigence,
- * ou depuis « Plus ».
+ * menu). Un test glissé sur une exigence la couvre (docs/plan-glisser-partout.md, GP3 ; sans
+ * glisser : « Couvrir une exigence… » de son « ⋯ »). Dépliable comme toutes les sections (1.2-h) ;
+ * elle s'affiche dès la première exigence, ou depuis « Plus ».
  */
 import { computed, onMounted, ref } from "vue";
 
 import SectionHeading from "@/components/ui/SectionHeading.vue";
 import { useGuard } from "@/composables/useGuard";
+import { useRecetteDrop } from "@/composables/useRecetteDrop";
 import { useRequirementDrop } from "@/composables/useRequirementDrop";
+import { vSpring } from "@/composables/useSpringOpen";
+import type { RecetteTarget } from "@/lib/recetteTargets";
 import { startRequirementDrag } from "@/lib/requirementDrag";
 import { childFolders, folderName } from "@/lib/requirements";
 import { useRequirementsStore } from "@/stores/requirements";
@@ -65,6 +69,10 @@ function toggle(path: string): void {
 // --- Glisser une exigence ou un dossier sur un dossier ---------------------------------
 
 const { over, onDragOver, onDragLeave, onDrop } = useRequirementDrop(() => props.projectId);
+
+/** Des tests glissés sur une exigence. */
+const covering = useRecetteDrop(() => props.projectId);
+const whole = (id: string): RecetteTarget => ({ kind: "requirement", id, criterion: null });
 
 function openNew(): void {
   expanded.value = true;
@@ -124,6 +132,13 @@ function openNew(): void {
       <li
         v-for="line in lines"
         :key="line.kind === 'folder' ? `d:${line.path}` : `e:${line.row.id}`"
+        v-spring="
+          line.kind === 'folder' && !opened.has(line.path)
+            ? () => {
+                toggle(line.path);
+              }
+            : null
+        "
         class="reqs__item"
         :style="{ '--depth': line.depth }"
       >
@@ -160,7 +175,10 @@ function openNew(): void {
           v-else
           type="button"
           class="reqs__row reqs__row--requirement"
-          :class="{ 'reqs__row--ended': line.row.status === 'ended' }"
+          :class="{
+            'reqs__row--ended': line.row.status === 'ended',
+            'reqs__row--drop': covering.isOver(whole(line.row.id)),
+          }"
           draggable="true"
           :title="line.row.title"
           @click="guard(() => requirements.openRequirement(projectId, line.row.id, true))"
@@ -173,6 +191,9 @@ function openNew(): void {
               folder: line.row.folder,
             })
           "
+          @dragover="covering.onDragOver($event, whole(line.row.id))"
+          @dragleave="covering.onDragLeave"
+          @drop="covering.onDrop($event, whole(line.row.id))"
         >
           <span class="reqs__id">{{ line.row.id }}</span>
           <span class="reqs__name">{{ line.row.title }}</span>
@@ -289,6 +310,10 @@ function openNew(): void {
 
 .reqs__row--over {
   background-color: var(--color-accent-soft);
+}
+
+.reqs__row--drop {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
 .reqs__add {

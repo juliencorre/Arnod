@@ -45,7 +45,7 @@ pub struct CoverLink {
     pub ended: bool,
 }
 
-/// Une exigence proposée par « + Exigence » (6.2-c).
+/// Une exigence proposée par « + Exigence » (6.2-c), et ceux de ses critères que le test ne couvre pas.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -115,16 +115,18 @@ fn grouped(links: &[Link]) -> BTreeMap<String, Vec<String>> {
     by
 }
 
+fn not_a_test() -> CommandError {
+    CommandError::new(
+        CommandErrorKind::NotFound,
+        "Ce test n'existe plus, ou ce dossier n'est pas un test.",
+    )
+}
+
 fn test_of(root: &Path, test: &str) -> Result<TestTag, CommandError> {
     versions::test_tags(root)?
         .into_iter()
         .find(|t| t.path == test)
-        .ok_or_else(|| {
-            CommandError::new(
-                CommandErrorKind::NotFound,
-                "Ce test n'existe plus, ou ce dossier n'est pas un test.",
-            )
-        })
+        .ok_or_else(not_a_test)
 }
 
 /// « Couvre » d'un test et les exigences qu'il peut couvrir (6.2-c).
@@ -139,22 +141,33 @@ pub fn test_coverage(
     let by = grouped(&links);
     let at = test_version(products, tag.version.as_deref());
     let product = at.as_ref().and_then(|(p, _)| products.product(p).ok());
-    let candidates = scan
+    // Couverte par un critère, une exigence reste proposée pour les autres, après celles qui n'ont rien.
+    let left = |r: &Requirement| match by.get(&r.id) {
+        None => Some(r.criteria.clone()),
+        Some(covered) => {
+            let mut left = r.criteria.clone();
+            left.retain(|c| !covered.is_empty() && !covered.contains(&c.id));
+            (!left.is_empty()).then_some(left)
+        }
+    };
+    let mut candidates: Vec<CoverCandidate> = scan
         .entries
         .iter()
         .map(|e| &e.requirement)
-        .filter(|r| !by.contains_key(&r.id))
         .filter(|r| match (&at, product) {
             (Some((p, v)), Some(product)) => &r.product == p && r.in_force(product, v),
             _ => !r.ended(),
         })
-        .map(|r| CoverCandidate {
-            id: r.id.clone(),
-            title: r.title.clone(),
-            since: number_of(products, &r.since),
-            criteria: r.criteria.clone(),
+        .filter_map(|r| {
+            Some(CoverCandidate {
+                id: r.id.clone(),
+                title: r.title.clone(),
+                since: number_of(products, &r.since),
+                criteria: left(r)?,
+            })
         })
         .collect();
+    candidates.sort_by_key(|c| by.contains_key(&c.id));
     let links = by
         .into_iter()
         .map(|(id, criteria)| {
@@ -180,8 +193,8 @@ pub fn test_coverage(
     })
 }
 
-/// Pose les liens du test vers `id` : l'exigence entière (`criteria` vide) ou ces critères ;
-/// `remove` retire tout lien vers elle. `undo` garde le `folder.yml` d'avant.
+/// Lie le test à `id` : l'exigence entière (`criteria` vide), ou ces critères en plus de ceux qu'il
+/// couvre déjà ; `remove` retire tout lien vers elle. `undo` garde le `folder.yml` d'avant.
 pub fn set_links(
     root: &Path,
     test: &str,
@@ -203,29 +216,108 @@ pub fn set_links(
             ));
         }
     }
+    keep_folder_file(root, test, undo)?;
+    let mut tags: Vec<String> = tag
+        .tags
+        .into_iter()
+        .filter(|t| {
+            let kept = !remove && !criteria.is_empty();
+            kept || parse_link(t).is_none_or(|l| l.requirement != id)
+        })
+        .collect();
+    if !remove && criteria.is_empty() {
+        tags.push(format!("{REQUIREMENT_TAG}{id}"));
+    } else if !remove {
+        for criterion in criteria {
+            if !is_linked(&tags, id, Some(criterion)) {
+                tags.push(format!("{REQUIREMENT_TAG}{id}#{criterion}"));
+            }
+        }
+    }
+    tree::set_folder_tags_raw(root, test, &tags)
+}
+
+/// Un test dont les étiquettes sont `tags` est-il déjà lié à l'exigence `id`, ou couvre-t-il déjà son
+/// critère ? Un lien à l'exigence entière vaut pour chacun de ses critères.
+pub(super) fn is_linked(tags: &[String], id: &str, criterion: Option<&str>) -> bool {
+    tags.iter().filter_map(|tag| parse_link(tag)).any(|link| {
+        link.requirement == id
+            && (criterion.is_none()
+                || link.criterion.is_none()
+                || link.criterion.as_deref() == criterion)
+    })
+}
+
+/// Chacun de `tests` couvre l'exigence `id`, ou son critère, en plus de ce qu'il couvre déjà
+/// (`docs/plan-glisser-partout.md`, GP3, R1). Rend ceux qui ont reçu le lien, sans ceux qui
+/// l'avaient, et de quoi « Annuler » ; un refus n'écrit rien (R2).
+pub fn cover(
+    root: &Path,
+    id: &str,
+    criterion: Option<&str>,
+    tests: &[String],
+) -> Result<(Vec<String>, Undo), CommandError> {
+    let invalid = |message: String| CommandError::new(CommandErrorKind::InvalidRequest, message);
+    let requirement = req_files::find(root, id)?.requirement;
+    if requirement.ended() {
+        return Err(invalid(format!(
+            "{id} est terminée : un test ne peut plus la couvrir."
+        )));
+    }
+    if let Some(unknown) =
+        criterion.filter(|c| !requirement.criteria.iter().any(|known| known.id == *c))
+    {
+        return Err(invalid(format!("{id} n'a pas de critère {unknown}.")));
+    }
+    let known = versions::test_tags(root)?;
+    let mut linked: Vec<&TestTag> = Vec::new();
+    for test in tests {
+        let tag = known
+            .iter()
+            .find(|tag| &tag.path == test)
+            .ok_or_else(not_a_test)?;
+        if !is_linked(&tag.tags, id, criterion) && !linked.contains(&tag) {
+            linked.push(tag);
+        }
+    }
+    if linked.is_empty() {
+        // Un test lié à un critère l'est à son exigence : un dépôt ne l'élargit pas à l'entière.
+        let target = criterion.map_or_else(|| id.to_owned(), |c| format!("{id} · {c}"));
+        let only = match tests {
+            [path] => known.iter().find(|tag| &tag.path == path),
+            _ => None,
+        };
+        return Err(invalid(match only {
+            Some(test) => format!("« {} » est déjà lié à {target}.", test.name),
+            None => format!("Ces tests sont déjà liés à {target}."),
+        }));
+    }
+    let mut undo = Undo::default();
+    let written = linked.iter().try_for_each(|test| {
+        keep_folder_file(root, &test.path, &mut undo)?;
+        let mut tags = test.tags.clone();
+        tags.push(match criterion {
+            Some(criterion) => format!("{REQUIREMENT_TAG}{id}#{criterion}"),
+            None => format!("{REQUIREMENT_TAG}{id}"),
+        });
+        tree::set_folder_tags_raw(root, &test.path, &tags)
+    });
+    if let Err(error) = written {
+        let _ = undo.apply();
+        return Err(error);
+    }
+    Ok((linked.iter().map(|test| test.path.clone()).collect(), undo))
+}
+
+/// Retient le `folder.yml` du test avant de le modifier.
+fn keep_folder_file(root: &Path, test: &str, undo: &mut Undo) -> Result<(), CommandError> {
     let file = tree::resolve(root, test)?.join(crate::opencollection::FOLDER_FILE);
     if let Ok(text) = std::fs::read_to_string(&file) {
         undo.restored(file, text);
     } else {
         undo.created(file);
     }
-    let mut tags: Vec<String> = tag
-        .tags
-        .into_iter()
-        .filter(|t| parse_link(t).is_none_or(|l| l.requirement != id))
-        .collect();
-    if !remove {
-        if criteria.is_empty() {
-            tags.push(format!("{REQUIREMENT_TAG}{id}"));
-        } else {
-            tags.extend(
-                criteria
-                    .iter()
-                    .map(|c| format!("{REQUIREMENT_TAG}{id}#{c}")),
-            );
-        }
-    }
-    tree::set_folder_tags_raw(root, test, &tags)
+    Ok(())
 }
 
 /// Ce que propose « Créer un test » (6.2-b quinquies).

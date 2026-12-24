@@ -158,7 +158,17 @@ fn name_from(
                 .find(|(i, _)| i == id)
                 .map(|(_, c)| &c.name),
         ),
-        NewCampaignSource::Tests { .. } => "Sélection".to_owned(),
+        // GP8 : une campagne née d'un seul test, ou d'un seul dossier, porte son nom.
+        NewCampaignSource::Tests { paths } => match paths.as_slice() {
+            [path] => path
+                .rsplit('/')
+                .next()
+                .unwrap_or(path)
+                .chars()
+                .take(MAX_NAME)
+                .collect(),
+            _ => "Sélection".to_owned(),
+        },
         NewCampaignSource::Tags { tags } => {
             let mut name = String::new();
             for tag in tags {
@@ -264,7 +274,7 @@ fn prepare(
         campaigns::campaign_tests(campaign, plan, &known).0
     };
 
-    let tests = match camp_files::selection(root, &siblings, &draft.source) {
+    let tests = match camp_files::selection(root, &known, &siblings, &draft.source) {
         Ok(chosen) => {
             let tests = tests_of(&chosen);
             if let Some(environment) = &draft.launch

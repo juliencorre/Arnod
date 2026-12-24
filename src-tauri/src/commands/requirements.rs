@@ -11,6 +11,7 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 use crate::error::{CommandError, CommandErrorKind};
+use crate::recette::drop_targets::{self, DropRefusals};
 use crate::recette::products::Products;
 use crate::recette::req_files;
 use crate::recette::req_import::{self, ImportPreview};
@@ -424,6 +425,49 @@ pub fn recette_test_link(
     req_links::test_coverage(&ctx.root, &products, &test)
 }
 
+/// Tests liés à une exigence d'un coup : ceux qui ont reçu le lien, et le référentiel relu.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RequirementCovered {
+    pub change: RequirementsChange,
+    pub tests: Vec<String>,
+}
+
+/// Lie les tests `tests` à l'exigence, ou à son critère, en plus de ce qu'ils couvrent déjà
+/// (`docs/plan-glisser-partout.md`, GP3) ; `undo` : jeton de [`recette_requirement_undo`].
+#[tauri::command]
+pub fn recette_requirement_cover(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    book: State<'_, RequirementUndo>,
+    project: Uuid,
+    id: String,
+    criterion: Option<String>,
+    tests: Vec<String>,
+) -> Result<RequirementCovered, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let (tests, undo) = req_links::cover(&ctx.root, &id, criterion.as_deref(), &tests)?;
+    let token = push_undo(&book, project, undo)?;
+    tree_changed(&window, project);
+    let mut change = done(&window, project, &ctx, Some(id));
+    change.undo = Some(token);
+    Ok(RequirementCovered { change, tests })
+}
+
+/// Ce qui refuserait les tests et dossiers `paths` (R2), lu au début d'un glissé et à l'ouverture
+/// d'« Ajouter à une campagne ▸ » : hors du fil de la fenêtre, le glissé ne l'attend pas.
+#[tauri::command]
+pub async fn recette_drop_refusals(
+    state: State<'_, AppState>,
+    project: Uuid,
+    paths: Vec<String>,
+) -> Result<DropRefusals, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let products = store::read(&ctx.root).unwrap_or_default();
+    drop_targets::refusals(&ctx.root, &products, &paths)
+}
+
 /// « Créer un test » sur l'exigence ou un critère : ce qui est proposé (6.2-b quinquies).
 #[tauri::command]
 pub fn recette_requirement_test_proposal(
@@ -626,7 +670,7 @@ pub fn recette_requirement_import(
     Ok(out)
 }
 
-/// « Annuler » une suppression d'exigence ou de dossier.
+/// « Annuler » une suppression d'exigence ou de dossier, ou des tests liés d'un coup.
 #[tauri::command]
 pub fn recette_requirement_undo(
     window: WebviewWindow,
@@ -643,7 +687,7 @@ pub fn recette_requirement_undo(
     let Some((owner, undo)) = entry.filter(|(owner, _)| *owner == project) else {
         return Err(CommandError::new(
             CommandErrorKind::UndoExpired,
-            "Cette suppression ne peut plus être annulée.",
+            "Cette action ne peut plus être annulée.",
         ));
     };
     let ctx = state.project_ctx(owner)?;

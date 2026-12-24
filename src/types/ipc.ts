@@ -132,6 +132,8 @@ export type CommandName =
   // Lot C - Import Bruno.
   | "import_pick"
   | "import_detect"
+  | "import_dropped"
+  | "import_forget"
   | "import_run"
   | "import_report"
   // Lot F de l'alignement : scripts Bruno repris (2.3-f, AM42).
@@ -145,6 +147,7 @@ export type CommandName =
   | "request_variable_users"
   | "flow_save"
   | "flow_add_step"
+  | "flow_add_call"
   | "flow_remove_step"
   | "flow_rewrite"
   | "mock_list"
@@ -198,6 +201,8 @@ export type CommandName =
   | "recette_requirement_undo"
   | "recette_test_coverage"
   | "recette_test_link"
+  | "recette_requirement_cover"
+  | "recette_drop_refusals"
   | "recette_requirement_test_proposal"
   | "recette_requirement_test_create"
   | "recette_coverage"
@@ -214,6 +219,7 @@ export type CommandName =
   | "recette_campaign_proposal"
   | "recette_campaign_create"
   | "recette_campaign_edit"
+  | "recette_selection_add"
   | "recette_campaign_delete"
   | "recette_campaign_undo"
   | "recette_campaign_launch"
@@ -282,6 +288,7 @@ export type CommandName =
   | "data_read"
   | "data_save"
   | "data_import"
+  | "data_drop"
   | "body_file_pick"
   | "body_file_drop"
   | "body_files"
@@ -2041,6 +2048,32 @@ export interface ImportSource {
   secrets: string[];
 }
 
+/** Un fichier déposé sur la fenêtre, tel que la fenêtre peut le lire (jamais son adresse). */
+export interface DroppedFile {
+  /** Son nom, précédé de ses dossiers s'il vient d'un dossier déposé : `boutique/orders/get.bru`. */
+  path: string;
+  /** Son texte ; `null` : ce n'en est pas un (image, archive, classeur). */
+  text: string | null;
+}
+
+/** Réponse de `import_dropped` : que faire de ce qui a été déposé. */
+export interface Dropped {
+  /** Contrats à ajouter au projet, par leur chemin déposé. */
+  contracts: string[];
+  /** Ce qu'« Importer » montre, déjà reconnu ; son chemin est celui d'une copie de travail. */
+  source: ImportSource | null;
+  refusals: DropRefusal[];
+}
+
+/** Un fichier ou un dossier déposé qu'Arnod ne prend pas. */
+export interface DropRefusal {
+  name: string;
+  /** Pourquoi, et quoi en faire. */
+  message: string;
+  /** C'est un projet : « Ouvrir un dossier… » le prend, là où il est. */
+  openFolder: boolean;
+}
+
 /** Environnement d'une collection, tel que l'import le reprendra (2.3-b, AM41). */
 export interface SourceEnvironment {
   name: string;
@@ -3486,6 +3519,12 @@ export interface DataSet {
   rows: string[][];
 }
 
+/** Jeu de données tiré d'un fichier, et le jeton de « Annuler » (`tree_batch_undo`). */
+export interface DataReceived {
+  set: DataSet;
+  undoToken: string;
+}
+
 /** Requête d'un cas, résolue et masquée (4.7-a). */
 export interface CasePreview {
   method: string;
@@ -3960,6 +3999,47 @@ export interface RequirementsChange {
   undo: string | null;
 }
 
+/** Tests liés à une exigence d'un coup : ceux qui ont reçu le lien, et le référentiel relu. */
+export interface RequirementCovered {
+  change: RequirementsChange;
+  tests: string[];
+}
+
+/** Ce qui refuserait les tests et dossiers glissés ; tout le reste accepte. */
+export interface DropRefusals {
+  /** Vide si un dossier est glissé : seul un test couvre une exigence. */
+  requirements: RequirementRefusal[];
+  campaigns: CampaignRefusal[];
+  plans: PlanRefusal[];
+}
+
+/** Une exigence qui refuse le lien, entière ou pour certains critères. */
+export interface RequirementRefusal {
+  id: string;
+  /** Elle a pris fin ; sinon, les tests glissés lui sont déjà liés. */
+  ended: boolean;
+  /** Critères que les tests glissés couvrent déjà ; tous, si elle a pris fin. */
+  criteria: string[];
+}
+
+export interface CampaignRefusal {
+  version: string;
+  id: string;
+  reason: SelectionRefusal;
+}
+
+export interface PlanRefusal {
+  id: string;
+  reason: SelectionRefusal;
+}
+
+/** Tout est déjà joué, campagne clôturée, ou ni un test ni un dossier qui en contient un. */
+export type SelectionRefusal = "played" | "closed" | "noTest";
+
+/** Ce qui reçoit des tests et des dossiers : une campagne ou un plan de test. */
+export type SelectionTarget =
+  { kind: "campaign"; version: string; id: string } | { kind: "plan"; id: string };
+
 /** Une différence qui change le sens (6.2-b ter, « Ce qui change »). */
 export interface RequirementChangeLine {
   what: string;
@@ -3983,7 +4063,7 @@ export interface CoverLink {
   ended: boolean;
 }
 
-/** Une exigence proposée par « + Exigence » (6.2-c). */
+/** Une exigence proposée par « + Exigence » (6.2-c), et ceux de ses critères que le test ne couvre pas. */
 export interface CoverCandidate {
   id: string;
   title: string;
@@ -4395,6 +4475,12 @@ export type CampaignsChange = {
   version: string | null;
   undo: string | null;
 };
+
+/** Tests et dossiers ajoutés à une campagne ou à un plan : ceux qui l'ont été, la section relue. */
+export interface SelectionAdded {
+  change: CampaignsChange;
+  added: string[];
+}
 
 // --- Anomalies (V7 lot E1 : 6.4-a à 6.4-e) ----------------------------------------------------
 

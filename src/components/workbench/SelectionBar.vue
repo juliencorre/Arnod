@@ -4,11 +4,16 @@
  * éléments de l'arborescence sont choisis (Ctrl+clic, Maj+clic). Déplacer vers…, Dupliquer,
  * Exécuter, Supprimer ; × ou Échap vide la sélection. « Déplacer vers… » choisit le dossier dans
  * une fenêtre. Chaque action se défait par « Annuler » dans la notification.
+ *
+ * « Ajouter à une campagne ▾ » (docs/plan-glisser-partout.md, GP8) paraît quand la sélection n'a que
+ * des tests, ou des dossiers qui en contiennent, dans un projet qui montre ses campagnes.
  */
 import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import BaseMenu from "@/components/ui/BaseMenu.vue";
+import { useAddToCampaign } from "@/composables/useAddToCampaign";
 import { useCatalogStore } from "@/stores/catalog";
 import { useSelectionStore } from "@/stores/selection";
 import { useToastStore } from "@/stores/toasts";
@@ -68,6 +73,17 @@ async function run(): Promise<void> {
   }
 }
 
+const toCampaign = useAddToCampaign(
+  () => selection.projectId ?? "",
+  () => selection.paths,
+);
+
+/** Comme pour les autres actions, la sélection a servi. */
+function addToCampaign(id: string): void {
+  toCampaign.select(id);
+  selection.clear();
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === "Escape" && selection.count > 0 && !selection.moving) selection.clear();
 }
@@ -99,6 +115,19 @@ onBeforeUnmount(() => {
     <button type="button" class="selection__action" :disabled="selection.busy" @click="run">
       Exécuter
     </button>
+    <BaseMenu
+      v-if="toCampaign.offered.value"
+      :items="toCampaign.children.value"
+      label="Ajouter à une campagne"
+      @select="addToCampaign"
+      @opened="toCampaign.opened"
+    >
+      <template #trigger="{ attrs }">
+        <button type="button" class="selection__action" v-bind="attrs" :disabled="selection.busy">
+          Ajouter à une campagne <span aria-hidden="true">▾</span>
+        </button>
+      </template>
+    </BaseMenu>
     <button
       type="button"
       class="selection__action selection__action--danger"
@@ -136,13 +165,19 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Barre sombre centrée en bas de la fenêtre, comme la maquette. */
+/*
+ * Barre sombre centrée en bas de la fenêtre, comme la maquette. Centrée par ses marges : une
+ * transformation servirait de repère à son menu (`position: fixed`) et le décalerait.
+ */
 .selection {
   position: fixed;
+  right: 0;
   bottom: 3rem;
-  left: 50%;
+  left: 0;
   z-index: 15;
   display: flex;
+  width: fit-content;
+  margin-inline: auto;
   align-items: center;
   gap: 0.25rem;
   padding: 0.375rem 0.5rem 0.375rem 1rem;
@@ -150,7 +185,6 @@ onBeforeUnmount(() => {
   background: var(--color-text);
   color: var(--color-bg);
   box-shadow: var(--shadow-popover);
-  transform: translateX(-50%);
 }
 
 .selection__count {

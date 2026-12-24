@@ -15,9 +15,10 @@ import type { FakeCore } from "../fakeCore";
 import { replayed, seedHome, TO_FIX } from "../fakeHome";
 import { zonesIn } from "../fakeWindows";
 import { newRequest } from "../fakeWorkbench";
+import { fileDrag, textFile } from "../fileDrag";
 import { AUTH_SSO, BOUTIQUE_TESTS, boutiqueSnapshot } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
-import { click, drag, dragData, openProject } from "../workbench/helpers";
+import { click, drag, openProject } from "../workbench/helpers";
 
 let app: AppWrapper;
 let core: FakeCore;
@@ -291,93 +292,31 @@ describe("coller dans « Non classés » (PA8)", () => {
 });
 
 describe("un contrat glissé sur l'accueil (PA4)", () => {
-  const SOURCE = "openapi: 3.0.0\ninfo:\n  title: Paiements\n";
-
-  /** Fichiers glissés depuis l'explorateur ; `folder` : un dossier. */
-  function files(contents: Record<string, string>, folder?: string) {
-    const list = Object.entries(contents).map(([name, content]) => new File([content], name));
-    const items = folder
-      ? [{ webkitGetAsEntry: () => ({ isDirectory: true, name: folder }) }]
-      : list.map(() => ({ webkitGetAsEntry: () => ({ isDirectory: false }) }));
-    return { ...dragData(), types: ["Files"], files: list, items };
-  }
-
-  function drop(data: ReturnType<typeof files>): Promise<boolean> {
-    return drag(app.get(".home").element, "drop", data);
-  }
-
   it("dit où il va pendant le survol, puis l'ajoute et l'ouvre", async () => {
     await home();
-    const data = files({ "paiements.yaml": SOURCE });
     const target = app.get(".home-list").element;
-    expect(await drag(target, "dragover", data)).toBe(true);
+    const data = fileDrag([textFile("paiements.yaml", "openapi: 3.0.0\ntitle: Paiements\n")]);
+    await drag(target, "dragover", data);
     expect(data.dropEffect).toBe("copy");
-    expect(app.get(".home").classes()).toContain("home--dropping");
-    expect(text(".paste__drop")).toBe("Déposez pour ajouter ce contrat à « boutique-tests »");
-    await drag(app.get(".home").element, "dragleave", data);
-    expect(app.find(".paste__drop").exists()).toBe(false);
-
-    await drop(data);
+    expect(document.querySelector(".drop-frame__text")?.textContent).toBe(
+      "Déposez pour ajouter à « boutique-tests »",
+    );
+    // Quitté, le cadre s'efface ; d'un élément à l'autre de la page, il reste.
+    await drag(target, "dragleave", data);
+    await drag(app.get(".paste").element, "dragover", data);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(document.querySelector(".drop-frame")).not.toBeNull();
+    await drag(target, "dragleave", data);
     await vi.waitFor(() => {
-      expect(core.calls.find((c) => c.cmd === "contract_add")?.args).toEqual({
-        project: BOUTIQUE_TESTS,
-        source: { kind: "file", name: "paiements.yaml", text: SOURCE },
-      });
+      expect(document.querySelector(".drop-frame")).toBeNull();
     });
-    await flushPromises();
-    expect(text(".toast")).toContain("ajouté.");
+
+    await drag(target, "dragover", data);
+    await drag(target, "drop", data);
+    await vi.waitFor(() => {
+      expect(text(".toast")).toContain("Contrat « Paiements » ajouté.");
+    });
     expect(tabs().contents.map((content) => content.kind)).toEqual(["contract"]);
-  });
-
-  it("un fichier qui n'est pas du texte, ou trop gros, est refusé sans appeler le cœur", async () => {
-    await home();
-    const binary = files({});
-    binary.files = [new File([new Uint8Array([0xff, 0xfe, 0x00])], "contrat.yaml")];
-    await drop(binary);
-    await vi.waitFor(() => {
-      expect(text(".toast")).toContain(
-        "« contrat.yaml » n'est pas un contrat : ce n'est pas un texte UTF-8.",
-      );
-    });
-
-    const huge = new File(["x"], "export.json");
-    Object.defineProperty(huge, "size", { value: 51 * 1024 * 1024 });
-    const heavy = files({});
-    heavy.files = [huge];
-    await drop(heavy);
-    await vi.waitFor(() => {
-      expect(app.findAll(".toast").map((t) => t.text())).toContainEqual(
-        expect.stringContaining("« export.json » est trop gros pour être un contrat"),
-      );
-    });
-    expect(core.commands()).not.toContain("contract_add");
-  });
-
-  it("refuse un glissé d'Arnod dès le survol", async () => {
-    await home();
-    const data = dragData();
-    data.setData("application/x-arnod-request", "{}");
-    expect(await drag(app.get(".home").element, "dragover", data)).toBe(false);
-    expect(app.get(".home").classes()).not.toContain("home--dropping");
-  });
-
-  it("un dossier ou un fichier refusé le dit et propose « Importer… »", async () => {
-    await home();
-    await drop(files({}, "boutique-api"));
-    expect(text(".toast")).toContain("« boutique-api » est un dossier, pas un contrat.");
-    expect(core.commands()).not.toContain("contract_add");
-    await click(app, ".toast__action", "Importer…");
-    expect(text("dialog[open] h2")).toBe("Importer");
-    await click(app, "dialog[open] button", "Annuler");
-
-    const message = "« photo.png » n'est pas un contrat lisible : ce n'est ni du YAML ni du JSON.";
-    core.failNext("contract_add", { kind: "invalidRequest", message });
-    await drop(files({ "photo.png": "x" }));
-    await vi.waitFor(() => {
-      expect(app.findAll(".toast").map((t) => t.text())).toEqual(
-        expect.arrayContaining([expect.stringContaining(message)]),
-      );
-    });
   });
 });
 

@@ -7,6 +7,7 @@ import type {
   AnomalyStatus,
   CampaignDraft,
   CampaignEdit,
+  CampaignRefusal,
   CampaignReport,
   CampaignSource,
   CampaignSummary,
@@ -20,9 +21,13 @@ import type {
   FailureRow,
   MatrixCell,
   MatrixRow,
+  PlanRefusal,
   PlanView,
   Product,
   RunView,
+  SelectionAdded,
+  SelectionRefusal,
+  SelectionTarget,
   TestOutcome,
   TestPlanDraft,
   ValidationProposal,
@@ -35,12 +40,15 @@ import {
   campaignTests,
   fail,
   freeId,
+  include,
   knownTests,
   planTests,
   playedOn,
   productsOf,
+  refusedText,
   same,
   slug,
+  unplayed,
   versionOf,
   type CampaignStore,
   type FakeCampaign,
@@ -508,6 +516,67 @@ function pushUndo(
   return token;
 }
 
+/** Ce que `target` ne joue pas encore de `paths`, ou ce qui refuse ; `chosen` : ce qu'elle joue. */
+function selection(
+  c: FakeCampaigns,
+  wb: FakeWorkbench,
+  recette: FakeRecette,
+  project: string,
+  target: SelectionTarget,
+  paths: string[],
+) {
+  const s = store(c, project);
+  if (target.kind === "plan") {
+    const chosen = s.plans.get(target.id) ?? fail("notFound", "Ce plan de test n'existe plus.");
+    const known = knownTests(wb, recette, project);
+    const played = { tests: planTests(chosen, known), folders: chosen.folders };
+    return {
+      name: `Le plan « ${chosen.name} »`,
+      chosen,
+      known,
+      found: unplayed(known, played, paths),
+    };
+  }
+  const { cp: chosen } = campaignOf(c, project, target.version, target.id);
+  const plan = chosen.plan ? s.plans.get(chosen.plan) : undefined;
+  const known = knownTests(wb, recette, project, target.version);
+  const played = {
+    tests: campaignTests(chosen, plan, known).tests,
+    folders: [...chosen.folders, ...(plan?.folders ?? [])],
+  };
+  return {
+    name: `La campagne « ${chosen.name} »`,
+    chosen,
+    known,
+    found: chosen.closed ? ("closed" as const) : unplayed(known, played, paths),
+  };
+}
+
+/** Campagnes et plans où `paths` n'ajouterait rien, ou serait refusé. */
+export function selectionRefusals(
+  c: FakeCampaigns,
+  wb: FakeWorkbench,
+  recette: FakeRecette,
+  project: string,
+  paths: string[],
+): { campaigns: CampaignRefusal[]; plans: PlanRefusal[] } {
+  const s = store(c, project);
+  const reason = (target: SelectionTarget): SelectionRefusal[] => {
+    const { found } = selection(c, wb, recette, project, target, paths);
+    return typeof found === "string" ? [found] : [];
+  };
+  return {
+    campaigns: [...s.validations].flatMap(([version, v]) =>
+      [...v.campaigns.keys()].flatMap((id) =>
+        reason({ kind: "campaign", version, id }).map((why) => ({ version, id, reason: why })),
+      ),
+    ),
+    plans: [...s.plans.keys()].flatMap((id) =>
+      reason({ kind: "plan", id }).map((why) => ({ id, reason: why })),
+    ),
+  };
+}
+
 /** « Changer la catégorie » d'un échec dans l'exécution d'une campagne ; faux si elle n'y est pas. */
 export function recategorize(c: FakeCampaigns, args: Record<string, unknown>): boolean {
   const validation = store(c, args.project as string).validations.get(args.version as string);
@@ -648,6 +717,7 @@ export const CAMPAIGN_COMMANDS = new Set([
   "recette_plan",
   "recette_plan_save",
   "recette_plan_delete",
+  "recette_selection_add",
 ]);
 
 export function handleCampaigns(
@@ -771,6 +841,15 @@ export function handleCampaigns(
       v.campaigns.delete(id);
       v.executions.delete(id);
       return change(null, token);
+    }
+    case "recette_selection_add": {
+      const target = args.target as SelectionTarget;
+      const paths = args.paths as string[];
+      const { name, chosen, known, found } = selection(c, wb, recette, project, target, paths);
+      if (typeof found === "string") return fail("invalidRequest", refusedText(found, name, paths));
+      const token = pushUndo(c, project, copyStore(s));
+      include(known, chosen, found);
+      return { change: change(target.id, token), added: found } satisfies SelectionAdded;
     }
     case "recette_plan_delete": {
       if (!s.plans.has(id)) fail("notFound", "Ce plan de test n'existe plus.");

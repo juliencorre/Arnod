@@ -93,7 +93,7 @@ fn r11_un_fichier_importe_est_en_lecture_seule() {
     let outside = tempfile::tempdir().unwrap();
     let source = outside.path().join("filtres.csv");
     fs::write(&source, "statut,limite\npending,10\npaid,1\n").unwrap();
-    let set = import(dir.path(), "lister.yml", &source).unwrap();
+    let (set, _) = import(dir.path(), "lister.yml", &source).unwrap();
     assert!(!set.link.editable);
     assert_eq!(set.table.rows.len(), 2);
     let refused = save(dir.path(), "lister.yml", &set.table);
@@ -103,7 +103,7 @@ fn r11_un_fichier_importe_est_en_lecture_seule() {
 #[test]
 fn a_bis_un_classeur_est_lu_par_sa_premiere_feuille() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/dataset/fixtures/cas.xlsx");
-    let rows = workbook_rows(&fixture).unwrap();
+    let rows = workbook_rows("cas.xlsx", &fs::read(&fixture).unwrap()).unwrap();
     assert_eq!(
         rows,
         [
@@ -118,7 +118,7 @@ fn a_bis_un_classeur_est_lu_par_sa_premiere_feuille() {
 fn a_bis_un_classeur_importe_est_range_tel_quel_et_relu() {
     let dir = project();
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/dataset/fixtures/cas.xlsx");
-    let set = import(dir.path(), "lister.yml", &fixture).unwrap();
+    let (set, _) = import(dir.path(), "lister.yml", &fixture).unwrap();
     assert!(!set.link.editable);
     assert!(set.link.file.ends_with("cas.xlsx"), "{}", set.link.file);
     assert_eq!(set.table.columns, ["statut", "limite", "client"]);
@@ -144,4 +144,84 @@ fn a_bis_un_faux_classeur_est_refuse_sans_rien_ranger() {
         error.message
     );
     assert!(!dir.path().join("données").join("faux.xlsx").exists());
+}
+
+// GP7 (docs/plan-glisser-partout.md) : un fichier déposé sur « Données ».
+
+#[test]
+fn gp7_un_fichier_depose_remplace_le_jeu_de_donnees_et_s_annule() {
+    let dir = project();
+    let table = DataTable {
+        columns: vec!["statut".into()],
+        rows: vec![vec!["pending".into()]],
+    };
+    let old = save(dir.path(), "lister.yml", &table).unwrap();
+    let request = dir.path().join("lister.yml");
+    let before = fs::read_to_string(&request).unwrap();
+
+    let (set, undo) = receive(
+        dir.path(),
+        "lister.yml",
+        "Clients 2026.csv",
+        b"nom;ville\nAda;Lyon\n",
+    )
+    .unwrap();
+    assert!(!set.link.editable);
+    assert_eq!(set.table.columns, ["nom", "ville"]);
+    let kept = dir.path().join(&set.link.file);
+    assert_eq!(fs::read(&kept).unwrap(), b"nom;ville\nAda;Lyon\n");
+
+    undo.apply().unwrap();
+    assert_eq!(fs::read_to_string(&request).unwrap(), before);
+    assert!(!kept.exists());
+    let back = of_request(dir.path(), "lister.yml").unwrap().unwrap();
+    assert_eq!(back, old);
+}
+
+#[test]
+fn gp7_annuler_garde_ce_qui_a_change_depuis_dans_la_requete() {
+    let dir = project();
+    let request = dir.path().join("lister.yml");
+    let (_, undo) = receive(dir.path(), "lister.yml", "cas.csv", b"statut\npaid\n").unwrap();
+    let mut edited = file::read(&request).unwrap();
+    edited.url = "https://exemple.fr/orders".into();
+    file::write(&request, &edited).unwrap();
+
+    undo.apply().unwrap();
+    let back = file::read(&request).unwrap();
+    assert_eq!(back.data, None);
+    assert_eq!(back.url, "https://exemple.fr/orders");
+}
+
+#[test]
+fn gp7_un_csv_qui_n_est_pas_en_utf8_se_refuse_par_son_nom() {
+    let dir = project();
+    // « é » écrit par un tableur en Windows-1252.
+    let error = receive(dir.path(), "lister.yml", "cas.csv", b"libell\xe9\nx\n").unwrap_err();
+    assert_eq!(
+        error.message,
+        "« cas.csv » n'est pas un texte UTF-8 : enregistrez-le en « CSV UTF-8 » depuis votre tableur."
+    );
+    assert!(!dir.path().join("données/cas.csv").exists());
+    assert_eq!(
+        file::read(&dir.path().join("lister.yml")).unwrap().data,
+        None
+    );
+}
+
+#[test]
+fn gp7_un_fichier_qui_n_est_pas_un_tableau_se_refuse() {
+    let dir = project();
+    let error = receive(
+        dir.path(),
+        "lister.yml",
+        "contrat.yaml",
+        b"openapi: 3.0.0\n",
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.message,
+        "« contrat.yaml » n'est pas un jeu de données : il faut un fichier CSV ou un classeur."
+    );
+    assert!(receive(dir.path(), "lister.yml", "export.TXT", b"nom\nAda\n").is_ok());
 }

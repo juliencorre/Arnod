@@ -492,12 +492,10 @@ fn re3_le_nom_et_le_nombre_de_tests_suivent_la_source() {
     assert_eq!(ask(tags(&["#smoke"])), of("#smoke", 1));
     assert_eq!(ask(tags(&["smoke", "lent"])), of("#smoke #lent", 1));
     assert_eq!(ask(tags(&[])), of("Par étiquettes", 0));
-    assert_eq!(
-        ask(NewCampaignSource::Tests {
-            paths: vec![CREER.to_owned()]
-        }),
-        of("Sélection", 1)
-    );
+    let hand = |paths: &[&str]| NewCampaignSource::Tests {
+        paths: paths.iter().map(|p| (*p).to_owned()).collect(),
+    };
+    assert_eq!(ask(hand(&[CREER, PAYER])), of("Sélection", 2));
     // Trop d'étiquettes pour un nom : on garde celles qui tiennent.
     let many: Vec<String> = (0..40).map(|n| format!("étiquette-{n}")).collect();
     let (name, _, _) = ask(NewCampaignSource::Tags { tags: many });
@@ -531,6 +529,56 @@ fn re3_le_nom_et_le_nombre_de_tests_suivent_la_source() {
     assert_eq!(siblings, [("Complète", 3), ("Sprint 12", 1)]);
     // Dans une autre version, le nom est de nouveau libre.
     assert_eq!(propose(root, &draft("Boutique", "v2")).name, "Complète");
+}
+
+#[test]
+fn gp8_une_campagne_nait_d_un_test_d_un_dossier_ou_d_une_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    setup(root);
+    fs::create_dir_all(root.join("archives")).unwrap();
+    let from = |paths: &[&str]| CampaignDraft {
+        source: NewCampaignSource::Tests {
+            paths: paths.iter().map(|p| (*p).to_owned()).collect(),
+        },
+        ..draft("Boutique", "v1")
+    };
+    let create = |paths: &[&str]| {
+        let (created, _) = new_campaign::create(root, &from(paths), TODAY).unwrap();
+        let file = camp_files::campaign_file(root, &created.version, &created.id).unwrap();
+        (created, camp_files::read_campaign(root, &file).unwrap())
+    };
+
+    // Un seul élément donne son nom ; plusieurs, « Sélection ».
+    let (_, one) = create(&[CREER]);
+    assert_eq!(one.name, "Créer une commande");
+    assert_eq!((one.tests, one.folders), (vec![CREER.to_owned()], vec![]));
+    let (_, mixed) = create(&[PAYER, "commandes", ANNULER]);
+    assert_eq!(mixed.name, "Sélection");
+    // Ce que le dossier contient déjà n'est pas répété.
+    assert_eq!(
+        (mixed.tests, mixed.folders),
+        (vec![PAYER.to_owned()], vec!["commandes".to_owned()])
+    );
+
+    // Un dossier est suivi : un test qui y arrive plus tard est joué.
+    let (folder, followed) = create(&["commandes"]);
+    assert_eq!(followed.name, "commandes");
+    assert_eq!(
+        (followed.tests, followed.folders),
+        (vec![], vec!["commandes".to_owned()])
+    );
+    add_test(root, "commandes/Relancer");
+    let mut played = launched(root, &folder.version, &folder.id, "Local");
+    played.sort();
+    assert_eq!(played, [ANNULER, CREER, "commandes/Relancer"]);
+
+    // Un dossier sans test ne fait pas une campagne.
+    let refused = propose(root, &from(&["archives"]));
+    assert_eq!(
+        fields(&refused),
+        [(CampaignField::Tests, "« archives » ne contient aucun test.")]
+    );
 }
 
 #[test]

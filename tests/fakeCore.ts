@@ -10,6 +10,7 @@ import type {
   CatalogSnapshot,
   CommandError,
   Coverage,
+  DropRefusals,
   RequirementDetail,
   ExitView,
   RunView,
@@ -64,8 +65,10 @@ import {
   createFakeCampaigns,
   handleCampaigns,
   recategorize,
+  selectionRefusals,
   type FakeCampaigns,
 } from "./fakeCampaigns";
+import { knownTests } from "./fakeCampaignTests";
 import { createFakeDashboard, handleDashboard, type FakeDashboard } from "./fakeDashboard";
 import {
   createFakeReview,
@@ -81,6 +84,7 @@ import {
   attachMatrix,
   coveredBy,
   handleRequirements,
+  requirementRefusals,
   type FakeRequirements,
 } from "./fakeRequirements";
 import {
@@ -774,6 +778,17 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         }
         const decided = handleDecisions(decisionsCtx, cmd, args);
         if (decided !== undefined) return decided;
+        // Tests et dossiers glissés vers la recette (docs/plan-glisser-partout.md, R2).
+        if (cmd === "recette_drop_refusals") {
+          const project = args.project as string;
+          const paths = args.paths as string[];
+          const known = knownTests(core.workbench, core.recette, project);
+          const onlyTests = paths.every((path) => known.some((test) => test.path === path));
+          return {
+            requirements: onlyTests ? requirementRefusals(core.requirements, project, paths) : [],
+            ...selectionRefusals(core.campaigns, core.workbench, core.recette, project, paths),
+          } satisfies DropRefusals;
+        }
         // Version 7, lot C1 : validations, campagnes et plans de test.
         const campaigned = handleCampaigns(
           core.campaigns,

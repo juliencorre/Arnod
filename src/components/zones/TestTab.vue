@@ -9,10 +9,10 @@
  * Le cœur joue le schéma (R5 à R8 du plan V4) ; ce composant affiche, et enregistre seul le
  * brouillon du schéma (`flow_save`).
  *
- * Créer en glissant (CG1 à CG3, CG7) : un endpoint ou une requête de la barre latérale se dépose
- * dans la liste, à la place montrée par un trait, dans le schéma ou dans un test encore vide ;
- * l'étape ajoutée est choisie, et Ctrl+Z la retire. Une valeur de la réponse d'une étape se dépose
- * dans une étape qui suit (`useValueDrop`, PT8).
+ * Créer en glissant (CG1 à CG3, CG7) : un endpoint ou une requête de la barre latérale, un test ou un
+ * template (docs/plan-glisser-partout.md, GP5) se dépose dans la liste, à la place montrée par un trait,
+ * dans le schéma ou dans un test encore vide ; l'étape ajoutée est choisie, et Ctrl+Z la retire. Une
+ * valeur de la réponse d'une étape se dépose dans une étape qui suit (`useValueDrop`, PT8).
  */
 import {
   computed,
@@ -38,6 +38,7 @@ import { useAutosave } from "@/composables/useAutosave";
 import { useGuard } from "@/composables/useGuard";
 import { useNarrow } from "@/composables/useNarrow";
 import { useShownStep } from "@/composables/useShownStep";
+import { useStepDrop, type StepDrop } from "@/composables/useStepDrop";
 import { useValueDrop } from "@/composables/useValueDrop";
 import {
   linksToNext,
@@ -49,13 +50,7 @@ import {
   type StepMark,
 } from "@/lib/flow";
 import { toResume } from "@/lib/quality";
-import {
-  droppedStep,
-  isStepDrag,
-  movedStep,
-  stepDropMode,
-  type StepSource,
-} from "@/lib/requestDrag";
+import { movedStep } from "@/lib/requestDrag";
 import { findFolder } from "@/lib/tree";
 import { useContractsStore } from "@/stores/contracts";
 import { useFlowsStore } from "@/stores/flows";
@@ -288,15 +283,16 @@ async function insert(kind: PaletteEntry, after: string): Promise<void> {
   autosave.reset();
 }
 
-// --- Requête glissée dans la page (CG1 à CG3) ------------------------------------------------
+// --- Requête, test ou template glissé dans la page (CG1 à CG3, GP5) --------------------------
 
 const list = useTemplateRef<InstanceType<typeof StepList>>("list");
 /** Place montrée pendant le survol : 0 avant la première étape ; aucune : `null`. */
 const incoming = ref<number | null>(null);
+const stepDrop = useStepDrop(() => props);
 
 /** Place sous le pointeur ; `null` si ce glisser n'a rien à faire ici (R7). */
 function placeOf(event: DragEvent): number | null {
-  if (!flow.value || !isStepDrag(event)) return null;
+  if (!flow.value || !stepDrop.accepts(event)) return null;
   const at = list.value?.placeAt(event.clientY) ?? 0;
   const own = movedStep(event, props.projectId, props.path, flow.value.steps);
   // Une étape de ce test, déjà à cette place dans l'enchaînement.
@@ -309,7 +305,7 @@ function onDragOver(event: DragEvent): void {
   incoming.value = placeOf(event);
   if (incoming.value === null) return;
   event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = stepDropMode(event);
+  if (event.dataTransfer) event.dataTransfer.dropEffect = stepDrop.effect(event);
 }
 
 function onDragLeave(event: DragEvent): void {
@@ -321,7 +317,7 @@ function onDragLeave(event: DragEvent): void {
 function onDrop(event: DragEvent): void {
   const at = placeOf(event);
   incoming.value = null;
-  const source = at === null ? null : droppedStep(event);
+  const source = at === null ? null : stepDrop.dropped(event);
   if (at === null || source === null) return;
   event.preventDefault();
   const before = flow.value?.steps[at - 1];
@@ -331,11 +327,13 @@ function onDrop(event: DragEvent): void {
   );
 }
 
-/** La requête déposée devient une étape à cette place ; sa ligne prend le focus (CG7). */
-function receive(source: StepSource, placement: StepPlacement): void {
+/** Ce qui est déposé devient une étape à cette place ; sa ligne prend le focus (CG7). */
+function receive(source: StepDrop, placement: StepPlacement): void {
+  const { projectId, path } = props;
   guard(async () => {
     await flush();
-    await transfer.drop(source, props.projectId, { kind: "place", test: props.path, placement });
+    if (source.kind === "call") await flows.addCall(projectId, path, source, placement);
+    else await transfer.drop(source, projectId, { kind: "place", test: path, placement });
     autosave.reset();
     await focusShown();
   });

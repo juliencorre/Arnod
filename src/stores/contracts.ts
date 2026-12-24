@@ -5,7 +5,6 @@ import { events, ipc } from "@/lib/ipc";
 import { movedPath } from "@/lib/tree";
 import { contentKey, useWindowsStore } from "@/stores/windows";
 import { useToastStore } from "@/stores/toasts";
-import { MAX_DROP_BYTES } from "@/stores/uploads";
 import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type {
   ContractSource,
@@ -341,21 +340,28 @@ export const useContractsStore = defineStore("contracts", () => {
   }
 
   /**
-   * Fichier glissé sur l'accueil du projet (docs/plan-accueil-du-projet.md, PA4) : son texte est
-   * vérifié et rangé par le cœur, dont le refus nomme le fichier.
+   * Contrats déposés sur la fenêtre (docs/plan-glisser-partout.md, GP1) : chacun rejoint le projet, le
+   * dernier s'ouvre. Rend ceux qui l'ont rejoint, et pourquoi les autres sont refusés.
    */
-  async function addFile(projectId: string, file: File): Promise<ContractView> {
-    // Refusé avant d'être lu : un gros fichier ne passe jamais en mémoire de l'interface.
-    if (file.size > MAX_DROP_BYTES) {
-      throw new Error(`« ${file.name} » est trop gros pour être un contrat (50 Mo au plus).`);
+  async function addFiles(
+    projectId: string,
+    files: { name: string; text: string }[],
+  ): Promise<{ added: ContractView[]; refusals: string[] }> {
+    const added: ContractView[] = [];
+    const refusals: string[] = [];
+    for (const file of files) {
+      try {
+        added.push(await ipc.contractAdd(projectId, { kind: "file", ...file }));
+      } catch (caught) {
+        refusals.push(messageOf(caught));
+      }
     }
-    let text: string;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-    } catch {
-      throw new Error(`« ${file.name} » n'est pas un contrat : ce n'est pas un texte UTF-8.`);
+    const last = added.at(-1);
+    if (last) {
+      await sync(projectId);
+      await show(projectId, last.path);
     }
-    return add(projectId, { kind: "file", name: file.name, text });
+    return { added, refusals };
   }
 
   /** Importe un fichier choisi dans le sélecteur natif (C1) ; `true` si un contrat est ajouté. */
@@ -411,9 +417,7 @@ export const useContractsStore = defineStore("contracts", () => {
    * ferment partout et ses requêtes reviennent dans le référentiel de tests (R6).
    */
   async function remove(projectId: string, path: string, name: string): Promise<void> {
-    const undoToken = await ipc.contractDelete(projectId, path, false);
-    await windows.load();
-    Reflect.deleteProperty(open, contractKey(projectId, path));
+    const undoToken = await discard(projectId, path);
     await sync(projectId);
     toasts.show(`Contrat « ${name} » mis à la corbeille.`, {
       action: {
@@ -424,6 +428,20 @@ export const useContractsStore = defineStore("contracts", () => {
         },
       },
     });
+  }
+
+  /** « Annuler » un dépôt : les contrats ajoutés quittent le projet et ses onglets. */
+  async function withdraw(projectId: string, paths: string[]): Promise<void> {
+    for (const path of paths) await discard(projectId, path);
+    await sync(projectId);
+  }
+
+  /** Met un contrat à la corbeille et ferme ses onglets ; rend de quoi le remettre. */
+  async function discard(projectId: string, path: string): Promise<string> {
+    const undoToken = await ipc.contractDelete(projectId, path, false);
+    await windows.load();
+    Reflect.deleteProperty(open, contractKey(projectId, path));
+    return undoToken;
   }
 
   /**
@@ -643,11 +661,12 @@ export const useContractsStore = defineStore("contracts", () => {
     requestsOf,
     runOf,
     add,
-    addFile,
+    addFiles,
     importFile,
     replaceFromFile,
     save,
     remove,
+    withdraw,
     generate,
     createRequest,
     createShown,

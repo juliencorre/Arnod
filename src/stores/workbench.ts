@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, reactive, ref, watch, type ComputedRef } from "vue";
+import { computed, reactive, ref, toRaw, watch, type ComputedRef } from "vue";
 
 import { events, ipc, IpcError } from "@/lib/ipc";
 import { movedPath, parentPath, stepTestOf } from "@/lib/tree";
@@ -154,16 +154,27 @@ export function requestKey(projectId: string, path: string): string {
   return contentKey({ kind: "request", projectId, path });
 }
 
-/** Nœud de requête d'une arborescence, par son chemin. */
-export function findRequest(nodes: TreeNode[], path: string): TreeNode | null {
-  for (const node of nodes) {
-    if (node.path === path) return node;
-    if (node.kind === "folder") {
-      const found = findRequest(node.children, path);
-      if (found) return found;
+/** Nœuds de chaque arborescence lue, par chemin : relire un projet en rend une nouvelle. */
+const byPath = new WeakMap<TreeNode[], Map<string, TreeNode>>();
+
+function nodesByPath(nodes: TreeNode[]): Map<string, TreeNode> {
+  const known = byPath.get(nodes);
+  if (known) return known;
+  const index = new Map<string, TreeNode>();
+  const add = (list: TreeNode[]): void => {
+    for (const node of list) {
+      index.set(node.path, node);
+      if (node.kind === "folder") add(node.children);
     }
-  }
-  return null;
+  };
+  add(nodes);
+  byPath.set(nodes, index);
+  return index;
+}
+
+/** Nœud de requête d'une arborescence, par son chemin : chaque onglet le demande à chaque dessin. */
+export function findRequest(nodes: TreeNode[], path: string): TreeNode | null {
+  return nodesByPath(toRaw(nodes)).get(path) ?? null;
 }
 
 /**
@@ -388,11 +399,21 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     return text.value;
   }
 
+  /** Requête modifiée ou non : une frappe ne redessine onglets et arbre que si la réponse change. */
+  const modified = new Map<string, ComputedRef<boolean>>();
+
   function isDirty(key: string): boolean {
-    const editor = editors[key];
     // Sans requête ouverte, rien à comparer (ni à mémoriser : une ligne de l'arbre par requête).
-    if (!editor?.draft) return false;
-    return draftText(key) !== editor.saved;
+    if (!editors[key]?.draft) return false;
+    let answer = modified.get(key);
+    if (!answer) {
+      answer = computed(() => {
+        const editor = editors[key];
+        return editor?.draft ? draftText(key) !== editor.saved : false;
+      });
+      modified.set(key, answer);
+    }
+    return answer.value;
   }
 
   /** Brouillon aux clés triées, calculé une fois par modification et seulement après un envoi. */
@@ -437,6 +458,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   function forget(key: string): void {
     clearSaveTimer(key);
     serialized.delete(key);
+    modified.delete(key);
     canonicalDrafts.delete(key);
     Reflect.deleteProperty(editors, key);
   }

@@ -3,6 +3,7 @@
  * déposée sur un dossier, elle y est rangée. Son contenu ne se lit qu'au dépôt ; ce module retient
  * ce que la fenêtre glisse, pour qu'un dépôt impossible se refuse dès le survol (gestes Apple, G4).
  */
+import { onDragEnd } from "@/lib/dragEnd";
 import { parentFolder, within } from "@/lib/requirements";
 
 /** Type de la donnée glissée : seul un dossier d'exigences l'accepte. */
@@ -25,13 +26,14 @@ export function startRequirementDrag(event: DragEvent, item: DraggedRequirement)
   );
   event.dataTransfer.effectAllowed = "move";
   current = item;
-  document.addEventListener(
-    "dragend",
-    () => {
-      current = null;
-    },
-    { once: true, capture: true },
-  );
+  onDragEnd(() => {
+    current = null;
+  });
+}
+
+/** Une exigence, ou un dossier d'exigences, est glissée (lisible pendant le survol). */
+export function isRequirementDrag(event: DragEvent): boolean {
+  return Array.from(event.dataTransfer?.types ?? []).includes(REQUIREMENT_DRAG);
 }
 
 /** Ce que la fenêtre glisse en ce moment ; `null` si cela vient d'ailleurs. */
@@ -48,7 +50,7 @@ function changes(item: DraggedRequirement, projectId: string, folder: string): b
 
 /** `folder` accepte-t-il ce qui le survole ? */
 export function acceptsRequirement(event: DragEvent, projectId: string, folder: string): boolean {
-  if (!Array.from(event.dataTransfer?.types ?? []).includes(REQUIREMENT_DRAG)) return false;
+  if (!isRequirementDrag(event)) return false;
   return current === null || changes(current, projectId, folder);
 }
 

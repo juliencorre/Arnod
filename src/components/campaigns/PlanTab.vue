@@ -6,15 +6,21 @@
  *
  * L'action principale est ce qui reste à faire : créer le plan, enregistrer ses changements, sinon
  * l'utiliser pour une campagne.
+ *
+ * Un test ou un dossier déposé sur la page rejoint le plan, aussitôt enregistré ; ce que l'on n'a pas
+ * encore enregistré reste (docs/plan-glisser-partout.md, GP4).
  */
 import { computed, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
 import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import DropFrame from "@/components/ui/DropFrame.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import PageBar from "@/components/ui/PageBar.vue";
 import { useGuard } from "@/composables/useGuard";
+import { useRecetteDrop } from "@/composables/useRecetteDrop";
 import {
+  followPlan,
   planChosen,
   planRows,
   planSummary,
@@ -24,7 +30,7 @@ import {
 } from "@/lib/campaigns";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { TestPlanDraft } from "@/types/ipc";
+import type { SelectionTarget, TestPlanDraft } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; planId: string | null }>();
 
@@ -51,8 +57,8 @@ const dirty = computed(() => {
 
 watch(
   () => view.value?.plan,
-  (plan) => {
-    if (plan) draft.value = { ...plan, folders: [...plan.folders], tests: [...plan.tests] };
+  (plan, before) => {
+    if (plan) draft.value = followPlan(draft.value, before ?? draft.value, plan);
   },
   { immediate: true },
 );
@@ -93,6 +99,14 @@ function useForCampaign(): void {
 
 // --- Sélection ----------------------------------------------------------------------------------
 
+const drop = useRecetteDrop(() => props.projectId);
+const target = computed<SelectionTarget>(() => ({ kind: "plan", id: props.planId ?? "" }));
+
+/** Un plan pas encore créé ne reçoit rien : il n'a ni nom ni fichier. */
+function onDragOver(event: DragEvent): void {
+  if (props.planId !== null) drop.onDragOver(event, target.value);
+}
+
 function toggle(row: PlanRow): void {
   draft.value = { ...draft.value, ...togglePlanRow(draft.value, row) };
 }
@@ -111,7 +125,18 @@ function usage(results: Parameters<typeof resultLabel>[0][]): string {
 </script>
 
 <template>
-  <section class="page plan" :aria-labelledby="ids.title">
+  <section
+    class="page plan"
+    :aria-labelledby="ids.title"
+    @dragover="onDragOver"
+    @dragleave="drop.onDragLeave"
+    @drop="drop.onDrop($event, target)"
+  >
+    <DropFrame
+      v-if="drop.isOver(target)"
+      :text="`Déposez pour ajouter au plan « ${draft.name} »`"
+      detail="Joué par les campagnes qui en partent"
+    />
     <PageBar
       ref="bar"
       :title-id="ids.title"
@@ -219,6 +244,11 @@ function usage(results: Parameters<typeof resultLabel>[0][]): string {
 </template>
 
 <style scoped>
+/* Porte le cadre d'un dépôt. */
+.plan {
+  position: relative;
+}
+
 .plan__entry {
   box-sizing: border-box;
   width: 100%;

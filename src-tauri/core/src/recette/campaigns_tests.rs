@@ -195,6 +195,7 @@ fn cp2_campagne_par_etiquettes_par_plan_et_a_la_main() {
     .unwrap();
     let view = camp_files::campaign(root, &products, &v2, &copy, "Recette").unwrap();
     assert_eq!(tests_of(&view), [CREER, PAYER]);
+    add_test(root, "disparu/Test");
     let hand = camp_files::create_campaign(
         root,
         &v2,
@@ -206,6 +207,7 @@ fn cp2_campagne_par_etiquettes_par_plan_et_a_la_main() {
         ),
     )
     .unwrap();
+    fs::remove_dir_all(root.join("disparu")).unwrap();
     let view = camp_files::campaign(root, &products, &v2, &hand, "Recette").unwrap();
     assert_eq!(tests_of(&view), [PAYER]);
     assert_eq!(view.missing, ["disparu/Test"]);

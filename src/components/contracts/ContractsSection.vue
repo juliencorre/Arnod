@@ -20,6 +20,7 @@ import { computed, onMounted, ref, watch } from "vue";
 
 import { useAddToTest } from "@/composables/useAddToTest";
 import { useContractAdd } from "@/composables/useContractAdd";
+import { vSpring } from "@/composables/useSpringOpen";
 import ContractDialog from "@/components/contracts/ContractDialog.vue";
 import LinkedRequestRow from "@/components/contracts/LinkedRequestRow.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
@@ -166,6 +167,15 @@ function isOpen(node: ContractNode): boolean {
 
 function toggle(node: ContractNode): void {
   contracts.toggleExpanded(props.projectId, node);
+}
+
+/** Replié, il se déplie quand on s'y arrête en glissant une requête vers une opération. */
+function unfold(node: ContractNode): (() => void) | null {
+  return isOpen(node)
+    ? null
+    : () => {
+        toggle(node);
+      };
 }
 
 /** Requête de ce projet affichée dans l'onglet actif de la fenêtre. */
@@ -542,6 +552,7 @@ async function rename(name: string): Promise<void> {
       <ul v-if="list.length > 0" class="contracts__list">
         <li v-for="contract in list" :key="contract.path" class="contracts__item">
           <div
+            v-spring="unfold(contractNode(contract))"
             class="contract-row"
             :class="{ 'contract-row--selected': contractSelected(contract) }"
             style="--depth: 2"
@@ -616,6 +627,7 @@ async function rename(name: string): Promise<void> {
           >
             <li v-for="resource in contract.resources" :key="resource.path">
               <div
+                v-spring="unfold(resourceNode(contract, resource))"
                 class="crow"
                 :class="{
                   'crow--selected':

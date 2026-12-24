@@ -25,7 +25,7 @@ withDefaults(
   }>(),
   { hint: undefined, spoken: undefined, align: "end", count: 0, edge: false },
 );
-const emit = defineEmits<{ select: [id: string] }>();
+const emit = defineEmits<{ select: [id: string]; opened: [] }>();
 
 const button = useTemplateRef<HTMLButtonElement>("button");
 /** Le bouton : ce qu'une entrée ouvre se pose sous lui, et lui rend le focus en se refermant. */
@@ -33,7 +33,13 @@ defineExpose({ button });
 </script>
 
 <template>
-  <BaseMenu :items="items" :label="label" :align="align" @select="emit('select', $event)">
+  <BaseMenu
+    :items="items"
+    :label="label"
+    :align="align"
+    @select="emit('select', $event)"
+    @opened="emit('opened')"
+  >
     <template #trigger="{ attrs }">
       <button
         ref="button"

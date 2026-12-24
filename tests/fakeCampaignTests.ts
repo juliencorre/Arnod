@@ -1,16 +1,19 @@
 /**
  * Tests qu'une campagne joue dans le faux cœur (V7 lot C1 ; docs/plan-recette-courte.md, R3) : le
- * référentiel vu d'une version métier, et ce qu'en retient une campagne ou un plan. Les règles sont
- * testées côté Rust (`recette::campaigns`, `recette::versions::applicable`).
+ * référentiel vu d'une version métier, ce qu'en retient une campagne ou un plan, et ce qu'on leur
+ * ajoute (docs/plan-glisser-partout.md, GP4). Les règles sont testées côté Rust
+ * (`recette::campaigns`, `recette::versions::applicable`, `recette::selection`).
  */
 import type {
   CommandError,
   FailureCategory,
   Product,
+  SelectionRefusal,
   TestOutcome,
   TestPlanDraft,
 } from "@/types/ipc";
 
+import { normalize } from "./fakeBatch";
 import { appliedOf, type FakeRecette } from "./fakeRecette";
 import type { FakeWorkbench } from "./fakeWorkbench";
 
@@ -187,6 +190,58 @@ export function campaignTests(
       .map((t) => t.path),
     missing: campaign.tests.filter((p) => !known.some((t) => t.path === p)),
   };
+}
+
+/** Ce qu'une campagne ou un plan joue déjà. */
+export interface Played {
+  tests: string[];
+  /** Dossiers suivis. */
+  folders: string[];
+}
+
+/** Éléments de `paths` qui ne sont pas encore joués, ou ce qui les refuse. */
+export function unplayed(
+  known: Known[],
+  played: Played,
+  paths: string[],
+): string[] | SelectionRefusal {
+  const added = [];
+  for (const path of normalize(paths)) {
+    const test = known.some((t) => t.path === path);
+    if (!test && !known.some((t) => t.applies && under(t.path, path))) return "noTest";
+    const already = test
+      ? played.tests.includes(path)
+      : played.folders.some((folder) => under(path, folder));
+    if (!already) added.push(path);
+  }
+  return added.length === 0 ? "played" : added;
+}
+
+export function refusedText(why: SelectionRefusal, name: string, paths: string[]): string {
+  const only = paths.length === 1 ? paths[0]?.split("/").at(-1) : undefined;
+  if (why === "closed") return `${name} est clôturée : rouvrez-la pour y ajouter un test.`;
+  if (why === "played")
+    return only ? `${name} joue déjà « ${only} ».` : `${name} joue déjà tous ces tests.`;
+  return only
+    ? `« ${only} » ne contient aucun test.`
+    : "Seuls des tests, ou des dossiers qui en contiennent, se jouent ici.";
+}
+
+/** Ajoute `added` aux tests et dossiers choisis : un dossier remplace ce qu'il contient. */
+export function include(
+  known: Known[],
+  chosen: Pick<FakeCampaign, "tests" | "folders">,
+  added: string[],
+): void {
+  for (const path of added) {
+    if (known.some((t) => t.path === path)) chosen.tests.push(path);
+    else {
+      chosen.folders = [...chosen.folders.filter((folder) => !under(folder, path)), path];
+      chosen.tests = chosen.tests.filter(
+        (test) => !under(test, path) || !known.some((t) => t.applies && t.path === test),
+      );
+    }
+  }
 }
 
 export function playedOn(campaign: FakeCampaign, tests: string[], env: string): string[] {

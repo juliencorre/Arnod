@@ -17,6 +17,7 @@ use super::campaigns::{
 };
 use super::failures::{self, FailureRow, HistoryPoint};
 use super::products::{Products, VersionState};
+use super::store;
 use super::versions::{self, TestTag};
 use crate::error::{CommandError, CommandErrorKind};
 use crate::opencollection::yaml;
@@ -84,7 +85,7 @@ pub fn plans_dir(root: &Path) -> PathBuf {
     root.join(RECETTE_DIR).join(PLANS_DIR)
 }
 
-fn plan_file(root: &Path, id: &str) -> Result<PathBuf, CommandError> {
+pub(super) fn plan_file(root: &Path, id: &str) -> Result<PathBuf, CommandError> {
     Ok(plans_dir(root).join(format!("{}.yml", check_id(id)?)))
 }
 
@@ -101,7 +102,7 @@ pub(super) fn read_yaml<T: DeserializeOwned>(root: &Path, path: &Path) -> Result
 }
 
 /// Lit une campagne, qu'elle suive ou non des dossiers du référentiel.
-fn read_campaign(root: &Path, path: &Path) -> Result<Campaign, CommandError> {
+pub(super) fn read_campaign(root: &Path, path: &Path) -> Result<Campaign, CommandError> {
     read_up_to(root, path, FOLDERS_FORMAT)
 }
 
@@ -170,21 +171,43 @@ pub fn known_tests(root: &Path, products: &Products) -> Result<Vec<KnownTest>, C
     Ok(read_known(root, products)?.0)
 }
 
-/// Le référentiel vu d'une version métier : `applies` dit quels tests valent pour elle
-/// (`docs/plan-recette-courte.md`, R3).
+/// Le référentiel vu d'une version métier ([`Referential::known_for`]).
 pub(super) fn known_for(
     root: &Path,
     products: &Products,
     version: &str,
 ) -> Result<Vec<KnownTest>, CommandError> {
-    let (mut known, tags) = read_known(root, products)?;
-    if products.version(version).is_some() {
-        let applicable = versions::applicable(products, version, &tags)?;
-        for test in &mut known {
-            test.applies = applicable.contains(&test.path);
-        }
+    Referential::read(root, products)?.known_for(products, version)
+}
+
+/// Tests du référentiel lus une fois, et toutes leurs étiquettes, internes comprises.
+pub(super) struct Referential {
+    pub known: Vec<KnownTest>,
+    pub tags: Vec<TestTag>,
+}
+
+impl Referential {
+    pub fn read(root: &Path, products: &Products) -> Result<Self, CommandError> {
+        let (known, tags) = read_known(root, products)?;
+        Ok(Self { known, tags })
     }
-    Ok(known)
+
+    /// Vu d'une version métier : `applies` dit quels tests valent pour elle
+    /// (`docs/plan-recette-courte.md`, R3).
+    pub fn known_for(
+        &self,
+        products: &Products,
+        version: &str,
+    ) -> Result<Vec<KnownTest>, CommandError> {
+        let mut known = self.known.clone();
+        if products.version(version).is_some() {
+            let applicable = versions::applicable(products, version, &self.tags)?;
+            for test in &mut known {
+                test.applies = applicable.contains(&test.path);
+            }
+        }
+        Ok(known)
+    }
 }
 
 fn read_known(
@@ -520,23 +543,22 @@ pub fn environments(root: &Path) -> Vec<String> {
         .collect()
 }
 
+/// Versions métier qui ont un dossier de validation.
+pub(super) fn validated_versions(root: &Path) -> Vec<String> {
+    fs::read_dir(validations_dir(root))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
 /// Section « Campagnes » (barre latérale).
 pub fn validations(root: &Path, products: &Products) -> ValidationsView {
     let mut problems = Vec::new();
     let mut list = Vec::new();
-    let dirs: Vec<PathBuf> = fs::read_dir(validations_dir(root))
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| p.is_dir())
-                .collect()
-        })
-        .unwrap_or_default();
-    for dir in dirs {
-        let version = dir
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+    for version in validated_versions(root) {
         match load(root, &version) {
             Ok(loaded) => {
                 problems.extend(loaded.problems);
@@ -1243,7 +1265,8 @@ pub enum NewCampaignSource {
     Tags { tags: Vec<String> },
     /// « Comme une autre campagne » de la même validation.
     Campaign { id: String },
-    /// « À la main ».
+    /// « À la main », ou « Nouvelle campagne… » d'un test, d'un dossier ou d'une sélection
+    /// (`docs/plan-glisser-partout.md`, GP8) : des tests, et des dossiers que la campagne suit.
     Tests { paths: Vec<String> },
 }
 
@@ -1272,10 +1295,11 @@ pub(super) fn free_campaign_name(
     Ok(name)
 }
 
-/// Ce que choisit une source, dans une campagne encore sans nom ; `campaigns` : celles de la
-/// validation, dont une peut être reprise.
+/// Ce que choisit une source, dans une campagne encore sans nom ; `known` : le référentiel vu de sa
+/// version, `campaigns` : celles de la validation, dont une peut être reprise.
 pub(super) fn selection(
     root: &Path,
+    known: &[KnownTest],
     campaigns: &[(String, Campaign)],
     source: &NewCampaignSource,
 ) -> Result<Campaign, CommandError> {
@@ -1318,7 +1342,7 @@ pub(super) fn selection(
             if paths.is_empty() {
                 return Err(invalid("Choisissez au moins un test."));
             }
-            campaign.tests = paths.clone();
+            (campaign.tests, campaign.folders) = super::selection::chosen(known, paths)?;
         }
     }
     campaign.format = campaign.needed_format();
@@ -1333,9 +1357,10 @@ pub fn create_campaign(
 ) -> Result<String, CommandError> {
     let loaded = load(root, version)?;
     let name = free_campaign_name(&loaded.campaigns, &new.name)?;
+    let known = known_for(root, &store::read(root)?, version)?;
     let campaign = Campaign {
         name: name.clone(),
-        ..selection(root, &loaded.campaigns, &new.source)?
+        ..selection(root, &known, &loaded.campaigns, &new.source)?
     };
     let base = tree::slug(&name);
     let base = if base.is_empty() {

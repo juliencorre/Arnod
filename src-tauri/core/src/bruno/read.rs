@@ -77,6 +77,21 @@ pub fn is_collection(folder: &Path) -> bool {
             })
 }
 
+/// Nom de la collection écrit dans `bruno.json`.
+fn name_of(manifest: &Value) -> Option<String> {
+    manifest
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+}
+
+/// [`name_of`] du texte d'un `bruno.json`.
+pub fn manifest_name(text: &str) -> Option<String> {
+    name_of(&serde_json::from_str(text).ok()?)
+}
+
 fn not_a_collection(folder: &Path, reason: &str) -> CommandError {
     CommandError::new(
         CommandErrorKind::NotAProject,
@@ -93,12 +108,7 @@ pub fn read(folder: &Path) -> Result<Collection, CommandError> {
         .map_err(|_| not_a_collection(folder, &format!("{MANIFEST} absent")))?;
     let manifest: Value = serde_json::from_str(&manifest)
         .map_err(|error| not_a_collection(folder, &format!("{MANIFEST} illisible ({error})")))?;
-    let name = manifest
-        .get("name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(str::to_owned)
+    let name = name_of(&manifest)
         .or_else(|| folder.file_name().map(|n| n.to_string_lossy().into_owned()))
         .unwrap_or_else(|| "Collection Bruno".to_owned());
     let ignore: Vec<String> = manifest

@@ -135,6 +135,12 @@ const placeProblem = computed(() => problemOf("product") ?? problemOf("version")
 
 // --- Ouverture ----------------------------------------------------------------------------------
 
+/** Tests proposés : ceux d'un plan, ceux d'un test, d'un dossier ou d'une sélection, sinon tous. */
+function sourceOf(plan: string | null, paths: string[] | null): NewCampaignSource {
+  if (plan !== null) return { kind: "plan", id: plan };
+  return paths === null ? { kind: "all" } : { kind: "tests", paths };
+}
+
 /** D'où la fenêtre a été demandée : la validation donne le produit et la version. */
 function start(): void {
   const from = request.value;
@@ -145,7 +151,7 @@ function start(): void {
   product.value = known?.productName ?? null;
   version.value = known?.versionNumber ?? null;
   name.value = null;
-  source.value = from.plan === null ? { kind: "all" } : { kind: "plan", id: from.plan };
+  source.value = sourceOf(from.plan, from.paths);
   choosing.value = false;
   tried.value = false;
   failure.value = null;

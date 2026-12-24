@@ -3,10 +3,10 @@
  * Un test en schéma (4.3-b à 4.3-d), à la place de la liste de ses étapes : palette des natures,
  * nœuds, liens « oui » / « non », Départ et fins. Au survol ou au focus d'un lien, un « + » ouvre le
  * choix de la nature (4.3-b bis) ; glisser une nature de la palette sur un lien l'insère à cet
- * endroit, dans le vide elle crée une étape libre (4.3-b ter) ; un endpoint ou une requête de la
- * barre latérale se dépose de même (plan « Créer en glissant », CG2). Après exécution, le chemin
- * suivi est en vert, la branche non empruntée en pointillé, les valeurs passées sur les liens
- * (4.3-d). Le cœur insère et reconnecte (R3).
+ * endroit, dans le vide elle crée une étape libre (4.3-b ter) ; un endpoint, une requête, un test ou un
+ * template de la barre latérale se dépose de même (plan « Créer en glissant », CG2 ; plan « Glisser
+ * partout », GP5). Après exécution, le chemin suivi est en vert, la branche non empruntée en
+ * pointillé, les valeurs passées sur les liens (4.3-d). Le cœur insère et reconnecte (R3).
  */
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 
@@ -14,6 +14,7 @@ import StepPicker from "@/components/flow/StepPicker.vue";
 import StepSummary from "@/components/flow/StepSummary.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { useGuard } from "@/composables/useGuard";
+import { useStepDrop, type StepDrop } from "@/composables/useStepDrop";
 import {
   familyColor,
   KIND_FAMILY,
@@ -36,13 +37,7 @@ import {
   type LayoutEdge,
   type LayoutNode,
 } from "@/lib/flowLayout";
-import {
-  droppedStep,
-  isStepDrag,
-  movedStep,
-  stepDropMode,
-  type StepSource,
-} from "@/lib/requestDrag";
+import { movedStep } from "@/lib/requestDrag";
 import { vTitleIfCut } from "@/lib/truncate";
 import { useFlowsStore } from "@/stores/flows";
 import { useNavigationStore } from "@/stores/navigation";
@@ -64,8 +59,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   select: [id: string];
-  /** Requête ou opération déposée sur un lien, ou dans le vide. */
-  receive: [source: StepSource, placement: StepPlacement];
+  /** Déposé sur un lien ou dans le vide, à ajouter comme étape. */
+  receive: [source: StepDrop, placement: StepPlacement];
 }>();
 
 const flows = useFlowsStore();
@@ -308,7 +303,8 @@ function add(kind: PaletteEntry, placement: StepPlacement): void {
 }
 
 const dragKind = ref<PaletteEntry | null>(null);
-/** Une requête ou une opération de la barre latérale survole le schéma (CG2). */
+const stepDrop = useStepDrop(() => props);
+/** Ce qui vient de la barre latérale et peut devenir une étape survole le schéma (CG2, GP5). */
 const incoming = ref(false);
 /** Chaque lien montre « Insérer ici ». */
 const dropping = computed(() => dragKind.value !== null || incoming.value);
@@ -327,17 +323,25 @@ function isOwn(event: DragEvent, edge: LayoutEdge | null): boolean {
   return step !== undefined && (edge.from === step.id || edge.to === step.id);
 }
 
+/** Lien dont le « + » est sous le pointeur ; `null` dans le vide. */
+function edgeAt(event: DragEvent): LayoutEdge | null {
+  const plus = event.target instanceof Element ? event.target.closest("[data-edge]") : null;
+  const key = plus?.getAttribute("data-edge");
+  return layout.value.edges.find((edge) => edge.key === key) ?? null;
+}
+
 /**
- * Survol d'un lien, ou du vide (`edge` nul) : une nature de la palette, une requête ou une
- * opération s'y dépose ; tout autre glisser est refusé.
+ * Survol d'un lien, ou du vide : une nature de la palette ou ce qui peut devenir une étape s'y
+ * dépose ; tout autre glisser est refusé, ou laissé à la fenêtre (un fichier).
  */
-function onDragOver(event: DragEvent, edge: LayoutEdge | null): void {
+function onDragOver(event: DragEvent): void {
+  const edge = edgeAt(event);
   over.value = null;
   if (dragKind.value === null) {
-    if (!isStepDrag(event)) return;
+    if (!stepDrop.accepts(event)) return;
     incoming.value = true;
     if (isOwn(event, edge)) return;
-    if (event.dataTransfer) event.dataTransfer.dropEffect = stepDropMode(event);
+    if (event.dataTransfer) event.dataTransfer.dropEffect = stepDrop.effect(event);
   }
   event.preventDefault();
   over.value = edge?.key ?? null;
@@ -350,7 +354,8 @@ function onDragLeave(event: DragEvent): void {
   over.value = null;
 }
 
-function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
+function onDrop(event: DragEvent): void {
+  const edge = edgeAt(event);
   const placement: StepPlacement = edge === null ? { kind: "free" } : placementOf(edge);
   const kind = dragKind.value;
   dragKind.value = null;
@@ -360,7 +365,7 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
     add(kind, placement);
     return;
   }
-  const source = isOwn(event, edge) ? null : droppedStep(event);
+  const source = isOwn(event, edge) || !stepDrop.accepts(event) ? null : stepDrop.dropped(event);
   if (source) emit("receive", source, placement);
 }
 </script>
@@ -405,9 +410,9 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
         ref="canvas"
         class="canvas"
         @wheel="onWheel"
-        @dragover="onDragOver($event, null)"
+        @dragover="onDragOver"
         @dragleave="onDragLeave"
-        @drop.prevent="onDrop($event, null)"
+        @drop.prevent="onDrop"
       >
         <!-- Sa taille à l'écran, zoom compris : ce qui défile n'est ni plus grand, ni plus petit. -->
         <div
@@ -523,8 +528,6 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
                 :aria-expanded="inserting?.key === edge.key"
                 @mousedown.prevent
                 @click.stop="inserting = inserting?.key === edge.key ? null : edge"
-                @dragover.stop="onDragOver($event, edge)"
-                @drop.prevent.stop="onDrop($event, edge)"
               >
                 {{ dropping ? "Insérer ici" : "+" }}
               </button>

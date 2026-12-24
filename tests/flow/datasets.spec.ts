@@ -1,20 +1,25 @@
 /**
- * Jeux de données (docs/plan-v4.md, lot D) : l'onglet « Données » d'une requête (4.7-a), son
- * envoi par cas (4.7-b) et la ligne du run qui compte une fois (4.7-b bis), sur le faux cœur.
+ * Jeux de données (docs/plan-v4.md, lot D) : l'onglet « Données » d'une requête (4.7-a), le fichier
+ * qu'on y dépose (4.7-a ter), son envoi par cas (4.7-b) et la ligne du run qui compte une fois
+ * (4.7-b bis), sur le faux cœur.
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AUTOSAVE_MS } from "@/stores/workbench";
+import { AUTOSAVE_MS, useWorkbenchStore } from "@/stores/workbench";
 
+import type { FakeCore } from "../fakeCore";
+import { fileDrag, hugeFile, textFile } from "../fileDrag";
 import { newRequest } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
-import { click, openEditorTab, openProject, runWholeProject } from "../workbench/helpers";
+import { click, drag, openEditorTab, openProject, runWholeProject } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
-afterEach(() => {
+afterEach(async () => {
+  // Un enregistrement qui attend encore irait dans le faux cœur du test suivant.
+  if (app) await useWorkbenchStore().saveAll();
   app?.unmount();
   app = undefined;
   clearMocks();
@@ -163,6 +168,116 @@ describe("onglet « Données » (4.7-a)", () => {
     expect(app.find(".cases__actions").exists()).toBe(false);
     expect(app.find(".cases__ko").exists()).toBe(false);
     expect(app.get(".cases__muted").text()).toBe("1 ignoré");
+  });
+});
+
+describe("un fichier déposé sur « Données » (4.7-a ter, GP7)", () => {
+  /** « Données » de la requête « Lister les commandes », qui joue déjà les cas d'un tableau. */
+  async function openData(): Promise<{ app: AppWrapper; core: FakeCore }> {
+    const opened = await openProject((c) => {
+      c.workbench.requests.set(
+        "commandes.yml",
+        newRequest("Lister les commandes", {
+          url: "{{baseUrl}}/orders?status={{statut}}",
+          data: { file: "données/lister.csv", editable: true },
+        }),
+      );
+      c.workbench.datasets.set("commandes.yml", { columns: ["statut"], rows: [["pending"]] });
+    });
+    await click(opened.app, '[role="treeitem"]', "Lister les commandes");
+    await openEditorTab(opened.app, "Données");
+    return opened;
+  }
+
+  /** Valeurs du tableau, modifiable ou non. */
+  const cells = (): string[] =>
+    app?.findAll(".data tbody td").map((cell) => {
+      const input = cell.find("input");
+      return input.exists() ? input.element.value : cell.text();
+    }) ?? [];
+
+  async function drop(files: File[], folders = {}): Promise<void> {
+    const data = fileDrag(files, folders);
+    const table = app?.get(".data table").element;
+    await drag(table, "dragover", data);
+    await drag(table, "drop", data);
+  }
+
+  it("devient le jeu de données de la requête ; « Annuler » remet celui d'avant", async () => {
+    let core;
+    ({ app, core } = await openData());
+    // Une saisie qui attend encore d'être écrite : c'est elle qu'« Annuler » remettra.
+    await app.get('[data-cell="0:0"]').setValue("cancelled");
+    const data = fileDrag([textFile("statuts.csv", "statut\npaid\nrefunded\n")]);
+    const table = app.get(".data table").element;
+    await drag(table, "dragover", data);
+    expect(data.dropEffect).toBe("copy");
+    expect(app.findAll(".drop-frame__text").map((t) => t.text())).toEqual([
+      "Déposez pour en faire le jeu de données",
+    ]);
+    // La fenêtre laisse faire « Données » (R7).
+    expect(document.querySelector(".file-drop")).toBeNull();
+
+    await drag(table, "drop", data);
+    await vi.waitFor(() => {
+      expect(app?.get(".toast").text()).toContain(
+        "« statuts.csv » est le jeu de données de la requête.",
+      );
+    });
+    expect(app.find(".drop-frame").exists()).toBe(false);
+    expect(core.commands()).not.toContain("import_dropped");
+    expect(core.workbench.requests.get("commandes.yml")?.data).toEqual({
+      file: "données/statuts.csv",
+      editable: false,
+    });
+    expect(cells()).toEqual(["paid", "refunded"]);
+
+    await click(app, ".toast__action", "Annuler");
+    expect(core.workbench.requests.get("commandes.yml")?.data).toEqual({
+      file: "données/lister.csv",
+      editable: true,
+    });
+    expect((app.get('[data-cell="0:0"]').element as HTMLInputElement).value).toBe("cancelled");
+    await wait(AUTOSAVE_MS + 50);
+    // Rien ne rétablit ensuite le fichier annulé.
+    expect(core.workbench.requests.get("commandes.yml")?.data?.file).toBe("données/lister.csv");
+  });
+
+  it("« Fichier » se rattrape de la même façon", async () => {
+    let core;
+    ({ app, core } = await openData());
+    await click(app, '[aria-label="Source des données"] button', "Fichier");
+    await vi.waitFor(() => {
+      expect(app?.get(".toast").text()).toContain("« filtres-commandes.csv »");
+    });
+    await click(app, ".toast__action", "Annuler");
+    expect(core.workbench.requests.get("commandes.yml")?.data?.file).toBe("données/lister.csv");
+    expect(cells()).toContain("pending");
+  });
+
+  it("refuse deux fichiers, un dossier, un fichier trop gros ou d'une autre nature", async () => {
+    let core;
+    ({ app, core } = await openData());
+    const told = async (message: string): Promise<void> => {
+      await vi.waitFor(() => {
+        expect(app?.get(".toast").text()).toContain(message);
+      });
+    };
+    const one = "Déposez un seul fichier, CSV ou classeur.";
+    await drop([textFile("a.csv", "x\n1"), textFile("b.csv", "x\n1")]);
+    await told(one);
+    await click(app, ".toast__close");
+    await drop([], { exports: { "a.csv": "x" } });
+    await told(one);
+    expect(core.commands()).not.toContain("data_drop");
+
+    await drop([hugeFile("export.csv", 51 * 1024 * 1024)]);
+    await told("« export.csv » est trop gros pour être déposé (50 Mo au plus)");
+    expect(core.commands()).not.toContain("data_drop");
+
+    await drop([textFile("contrat.yaml", "openapi: 3.0.0")]);
+    await told("« contrat.yaml » n'est pas un jeu de données : il faut un fichier CSV");
+    expect(core.workbench.requests.get("commandes.yml")?.data?.file).toBe("données/lister.csv");
   });
 });
 
