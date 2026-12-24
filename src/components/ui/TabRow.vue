@@ -88,7 +88,7 @@ const chosen = defineModel<T>({ required: true });
   background-color: var(--color-surface);
 }
 
-.tab-row--page > :slotted(*) {
+.tab-row--page > :deep(:not(.tab-row__tabs)) {
   margin-block: 0.25rem;
 }
 

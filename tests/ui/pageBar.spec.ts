@@ -110,7 +110,7 @@ describe("PageBar", () => {
     // Le titre garde 12 rem avant que quoi que ce soit d'autre ne le réduise.
     expect(cssValue(BAR, ".page-bar", "flex-wrap")).toBe("wrap");
     expect(cssValue(BAR, ".page-bar__title", "flex")).toBe("1000 1 12rem");
-    expect(cssValue(BAR, ".page-bar__end > :slotted(button)", "white-space")).toBe("nowrap");
+    expect(cssValue(BAR, ".page-bar__end > :deep(button)", "white-space")).toBe("nowrap");
   });
 
   it("sans commande, pas de « ⋯ » ; sans aide, pas de « ? »", () => {

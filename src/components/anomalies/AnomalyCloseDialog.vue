@@ -75,7 +75,7 @@ async function submit(): Promise<void> {
           v-model="fixedIn"
           type="text"
           autocomplete="off"
-          autofocus
+          :autofocus="kind === 'fixed'"
           :placeholder="`${view.productName} ${view.versionNumber} · livraison 3.0.4`"
         />
       </p>

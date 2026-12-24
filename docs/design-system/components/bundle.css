@@ -973,7 +973,7 @@ input[type="search"]::-webkit-search-decoration {
   background-color: var(--color-surface);
 }
 
-.tab-row--page > * {
+.tab-row--page > :not(.tab-row__tabs) {
   margin-block: 0.25rem;
 }
 

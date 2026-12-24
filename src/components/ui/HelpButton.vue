@@ -140,11 +140,11 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-popover);
 }
 
-.help__text :slotted(p) {
+.help__text :deep(p) {
   margin: 0;
 }
 
-.help__text :slotted(p + p) {
+.help__text :deep(p + p) {
   margin-top: 0.5rem;
 }
 </style>

@@ -258,7 +258,7 @@ defineExpose({
 }
 
 /* Un état se lit en entier ; un simple fait se coupe. */
-.page-bar > :slotted(.fact--muted) {
+.page-bar > :deep(.fact--muted) {
   flex: 10 1 5rem;
   max-width: max-content;
 }
@@ -279,7 +279,7 @@ defineExpose({
   margin-left: auto;
 }
 
-.page-bar__end > :slotted(button) {
+.page-bar__end > :deep(button) {
   flex: none;
   white-space: nowrap;
 }

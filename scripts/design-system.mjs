@@ -362,8 +362,8 @@ const cssOut = [
 const baseStart = css.indexOf("h1,\nh2 {");
 const baseRules = baseStart === -1 ? "" : css.slice(baseStart).trim();
 if (baseRules === "") errors.push("règles de base introuvables dans src/styles.css");
-/** Style d'un composant hors de Vue : ce que l'appelant fournit (`:slotted(x)`) devient `x`. */
-const standalone = (style) => style.replace(/:slotted\(((?:[^()]|\([^()]*\))*)\)/g, "$1");
+/** Style d'un composant hors de Vue : ce que l'appelant fournit (`:deep(x)`) devient `x`. */
+const standalone = (style) => style.replace(/:deep\(((?:[^()]|\([^()]*\))*)\)/g, "$1");
 const bundle = [
   "/* Styles des composants d'Arnod, recopiés du code par scripts/design-system.mjs (ne pas modifier). */",
   "",

@@ -8,7 +8,7 @@
 import { useId, useTemplateRef } from "vue";
 
 import { followModel, type Segment } from "@/components/ui/choice";
-import ColorDot from "@/components/ui/ColorDot.vue";
+import SegmentText from "@/components/ui/SegmentText.vue";
 
 const props = defineProps<{
   /** `null` : rien n'est encore choisi. */
@@ -35,31 +35,29 @@ function choose(id: T): void {
 
 <template>
   <div ref="root" :role="buttons ? 'group' : 'radiogroup'" :aria-label="label" class="segments">
-    <component
-      :is="buttons ? 'button' : 'label'"
-      v-for="option in options"
-      :key="option.id"
-      class="segments__item"
-      :type="buttons ? 'button' : undefined"
-      :aria-pressed="buttons ? modelValue === option.id : undefined"
-      :title="option.title"
-      @click="buttons && choose(option.id)"
-    >
-      <input
-        v-if="!buttons"
-        type="radio"
-        class="segments__input visually-hidden"
-        :name="name"
-        :value="option.id"
-        :checked="modelValue === option.id"
-        @change="choose(option.id)"
-      />
-      <ColorDot v-if="option.color" :color="option.color" size="sm" />
-      <span
-        >{{ option.label
-        }}<template v-if="option.count !== undefined">&nbsp;{{ option.count }}</template></span
+    <template v-for="option in options" :key="option.id">
+      <button
+        v-if="buttons"
+        type="button"
+        class="segments__item"
+        :aria-pressed="modelValue === option.id"
+        :title="option.title"
+        @click="choose(option.id)"
       >
-    </component>
+        <SegmentText :option="option" />
+      </button>
+      <label v-else class="segments__item" :title="option.title">
+        <input
+          type="radio"
+          class="segments__input visually-hidden"
+          :name="name"
+          :value="option.id"
+          :checked="modelValue === option.id"
+          @change="choose(option.id)"
+        />
+        <SegmentText :option="option" />
+      </label>
+    </template>
   </div>
 </template>
 
