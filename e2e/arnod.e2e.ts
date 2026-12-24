@@ -8693,6 +8693,8 @@ describe("Glisser partout (2.3-c, 4.7-a ter, 6.2-c bis, 6.3-e bis, 4.1-a quinqui
   });
 
   it("un test glissé couvre une exigence, dont le dossier s'ouvre au survol ; « Annuler » le délie (GP3, GP6)", async () => {
+    const files = () => readdirSync(path.join(project(), EXPIRED)).sort();
+    const before = files();
     await grab(row(EXPIRED));
     // Le dossier « Paiement » est replié : s'y arrêter l'ouvre, sans rien y déposer.
     await hover(`${REQUIREMENTS} .reqs__row--folder`, `${REQUIREMENTS} .reqs__row--requirement`);
@@ -8702,12 +8704,12 @@ describe("Glisser partout (2.3-c, 4.7-a ter, 6.2-c bis, 6.3-e bis, 4.1-a quinqui
     await drag("drop", `${REQUIREMENTS} .reqs__row--requirement`);
     await until(`${EXPIRED}/folder.yml`, (text) => text.includes("exig:EX-PAI-001"));
     await undo("« Carte expirée » couvre EX-PAI-001.");
-    await browser.waitUntil(
-      () =>
-        !existsSync(path.join(project(), EXPIRED, "folder.yml")) ||
-        !read(`${EXPIRED}/folder.yml`).includes("exig:"),
-      { timeout: 10_000, timeoutMsg: "lien à l'exigence retiré attendu" },
-    );
+    await browser.waitUntil(() => files().length === before.length, {
+      timeout: 10_000,
+      timeoutMsg: "lien à l'exigence retiré attendu",
+    });
+    // Le lien avait créé `folder.yml` : l'annuler rend le dossier du test tel qu'il était (R3).
+    expect(files()).toEqual(before);
   });
 
   it("un test glissé rejoint une campagne ; celle qui le joue déjà le refuse (GP4, R2, 6.3-e bis)", async () => {
@@ -8740,7 +8742,10 @@ describe("Glisser partout (2.3-c, 4.7-a ter, 6.2-c bis, 6.3-e bis, 4.1-a quinqui
     await browser.$("aside .menu__list--sub").waitForDisplayed({ timeout: 10_000 });
     await screenshot(browser, "glisser-menu");
     await clickText('aside .menu__list--sub [role="menuitem"]', "Régression");
-    await until("recette/validations/boutique-v1/regression.yml", (text) => text.includes(EXPIRED));
+    const regression = "recette/validations/boutique-v1/regression.yml";
+    await until(regression, (text) => text.includes(EXPIRED));
+    // Rejoindre une campagne n'en retire rien (R1).
+    expect(read(regression)).toContain(PAY);
 
     await openMenu();
     await clickText('aside [role="menuitem"]', "Couvrir une exigence…");
