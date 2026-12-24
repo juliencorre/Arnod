@@ -61,9 +61,8 @@ export const useNavigationStore = defineStore("navigation", () => {
     }
   }
 
-  /** Sujet du titre de la fenêtre. */
-  const titleSubject = computed<string | null>(() => {
-    const current = view.value;
+  /** Nom d'une vue. */
+  function subjectOf(current: View): string | null {
     switch (current.kind) {
       case "all":
         // Avant le chargement et au premier lancement : « Arnod » seul.
@@ -77,6 +76,15 @@ export const useNavigationStore = defineStore("navigation", () => {
       case "steps":
         return "Catalogue des étapes";
     }
+  }
+
+  /** Sujet du titre de la fenêtre. */
+  const titleSubject = computed<string | null>(() => subjectOf(view.value));
+
+  /** Vue que l'on retrouve en quittant le catalogue des étapes, dans sa barre. */
+  const stepsOrigin = computed<string>(() => {
+    const current = view.value;
+    return (current.kind === "steps" ? subjectOf(current.returnTo) : null) ?? "Accueil";
   });
 
   /** Première vue après le chargement : le dernier onglet ouvert (R7). */
@@ -247,6 +255,7 @@ export const useNavigationStore = defineStore("navigation", () => {
     recentProjects,
     lastOpened,
     titleSubject,
+    stepsOrigin,
     start,
     showWorkspace,
     showAll,

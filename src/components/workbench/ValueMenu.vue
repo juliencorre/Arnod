@@ -141,7 +141,7 @@ function useIn(step: string): void {
       + Assertion <span v-if="assertion" class="value-menu__detail">{{ assertion }}</span>
     </button>
     <form class="value-menu__part" @submit.prevent="extract">
-      <label :for="nameId" class="value-menu__label">Extraire dans une variable</label>
+      <label :for="nameId" class="caption value-menu__label">Extraire dans une variable</label>
       <span class="value-menu__row">
         <input
           :id="nameId"
@@ -155,7 +155,7 @@ function useIn(step: string): void {
       </span>
     </form>
     <div v-if="following.length > 0" class="value-menu__part">
-      <h3 :id="stepsId" class="value-menu__label">Utiliser dans</h3>
+      <h3 :id="stepsId" class="caption value-menu__label">Utiliser dans</h3>
       <ul class="value-menu__steps" :aria-labelledby="stepsId">
         <li v-for="step in following" :key="step.id">
           <button type="button" class="value-menu__item" @click="useIn(step.id)">
@@ -227,11 +227,7 @@ function useIn(step: string): void {
 
 .value-menu__label {
   display: block;
-  margin: 0;
   padding: 0 0.625rem 0.25rem;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
 }
 
 .value-menu__row {

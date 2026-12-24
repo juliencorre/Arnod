@@ -8,7 +8,13 @@ import { TAB_DRAG_TYPE } from "@/lib/dnd";
 import { newRequest } from "../fakeWorkbench";
 import { zonesIn } from "../fakeWindows";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject, plainClients } from "../workbench/helpers";
+import {
+  chooseInTabMenu,
+  click,
+  openProject,
+  openTabMenu,
+  plainClients,
+} from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -123,9 +129,15 @@ describe("zones (F2 à F5, F14, Z1)", () => {
     let core;
     ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
+    // Une seule zone : la barre d'onglets n'a que ses onglets (docs/plan-meme-barre.md, MB6).
+    expect(app.findAll(".zone__bar button").map((b) => b.attributes("class"))).toEqual([
+      "zone__tab-button",
+      "zone__close",
+      "zone__tab-button",
+      "zone__close",
+    ]);
 
-    await app.get('[aria-label="Diviser à droite"]').trigger("click");
-    await flushPromises();
+    await chooseInTabMenu(app, "Diviser à droite");
     expect(zoneTabs(app)).toEqual([["Lister"], ["Santé"]]);
     expect(core.calls.find((c) => c.cmd === "layout_split")?.args).toMatchObject({
       side: "right",
@@ -154,8 +166,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
     let core;
     ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
-    await app.get('[aria-label="Diviser à droite"]').trigger("click");
-    await flushPromises();
+    await chooseInTabMenu(app, "Diviser à droite");
     const handle = app.get('[role="separator"][aria-label="Largeur des zones"]');
 
     window.dispatchEvent(
@@ -200,8 +211,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
     let core;
     ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Créer", "Santé");
-    await app.get('[aria-label="Diviser à droite"]').trigger("click");
-    await flushPromises();
+    await chooseInTabMenu(app, "Diviser à droite");
     expect(zoneTabs(app)).toEqual([["Lister", "Créer"], ["Santé"]]);
 
     const first = app.findAll("section.zone")[0];
@@ -249,13 +259,15 @@ describe("zones (F2 à F5, F14, Z1)", () => {
       core.workbench.requests.set("ping.yml", newRequest("Ping"));
     }));
     await openRequests(app, "Lister", "Créer", "Santé", "Ping");
-    for (let i = 0; i < 3; i++) {
-      await app.findAll('[aria-label="Diviser à droite"]')[0]?.trigger("click");
-      await flushPromises();
-    }
+    for (let i = 0; i < 3; i++) await chooseInTabMenu(app, "Diviser à droite");
     expect(app.findAll("section.zone")).toHaveLength(4);
-    for (const tool of app.findAll('[aria-label="Diviser à droite"]')) {
-      expect(tool.attributes("disabled")).toBeDefined();
+    for (let zone = 0; zone < 4; zone++) {
+      await openTabMenu(app, zone);
+      const divide = app
+        .findAll('.zone__context [role="menuitem"]')
+        .filter((item) => item.text().startsWith("Diviser"));
+      expect(divide.map((item) => item.attributes("aria-disabled"))).toEqual(["true", "true"]);
+      await app.get('.zone__context [role="menu"]').trigger("keydown", { key: "Escape" });
     }
   });
 
@@ -263,8 +275,7 @@ describe("zones (F2 à F5, F14, Z1)", () => {
     ({ app } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
     expect(app.find('[aria-label="Agrandir la zone"]').exists()).toBe(false);
-    await app.get('[aria-label="Diviser à droite"]').trigger("click");
-    await flushPromises();
+    await chooseInTabMenu(app, "Diviser à droite");
 
     await app.findAll('[aria-label="Agrandir la zone"]')[1]?.trigger("click");
     await flushPromises();
@@ -316,8 +327,7 @@ describe("fenêtres détachées (F8, F9)", () => {
     ({ app, core } = await openProject(plainClients));
     await openRequests(app, "Lister", "Santé");
 
-    await app.get('[aria-label="Ouvrir la zone dans une fenêtre"]').trigger("click");
-    await flushPromises();
+    await chooseInTabMenu(app, "Ouvrir la zone dans une fenêtre");
 
     expect(core.commands()).toContain("window_detach_zone");
     const detached = core.windows.windows.find((w) => w.kind === "content");

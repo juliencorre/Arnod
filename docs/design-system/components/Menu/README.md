@@ -9,12 +9,13 @@ du code).
 ## Quand l'employer
 
 Toutes les actions secondaires d'un élément (« ⋯ », clic droit, Maj+F10) et les choix d'une liste
-courte (environnement, couleur). Panneau `color-surface`, bord `color-border`, rayon 10 px, ombre
-`shadow-popover` ; ligne active en `color-accent-soft`.
+courte (environnement, couleur). Panneau `color-surface`, bord `color-border`, rayon `radius-lg`,
+ombre `shadow-popover` ; ligne active en `color-accent-soft`. Dès qu'une entrée se coche, toutes gardent
+la colonne du ✓ : les libellés restent alignés.
 
 ## Ce que fournit l'appelant
 
-Une liste d'entrées : `label`, et selon le besoin `checked` (choix, ✓), `swatch` (couleur),
+Une liste d'entrées, « Supprimer » en dernier : `label`, et selon le besoin `checked` (choix, ✓), `swatch` (couleur),
 `tag` (mention, « protégé »), `detail` (valeur en police à chasse fixe), `hint` (seconde ligne),
 `shortcut`, `tone: "danger"`, `disabled`, `separatorBefore`, `children` (sous-menu). Le
 déclencheur est fourni par l'emplacement `trigger`, avec ses attributs.
@@ -27,4 +28,5 @@ et rendre le focus au déclencheur.
 
 ## À éviter
 
-Un menu pour une seule action : un bouton suffit.
+Un menu pour une seule action : un bouton suffit. Un déclencheur écrit à la main : `MenuButton` et
+`MoreMenu` le donnent.

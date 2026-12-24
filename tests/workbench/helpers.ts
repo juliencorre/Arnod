@@ -53,6 +53,31 @@ export async function click(app: AppWrapper, selector: string, text?: string): P
   await flushPromises();
 }
 
+/**
+ * Étape d'un test (sa ligne dans la liste, son nœud dans le schéma) comme un lecteur d'écran la
+ * nomme : « Étape 2 : Lister », sans la suite (résultat, adresse, données).
+ */
+export function stepTitle(step: Element | null): string {
+  const spoken = step?.textContent.trim() ?? "";
+  const name = step?.querySelector(".step__name, .node__name")?.textContent ?? "";
+  const number = /^Étape \d+ : /.exec(spoken)?.[0] ?? "";
+  return spoken.startsWith(number + name) ? number + name : spoken;
+}
+
+/** Ouvre le menu de l'onglet actif d'une zone (clic droit ; Maj+F10 au clavier). */
+export async function openTabMenu(app: AppWrapper, zone = 0): Promise<void> {
+  const tab = app.findAll("section.zone")[zone]?.find('.zone__tab-button[aria-selected="true"]');
+  if (!tab?.exists()) throw new Error(`onglet actif introuvable dans la zone ${String(zone + 1)}`);
+  await tab.trigger("contextmenu");
+  await flushPromises();
+}
+
+/** Choisit `label` dans le menu de l'onglet actif d'une zone (« Diviser à droite »). */
+export async function chooseInTabMenu(app: AppWrapper, label: string, zone = 0): Promise<void> {
+  await openTabMenu(app, zone);
+  await click(app, '.zone__context [role="menuitem"]', label);
+}
+
 /** Clique l'onglet `label` d'une rangée ; à défaut, l'entrée de même nom de son « ⋯ ». */
 async function openTab(app: AppWrapper, block: string, label: string): Promise<void> {
   const shown = app.findAll(`.${block}__tab`).find((t) => t.text().startsWith(label));

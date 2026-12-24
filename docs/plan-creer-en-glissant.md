@@ -9,9 +9,9 @@ La refonte compte huit lots, une pull request chacun : 1 créer en glissant (ce 
 allégée ([`plan-requete-allegee.md`](plan-requete-allegee.md), livré), 3 test sur une page
 ([`plan-test-une-page.md`](plan-test-une-page.md), livré), 4 contrat sur une page
 ([`plan-contrat-une-page.md`](plan-contrat-une-page.md), livré), 5 accueil du projet
-([`plan-accueil-du-projet.md`](plan-accueil-du-projet.md), livré), 6 même barre et même style,
-7 recette courte, 8 glisser partout. La barre latérale garde son organisation actuelle (décidé le
-23 décembre 2026).
+([`plan-accueil-du-projet.md`](plan-accueil-du-projet.md), livré), 6 même barre et même style
+([`plan-meme-barre.md`](plan-meme-barre.md), livré), 7 recette courte, 8 glisser partout. La barre
+latérale garde son organisation actuelle (décidé le 23 décembre 2026).
 
 ## 1. Objectif
 

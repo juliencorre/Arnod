@@ -78,18 +78,18 @@ describe("historique des envois (5.1-c bis)", () => {
       /^Comparé à auj\. \d\d:\d\d : l'en-tête Location a disparu ; 7 ms de plus\./,
     );
 
-    await click(app, ".history__link", "Voir les différences");
+    await click(app, ".history__compare .link", "Voir les différences");
     expect(core.commands()).toContain("history_diff");
     expect(app.findAll(".history__diff li").map((li) => li.text())).toEqual([
       "−Retiré : Location: /sante/1",
     ]);
 
     // Les parties de l'envoi déplié.
-    await click(app, ".history__part", "En-têtes");
+    await app.get('.history__parts input[value="headers"]').setValue(true);
     expect(app.findAll(".history__pairs .facts__row").map((r) => r.text())).toContain(
       "content-typeapplication/json",
     );
-    await click(app, ".history__part", "Assertions");
+    await app.get('.history__parts input[value="checks"]').setValue(true);
     expect(app.get(".history__assertions").text()).toContain("responseTime");
   });
 

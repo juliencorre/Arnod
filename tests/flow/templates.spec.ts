@@ -94,8 +94,8 @@ describe("propriétés d'un dossier (4.8-a)", () => {
 describe("templates (4.8-b à 4.8-d)", () => {
   it("crée un template du dossier, l'ouvre et remplace le dossier par une utilisation", async () => {
     const core = await openFolder();
-    // T14 : « Créer un template de ce dossier » est dans le menu ⋯ de l'en-tête.
-    await click(page(), '.folder [aria-label="Actions pour v2"]');
+    // T14 : « Créer un template de ce dossier » est dans le « ⋯ » de la barre.
+    await click(page(), '.folder [aria-label="Actions du dossier v2"]');
     await click(page(), '[role="menuitem"]', "Créer un template de ce dossier");
     await flushPromises();
     const dialog = page().get(".tpl");
@@ -111,12 +111,20 @@ describe("templates (4.8-b à 4.8-d)", () => {
     // Le template s'ouvre ; la barre latérale gagne la section « Templates » (R21).
     await new Promise((resolve) => setTimeout(resolve, 20));
     await flushPromises();
-    expect(page().get(".template__title").text()).toBe("v2");
+    expect(page().get(".template .page-bar__title").text()).toBe("v2");
+    // Son onglet porte sa marque, pas celle d'un dossier (docs/plan-meme-barre.md, MB12).
+    const mark = '[role="tab"][aria-selected="true"] .zone__badge';
+    expect(page().get(mark).text()).toBe("◇");
+    expect(page().get(".template .page-bar__crumbs").text()).toBe("Templates ›");
     expect(page().get(".template").text()).toContain("Utilisations 1");
+    expect(page().find(".template .page-bar .button--primary").text()).toBe(
+      "Utiliser dans un dossier…",
+    );
     expect(page().find(".templates").exists()).toBe(true);
     // Le dossier d'origine est une utilisation : on n'y règle que les valeurs.
     await click(page(), '[role="treeitem"]', "v2");
-    expect(page().get(".instance").text()).toContain("Utilise le template v2");
+    expect(page().get(".instance .fact").text()).toContain("◇ Template v2");
+    expect(page().get(".instance .page-bar .button--primary").text()).toBe("▶ Exécuter");
     await page().get('[aria-label="Valeur de devise"]').setValue("USD");
     await page().get('[aria-label="Valeur de devise"]').trigger("change");
     await flushPromises();
@@ -128,13 +136,14 @@ describe("templates (4.8-b à 4.8-d)", () => {
 
   it("« Copier vers… » d'un template : une utilisation ici ou une copie, jamais Templates", async () => {
     const core = await openFolder();
-    await click(page(), '.folder [aria-label="Actions pour v2"]');
+    await click(page(), '.folder [aria-label="Actions du dossier v2"]');
     await click(page(), '[role="menuitem"]', "Créer un template de ce dossier");
     await flushPromises();
     await click(page(), ".tpl button", "Créer le template");
     await new Promise((resolve) => setTimeout(resolve, 20));
     await flushPromises();
-    await click(page(), ".template__head button", "Copier vers…");
+    await click(page(), ".template .page-bar__more", "⋯");
+    await click(page(), '[role="menuitem"]', "Copier vers…");
     await flushPromises();
     const dialog = page().get(".folder-transfer");
     const places =
@@ -212,7 +221,7 @@ describe("« Plus » (1.2-d bis)", () => {
   it("propose Templates avec sa raison d'être ; « Afficher » garde la section affichée", async () => {
     let core;
     ({ app, core } = await openProject());
-    const toggle = app.get('[aria-label="Plus de sections pour boutique-tests : 6"]');
+    const toggle = app.get('[aria-label="Plus, 6 sections de boutique-tests"]');
     await toggle.trigger("click");
     expect(app.get(".more__list").text()).toContain("Des modèles de requêtes et de tests");
     await click(app, ".more__list button", "Afficher");
@@ -223,6 +232,6 @@ describe("« Plus » (1.2-d bis)", () => {
     expect(app.find(".templates").exists()).toBe(true);
     // « Mocks » (V5 lot D), « Produits et versions », « Exigences », « Campagnes » et
     // « Anomalies » (V7) restent dans « Plus ».
-    expect(app.find('[aria-label="Plus de sections pour boutique-tests : 5"]').exists()).toBe(true);
+    expect(app.find('[aria-label="Plus, 5 sections de boutique-tests"]').exists()).toBe(true);
   });
 });

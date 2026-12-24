@@ -17,11 +17,7 @@ import type { FlowStep, UiAction, UiActionKind, UiBy, UiRecording } from "@/type
 
 type UiStep = Extract<FlowStep, { kind: "ui" }>;
 
-const props = defineProps<{
-  step: UiStep;
-  /** Une exécution est montrée à côté, avec ses captures. */
-  played: boolean;
-}>();
+const props = defineProps<{ step: UiStep }>();
 const emit = defineEmits<{ change: [step: UiStep] }>();
 const uid = useId();
 
@@ -185,7 +181,7 @@ watch(
 <template>
   <div class="ui-step">
     <div class="ui-step__setting">
-      <label :for="`${uid}-browser`" class="ui-step__label">Navigateur</label>
+      <label :for="`${uid}-browser`">Navigateur</label>
       <select :id="`${uid}-browser`" v-model="headless" class="ui-step__select">
         <option value="headless">Navigateur du poste · sans fenêtre</option>
         <option value="window">Navigateur du poste · avec fenêtre</option>
@@ -290,10 +286,6 @@ watch(
           <BaseButton @click="guard(stop)">Arrêter</BaseButton>
         </template>
       </div>
-      <p v-if="!played" class="ui-step__help">
-        Joué dans le navigateur du poste (Edge, Chrome ou Chromium) ; une capture est gardée à
-        chaque action, sur ce poste.
-      </p>
     </section>
   </div>
 </template>
@@ -320,10 +312,6 @@ watch(
   grid-template-columns: 10rem minmax(0, 1fr);
   gap: 0.25rem 0.5rem;
   align-items: center;
-}
-
-.ui-step__label {
-  color: var(--color-muted);
 }
 
 .ui-step__title {
@@ -403,8 +391,8 @@ watch(
 .ui-step__move {
   display: inline-grid;
   place-items: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -436,8 +424,7 @@ watch(
   color: var(--color-danger);
 }
 
-.ui-step__live,
-.ui-step__help {
+.ui-step__live {
   margin: 0;
   font-size: var(--text-small);
   color: var(--color-muted);

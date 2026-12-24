@@ -13,6 +13,7 @@ import {
 import { findFolder, testOf } from "@/lib/tree";
 import { useCatalogStore } from "@/stores/catalog";
 import { useNavigationStore } from "@/stores/navigation";
+import { useStepsStore } from "@/stores/steps";
 import { contentProject, useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { SearchHit, SearchResults } from "@/types/ipc";
@@ -34,6 +35,7 @@ export const useSearchStore = defineStore("search", () => {
   const windows = useWindowsStore();
   const workbench = useWorkbenchStore();
   const catalog = useCatalogStore();
+  const steps = useStepsStore();
   const open = ref(false);
   const text = ref("");
   const results = ref<SearchResults | null>(null);
@@ -102,7 +104,7 @@ export const useSearchStore = defineStore("search", () => {
               protected: env.protected,
             })),
           };
-    return { target, project, workspaceId: workspace.value };
+    return { target, project, workspaceId: workspace.value, news: steps.news };
   }
 
   /** Commandes montrées, filtrées par la saisie après « > ». */
@@ -123,6 +125,8 @@ export const useSearchStore = defineStore("search", () => {
     // La palette s'ouvre sur le workspace affiché ; « Tous les projets » se choisit dedans.
     allProjects.value = false;
     selected.value = 0;
+    // Les nouveautés du catalogue s'annoncent dans sa commande.
+    steps.load().catch(() => undefined);
     if (text.value.trim() !== "" && !commandMode.value) void run();
   }
 

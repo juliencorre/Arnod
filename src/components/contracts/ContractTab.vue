@@ -191,7 +191,7 @@ function showEndpoints(): void {
 </script>
 
 <template>
-  <section ref="root" class="contract" :aria-labelledby="titleId">
+  <section ref="root" class="page contract" :aria-labelledby="titleId">
     <p v-if="entry?.loadError" class="contract__error" role="alert">{{ entry.loadError }}</p>
     <template v-else-if="entry && view && rows">
       <ContractBar :project-id="projectId" :path="path" :view="view" :title-id="titleId" />
@@ -205,9 +205,13 @@ function showEndpoints(): void {
       <template v-else>
         <p v-if="view.error" class="contract__alert" role="alert">
           Contrat illisible : {{ view.error }}
-          <button type="button" class="contract__link" @click="contracts.setPage(key, 'source')">
+          <BaseButton
+            variant="link"
+            class="contract__link"
+            @click="contracts.setPage(key, 'source')"
+          >
             Corriger la source
-          </button>
+          </BaseButton>
         </p>
         <ContractChanges
           v-if="cause?.comparison"
@@ -215,14 +219,10 @@ function showEndpoints(): void {
           :cause="cause"
           :comparison="cause.comparison"
         />
-        <div
-          v-if="rows.length > 0"
-          class="contract__body"
-          :class="{ 'contract__body--stacked': narrow }"
-        >
+        <div v-if="rows.length > 0" class="page__split" :class="{ 'page__split--stacked': narrow }">
           <EndpointList
             ref="list"
-            class="contract__endpoints"
+            class="page__list"
             :project-id="projectId"
             :path="path"
             :rows="rows"
@@ -232,7 +232,11 @@ function showEndpoints(): void {
             @create="create"
             @generate="generate"
           />
-          <div class="contract__detail" @pointerdown.capture="keepShown" @focusin="keepShown">
+          <div
+            class="page__detail contract__detail"
+            @pointerdown.capture="keepShown"
+            @focusin="keepShown"
+          >
             <RequestPane
               v-if="shown && shown.path !== null"
               :zone-id="zoneId"
@@ -272,50 +276,7 @@ function showEndpoints(): void {
 
 <style scoped>
 .contract {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
   background: var(--color-surface);
-}
-
-.contract__body {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-/* Les endpoints et l'endpoint choisi défilent chacun de leur côté. */
-.contract__endpoints {
-  box-sizing: border-box;
-  flex: none;
-  width: clamp(13rem, 26%, 20rem);
-  overflow: auto;
-  padding: 0.5rem;
-  border-right: 1px solid var(--color-border);
-}
-
-.contract__detail {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-}
-
-/* Étroite : les endpoints au-dessus, l'endpoint choisi dessous. */
-.contract__body--stacked {
-  flex-direction: column;
-}
-
-.contract__body--stacked > .contract__endpoints {
-  width: auto;
-  max-height: 40%;
-  border-right: 0;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .contract__start {
@@ -337,27 +298,6 @@ function showEndpoints(): void {
   padding: 0.625rem 1.25rem;
   border-bottom: 1px solid var(--color-border);
   color: var(--color-danger);
-}
-
-.contract__link {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.contract__link:hover {
-  text-decoration: underline;
-}
-
-.contract__link:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 .contract__loading {

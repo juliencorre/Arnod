@@ -1,0 +1,54 @@
+<!-- @dsCard group="Page" height=200 subtitle="PageBar, EditableTitle" -->
+<div class="demo">
+  <style>
+    .demo {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 16px 0;
+      font: var(--text-body) / 1.5 var(--font-sans);
+      color: var(--color-text);
+      background: var(--color-bg);
+    }
+  </style>
+  <header class="page-bar">
+    <span class="page-bar__crumbs">
+      <button type="button" class="page-bar__crumb page-bar__crumb--link">Clients</button>
+      <span class="page-bar__separator" aria-hidden="true"> ›</span>
+    </span>
+    <h2 class="page-bar__title page-bar__title--field">
+      <span class="editable-title" data-value="Créer un client">
+        <input
+          class="editable-title__input field--quiet"
+          type="text"
+          size="1"
+          value="Créer un client"
+          aria-label="Nom du test"
+        />
+      </span>
+    </h2>
+    <span class="fact fact--ok">✓ Réussi<span class="fact__ago"> il y a 2 min</span></span>
+    <div class="page-bar__end">
+      <button type="button" class="more" aria-label="Actions du test">⋯</button>
+      <button type="button" class="button button--primary">▶ Exécuter</button>
+    </div>
+  </header>
+  <header class="page-bar">
+    <span class="page-bar__crumbs">
+      <button type="button" class="page-bar__crumb page-bar__crumb--link">Exigences</button>
+      <span class="page-bar__separator" aria-hidden="true"> ›</span>
+      <button type="button" class="page-bar__crumb page-bar__crumb--link">Paiement</button>
+      <span class="page-bar__separator" aria-hidden="true"> ›</span>
+    </span>
+    <span class="page-bar__code">EX-PAI-012</span>
+    <h2 class="page-bar__title"><span class="page-bar__name">Payer par carte</span></h2>
+    <span class="state-tag state-tag--ok">couverte</span>
+    <div class="page-bar__end">
+      <div class="help">
+        <button type="button" class="help__button" aria-label="Aide sur cette page">?</button>
+      </div>
+      <button type="button" class="more" aria-label="Autres actions">⋯</button>
+      <button type="button" class="button button--primary">+ Créer un test</button>
+    </div>
+  </header>
+</div>

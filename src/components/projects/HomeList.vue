@@ -148,7 +148,7 @@ function when(row: HomeRow): string {
   gap: 0.75rem;
   box-sizing: border-box;
   width: 100%;
-  min-height: 2.375rem;
+  min-height: var(--control-lg);
   padding: 0.375rem 0.875rem;
   border: 0;
   font: inherit;
@@ -213,8 +213,8 @@ function when(row: HomeRow): string {
   right: calc(0.875rem + var(--home-when) + 0.75rem);
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   margin-top: -0.75rem;
   padding: 0;
   border: 0;

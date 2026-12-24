@@ -59,6 +59,7 @@ function onDrop(event: DragEvent): void {
   event.stopPropagation();
   guard(async () => {
     const stored = await uploads.drop(props.projectId, dropped);
+    uploads.announce([stored.name]);
     if (alive) path.value = stored.path;
   });
 }
@@ -153,7 +154,7 @@ function onDragOver(event: DragEvent): void {
 
 .file__choose {
   flex: none;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   margin-left: auto;
   padding: 0 0.5rem;
   border: 0;

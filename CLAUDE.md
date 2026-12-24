@@ -68,7 +68,8 @@ request chacun (liste dans `docs/plan-creer-en-glissant.md`). Lot 1 « Créer en
 contrat sont refaites sur une même forme : une barre, une liste, un détail. Lot 2 « Requête
 allégée » livré (section « Page d'une requête »). Lot 3 « Test sur une page » livré (section
 « Page d'un test »). Lot 4 « Contrat sur une page » livré (section « Page d'un contrat »). Lot 5
-« Accueil du projet » livré (section « Accueil d'un projet »). La barre latérale garde son
+« Accueil du projet » livré (section « Accueil d'un projet »). Lot 6 « Même barre, même style »
+livré (section « Barre d'une page et contrôles communs »). La barre latérale garde son
 organisation.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
@@ -197,10 +198,14 @@ src/                    Frontend Vue
                         (useReadyRow), barre latérale affichée (useSidebarVisible), élément montré
                         par une page en liste et détail (useShownItem ; pour un test, useShownStep),
                         valeur déposée dans un test (useValueDrop), contrat glissé sur l'accueil d'un
-                        projet (useContractDrop), essai sans projet (useTrialSend)
-  components/ui/        Composants de base : bouton, dialogue, menu, interrupteur, notification,
-                        choix court (SegmentedControl), faits nom et valeur (FactsList), en-tête et
-                        icônes des sections (SectionHeading, SectionIcon)
+                        projet (useContractDrop), essai sans projet (useTrialSend), fil d'une page
+                        (usePageCrumbs), étiquettes d'un dossier (useFolderTags), largeur d'une zone
+                        (useNarrow), ce qui s'ouvre sous un champ (usePlacement)
+  components/ui/        Composants de base : barre d'une page (PageBar, BarFact, StateTag), onglets
+                        (TabRow), boutons (BaseButton, IconButton) et menus (BaseMenu, MoreMenu,
+                        MenuButton, SplitButton), choix (SegmentedControl, ChoiceGroup, ChoiceList),
+                        aide (HelpButton), dialogue, notification, faits nom et valeur (FactsList),
+                        en-tête et icônes des sections (SectionHeading, SectionIcon)
   components/layout/    Coquille : sélecteur de workspace (WorkspaceSwitcher), barre latérale (un
                         SidebarProject par projet), zone principale
   components/zones/     Zones : arbre, onglets, séparations (SplitHandle), requête et sa réponse
@@ -362,26 +367,29 @@ Linux : installer d'abord les dépendances système
 ## Conventions
 
 - TypeScript strict (`strict`, `noUncheckedIndexedAccess`), pas de `any`.
-- Interface : réutiliser les composants de `src/components/ui/` (`BaseButton`, `BaseDialog` sur
-  `<dialog>` natif, `BaseMenu` accessible au clavier, `ToggleSwitch`, `SearchInput`,
-  `ColorDot`, `SegmentedControl` pour un choix court et permanent, `FactsList` pour des faits en
-  lecture, `SectionHeading` et `SectionIcon` pour les sections de la barre latérale) ;
-  navigation par le store `navigation` (pas de routeur) ; notifications par le store `toasts`.
-  Chaque composant interactif est testé au clavier.
+- Interface : réutiliser les composants de `src/components/ui/` ; lequel employer est dit par la
+  section « Barre d'une page et contrôles communs » et par `docs/design-system/README.md`.
+  `BaseDialog` s'appuie sur `<dialog>` natif, `BaseMenu` est accessible au clavier. Navigation par le
+  store `navigation` (pas de routeur) ; notifications par le store `toasts`. Chaque composant
+  interactif est testé au clavier.
 - Échelles (`docs/plan-qualite-interface.md`, R1 à R8) : tailles de texte, rayons et hauteurs de
   contrôle viennent des variables `--text-*`, `--radius-*` et `--control-*` de `src/styles.css`,
-  jamais d'une valeur écrite dans un composant (sauf les glyphes ▾ ● ×). Texte à 13 px par
-  défaut, graisses 400 et 600, un seul bouton plein par vue (`BaseButton` `primary`). Une liste
-  déroulante ou une case à cocher garde l'habillage de `styles.css` ; un composant qui change le
-  fond d'une liste écrit `background-color`, pas `background`.
+  jamais d'une valeur écrite dans un composant. Texte à 13 px par défaut, graisses 400 et 600, un
+  seul bouton plein par vue (`BaseButton` `primary`). Une liste déroulante ou une case à cocher garde
+  l'habillage de `styles.css` ; un composant qui change le fond d'une liste écrit `background-color`,
+  pas `background`. `tests/design-system.spec.ts` refuse tout écart ; un écart voulu se déclare dans
+  ses `EXCEPTIONS`, avec sa raison.
 - Champ de texte : bord, rayon, hauteur et police viennent de `styles.css`, sans classe ; un
   composant n'écrit que ce qui diffère (largeur, chasse fixe, `min-height: var(--control-sm)`).
+  `field--quiet` : champ d'une ligne qu'on lit, son cadre paraît au survol ; `field-group` et
+  `field--bare` : champ accolé à un autre contrôle, dans un seul cadre.
   Une fenêtre (`BaseDialog`) s'ouvre une fois son contenu affiché, le curseur dans son premier
   champ, ou dans celui marqué `autofocus` (vérifiés par `tests/formes.spec.ts` et
   `tests/ui/components.spec.ts`).
-- En-têtes (section, groupe d'un menu, colonne, libellé) : `--text-small`, 600, `--color-muted`,
-  police système, écrits comme une phrase ; jamais `text-transform: uppercase` (vérifié par
-  `tests/formes.spec.ts`).
+- En-têtes (section, groupe d'un menu, colonne, bloc : classe `caption`) : `--text-small`, 600,
+  `--color-muted`, police système, écrits comme une phrase ; jamais `text-transform: uppercase`
+  (vérifié par `tests/formes.spec.ts`). Un libellé de champ a la même taille et la même couleur, en
+  400 : `<label for>` et `<legend>` l'ont sans classe, un autre élément prend `field-label`.
 - Menus et listes de choix : `background: var(--popover-bg, var(--color-surface))` et
   `backdrop-filter: var(--popover-filter, none)`, deux variables que `styles.css` ne définit que
   si le système accepte la transparence. Sur un menu qui contient un élément en `position: fixed`
@@ -457,9 +465,10 @@ R8), maquettes `docs/maquettes/1e-requete-assertions-reponse.png` et `1f-run.png
   chaque requête jouée par un run (`request_played`, E9) : elle devient le dernier résultat de sa
   requête (`ResultBook::played`, diffusé par `arnod://resultat`), que le côté droit du run (5.2-f,
   store `runs`) et l'éditeur relisent sans renvoyer.
-- En-tête du run (5.2-f) : « N en échec sur M », l'environnement du run écrit sans pastille,
-  « Copier la commande » (environnement du run), « Exporter ▾ » (`run_export` : JUnit, Allure ou
-  HTML de `core/src/report/`, sélecteur natif appelé depuis Rust). Lancé depuis la page d'un test
+- Barre du run (5.2-f) : « N en échec sur M », l'environnement du run écrit sans pastille,
+  « Relancer les échecs » ; sous « ⋯ », « Copier la commande » (environnement du run) et « Exporter »
+  (`run_export` : JUnit, Allure ou HTML de `core/src/report/`, sélecteur natif appelé depuis Rust).
+  Échecs, Tous et Lents sont un choix segmenté. Lancé depuis la page d'un test
   (`runFolder(…, stay)`) ou d'un contrat (`runContract(…, stay)`), le run reste dans cette page :
   marques et un lien vers le run.
 - Statut d'une requête : dernière exécution, envoi seul ou ligne de run, réussie ou en échec
@@ -645,6 +654,54 @@ Référence : `docs/plan-configuration-endpoint.md` (cas EP1 à EP10, règles R1
   défauts. Calculé à la lecture (`RequestDoc.inherited`) et à l'envoi (`request_send` reçoit `path`).
 - Paramètres de chemin : segments `:nom` ou `{nom}` de l'adresse ; le cœur les aligne sur
   l'adresse à l'enregistrement (`normalize_path_params`), `lib/url.ts` les liste pour l'affichage.
+
+## Barre d'une page et contrôles communs
+
+Référence : `docs/plan-meme-barre.md` (cas MB1 à MB17, règles R1 à R11, contenu de chaque barre au
+§ 4.1) et `docs/design-system/README.md` (forme d'une page, quel contrôle employer).
+
+- Toute page ouverte dans un onglet, le catalogue des étapes et « Gérer les workspaces » commencent
+  par `PageBar` : fil (`usePageCrumbs` : le parent direct, le chemin entier en infobulle), titre,
+  faits (`BarFact`, `StateTag`) ; à droite, dans cet ordre, ce qui attend d'être enregistré, actions en
+  contour (`#actions`), « ? » (`#help`), « ⋯ » (`menu`), action principale (`#main`). Un titre
+  modifiable est `editable` ; F2 le renomme si le « ⋯ » porte l'entrée « Renommer » (F2). L'accueil
+  d'un projet, d'un workspace et « Tous les projets » gardent leur grand titre.
+- Une seule action pleine par page, dans la barre ; en cours, « Arrêter » la remplace, en contour. Une
+  barre sans action principale la laisse à l'élément choisi (« Envoyer » d'un contrat). « Supprimer »
+  n'est jamais visible dans une page (sauf dans la barre d'une sélection) : dernière entrée du « ⋯ »,
+  rouge, ce seul mot.
+- `#facts`, `#actions` et `#main` reçoivent `{ reduced, narrow }` (barre de moins de 46 rem, de moins de
+  34 rem) : une page y réduit ses faits et passe ses actions en contour sous « ⋯ ». Jamais de
+  `container-type` sur un parent d'un `BaseMenu` (il décalerait ses sous-menus) : `useNarrow`.
+- Sous la barre : `TabRow page` pour des onglets ; corps `page__body` (cartes `page__card`) ou
+  `page__split` (liste `page__list`, détail `page__detail`, l'un sous l'autre avec
+  `page__split--stacked`) ; message `page__notice` ou `page__error` ; les classes `page__…` sont dans
+  `styles.css`.
+- Choisir : `SegmentedControl` (deux à quatre réponses d'un mot ; `buttons` quand le choix agit
+  aussitôt ; filtre d'une liste, avec `count`), `ChoiceGroup` (réponses à expliquer, `cards` pour des
+  outils ou des thèmes), `ChoiceList` (longue liste à filtrer), case à cocher (en marche ou arrêté :
+  il n'y a pas d'interrupteur). Un choix qui n'a qu'une réponse ne se pose pas.
+- Agir : `BaseButton`, `IconButton` (icône seule, 28 px), `MenuButton` (« Libellé ▾ »), `SplitButton`
+  (action, puis « ▾ » pour ses variantes), `MoreMenu` (« ⋯ »). « ▾ » après un libellé annonce toujours
+  un menu ; « ▸ » et « ▾ » devant un titre disent plié et déplié. Un nom qui ouvre un élément est un
+  bouton de classe `link`.
+- Aide : derrière un seul « ? » (`HelpButton`) par page, bloc ou étape ; une conséquence s'écrit sous le
+  contrôle ou dans la notification, jamais seulement là. Pas de « ✓ Enregistré » : `SaveState` ne
+  parle que d'un échec.
+- Commandes de fenêtre : la barre d'onglets n'a que « ⤢ », à partir de deux zones ; « Diviser » et
+  « Ouvrir dans une fenêtre » sont dans le menu de l'onglet, le menu « Fenêtre » et au clavier.
+  `StatusBar` ne paraît que si un projet est partagé, qu'un mock tourne ou qu'une étape manuelle
+  attend. Les nouveautés du catalogue se lisent dans le catalogue, la palette des étapes et la commande
+  « Catalogue des étapes » de Ctrl+K.
+- Ce qui s'ouvre sous un champ (aide, étiquettes, « Couvre ») se place par `usePlacement` : sous lui,
+  dans la fenêtre, et il suit le défilement. Un texte coupé porte `v-title-if-cut`.
+- La fenêtre ne défile jamais, seuls ses volets défilent : `#app` retient ce qui leur échappe (un texte
+  masqué est en position absolue), et `screenshot` des e2e refuse une fenêtre qui défile.
+- Lecteurs d'écran (`tests/lecteurs.spec.ts`, `tests/a11y.ts`) : le nom d'une commande contient son
+  texte affiché ; deux textes voisins sont séparés par `{{ " " }}` ; un outil de souris qui double un
+  menu ou un raccourci (▶, « + » et « ⋯ » d'une ligne de l'arbre, × d'un onglet) est `aria-hidden` ; ce
+  qui défile sans contrôle est une région nommée qui prend le focus ; `useId()` pour tout identifiant
+  cité par `aria-*`. Avec « animations réduites », aucune transition.
 
 ## Page d'une requête
 
@@ -833,9 +890,10 @@ l'étude `docs/etude-catalogue-etapes.md` (catalogue synchronisé, non implémen
 - La source du catalogue est l'index signé de la V6 (section « Catalogue des étapes signé ») :
   seule REST reste une définition intégrée hors index (`steps/rest.json`).
 - Accueil (`FirstRun.vue`) et « Tous les projets » : une entrée « Essayer une étape » (`TryStep`,
-  « Auto ▾ » ou la nature choisie, « Essayer » en bouton secondaire, aide derrière « ? ») ; le
-  cœur reconnaît la nature (`steps_detect`, une méthode en tête passe dans le formulaire) ; la
-  nature choisie ouvre son formulaire sous l'entrée et réduit créer / importer à une ligne. Le
+  « Auto ▾ » ou la nature choisie, « Essayer » pour toute nature, plein quand une nature est choisie,
+  aide derrière « ? ») ; le cœur reconnaît la nature (`steps_detect`, une méthode en tête passe dans le
+  formulaire) ; la nature choisie ouvre son formulaire sous l'entrée et réduit créer / importer à une
+  ligne. Le
   formulaire est généré depuis la définition (`NatureForm.vue`), jamais écrit à la main par nature.
   Une ligne du tableau de « Tous les projets » ouvre son projet au clic et par Entrée ; le
   formulaire du premier lancement n'a que Nom et Dossier (le rangement est proposé ensuite).
@@ -1164,7 +1222,8 @@ Référence : `docs/plan-alignement-maquette.md`, lot E (AM36 à AM39 ; décisio
 - Un clic sur un dossier ordinaire ouvre sa vue (contenu `folder`, `FolderTab.vue`, en aperçu) ;
   son chevron le plie. La vue compte pour l'affichage sur `TreeNode` (`lib/tree.ts` :
   `folderSummary`, `testCount`) et les statuts ; « + Test » nomme le test sur place
-  (`tree_create_test` avec `name`).
+  (`tree_create_test` avec `name`). « Nouveau sous-dossier », « Étiquettes… », « Créer un template de ce
+  dossier » et « Copier la commande » sont sous son « ⋯ ».
 - Ordre d'un dossier : rang (`info.seq` d'une requête, du `folder.yml` d'un dossier), puis les
   dossiers avant les requêtes, puis le nom (`tree::read`). `tree_reorder` écrit les rangs de 1 à n
   (`folder.yml` créé conforme au besoin) ; ⋮⋮ se glisse ou se déplace par ↑ ↓, et un dépôt sur le
@@ -1345,9 +1404,11 @@ AC4, AC7, AC8 ; décision Q5).
   sauf une valeur déjà en clair sur le poste) ; ⋮⋮ réordonne la chaîne (glisser, ↑ ↓) ;
   « Copier depuis un autre projet… » (`environment_copy`, sans valeurs locales ni secrets) ;
   « Utilisation » : dernier run de l'environnement (`environment_usage`). L'actif est marqué,
-  « Utiliser » sur les autres, un seul « + Nouvel environnement ».
-- Une variable ajoutée (« + Variable », « + Variable locale » à valeur masquée, curseur dans le
-  nom) reste hors du brouillon tant que son nom et sa portée ne sont pas fixés : rien n'est écrit
+  « Utiliser » sur les autres, un seul « + Nouvel environnement » au bout de la liste. « Couleur »,
+  « + Certificat client… » et « Supprimer » sont sous le « ⋯ » de l'environnement choisi, « Copier
+  depuis un autre projet… » sous celui de la page.
+- Une variable ajoutée (« + Variable », action principale de la page ; sous son « ▾ », « + Variable
+  locale » à valeur masquée ; curseur dans le nom) reste hors du brouillon tant que son nom et sa portée ne sont pas fixés : rien n'est écrit
   avant (défaut 1 de l'étude des parcours). La portée proposée vient du cœur
   (`environment::proposed_scope`, commande `variable_scope` : locale pour un nom de secret). Même
   règle pour « Ajouter » d'une variable inconnue de l'éditeur (`UnknownVariables.vue` : valeur et
@@ -1468,9 +1529,9 @@ Référence : `docs/plan-v2.md`, lot B (cas ET1 à ET4, règle R4), écran 4.9-b
   (`TreeNode::Request.tags` : les siennes, puis celles des dossiers parents, sans doublon) : le
   filtre du référentiel, la recherche et les propositions de 4.9-a les prennent. Le fichier d'une
   requête ne garde que les siennes (`RequestDoc.tags`).
-- Vue d'un dossier (`FolderTab.vue`) : « Étiquettes du dossier » (`TagsEditor`), étiquettes de
-  chaque ligne, filtre par étiquettes (`lib/tags.ts` : `hasTags`, `taggedTests`, comptages
-  d'affichage) ; une ligne hors filtre est estompée par sa couleur (`--color-subtle`).
+- Vue d'un dossier (`FolderTab.vue`) : ses étiquettes dans la barre (`TagsEditor` `quiet`, montré quand
+  il en a ou par « Étiquettes… »), celles de chaque ligne, filtre par étiquettes sous « Filtrer ▾ »
+  (`lib/tags.ts` : `hasTags`, `taggedTests`, comptages d'affichage) ; une ligne hors filtre est estompée par sa couleur (`--color-subtle`).
 
 ## Ligne de commande
 
@@ -1526,7 +1587,9 @@ Q1, Q2, Q6, Q8, Q10, Q11), écrans 7.1-a à 7.1-e.
   n'affiche jamais un chemin ni un commit. `sync.json` (poste, R10) garde compte, branche,
   dernière vérification, changements reçus (pastilles) et secrets remis « à plus tard » (R15).
 - Interface : store `sync` (vérification au démarrage, toutes les 5 minutes et au retour sur la
-  fenêtre, Q6 ; `arnod://synchro`), `components/sync/` : `StatusBar` (montée par `AppShell`),
+  fenêtre, Q6 ; `arnod://synchro`), `components/sync/` : `StatusBar` (montée par `AppShell`, sa partie
+  « équipe » seulement pour un projet partagé ; « Partager avec l'équipe… » est sous le « ⋯ » du projet
+  et de son accueil),
   `SyncPanel` (7.1-b), `LinkDialog` (7.1-a), `ConflictDialog` (7.1-c), `MissingSecrets` (7.1-e),
   `TeamHistory` (« Équipe », sous le « ⋯ » de l'envoi, 7.1-d) ; pastilles dans `TreeRow` et `FolderTab`.
   Une récupération enregistre d'abord les brouillons (`useDrafts`). Barre d'état : sans rien à
@@ -1565,7 +1628,7 @@ Référence : `docs/plan-v4.md`, lots A à C (cas SC1 à SC10 ; règles R1 à R8
   glisse, Alt+↑ et Alt+↓ la déplacent) ou schéma (`FlowDiagram`, « Voir en schéma » du « ⋯ »,
   disposition par `lib/flowLayout.ts`) ; « + Étape » ajoute une requête, son « ▾ » une autre nature
   (`StepPicker`, combobox) ; « + » entre deux étapes ou sur un lien, dépôt depuis la palette ;
-  « Annuler l'insertion » (Ctrl+Z) et « Supprimer l'étape » dans le « ⋯ » de l'étape
+  « Annuler l'insertion » (Ctrl+Z) et « Supprimer » dans le « ⋯ » de l'étape
   (`useStepMenu`), « Si une étape échoue » (Arrêter le test, Continuer) dans celui du test.
 - Requête ou endpoint de la barre latérale déposé dans l'onglet du test (CG1 à CG3) : `TestTab`
   lit la place sous le pointeur (`StepList.placeAt`, trait entre deux étapes) ou la reçoit du
@@ -1628,7 +1691,10 @@ Référence : `docs/plan-v4.md`, lot E (cas AV1 à AV4, PR1, PR2 ; règles R13 �
   `afterEach`, `afterAll`), des étapes comme celles d'un test. Le run les groupe (R13) : « Avant le
   dossier » une fois avant ses tests directs (en échec : tests « non joués », comptés en échec),
   « Avant / Après chaque test » autour de chacun, « Après » joué même après un échec ;
-  `RunItem.hook` et `RunItem.folder` les désignent. Commandes `hooks_*`, `FolderHooks.vue`.
+  `RunItem.hook` et `RunItem.folder` les désignent. Commandes `hooks_*`, `FolderHooks.vue`. Une
+  modification passe par `flows.editHook` : montrée aussitôt, enregistrée à son tour (un appel à la
+  fois par dossier) et remise sur toute réponse qui ne la connaît pas encore ; n'écrivez jamais
+  d'après la dernière réponse du cœur.
 - Propriétés : `request.variables` du `folder.yml` (`folder_properties`, `folder_set_properties`,
   `FolderProperties.vue`), avec leur origine (ici, dossier parent, projet, environnement). Ordre à
   l'envoi (R15) : cas, variables d'exécution, valeurs du template, propriétés du plus proche au
@@ -1872,9 +1938,9 @@ Référence : `docs/plan-v6.md`, lot A (cas CA1 à CA4, règles R1 à R4 ; déci
   (`READY_ENGINES`, `ssh` depuis le lot G). Champ `secret` : masqué, gardé au coffre.
 - Commandes `steps_catalog(project)`, `steps_check`, `steps_seen`, `steps_pin` (émet
   `arnod://projet` en portée `steps`). Interface : store `steps` (`loadFor`, `viewOf`, `pin`,
-  `news`), « Catalogue · N nouveautés » de `StatusBar`, `StepsCatalog.vue` (vue pleine
-  `navigation.showSteps(projet)`, onglets, fiche, « Annuler »), `StepPicker` avec `project`
-  (bandeau, natures du catalogue). Faux cœur : `tests/fakeSteps.ts` lit l'index embarqué.
+  `news`), `StepsCatalog.vue` (vue pleine `navigation.showSteps(projet)`, barre commune, liste, fiche à
+  la demande, « Annuler »), `StepPicker` avec `project` (bandeau des nouveautés, natures du
+  catalogue), commande « Catalogue des étapes » de Ctrl+K (`lib/paletteCommands.ts`). Faux cœur : `tests/fakeSteps.ts` lit l'index embarqué.
 
 ## Moteur WASM et nature SQL
 
@@ -1899,7 +1965,7 @@ Référence : `docs/plan-v6.md`, lot B (cas NA1, règles R2, R5, R6), écran 2.1
 - Essai depuis l'accueil : une nature dont le module est embarqué est `trial` et reconnue
   (`steps::trial_natures`) ; `steps_run` la joue hors du fil du runtime et rend `StepRunResult`
   (résumé, message et code, tableau). Rien n'est gardé ; une variable `{{…}}` est refusée.
-  Interface : `TryStep` (bouton de la nature, « Exécution en cours… »), `StepRunOutput.vue` ; faux
+  Interface : `TryStep` (« Essayer », « Exécution en cours… »), `StepRunOutput.vue` ; faux
   cœur : `runStep` de `tests/fakeSteps.ts`.
 
 ## Nature Kafka
@@ -2266,8 +2332,8 @@ Référence : `docs/plan-v8.md`, lot B (cas TB1 à TB5, règles R5, R6), écrans
 - Export (TB5) : `export_doc` donne un `report::doc::Doc` (titre, chiffres, tableaux), écrit en
   HTML autonome ou en PDF (`report/pdf.rs`) ; sélecteur natif appelé depuis Rust
   (`recette_dashboard_export`).
-- Interface : un onglet par projet (contenu `dashboard`, `DashboardTab` : fil d'Ariane et
-  « Exporter ▾ »), niveau gardé par le store `dashboard` ; `DashboardProducts` (6.7-a),
+- Interface : un onglet par projet (contenu `dashboard`, `DashboardTab` : fil d'Ariane, « Exporter »
+  sous « ⋯ »), niveau gardé par le store `dashboard` ; `DashboardProducts` (6.7-a),
   `DashboardProduct` (6.7-b), `DashboardVersion` (6.5-b bis), `DashboardFailures` (6.7-d) ;
   entrée `DashboardEntry` en tête des sections du projet dès qu'il a des produits. Affichage dans
   `lib/dashboard.ts` (pur). Faux cœur : `tests/fakeDashboard.ts` (vues de la maquette).

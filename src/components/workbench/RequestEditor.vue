@@ -43,18 +43,20 @@ import StepLinks from "@/components/flow/StepLinks.vue";
 import StepOperation from "@/components/flow/StepOperation.vue";
 import TeamHistory from "@/components/sync/TeamHistory.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import EditableTitle from "@/components/ui/EditableTitle.vue";
 import LockIcon from "@/components/ui/LockIcon.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MoreMenu from "@/components/ui/MoreMenu.vue";
+import TabRow from "@/components/ui/TabRow.vue";
+import type { RowTab } from "@/components/ui/tabs";
 import AssertionsEditor from "@/components/workbench/AssertionsEditor.vue";
 import AuthEditor from "@/components/workbench/AuthEditor.vue";
+import BarEnvironment from "@/components/workbench/BarEnvironment.vue";
 import BodyEditor from "@/components/workbench/BodyEditor.vue";
 import CookiesSection from "@/components/workbench/CookiesSection.vue";
 import CurlWindow from "@/components/workbench/CurlWindow.vue";
 import DataEditor from "@/components/workbench/DataEditor.vue";
 import DynamicValuesMenu from "@/components/workbench/DynamicValuesMenu.vue";
-import EnvironmentChip from "@/components/workbench/EnvironmentChip.vue";
 import GraphqlEditor from "@/components/workbench/GraphqlEditor.vue";
 import PairsEditor from "@/components/workbench/PairsEditor.vue";
 import SecretNotice from "@/components/workbench/SecretNotice.vue";
@@ -70,7 +72,6 @@ import WebsocketEditor from "@/components/workbench/WebsocketEditor.vue";
 import { useAddToTest } from "@/composables/useAddToTest";
 import { useGuard } from "@/composables/useGuard";
 import { useNarrow } from "@/composables/useNarrow";
-import { useSidebarVisible } from "@/composables/useSidebarVisible";
 import { useStepMenu } from "@/composables/useStepMenu";
 import { emptyVariant, isBlankBody } from "@/lib/body";
 import {
@@ -84,7 +85,6 @@ import {
 import { awaitsOperation, chainLinks, type StepPlace } from "@/lib/flow";
 import type { StepSource } from "@/lib/requestDrag";
 import { formatCombo } from "@/lib/shortcuts";
-import { onTablistKeydown } from "@/lib/tablist";
 import { findFolder, testOf } from "@/lib/tree";
 import { pathParamNames } from "@/lib/url";
 import { KNOWN_VARIABLES, vVariables } from "@/lib/variables";
@@ -99,7 +99,6 @@ import { useSidebarStore } from "@/stores/sidebar";
 import { useSyncStore } from "@/stores/sync";
 import { useToastStore } from "@/stores/toasts";
 import { useTransferStore } from "@/stores/transfer";
-import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { HttpMethod, Pair, RequestDoc, TreeNode, UnknownVariable } from "@/types/ipc";
 
@@ -128,7 +127,6 @@ const datasets = useDatasetsStore();
 const transfer = useTransferStore();
 const editorView = useEditorViewStore();
 const flows = useFlowsStore();
-const windows = useWindowsStore();
 const toasts = useToastStore();
 const guard = useGuard();
 const editor = computed(() => workbench.editors[props.editorKey] ?? null);
@@ -206,15 +204,7 @@ const narrow = useNarrow(() => editorRoot.value, 35);
  * L'environnement se lit déjà sous le projet, dans l'en-tête d'une fenêtre détachée (R7) ou dans la
  * barre du test ou du contrat qui montre la requête.
  */
-const { shows } = useSidebarVisible();
-const showEnvironment = computed(
-  () =>
-    editor.value !== null &&
-    !props.step &&
-    !props.inContract &&
-    windows.kind === "main" &&
-    !shows(editor.value.projectId),
-);
+const showEnvironment = computed(() => !props.step && !props.inContract);
 
 const tagsEditor = useTemplateRef<InstanceType<typeof TagsEditor>>("tagsEditor");
 
@@ -319,7 +309,7 @@ const folders = computed(() => {
   return found;
 });
 
-/** Place d'une étape : « Monter », « Descendre », « Supprimer l'étape » (PT6). */
+/** Place d'une étape : « Monter », « Descendre », « Supprimer » (PT6). */
 const stepMenu = useStepMenu(() =>
   editor.value && props.step
     ? { projectId: editor.value.projectId, test: props.step.test, id: props.step.id }
@@ -377,7 +367,7 @@ const menuItems = computed<MenuItem[]>(() => {
   else
     items.push({
       id: "delete",
-      label: "Mettre à la corbeille",
+      label: "Supprimer",
       tone: "danger",
       separatorBefore: true,
     });
@@ -470,9 +460,14 @@ const notice = computed<
     return { kind: "error", text: "Non enregistré", title: current.saveError ?? undefined };
   }
   const held = current.secretHold ? inputs.pendingSecrets(props.editorKey)[0] : undefined;
-  if (held) return { kind: "held", text: `Non enregistré : choisissez où va le ${held.label}` };
+  // À l'étroit, le début de l'avis : la suite est dans son infobulle, le nom reste lisible.
+  const brief = (kind: "held" | "reloaded", start: string, rest: string) =>
+    narrow.value
+      ? { kind, text: start, title: `${start}${rest}` }
+      : { kind, text: `${start}${rest}` };
+  if (held) return brief("held", "Non enregistré", ` : choisissez où va le ${held.label}`);
   if (current.reloaded && current.saveState === "saved") {
-    return { kind: "reloaded", text: "⟳ Rechargé depuis le disque" };
+    return brief("reloaded", "⟳ Rechargé", " depuis le disque");
   }
   return changedSinceSent.value ? { kind: "unsent" } : null;
 });
@@ -595,11 +590,11 @@ function setMethod(method: HttpMethod): void {
 // --- Copier en cURL (5.1-b quater, RA2) ------------------------------------------------
 
 const curlWindow = useTemplateRef<InstanceType<typeof CurlWindow>>("curlWindow");
-const menuButton = useTemplateRef<HTMLButtonElement>("menuButton");
+const more = useTemplateRef<InstanceType<typeof MoreMenu>>("more");
 
 /** Depuis le menu ⋯ ou Ctrl+Maj+C : la commande est copiée, et montrée sous ⋯. */
 function copyAsCurl(): void {
-  void curlWindow.value?.open(menuButton.value);
+  void curlWindow.value?.open(more.value?.button ?? null);
 }
 
 /**
@@ -741,8 +736,16 @@ function isEmpty(id: EditorTab): boolean {
 }
 
 /** Onglets de la rangée : les fixes, puis la section de ⋯ choisie (4.7-a). */
-const rowTabs = computed<EditorTab[]>(() =>
+const rowIds = computed<EditorTab[]>(() =>
   tabSet.value.more.includes(tab.value) ? [...tabSet.value.shown, tab.value] : tabSet.value.shown,
+);
+const rowTabs = computed<RowTab<EditorTab>[]>(() =>
+  rowIds.value.map((id) => ({
+    id,
+    label: TAB_LABELS[id],
+    count: countOf(id),
+    empty: isEmpty(id),
+  })),
 );
 /** Section de ⋯ qui porte un contenu de la requête ; l'historique de l'équipe n'en est pas un. */
 function isFilled(id: EditorTab): boolean {
@@ -761,7 +764,7 @@ const moreItems = computed<MenuItem[]>(() =>
 );
 /** ⋯ porte le nombre de ses sections qui ont du contenu, sans celle que la rangée montre (R3). */
 const moreFilled = computed(
-  () => tabSet.value.more.filter((id) => !rowTabs.value.includes(id) && isFilled(id)).length,
+  () => tabSet.value.more.filter((id) => !rowIds.value.includes(id) && isFilled(id)).length,
 );
 
 function tabElementId(id: EditorTab): string {
@@ -877,10 +880,9 @@ watch(
         <span class="editor__spacer" />
         <TrialFiling v-if="inbox && request.contract" :editor-key="editorKey" />
         <!-- X8, R7 : l'environnement, seulement quand la barre latérale ne le montre pas. -->
-        <EnvironmentChip
+        <BarEnvironment
           v-if="editor && showEnvironment"
           :project-id="editor.projectId"
-          variant="title"
           :reduced="narrow"
         />
         <!-- Rien quand tout est enregistré (Q4) ; `data-save` garde l'état d'enregistrement. -->
@@ -889,9 +891,9 @@ watch(
             <span class="editor__dot" aria-hidden="true">●</span>
             <span>{{ narrow ? "Modifié" : "Modifié depuis l'envoi" }}</span>
             <span aria-hidden="true">·</span>
-            <button type="button" class="link" @click="workbench.revertToSent(editorKey)">
+            <BaseButton variant="link" @click="workbench.revertToSent(editorKey)">
               Revenir<span class="visually-hidden"> à la version envoyée</span>
-            </button>
+            </BaseButton>
           </p>
           <p
             v-else-if="notice"
@@ -900,33 +902,27 @@ watch(
             :title="notice.title"
           >
             {{ notice.text }}
-            <button v-if="notice.kind === 'error'" type="button" class="link" @click="retrySave">
+            <BaseButton v-if="notice.kind === 'error'" variant="link" @click="retrySave">
               Réessayer
-            </button>
+            </BaseButton>
           </p>
         </div>
         <AddToTestMenu v-if="addsInTitle" small :source="stepSource" />
-        <BaseMenu :items="menuItems" :label="actionsLabel" align="end" @select="onMenu">
-          <template #trigger="{ attrs }">
-            <button
-              v-bind="attrs"
-              ref="menuButton"
-              type="button"
-              class="editor__menu"
-              :aria-label="actionsLabel"
-              :title="actionsLabel"
-            >
-              ⋯
-            </button>
-          </template>
-        </BaseMenu>
+        <MoreMenu
+          ref="more"
+          class="editor__menu"
+          edge
+          :items="menuItems"
+          :label="actionsLabel"
+          @select="onMenu"
+        />
         <CurlWindow ref="curlWindow" :editor-key="editorKey" />
       </div>
       <p v-if="showDescription" class="editor__about">
         <input
           ref="descriptionInput"
           v-model="request.description"
-          class="editor__description"
+          class="editor__description field--quiet"
           type="text"
           autocomplete="off"
           aria-label="Description de la requête"
@@ -938,7 +934,7 @@ watch(
       </p>
 
       <form class="editor__line" @submit.prevent="workbench.send(editorKey)">
-        <span class="editor__address">
+        <span class="editor__address field-group">
           <!-- V3 lot A (4.5-a) : une requête GraphQL part toujours en POST (R5), marquée GQL. -->
           <span v-if="isGraphql" class="editor__method editor__method--gql" title="Requête GraphQL"
             >GQL</span
@@ -972,7 +968,7 @@ watch(
             ref="urlInput"
             v-model="request.url"
             v-variables="known"
-            class="editor__url"
+            class="editor__url field--bare"
             type="text"
             spellcheck="false"
             autocomplete="off"
@@ -1040,51 +1036,29 @@ watch(
       <div class="editor__send" role="group" aria-label="Envoi">
         <!-- R3 : un ensemble fixe par nature, puis ⋯ ; la section choisie dans ⋯ rejoint la rangée.
              Un onglet vide est estompé. -->
-        <div class="editor__tabbar">
-          <div
-            role="tablist"
-            aria-label="Sections de la requête"
-            class="editor__tabs"
-            @keydown="onTablistKeydown"
-          >
-            <button
-              v-for="t in rowTabs"
-              :id="tabElementId(t)"
-              :key="t"
-              type="button"
-              role="tab"
-              class="editor__tab"
-              :class="{ 'editor__tab--empty': tab !== t && isEmpty(t) }"
-              :aria-selected="tab === t"
-              :aria-controls="ids.panel"
-              :tabindex="tab === t ? 0 : -1"
-              @click="tab = t"
-            >
-              {{ TAB_LABELS[t] }}
-              <span v-if="countOf(t)" class="editor__badge">{{ countOf(t) }}</span>
-            </button>
-          </div>
-          <BaseMenu :items="moreItems" label="Autres sections de la requête" @select="choose">
-            <template #trigger="{ attrs }">
-              <button
-                v-bind="attrs"
-                type="button"
-                class="editor__more"
-                :aria-label="
-                  moreFilled > 0
-                    ? `Plus de sections, dont ${moreFilled} avec du contenu`
-                    : 'Plus de sections'
-                "
-                title="Plus de sections"
-              >
-                ⋯
-                <span v-if="moreFilled > 0" class="editor__badge" aria-hidden="true">{{
-                  moreFilled
-                }}</span>
-              </button>
-            </template>
-          </BaseMenu>
-        </div>
+        <TabRow
+          v-model="tab"
+          label="Sections de la requête"
+          :tabs="rowTabs"
+          :panel="ids.panel"
+          :tab-id="tabElementId"
+          tab-class="editor__tab"
+        >
+          <MoreMenu
+            class="editor__more"
+            :items="moreItems"
+            label="Autres sections de la requête"
+            hint="Plus de sections"
+            :spoken="
+              moreFilled > 0
+                ? `Plus de sections, dont ${moreFilled} avec du contenu`
+                : 'Plus de sections'
+            "
+            align="start"
+            :count="moreFilled"
+            @select="choose"
+          />
+        </TabRow>
 
         <div
           :id="ids.panel"
@@ -1312,7 +1286,7 @@ watch(
 }
 
 .editor__opener {
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   font: inherit;
@@ -1380,62 +1354,21 @@ watch(
   font-size: var(--text-caption);
 }
 
-.editor__menu,
-.editor__more {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--control-sm);
-  min-height: var(--control-sm);
-  padding: 0 0.25rem;
-  border: 0;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body-large);
-  line-height: 1;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-/* Le glyphe s'aligne sur le bord droit de la page. */
-.editor__menu {
-  margin-right: -0.375rem;
-}
-
-:is(.editor__menu, .editor__more):is(:hover, [aria-expanded="true"]) {
-  color: var(--color-text);
-  background-color: var(--color-chip);
-}
-
 /* La description, sous le titre quand elle existe : un clic la modifie. */
 .editor__about {
   margin: -0.375rem 0 0 -0.25rem;
 }
 
 .editor__description {
-  box-sizing: border-box;
   width: 100%;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0.125rem 0.25rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  font: inherit;
   font-size: var(--text-body);
   color: var(--color-muted);
-  background-color: transparent;
-}
-
-.editor__description:hover {
-  border-color: var(--color-border);
 }
 
 .editor__description:focus {
-  border-color: var(--color-focus);
-  outline: none;
   color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 /* Zone étroite (jusqu'à 280 px, Z4) : le bouton passe sous l'adresse. */
@@ -1445,45 +1378,22 @@ watch(
   gap: 0.5rem;
 }
 
-.editor__docs,
-.path-param__input {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
-}
-
 /* La méthode et l'adresse forment un seul champ, à la hauteur d'« Envoyer » (5.1-b). */
 .editor__address {
-  display: flex;
   flex: 1 1 12rem;
   min-width: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-}
-
-.editor__method,
-.editor__url {
-  box-sizing: border-box;
-  min-height: calc(var(--control-md) - 2px);
-  border: 0;
-  font: inherit;
-  color: var(--color-text);
 }
 
 .editor__method {
   flex: none;
   padding-block: 0;
   padding-right: 1.75rem;
-  border-right: 1px solid var(--color-border);
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  border: 0;
+  border-radius: calc(var(--radius-md) - 1px) 0 0 calc(var(--radius-md) - 1px);
   font: 600 var(--text-body) var(--font-mono);
   background-color: var(--color-sidebar);
+  align-self: stretch;
+  min-height: 0;
 }
 
 .editor__method--get {
@@ -1516,11 +1426,8 @@ watch(
   flex: 1;
   width: 100%;
   min-width: 0;
-  padding: 0 0.625rem;
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  border-left: 1px solid var(--color-border);
   font-family: var(--font-mono);
-  font-size: var(--text-body);
-  background-color: var(--color-surface);
 }
 
 .editor__lock {
@@ -1562,74 +1469,6 @@ watch(
 .editor--stacked .editor__receive {
   border-top: 1px solid var(--color-border);
   border-left: 0;
-}
-
-/* Les onglets et ⋯ sur une rangée ; volet étroit : les onglets défilent. */
-.editor__tabbar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.editor__tabs {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: nowrap;
-  gap: 0.8125rem;
-  min-width: 0;
-  margin-inline: -0.25rem;
-  padding-inline: 0.25rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.editor__tabs::-webkit-scrollbar {
-  display: none;
-}
-
-/*
- * Material : un onglet se souligne quand il est choisi, sans fond. Le trait a la largeur du texte ;
- * le contour de focus passe à 4 px de lui.
- */
-.editor__tab {
-  flex: none;
-  min-height: 2.25rem;
-  margin-inline: -0.25rem;
-  padding: 0 0.25rem;
-  white-space: nowrap;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  font: inherit;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-  cursor: pointer;
-}
-
-.editor__tab:hover {
-  color: var(--color-text);
-}
-
-/* Un onglet vide est estompé par sa couleur, jamais retiré (X1). */
-.editor__tab--empty {
-  color: var(--color-subtle);
-}
-
-.editor__tab[aria-selected="true"] {
-  font-weight: 600;
-  color: var(--color-text);
-  background: linear-gradient(var(--color-accent), var(--color-accent)) content-box no-repeat
-    bottom / 100% 2px;
-}
-
-.editor__badge {
-  margin-left: 0.25rem;
-  padding: 0 0.375rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-caption);
-  background: var(--color-chip);
 }
 
 /* Le contenu défile jusqu'aux bords du volet, qui laisse la place des contours de focus. */
@@ -1678,9 +1517,6 @@ watch(
 /* En-têtes hérités et ajoutés à l'envoi : lus, pas modifiables ici. */
 .caption {
   margin: 0.25rem 0 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
 }
 
 .caption__count {
@@ -1752,32 +1588,8 @@ watch(
   color: var(--color-muted);
 }
 
-.link {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: var(--text-body);
-  font-weight: 600;
-  color: var(--color-link);
-  cursor: pointer;
-}
-
-:is(
-  .editor__docs,
-  .path-param__input,
-  .editor__more,
-  .editor__menu,
-  .editor__opener,
-  .link
-):focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-/* Méthode et adresse dans un même cadre : le contour reste dedans. */
-.editor__tab:focus-visible,
-:is(.editor__method, .editor__url):focus-visible {
+/* La méthode, dans le cadre de l'adresse : son contour reste dedans. */
+.editor__method:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }

@@ -13,6 +13,14 @@ import { click, openEditorTab, openProject, openResponseTab, plainClients } from
 
 let app: AppWrapper | undefined;
 
+/** Variantes du corps, celle qui est choisie entre crochets. */
+function variants(within: AppWrapper): string[] {
+  return within.findAll(".body__variants .segments__item").map((item) => {
+    const chosen = item.get<HTMLInputElement>("input").element.checked;
+    return chosen ? `[${item.text()}]` : item.text();
+  });
+}
+
 /** Laisse passer l'enregistrement automatique (EP1). */
 async function waitAutosave(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));
@@ -43,7 +51,7 @@ describe("éditer et envoyer une requête", () => {
       core.commands().indexOf("request_send"),
     );
     expect(app.get(".result__facts").text()).toContain("200 OK");
-    const verdict = app.get(".result__tab .result__badge--ok");
+    const verdict = app.get(".result__tab .tab-row__count--ok");
     expect(verdict.text()).toBe("✓ 1");
     expect(app.get(".response .code").text()).toContain('"name": "Alice"');
   });
@@ -200,7 +208,7 @@ describe("éditer et envoyer une requête", () => {
     expect(state.attributes("data-save")).toBe("error");
     expect(state.text().replace(/\s+/g, " ")).toBe("Non enregistré Réessayer");
     expect(state.get(".editor__notice--error").attributes("title")).toBe("Disque plein.");
-    await click(app, ".editor__state .link", "Réessayer");
+    await click(app, ".editor__state button", "Réessayer");
     expect(state.attributes("data-save")).toBe("saved");
     expect(state.text()).toBe("");
     expect(core.workbench.requests.get("sante.yml")?.url).toBe("{{baseUrl}}/sante");
@@ -266,7 +274,7 @@ describe("éditer et envoyer une requête", () => {
       "Dupliquer",
       "Copier ou déplacer…",
       "Déplacer vers▸",
-      "Mettre à la corbeille",
+      "Supprimer",
     ]);
     await app
       .findAll('[role="menuitem"]')
@@ -311,7 +319,7 @@ describe("éditer et envoyer une requête", () => {
     expect(app.find(".body__add").exists()).toBe(false);
     await app.get(".body__type").setValue("json");
     await app.get(".body__content").setValue('{ "qty": 2 }');
-    // Un seul corps : pas de pastille ; « + Variante » en ajoute un second, et les nomme.
+    // Un seul corps : pas de choix ; « + Variante » en ajoute un second, et les nomme.
     expect(app.find(".body__variants").exists()).toBe(false);
     await click(app, ".body__add", "+ Variante");
     // X4 : le curseur est dans le nom de la nouvelle ; Échap garde celui proposé.
@@ -319,16 +327,18 @@ describe("éditer et envoyer une requête", () => {
     expect(document.activeElement).toBe(name().element);
     expect(name().element.value).toBe("Variante 2");
     await name().trigger("keydown", { key: "Escape" });
-    const chips = () => app?.findAll(".body__variant") ?? [];
-    expect(chips().map((c) => c.text())).toEqual(["Variante 1", "Variante 2 ▾"]);
-    expect(chips()[1]?.attributes("aria-pressed")).toBe("true");
-    // La pastille choisie a son menu : « Renommer » y remet le curseur, Entrée valide.
-    await click(app, '.body__variant[aria-pressed="true"]');
+    expect(variants(app)).toEqual(["Variante 1", "[Variante 2]"]);
+    // La variante choisie a son « ⋯ » : « Renommer » y remet le curseur, Entrée valide.
+    await click(app, '[aria-label="Actions de la variante « Variante 2 »"]');
     await click(app, '[role="menuitem"]', "Renommer");
     expect(document.activeElement).toBe(name().element);
     await name().setValue("Vide");
     await name().trigger("keydown", { key: "Enter" });
-    expect(chips()[1]?.text()).toBe("Vide ▾");
+    expect(variants(app)).toEqual(["Variante 1", "[Vide]"]);
+    // Une variante se choisit d'un clic : son contenu suit.
+    await app.get('.body__variants input[value="0"]').setValue(true);
+    expect((app.get(".body__content").element as HTMLTextAreaElement).value).toBe('{ "qty": 2 }');
+    await app.get('.body__variants input[value="1"]').setValue(true);
     await app.get(".body__content").setValue("{}");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
@@ -344,7 +354,7 @@ describe("éditer et envoyer une requête", () => {
     ]);
   });
 
-  it("une variante se supprime par son menu, « Annuler » la remet à sa place (RA4)", async () => {
+  it("une variante se supprime par son « ⋯ », « Annuler » la remet à sa place (RA4)", async () => {
     ({ app } = await openProject((core) => {
       const request = newRequest("Payer", { method: "POST" });
       request.body = {
@@ -363,18 +373,17 @@ describe("éditer et envoyer une requête", () => {
       core.workbench.requests.set("payer.yml", request);
     }));
     await click(app, '[role="treeitem"]', "Payer");
-    const chips = () => app?.findAll(".body__variant").map((c) => c.text()) ?? [];
-    expect(chips()).toEqual(["Nominal ▾", "Montant nul"]);
-    await click(app, '.body__variant[aria-pressed="true"]');
-    await click(app, '[role="menuitem"]', "Supprimer la variante");
-    // Une variante reste, nommée : elle garde sa pastille et son contenu.
-    expect(chips()).toEqual(["Montant nul ▾"]);
+    expect(variants(app)).toEqual(["[Nominal]", "Montant nul"]);
+    await click(app, '[aria-label="Actions de la variante « Nominal »"]');
+    await click(app, '[role="menuitem"]', "Supprimer");
+    // Une variante reste, nommée : elle garde son nom et son contenu.
+    expect(variants(app)).toEqual(["[Montant nul]"]);
     expect((app.get(".body__content").element as HTMLTextAreaElement).value).toBe(
       '{ "amount": 1 }',
     );
     expect(app.get(".toast__message").text()).toBe("Variante « Nominal » supprimée.");
     await click(app, ".toast__action", "Annuler");
-    expect(chips()).toEqual(["Nominal ▾", "Montant nul"]);
+    expect(variants(app)).toEqual(["[Nominal]", "Montant nul"]);
     expect((app.get(".body__content").element as HTMLTextAreaElement).value).toBe(
       '{ "amount": 0 }',
     );
@@ -386,13 +395,18 @@ describe("éditer et envoyer une requête", () => {
     await click(app, '[role="treeitem"]', "Santé");
     // R3 : « Réglages » est rangé dans ⋯.
     await openEditorTab(app, "Réglages");
-    const timeout = app.get('[aria-labelledby="setting-timeoutMs"]');
-    const choices = timeout.findAll("button");
-    expect(choices.map((b) => b.text())).toEqual(["Hérité · 30 s", "5 s", "10 s", "60 s", "Aucun"]);
-    expect(choices[0]?.attributes("aria-pressed")).toBe("true");
-    await choices[1]?.trigger("click");
-    const follow = app.get('[aria-labelledby="setting-followRedirects"]').findAll("button");
-    await follow[2]?.trigger("click");
+    const timeout = app.get('[data-setting="timeoutMs"]');
+    expect(timeout.findAll(".segments__item").map((item) => item.text())).toEqual([
+      "Hérité · 30 s",
+      "5 s",
+      "10 s",
+      "60 s",
+      "Aucun",
+    ]);
+    const radios = timeout.findAll<HTMLInputElement>("input");
+    expect(radios[0]?.element.checked).toBe(true);
+    await radios[1]?.setValue(true);
+    await app.get('[data-setting="followRedirects"] input[value="false"]').setValue(true);
     await waitAutosave();
     expect(core.workbench.requests.get("sante.yml")?.settings).toEqual({
       timeoutMs: 5000,

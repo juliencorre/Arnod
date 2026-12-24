@@ -179,8 +179,8 @@ async function removeCase(): Promise<void> {
 
 .cases__arrow,
 .cases__chip {
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-md);

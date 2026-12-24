@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   criterionLabels,
+  criticalUncovered,
   draftOf,
   filterRows,
   folderLabel,
@@ -118,7 +119,9 @@ describe("exigences : affichage (pur)", () => {
     ]);
     expect(filterRows(list, { ...base, text: "jeton OBLIG" })).toHaveLength(1);
     expect(filterRows(list, { ...base, text: "securite" })).toHaveLength(0);
-    expect(summary(list)).toBe("3 exigences dont 2 en vigueur · 1 couverte · 1 critique sans test");
+    expect(summary(list)).toBe("3 exigences dont 2 en vigueur · 1 couverte");
+    expect(criticalUncovered(list)).toBe("1 critique sans test");
+    expect(criticalUncovered(list.slice(0, 1))).toBe("");
   });
 
   it("un critère nouveau montre l'identifiant qu'il prendra (R5)", () => {
@@ -164,10 +167,13 @@ describe("exigences : barre latérale et référentiel (6.2-a, EX1)", () => {
       "EX-EXP-002Réponse en moins de 500 ms",
     );
     await click(app, ".reqs__row--all", "Toutes les exigences");
-    expect(app.find(".reqtab__title").text()).toBe("Exigences");
-    expect(app.find(".reqtab__head").text()).toContain(
-      "Boutique · 8 exigences dont 7 en vigueur · 2 couvertes · 1 critique sans test",
-    );
+    expect(app.find(".reqtab .page-bar__title").text()).toBe("Exigences");
+    expect(app.findAll(".reqtab .fact").map((f) => f.text())).toEqual([
+      "8 exigences dont 7 en vigueur · 2 couvertes",
+      "1 critique sans test",
+    ]);
+    // Un seul produit : rien à choisir.
+    expect(app.find(".reqtab [aria-label='Produit']").exists()).toBe(false);
     // Une terminée n'est montrée que sur demande, grisée.
     expect(ids(app)).not.toContain("EX-PAI-008");
     await app.find(".reqtab__check input").setValue(true);
@@ -177,7 +183,7 @@ describe("exigences : barre latérale et référentiel (6.2-a, EX1)", () => {
     expect(ended?.text()).toContain("v1 → v2");
     expect(ended?.text()).toContain("Terminée");
     // Filtres : type et texte.
-    await click(app, ".reqtab__type", "Sécurité");
+    await click(app, ".reqtab__types label", "Sécurité");
     expect(ids(app)).toEqual(["EX-SEC-003", "EX-SEC-007", "EX-SEC-011"]);
     await app.find(".reqtab__search").setValue("commandes");
     expect(ids(app)).toEqual(["EX-SEC-007"]);
@@ -191,11 +197,13 @@ describe("exigences : barre latérale et référentiel (6.2-a, EX1)", () => {
     expect(app.find("section.reqs").exists()).toBe(false);
   });
 
-  it("« + Dossier » nomme un dossier sur place", async () => {
+  it("« Nouveau dossier » nomme un dossier sur place", async () => {
     const { app, core } = await withRequirements();
     await click(app, ".reqs__row--all", "Toutes les exigences");
-    await click(app, ".reqtab__head button", "+ Dossier");
+    await click(app, ".reqtab .page-bar button", "⋯");
+    await menu("Nouveau dossier");
     const input = app.find(".reqtab__new input");
+    expect(document.activeElement).toBe(input.element);
     await input.setValue("Réglementaire");
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
@@ -204,12 +212,17 @@ describe("exigences : barre latérale et référentiel (6.2-a, EX1)", () => {
 });
 
 describe("exigences : un dossier (6.2-a bis)", () => {
-  it("montre ses sous-dossiers et ses exigences ; le menu ⋯ renomme (F2)", async () => {
+  it("montre ses sous-dossiers et ses exigences ; il se renomme dans la barre (F2)", async () => {
     const { app, core } = await withRequirements();
     await click(app, ".reqs__row--folder", "Paiement");
     await click(app, ".reqtab__link--folder", "Fractionné");
-    expect(app.find(".reqtab__title").text()).toBe("Fractionné");
-    expect(app.find(".reqtab__head").text()).toContain(
+    const title = app.get<HTMLInputElement>(".reqtab .page-bar__title input");
+    expect(title.element.value).toBe("Fractionné");
+    expect(app.findAll(".reqtab .page-bar__crumb").map((c) => c.text())).toEqual([
+      "Exigences",
+      "Paiement",
+    ]);
+    expect(app.find(".reqtab .page-bar").text()).toContain(
       "1 sous-dossier · 1 exigence dont 0 en vigueur",
     );
     expect(app.find(".reqtab__folder").text()).toContain("Échéances");
@@ -217,9 +230,9 @@ describe("exigences : un dossier (6.2-a bis)", () => {
     expect(ids(app)).toEqual(["EX-PAI-008"]);
     await app.find(".reqtab").trigger("keydown", { key: "F2" });
     await flushPromises();
-    const input = app.find(".reqtab__rename");
-    await input.setValue("En plusieurs fois");
-    await input.trigger("keydown", { key: "Enter" });
+    expect(document.activeElement).toBe(title.element);
+    await title.setValue("En plusieurs fois");
+    await title.trigger("blur");
     await flushPromises();
     const folders = core.requirements.projects[BOUTIQUE_TESTS]?.folders;
     expect(folders?.has("Paiement/En plusieurs fois/Échéances")).toBe(true);
@@ -227,15 +240,17 @@ describe("exigences : un dossier (6.2-a bis)", () => {
       "Paiement/En plusieurs fois/Échéances",
     );
     // L'onglet suit le dossier renommé.
-    expect(app.find(".reqtab__title").text()).toBe("En plusieurs fois");
+    expect(app.get<HTMLInputElement>(".reqtab .page-bar__title input").element.value).toBe(
+      "En plusieurs fois",
+    );
   });
 
-  it("« Supprimer le dossier… » range ses exigences dans le parent ; « Annuler » remet tout", async () => {
+  it("« Supprimer » un dossier range ses exigences dans le parent ; « Annuler » remet tout", async () => {
     const { app, core } = await withRequirements();
     await click(app, ".reqs__row--folder", "Sécurité");
     await click(app, ".reqtab__link--folder", "Accès");
-    await click(app, ".reqtab__head button", "⋯");
-    await menu("Supprimer le dossier");
+    await click(app, ".reqtab .page-bar button", "⋯");
+    await menu("Supprimer");
     const dialog = app.find("dialog[open]");
     expect(dialog.text()).toContain("Supprimer le dossier « Accès » ?");
     expect(dialog.find("[aria-selected='true']").text()).toContain("Sécurité");
@@ -251,13 +266,15 @@ describe("exigences : nouvelle exigence (6.2-a ter)", () => {
   it("identifiant proposé d'après les voisins, version en cours ; crée et ouvre", async () => {
     const { app, core } = await withRequirements();
     await click(app, ".reqs__row--folder", "Paiement");
-    await click(app, ".reqtab__head button", "+ Exigence");
-    expect(app.find(".req__title").text()).toBe("Nouvelle exigence");
+    await click(app, ".reqtab .page-bar button", "+ Exigence");
+    expect(app.find(".req .state-tag").text()).toBe("Nouvelle");
+    // Le curseur attend l'intitulé, dans la barre.
+    expect(document.activeElement).toBe(app.get(".req__entry").element);
     const id = app.find(".req__form input.req__mono");
     expect((id.element as HTMLInputElement).value).toBe("EX-PAI-016");
     const selects = app.findAll(".req__form .req__field select");
     expect((selects[1]?.element as HTMLSelectElement).selectedOptions[0]?.text).toBe("v3");
-    await app.find(".reqform__title").setValue("Prévenir avant chaque prélèvement");
+    await app.find(".req__entry").setValue("Prévenir avant chaque prélèvement");
     const criteria = app.findAll(".reqform__criterion input");
     await criteria[0]?.setValue("E-mail trois jours avant");
     await click(app, ".reqform button", "+ Critère");
@@ -270,16 +287,16 @@ describe("exigences : nouvelle exigence (6.2-a ter)", () => {
     expect(created?.requirement.since).toBe("boutique-v3");
     expect(created?.requirement.criteria.map((c) => c.id)).toEqual(["C1", "C2"]);
     // La fiche cède la place à l'exigence créée.
-    expect(app.find(".req__title").text()).toContain("EX-PAI-016");
-    expect(app.text()).not.toContain("Nouvelle exigence");
+    expect(app.find(".req .page-bar__code").text()).toBe("EX-PAI-016");
+    expect(app.find(".req__form").exists()).toBe(false);
   });
 
   it("un identifiant déjà pris est refusé dans la fiche", async () => {
     const { app } = await withRequirements();
     await click(app, ".reqs__row--folder", "Paiement");
-    await click(app, ".reqtab__head button", "+ Exigence");
+    await click(app, ".reqtab .page-bar button", "+ Exigence");
     await app.find(".req__form input.req__mono").setValue("EX-PAI-012");
-    await app.find(".reqform__title").setValue("Doublon");
+    await app.find(".req__entry").setValue("Doublon");
     await app.find(".req__form").trigger("submit");
     await flushPromises();
     expect(app.find(".req__form [role='alert']").text()).toBe(
@@ -292,10 +309,13 @@ describe("exigences : une exigence (6.2-b à b quater, EX2)", () => {
   it("critères et leurs tests, cycle de vie, exigence remplacée, tests qui la couvrent", async () => {
     const { app } = await withRequirements();
     await openRequirement(app, "EX-PAI-012");
-    expect(app.find(".req__title").text()).toBe("EX-PAI-012 Paiement en plusieurs fois");
-    expect(app.find(".req__head").text()).toContain("v3 →");
-    expect(app.find(".req__head").text()).toContain("Criticité Haute");
-    expect(app.find(".req__head").text()).toContain("◐ Partielle");
+    expect(app.find(".req .page-bar__code").text()).toBe("EX-PAI-012");
+    expect(app.find(".req .page-bar__title").text()).toBe("Paiement en plusieurs fois");
+    expect(app.findAll(".req .page-bar__crumb").map((c) => c.text())).toEqual(["Échéances"]);
+    const bar = app.find(".req .page-bar").text();
+    expect(bar).toContain("v3 →");
+    expect(bar).toContain("Métier · Criticité haute");
+    expect(bar).toContain("◐ Partielle");
     expect(app.text()).toContain("3 sur 4 couverts");
     const criteria = app.findAll(".req__criteria li").map((li) => li.text());
     expect(criteria[3]).toContain("Aucun test");
@@ -309,8 +329,8 @@ describe("exigences : une exigence (6.2-b à b quater, EX2)", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { app, core } = await withRequirements();
     await openRequirement(app, "EX-PAI-012");
-    await click(app, ".req__head button", "Modifier");
-    await app.find(".reqform__title").setValue("Payer en plusieurs fois");
+    await click(app, ".req .page-bar button", "Modifier");
+    await app.find(".req__entry").setValue("Payer en plusieurs fois");
     await vi.advanceTimersByTimeAsync(300);
     await flushPromises();
     expect(app.find(".req__meaning").exists()).toBe(false);
@@ -319,14 +339,16 @@ describe("exigences : une exigence (6.2-b à b quater, EX2)", () => {
     expect(requirements(core)?.get("EX-PAI-012")?.requirement.title).toBe(
       "Payer en plusieurs fois",
     );
-    expect(app.find(".req__title").text()).toContain("Payer en plusieurs fois");
+    expect(app.find(".req .page-bar__title").text()).toBe("Payer en plusieurs fois");
+    // Le formulaire fermé, le focus revient sur « Modifier ».
+    expect(document.activeElement).toBe(app.get(".req__edit").element);
   });
 
   it("un critère qui change : Arnod demande ; « la règle change » termine et remplace", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { app, core } = await withRequirements();
     await openRequirement(app, "EX-PAI-012");
-    await click(app, ".req__head button", "Modifier");
+    await click(app, ".req .page-bar button", "Modifier");
     await app.findAll(".reqform__criterion input")[1]?.setValue("Commande de 150 € minimum");
     await vi.advanceTimersByTimeAsync(300);
     await flushPromises();
@@ -341,20 +363,20 @@ describe("exigences : une exigence (6.2-b à b quater, EX2)", () => {
     await meaning.find("input[value='replace']").setValue(true);
     expect(app.find(".req__replace").text()).toContain("à partir de v3.1");
     expect((app.find(".req__replace input").element as HTMLInputElement).value).toBe("EX-PAI-016");
-    await click(app, ".req__head button", "Terminer et remplacer");
+    await click(app, ".req .page-bar button", "Terminer et remplacer");
     const old = requirements(core)?.get("EX-PAI-012")?.requirement;
     expect(old?.until).toBe("boutique-v3");
     expect(old?.criteria[1]?.text).toContain("100 €");
     const next = requirements(core)?.get("EX-PAI-016")?.requirement;
     expect(next?.since).toBe("boutique-v3-1");
     expect(next?.replaces).toBe("EX-PAI-012");
-    expect(app.find(".req__title").text()).toContain("EX-PAI-016");
+    expect(app.find(".req .page-bar__code").text()).toBe("EX-PAI-016");
   });
 
   it("supprimer une exigence couverte propose de la terminer (recommandé)", async () => {
     const { app, core } = await withRequirements();
     await openRequirement(app, "EX-PAI-012");
-    await click(app, ".req__head button", "⋯");
+    await click(app, ".req .page-bar button", "⋯");
     await menu("Supprimer");
     const dialog = app.find("dialog[open]");
     expect(dialog.text()).toContain("Supprimer EX-PAI-012 ?");
@@ -368,7 +390,7 @@ describe("exigences : une exigence (6.2-b à b quater, EX2)", () => {
   it("« Supprimer définitivement » retire fichier et liens ; « Annuler » remet tout", async () => {
     const { app, core } = await withRequirements();
     await openRequirement(app, "EX-PAI-012");
-    await click(app, ".req__head button", "⋯");
+    await click(app, ".req .page-bar button", "⋯");
     await menu("Supprimer");
     const dialog = app.find("dialog[open]");
     await dialog.find("input[value='delete']").setValue(true);
@@ -387,13 +409,13 @@ describe("exigences : une exigence (6.2-b à b quater, EX2)", () => {
   it("une exigence sans test se supprime avec « Annuler » ; dupliquer prend l'identifiant suivant", async () => {
     const { app, core } = await withRequirements();
     await openRequirement(app, "EX-PAI-015");
-    await click(app, ".req__head button", "⋯");
+    await click(app, ".req .page-bar button", "⋯");
     await menu("Dupliquer");
     expect(requirements(core)?.get("EX-PAI-016")?.requirement.title).toBe(
       "Remboursement partiel (copie)",
     );
-    expect(app.find(".req__title").text()).toContain("EX-PAI-016");
-    await click(app, ".req__head button", "⋯");
+    expect(app.find(".req .page-bar__code").text()).toBe("EX-PAI-016");
+    await click(app, ".req .page-bar button", "⋯");
     await menu("Supprimer");
     expect(app.find("dialog[open]").exists()).toBe(false);
     expect(requirements(core)?.has("EX-PAI-016")).toBe(false);
@@ -403,7 +425,7 @@ describe("exigences : une exigence (6.2-b à b quater, EX2)", () => {
   it("« Déplacer vers… » range l'exigence dans le dossier choisi", async () => {
     const { app, core } = await withRequirements();
     await openRequirement(app, "EX-PAI-015");
-    await click(app, ".req__head button", "⋯");
+    await click(app, ".req .page-bar button", "⋯");
     await menu("Déplacer vers");
     const dialog = app.find("dialog[open]");
     const option = dialog

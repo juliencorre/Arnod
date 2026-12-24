@@ -8,6 +8,7 @@ import { computed, ref } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { useGuard } from "@/composables/useGuard";
+import { countLabel } from "@/lib/format";
 import { MORE_SECTIONS, useTemplatesStore } from "@/stores/templates";
 
 const props = defineProps<{ projectId: string; name: string }>();
@@ -26,13 +27,14 @@ const hidden = computed(() =>
       type="button"
       class="more__toggle"
       :aria-expanded="open"
-      :aria-label="`Plus de sections pour ${name} : ${hidden.length}`"
+      :aria-label="`Plus, ${countLabel(hidden.length, 'section', 'sections')} de ${name}`"
       @click="open = !open"
     >
       <svg class="more__chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
         <path :d="open ? 'M2.5 4.5 6 8l3.5-3.5' : 'M4.5 2.5 8 6l-3.5 3.5'" />
       </svg>
       <span class="more__title">Plus</span>
+      {{ " " }}
       <span class="more__count">{{ hidden.length }}</span>
     </button>
     <ul v-if="open" class="more__list">
@@ -57,7 +59,7 @@ const hidden = computed(() =>
   align-items: center;
   gap: 0.25rem;
   width: 100%;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0 var(--tree-pad) 0 calc(var(--tree-pad) + var(--tree-indent));
   border: 0;
   border-radius: var(--radius-md);

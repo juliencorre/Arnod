@@ -277,7 +277,7 @@ describe("liste des étapes : où l'étape va tomber (G3, G9)", () => {
 describe("schéma : zoom au pincement et à Ctrl+molette (G2)", () => {
   it("Ctrl+molette zoome le schéma ; la molette seule le laisse", async () => {
     await openTest();
-    await page().get(".test__more").trigger("click");
+    await page().get(".test__bar .page-bar__more").trigger("click");
     await flushPromises();
     await click(page(), '[role="menuitem"]', "Voir en schéma");
     const value = () => page().get(".zoom__value").text();

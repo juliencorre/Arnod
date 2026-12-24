@@ -87,16 +87,14 @@ describe("import SoapUI (V5 lot C)", () => {
       "4 scripts Groovy à réécrire, dont 3 avec une proposition sans code.",
     );
     await clickButton(app, "dialog[open]", "Importer");
-    expect(app.get(".report__title").text()).toContain("Paiements partenaires importé");
-    expect(app.get(".report__subtitle").text()).toContain("projet SoapUI");
+    expect(app.get(".report .page-bar__crumb").text()).toBe("Paiements partenaires");
+    expect(app.get(".report .page-bar .fact").text()).toContain("projet SoapUI");
   });
 
   it("2.3-e : à réécrire, correspondances, proposition sans code", async () => {
     const app = await openReport();
     wrapper = app;
-    const heading = app.get(".report__main h2").text();
-    expect(heading).toContain("À réécrire · 4");
-    expect(heading).toContain("3 propositions sans code");
+    expect(app.get(".report__main h3").text()).toBe("À réécrire 4 · 3 propositions sans code");
     const stats = app.findAll(".report__stat").map((s) => s.text());
     expect(stats).toContain("2contrats WSDL");
     expect(stats).toContain("3réécritures proposées");
@@ -105,7 +103,9 @@ describe("import SoapUI (V5 lot C)", () => {
     expect(mappings).toContain("Transferts de propriétésextractions9");
     // Première ligne choisie : l'étape Groovy et sa proposition.
     const detail = app.get(".report__detail");
-    expect(detail.get("h2").text()).toBe("Cartes / Paiement en 3 fois · Contrôler le total");
+    expect(detail.get("h3").text()).toBe("Cartes / Paiement en 3 fois · Contrôler le total");
+    expect(detail.get(".page__part").text()).toContain("étape Groovy");
+    expect(detail.get(".report__open").text()).toBe("Ouvrir l'étape");
     expect(detail.text()).toContain("Avant · Groovy");
     expect(detail.get(".report__code").text()).toContain("assert total > 0");
     expect(detail.text()).toContain("Proposition d'Arnod · sans code");
@@ -117,14 +117,18 @@ describe("import SoapUI (V5 lot C)", () => {
       "Payer",
     ]);
     expect(detail.text()).toContain("Tout le script est couvert : 2 instructions sur 2.");
-    expect(detail.text()).toContain(
+    expect(detail.get(".page__notice").text()).toContain(
       "Le test « Paiement en 3 fois » ne s'exécute pas tant qu'il reste une étape à réécrire",
     );
+    expect(app.findAll(".report .button--primary").map((b) => b.text())).toEqual([
+      "Accepter la proposition",
+    ]);
 
     await clickButton(app, ".report__detail", "Accepter la proposition");
     expect(app.get(".report__item").text()).toContain("repris");
     expect(app.get(".report__detail").text()).toContain("Proposition acceptée");
     expect(app.find(".report__detail .report__actions").exists()).toBe(false);
+    expect(app.find(".report__detail .page__notice").exists()).toBe(false);
     await clickButton(app, ".toast", "Annuler");
     expect(app.get(".report__item").text()).toContain("proposition");
   });
@@ -140,8 +144,8 @@ describe("import SoapUI (V5 lot C)", () => {
     await rows[1]?.trigger("keydown", { key: "ArrowDown" });
     await flushPromises();
     const detail = app.get(".report__detail");
-    expect(detail.get("h2").text()).toBe("Cartes / Échéancier · Calculer l'échéancier");
-    expect(detail.text()).toContain("Pas de proposition sans code");
+    expect(detail.get("h3").text()).toBe("Cartes / Échéancier · Calculer l'échéancier");
+    expect(detail.text()).toMatch(/Pas de proposition sans code : \d+ instructions? sur \d+/);
     const buttons = detail.findAll(".report__actions button").map((b) => b.text());
     expect(buttons).toEqual(["Réécrire en JavaScript"]);
     await clickButton(app, ".report__detail", "Réécrire en JavaScript");

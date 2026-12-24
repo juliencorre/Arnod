@@ -16,7 +16,8 @@ withDefaults(
 </script>
 
 <template>
-  <div class="startup-skeleton" aria-busy="true">
+  <main class="startup-skeleton" aria-busy="true">
+    <h1 class="visually-hidden">Arnod</h1>
     <div v-if="kind !== 'content'" class="startup-skeleton__sidebar" aria-hidden="true">
       <div class="startup-skeleton__project">
         <span class="startup-skeleton__block startup-skeleton__block--dot"></span>
@@ -59,13 +60,14 @@ withDefaults(
       </div>
       <p v-if="caption" class="startup-skeleton__caption" role="status">{{ caption }}</p>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>
 .startup-skeleton {
   display: flex;
   height: 100vh;
+  overflow: hidden;
   background: var(--color-bg);
 }
 

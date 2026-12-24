@@ -16,8 +16,10 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MoreMenu from "@/components/ui/MoreMenu.vue";
+import TabRow from "@/components/ui/TabRow.vue";
+import type { RowTab } from "@/components/ui/tabs";
 import AssertionsEditor from "@/components/workbench/AssertionsEditor.vue";
 import CasesBar from "@/components/workbench/CasesBar.vue";
 import ExpectedResponses from "@/components/workbench/ExpectedResponses.vue";
@@ -38,7 +40,6 @@ import {
   type ResultTab,
 } from "@/lib/resultTabs";
 import { formatCombo } from "@/lib/shortcuts";
-import { onTablistKeydown } from "@/lib/tablist";
 import { draggedValue, type DraggedValue } from "@/lib/valueDrag";
 import { useCatalogStore } from "@/stores/catalog";
 import { useEditorViewStore } from "@/stores/editorView";
@@ -99,9 +100,15 @@ const tab = computed<ResultTab>({
   },
 });
 /** Onglets de la rangée : les fixes, puis la vue de « ⋯ » choisie. */
-const rowTabs = computed<ResultTab[]>(() =>
-  tabSet.value.more.includes(tab.value) ? [...tabSet.value.shown, tab.value] : tabSet.value.shown,
-);
+const rowTabs = computed<RowTab<ResultTab>[]>(() => {
+  const { shown, more } = tabSet.value;
+  return (more.includes(tab.value) ? [...shown, tab.value] : shown).map((id) => ({
+    id,
+    label: resultTabLabel(id),
+    empty: isEmpty(id),
+    ...badgeOf(id),
+  }));
+});
 
 // Un envoi part, ou sa réponse arrive (d'où qu'elle vienne).
 watch(
@@ -188,6 +195,16 @@ function isEmpty(id: ResultTab): boolean {
   return id === "variables" && (draft.value?.extractions.length ?? 0) === 0;
 }
 
+/** Pastille d'un onglet ; l'historique dit lui-même combien d'envois il garde. */
+function badgeOf(id: ResultTab): Partial<RowTab<ResultTab>> {
+  if (id === "history") return {};
+  if (id !== "assertions") return { count: countOf(id) };
+  if (checks.value === null) return {};
+  const { tone, count, spoken } = checks.value;
+  if (tone === "plain") return { count, spoken };
+  return { count: `${tone === "ok" ? "✓" : "✕"} ${count}`, tone, spoken };
+}
+
 function tabElementId(id: ResultTab): string {
   return `${uid}-tab-${id}`;
 }
@@ -231,6 +248,20 @@ function onTabDrop(event: DragEvent, id: ResultTab): void {
     const match = await value.match();
     if (match) response.addAssertion(value.editorKey, match);
   });
+}
+
+/** Dépôt sur un onglet, mis en avant tant qu'il est visé. */
+function dropOn(id: ResultTab): Record<string, unknown> {
+  return {
+    class: { "result__tab--aimed": aimed.value === id },
+    onDragover: (event: DragEvent) => {
+      onTabDragOver(event, id);
+    },
+    onDragleave: onTabDragLeave,
+    onDrop: (event: DragEvent) => {
+      onTabDrop(event, id);
+    },
+  };
 }
 
 // --- « ⋯ » (R4) ------------------------------------------------------------------------
@@ -369,56 +400,24 @@ const factsTitle = computed(() => {
   <div class="result">
     <!-- Titre pour les lecteurs d'écran : les sections de la réponse (h3) ont un parent (DI5). -->
     <h2 class="visually-hidden">Réponse</h2>
-    <div class="result__bar">
-      <div role="tablist" aria-label="Réponse" class="result__tabs" @keydown="onTablistKeydown">
-        <button
-          v-for="t in rowTabs"
-          :id="tabElementId(t)"
-          :key="t"
-          type="button"
-          role="tab"
-          class="result__tab"
-          :class="{
-            'result__tab--empty': tab !== t && isEmpty(t),
-            'result__tab--aimed': aimed === t,
-          }"
-          :aria-selected="tab === t"
-          :aria-controls="panelId"
-          :tabindex="tab === t ? 0 : -1"
-          @click="tab = t"
-          @dragover="onTabDragOver($event, t)"
-          @dragleave="onTabDragLeave"
-          @drop="onTabDrop($event, t)"
-        >
-          {{ resultTabLabel(t) }}
-          <template v-if="t === 'assertions' && checks">
-            <span class="result__badge" :class="`result__badge--${checks.tone}`" aria-hidden="true"
-              ><template v-if="checks.tone !== 'plain'">{{
-                checks.tone === "ok" ? "✓ " : "✕ "
-              }}</template
-              >{{ checks.count }}</span
-            >
-            <span class="visually-hidden">{{ checks.spoken }}</span>
-          </template>
-          <!-- L'historique dit lui-même combien d'envois il garde. -->
-          <span v-else-if="t !== 'history' && countOf(t)" class="result__badge">{{
-            countOf(t)
-          }}</span>
-        </button>
-      </div>
-      <BaseMenu :items="moreItems" label="Autres vues de la réponse" align="end" @select="onMore">
-        <template #trigger="{ attrs }">
-          <button
-            v-bind="attrs"
-            type="button"
-            class="result__more"
-            aria-label="Plus de vues de la réponse"
-            title="Plus de vues de la réponse"
-          >
-            ⋯
-          </button>
-        </template>
-      </BaseMenu>
+    <TabRow
+      v-model="tab"
+      class="result__bar"
+      label="Réponse"
+      :tabs="rowTabs"
+      :panel="panelId"
+      :tab-id="tabElementId"
+      tab-class="result__tab"
+      :tab-attrs="dropOn"
+    >
+      <MoreMenu
+        class="result__more"
+        :items="moreItems"
+        label="Autres vues de la réponse"
+        hint="Plus de vues de la réponse"
+        spoken="Plus de vues de la réponse"
+        @select="onMore"
+      />
       <!-- Les faits se serrent à droite ; la place manque : la taille part, puis la durée. -->
       <div class="result__facts" role="status" :title="factsTitle">
         <p v-if="sending" class="result__line">
@@ -464,7 +463,7 @@ const factsTitle = computed(() => {
           <span class="result__size">{{ formatBytes(outcome.response.sizeBytes) }}</span>
         </p>
       </div>
-    </div>
+    </TabRow>
     <div :id="panelId" role="tabpanel" class="result__panel" :aria-labelledby="tabElementId(tab)">
       <!-- V4 (4.7-b) : une requête à jeu de données montre ses cas, puis la réponse du cas choisi. -->
       <CasesBar
@@ -501,122 +500,6 @@ const factsTitle = computed(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-}
-
-/* Une rangée : les onglets, « ⋯ », puis les faits de l'envoi au bout. */
-.result__bar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.result__tabs {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: nowrap;
-  gap: 0.8125rem;
-  min-width: 0;
-  margin-inline: -0.25rem;
-  padding-inline: 0.25rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.result__tabs::-webkit-scrollbar {
-  display: none;
-}
-
-/* Material : un onglet se souligne quand il est choisi, sans fond (comme ceux de l'envoi). */
-.result__tab {
-  flex: none;
-  min-height: 2.25rem;
-  margin-inline: -0.25rem;
-  padding: 0 0.25rem;
-  white-space: nowrap;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  font: inherit;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-  cursor: pointer;
-}
-
-.result__tab:hover {
-  color: var(--color-text);
-}
-
-.result__tab--empty {
-  color: var(--color-subtle);
-}
-
-/* La valeur glissée y deviendra une assertion ou une variable. */
-.result__tab--aimed {
-  color: var(--color-text);
-  box-shadow: inset 0 0 0 1px var(--color-accent);
-}
-
-.result__tab[aria-selected="true"] {
-  font-weight: 600;
-  color: var(--color-text);
-  background: linear-gradient(var(--color-accent), var(--color-accent)) content-box no-repeat
-    bottom / 100% 2px;
-}
-
-.result__badge {
-  margin-left: 0.25rem;
-  padding: 0 0.375rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-caption);
-  font-variant-numeric: tabular-nums;
-  background: var(--color-chip);
-}
-
-.result__badge--ok,
-.result__badge--ko {
-  font-weight: 600;
-}
-
-.result__badge--ok {
-  color: var(--color-success);
-  background: var(--color-success-soft);
-}
-
-.result__badge--ko {
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-}
-
-.result__more {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--control-sm);
-  min-height: var(--control-sm);
-  padding: 0 0.25rem;
-  border: 0;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body-large);
-  line-height: 1;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.result__more:is(:hover, [aria-expanded="true"]) {
-  color: var(--color-text);
-  background-color: var(--color-chip);
-}
-
-.result__tab:focus-visible,
-.result__more:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
 }
 
 /*

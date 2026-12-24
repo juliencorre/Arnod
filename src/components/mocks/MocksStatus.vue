@@ -80,7 +80,7 @@ async function journal(mock: RunningMock): Promise<void> {
           class="mocks-status__item"
         >
           <span class="mocks-status__dot" aria-hidden="true" />
-          <button type="button" class="mocks-status__name" @click="guard(() => journal(mock))">
+          <button type="button" class="link mocks-status__name" @click="guard(() => journal(mock))">
             {{ mock.name }}
           </button>
           <code class="mocks-status__host">{{ host(mock) }}</code>
@@ -120,7 +120,7 @@ async function journal(mock: RunningMock): Promise<void> {
   display: inline-flex;
   gap: 0.375rem;
   align-items: center;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0 0.5rem;
   border: 0;
   border-radius: var(--radius-md);
@@ -182,16 +182,6 @@ async function journal(mock: RunningMock): Promise<void> {
   min-height: var(--control-md);
 }
 
-.mocks-status__name {
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-text);
-  background: none;
-  cursor: pointer;
-}
-
 .mocks-status__host {
   font-size: var(--text-small);
   color: var(--color-muted);
@@ -203,11 +193,16 @@ async function journal(mock: RunningMock): Promise<void> {
   color: var(--color-muted);
 }
 
+.mocks-status__name {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
 .mocks-status__stop {
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-md);
@@ -221,7 +216,6 @@ async function journal(mock: RunningMock): Promise<void> {
 }
 
 .mocks-status__toggle:focus-visible,
-.mocks-status__name:focus-visible,
 .mocks-status__stop:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;

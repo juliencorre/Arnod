@@ -93,13 +93,20 @@ function dialogButton(label: string): HTMLButtonElement {
   return button;
 }
 
+/** Commande du « ⋯ » de la page montrée. */
+async function choose(label: string): Promise<void> {
+  await page().get(".page-bar__more").trigger("click");
+  await flushPromises();
+  await click(page(), '.page-bar [role="menuitem"]', label);
+}
+
 describe("relier l'outil du fabricant (6.4-f, AN3)", () => {
   it("relie Jira avec la correspondance proposée ; le jeton va au coffre, pas au projet", async () => {
     const core = await open((c) => {
       c.anomalies.badToken = "périmé";
     });
     await click(page(), ".anoms__row", "Toutes les anomalies");
-    await click(page(), ".anl__tracker button", "Relier l'outil du fabricant");
+    await choose("Relier l'outil du fabricant");
     const form = document.querySelector<HTMLFormElement>("#tracker-dialog");
     expect(form?.textContent).toContain("non relié");
     const rows = [...(form?.querySelectorAll(".trk__map tbody tr") ?? [])].map((r) =>
@@ -133,13 +140,17 @@ describe("relier l'outil du fabricant (6.4-f, AN3)", () => {
     });
     expect(JSON.stringify(core.anomalies.trackers[BOUTIQUE_TESTS])).not.toContain("jeton");
     expect(document.querySelector("dialog[open] #tracker-dialog")).toBeNull();
-    expect(page().get(".anl__tracker").text()).toContain("Jira · acme.atlassian.net · projet BOUT");
+    // Relié, le « ⋯ » dit où.
+    await page().get(".page-bar__more").trigger("click");
+    expect(page().get('.page-bar [role="menuitem"]').text()).toContain(
+      "Jira · acme.atlassian.net · projet BOUT",
+    );
   });
 
   it("en GitHub, le dépôt s'écrit « équipe/projet »", async () => {
     await open();
     await click(page(), ".anoms__row", "Toutes les anomalies");
-    await click(page(), ".anl__tracker button", "Relier l'outil du fabricant");
+    await choose("Relier l'outil du fabricant");
     const github = [...document.querySelectorAll<HTMLInputElement>("#tracker-dialog input")].find(
       (i) => i.type === "radio" && i.value === "github",
     );
@@ -215,14 +226,14 @@ describe("ticket d'une anomalie (6.4-a, 6.4-c, AN3)", () => {
       linkJira(c);
     });
     await click(page(), ".anoms__row", "Toutes les anomalies");
-    await click(page(), ".anl__filter", "Toutes");
-    await click(page(), ".anl__open", "ANO-0042");
-    await click(page(), ".ano__facts button", "Créer le ticket dans Jira");
+    await page().get('.anl [aria-label="Statut des anomalies"] input[value="all"]').setValue(true);
+    await click(page(), ".anl__id", "ANO-0042");
+    await choose("Créer le ticket dans Jira");
     expect(page().get(".ano__ticket").text()).toContain("BOUT-1287");
     expect(page().get(".ano__ticket").text()).toContain("Jira · À faire · synchronisé");
 
     // Un statut changé dans Arnod part vers le ticket.
-    await click(page(), ".ano__actions button", "Changer le statut");
+    await click(page(), ".page-bar button", "Changer le statut");
     await click(page(), '[role="menuitem"]', "En correction");
     await flushPromises();
     const a = core.anomalies.projects[BOUTIQUE_TESTS]?.get("ANO-0042");
@@ -235,7 +246,7 @@ describe("ticket d'une anomalie (6.4-a, 6.4-c, AN3)", () => {
       status: "Fermé",
       comments: [{ author: "Léa", body: "Corrigé en 3.0.4." }],
     };
-    await click(page(), ".ano__ticket button", "Synchroniser");
+    await choose("Synchroniser");
     expect(page().get(".ano__step--now").text()).toBe("Corrigée · à vérifier");
     expect(page().get(".ano__history").text()).toContain("Léa (fabricant)");
     expect(page().get(".ano__ticket").text()).toContain("Fermé");

@@ -24,7 +24,7 @@ onMounted(() => {
 });
 
 function label(mock: MockView): string {
-  return mock.running ? `${mock.name}, en cours sur le port ${String(mock.spec.port)}` : mock.name;
+  return mock.running ? `${mock.name} :${String(mock.spec.port)}, en cours` : mock.name;
 }
 </script>
 
@@ -67,6 +67,7 @@ function label(mock: MockView): string {
             <span class="mocks__dot" :class="{ 'mocks__dot--on': mock.running }" />
           </span>
           <span class="mocks__name">{{ mock.name }}</span>
+          {{ " " }}
           <span v-if="mock.running" class="mocks__port">:{{ mock.spec.port }}</span>
         </button>
       </li>
@@ -83,8 +84,8 @@ function label(mock: MockView): string {
 .mocks__tool {
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
@@ -130,7 +131,7 @@ function label(mock: MockView): string {
   align-items: center;
   gap: var(--tree-gap);
   width: 100%;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0 var(--tree-pad) 0 calc(var(--tree-pad) + var(--tree-indent) * 2);
   border: 0;
   border-radius: var(--radius-md);

@@ -12,11 +12,12 @@ import { initial, statusAction, statusLabel, statusTitle } from "@/lib/sync";
 import { useWorkbenchStore } from "@/stores/workbench";
 
 import type { FakeCore } from "../fakeCore";
-import { item, linked, unlinked } from "../fakeSync";
+import { item, linked } from "../fakeSync";
 import type { AppWrapper } from "../mountApp";
 import { click, openEditorTab, openProject } from "../workbench/helpers";
 
 const PROJECT = "p-boutique-tests";
+const OTHER = "p-auth-sso";
 
 let app: AppWrapper | undefined;
 
@@ -39,6 +40,21 @@ function dialog(title: string): HTMLDialogElement {
   return found;
 }
 
+/** Entrées du menu « ⋯ » d'un projet de la barre latérale, laissé ouvert. */
+async function projectMenu(wrapper: AppWrapper, name = "boutique-tests"): Promise<string[]> {
+  await click(wrapper, `[aria-label="Plus d'actions sur ${name}"]`);
+  return wrapper.findAll('.project [role="menuitem"]').map((item) => item.text());
+}
+
+async function chooseInProjectMenu(
+  wrapper: AppWrapper,
+  label: string,
+  name = "boutique-tests",
+): Promise<void> {
+  await projectMenu(wrapper, name);
+  await click(wrapper, '.project [role="menuitem"]', label);
+}
+
 async function press(element: Element | null | undefined): Promise<void> {
   if (!(element instanceof HTMLElement)) throw new Error("élément introuvable");
   element.click();
@@ -53,8 +69,6 @@ function button(root: Element, text: string): HTMLButtonElement | undefined {
 
 describe("libellés de la synchronisation (pur)", () => {
   it("la barre d'état dit l'état en clair", () => {
-    expect(statusLabel(null)).toBe("Pas encore partagé");
-    expect(statusLabel(unlinked("p"))).toBe("Pas encore partagé");
     expect(statusLabel(linked("p"))).toBe("À jour avec l'équipe");
     expect(
       statusLabel(
@@ -74,8 +88,6 @@ describe("libellés de la synchronisation (pur)", () => {
   it("S17 : un clic récupère quand rien n'attend d'être envoyé ; l'infobulle le dit", () => {
     const now = Date.now();
     const arrive = [item("a", "A", "x"), item("b", "B", "x")];
-    expect(statusAction(null)).toBe("link");
-    expect(statusTitle(unlinked("p"))).toBe("Partager le projet avec l'équipe");
     expect(statusAction({ ...linked("p"), conflicts: 1 })).toBe("conflicts");
     expect(statusTitle({ ...linked("p"), conflicts: 1 })).toBe("Résoudre le conflit avec l'équipe");
     expect(statusAction(linked("p", arrive))).toBe("pull");
@@ -95,11 +107,12 @@ describe("libellés de la synchronisation (pur)", () => {
 });
 
 describe("synchronisation (7.1)", () => {
-  it("SY4, 7.1-a : un projet non partagé se relie et s'envoie", async () => {
+  it("SY4, 7.1-a : un projet non partagé se relie et s'envoie, depuis son menu ⋯", async () => {
     let core: FakeCore;
     ({ app, core } = await openProject());
-    expect(statusText(app)).toBe("Pas encore partagé");
-    await click(app, ".statusbar__sync");
+    // Rien à dire d'un projet qui n'est pas partagé : pas de barre d'état (plan-meme-barre, MB7).
+    expect(app.find(".statusbar").exists()).toBe(false);
+    await chooseInProjectMenu(app, "Partager avec l'équipe…");
     const link = dialog("Synchroniser boutique-tests");
     const token = link.querySelector<HTMLInputElement>('input[type="password"]');
     if (!token) throw new Error("jeton introuvable");
@@ -113,7 +126,9 @@ describe("synchronisation (7.1)", () => {
       token: "ghp_jeton",
     });
     expect(link.querySelector(".link__connected")?.textContent).toContain("julien-corre");
-    await press(button(link, "acme/boutique-tests"));
+    const repositories = [...link.querySelectorAll<HTMLElement>('[role="option"]')];
+    repositories.find((o) => o.textContent.includes("acme/boutique-tests"))?.click();
+    await flushPromises();
     await press(button(link, "Relier et envoyer"));
     expect(core.calls.find((c) => c.cmd === "sync_link")?.args).toMatchObject({
       project: PROJECT,
@@ -125,6 +140,38 @@ describe("synchronisation (7.1)", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect(statusText(app)).toBe("À jour avec l'équipe");
     expect(app.get(".toast").text()).toContain("Projet relié et envoyé");
+    // Partagé, il se synchronise dans la barre d'état : l'entrée quitte ses menus.
+    expect(await projectMenu(app)).not.toContain("Partager avec l'équipe…");
+  });
+
+  it("MB7 : le menu ⋯ d'un projet déjà partagé, jamais ouvert, ne propose pas de le partager", async () => {
+    let core: FakeCore;
+    ({ app, core } = await openProject((c) => {
+      c.sync.views.set(OTHER, linked(OTHER));
+    }));
+    const read = (): unknown[] =>
+      core.calls.filter((c) => c.cmd === "sync_status" && c.args.project === OTHER);
+    expect(read()).toHaveLength(0);
+    // Son état est lu à l'approche de sa ligne, une seule fois.
+    const row = app
+      .get(`[aria-label="Plus d'actions sur auth-sso"]`)
+      .element.closest(".project__row");
+    for (let i = 0; i < 2; i++) {
+      row?.dispatchEvent(new Event("pointerenter"));
+      await flushPromises();
+    }
+    expect(read()).toHaveLength(1);
+    expect(await projectMenu(app, "auth-sso")).not.toContain("Partager avec l'équipe…");
+    expect(read()).toHaveLength(1);
+  });
+
+  it("MB7 : l'accueil d'un projet propose aussi de le partager", async () => {
+    ({ app } = await openProject());
+    await click(app, ".home-bar__more");
+    const entries = app.findAll('.home-bar [role="menuitem"]').map((i) => i.text());
+    expect(entries.at(-1)).toBe("Partager avec l'équipe…");
+    await click(app, '.home-bar [role="menuitem"]', "Partager avec l'équipe…");
+    dialog("Synchroniser boutique-tests");
   });
 
   it("7.1-b : ce qui arrive, mes modifications à cocher, un message, puis récupérer et envoyer", async () => {

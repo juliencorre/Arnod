@@ -96,7 +96,7 @@ describe("écrire une étape IHM (4.3-h, IH1)", () => {
     const core = await open((c) => {
       c.steps.pins[BOUTIQUE_TESTS] = { ui: "0.9.0" };
     });
-    await click(page(), ".add__other");
+    await click(page(), ".split__other");
     const option = page()
       .findAll(".picker__option")
       .find((o) => o.text().includes("IHM"));

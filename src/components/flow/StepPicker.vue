@@ -22,6 +22,7 @@ import {
   watch,
 } from "vue";
 
+import BaseButton from "@/components/ui/BaseButton.vue";
 import { placeBelow, type Point } from "@/components/ui/menu";
 import { useGuard } from "@/composables/useGuard";
 import {
@@ -253,9 +254,7 @@ onBeforeUnmount(() => {
     />
     <p v-if="banner" class="picker__banner">
       <span>Catalogue mis à jour · {{ banner }}</span>
-      <button type="button" class="picker__link" @mousedown.prevent="openCatalog()">
-        Voir le catalogue
-      </button>
+      <BaseButton variant="link" @mousedown.prevent="openCatalog()"> Voir le catalogue </BaseButton>
     </p>
     <div :id="`${id}-list`" class="picker__list" role="listbox" aria-label="Natures d'étape">
       <div v-for="group in groups" :key="group.title" role="group" :aria-label="group.title">
@@ -286,9 +285,9 @@ onBeforeUnmount(() => {
       <p v-if="options.length === 0" class="picker__empty">Aucune nature ne correspond.</p>
     </div>
     <p v-if="project" class="picker__foot">
-      <button type="button" class="picker__link" @mousedown.prevent="openCatalog()">
+      <BaseButton variant="link" @mousedown.prevent="openCatalog()">
         Parcourir le catalogue…
-      </button>
+      </BaseButton>
     </p>
   </div>
 </template>
@@ -311,12 +310,6 @@ onBeforeUnmount(() => {
 .picker__input {
   min-height: var(--control-lg);
   margin: 0.5rem;
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-bg);
 }
 
 .picker__input:focus-visible {
@@ -392,22 +385,6 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-md);
   font-size: var(--text-small);
   background: var(--color-accent-soft);
-}
-
-.picker__link {
-  min-height: 1.5rem;
-  padding: 0 0.25rem;
-  border: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.picker__link:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 
 .picker__badge {

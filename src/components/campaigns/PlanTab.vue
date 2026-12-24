@@ -1,12 +1,18 @@
 <script setup lang="ts">
 /**
- * Plan de test (6.3-e, V7 lot C1) : une sélection réutilisable, facultative, comme point de départ
- * d'une campagne. Un dossier coché en entier suit ses évolutions ; les autres tests sont choisis
- * à la main. « Utilisé par » liste les campagnes qui en partent.
+ * Plan de test (6.3-e, V7 lot C1), sous la barre commune : une sélection réutilisable, facultative,
+ * comme point de départ d'une campagne. Un dossier coché en entier suit ses évolutions ; les autres
+ * tests sont choisis à la main. « Utilisé par » liste les campagnes qui en partent.
+ *
+ * L'action principale est ce qui reste à faire : créer le plan, enregistrer ses changements, sinon
+ * l'utiliser pour une campagne.
  */
-import { computed, onMounted, ref, useId, watch } from "vue";
+import { computed, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
+import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import type { MenuItem } from "@/components/ui/menu";
+import PageBar from "@/components/ui/PageBar.vue";
 import { useGuard } from "@/composables/useGuard";
 import {
   planChosen,
@@ -25,8 +31,11 @@ const props = defineProps<{ projectId: string; planId: string | null }>();
 const campaigns = useCampaignsStore();
 const workbench = useWorkbenchStore();
 const guard = useGuard();
-const nameId = useId();
-const descriptionId = useId();
+const ids = { title: useId(), description: useId(), selection: useId(), uses: useId() };
+const bar = useTemplateRef<InstanceType<typeof PageBar>>("bar");
+/** Nom d'un plan nouveau, saisi dans la barre. */
+const entry = useTemplateRef<HTMLInputElement>("entry");
+
 const view = computed(() =>
   props.planId === null ? null : campaigns.planOf(props.projectId, props.planId),
 );
@@ -49,14 +58,28 @@ watch(
 );
 
 onMounted(() => {
+  if (props.planId === null) entry.value?.focus();
   guard(async () => {
     if (!(props.projectId in workbench.trees)) await workbench.loadProject(props.projectId);
     if (props.planId !== null) await campaigns.loadPlan(props.projectId, props.planId);
   });
 });
 
-function toggle(row: PlanRow): void {
-  draft.value = { ...draft.value, ...togglePlanRow(draft.value, row) };
+// --- Barre --------------------------------------------------------------------------------------
+
+const menu = computed<MenuItem[]>(() =>
+  props.planId === null
+    ? []
+    : [
+        { id: "rename", label: "Renommer", shortcut: "F2" },
+        { id: "remove", label: "Supprimer", tone: "danger", separatorBefore: true },
+      ],
+);
+
+function onMenu(id: string): void {
+  const planId = props.planId;
+  if (id === "rename") bar.value?.rename();
+  else if (planId !== null) guard(() => campaigns.removePlan(props.projectId, planId));
 }
 
 function save(): void {
@@ -73,190 +96,169 @@ function useForCampaign(): void {
   };
 }
 
-function mark(row: PlanRow): string {
-  if (row.state === "all" || row.state === "on") return "✓";
-  if (row.state === "some") return "–";
-  return "";
+// --- Sélection ----------------------------------------------------------------------------------
+
+function toggle(row: PlanRow): void {
+  draft.value = { ...draft.value, ...togglePlanRow(draft.value, row) };
 }
 
 function detail(row: PlanRow): string {
   if (row.kind === "test") return "";
-  if (row.state === "all")
-    return `dossier entier · ${String(row.total)} test${row.total > 1 ? "s" : ""}`;
-  if (row.state === "some") return `${String(row.chosen)} / ${String(row.total)} tests`;
-  return `${String(row.total)} test${row.total > 1 ? "s" : ""}`;
+  const tests = `${String(row.total)} test${row.total > 1 ? "s" : ""}`;
+  if (row.state === "all") return `dossier entier · ${tests}`;
+  return row.state === "some" ? `${String(row.chosen)} / ${tests}` : tests;
+}
+
+function usage(results: Parameters<typeof resultLabel>[0][]): string {
+  const played = results.filter((r) => r.last !== null);
+  return played.map((r) => `${r.environment} ${resultLabel(r)}`).join(" · ") || "jamais lancée";
 }
 </script>
 
 <template>
-  <div class="plan">
-    <p class="plan__crumbs">Campagnes / {{ view?.plan.name ?? "Nouveau plan de test" }}</p>
-    <header class="plan__head">
-      <span class="plan__mark" aria-hidden="true">☰</span>
-      <label :for="nameId" class="visually-hidden">Nom du plan de test</label>
-      <input
-        :id="nameId"
-        v-model="draft.name"
-        class="plan__name"
-        type="text"
-        placeholder="Nom du plan de test"
-        autocomplete="off"
+  <section class="page plan" :aria-labelledby="ids.title">
+    <PageBar
+      ref="bar"
+      :title-id="ids.title"
+      :title="planId === null ? 'Nouveau plan de test' : draft.name"
+      :editable="planId === null ? undefined : 'Nom du plan de test'"
+      :crumbs="[{ label: 'Campagnes' }]"
+      :menu="menu"
+      :menu-label="`Actions sur le plan de test ${draft.name}`"
+      help-label="Aide sur les plans de test"
+      @rename="draft.name = $event"
+      @menu="onMenu"
+    >
+      <template v-if="planId === null" #title>
+        <input
+          ref="entry"
+          v-model="draft.name"
+          class="plan__entry"
+          type="text"
+          autocomplete="off"
+          aria-label="Nom du plan de test"
+          placeholder="Nom du plan de test"
+        />
+      </template>
+      <template #facts="{ narrow }">
+        <BarFact v-if="!narrow" :text="`plan de test · ${chosen} test${chosen > 1 ? 's' : ''}`" />
+      </template>
+      <template #help>
+        <p>
+          Un plan est facultatif : chaque campagne peut en partir, puis ajuster ses tests sans le
+          modifier.
+        </p>
+        <p>
+          Un dossier coché en entier suit ses évolutions : un test ajouté dans le dossier entre dans
+          le plan.
+        </p>
+      </template>
+      <template #main>
+        <BaseButton
+          v-if="dirty"
+          variant="primary"
+          :disabled="draft.name.trim() === ''"
+          @click="save"
+          >{{ planId === null ? "Créer le plan" : "Enregistrer" }}</BaseButton
+        >
+        <BaseButton v-else variant="primary" @click="useForCampaign"
+          >Utiliser pour une campagne</BaseButton
+        >
+      </template>
+    </PageBar>
+
+    <div class="page__body">
+      <label :for="ids.description" class="visually-hidden">Description</label>
+      <textarea
+        :id="ids.description"
+        v-model="draft.description"
+        class="plan__description"
+        rows="2"
+        placeholder="À quoi sert ce plan"
       />
-      <span class="plan__muted">plan de test</span>
-      <span class="plan__spacer" />
-      <BaseButton v-if="planId !== null" :disabled="dirty" @click="useForCampaign">
-        Utiliser pour une campagne
-      </BaseButton>
-      <BaseButton variant="primary" :disabled="!dirty || draft.name.trim() === ''" @click="save">
-        {{ planId === null ? "Créer le plan" : "Enregistrer" }}
-      </BaseButton>
-      <BaseButton
-        v-if="planId !== null"
-        variant="link"
-        @click="guard(() => campaigns.removePlan(projectId, planId ?? ''))"
-      >
-        Supprimer
-      </BaseButton>
-    </header>
-    <label :for="descriptionId" class="visually-hidden">Description</label>
-    <textarea
-      :id="descriptionId"
-      v-model="draft.description"
-      class="plan__description"
-      rows="2"
-      placeholder="À quoi sert ce plan. Un dossier coché en entier suit ses évolutions : un test ajouté dans le dossier entre dans le plan."
-    />
-    <h3 class="plan__subtitle">
-      Sélection <span class="plan__muted">{{ planSummary(chosen, draft) }}</span>
-    </h3>
-    <ul class="plan__tree" aria-label="Sélection du plan de test">
-      <li v-for="row in rows" :key="row.path" class="plan__row" :style="{ '--depth': row.depth }">
-        <label>
-          <input
-            type="checkbox"
-            :checked="row.state === 'all' || row.state === 'on'"
-            :indeterminate="row.state === 'some'"
-            :disabled="row.locked"
-            @change="toggle(row)"
-          />
-          <span class="visually-hidden">{{ mark(row) }}</span>
-          <span :class="row.kind === 'folder' ? 'plan__folder' : 'plan__test'">{{ row.name }}</span>
-          <span class="plan__muted">{{ detail(row) }}</span>
-        </label>
-      </li>
-    </ul>
-    <template v-if="view && view.usedBy.length > 0">
-      <h3 class="plan__subtitle">Utilisé par</h3>
-      <ul class="plan__uses">
-        <li v-for="u in view.usedBy" :key="`${u.version}-${u.campaign}`">
-          <button
-            type="button"
-            class="plan__link"
-            @click="guard(() => campaigns.openCampaign(projectId, u.version, u.campaign))"
-          >
-            {{ u.title }}
-          </button>
-          <span class="plan__muted">
-            {{
-              u.results
-                .filter((r) => r.last !== null)
-                .map((r) => `${r.environment} ${resultLabel(r)}`)
-                .join(" · ") || "jamais lancée"
-            }}
-          </span>
-        </li>
-      </ul>
-    </template>
-    <p class="plan__muted">
-      Facultatif : une sélection réutilisable. Chaque campagne peut partir d'un plan puis ajuster
-      ses tests sans modifier le plan.
-    </p>
-  </div>
+      <div class="plan__columns">
+        <section class="plan__part plan__part--main" :aria-labelledby="ids.selection">
+          <h3 :id="ids.selection" class="page__part">
+            Sélection <span class="page__count">{{ planSummary(chosen, draft) }}</span>
+          </h3>
+          <ul class="page__card plan__tree" :aria-labelledby="ids.selection">
+            <li v-for="row in rows" :key="row.path" class="plan__row">
+              <label :style="{ '--depth': row.depth }">
+                <input
+                  type="checkbox"
+                  :checked="row.state === 'all' || row.state === 'on'"
+                  :indeterminate="row.state === 'some'"
+                  :disabled="row.locked"
+                  @change="toggle(row)"
+                />
+                <span :class="{ plan__folder: row.kind === 'folder' }">{{ row.name }}</span>
+                <span class="page__end plan__quiet">{{ detail(row) }}</span>
+              </label>
+            </li>
+          </ul>
+        </section>
+        <section
+          v-if="view && view.usedBy.length > 0"
+          class="plan__part"
+          :aria-labelledby="ids.uses"
+        >
+          <h3 :id="ids.uses" class="page__part">
+            Utilisé par <span class="page__count">{{ view.usedBy.length }}</span>
+          </h3>
+          <ul class="page__card plan__uses" :aria-labelledby="ids.uses">
+            <li v-for="u in view.usedBy" :key="`${u.version}-${u.campaign}`">
+              <button
+                type="button"
+                class="link"
+                @click="guard(() => campaigns.openCampaign(projectId, u.version, u.campaign))"
+              >
+                {{ u.title }}
+              </button>
+              <span class="plan__quiet">{{ usage(u.results) }}</span>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-.plan {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-  padding: 1rem 1.25rem;
-  overflow: auto;
-}
-
-.plan__crumbs,
-.plan__muted {
-  margin: 0;
-  font-size: var(--text-small);
-  font-weight: 400;
-  color: var(--color-muted);
-}
-
-.plan__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.plan__mark {
-  color: var(--color-accent);
-}
-
-.plan__name {
+.plan__entry {
   box-sizing: border-box;
-  min-width: 16rem;
-  min-height: var(--control-md);
-  padding: 0.1875rem 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-title);
+  width: 100%;
   font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .plan__description {
   box-sizing: border-box;
   width: 100%;
   max-width: 48rem;
-  padding: 0.375rem 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
   resize: vertical;
 }
 
-.plan__name:focus-visible,
-.plan__description:focus-visible,
-.plan__link:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.plan__spacer {
-  flex: 1;
-}
-
-.plan__subtitle {
+/* La sélection, puis ce qui l'utilise ; à l'étroit, dessous. */
+.plan__columns {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.75rem;
-  margin: 0.5rem 0 0;
-  font-size: var(--text-body);
-  font-weight: 600;
+  align-items: flex-start;
+  gap: 1rem 1.5rem;
+}
+
+.plan__part {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.plan__part--main {
+  flex: 3 1 24rem;
 }
 
 .plan__tree,
 .plan__uses {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -266,32 +268,28 @@ function detail(row: PlanRow): string {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 1.75rem;
-  padding-left: calc(var(--depth) * 1.25rem);
+  min-height: var(--control-md);
+  padding: 0 1rem 0 calc(1rem + var(--depth) * 1.25rem);
+}
+
+.plan__row + .plan__row,
+.plan__uses li + li {
+  border-top: 1px solid var(--color-border);
 }
 
 .plan__folder {
   font-weight: 600;
 }
 
+.plan__quiet {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
 .plan__uses li {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.plan__link {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.plan__link:hover {
-  text-decoration: underline;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0.5rem 1rem;
 }
 </style>

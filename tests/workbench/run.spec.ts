@@ -35,20 +35,19 @@ describe("run d'un dossier", () => {
       environment: "Local",
     });
     const run = app.get(".run");
-    expect(run.get(".run__title").text()).toBe(
-      "Référentiel de tests / Clients / Dernière exécution",
-    );
-    // 5.2-f : le verdict en titre, « N en échec sur M », la part en échec en rouge.
-    expect(run.get(".run__progress").text()).toBe("1 en échec sur 2");
-    expect(run.get(".run__progress .run__bad").text()).toBe("1 en échec");
+    // MB1 : ce qui a été joué, le numéro du run, puis le verdict.
+    expect(run.get(".page-bar__crumbs").text()).toBe("Clients ›");
+    expect(run.get(".page-bar__title").text()).toBe("Run #1");
+    expect(run.get(".run__progress").text()).toBe("✕ 1 en échec sur 2");
+    expect(run.get(".run__progress").classes()).toContain("fact--ko");
     // L'environnement du run est écrit, sans pastille (X8).
     expect(run.get(".run__meta").text().replace(/\s+/g, " ")).toMatch(
-      /^sur Local · run #1 · 8 en même temps · 4,1 s · (aujourd'hui \d\d:\d\d|\d+ \S+ \d\d:\d\d)$/,
+      /^Local · 4,1 s · (aujourd'hui \d\d:\d\d|\d+ \S+ \d\d:\d\d)$/,
     );
-    expect(run.find(".run__head .chip").exists()).toBe(false);
+    expect(run.find(".page-bar .chip").exists()).toBe(false);
     // « Échecs » est montré d'abord ; « Tous » liste chaque requête.
     expect(run.findAll(".run__item")).toHaveLength(1);
-    await click(app, ".run__tab", "Tous");
+    await click(app, ".run__filter label", "Tous");
     const items = run.findAll(".run__item").map((i) => i.text().replace(/\s+/g, " "));
     // Étapes dans l'ordre ; celle qui suit l'échec n'est pas jouée.
     expect(items[0]).toContain("1POSTCréer");
@@ -68,11 +67,11 @@ describe("run d'un dossier", () => {
     await runWholeProject();
     await click(app, ".run button", "Relancer les échecs");
     expect(core.commands()).toContain("run_retry_failures");
-    await click(app, ".run__tab", "Tous");
+    await click(app, ".run__filter label", "Tous");
     // Le test en échec est rejoué en entier (lot E, TE5).
     expect(app.findAll(".run__item")).toHaveLength(2);
     expect(app.get(".run__item").text()).toContain("Créer");
-    expect(app.get(".run__meta").text()).toContain("run #2");
+    expect(app.get(".run .page-bar__title").text()).toBe("Run #2");
   });
 
   it("indique l'erreur de variable d'une requête", async () => {
@@ -115,8 +114,8 @@ describe("écran du run (maquette 1f)", () => {
       check: "montant",
     });
     // L'étape non jouée le reste (lot E, R3).
-    expect(app.get(".run__progress").text()).toBe("2 réussies sur 3 · 1 non jouée");
-    await click(app, ".run__tab", "Tous");
+    expect(app.get(".run__progress").text()).toBe("✓ 2 réussies sur 3 · 1 non jouée");
+    await click(app, ".run__filter label", "Tous");
     expect(app.get(".run__ignored").text()).toBe("body.amount : ignorée pour ce run");
     // Le statut de la requête suit dans la barre latérale (R7).
     const row = app.findAll('[role="treeitem"]').find((r) => r.text().includes("Créer"));
@@ -129,12 +128,12 @@ describe("écran du run (maquette 1f)", () => {
       c.workbench.runStatus.set("Clients/creer.yml", "failed");
     }));
     await runWholeProject();
-    expect(app.findAll(".run__tab").map((t) => t.text().replace(/\s+/g, " "))).toEqual([
+    expect(app.findAll(".run__filter label").map((t) => t.text().replace(/\s+/g, " "))).toEqual([
       "Échecs 1",
       "Tous 3",
       "Lents 0",
     ]);
-    await click(app, ".run__tab", "Tous");
+    await click(app, ".run__filter label", "Tous");
     // Liste à plat, dans l'ordre du run : ni groupes, ni présentation à choisir.
     expect(app.findAll(".run__item").map((i) => i.get(".run__name").text())).toEqual([
       "Créer",
@@ -152,23 +151,23 @@ describe("écran du run (maquette 1f)", () => {
         ?.findAll(":scope > .run__info")
         .map((i) => i.text()),
     ).toEqual(["500", "12 ms"]);
-    await click(app, ".run__tab", "Lents");
+    await click(app, ".run__filter label", "Lents");
     expect(app.get(".run__none").text()).toBe("Aucune requête lente.");
   });
 
-  it("change d'onglet au clavier (RU2)", async () => {
+  it("un choix exclusif, en boutons radio natifs : les flèches viennent du navigateur (RU2, MB4)", async () => {
     ({ app } = await openProject((c) => {
       c.workbench.runStatus.set("Clients/creer.yml", "failed");
     }));
     await runWholeProject();
-    const selected = (): string => app?.get('.run__tab[aria-selected="true"]').text() ?? "";
-    expect(selected()).toContain("Échecs");
-    await app.get('.run__tab[aria-selected="true"]').trigger("keydown", { key: "ArrowRight" });
-    expect(selected()).toContain("Tous");
-    await app.get('.run__tab[aria-selected="true"]').trigger("keydown", { key: "End" });
-    expect(selected()).toContain("Lents");
-    await app.get('.run__tab[aria-selected="true"]').trigger("keydown", { key: "ArrowRight" });
-    expect(selected()).toContain("Échecs");
+    const group = app.get('.run [role="radiogroup"][aria-label="Requêtes du run"]');
+    const radios = group.findAll<HTMLInputElement>('input[type="radio"]');
+    expect(new Set(radios.map((r) => r.element.name)).size).toBe(1);
+    expect(radios.map((r) => r.element.checked)).toEqual([true, false, false]);
+    await radios[1]?.setValue(true);
+    expect(app.findAll(".run__item")).toHaveLength(3);
+    await radios[0]?.setValue(true);
+    expect(app.findAll(".run__item")).toHaveLength(1);
   });
 
   it("suit l'avancement diffusé par le cœur, sans revenir en arrière (RU5, R3)", async () => {
@@ -181,7 +180,7 @@ describe("écran du run (maquette 1f)", () => {
     const projectId = core.calls.find((c) => c.cmd === "run_start")?.args.project;
     await core.emit("arnod://run", { projectId, run: older, origin: "" });
     await flushPromises();
-    expect(app.get(".run__progress").text()).toBe("3 réussies sur 3");
+    expect(app.get(".run__progress").text()).toBe("✓ 3 réussies sur 3");
 
     const newer = {
       ...structuredClone(run),
@@ -193,10 +192,13 @@ describe("écran du run (maquette 1f)", () => {
     if (first) first.status = "running";
     await core.emit("arnod://run", { projectId, run: newer, origin: "" });
     await flushPromises();
-    expect(app.get(".run__progress").text()).toBe("En cours · 2/3");
-    expect(app.findAll(".run__head button").map((b) => b.text())).toEqual([
-      "Copier la commande",
-      "Annuler",
+    expect(app.get(".run__progress").text()).toBe("◐ En cours · 2/3");
+    // « Arrêter » prend la place de l'action principale ; rien à exporter avant la fin.
+    expect(app.findAll(".run .page-bar__end > button").at(-1)?.text()).toBe("Arrêter");
+    expect(app.find(".run .button--primary").exists()).toBe(false);
+    await click(app, '.run [aria-label="Autres actions du run"]');
+    expect(app.findAll('[role="menuitem"]').map((i) => i.text())).toEqual([
+      "Copier la commandearnod run",
     ]);
   });
 
@@ -253,7 +255,7 @@ describe("côté droit, export et commande du run (5.2-f ; E9, E10)", () => {
     expect(side.get(".run__code-body").text()).toContain('"name"');
     expect(side.findAll(".tok--read").map((t) => t.text())).toEqual(['"Alice"']);
     // Une autre ligne : sa propre dernière exécution.
-    await click(page(), ".run__tab", "Tous");
+    await click(page(), ".run__filter label", "Tous");
     await click(page(), ".run__name", "Santé");
     expect(page().get('.run__name[aria-current="true"]').text()).toBe("Santé");
     expect(side.get(".run__code").text()).toBe("200 OK");
@@ -265,15 +267,13 @@ describe("côté droit, export et commande du run (5.2-f ; E9, E10)", () => {
 
   it("le « ? » du côté droit s'ouvre au clavier", async () => {
     await runProject();
-    const help = page().get(".run__help");
-    expect(help.attributes("aria-label")).toBe(
-      "Aide : la ligne du run devient la dernière exécution de la requête",
-    );
+    const help = page().get('.run [aria-label="À propos de la dernière exécution"]');
     expect(help.attributes("aria-expanded")).toBe("false");
     await help.trigger("click");
     expect(help.attributes("aria-expanded")).toBe("true");
     const panel = page().get(`#${help.attributes("aria-controls") ?? ""}`);
     expect(panel.isVisible()).toBe(true);
+    expect(panel.text()).toContain("8 requêtes au plus partent en même temps.");
   });
 
   it("ouvrir la requête après le run montre cette exécution, sans la renvoyer (E9)", async () => {
@@ -285,14 +285,20 @@ describe("côté droit, export et commande du run (5.2-f ; E9, E10)", () => {
     expect(core.commands()).not.toContain("request_send");
   });
 
-  it("« Exporter ▾ » fait écrire le rapport par le cœur, au format choisi (Q9)", async () => {
+  /** « Exporter », sous le « ⋯ » du run (MB1). */
+  async function openExport(): Promise<void> {
+    await click(page(), '.run [aria-label="Autres actions du run"]');
+    await click(page(), '[role="menuitem"]', "Exporter");
+  }
+
+  it("« Exporter » fait écrire le rapport par le cœur, au format choisi (Q9)", async () => {
     const { core } = await runProject();
-    await click(page(), ".run__export");
+    await openExport();
     const items = page()
-      .findAll('[role="menu"][aria-label="Exporter le rapport du run"] [role="menuitem"]')
+      .findAll('.menu__list--sub [role="menuitem"]')
       .map((i) => i.text());
     expect(items).toEqual(["JUnit (XML)", "Allure (dossier allure-results)", "HTML"]);
-    await click(page(), '[role="menuitem"]', "JUnit");
+    await click(page(), '.menu__list--sub [role="menuitem"]', "JUnit");
     const run = core.workbench.lastRun;
     expect(core.calls.find((c) => c.cmd === "run_export")?.args).toEqual({
       project: BOUTIQUE_TESTS,
@@ -307,8 +313,8 @@ describe("côté droit, export et commande du run (5.2-f ; E9, E10)", () => {
   it("un export annulé dans le sélecteur ne dit rien", async () => {
     const { core } = await runProject();
     core.workbench.exportPath = null;
-    await click(page(), ".run__export");
-    await click(page(), '[role="menuitem"]', "HTML");
+    await openExport();
+    await click(page(), '.menu__list--sub [role="menuitem"]', "HTML");
     expect(core.commands()).toContain("run_export");
     expect(page().find(".toast").exists()).toBe(false);
   });
@@ -317,7 +323,8 @@ describe("côté droit, export et commande du run (5.2-f ; E9, E10)", () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const { core } = await runProject();
-    await click(page(), ".run__head button", "Copier la commande");
+    await click(page(), '.run [aria-label="Autres actions du run"]');
+    await click(page(), '[role="menuitem"]', "Copier la commande");
     expect(core.calls.find((c) => c.cmd === "cli_command")?.args).toMatchObject({
       path: "",
       environment: "Local",

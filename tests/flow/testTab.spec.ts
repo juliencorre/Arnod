@@ -17,7 +17,7 @@ import { tab, zonesIn } from "../fakeWindows";
 import { newRequest } from "../fakeWorkbench";
 import { BOUTIQUE_TESTS, boutiqueSnapshot } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
-import { click, openEditorTab, openProject } from "../workbench/helpers";
+import { click, openEditorTab, openProject, stepTitle } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -95,8 +95,7 @@ async function pickInMenu(entry: string): Promise<void> {
 
 /** Étape choisie : son numéro et son nom, dans la liste. */
 function current(): string {
-  const row = page().get('.steps [aria-current="true"]');
-  return row.attributes("aria-label") ?? "";
+  return stepTitle(page().get('.steps [aria-current="true"]').element);
 }
 
 /** Choisit une étape de la liste d'après son nom. */
@@ -177,7 +176,7 @@ describe("les étapes d'un test, en liste (PT2, 4.3-a)", () => {
     // La même chose sans clavier ni glisser : « Monter » et « Descendre » du « ⋯ » de l'étape.
     await choose("Client créé ?");
     const entries = await menuOf("Actions de l'étape Client créé ?");
-    expect(entries).toEqual(["Renommer", "Monter", "Descendre", "Supprimer l'étape"]);
+    expect(entries).toEqual(["Renommer", "Monter", "Descendre", "Supprimer"]);
     await click(page(), '[role="menuitem"]', "Monter");
     expect((await savedFlow(core)).steps.map((s) => s.id)).toEqual([
       "r:creer.yml",
@@ -191,7 +190,7 @@ describe("la barre du test (PT1, PT14 ; T5, T9, T10)", () => {
   it("son dossier, son nom, « ⋯ » puis un seul bouton plein : « ▶ Exécuter » (R3)", async () => {
     const core = await openTest();
     const bar = page().get(".test__bar");
-    expect(bar.get(".test__crumb").text()).toBe("Référentiel de tests ›");
+    expect(bar.get(".page-bar__crumbs").text()).toBe("boutique-tests ›");
     const buttons = bar.findAll("button");
     expect(buttons.at(-1)?.text()).toBe("▶ Exécuter le test");
     expect(buttons.at(-2)?.attributes("aria-label")).toBe(TEST_MENU);
@@ -202,7 +201,7 @@ describe("la barre du test (PT1, PT14 ; T5, T9, T10)", () => {
 
     // Le titre se valide par Entrée, par la même commande que « Renommer » (T5) ; l'onglet et ses
     // étapes suivent, sans relire la page.
-    const title = bar.get<HTMLInputElement>(".test__title input");
+    const title = bar.get<HTMLInputElement>(".page-bar__title input");
     expect(title.attributes("aria-label")).toBe("Nom du test");
     expect(title.element.value).toBe("Clients");
     await title.setValue("Clients VIP");
@@ -450,7 +449,7 @@ describe("l'étape choisie, dans la même page (PT3 à PT5, R1, R2, R5)", () => 
     condition()?.click();
     await flushPromises();
     await menuOf("Actions de l'étape Client créé ?");
-    await click(page(), '[role="menuitem"]', "Supprimer l'étape");
+    await click(page(), '[role="menuitem"]', "Supprimer");
     expect(core.calls.find((c) => c.cmd === "flow_remove_step")?.args).toMatchObject({
       path: "Clients",
       step: "c",
@@ -634,7 +633,7 @@ describe("test en schéma (PT11, 4.3-b, 4.3-b bis, 4.3-d)", () => {
     expect(page().find(".steps").exists()).toBe(false);
     const nodes = page()
       .findAll(".node")
-      .map((n) => n.attributes("aria-label"));
+      .map((n) => stepTitle(n.element));
     expect(nodes).toEqual(["Étape 1 : Créer", "Étape 2 : Client créé ?", "Étape 3 : Lister"]);
     expect(
       page()
@@ -730,9 +729,9 @@ describe("test en schéma (PT11, 4.3-b, 4.3-b bis, 4.3-d)", () => {
     await pickInMenu("Voir en schéma");
     const stopped = page().get(".diagram__stopped");
     expect(stopped.text()).toContain("✕ Arrêtée à « Lister »");
-    expect(page().get(".node--selected").attributes("aria-label")).toBe("Étape 1 : Créer");
+    expect(stepTitle(page().get(".node--selected").element)).toBe("Étape 1 : Créer");
     await click(page(), ".diagram__stopped button", "Voir l'étape");
-    expect(page().get(".node--selected").attributes("aria-label")).toBe("Étape 3 : Lister");
+    expect(stepTitle(page().get(".node--selected").element)).toBe("Étape 3 : Lister");
     // Montrée, elle n'est plus proposée.
     expect(page().find(".diagram__stopped button").exists()).toBe(false);
   });

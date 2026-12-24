@@ -1,0 +1,65 @@
+<!-- @dsCard group="Saisie" height=270 subtitle="ChoiceGroup" -->
+<div class="demo">
+  <style>
+    .demo {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      padding: 16px;
+      font: var(--text-body) / 1.5 var(--font-sans);
+      color: var(--color-text);
+      background: var(--color-surface);
+    }
+  </style>
+  <fieldset class="choice-group">
+    <legend class="choice-group__question">Le dossier d'origine</legend>
+    <div class="choice-group__options">
+      <div class="choice-group__option">
+        <label class="choice-group__answer">
+          <input type="radio" name="demo-origin" checked />
+          <span class="choice-group__text">
+            <span class="choice-group__label"
+              >Remplacer le dossier par une utilisation du template</span
+            >
+            <span class="choice-group__hint"
+              >Le dossier devient une utilisation : même résultat, mais modifiable à un seul
+              endroit.</span
+            >
+          </span>
+        </label>
+      </div>
+      <div class="choice-group__option">
+        <label class="choice-group__answer">
+          <input type="radio" name="demo-origin" />
+          <span class="choice-group__text">
+            <span class="choice-group__label">Garder le dossier tel quel</span
+            ><span class="choice-group__hint">Le template est une copie indépendante.</span>
+          </span>
+        </label>
+      </div>
+    </div>
+  </fieldset>
+  <fieldset class="choice-group choice-group--cards">
+    <legend class="choice-group__question">Outil du fabricant</legend>
+    <div class="choice-group__options">
+      <div class="choice-group__option">
+        <label class="choice-group__answer">
+          <input type="radio" name="demo-tool" checked />
+          <span class="choice-group__text"><span class="choice-group__label">GitHub</span></span>
+        </label>
+      </div>
+      <div class="choice-group__option">
+        <label class="choice-group__answer">
+          <input type="radio" name="demo-tool" />
+          <span class="choice-group__text"><span class="choice-group__label">GitLab</span></span>
+        </label>
+      </div>
+      <div class="choice-group__option">
+        <label class="choice-group__answer">
+          <input type="radio" name="demo-tool" />
+          <span class="choice-group__text"><span class="choice-group__label">Jira</span></span>
+        </label>
+      </div>
+    </div>
+  </fieldset>
+</div>

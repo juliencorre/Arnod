@@ -44,7 +44,7 @@ describe("premier lancement (1a, P1, P3, P4, O8)", () => {
     expect(folderPreview(wrapper)).toBe(DEFAULT_LOCATION);
     // 2.1-a bis (D1) : seulement le nom et le dossier ; la notification propose le rangement.
     const card = wrapper.get(".first-run__card");
-    expect(card.findAll(".field__label").map((l) => l.text())).toEqual([
+    expect(card.findAll("label[for], .field-label").map((l) => l.text())).toEqual([
       "Nom du projet",
       "Dossier",
     ]);
@@ -239,7 +239,7 @@ describe("nouveau projet depuis un workspace (2a bis, R4)", () => {
     expect(dialog.get("h2").text()).toBe("Nouveau projet");
     expect(dialog.findAll(".storage__chip").map((c) => c.text().replace(/\s+/g, " "))).toEqual([
       "Tous les projets par défaut",
-      "Boutique workspace ouvert ×",
+      "Boutique workspace ouvert×",
     ]);
 
     await dialog.get("input").setValue("paiements-v3");

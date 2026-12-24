@@ -183,22 +183,9 @@ async function forget(): Promise<void> {
   min-width: 12rem;
 }
 
-.agent__field label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
 .agent__field input {
-  box-sizing: border-box;
   width: 100%;
   max-width: 28rem;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 .agent__field input:focus-visible {

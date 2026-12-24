@@ -98,7 +98,7 @@ watch(
 .result-tab__method {
   font-family: var(--font-mono);
   font-size: var(--text-small);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-success);
 }
 

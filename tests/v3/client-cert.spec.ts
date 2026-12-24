@@ -50,17 +50,17 @@ function card() {
 describe("certificat client (AU1, 3.4-d)", () => {
   it("montre le PFX importé, son émetteur, son expiration, le coffre et les serveurs", async () => {
     await openPage(true);
-    const text = card().text().replace(/\s+/g, " ");
-    expect(card().get("h3").text()).toBe("Certificat client");
-    expect(text).toContain("présenté aux serveurs qui le demandent");
+    expect(card().get("h4").text()).toBe("Certificat client");
     expect(card().get(".cert__name").text()).toBe("scoring-recette.pfx");
     expect(card().get(".cert__meta").text()).toBe("Partenaire CA · expire le 12/03/2027");
     expect(card().get(".cert__vault").text()).toBe("coffre de Windows");
     expect(card().get<HTMLInputElement>(".cert__domains input").element.value).toBe(
       "scoring.recette.partenaire.fr",
     );
-    expect(text).toContain(
-      "Gardé dans le coffre de Windows de ce poste, jamais envoyé : l'équipe voit qu'un certificat est attendu, chacun importe le sien.",
+    // R8 (docs/plan-meme-barre.md) : l'explication est derrière le « ? » des variables.
+    await click(app as AppWrapper, '[aria-label="À propos des variables et de leur portée"]');
+    expect(app?.get(".envs .help__text").text().replace(/\s+/g, " ")).toContain(
+      "gardé dans le coffre du système de ce poste, jamais envoyé.",
     );
   });
 
@@ -124,8 +124,13 @@ describe("certificat client (AU1, 3.4-d)", () => {
 
   it("sans certificat : « + Certificat client… » importe, puis les serveurs se renseignent", async () => {
     const opened = await openPage(false);
-    expect(card().find(".cert__file").exists()).toBe(false);
-    await click(app as AppWrapper, ".cert button", "+ Certificat client…");
+    // MB9 : la carte ne paraît qu'une fois un certificat attendu ou importé.
+    expect(app?.find(".cert").exists()).toBe(false);
+    await click(
+      app as AppWrapper,
+      `[aria-label="Actions sur l'environnement Recette fonctionnelle"]`,
+    );
+    await click(app as AppWrapper, '[role="menuitem"]', "+ Certificat client…");
     await flushPromises();
     await card().get(".cert__import input").setValue("phrase");
     await card().get(".cert__import").trigger("submit");

@@ -79,6 +79,7 @@ const toasts = useToastStore();
 }
 
 .toast__action {
+  min-height: var(--control-sm);
   flex: none;
   padding: 0.25rem 0.5rem;
   border: none;
@@ -109,8 +110,8 @@ const toasts = useToastStore();
   display: grid;
   flex: none;
   place-items: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
@@ -118,14 +119,9 @@ const toasts = useToastStore();
   color: var(--color-toast-text);
   background: none;
   cursor: pointer;
-  opacity: 0.8;
 }
 
 .toast__close::before {
   content: "✕";
-}
-
-.toast__close:hover {
-  opacity: 1;
 }
 </style>

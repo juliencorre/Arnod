@@ -8,6 +8,8 @@ import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import type { ChoiceOption } from "@/components/ui/choice";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import { useTemplatesStore } from "@/stores/templates";
 import type { TemplateCandidate } from "@/types/ipc";
 
@@ -20,7 +22,20 @@ const name = ref("");
 const category = ref("");
 const categories = ref<string[]>([]);
 const candidates = ref<(TemplateCandidate & { picked: boolean })[]>([]);
-const replace = ref(true);
+/** Le dossier d'origine : remplacé par une utilisation du template, ou gardé. */
+const origin = ref<"replace" | "keep">("replace");
+const ORIGINS: ChoiceOption<"replace" | "keep">[] = [
+  {
+    id: "replace",
+    label: "Remplacer le dossier par une utilisation du template",
+    hint: "Le dossier devient une utilisation : même résultat, mais modifiable à un seul endroit.",
+  },
+  {
+    id: "keep",
+    label: "Garder le dossier tel quel",
+    hint: "Le template est une copie indépendante.",
+  },
+];
 const error = ref<string | null>(null);
 const busy = ref(false);
 
@@ -58,7 +73,7 @@ async function submit(): Promise<void> {
       name.value.trim(),
       category.value,
       picked.value.map((c) => ({ name: c.name, default: c.value, description: "" })),
-      replace.value,
+      origin.value === "replace",
     );
     emit("close");
   } catch (caught) {
@@ -77,13 +92,12 @@ async function submit(): Promise<void> {
     @close="emit('close')"
   >
     <form class="tpl" novalidate @submit.prevent="submit">
-      <label :for="ids.name" class="tpl__label">Nom du template</label>
-      <input :id="ids.name" v-model="name" class="tpl__input" autocomplete="off" />
-      <label :for="ids.place" class="tpl__label">Ranger dans</label>
+      <label :for="ids.name">Nom du template</label>
+      <input :id="ids.name" v-model="name" autocomplete="off" />
+      <label :for="ids.place">Ranger dans</label>
       <input
         :id="ids.place"
         v-model="category"
-        class="tpl__input"
         list="template-categories"
         placeholder="templates /"
       />
@@ -91,7 +105,7 @@ async function submit(): Promise<void> {
         <option v-for="c in categories" :key="c" :value="c" />
       </datalist>
       <fieldset class="tpl__set">
-        <legend class="tpl__label">Paramètres détectés</legend>
+        <legend>Paramètres détectés</legend>
         <p class="tpl__hint">Variables utilisées par les tests, à exposer comme paramètres.</p>
         <label v-for="c in candidates" :key="c.name" class="tpl__candidate">
           <input v-model="c.picked" type="checkbox" />
@@ -106,26 +120,7 @@ async function submit(): Promise<void> {
           fournie par l'environnement.
         </p>
       </fieldset>
-      <fieldset class="tpl__set">
-        <label class="tpl__choice">
-          <input v-model="replace" type="radio" :value="true" />
-          <span
-            ><b>Remplacer le dossier par une utilisation du template</b><br /><span
-              class="tpl__hint"
-              >Le dossier devient une utilisation : même résultat, mais modifiable à un seul
-              endroit.</span
-            ></span
-          >
-        </label>
-        <label class="tpl__choice">
-          <input v-model="replace" type="radio" :value="false" />
-          <span
-            ><b>Garder le dossier tel quel</b><br /><span class="tpl__hint"
-              >Le template est une copie indépendante.</span
-            ></span
-          >
-        </label>
-      </fieldset>
+      <ChoiceGroup v-model="origin" label="Le dossier d'origine" :options="ORIGINS" />
       <p v-if="error" :id="ids.error" class="tpl__error" role="alert">{{ error }}</p>
       <div class="tpl__actions">
         <BaseButton @click="emit('close')">Annuler</BaseButton>
@@ -144,25 +139,6 @@ async function submit(): Promise<void> {
   gap: 0.5rem;
 }
 
-.tpl__label {
-  font-weight: 600;
-}
-
-.tpl__input {
-  min-height: var(--control-md);
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-bg);
-}
-
-.tpl__input:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
 .tpl__set {
   display: flex;
   flex-direction: column;
@@ -172,8 +148,7 @@ async function submit(): Promise<void> {
   border: 0;
 }
 
-.tpl__candidate,
-.tpl__choice {
+.tpl__candidate {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;

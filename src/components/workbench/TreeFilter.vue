@@ -95,8 +95,8 @@ defineExpose({
   right: 0.25rem;
   display: grid;
   place-items: center;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);

@@ -177,7 +177,7 @@ function syncGutter(): void {
     </div>
 
     <template v-if="textMode">
-      <div class="pairs__text" :class="{ 'pairs__text--error': errors.length > 0 }">
+      <div class="pairs__text field-group">
         <div ref="gutter" class="pairs__gutter" aria-hidden="true">
           <span
             v-for="n in lineCount"
@@ -191,7 +191,7 @@ function syncGutter(): void {
           :id="ids.text"
           ref="textArea"
           v-model="text"
-          class="pairs__textarea"
+          class="pairs__textarea field--bare"
           spellcheck="false"
           autocomplete="off"
           wrap="off"
@@ -203,9 +203,11 @@ function syncGutter(): void {
           @scroll="syncGutter"
         />
       </div>
-      <ul v-if="errors.length > 0" :id="ids.errors" class="pairs__errors" role="alert">
-        <li v-for="error in errors" :key="error.line">{{ error.message }}</li>
-      </ul>
+      <div v-if="errors.length > 0" :id="ids.errors" role="alert">
+        <ul class="pairs__errors">
+          <li v-for="error in errors" :key="error.line">{{ error.message }}</li>
+        </ul>
+      </div>
     </template>
 
     <template v-else>
@@ -268,7 +270,7 @@ function syncGutter(): void {
             v-if="row.item.description !== '' || described === row.index"
             v-model="row.item.description"
             :data-described="row.index"
-            class="pairs__input pairs__description"
+            class="pairs__input pairs__description field--quiet"
             type="text"
             autocomplete="off"
             placeholder="Description"
@@ -316,8 +318,8 @@ function syncGutter(): void {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -351,8 +353,7 @@ function syncGutter(): void {
 .pairs__input {
   min-width: 0;
   min-height: var(--control-sm);
-  padding: 0.1875rem 0.5rem;
-  border-color: var(--color-border);
+  padding: 0 0.5rem;
   font-family: var(--font-mono);
 }
 
@@ -379,17 +380,12 @@ function syncGutter(): void {
    et au focus. */
 .pairs__description {
   grid-column-end: 4;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   margin-bottom: -0.25rem;
   padding-block: 0;
   font-family: inherit;
   font-size: var(--text-small);
   color: var(--color-muted);
-}
-
-.pairs__description:not(:hover, :focus) {
-  border-color: transparent;
-  background-color: transparent;
 }
 
 /* L'icône de la description, au bout de la valeur : au survol de la ligne ou au focus. */
@@ -407,19 +403,8 @@ function syncGutter(): void {
 .pairs__text {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
   overflow: hidden;
-  background-color: var(--color-surface);
-}
-
-.pairs__text:focus-within {
-  border-color: var(--color-accent);
-}
-
-.pairs__text--error,
-.pairs__text--error:focus-within {
-  border-color: var(--color-danger);
+  align-items: stretch;
 }
 
 .pairs__gutter {
@@ -442,15 +427,8 @@ function syncGutter(): void {
 .pairs__textarea {
   min-width: 0;
   padding: 0.5rem 0.75rem;
-  border: 0;
-  border-radius: 0;
   font: var(--text-body) / 1.6 var(--font-mono);
-  background: none;
   resize: vertical;
-}
-
-.pairs__textarea:focus {
-  outline: none;
 }
 
 .pairs__errors {

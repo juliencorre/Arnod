@@ -6,14 +6,15 @@
 import { computed, useTemplateRef } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MoreMenu from "@/components/ui/MoreMenu.vue";
 import { useGuard } from "@/composables/useGuard";
 import type { HomeStart } from "@/lib/home";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useCatalogStore } from "@/stores/catalog";
 import { useRecetteStore } from "@/stores/recette";
 import { useRunsStore } from "@/stores/runs";
+import { useSyncStore } from "@/stores/sync";
 import { useWorkbenchStore } from "@/stores/workbench";
 
 const props = defineProps<{
@@ -30,6 +31,7 @@ const workbench = useWorkbenchStore();
 const campaigns = useCampaignsStore();
 const recette = useRecetteStore();
 const runs = useRunsStore();
+const sync = useSyncStore();
 const guard = useGuard();
 const title = useTemplateRef<HTMLElement>("title");
 
@@ -48,12 +50,17 @@ const menu = computed<MenuItem[]>(() => {
     { id: "contract", label: "Ajouter un contrat…", separatorBefore: above.length > 0 },
     { id: "import", label: "Importer…" },
     { id: "environment", label: "Nouvel environnement…" },
+    // Une fois partagé, le projet se synchronise dans la barre d'état (MB7).
+    ...(sync.shareable(props.projectId)
+      ? [{ id: "share", label: "Partager avec l'équipe…", separatorBefore: true }]
+      : []),
   ];
 });
 
 function onMenu(id: string): void {
   if (id === "run") guard(() => runs.open(props.projectId));
   else if (id === "campaign") guard(() => campaigns.startCampaign(props.projectId));
+  else if (id === "share") guard(() => sync.share(props.projectId));
   else emit("start", id as HomeStart);
 }
 
@@ -74,19 +81,7 @@ defineExpose({
       >{{ project?.name }}</component
     >
     <div v-if="commands" class="home-bar__actions">
-      <BaseMenu :items="menu" :label="menuLabel" align="end" @select="onMenu">
-        <template #trigger="{ attrs }">
-          <button
-            v-bind="attrs"
-            type="button"
-            class="home-bar__more"
-            :aria-label="menuLabel"
-            :title="menuLabel"
-          >
-            ⋯
-          </button>
-        </template>
-      </BaseMenu>
+      <MoreMenu class="home-bar__more" :items="menu" :label="menuLabel" @select="onMenu" />
       <BaseButton variant="primary" @click="emit('start', 'test')">+ Nouveau test</BaseButton>
     </div>
   </header>
@@ -123,28 +118,5 @@ defineExpose({
   align-self: flex-start;
   gap: 0.5rem;
   margin-left: auto;
-}
-
-.home-bar__more {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--control-sm);
-  min-height: var(--control-sm);
-  padding: 0 0.25rem;
-  border: 0;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body-large);
-  line-height: 1;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.home-bar__more:is(:hover, [aria-expanded="true"]) {
-  color: var(--color-text);
-  background-color: var(--color-chip);
 }
 </style>

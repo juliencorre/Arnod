@@ -82,6 +82,7 @@ const plural = (n: number): string => `${String(n)} ${n > 1 ? "ouvertes" : "ouve
             @dblclick="guard(() => anomalies.openList(projectId, v.id, null))"
           >
             <span class="anoms__name">{{ v.label }}</span>
+            {{ " " }}
             <span class="anoms__count">{{ v.open }}</span>
           </button>
         </li>
@@ -95,6 +96,7 @@ const plural = (n: number): string => `${String(n)} ${n > 1 ? "ouvertes" : "ouve
               @dblclick="guard(() => anomalies.openList(projectId, v.id, e.name))"
             >
               <span class="anoms__name">{{ e.name }}</span>
+              {{ " " }}
               <span class="anoms__count">{{ e.open }}</span>
             </button>
           </li>
@@ -160,8 +162,8 @@ const plural = (n: number): string => `${String(n)} ${n > 1 ? "ouvertes" : "ouve
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   margin-left: calc((var(--tree-lead) - 1.5rem) / 2);
   padding: 0;
   border: 0;
@@ -175,7 +177,7 @@ const plural = (n: number): string => `${String(n)} ${n > 1 ? "ouvertes" : "ouve
   align-items: center;
   gap: var(--tree-gap);
   width: 100%;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0 var(--tree-pad) 0
     calc(var(--tree-pad) + var(--tree-indent) * 2 + var(--tree-lead) + var(--tree-gap));
   border: 0;

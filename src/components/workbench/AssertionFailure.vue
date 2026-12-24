@@ -7,6 +7,7 @@
  */
 import { computed, onMounted } from "vue";
 
+import BaseButton from "@/components/ui/BaseButton.vue";
 import { useGuard } from "@/composables/useGuard";
 import { useAnomaliesStore } from "@/stores/anomalies";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -55,26 +56,28 @@ function open(id: string): void {
   <div class="check__failure">
     <p v-if="check.message" class="check__message">{{ check.message }}</p>
     <p class="check__actions">
-      <button
-        type="button"
+      <BaseButton
+        variant="link"
         class="check__link"
-        :aria-label="`Ignorer ${name} pour ce résultat`"
+        :aria-label="`Ignorer pour ce résultat : ${name}`"
         @click="guard(() => workbench.ignoreCheck(editorKey, check.id))"
       >
         Ignorer pour ce résultat
-      </button>
+      </BaseButton>
       <template v-if="reported">
         <span class="check__reported"
           >Déjà signalé :
-          <button type="button" class="check__link" @click="open(reported.id)">
+          <BaseButton variant="link" class="check__link" @click="open(reported.id)">
             {{ reported.id }}
-          </button></span
+          </BaseButton></span
         >
-        <button type="button" class="check__link" @click="addTo(reported.id)">
+        <BaseButton variant="link" class="check__link" @click="addTo(reported.id)">
           Ajouter à {{ reported.id }}
-        </button>
+        </BaseButton>
       </template>
-      <button v-else type="button" class="check__link" @click="create">Créer une anomalie</button>
+      <BaseButton v-else variant="link" class="check__link" @click="create"
+        >Créer une anomalie</BaseButton
+      >
     </p>
   </div>
 </template>
@@ -103,26 +106,5 @@ function open(id: string): void {
 
 .check__reported {
   color: var(--color-muted);
-}
-
-/* Action textuelle : couleur de lien, graisse 600, sans soulignement (ER3, 4.2-b). */
-.check__link {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  cursor: pointer;
-}
-
-.check__link:hover {
-  text-decoration: underline;
-}
-
-.check__link:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 </style>

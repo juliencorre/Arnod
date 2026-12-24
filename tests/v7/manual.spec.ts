@@ -82,7 +82,7 @@ describe("étape manuelle : libellés (pur)", () => {
 describe("écrire une étape manuelle (4.6-a, MA1)", () => {
   it("« ▾ » l'insère ; sa définition écrit la consigne et l'attendu", async () => {
     const core = await open();
-    await click(page(), ".add__other");
+    await click(page(), ".split__other");
     const input = page().get(".picker__input");
     await input.setValue("Manuelle");
     await input.trigger("keydown", { key: "Enter" });

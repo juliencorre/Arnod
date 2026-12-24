@@ -11,6 +11,11 @@ export function currentWorkspace(app: AppWrapper): string {
   return app.get(".switcher__label").text();
 }
 
+/** Nom écrit dans le titre de la page d'un workspace, modifiable sur place. */
+export function workspaceTitle(app: AppWrapper): string {
+  return app.get<HTMLInputElement>('main h1 [aria-label="Nom du workspace"]').element.value;
+}
+
 export function isSwitcherOpen(app: AppWrapper): boolean {
   return app.find('.switcher [role="menu"]').exists();
 }

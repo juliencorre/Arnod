@@ -71,6 +71,11 @@ function focusLevel(): 0 | 1 | 2 {
   return 0;
 }
 
+/** Liste où une entrée se coche : la colonne de la coche vaut pour toutes, alignées. */
+function hasChecks(list: MenuItem[] | undefined): boolean {
+  return list?.some((item) => item.checked !== undefined) ?? false;
+}
+
 function hasChildren(item: MenuItem | undefined): boolean {
   return (item?.children?.length ?? 0) > 0;
 }
@@ -393,7 +398,7 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
             @click="activate(index)"
             @mouseenter="hover(index)"
           >
-            <span v-if="item.checked !== undefined" class="menu__check" aria-hidden="true">
+            <span v-if="hasChecks(items)" class="menu__check" aria-hidden="true">
               {{ item.checked ? "✓" : "" }}
             </span>
             <span
@@ -448,7 +453,7 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
                   @click.stop="activateSub(childIndex)"
                   @mouseenter="hoverSub(childIndex)"
                 >
-                  <span v-if="child.checked !== undefined" class="menu__check" aria-hidden="true">
+                  <span v-if="hasChecks(item.children)" class="menu__check" aria-hidden="true">
                     {{ child.checked ? "✓" : "" }}
                   </span>
                   <span class="menu__text">
@@ -607,6 +612,7 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
 }
 
 .menu__check {
+  flex: none;
   width: 1rem;
   text-align: center;
 }

@@ -31,7 +31,7 @@ watch(
 <template>
   <BaseDialog :open="open" :title="title" @close="emit('close')">
     <form class="name-form" novalidate @submit.prevent="emit('submit', name)">
-      <label :for="inputId" class="name-form__label">{{ label }}</label>
+      <label :for="inputId">{{ label }}</label>
       <input
         :id="inputId"
         v-model="name"
@@ -58,21 +58,6 @@ watch(
   flex-direction: column;
   gap: 0.5rem;
   min-width: 20rem;
-}
-
-.name-form__label {
-  font-weight: 600;
-}
-
-.name-form__input {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .name-form__input:focus-visible {

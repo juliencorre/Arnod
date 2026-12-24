@@ -7,6 +7,7 @@
  */
 import { computed, nextTick, useId, useTemplateRef } from "vue";
 
+import BaseButton from "@/components/ui/BaseButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import { NO_VALUE, operatorLabel, OPERATORS, scalarText } from "@/lib/assertions";
 import { useKnownVariables, vVariables } from "@/lib/variables";
@@ -92,7 +93,7 @@ function removeExtraction(index: number): void {
 
 <template>
   <div ref="root" class="ws">
-    <label :for="messageId" class="ws__label">Message à envoyer après la connexion</label>
+    <label :for="messageId" class="caption">Message à envoyer après la connexion</label>
     <textarea
       :id="messageId"
       v-model="spec.message"
@@ -180,7 +181,7 @@ function removeExtraction(index: number): void {
           @click="removeExtraction(index)"
         />
       </span>
-      <button type="button" class="ws__add" @click="addExtraction">+ Extraire</button>
+      <BaseButton variant="link" class="ws__add" @click="addExtraction">+ Extraire</BaseButton>
     </div>
 
     <label class="ws__check">
@@ -195,12 +196,6 @@ function removeExtraction(index: number): void {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
-}
-
-.ws__label {
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
 }
 
 /* Le message garde la hauteur de son texte. */
@@ -239,7 +234,6 @@ function removeExtraction(index: number): void {
   max-width: 14rem;
   min-height: var(--control-sm);
   padding: 0.1875rem 0.5rem;
-  border-color: var(--color-border);
   font-family: var(--font-mono);
 }
 
@@ -276,21 +270,6 @@ function removeExtraction(index: number): void {
 
 .ws__muted {
   color: var(--color-muted);
-}
-
-.ws__add {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.ws__add:hover {
-  text-decoration: underline;
 }
 
 :is(.ws__message, .ws__input, .ws__add):focus-visible {

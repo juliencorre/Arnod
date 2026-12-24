@@ -49,7 +49,7 @@ export function useStepMenu(
     const inserted = flows.inserted[flows.key(at.projectId, at.test)] === at.id;
     const items: MenuItem[] = [
       ...(inserted ? [{ id: UNDO, label: "Annuler l'insertion", shortcut: "Ctrl+Z" }] : []),
-      { id: REMOVE, label: "Supprimer l'étape", tone: "danger" },
+      { id: REMOVE, label: "Supprimer", tone: "danger" },
     ];
     return items.map((item, index) => ({ ...item, separatorBefore: index === 0 }));
   });

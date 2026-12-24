@@ -267,7 +267,7 @@ describe("« Annuler » des suppressions (ER1)", () => {
     if (!item) throw new Error("dossier introuvable");
     await item.get(".row__more").trigger("click");
     await flushPromises();
-    await click(app, '[role="menuitem"]', "Mettre à la corbeille");
+    await click(app, '[role="menuitem"]', "Supprimer");
     expect(core.workbench.requests.has("commandes/creer.yml")).toBe(false);
     expect(app.get(".toast").text()).toContain("« commandes » mis à la corbeille.");
     await click(app, ".toast button", "Annuler");
@@ -286,7 +286,7 @@ describe("« Annuler » des suppressions (ER1)", () => {
         operations: structuredClone(PETSTORE_OPERATIONS),
       });
     }));
-    await menu("Actions pour le contrat Petstore", "Mettre à la corbeille");
+    await menu("Actions pour le contrat Petstore", "Supprimer");
     expect(app.find(".contract-row").exists()).toBe(false);
     await click(app, ".toast button", "Annuler");
     await flushPromises();
@@ -310,7 +310,7 @@ describe("« Annuler » des suppressions (ER1)", () => {
     expect(app.get(".envs .envs__item[aria-current='true'] .envs__item-name").text()).toBe(
       "Recette",
     );
-    await click(app, ".envs button", "Supprimer l'environnement");
+    await menu("Actions sur l'environnement Recette", "Supprimer");
     expect(core.workbench.envs.map((e) => e.name)).toEqual(["Local"]);
     expect(app.get(".toast").text()).toContain("Environnement « Recette » supprimé.");
     await click(app, ".toast button", "Annuler");
@@ -321,8 +321,8 @@ describe("« Annuler » des suppressions (ER1)", () => {
 });
 
 describe("mouvement réduit (AC8)", () => {
-  it("les transitions deviennent quasi immédiates quand le système le demande", () => {
-    expect(cssValue("src/styles.css", "*", "transition-duration")).toBe("0.01ms !important");
+  it("aucune transition, animations quasi immédiates quand le système le demande", () => {
+    expect(cssValue("src/styles.css", "*", "transition")).toBe("none !important");
     expect(cssValue("src/styles.css", "*", "animation-duration")).toBe("0.01ms !important");
   });
 });
@@ -334,9 +334,10 @@ describe("cibles (AC4)", () => {
       ["src/components/workbench/TagsEditor.vue", ".tag__remove", "min-"],
       ["src/components/ui/RowRemoveButton.vue", ".row-remove", "min-"],
     ] as const) {
-      expect(cssValue(file, selector, `${bound}width`)).toBe("1.5rem");
-      expect(cssValue(file, selector, `${bound}height`)).toBe("1.5rem");
+      expect(cssValue(file, selector, `${bound}width`)).toBe("var(--control-xs)");
+      expect(cssValue(file, selector, `${bound}height`)).toBe("var(--control-xs)");
     }
+    expect(cssValue("src/styles.css", ":root", "--control-xs")).toBe("1.5rem");
   });
 });
 
@@ -452,16 +453,16 @@ describe("environnements et réglages enregistrés seuls (ER2)", () => {
     await click(app, '[role="menuitem"]', "Gérer les environnements…");
   }
 
-  it("une variable modifiée s'enregistre seule, sans bouton « Enregistrer »", async () => {
+  it("une variable modifiée s'enregistre seule, sans bouton « Enregistrer » ni mention", async () => {
     let core;
     ({ app, core } = await openProject());
     await openEnvironments();
     expect(app.findAll(".envs button").map((b) => b.text())).not.toContain("Enregistrer");
     await app.get('.envs input[aria-label="Valeur de baseUrl"]').setValue("https://x");
-    expect(app.get(".envs .save-state").text()).toBe("Modifications en attente…");
     await settle();
     expect(core.workbench.envs[0]?.variables[0]?.value).toBe("https://x");
-    expect(app.get(".envs .save-state").text()).toBe("✓ Enregistré");
+    // R7 (docs/plan-meme-barre.md) : quand rien n'attend, rien ne le dit.
+    expect(app.find(".envs .save-state").exists()).toBe(false);
   });
 
   it("fermer l'onglet ne jette rien : la modification en attente est enregistrée", async () => {

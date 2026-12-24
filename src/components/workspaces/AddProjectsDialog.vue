@@ -211,6 +211,7 @@ async function submit(): Promise<void> {
 }
 
 .choice {
+  min-height: var(--control-lg);
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;

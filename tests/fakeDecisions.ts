@@ -343,7 +343,8 @@ export function handleDecisions(ctx: Ctx, cmd: string, args: Record<string, unkn
       return `/tmp/${r.reference}.pdf`;
     }
     case "recette_pv_open": {
-      d.opened = recordOf(args.number as number).file;
+      const r = recordOf(args.number as number);
+      d.opened = args.signed ? r.signed?.file : r.file;
       return null;
     }
     case "recette_pv_attach": {

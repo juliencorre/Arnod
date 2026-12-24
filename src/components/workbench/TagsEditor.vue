@@ -14,7 +14,7 @@
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
-import { placeBelow, type Point } from "@/components/ui/menu";
+import { usePlacement } from "@/composables/usePlacement";
 import { suggestTags, tagCounts } from "@/lib/tags";
 import { useWorkbenchStore } from "@/stores/workbench";
 
@@ -39,7 +39,10 @@ const text = ref("");
 const active = ref(-1);
 const input = useTemplateRef<HTMLInputElement>("input");
 const popover = useTemplateRef<HTMLElement>("popover");
-const position = ref<Point | null>(null);
+const { style, place, reset } = usePlacement(
+  () => input.value,
+  () => popover.value,
+);
 
 const counts = computed(() => tagCounts(workbench.trees[props.projectId]?.nodes ?? []));
 const suggestions = computed(() => suggestTags(counts.value, text.value, tags.value));
@@ -82,7 +85,7 @@ function finish(tag: string | null): void {
   if (tag !== null) add(tag);
   adding.value = false;
   text.value = "";
-  position.value = null;
+  reset();
 }
 
 function remove(index: number): void {
@@ -110,18 +113,6 @@ function onKeydown(event: KeyboardEvent): void {
   event.preventDefault();
 }
 
-function place(): void {
-  const field = input.value;
-  const el = popover.value;
-  if (!field || !el) return;
-  position.value = placeBelow(
-    field.getBoundingClientRect(),
-    { width: el.offsetWidth, height: el.offsetHeight },
-    { width: window.innerWidth, height: window.innerHeight },
-    "start",
-  );
-}
-
 // Un texte tapé met en avant la première proposition, comme la maquette ; vide, aucune.
 watch(text, (value) => {
   active.value = value.trim() === "" ? -1 : 0;
@@ -129,13 +120,6 @@ watch(text, (value) => {
 watch([open, options], () => {
   if (open.value) void nextTick(place);
 });
-
-function style(): Record<string, string> {
-  const p = position.value;
-  return p
-    ? { top: `${String(p.top)}px`, left: `${String(p.left)}px` }
-    : { visibility: "hidden", top: "0", left: "0" };
-}
 </script>
 
 <template>
@@ -185,7 +169,7 @@ function style(): Record<string, string> {
         +
       </button>
       <button v-else type="button" class="tag__add" @click="start">+ Étiquette</button>
-      <div v-if="open" ref="popover" class="tag-list" :style="style()">
+      <div v-if="open" ref="popover" class="tag-list" :style="style">
         <ul :id="listId" role="listbox" aria-label="Étiquettes du projet" class="tag-list__items">
           <li
             v-for="(option, index) in options"
@@ -249,8 +233,8 @@ function style(): Record<string, string> {
 .tag__remove {
   display: inline-grid;
   place-items: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   color: var(--color-muted);
 }
@@ -302,24 +286,18 @@ function style(): Record<string, string> {
 .tag__add--compact {
   display: inline-grid;
   place-items: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   border-style: dashed;
   color: var(--color-muted);
 }
 
 .tag__input {
-  box-sizing: border-box;
   width: 9rem;
   min-height: var(--control-sm);
   padding: 0.1875rem 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
   font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 .tag__input:focus-visible,
@@ -329,7 +307,7 @@ function style(): Record<string, string> {
   outline-offset: 1px;
 }
 
-/* Position fixe : `top` et `left` viennent de place(), sous le champ. */
+/* Position fixe : `top` et `left` viennent de `usePlacement`, sous le champ. */
 .tag-list {
   position: fixed;
   z-index: 20;

@@ -139,13 +139,13 @@ const inherited = computed(
       <h3 class="links__title">Enchaînement</h3>
       <template v-if="current.kind === 'condition'">
         <div class="links__row">
-          <label :for="`${uid}-next`" class="links__label">Si oui, aller à</label>
+          <label :for="`${uid}-next`">Si oui, aller à</label>
           <select :id="`${uid}-next`" v-model="next" class="links__select">
             <option v-for="t in targets" :key="t.id" :value="t.id">{{ t.label }}</option>
           </select>
         </div>
         <div class="links__row">
-          <label :for="`${uid}-otherwise`" class="links__label">Sinon, aller à</label>
+          <label :for="`${uid}-otherwise`">Sinon, aller à</label>
           <select :id="`${uid}-otherwise`" v-model="otherwise" class="links__select">
             <option v-for="t in targets" :key="t.id" :value="t.id">{{ t.label }}</option>
           </select>
@@ -153,14 +153,14 @@ const inherited = computed(
       </template>
       <!-- Une boucle répète jusqu'à une étape, réglée dans sa définition. -->
       <div v-else-if="current.kind !== 'loop'" class="links__row">
-        <label :for="`${uid}-next`" class="links__label">Ensuite, aller à</label>
+        <label :for="`${uid}-next`">Ensuite, aller à</label>
         <select :id="`${uid}-next`" v-model="next" class="links__select">
           <option v-for="t in targets" :key="t.id" :value="t.id">{{ t.label }}</option>
         </select>
       </div>
       <!-- Une condition ne fait jamais échouer le test. -->
       <div v-if="current.kind !== 'condition'" class="links__row">
-        <label :for="`${uid}-failure`" class="links__label">Si cette étape échoue</label>
+        <label :for="`${uid}-failure`">Si cette étape échoue</label>
         <select :id="`${uid}-failure`" v-model="onFailure" class="links__select">
           <option value="">{{ inherited }}</option>
           <option value="stop">Arrêter le test</option>
@@ -237,10 +237,6 @@ const inherited = computed(
   grid-template-columns: 10rem minmax(0, 1fr);
   gap: 0.25rem 0.5rem;
   align-items: center;
-}
-
-.links__label {
-  color: var(--color-muted);
 }
 
 .links__select {

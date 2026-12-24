@@ -1,0 +1,42 @@
+<!-- @dsCard group="Statuts" height=130 subtitle="StateTag, BarFact, OutcomeBar" -->
+<div class="demo">
+  <style>
+    .demo {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 16px;
+      font: var(--text-body) / 1.5 var(--font-sans);
+      color: var(--color-text);
+      background: var(--color-surface);
+    }
+    .demo__row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .demo .outcome-bar {
+      width: 200px;
+    }
+  </style>
+  <div class="demo__row">
+    <span class="state-tag state-tag--neutral">prévue</span>
+    <span class="state-tag state-tag--current">En correction</span>
+    <span class="state-tag state-tag--ok">Validée</span>
+    <span class="state-tag state-tag--ko">Non validée</span>
+  </div>
+  <div class="demo__row">
+    <span class="fact fact--ok">✓ Réussi<span class="fact__ago"> il y a 2 min</span></span>
+    <span class="fact fact--ko">✕ 1 en échec sur 28</span>
+    <span class="fact fact--running">◐ En cours · 17/28</span>
+    <span class="fact fact--muted">3 requêtes</span>
+  </div>
+  <div class="demo__row">
+    <span class="outcome-bar" role="img" aria-label="24 réussies, 3 en échec sur 28">
+      <span class="outcome-bar__passed" style="width: 85.7%"></span>
+      <span class="outcome-bar__failed" style="width: 10.7%"></span>
+    </span>
+    <span>24 / 28</span>
+  </div>
+</div>

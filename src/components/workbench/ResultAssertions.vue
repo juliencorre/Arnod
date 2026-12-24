@@ -96,7 +96,7 @@ function mark(check: AssertionResult): string {
 }
 
 .check__mark {
-  font-weight: 700;
+  font-weight: 600;
   text-align: center;
 }
 

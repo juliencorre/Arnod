@@ -159,7 +159,7 @@ const output = computed(() => {
       </div>
 
       <template v-if="output !== ''">
-        <p class="exec__label">Sortie</p>
+        <p class="caption exec__label">Sortie</p>
         <pre class="exec__code" tabindex="0" aria-label="Sortie de l'étape">{{ output }}</pre>
       </template>
       <dl v-if="(!brief && item.detail && output === '') || item.passes > 1" class="exec__facts">
@@ -174,7 +174,7 @@ const output = computed(() => {
       </dl>
 
       <div v-if="item.assertions.length > 0" class="exec__block">
-        <p class="exec__label">
+        <p class="caption exec__label">
           Assertions · {{ item.assertions.length - failed.length }} / {{ item.assertions.length }}
         </p>
         <ul class="exec__list" aria-label="Résultat des assertions">
@@ -207,7 +207,7 @@ const output = computed(() => {
         </ul>
       </div>
       <div v-if="item.extracted.length > 0" class="exec__block">
-        <p class="exec__label">Donne aux étapes suivantes</p>
+        <p class="caption exec__label">Donne aux étapes suivantes</p>
         <ul class="exec__list" aria-label="Valeurs extraites">
           <li v-for="value in item.extracted" :key="value.name" class="exec__given">
             <code class="exec__target">{{ value.name }}</code>
@@ -238,13 +238,13 @@ const output = computed(() => {
         <p v-if="failure?.notSent" class="exec__note">
           Préparée, mais pas partie : {{ failure.title }}.
         </p>
-        <p class="exec__label">URL résolue</p>
+        <p class="caption exec__label">URL résolue</p>
         <p class="exec__url">
           <b class="exec__method">{{ sent.method }}</b> <code>{{ sent.url }}</code>
         </p>
         <p class="exec__muted">Environnement : {{ sent.environment }}</p>
         <details class="exec__fold" :open="sent.headers.length <= 6">
-          <summary class="exec__label">En-têtes · {{ sent.headers.length }}</summary>
+          <summary class="caption exec__label">En-têtes · {{ sent.headers.length }}</summary>
           <dl class="exec__headers">
             <template v-for="([name, value], index) in sent.headers" :key="index">
               <dt>{{ name }}</dt>
@@ -253,7 +253,7 @@ const output = computed(() => {
           </dl>
         </details>
         <template v-if="sentBody !== null">
-          <p class="exec__label">Corps envoyé</p>
+          <p class="caption exec__label">Corps envoyé</p>
           <div class="exec__code" role="region" tabindex="0" aria-label="Corps envoyé">
             <div v-for="(tokens, n) in sentBody.lines" :key="n" class="exec__code-line">
               <span v-for="(token, t) in tokens" :key="t" :class="'tok--' + token.kind">{{
@@ -263,7 +263,7 @@ const output = computed(() => {
           </div>
         </template>
         <template v-if="sent.used.length > 0">
-          <p class="exec__label">Variables utilisées · {{ sent.used.length }}</p>
+          <p class="caption exec__label">Variables utilisées · {{ sent.used.length }}</p>
           <ul class="exec__list" aria-label="Variables utilisées">
             <li v-for="used in sent.used" :key="used.name" class="exec__pair">
               <code class="exec__target">{{ used.name }}</code>
@@ -274,7 +274,7 @@ const output = computed(() => {
           </ul>
         </template>
         <template v-if="sent.drawn.length > 0">
-          <p class="exec__label">Valeurs tirées · {{ sent.drawn.length }}</p>
+          <p class="caption exec__label">Valeurs tirées · {{ sent.drawn.length }}</p>
           <ul class="exec__list" aria-label="Valeurs tirées">
             <li v-for="(drawn, index) in sent.drawn" :key="index" class="exec__pair">
               <code class="exec__target">{{ drawn.name }}</code>
@@ -309,7 +309,7 @@ const output = computed(() => {
           <span>{{ formatBytes(response.sizeBytes) }}</span>
         </p>
         <details class="exec__fold">
-          <summary class="exec__label">En-têtes · {{ response.headers.length }}</summary>
+          <summary class="caption exec__label">En-têtes · {{ response.headers.length }}</summary>
           <dl class="exec__headers">
             <template v-for="([name, value], index) in response.headers" :key="index">
               <dt>{{ name }}</dt>
@@ -317,7 +317,7 @@ const output = computed(() => {
             </template>
           </dl>
         </details>
-        <p class="exec__label">Corps</p>
+        <p class="caption exec__label">Corps</p>
         <div
           v-if="exchange?.body && exchange.body.lines.length > 0 && response.body !== ''"
           class="exec__code"
@@ -365,10 +365,6 @@ const output = computed(() => {
 
 .exec__label {
   margin: 0.25rem 0 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
 }
 
 .exec__muted {

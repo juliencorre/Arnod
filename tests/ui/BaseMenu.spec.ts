@@ -229,6 +229,38 @@ function placement(selector: string): { top: string; left: string } {
   return { top: style?.top ?? "", left: style?.left ?? "" };
 }
 
+describe("BaseMenu, coches", () => {
+  it("une liste où une entrée se coche garde ses libellés alignés, sous-menu compris", async () => {
+    const wrapper = mountMenu();
+    await openWithClick(wrapper);
+    // Le menu n'a rien à cocher : pas de colonne.
+    expect(wrapper.find(".menu__check").exists()).toBe(false);
+    wrapper.unmount();
+
+    const mixed: MenuItem[] = [
+      { id: "local", label: "Local", checked: true, radio: true },
+      { id: "recette", label: "Recette", checked: false, radio: true },
+      { id: "manage", label: "Environnements…", separatorBefore: true },
+    ];
+    const other = mount(BaseMenu, {
+      props: { items: mixed, label: "Environnement" },
+      slots: {
+        trigger: ({ attrs }: { attrs: MenuTriggerAttrs }) =>
+          h("button", { ...attrs, type: "button", class: "trigger" }, "Local"),
+      },
+      attachTo: document.body,
+    });
+    await other.get(".trigger").trigger("click");
+    expect(other.findAll(".menu__check").map((check) => check.text())).toEqual(["✓", "", ""]);
+    // Une commande n'est pas pour autant une entrée à cocher.
+    expect(other.findAll(".menu__item").map((item) => item.attributes("role"))).toEqual([
+      "menuitemradio",
+      "menuitemradio",
+      "menuitem",
+    ]);
+  });
+});
+
 describe("BaseMenu, position", () => {
   it("se place en position fixe sous le déclencheur, sans sortir de la fenêtre", async () => {
     // Déclencheur près du bord droit : le menu se décale pour tenir (800 - 240 - 8).

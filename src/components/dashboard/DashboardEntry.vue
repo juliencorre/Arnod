@@ -37,7 +37,7 @@ function open(preview: boolean): void {
   align-items: center;
   gap: 0.25rem;
   width: 100%;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0 var(--tree-pad, 0.375rem) 0
     calc(var(--tree-pad, 0.375rem) + var(--tree-indent, 1.25rem));
   border: none;

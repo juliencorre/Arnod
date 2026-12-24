@@ -78,7 +78,7 @@ function onTextKeydown(event: KeyboardEvent): void {
   >
     <form class="contract-form" novalidate @submit.prevent="submit">
       <template v-if="template">
-        <label :for="fieldId" class="contract-form__label">Nom du service</label>
+        <label :for="fieldId">Nom du service</label>
         <input
           :id="fieldId"
           ref="nameField"
@@ -95,7 +95,7 @@ function onTextKeydown(event: KeyboardEvent): void {
         </p>
       </template>
       <template v-else>
-        <label :for="fieldId" class="contract-form__label">Contrat OpenAPI ou Swagger</label>
+        <label :for="fieldId">Contrat OpenAPI ou Swagger</label>
         <textarea
           :id="fieldId"
           ref="textField"
@@ -137,22 +137,6 @@ function onTextKeydown(event: KeyboardEvent): void {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.contract-form__label {
-  font-weight: 600;
-}
-
-.contract-form__input,
-.contract-form__text {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .contract-form__text {

@@ -10,6 +10,7 @@ import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import ChoiceList, { type ChoiceItem } from "@/components/ui/ChoiceList.vue";
 import { IpcError } from "@/lib/ipc";
 import { folderLabel } from "@/lib/requirements";
@@ -36,6 +37,15 @@ const criteria = ref<string[]>([]);
 const folder = ref("");
 /** Endpoint de la première étape ; `""` : étape vide. */
 const endpoint = ref("");
+/** Endpoints concernés par l'exigence, ou un test vide. */
+const firstSteps = computed(() => {
+  const d = dialog.value;
+  const endpoints = d?.kind === "newTest" ? d.proposal.endpoints : [];
+  return [
+    ...endpoints.map((id) => ({ id, label: id, hint: "endpoint concerné", mono: true })),
+    { id: "", label: "Aucune, test vide" },
+  ];
+});
 const test = ref<string | null>(null);
 const importProduct = ref("");
 const importSince = ref("");
@@ -119,6 +129,12 @@ const title = computed(() => {
   if (d?.kind === "import") return `Importer ${d.preview.file}`;
   return "";
 });
+
+const description = computed(() =>
+  dialog.value?.kind === "newTest"
+    ? `Pour ${dialog.value.proposal.requirement} · ${dialog.value.proposal.title}`
+    : undefined,
+);
 
 const linkedTo = computed(() => {
   const d = dialog.value;
@@ -210,13 +226,9 @@ const refused = computed(() =>
 </script>
 
 <template>
-  <BaseDialog :open="dialog !== null" :title="title" @close="close">
+  <BaseDialog :open="dialog !== null" :title="title" :description="description" @close="close">
     <form id="requirement-link-dialog" class="lnk" novalidate @submit.prevent="submit">
       <template v-if="dialog?.kind === 'newTest'">
-        <p class="lnk__sub">
-          Pour <span class="lnk__id">{{ dialog.proposal.requirement }}</span> ·
-          {{ dialog.proposal.title }}
-        </p>
         <div class="lnk__field">
           <label :for="`${uid}-name`">Nom du test</label>
           <input :id="`${uid}-name`" v-model="name" type="text" required />
@@ -248,24 +260,18 @@ const refused = computed(() =>
           </span>
         </div>
         <div v-if="dialog.proposal.versionNumber" class="lnk__field">
-          <span class="lnk__label">Version métier</span>
+          <span class="field-label">Version métier</span>
           <span>
             {{ dialog.proposal.versionNumber }}
             <span class="lnk__hint">· celle de l'exigence</span>
           </span>
         </div>
-        <fieldset class="lnk__group">
-          <legend>Première étape</legend>
-          <label v-for="e in dialog.proposal.endpoints" :key="e" class="lnk__check">
-            <input v-model="endpoint" type="radio" :value="e" />
-            <span class="lnk__mono">{{ e }}</span>
-            <span class="lnk__hint">endpoint concerné</span>
-          </label>
-          <label class="lnk__check">
-            <input v-model="endpoint" type="radio" value="" />
-            <span>Aucune, test vide</span>
-          </label>
-        </fieldset>
+        <ChoiceGroup
+          v-if="firstSteps.length > 1"
+          v-model="endpoint"
+          label="Première étape"
+          :options="firstSteps"
+        />
         <p class="lnk__hint">Le test s'ouvre, déjà lié à {{ linkedTo }}.</p>
       </template>
 
@@ -303,7 +309,7 @@ const refused = computed(() =>
             <span class="lnk__hint">sauf colonne « Création »</span>
           </div>
           <div class="lnk__field">
-            <span class="lnk__label">Dans</span>
+            <span class="field-label">Dans</span>
             <span>{{ folderLabel(importFolder) }}</span>
           </div>
         </div>
@@ -374,11 +380,6 @@ const refused = computed(() =>
   max-width: 40rem;
 }
 
-.lnk__sub {
-  margin: 0;
-  color: var(--color-muted);
-}
-
 .lnk__id,
 .lnk__mono {
   font-family: var(--font-mono);
@@ -395,13 +396,6 @@ const refused = computed(() =>
   gap: 0.25rem;
 }
 
-.lnk__field label,
-.lnk__label,
-.lnk__group legend {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
 .lnk__group {
   display: flex;
   flex-direction: column;
@@ -413,7 +407,6 @@ const refused = computed(() =>
 
 .lnk__group legend {
   margin-bottom: 0.25rem;
-  padding: 0;
 }
 
 .lnk__check {

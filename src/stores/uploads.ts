@@ -7,12 +7,14 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 
 import { ipc } from "@/lib/ipc";
+import { useToastStore } from "@/stores/toasts";
 import type { BodyFile } from "@/types/ipc";
 
 /** Taille au plus d'un fichier glissé, la même que le cœur (`commands/upload.rs`). */
 export const MAX_DROP_BYTES = 50 * 1024 * 1024;
 
 export const useUploadsStore = defineStore("uploads", () => {
+  const toasts = useToastStore();
   /** État de chaque fichier lu, par projet puis par chemin. */
   const files = ref<Record<string, Record<string, BodyFile>>>({});
 
@@ -49,9 +51,20 @@ export const useUploadsStore = defineStore("uploads", () => {
     return stored;
   }
 
+  /** Dit où sont allés les fichiers glissés : dans le projet, donc chez l'équipe (R2). */
+  function announce(names: string[]): void {
+    const [first] = names;
+    if (first === undefined) return;
+    const what =
+      names.length === 1
+        ? `« ${first} » est copié`
+        : `${String(names.length)} fichiers sont copiés`;
+    toasts.show(`${what} dans le dossier « fichiers » du projet, partagé avec l'équipe.`);
+  }
+
   function get(projectId: string, path: string): BodyFile | undefined {
     return files.value[projectId]?.[path];
   }
 
-  return { files, describe, pick, drop, get };
+  return { files, describe, pick, drop, announce, get };
 });

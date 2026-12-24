@@ -144,14 +144,14 @@ function manage(): void {
             Ajouter<span class="visually-hidden"> {{ variable.name }} à {{ environment }}</span>
           </BaseButton>
           <!-- Une seule fois, au bout de la première ligne ; les autres gardent sa place. -->
-          <button
-            type="button"
+          <BaseButton
+            variant="link"
             class="unknown__manage"
             :class="{ 'unknown__manage--spare': index > 0 }"
             @click="manage"
           >
             Environnements…
-          </button>
+          </BaseButton>
         </form>
       </li>
     </ul>
@@ -213,7 +213,6 @@ function manage(): void {
   min-width: 8rem;
   min-height: var(--control-sm);
   padding: 0.1875rem 0.5rem;
-  border-color: var(--color-border);
   font-family: var(--font-mono);
   text-overflow: ellipsis;
 }
@@ -224,23 +223,16 @@ function manage(): void {
 
 .unknown__manage {
   flex: none;
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
   font-size: var(--text-small);
   text-decoration: underline;
   text-underline-offset: 2px;
-  color: var(--color-link);
-  cursor: pointer;
 }
 
 .unknown__manage--spare {
   visibility: hidden;
 }
 
-:is(.unknown__value, .unknown__manage):focus-visible {
+.unknown__value:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
