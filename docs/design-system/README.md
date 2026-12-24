@@ -61,6 +61,18 @@ Règles :
 - Une confirmation qui tient dans la page est un avis (`.page__notice`), pas une fenêtre.
 - Une page faite de cartes est sur `color-bg` ; une liste et son détail sont sur `color-surface`.
 
+### Une liste et son détail
+
+- **La liste**, à gauche, ne fait que choisir : une ligne par élément (`ItemRow`), son nom, une marque
+  au bord droit, puis où il en est. Au-dessus, une recherche si elle sert et un seul « Filtrer ▾ »
+  (`ListFilter`) ; un critère posé s'y lit et s'y retire. Une liste vide dit quel critère la vide.
+- **Le détail**, à droite, est la fiche de l'élément, la même que dans son onglet : sa barre (`PageBar`
+  en `h3`), puis ses blocs. Ses faits s'écrivent en lignes, « nom, valeur » (`.page__rows`).
+- Sans choix, la page montre l'élément qui compte le plus : le premier test en échec, la première
+  exigence. Ni un filtre, ni une exécution, ni un changement venu d'ailleurs n'en choisit un autre.
+- Rien de ce qui est saisi n'est perdu en choisissant une autre ligne ; la ligne laissée en cours le dit
+  (« brouillon »).
+
 ### À l'étroit
 
 Une zone descend à 280 px, une fenêtre détachée à 480 px. Une page mesure sa propre largeur
@@ -79,8 +91,11 @@ Une zone descend à 280 px, une fenêtre détachée à 480 px. Une page mesure s
 | ---------------------------------------------------- | --------------------------------------- |
 | Passer d'une vue à l'autre d'un même sujet           | `TabRow`                                |
 | Choisir une réponse courte, filtrer une liste        | `SegmentedControl`                      |
+| Filtrer une liste par plusieurs critères             | `ListFilter`, `FilterChip`              |
 | Choisir parmi des réponses qui demandent une phrase  | `ChoiceGroup`                           |
 | Choisir dans une longue liste                        | Liste déroulante, `ChoiceList` (filtre) |
+| Écrire un nom, connu ou nouveau                      | `SuggestInput`                          |
+| Choisir des étiquettes                               | `TagsField`                             |
 | Allumer ou éteindre, cocher plusieurs lignes         | Case à cocher (`Field`)                 |
 | Lancer une action                                    | `Button`                                |
 | Lancer une action, ou l'une de ses variantes         | `SplitButton`                           |
@@ -227,6 +242,10 @@ lieu d'en écrire de nouveaux.
 - **Field** : champ, liste déroulante, case à cocher et bouton radio, habillés par les règles de
   base.
 - **SearchInput** : champ de recherche, Échap le vide.
+- **SuggestInput** : champ qui propose les noms connus ; avec lui, `TagsField` (étiquettes choisies, en
+  pastilles).
+- **ItemRow** : ligne d'une liste qui choisit ce que montre le détail ; avec elle, `ListFilter` (recherche
+  et « Filtrer ▾ ») et `FilterChip` (critère posé).
 - **SegmentedControl** : choix court, une réponse à la fois.
 - **ChoiceGroup** : choix dont chaque réponse s'explique, en lignes ou en cartes.
 - **Menu** (`BaseMenu`) : menu accessible au clavier, avec choix, nuanciers, mentions, raccourcis.

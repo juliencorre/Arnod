@@ -292,6 +292,22 @@ Cas MB1 à MB17 de [`docs/plan-meme-barre.md`](docs/plan-meme-barre.md).
 | MB14      | Chaque commande est annoncée à un lecteur d'écran par le texte qu'elle affiche.                                                                                                                                     |
 | MB17      | Une page se lit et se commande jusqu'à 280 px de large.                                                                                                                                                             |
 
+### Recette courte
+
+Cas RE1 à RE12 de [`docs/plan-recette-courte.md`](docs/plan-recette-courte.md) (écrans 6.2-a, 6.3-b,
+6.3-c, 6.3-f et 6.4-b).
+
+| ID        | Comportement                                                                                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RE1, RE2  | Une campagne se crée et se lance d'une seule fenêtre : produit, version, tests, « ▶ Lancer sur Local ». Ce qui manque est créé avec elle, en entier ou pas du tout ; « Annuler » retire tout. |
+| RE3, RE4  | Tout le référentiel, relu à chaque exécution, ou « Choisir… » : un plan de test, des étiquettes, une autre campagne, des tests à la main.                                                     |
+| RE5, RE6  | Les tests d'une campagne à gauche ; à droite, pourquoi celui qui est choisi échoue : étape, cause, catégorie, exigence, passages. « N exécutions » mène au compte rendu.                      |
+| RE7       | L'exécution se suit dans la même page ; une étape manuelle s'y répond, sans fenêtre.                                                                                                          |
+| RE8, RE10 | Les exigences à gauche, l'exigence choisie à droite ; une nouvelle s'y écrit, la liste lisible à côté ; choisir une autre ligne garde ce qui est écrit.                                       |
+| RE9       | Un seul « Filtrer ▾ » ; un critère posé se lit et se retire au-dessus de la liste.                                                                                                            |
+| RE11      | Les anomalies à gauche, celle qui est choisie à droite : la commenter, changer son statut, rejouer son test, la clôturer sans quitter la page.                                                |
+| RE12      | L'élément choisi reste choisi : d'un onglet à l'autre, dans une autre fenêtre, après un redémarrage.                                                                                          |
+
 ### Barre latérale du projet
 
 Cas B1 à B6 de [`docs/plan-barre-laterale-projet.md`](docs/plan-barre-laterale-projet.md).
