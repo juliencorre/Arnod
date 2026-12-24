@@ -11,6 +11,7 @@ import { createApp, nextTick } from "vue";
 import App from "@/App.vue";
 import "@/styles.css";
 import { useContractsStore } from "@/stores/contracts";
+import { useNavigationStore } from "@/stores/navigation";
 import { useResponseStore } from "@/stores/response";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useWindowsStore } from "@/stores/windows";
@@ -167,6 +168,7 @@ app.mount("#app");
 const workbench = useWorkbenchStore(pinia);
 const windows = useWindowsStore(pinia);
 const contracts = useContractsStore(pinia);
+const navigation = useNavigationStore(pinia);
 const response = useResponseStore(pinia);
 const sidebar = useSidebarStore(pinia);
 
@@ -341,6 +343,7 @@ const perf = {
   workbench,
   windows,
   contracts,
+  navigation,
   response,
   sidebar,
   nextTick,
