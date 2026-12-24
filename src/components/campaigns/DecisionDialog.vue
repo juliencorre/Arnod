@@ -8,6 +8,7 @@ import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import { useGuard } from "@/composables/useGuard";
 import { DECISION_HINTS, DECISION_LABELS, exitSummary, missedText } from "@/lib/decision";
 import { useCampaignsStore } from "@/stores/campaigns";
@@ -29,6 +30,19 @@ const title = computed(() =>
 );
 
 const KINDS: DecisionKind[] = ["validated", "withReserves", "refused"];
+/** Une décision que les critères de sortie n'autorisent pas dit lesquels manquent. */
+const answers = computed(() => {
+  const exit = view.value;
+  return KINDS.map((id) => {
+    const disabled = exit !== null && !exit.allowed.includes(id);
+    return {
+      id,
+      label: DECISION_LABELS[id],
+      hint: disabled ? missedText(exit) : DECISION_HINTS[id],
+      disabled,
+    };
+  });
+});
 const choice = ref<DecisionKind>("withReserves");
 const reserves = ref<(Reserve & { kept: boolean })[]>([]);
 const added = ref("");
@@ -89,30 +103,10 @@ function submit(): void {
     @close="close"
   >
     <form v-if="view" id="decision-dialog" class="dec" @submit.prevent="submit">
-      <fieldset class="dec__choices">
-        <legend class="visually-hidden">Décision</legend>
-        <label
-          v-for="k in KINDS"
-          :key="k"
-          class="dec__choice"
-          :class="{ 'dec__choice--off': !view.allowed.includes(k) }"
-        >
-          <input
-            v-model="choice"
-            type="radio"
-            name="decision"
-            :value="k"
-            :disabled="!view.allowed.includes(k)"
-          />
-          <span class="dec__name">{{ DECISION_LABELS[k] }}</span>
-          <span class="dec__hint">
-            {{ !view.allowed.includes(k) ? missedText(view) : DECISION_HINTS[k] }}
-          </span>
-        </label>
-      </fieldset>
+      <ChoiceGroup v-model="choice" label="Décision" hide-label :options="answers" />
 
       <section v-if="choice !== 'validated'" class="dec__section" aria-labelledby="dec-reserves">
-        <h3 id="dec-reserves" class="dec__label">Réserves · reprises des critères</h3>
+        <h3 id="dec-reserves" class="field-label">Réserves · reprises des critères</h3>
         <ul class="dec__reserves">
           <li v-for="(r, i) in reserves" :key="i">
             <label class="dec__reserve">
@@ -137,7 +131,7 @@ function submit(): void {
       </section>
 
       <div class="dec__section">
-        <label :for="commentId" class="dec__label">Commentaire</label>
+        <label :for="commentId" class="field-label">Commentaire</label>
         <textarea :id="commentId" v-model="comment" rows="3" />
       </div>
     </form>
@@ -158,57 +152,10 @@ function submit(): void {
   gap: 0.875rem;
 }
 
-.dec__choices {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.dec__choice {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: var(--control-md);
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.dec__choice:has(input:checked) {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent-soft);
-}
-
-.dec__choice--off {
-  color: var(--color-subtle);
-  cursor: default;
-}
-
-.dec__name {
-  font-weight: 600;
-}
-
-.dec__hint {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
 .dec__section {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-}
-
-.dec__label {
-  margin: 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
 }
 
 .dec__reserves {
@@ -224,6 +171,7 @@ function submit(): void {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
+  padding: 0.1875rem 0;
 }
 
 .dec__add {

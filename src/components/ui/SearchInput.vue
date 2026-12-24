@@ -29,15 +29,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 <style scoped>
 .search {
-  box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .search::placeholder {

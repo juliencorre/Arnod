@@ -2,6 +2,7 @@
  * Libellé, méthode (badge) et état « modifié » d'un onglet de contenu, pour la barre des onglets,
  * Ctrl+Tab et la bulle de taille d'une séparation (1.4-b).
  */
+import { findFolder } from "@/lib/tree";
 import { useCatalogStore } from "@/stores/catalog";
 import { contractKey, useContractsStore } from "@/stores/contracts";
 import { useImportStore } from "@/stores/imports";
@@ -12,6 +13,7 @@ import { useCampaignsStore } from "@/stores/campaigns";
 import { useRequirementsStore } from "@/stores/requirements";
 import { useSecurityStore } from "@/stores/security";
 import { useFlowsStore } from "@/stores/flows";
+import { isTemplatePath } from "@/stores/templates";
 import { findRequest, requestKey, useWorkbenchStore, type Editor } from "@/stores/workbench";
 import type { ContentTab } from "@/types/ipc";
 
@@ -44,11 +46,8 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
     const content = tab.content;
     if (content.kind === "result") return { name: "Réponse", badge: "RÉP", dirty: false };
     if (content.kind === "run") {
-      return {
-        name: `Run · ${catalog.projectById(content.projectId)?.name ?? "projet"}`,
-        badge: "RUN",
-        dirty: false,
-      };
+      const number = workbench.runs[content.projectId]?.number ?? 0;
+      return { name: number > 0 ? `Run #${String(number)}` : "Run", badge: "RUN", dirty: false };
     }
     if (content.kind === "environments") {
       return { name: "Environnements", badge: "ENV", dirty: false };
@@ -133,7 +132,14 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
       };
     }
     if (content.kind === "folder") {
-      return { name: content.path.split("/").at(-1) ?? content.path, badge: "DOS", dirty: false };
+      const tree = workbench.trees[content.projectId]?.tests ?? [];
+      const template =
+        isTemplatePath(content.path) || Boolean(findFolder(tree, content.path)?.template);
+      return {
+        name: content.path.split("/").at(-1) ?? content.path,
+        badge: template ? "◇" : "DOS",
+        dirty: false,
+      };
     }
     const key = requestKey(content.projectId, content.path);
     const draft = workbench.editors[key]?.draft;

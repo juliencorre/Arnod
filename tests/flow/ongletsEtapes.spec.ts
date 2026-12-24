@@ -164,7 +164,7 @@ describe("l'onglet du test répond de ses étapes (PT16)", () => {
     const preview = (): boolean => page().find(".zone__tab--preview").exists();
     await click(page(), '[role="treeitem"]', "Clients");
     expect(preview()).toBe(true);
-    await click(page(), ".add__request");
+    await click(page(), ".split__main");
     expect(preview()).toBe(false);
     // La requête suivante ouverte en aperçu ne remplace donc pas le test.
     await click(page(), '[role="treeitem"]', "Santé");

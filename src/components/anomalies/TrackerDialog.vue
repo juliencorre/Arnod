@@ -9,6 +9,7 @@ import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import { STATUS_LABELS } from "@/lib/anomalies";
 import { IpcError } from "@/lib/ipc";
 import { useAnomaliesStore } from "@/stores/anomalies";
@@ -124,6 +125,13 @@ function unlink(): void {
 }
 
 const KINDS: TrackerKind[] = ["gitlab", "github", "jira"];
+const tools = computed(() =>
+  KINDS.map((id) => ({
+    id,
+    label: view.value?.defaults.find((d) => d.kind === id)?.label ?? "",
+    hint: line(id),
+  })),
+);
 </script>
 
 <template>
@@ -135,19 +143,14 @@ const KINDS: TrackerKind[] = ["gitlab", "github", "jira"];
     @close="close"
   >
     <form v-if="view" id="tracker-dialog" class="trk" novalidate @submit.prevent="submit">
-      <div class="trk__kinds" role="radiogroup" aria-label="Outil">
-        <label v-for="k in KINDS" :key="k" class="trk__kind" :class="{ 'is-on': kind === k }">
-          <input
-            type="radio"
-            name="tracker-kind"
-            :value="k"
-            :checked="kind === k"
-            @change="pick(k)"
-          />
-          <span class="trk__name">{{ view.defaults.find((d) => d.kind === k)?.label }}</span>
-          <span class="trk__line">{{ line(k) }}</span>
-        </label>
-      </div>
+      <ChoiceGroup
+        :model-value="kind"
+        label="Outil"
+        hide-label
+        cards
+        :options="tools"
+        @update:model-value="pick"
+      />
 
       <div class="trk__grid">
         <label :for="hostId">Adresse</label>
@@ -177,16 +180,14 @@ const KINDS: TrackerKind[] = ["gitlab", "github", "jira"];
           />
         </template>
         <label :for="tokenId">Jeton</label>
-        <span class="trk__token">
-          <input
-            :id="tokenId"
-            v-model="token"
-            type="password"
-            autocomplete="off"
-            :aria-describedby="`${tokenId}-hint`"
-          />
-          <span :id="`${tokenId}-hint`" class="trk__muted">{{ tokenHint }}</span>
-        </span>
+        <input
+          :id="tokenId"
+          v-model="token"
+          type="password"
+          autocomplete="off"
+          :aria-describedby="`${tokenId}-hint`"
+        />
+        <span :id="`${tokenId}-hint`" class="trk__muted trk__hint">{{ tokenHint }}</span>
       </div>
 
       <table class="trk__map">
@@ -240,34 +241,6 @@ const KINDS: TrackerKind[] = ["gitlab", "github", "jira"];
   gap: 0.75rem;
 }
 
-.trk__kinds {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.trk__kind {
-  display: grid;
-  grid-template-columns: auto max-content 1fr;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: var(--control-md);
-  padding: 0.125rem 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.trk__kind.is-on {
-  border-color: var(--color-border-strong);
-  background-color: var(--color-accent-soft);
-}
-
-.trk__name {
-  font-weight: 600;
-}
-
-.trk__line,
 .trk__muted {
   font-size: var(--text-small);
   color: var(--color-muted);
@@ -284,15 +257,10 @@ const KINDS: TrackerKind[] = ["gitlab", "github", "jira"];
   gap: 0.5rem 1rem;
 }
 
-.trk__grid > label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.trk__token {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+/* Sous son champ, plus près de lui que du champ suivant. */
+.trk__hint {
+  grid-column: 2;
+  margin-top: -0.25rem;
 }
 
 .trk__map {
@@ -333,15 +301,7 @@ const KINDS: TrackerKind[] = ["gitlab", "github", "jira"];
 .trk input[type="text"],
 .trk input[type="email"],
 .trk input[type="password"] {
-  box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .trk input:focus-visible {

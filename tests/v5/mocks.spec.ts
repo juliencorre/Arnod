@@ -164,7 +164,8 @@ describe("mocks : barre latérale et onglet (3.5-b)", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { app, core } = await withMock();
     await openMock(app);
-    expect(app.find(".mock__title").text()).toBe("Mock Paiements");
+    expect(app.find(".mock .page-bar__crumbs").text()).toBe("Mocks ›");
+    expect(app.find(".mock .page-bar__title").text()).toBe("Paiements");
     expect(app.find(".mock__contract").text()).toBe("API Paiements v1.2.0");
     expect(app.find(".mock__use").text()).toContain("Local");
     const rows = app.findAll(".mock__row");
@@ -176,7 +177,7 @@ describe("mocks : barre latérale et onglet (3.5-b)", () => {
     await rows[0]?.trigger("click");
     await flushPromises();
     expect(app.findAll(".mock__rule:not(.mock__rule--else)")).toHaveLength(2);
-    expect(app.find(".mock__rule--else").text()).toContain("SINON");
+    expect(app.find(".mock__rule--else").text()).toContain("Sinon");
 
     const value = app.find("input[aria-label='Règle 1 : valeur']");
     await value.setValue("2000");
@@ -197,12 +198,17 @@ describe("mocks : barre latérale et onglet (3.5-b)", () => {
   it("démarrer, arrêter et supprimer avec « Annuler »", async () => {
     const { app, core } = await withMock();
     await openMock(app);
-    await clickText(app, ".mock__head button", "▶ Démarrer");
+    await clickText(app, ".mock .page-bar button", "▶ Démarrer");
     expect(core.mocks.running.size).toBe(1);
     expect(app.find(".mock__state--on").text()).toContain("En cours depuis");
-    await clickText(app, ".mock__head button", "■ Arrêter");
+    // R2 : « Arrêter » prend la place de l'action principale, sans être plein.
+    expect(app.find(".mock .button--primary").exists()).toBe(false);
+    await clickText(app, ".mock .page-bar button", "Arrêter");
     expect(core.mocks.running.size).toBe(0);
-    await clickText(app, ".mock__head button", "Supprimer");
+    // R3 : rien de destructeur dans la barre ; « Supprimer » finit le « ⋯ ».
+    expect(app.find(".mock .page-bar").text()).not.toContain("Supprimer");
+    await app.find('[aria-label="Actions sur le mock Paiements"]').trigger("click");
+    await clickText(app, '[role="menuitem"]', "Supprimer");
     expect(core.mocks.specs[BOUTIQUE_TESTS]?.Paiements).toBeUndefined();
     expect(app.find(".mock").exists()).toBe(false);
     await clickText(app, ".toast button", "Annuler");
@@ -213,7 +219,7 @@ describe("mocks : barre latérale et onglet (3.5-b)", () => {
     const { app, core } = await withMock();
     core.mocks.taken.add(4010);
     await openMock(app);
-    await clickText(app, ".mock__head button", "▶ Démarrer");
+    await clickText(app, ".mock .page-bar button", "▶ Démarrer");
     expect(document.body.textContent).toContain("Le port 4010 est déjà pris");
   });
 });
@@ -224,16 +230,15 @@ describe("mocks : journal (3.5-c, 3.5-c bis)", () => {
     await openMock(app);
     await clickText(app, ".mock__tab", "Journal");
     const journal = app.find(".journal");
-    expect(journal.text()).toContain("en direct · :4010");
     expect(journal.findAll(".journal__row")).toHaveLength(4);
     // Le dernier appel est choisi : il ne vise aucun endpoint.
     expect(journal.find(".journal__answer").text()).toContain("la liste suit le contrat");
-    await clickText(app, ".journal__chip", "Sans endpoint");
+    await clickText(app, ".journal__filters label", "Sans endpoint");
     expect(app.findAll(".journal__row")).toHaveLength(1);
-    await clickText(app, ".journal__chip", "Erreurs");
+    await clickText(app, ".journal__filters label", "Erreurs");
     expect(app.findAll(".journal__row")).toHaveLength(2);
-    await clickText(app, ".journal__chip", "Tous");
-    await app.find(".journal__search").setValue("capture");
+    await clickText(app, ".journal__filters label", "Tous");
+    await app.find('input[aria-label="Filtrer par chemin"]').setValue("capture");
     expect(app.findAll(".journal__row")).toHaveLength(1);
   });
 
@@ -272,7 +277,7 @@ describe("mocks : journal (3.5-c, 3.5-c bis)", () => {
     });
     await flushPromises();
     expect(app.findAll(".journal__row")).toHaveLength(5);
-    expect(app.find(".mock__tab[aria-selected='true']").text()).toBe("Journal · 5");
+    expect(app.find(".mock__tab[aria-selected='true']").text()).toBe("Journal 5");
   });
 });
 

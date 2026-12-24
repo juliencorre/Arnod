@@ -2,10 +2,12 @@
  * Commandes de la palette Ctrl+K (écran 1.5-a ; étude des parcours, X10 révisé au § 12, O13) :
  * elles ne paraissent qu'après « > », pour ne pas se mêler aux éléments du même nom. Liste
  * déclarative, pure et testée : ce que l'onglet actif permet (exécuter son test ou son dossier),
- * les environnements du projet courant (« Environnement : Recette »), puis les créations. La palette
- * les exécute par les actions existantes des stores ; le filtre est un filtre d'affichage, sans
- * casse ni accents, comme celui du référentiel (`lib/treeFilter.ts`).
+ * les environnements du projet courant (« Environnement : Recette »), les créations, puis le
+ * catalogue des étapes avec ses nouveautés (docs/plan-meme-barre.md, MB11). La palette les exécute
+ * par les actions existantes des stores ; le filtre est un filtre d'affichage, sans casse ni accents,
+ * comme celui du référentiel (`lib/treeFilter.ts`).
  */
+import { countLabel } from "@/lib/format";
 import { fold, highlight, type NamePart } from "@/lib/treeFilter";
 
 /** Ce que fait une commande ; la palette l'exécute par l'action du store qui convient. */
@@ -21,7 +23,9 @@ export type CommandAction =
   | { kind: "environments"; projectId: string }
   | { kind: "newProject"; workspaceId: string | null }
   /** Import unique : dans le projet courant s'il y en a un, sinon un nouveau projet. */
-  | { kind: "import"; projectId: string | null; workspaceId: string | null };
+  | { kind: "import"; projectId: string | null; workspaceId: string | null }
+  /** Catalogue des étapes, vu depuis le projet courant s'il y en a un. */
+  | { kind: "steps"; projectId: string | null };
 
 export interface PaletteCommand {
   /** Identifiant stable (clé de liste). */
@@ -55,6 +59,8 @@ export interface CommandContext {
   } | null;
   /** Workspace courant, où ranger un nouveau projet. */
   workspaceId: string | null;
+  /** Natures d'étape arrivées dans le catalogue depuis sa dernière visite. */
+  news: number;
 }
 
 /** Préfixe qui passe la palette en mode commandes. */
@@ -129,6 +135,12 @@ export function paletteCommands(context: CommandContext): PaletteCommand[] {
         ? `dans ${project.name} ou un nouveau projet`
         : "Bruno, OpenCollection, OpenAPI",
       action: { kind: "import", projectId: project?.id ?? null, workspaceId: context.workspaceId },
+    },
+    {
+      id: "steps",
+      label: "Catalogue des étapes",
+      detail: context.news === 0 ? "" : countLabel(context.news, "nouveauté", "nouveautés"),
+      action: { kind: "steps", projectId: project?.id ?? null },
     },
   );
   return commands;

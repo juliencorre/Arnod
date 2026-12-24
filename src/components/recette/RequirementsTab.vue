@@ -1,32 +1,44 @@
 <script setup lang="ts">
 /**
- * Référentiel d'exigences (V7 lot B1, `docs/plan-v7.md`, EX1) :
+ * Référentiel d'exigences (V7 lot B1, `docs/plan-v7.md`, EX1), sous la barre commune
+ * (`docs/plan-meme-barre.md`, MB1) :
  * - 6.2-a, à la racine : toutes les exigences d'un produit, filtrées (texte, type, terminées),
  *   avec leur dossier, leur criticité, leurs versions (création → fin), leurs tests et leur état ;
- *   « + Dossier », « + Exigence » ;
- * - 6.2-a bis, un dossier : ses sous-dossiers et ses exigences ; « + Sous-dossier »,
- *   « + Exigence » ; menu ⋯ (renommer F2, déplacer, nouveau sous-dossier, nouvelle exigence ici,
- *   supprimer). Glisser une exigence sur un sous-dossier l'y range.
- * Le cœur calcule l'état et le nombre de tests ; ici on ne fait que filtrer et compter.
+ *   6.2-d, l'onglet « Couverture » d'une version ; « ⋯ » (nouveau dossier, importer, exporter la
+ *   couverture) ;
+ * - 6.2-a bis, un dossier : ses sous-dossiers et ses exigences ; il se renomme dans la barre (F2) ;
+ *   « ⋯ » (déplacer, nouveau sous-dossier, importer, supprimer). Glisser une exigence sur un
+ *   sous-dossier l'y range.
+ * « + Exigence » en ouvre une nouvelle dans le dossier montré. Le cœur calcule l'état et le nombre
+ * de tests ; ici on ne fait que filtrer et compter.
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
-import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
-import type { MenuItem } from "@/components/ui/menu";
 import RequirementsCoverage from "@/components/recette/RequirementsCoverage.vue";
+import BarFact from "@/components/ui/BarFact.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
+import type { MenuItem } from "@/components/ui/menu";
+import type { PageCrumb } from "@/components/ui/pageBar";
+import PageBar from "@/components/ui/PageBar.vue";
+import SearchInput from "@/components/ui/SearchInput.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
+import TabRow from "@/components/ui/TabRow.vue";
 import { useGuard } from "@/composables/useGuard";
-import { onTablistKeydown } from "@/lib/tablist";
+import { usePageCrumbs } from "@/composables/usePageCrumbs";
+import { currentVersion } from "@/lib/recette";
 import {
   CRITICALITY_LABELS,
   KINDS,
   KIND_LABELS,
   STATUS_LABELS,
   childFolders,
+  criticalUncovered,
   filterRows,
   folderLabel,
   folderName,
   folderSummary,
+  parentFolder,
   summary,
   versionRange,
   within,
@@ -40,7 +52,8 @@ const props = defineProps<{ projectId: string; folder: string }>();
 const requirements = useRequirementsStore();
 const recette = useRecetteStore();
 const guard = useGuard();
-const ids = { product: useId(), search: useId(), ended: useId(), name: useId() };
+const pages = usePageCrumbs();
+const ids = { title: useId(), panel: useId(), ended: useId(), name: useId() };
 
 watch(
   () => props.projectId,
@@ -59,11 +72,27 @@ const missing = computed(
 const products = computed(() => recette.products(props.projectId));
 const productOf = (id: string) => products.value.find((p) => p.id === id) ?? null;
 
+/** D'où vient la page : le projet, ou le référentiel puis le dossier parent. */
+const from = computed<PageCrumb[]>(() => {
+  const { projectId, folder } = props;
+  if (folder === "") return [pages.ofProject(projectId)];
+  const list = { kind: "requirements", projectId } as const;
+  const parent = parentFolder(folder);
+  const root = pages.ofPage("Exigences", { ...list, folder: "" }, "Toutes les exigences");
+  return parent === ""
+    ? [root]
+    : [root, pages.ofPage(folderName(parent), { ...list, folder: parent }, folderLabel(parent))];
+});
+
 // --- Filtres (6.2-a) ---------------------------------------------------------------------
 
 const product = ref<string | null>(null);
 const text = ref("");
-const type = ref<RequirementKind | null>(null);
+const TYPES = [
+  { id: "all", label: "Tous" },
+  ...KINDS.map((id) => ({ id, label: KIND_LABELS[id] })),
+] as const;
+const type = ref<RequirementKind | "all">("all");
 const showEnded = ref(false);
 
 watch(
@@ -84,15 +113,18 @@ const listed = computed(() =>
   filterRows(byId.value, {
     product: product.value,
     text: text.value,
-    type: type.value,
+    type: type.value === "all" ? null : type.value,
     showEnded: showEnded.value,
   }),
 );
-const productName = computed(() =>
-  product.value === null ? "Tous les produits" : (productOf(product.value)?.name ?? product.value),
+/** Le produit ne se choisit que s'il y en a plusieurs, ou si une exigence a perdu le sien. */
+const severalProducts = computed(
+  () =>
+    props.projectId in recette.lists &&
+    (products.value.length > 1 || all.value.some((r) => productOf(r.product) === null)),
 );
 
-// --- Liste ou couverture (6.2-d), import (CSV) -------------------------------------------
+// --- Liste ou couverture d'une version (6.2-d) -------------------------------------------
 
 const MODES = [
   { id: "list", label: "Liste" },
@@ -100,14 +132,45 @@ const MODES = [
 ] as const;
 const mode = ref<"list" | "coverage">("list");
 
-/** « Importer (CSV) » : produit affiché (sinon le premier), version en cours (sinon la dernière). */
+/** Produit de la couverture et de l'import : celui du filtre, sinon le premier. */
+const measured = computed(() => productOf(product.value ?? "") ?? products.value[0] ?? null);
+const chosenVersion = ref<string | null>(null);
+/** Version mesurée : celle qu'on a choisie, sinon la version en cours du produit. */
+const version = computed({
+  get: () =>
+    measured.value?.versions.find((v) => v.id === chosenVersion.value)?.id ??
+    currentVersion(measured.value)?.id ??
+    null,
+  set: (id) => {
+    chosenVersion.value = id;
+    product.value = products.value.find((p) => p.versions.some((v) => v.id === id))?.id ?? null;
+  },
+});
+const versions = computed(() =>
+  products.value.flatMap((p) =>
+    p.versions.map((v) => ({ id: v.id, label: `${p.name} ${v.number}`, number: v.number })),
+  ),
+);
+const measuredVersion = computed(() => versions.value.find((v) => v.id === version.value) ?? null);
+/** Exigences écartées de la couverture montrée, citées par son aide. */
+const excluded = computed(() => {
+  const coverage = requirements.coverage(props.projectId);
+  return coverage?.version === version.value ? coverage.excluded : [];
+});
+
+function exportCoverage(): void {
+  const [p, v] = [measured.value, version.value];
+  if (p && v) guard(() => requirements.exportCoverage(props.projectId, p.id, v));
+}
+
+/** « Importer (CSV) » : dans la version en cours du produit montré. */
 function importCsv(): void {
-  const p = productOf(product.value ?? "") ?? products.value[0] ?? null;
+  const p = measured.value;
   if (p === null) {
     guard(() => Promise.reject(new Error("Ajoutez d'abord un produit et ses versions.")));
     return;
   }
-  const since = p.versions.find((v) => v.state === "inProgress")?.id ?? p.versions.at(-1)?.id ?? "";
+  const since = currentVersion(p)?.id ?? "";
   guard(() => requirements.pickImport(props.projectId, p.id, since, props.folder));
 }
 
@@ -125,45 +188,72 @@ function subfolderLine(folder: string): string {
   return `${String(rows.length)} exigence${rows.length > 1 ? "s" : ""} · ${String(covered)}/${String(live.length)} couvertes`;
 }
 
-// --- Nommer un dossier sur place (+ Dossier, + Sous-dossier, Renommer) -------------------
+// --- Renommer dans la barre, nommer un nouveau dossier sur place, « ⋯ » --------------------
 
-const naming = ref<"create" | "rename" | null>(null);
+const bar = useTemplateRef<InstanceType<typeof PageBar>>("bar");
+/** À l'étroit, le tableau laisse le type, qui se choisit au-dessus de lui. */
+const reduced = computed(() => bar.value?.reduced ?? false);
+const naming = ref(false);
 const name = ref("");
 const nameInput = useTemplateRef<HTMLInputElement>("nameInput");
 
-async function startNaming(mode: "create" | "rename"): Promise<void> {
-  naming.value = mode;
-  name.value = mode === "rename" ? folderName(props.folder) : "";
+function rename(value: string): void {
+  guard(async () => {
+    try {
+      await requirements.renameFolder(props.projectId, props.folder, value);
+    } catch (error) {
+      bar.value?.reset();
+      throw error;
+    }
+  });
+}
+
+async function startNaming(): Promise<void> {
+  mode.value = "list";
+  naming.value = true;
+  name.value = "";
   await nextTick();
-  nameInput.value?.select();
+  nameInput.value?.focus();
 }
 
 function commitName(): void {
-  const mode = naming.value;
+  if (!naming.value) return;
+  naming.value = false;
   const value = name.value.trim();
-  naming.value = null;
-  if (mode === null || value === "") return;
-  if (mode === "create") {
-    guard(() => requirements.createFolder(props.projectId, props.folder, value));
-  } else if (value !== folderName(props.folder)) {
-    guard(() => requirements.renameFolder(props.projectId, props.folder, value));
-  }
+  if (value !== "") guard(() => requirements.createFolder(props.projectId, props.folder, value));
 }
 
-const menuItems = computed<MenuItem[]>(() => [
-  { id: "rename", label: "Renommer", shortcut: "F2" },
-  { id: "move", label: "Déplacer vers…" },
-  { id: "subfolder", label: "Nouveau sous-dossier" },
-  { id: "new", label: "Nouvelle exigence ici" },
-  { id: "delete", label: "Supprimer le dossier…", tone: "danger", separatorBefore: true },
-]);
+const menu = computed<MenuItem[]>(() =>
+  isRoot.value
+    ? [
+        { id: "subfolder", label: "Nouveau dossier" },
+        { id: "import", label: "Importer (CSV)" },
+        ...(measuredVersion.value
+          ? [
+              {
+                id: "export",
+                label: "Exporter la couverture",
+                hint: measuredVersion.value.label,
+              },
+            ]
+          : []),
+      ]
+    : [
+        { id: "rename", label: "Renommer", shortcut: "F2" },
+        { id: "move", label: "Déplacer vers…" },
+        { id: "subfolder", label: "Nouveau sous-dossier" },
+        { id: "import", label: "Importer (CSV)" },
+        { id: "delete", label: "Supprimer", tone: "danger", separatorBefore: true },
+      ],
+);
 
 function onMenu(id: string): void {
-  if (id === "rename") void startNaming("rename");
+  if (id === "rename") bar.value?.rename();
   else if (id === "move")
     requirements.dialog = { kind: "moveFolder", projectId: props.projectId, folder: props.folder };
-  else if (id === "subfolder") void startNaming("create");
-  else if (id === "new") guard(() => requirements.openNew(props.projectId, props.folder));
+  else if (id === "subfolder") void startNaming();
+  else if (id === "import") importCsv();
+  else if (id === "export") exportCoverage();
   else if (id === "delete") deleteFolder();
 }
 
@@ -178,13 +268,6 @@ function deleteFolder(): void {
       projectId: props.projectId,
       folder: props.folder,
     };
-  }
-}
-
-function onKey(event: KeyboardEvent): void {
-  if (event.key === "F2" && !isRoot.value && naming.value === null) {
-    event.preventDefault();
-    void startNaming("rename");
   }
 }
 
@@ -218,323 +301,234 @@ function open(id: string): void {
 </script>
 
 <template>
-  <div class="reqtab" @keydown="onKey">
-    <p class="reqtab__crumbs">{{ isRoot ? "Exigences" : `Exigences / ${folderLabel(folder)}` }}</p>
-    <p v-if="missing" class="reqtab__muted">Ce dossier n'existe plus dans le projet.</p>
-    <template v-else>
-      <header class="reqtab__head">
-        <label v-if="naming === 'rename'" :for="ids.name" class="visually-hidden">
-          Nom du dossier
-        </label>
-        <input
-          v-if="naming === 'rename'"
-          :id="ids.name"
-          ref="nameInput"
-          v-model="name"
-          class="reqtab__rename"
-          type="text"
-          autocomplete="off"
-          @keydown.enter.prevent="commitName"
-          @keydown.esc.prevent="naming = null"
-          @blur="commitName"
-        />
-        <h2 v-else class="reqtab__title">{{ isRoot ? "Exigences" : folderName(folder) }}</h2>
-        <span class="reqtab__summary">
-          <template v-if="isRoot">{{ productName }} · {{ summary(ofProduct) }}</template>
-          <template v-else>{{ folderSummary(subfolders.length, direct) }}</template>
-        </span>
-        <span class="reqtab__spacer" />
-        <BaseButton @click="importCsv">Importer (CSV)</BaseButton>
-        <BaseButton @click="startNaming('create')">
-          {{ isRoot ? "+ Dossier" : "+ Sous-dossier" }}
-        </BaseButton>
+  <section v-if="missing" class="page reqtab" aria-label="Exigences">
+    <div class="page__body">
+      <p class="page__muted">Ce dossier n'existe plus dans le projet.</p>
+    </div>
+  </section>
+
+  <section v-else class="page reqtab" :aria-labelledby="ids.title">
+    <PageBar
+      ref="bar"
+      :title-id="ids.title"
+      :title="isRoot ? 'Exigences' : folderName(folder)"
+      :editable="isRoot ? undefined : 'Nom du dossier'"
+      :crumbs="from"
+      :menu="menu"
+      :menu-label="
+        isRoot ? 'Actions sur les exigences' : `Actions du dossier ${folderName(folder)}`
+      "
+      help-label="Aide sur les dossiers d'exigences"
+      @rename="rename"
+      @menu="onMenu"
+    >
+      <template #facts="{ narrow }">
+        <template v-if="view && isRoot">
+          <BarFact v-if="!narrow" :text="summary(ofProduct)" />
+          <BarFact
+            v-if="criticalUncovered(ofProduct)"
+            :text="criticalUncovered(ofProduct)"
+            tone="ko"
+          />
+        </template>
+        <BarFact v-else-if="view" :text="folderSummary(subfolders.length, direct)" />
+      </template>
+      <template v-if="!isRoot" #help>
+        <p>Glisser une exigence sur un dossier l'y range.</p>
+        <p>Supprimer un dossier ne supprime jamais d'exigence.</p>
+      </template>
+      <template #main>
         <BaseButton variant="primary" @click="guard(() => requirements.openNew(projectId, folder))">
           + Exigence
         </BaseButton>
-        <BaseMenu
-          v-if="!isRoot"
-          :items="menuItems"
-          :label="`Actions du dossier ${folderName(folder)}`"
-          align="end"
-          @select="onMenu"
-        >
-          <template #trigger="{ attrs }">
-            <BaseButton v-bind="attrs" :aria-label="`Actions du dossier ${folderName(folder)}`">
-              ⋯
-            </BaseButton>
-          </template>
-        </BaseMenu>
-      </header>
+      </template>
+    </PageBar>
 
-      <p v-if="naming === 'create'" class="reqtab__new">
-        <label :for="ids.name" class="visually-hidden">Nom du dossier</label>
-        <input
-          :id="ids.name"
-          ref="nameInput"
-          v-model="name"
-          type="text"
-          autocomplete="off"
-          placeholder="Nom du dossier, Entrée pour créer"
-          @keydown.enter.prevent="commitName"
-          @keydown.esc.prevent="naming = null"
-          @blur="commitName"
-        />
-      </p>
+    <!-- 6.2-a / 6.2-d : liste ou couverture d'une version. -->
+    <TabRow
+      v-if="isRoot"
+      v-model="mode"
+      page
+      label="Vue du référentiel"
+      :tabs="MODES"
+      :panel="ids.panel"
+      tab-class="reqtab__mode"
+    >
+      <template v-if="mode === 'coverage' && measuredVersion">
+        <select v-model="version" class="reqtab__version" aria-label="Version métier">
+          <option v-for="v in versions" :key="v.id" :value="v.id">{{ v.label }}</option>
+        </select>
+        <HelpButton label="Aide sur la couverture">
+          <p>
+            Comptées : les exigences de {{ measured?.name }} créées en
+            {{ measuredVersion.number }} ou avant, et sans fin avant {{ measuredVersion.number }}.
+            <template v-if="excluded.length > 0">
+              {{ excluded.join(", ") }} {{ excluded.length > 1 ? "sont exclues" : "est exclue" }}.
+            </template>
+          </p>
+          <p>Par environnement : ✓ réussie, ✕ en échec, ○ pas jouée, — sans test.</p>
+        </HelpButton>
+      </template>
+    </TabRow>
 
+    <div :id="ids.panel" class="page__body" :role="isRoot ? 'tabpanel' : undefined">
       <p
         v-for="problem in view?.problems ?? []"
         :key="problem.path"
-        class="reqtab__error"
+        class="page__error"
         role="alert"
       >
         {{ problem.path }} : {{ problem.message }}
       </p>
 
-      <!-- 6.2-a / 6.2-d : liste ou couverture d'une version. -->
-      <div
-        v-if="isRoot"
-        class="reqtab__modes"
-        role="tablist"
-        aria-label="Vue du référentiel"
-        @keydown="onTablistKeydown"
-      >
-        <button
-          v-for="m in MODES"
-          :key="m.id"
-          type="button"
-          role="tab"
-          class="reqtab__mode"
-          :aria-selected="mode === m.id"
-          :tabindex="mode === m.id ? 0 : -1"
-          @click="mode = m.id"
-        >
-          {{ m.label }}
-        </button>
-      </div>
       <RequirementsCoverage
         v-if="isRoot && mode === 'coverage'"
         :project-id="projectId"
-        :product="product"
-        @update:product="product = $event"
+        :product="measured?.id ?? null"
+        :version="version"
       />
       <template v-else>
+        <p v-if="naming" class="reqtab__new">
+          <label :for="ids.name" class="visually-hidden">Nom du dossier</label>
+          <input
+            :id="ids.name"
+            ref="nameInput"
+            v-model="name"
+            type="text"
+            autocomplete="off"
+            placeholder="Nom du dossier, Entrée pour créer"
+            @keydown.enter.prevent="commitName"
+            @keydown.esc.prevent="naming = false"
+            @blur="commitName"
+          />
+        </p>
+
         <!-- 6.2-a : filtres de la liste. -->
-        <div v-if="isRoot" class="reqtab__filters">
-          <label :for="ids.product" class="visually-hidden">Produit</label>
-          <select :id="ids.product" v-model="product">
+        <div v-if="isRoot && all.length > 0" class="reqtab__filters">
+          <select v-if="severalProducts" v-model="product" aria-label="Produit">
             <option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }}</option>
             <option :value="null">Tous les produits</option>
           </select>
-          <label :for="ids.search" class="visually-hidden">Rechercher une exigence</label>
-          <input
-            :id="ids.search"
+          <SearchInput
             v-model="text"
             class="reqtab__search"
-            type="search"
+            label="Rechercher une exigence"
             placeholder="Rechercher…"
-            autocomplete="off"
           />
-          <div class="reqtab__types" role="group" aria-label="Type">
-            <button
-              type="button"
-              class="reqtab__type"
-              :aria-pressed="type === null"
-              @click="type = null"
-            >
-              Tous
-            </button>
-            <button
-              v-for="k in KINDS"
-              :key="k"
-              type="button"
-              class="reqtab__type"
-              :aria-pressed="type === k"
-              @click="type = type === k ? null : k"
-            >
-              {{ KIND_LABELS[k] }}
-            </button>
-          </div>
-          <label :for="ids.ended" class="reqtab__check">
+          <SegmentedControl v-model="type" label="Type" :options="TYPES" class="reqtab__types" />
+          <label class="reqtab__check">
             <input :id="ids.ended" v-model="showEnded" type="checkbox" />
             Afficher les terminées
           </label>
         </div>
 
-        <table
+        <div
           v-if="(isRoot ? listed.length : subfolders.length + direct.length) > 0"
-          class="reqtab__table"
-          :aria-label="isRoot ? 'Exigences' : `Contenu du dossier ${folderName(folder)}`"
+          class="page__card"
         >
-          <thead>
-            <tr>
-              <th scope="col">ID</th>
-              <th scope="col">{{ isRoot ? "Exigence · dossier" : "Nom" }}</th>
-              <th scope="col">Type</th>
-              <th scope="col">Criticité</th>
-              <th scope="col">Versions</th>
-              <th scope="col">Tests</th>
-              <th scope="col">État</th>
-            </tr>
-          </thead>
-          <tbody>
-            <template v-if="!isRoot">
+          <table
+            class="page__table"
+            :aria-label="isRoot ? 'Exigences' : `Contenu du dossier ${folderName(folder)}`"
+          >
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">{{ isRoot ? "Exigence · dossier" : "Nom" }}</th>
+                <th v-if="!reduced" scope="col">Type</th>
+                <th scope="col">Criticité</th>
+                <th scope="col">Versions</th>
+                <th scope="col">Tests</th>
+                <th scope="col">État</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template v-if="!isRoot">
+                <tr
+                  v-for="sub in subfolders"
+                  :key="sub"
+                  class="reqtab__folder"
+                  :class="{ 'reqtab__folder--over': over === sub }"
+                  @dragover="onDragOver($event, sub)"
+                  @dragleave="over = null"
+                  @drop="onDrop($event, sub)"
+                >
+                  <td class="reqtab__quiet">dossier</td>
+                  <td :colspan="reduced ? 5 : 6">
+                    <button
+                      type="button"
+                      class="link reqtab__link--folder"
+                      @click="guard(() => requirements.openList(projectId, sub))"
+                    >
+                      {{ folderName(sub) }}
+                    </button>
+                    <span class="reqtab__quiet reqtab__after">{{ subfolderLine(sub) }}</span>
+                  </td>
+                </tr>
+              </template>
               <tr
-                v-for="sub in subfolders"
-                :key="sub"
-                class="reqtab__folder"
-                :class="{ 'reqtab__folder--over': over === sub }"
-                @dragover="onDragOver($event, sub)"
-                @dragleave="over = null"
-                @drop="onDrop($event, sub)"
+                v-for="r in isRoot ? listed : direct"
+                :key="r.id"
+                class="reqtab__row"
+                :class="{ 'reqtab__row--ended': r.status === 'ended' }"
+                draggable="true"
+                @dragstart="onDragStart($event, r.id)"
               >
-                <td class="reqtab__muted-cell">dossier</td>
-                <td colspan="6">
-                  <button
-                    type="button"
-                    class="reqtab__link reqtab__link--folder"
-                    @click="guard(() => requirements.openList(projectId, sub))"
-                  >
-                    {{ folderName(sub) }}
+                <td>
+                  <button type="button" class="link reqtab__id" @click="open(r.id)">
+                    {{ r.id }}
                   </button>
-                  <span class="reqtab__muted-cell reqtab__after">{{ subfolderLine(sub) }}</span>
+                </td>
+                <td>
+                  <span class="reqtab__name">{{ r.title }}</span>
+                  <span v-if="isRoot && r.folder" class="reqtab__quiet">
+                    {{ folderLabel(r.folder) }}
+                  </span>
+                </td>
+                <td v-if="!reduced">{{ KIND_LABELS[r.type] }}</td>
+                <td>
+                  <span :class="`reqtab__crit--${r.criticality}`">
+                    {{ CRITICALITY_LABELS[r.criticality] }}
+                  </span>
+                </td>
+                <td class="reqtab__mono">{{ versionRange(productOf(r.product), r) }}</td>
+                <td class="reqtab__mono">{{ r.tests > 0 ? r.tests : "—" }}</td>
+                <td>
+                  <span class="reqtab__status" :class="`reqtab__status--${r.status}`">
+                    <span v-if="STATUS_LABELS[r.status].mark" aria-hidden="true">
+                      {{ STATUS_LABELS[r.status].mark }}
+                    </span>
+                    {{ STATUS_LABELS[r.status].text }}
+                  </span>
                 </td>
               </tr>
-            </template>
-            <tr
-              v-for="r in isRoot ? listed : direct"
-              :key="r.id"
-              class="reqtab__row"
-              :class="{ 'reqtab__row--ended': r.status === 'ended' }"
-              draggable="true"
-              @dragstart="onDragStart($event, r.id)"
-            >
-              <td>
-                <button type="button" class="reqtab__link reqtab__id" @click="open(r.id)">
-                  {{ r.id }}
-                </button>
-              </td>
-              <td>
-                <span class="reqtab__name">{{ r.title }}</span>
-                <span v-if="isRoot && r.folder" class="reqtab__folder-path">
-                  {{ folderLabel(r.folder) }}
-                </span>
-              </td>
-              <td>{{ KIND_LABELS[r.type] }}</td>
-              <td>
-                <span class="reqtab__crit" :class="`reqtab__crit--${r.criticality}`">
-                  {{ CRITICALITY_LABELS[r.criticality] }}
-                </span>
-              </td>
-              <td class="reqtab__mono">{{ versionRange(productOf(r.product), r) }}</td>
-              <td class="reqtab__mono">{{ r.tests > 0 ? r.tests : "—" }}</td>
-              <td>
-                <span class="reqtab__status" :class="`reqtab__status--${r.status}`">
-                  <span v-if="STATUS_LABELS[r.status].mark" aria-hidden="true">
-                    {{ STATUS_LABELS[r.status].mark }}
-                  </span>
-                  {{ STATUS_LABELS[r.status].text }}
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else-if="view" class="reqtab__muted">
+            </tbody>
+          </table>
+        </div>
+        <p v-else-if="view" class="page__muted">
           <template v-if="isRoot && all.length > 0"
             >Aucune exigence ne correspond au filtre.</template
           >
           <template v-else>
-            Aucune exigence {{ isRoot ? "" : "dans ce dossier " }}: « + Exigence » crée la première.
+            Aucune exigence{{ isRoot ? "" : " dans ce dossier" }} : « + Exigence » crée la première.
           </template>
         </p>
       </template>
-      <p v-if="!isRoot" class="reqtab__note">
-        Glisser une exigence sur un dossier l'y range. Supprimer un dossier ne supprime jamais
-        d'exigence.
-      </p>
-    </template>
-  </div>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-.reqtab {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-  padding: 1rem 1.25rem;
-  overflow: auto;
-}
-
-.reqtab__crumbs,
-.reqtab__muted,
-.reqtab__note {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.reqtab__error {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-danger);
-}
-
-.reqtab__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.reqtab__title {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
-.reqtab__summary {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.reqtab__spacer {
-  flex: 1;
-}
-
-.reqtab__rename,
-.reqtab__new input,
-.reqtab__search {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.1875rem 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
-}
-
-.reqtab__rename {
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
 .reqtab__new {
   margin: 0;
 }
 
 .reqtab__new input {
-  width: 20rem;
+  width: min(100%, 20rem);
 }
 
-.reqtab__rename:focus-visible,
-.reqtab__new input:focus-visible,
-.reqtab__search:focus-visible,
-.reqtab__type:focus-visible,
-.reqtab__link:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
+.reqtab__version {
+  margin-left: auto;
+  min-height: var(--control-sm);
 }
 
 .reqtab__filters {
@@ -548,87 +542,15 @@ function open(id: string): void {
   width: 14rem;
 }
 
-.reqtab__types {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.reqtab__modes {
-  display: flex;
-  gap: 1rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.reqtab__mode {
-  min-height: var(--control-md);
-  margin-bottom: -1px;
-  padding: 0 0.125rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  font: inherit;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-
-.reqtab__mode[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.reqtab__mode:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
-}
-
-.reqtab__type {
-  min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-size: var(--text-small);
-  color: var(--color-text);
-  background: var(--color-surface);
-  cursor: pointer;
-}
-
-.reqtab__type[aria-pressed="true"] {
-  border-color: var(--color-accent);
-  color: var(--color-text);
-  background-color: var(--color-accent-soft);
-}
-
 .reqtab__check {
   display: flex;
+  margin-left: auto;
   align-items: center;
   gap: 0.375rem;
   font-size: var(--text-small);
 }
 
-.reqtab__table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.reqtab__table th {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  text-align: left;
-  color: var(--color-muted);
-}
-
-.reqtab__table td {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.reqtab__row--ended td,
-.reqtab__row--ended .reqtab__link {
+.reqtab__row--ended :is(td, .link) {
   color: var(--color-subtle);
 }
 
@@ -636,23 +558,13 @@ function open(id: string): void {
   background-color: var(--color-accent-soft);
 }
 
-.reqtab__link {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  color: var(--color-link);
-  cursor: pointer;
+.reqtab__quiet {
+  font-size: var(--text-small);
+  color: var(--color-muted);
 }
 
 .reqtab__after {
   margin-left: 0.5rem;
-}
-
-.reqtab__link:hover {
-  text-decoration: underline;
 }
 
 .reqtab__link--folder {
@@ -666,14 +578,12 @@ function open(id: string): void {
   font-size: var(--text-small);
 }
 
-.reqtab__name {
-  display: block;
+.reqtab__id {
+  white-space: nowrap;
 }
 
-.reqtab__folder-path,
-.reqtab__muted-cell {
-  font-size: var(--text-small);
-  color: var(--color-muted);
+.reqtab__name {
+  display: block;
 }
 
 .reqtab__crit--critical {

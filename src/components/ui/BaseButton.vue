@@ -103,8 +103,8 @@ withDefaults(
 }
 
 .button--link {
-  min-height: 0;
-  padding: 0.25rem 0;
+  min-height: var(--control-xs);
+  padding: 0;
   color: var(--color-link);
   background: none;
 }

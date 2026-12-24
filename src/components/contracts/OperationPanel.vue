@@ -80,7 +80,7 @@ const titleId = useId();
   flex: none;
   padding: 0.125rem 0.5rem;
   border-radius: var(--radius-sm);
-  font: 700 var(--text-small) var(--font-mono);
+  font: 600 var(--text-small) var(--font-mono);
   background: var(--color-chip);
 }
 

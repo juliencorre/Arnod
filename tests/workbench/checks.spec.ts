@@ -78,7 +78,7 @@ describe("assertions en échec (VT1 à VT4 ; docs/plan-requete-allegee.md, R6, R
     const page = app as AppWrapper;
     expect(page.get('.result__tab[aria-selected="true"]').text()).toBe("Réponse");
     const tab = page.findAll(".result__tab")[1];
-    expect(tab?.get(".result__badge--ko").text()).toBe("✕ 1/2");
+    expect(tab?.get(".tab-row__count--ko").text()).toBe("✕ 1/2");
     // Le compteur se lit en mots pour un lecteur d'écran.
     expect(tab?.get(".visually-hidden").text()).toBe("1 en échec sur 2");
     // La bande : l'attendu à gauche, ce que la réponse a donné à droite, avant le corps.
@@ -159,7 +159,7 @@ describe("assertions en échec (VT1 à VT4 ; docs/plan-requete-allegee.md, R6, R
     });
     expect(page.find(".assertion--ko").exists()).toBe(false);
     expect(page.get(".assertion--ignored").text()).toContain("ignorée pour ce résultat");
-    expect(page.get(".result__badge--ok").text()).toBe("✓ 1");
+    expect(page.get(".tab-row__count--ok").text()).toBe("✓ 1");
     const saved = core.workbench.requests.get("Clients/creer.yml");
     expect(saved?.assertions.some((a) => a.target === "headers.Location")).toBe(true);
     // Le statut de la requête suit dans la barre latérale.
@@ -198,7 +198,7 @@ describe("assertions en échec (VT1 à VT4 ; docs/plan-requete-allegee.md, R6, R
     });
     const target = failed().get<HTMLInputElement>(".assertion__target");
     expect(target.element.value).toBe("headers.Location");
-    expect(page.get(".result__badge--ko").text()).toBe("✕ 1/2");
+    expect(page.get(".tab-row__count--ko").text()).toBe("✕ 1/2");
   });
 
   it("la conformité au contrat et les tests d'un script s'ignorent sans se retirer", async () => {
@@ -253,7 +253,7 @@ describe("assertions en échec (VT1 à VT4 ; docs/plan-requete-allegee.md, R6, R
       .findAll(".check__link")
       .find((b) => b.text() === "Ignorer pour ce résultat");
     expect(ignore?.element.tagName).toBe("BUTTON");
-    expect(ignore?.attributes("aria-label")).toBe("Ignorer headers.Location pour ce résultat");
+    expect(ignore?.attributes("aria-label")).toBe("Ignorer pour ce résultat : headers.Location");
     expect(page.findAll(".assertion__target").map((t) => t.attributes("title"))).toEqual([
       "Assertion par défaut",
       "Assertion manuelle",

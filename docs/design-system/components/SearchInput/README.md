@@ -6,8 +6,7 @@ Source : `src/components/ui/SearchInput.vue` (aperçu statique recopié à la ma
 
 ## Quand l'employer
 
-Filtrer l'arborescence, une liste de projets ou de workspaces. Fond `color-surface`, bord
-`color-border`, texte indicatif `color-subtle`.
+Filtrer l'arborescence, une liste de projets ou de workspaces. Le gabarit d'un champ (voir `Field`).
 
 ## Ce que fournit l'appelant
 

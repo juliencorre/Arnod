@@ -49,13 +49,13 @@ function retryLine(option: StartupOption): string | null {
 <template>
   <main v-if="problem" class="startup-problem" aria-labelledby="startup-problem-title">
     <div class="startup-problem__column">
-      <header class="startup-problem__header" role="alert">
+      <div class="startup-problem__header" role="alert">
         <span class="startup-problem__icon" aria-hidden="true">!</span>
         <div class="startup-problem__heading">
           <h1 id="startup-problem-title" class="startup-problem__title">{{ problem.title }}</h1>
           <p class="startup-problem__message">{{ problem.message }}</p>
         </div>
-      </header>
+      </div>
 
       <p v-if="problem.intactLead" class="startup-problem__intact">
         <span class="startup-problem__check" aria-hidden="true">✓</span>
@@ -101,7 +101,7 @@ function retryLine(option: StartupOption): string | null {
 
       <div v-if="problem.path && !expanded" class="startup-problem__path">
         <span class="startup-problem__path-label">{{ problem.pathLabel }}</span>
-        <code class="startup-problem__path-value" :title="problem.path">{{ problem.path }}</code>
+        <code class="startup-problem__path-value">{{ problem.path }}</code>
         <span class="startup-problem__path-actions">
           <BaseButton variant="link" @click="startup.copyPath()">Copier</BaseButton>
           <span class="startup-problem__separator" aria-hidden="true"></span>
@@ -312,10 +312,8 @@ function retryLine(option: StartupOption): string | null {
 .startup-problem__path-value {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  font: var(--text-small) / 1.5 var(--font-mono);
 }
 
 .startup-problem__path-actions,

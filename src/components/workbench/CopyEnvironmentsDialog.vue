@@ -86,14 +86,14 @@ function submit(): void {
         Aucun autre projet dans « Tous les projets ».
       </p>
       <template v-else>
-        <label :for="projectFieldId" class="copy__label">Projet</label>
+        <label :for="projectFieldId">Projet</label>
         <select :id="projectFieldId" v-model="from">
           <option v-for="project in projects" :key="project.id" :value="project.id">
             {{ project.name }}
           </option>
         </select>
         <fieldset class="copy__list" :aria-describedby="listId">
-          <legend class="copy__label">Environnements</legend>
+          <legend>Environnements</legend>
           <p v-if="environments.length === 0" :id="listId" class="copy__empty">
             Ce projet n'a pas d'environnement.
           </p>
@@ -126,11 +126,6 @@ function submit(): void {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.copy__label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .copy__list {

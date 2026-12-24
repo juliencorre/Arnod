@@ -4,7 +4,7 @@ Marque de la dernière exécution d'une requête : ✓ réussie, ✕ en échec, 
 été exécutée.
 
 Source : `src/components/workbench/StatusMark.vue` (aperçu statique recopié à la main, styles du
-code). L'aperçu montre aussi les méthodes HTTP de l'arborescence (`TreeRow.vue`).
+code). L'aperçu montre aussi les méthodes HTTP, comme devant un endpoint (`EndpointList.vue`).
 
 ## Quand l'employer
 

@@ -18,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
+const body = useTemplateRef<HTMLElement>("body");
 const titleId = useId();
 const descriptionId = useId();
 
@@ -38,12 +39,23 @@ function restoreFocus(): void {
   }
 }
 
+/** Pose le curseur sur le premier champ du contenu, s'il en a un. */
+function focusFirst(): void {
+  body.value
+    ?.querySelector<HTMLElement>(
+      ':is(input, select, textarea, button, a[href], [tabindex="0"]):not(:disabled)',
+    )
+    ?.focus();
+}
+
 function sync(open: boolean): void {
   const element = dialog.value;
   if (!element) return;
   if (open && !element.open) {
     returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     element.showModal();
+    // Un contenu qui défile est une cible du clavier : Chromium la prend avant ses champs.
+    if (document.activeElement === body.value) focusFirst();
   }
   if (!open && element.open) {
     element.close();
@@ -61,6 +73,8 @@ onBeforeUnmount(() => {
   if (dialog.value?.open === true) dialog.value.close();
   restoreFocus();
 });
+
+defineExpose({ focusFirst });
 
 function onClick(event: MouseEvent): void {
   // Le panneau couvre tout le contenu : un clic sur le `<dialog>` lui-même vise le fond.
@@ -89,7 +103,7 @@ function onClick(event: MouseEvent): void {
       <p v-if="description" :id="descriptionId" class="dialog__description">
         {{ description }}
       </p>
-      <div class="dialog__body">
+      <div ref="body" class="dialog__body">
         <slot />
       </div>
       <footer v-if="$slots.footer" class="dialog__footer">
@@ -157,6 +171,11 @@ function onClick(event: MouseEvent): void {
   overflow-y: auto;
 }
 
+.dialog__body:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
 .dialog__title {
   margin: 0;
   font-size: var(--text-title);
@@ -204,5 +223,6 @@ function onClick(event: MouseEvent): void {
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
+  align-items: center;
 }
 </style>

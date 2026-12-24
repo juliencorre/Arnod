@@ -92,8 +92,7 @@ function answer(verdict: ManualVerdict): void {
   margin: 0;
 }
 
-.manual__facts dt,
-.manual__label {
+.manual__facts dt {
   color: var(--color-muted);
 }
 

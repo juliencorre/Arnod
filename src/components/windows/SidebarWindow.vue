@@ -23,12 +23,13 @@ const pilot = computed(
 
 <template>
   <div class="sidebar-window">
-    <div class="sidebar-window__switcher">
-      <WorkspaceSwitcher />
-    </div>
-    <div class="sidebar-window__body">
+    <main class="sidebar-window__body">
+      <h1 class="visually-hidden">Barre latérale</h1>
+      <div class="sidebar-window__switcher">
+        <WorkspaceSwitcher />
+      </div>
       <AppSidebar />
-    </div>
+    </main>
     <footer class="sidebar-window__footer">
       <span class="sidebar-window__pilot"
         ><span class="sidebar-window__dot" aria-hidden="true" />{{ pilot }}</span
@@ -59,6 +60,13 @@ const pilot = computed(
 .sidebar-window__body {
   display: flex;
   flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sidebar-window__body > :deep(.sidebar) {
+  flex: 1;
+  height: auto;
   min-height: 0;
 }
 

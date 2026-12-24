@@ -161,15 +161,15 @@ function onDragStart(event: DragEvent, row: EndpointRow): void {
           <h3 :id="`${uid}-${at}`" class="endpoints__title" :title="group.hint">
             {{ group.title }}
           </h3>
-          <button
+          <BaseButton
             v-if="group.missing.length > 0"
-            type="button"
+            variant="link"
             class="endpoints__create"
             :title="`Créer les requêtes qui manquent dans « ${group.title} »`"
             @click="emit('generate', group.missing)"
           >
             Créer ({{ group.missing.length }})
-          </button>
+          </BaseButton>
         </div>
         <ol
           class="endpoints__rows"
@@ -289,18 +289,6 @@ function onDragStart(event: DragEvent, row: EndpointRow): void {
 
 .endpoints__create {
   flex: none;
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.endpoints__create:hover {
-  text-decoration: underline;
 }
 
 .endpoints__rows {
@@ -313,6 +301,7 @@ function onDragStart(event: DragEvent, row: EndpointRow): void {
 }
 
 .endpoint__row {
+  min-height: var(--control-md);
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
@@ -398,7 +387,7 @@ function onDragStart(event: DragEvent, row: EndpointRow): void {
 .endpoint__method {
   flex: none;
   min-width: 2.625rem;
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
 }
 
 .endpoint__method--get {
@@ -464,11 +453,5 @@ function onDragStart(event: DragEvent, row: EndpointRow): void {
 
 .endpoints__generate {
   margin: 0.5rem 0 0.5rem 0.625rem;
-}
-
-.endpoints__create:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 </style>

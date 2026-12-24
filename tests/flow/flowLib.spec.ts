@@ -11,10 +11,11 @@ import {
   linksToNext,
   runMark,
   shownChain,
+  stepHelp,
   stepSummary,
 } from "@/lib/flow";
 import { layoutFlow } from "@/lib/flowLayout";
-import type { Flow, RunItem, StepView } from "@/types/ipc";
+import type { Flow, FlowStep, RunItem, StepView } from "@/types/ipc";
 
 const requests: StepView[] = [
   {
@@ -138,6 +139,20 @@ describe("libellés d'un schéma (4.3-a)", () => {
     );
     expect(runMark(item({ status: "error", httpStatus: null, durationMs: null }))?.text).toBe("✕");
     expect(runMark(item({ kind: "condition", detail: "oui" }))?.text).toBe("✓ oui");
+  });
+});
+
+describe("aide d'une étape, derrière « ? » (docs/plan-meme-barre.md, R8)", () => {
+  it("dit ce que ses champs ne disent pas ; rien quand ils suffisent", () => {
+    expect(stepHelp(stepAt(1))).toContain("vars.nom lit une variable du test");
+    expect(stepHelp(stepAt(0))).toBeNull();
+  });
+
+  it("d'un script encore à réécrire, rien : la page propose sa réécriture", () => {
+    const script: FlowStep = { id: "j", name: "Calcul", kind: "script", code: "" };
+    expect(stepHelp(script)).toBe("Le script s'exécute sans disque ni réseau, 2 s au plus.");
+    const rewrite = { language: "groovy", code: "", targets: {} };
+    expect(stepHelp({ ...script, rewrite })).toBeNull();
   });
 });
 

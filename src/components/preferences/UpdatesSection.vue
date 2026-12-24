@@ -10,6 +10,8 @@
 import { computed, onMounted } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import type { ChoiceOption } from "@/components/ui/choice";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import { formatBytes } from "@/lib/format";
 import { useToastStore } from "@/stores/toasts";
 import { useUpdatesStore } from "@/stores/updates";
@@ -83,6 +85,15 @@ function setAutomatic(event: Event): void {
   if (!v) return;
   updates.save((event.target as HTMLInputElement).checked, v.prefs.channel).catch(toasts.showError);
 }
+
+const CHANNELS: ChoiceOption<UpdateChannel>[] = [
+  { id: "stable", label: "Stable", hint: "Recommandé." },
+  {
+    id: "prerelease",
+    label: "Préversions",
+    hint: "Les nouveautés une à deux semaines plus tôt, moins éprouvées.",
+  },
+];
 
 function setChannel(channel: UpdateChannel): void {
   const v = view.value;
@@ -194,7 +205,7 @@ function installOnExit(): void {
     </p>
 
     <fieldset class="updates__group">
-      <legend class="updates__legend">Vérification</legend>
+      <legend class="field-label--title updates__legend">Vérification</legend>
       <label class="updates__choice">
         <input type="checkbox" :checked="view?.prefs.automatic ?? true" @change="setAutomatic" />
         <span>
@@ -209,47 +220,25 @@ function installOnExit(): void {
       </label>
       <p class="updates__line">
         Dernière vérification : {{ when(view?.prefs.lastCheck) }} ·
-        <button
-          type="button"
+        <BaseButton
+          variant="link"
           class="updates__link"
           :disabled="updates.checking"
           @click="updates.check()"
         >
           {{ updates.checking ? "Vérification…" : "Vérifier maintenant" }}
-        </button>
+        </BaseButton>
       </p>
       <p v-if="updates.error" class="updates__error" role="alert">{{ updates.error }}</p>
     </fieldset>
 
-    <fieldset class="updates__group">
-      <legend class="updates__legend">Canal</legend>
-      <label class="updates__choice">
-        <input
-          type="radio"
-          name="updates-channel"
-          :checked="(view?.prefs.channel ?? 'stable') === 'stable'"
-          @change="setChannel('stable')"
-        />
-        <span>
-          <span class="updates__label">Stable</span>
-          <span class="updates__detail">Recommandé.</span>
-        </span>
-      </label>
-      <label class="updates__choice">
-        <input
-          type="radio"
-          name="updates-channel"
-          :checked="view?.prefs.channel === 'prerelease'"
-          @change="setChannel('prerelease')"
-        />
-        <span>
-          <span class="updates__label">Préversions</span>
-          <span class="updates__detail">
-            Les nouveautés une à deux semaines plus tôt, moins éprouvées.
-          </span>
-        </span>
-      </label>
-    </fieldset>
+    <ChoiceGroup
+      title
+      label="Canal"
+      :options="CHANNELS"
+      :model-value="view?.prefs.channel ?? 'stable'"
+      @update:model-value="setChannel"
+    />
 
     <p class="updates__note">
       La vérification et le téléchargement passent par le proxy et les autorités de « Réseau et
@@ -354,8 +343,6 @@ function installOnExit(): void {
 
 .updates__legend {
   margin-bottom: 0.25rem;
-  padding: 0;
-  font-weight: 600;
 }
 
 .updates__choice {
@@ -383,26 +370,6 @@ function installOnExit(): void {
   margin: 0 0 0 1.6rem;
   font-size: var(--text-small);
   color: var(--color-muted);
-}
-
-.updates__link {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  cursor: pointer;
-}
-
-.updates__link:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.updates__link:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 .updates__error {

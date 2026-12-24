@@ -12,6 +12,7 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 import { useGuard } from "@/composables/useGuard";
+import { usePlacement } from "@/composables/usePlacement";
 import { useRequirementsStore } from "@/stores/requirements";
 import { useTemplatesStore } from "@/stores/templates";
 
@@ -41,6 +42,11 @@ const searching = ref(false);
 const text = ref("");
 const active = ref(0);
 const input = useTemplateRef<HTMLInputElement>("input");
+const popover = useTemplateRef<HTMLElement>("popover");
+const { style, place, reset } = usePlacement(
+  () => input.value,
+  () => popover.value,
+);
 
 function plain(value: string): string {
   return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -138,14 +144,23 @@ function onKey(event: KeyboardEvent): void {
   event.preventDefault();
 }
 
+watch([searching, options], () => {
+  if (searching.value) void nextTick(place);
+  else reset();
+});
 watch(text, () => {
   active.value = 0;
 });
 
-const note = computed(() => {
+/** Pourquoi rien n'est proposé : seules les exigences en vigueur dans la version du test le sont. */
+const none = computed(() => {
+  if (options.value.length > 0) return "";
   const c = cover.value;
-  if (!c?.product || !c.versionNumber) return "Seules les exigences en vigueur sont proposées.";
-  return `Seules les exigences de ${c.product} en vigueur en ${c.versionNumber} (version métier du test) sont proposées.`;
+  const which =
+    c?.product && c.versionNumber
+      ? `de ${c.product} en vigueur en ${c.versionNumber} (version métier du test)`
+      : "en vigueur";
+  return `Aucune exigence ${which}${text.value.trim() === "" ? "" : " ne correspond"}.`;
 });
 
 function chip(criteria: string[]): string {
@@ -155,7 +170,7 @@ function chip(criteria: string[]): string {
 
 <template>
   <div v-if="shown" class="covers">
-    <span :id="`${uid}-label`" class="covers__label">Couvre</span>
+    <span :id="`${uid}-label`" class="field-label">Couvre</span>
     <ul class="covers__chips" :aria-labelledby="`${uid}-label`">
       <li
         v-for="l in cover?.links ?? []"
@@ -200,7 +215,7 @@ function chip(criteria: string[]): string {
         @keydown="onKey"
         @blur="stop"
       />
-      <div class="covers__pop">
+      <div ref="popover" class="covers__pop" :style="style">
         <ul :id="`${uid}-list`" role="listbox" class="covers__list" aria-label="Exigences">
           <li
             v-for="(o, i) in options"
@@ -228,7 +243,7 @@ function chip(criteria: string[]): string {
             {{ createLabel }}
           </li>
         </ul>
-        <p class="covers__note">{{ note }}</p>
+        <p class="covers__note" role="status">{{ none }}</p>
       </div>
     </div>
   </div>
@@ -240,11 +255,6 @@ function chip(criteria: string[]): string {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
-}
-
-.covers__label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .covers__chips {
@@ -270,7 +280,7 @@ function chip(criteria: string[]): string {
 .covers__open,
 .covers__remove,
 .covers__add {
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   border: 0;
   background: none;
   font: inherit;
@@ -303,20 +313,15 @@ function chip(criteria: string[]): string {
   outline-offset: 1px;
 }
 
-.covers__search {
-  position: relative;
-}
-
 .covers__search input {
   width: 16rem;
 }
 
 .covers__pop {
-  position: absolute;
+  position: fixed;
   z-index: 20;
-  top: calc(100% + 0.25rem);
-  left: 0;
   width: 28rem;
+  max-width: 90vw;
   padding: 0.25rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -368,7 +373,11 @@ function chip(criteria: string[]): string {
 }
 
 .covers__note {
-  margin: 0.25rem 0.5rem;
+  margin: 0;
   font-size: var(--text-small);
+}
+
+.covers__note:not(:empty) {
+  padding: 0.25rem 0.5rem;
 }
 </style>

@@ -1,15 +1,16 @@
 <script setup lang="ts">
 /**
- * Fiche d'une exigence (V7 lot B1) : intitulé, description, critères d'acceptation (⋮⋮ réordonne,
- * glisser ou ↑ ↓ sur la poignée ; × retire ; « + Critère »), type, criticité, dossier, source et
- * endpoints concernés. Sert à « Nouvelle exigence » (6.2-a ter) et à « Modifier » (6.2-b ter) ;
- * l'identifiant d'un critère gardé ne change jamais, un nouveau prend le suivant (R5), calculé
- * par le cœur à l'enregistrement.
+ * Fiche d'une exigence (V7 lot B1), sous la barre qui porte son intitulé : description, critères
+ * d'acceptation (⋮⋮ réordonne, glisser ou ↑ ↓ sur la poignée ; × retire ; « + Critère »), dossier,
+ * type, criticité, source et endpoints concernés. Sert à « Nouvelle exigence » (6.2-a ter) et à
+ * « Modifier » (6.2-b ter) ; l'identifiant d'un critère gardé ne change jamais, un nouveau prend le
+ * suivant (R5), calculé par le cœur à l'enregistrement. `side` : ce que demande la modification.
  */
 import { computed, nextTick, useId, useTemplateRef } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import {
   CRITICALITIES,
   CRITICALITY_LABELS,
@@ -25,18 +26,18 @@ const props = defineProps<{
   folders: string[];
 }>();
 const draft = defineModel<RequirementDraft>({ required: true });
-defineSlots<{ side?(): unknown; head?(): unknown; aside?(): unknown }>();
+defineSlots<{ side?(): unknown; aside?(): unknown }>();
 
 const ids = {
-  title: useId(),
   description: useId(),
   criteria: useId(),
-  criteriaHint: useId(),
   handleHint: useId(),
   folder: useId(),
   source: useId(),
   endpoints: useId(),
 };
+const TYPES = KINDS.map((id) => ({ id, label: KIND_LABELS[id] }));
+const LEVELS = CRITICALITIES.map((id) => ({ id, label: CRITICALITY_LABELS[id] }));
 const labels = computed(() => criterionLabels(props.requirement, draft.value));
 const list = useTemplateRef<HTMLElement>("list");
 
@@ -108,19 +109,7 @@ const endpoints = computed({
 
 <template>
   <div class="reqform">
-    <div class="reqform__main">
-      <slot name="head" />
-      <div class="reqform__field">
-        <label :for="ids.title">Intitulé</label>
-        <input
-          :id="ids.title"
-          :value="draft.title"
-          class="reqform__title"
-          type="text"
-          autocomplete="off"
-          @input="update({ title: ($event.target as HTMLInputElement).value })"
-        />
-      </div>
+    <div class="reqform__column">
       <div class="reqform__field">
         <label :for="ids.description">Description</label>
         <textarea
@@ -130,56 +119,49 @@ const endpoints = computed({
           @input="update({ description: ($event.target as HTMLTextAreaElement).value })"
         />
       </div>
-      <div class="reqform__field">
-        <span :id="ids.criteria" class="reqform__label">
-          Critères d'acceptation
-          <span :id="ids.criteriaHint" class="reqform__hint">
-            chacun garde son identifiant ; un identifiant retiré n'est pas réutilisé
-          </span>
-        </span>
-        <p :id="ids.handleHint" class="visually-hidden">
-          Flèches haut et bas pour déplacer le critère ; glisser pour réordonner.
-        </p>
-        <ol ref="list" class="reqform__criteria" :aria-labelledby="ids.criteria">
-          <li
-            v-for="(c, index) in draft.criteria"
-            :key="c.id ?? `n${index}`"
-            class="reqform__criterion"
-            @dragover.prevent
-            @drop="onDrop($event, index)"
+      <h3 :id="ids.criteria" class="page__part">Critères d'acceptation</h3>
+      <p :id="ids.handleHint" class="visually-hidden">
+        Flèches haut et bas pour déplacer le critère ; glisser pour réordonner.
+      </p>
+      <ol ref="list" class="reqform__criteria" :aria-labelledby="ids.criteria">
+        <li
+          v-for="(c, index) in draft.criteria"
+          :key="c.id ?? `n${index}`"
+          class="reqform__criterion"
+          @dragover.prevent
+          @drop="onDrop($event, index)"
+        >
+          <button
+            type="button"
+            class="reqform__handle"
+            draggable="true"
+            :aria-label="`Déplacer ${labels[index] ?? ''}`"
+            :aria-describedby="ids.handleHint"
+            @dragstart="onDragStart($event, index)"
+            @keydown="onHandleKey($event, index)"
           >
-            <button
-              type="button"
-              class="reqform__handle"
-              draggable="true"
-              :aria-label="`Déplacer ${labels[index] ?? ''}`"
-              :aria-describedby="ids.handleHint"
-              @dragstart="onDragStart($event, index)"
-              @keydown="onHandleKey($event, index)"
-            >
-              ⋮⋮
-            </button>
-            <span class="reqform__cid">{{ labels[index] }}</span>
-            <input
-              :value="c.text"
-              type="text"
-              autocomplete="off"
-              :aria-label="`Critère ${labels[index] ?? ''}`"
-              @input="setCriterion(index, ($event.target as HTMLInputElement).value)"
-            />
-            <RowRemoveButton
-              :label="`Retirer le critère ${labels[index] ?? ''}`"
-              @click="removeCriterion(index)"
-            />
-          </li>
-        </ol>
-        <div>
-          <BaseButton @click="addCriterion">+ Critère</BaseButton>
-        </div>
+            ⋮⋮
+          </button>
+          <span class="reqform__cid">{{ labels[index] }}</span>
+          <input
+            :value="c.text"
+            type="text"
+            autocomplete="off"
+            :aria-label="`Critère ${labels[index] ?? ''}`"
+            @input="setCriterion(index, ($event.target as HTMLInputElement).value)"
+          />
+          <RowRemoveButton
+            :label="`Retirer le critère ${labels[index] ?? ''}`"
+            @click="removeCriterion(index)"
+          />
+        </li>
+      </ol>
+      <div>
+        <BaseButton @click="addCriterion">+ Critère</BaseButton>
       </div>
-      <slot name="side" />
     </div>
-    <div class="reqform__aside">
+    <div class="reqform__column">
+      <slot name="side" />
       <div class="reqform__field">
         <label :for="ids.folder">Dossier</label>
         <select
@@ -191,33 +173,27 @@ const endpoints = computed({
           <option v-for="f in folders" :key="f" :value="f">{{ folderLabel(f) }}</option>
         </select>
       </div>
-      <fieldset class="reqform__choices">
-        <legend>Type</legend>
-        <label v-for="k in KINDS" :key="k">
-          <input
-            type="radio"
-            name="reqform-type"
-            :value="k"
-            :checked="draft.type === k"
-            @change="update({ type: k })"
-          />
-          {{ KIND_LABELS[k] }}
-        </label>
-      </fieldset>
-      <fieldset class="reqform__choices">
-        <legend>Criticité</legend>
-        <label v-for="k in CRITICALITIES" :key="k">
-          <input
-            type="radio"
-            name="reqform-criticality"
-            :value="k"
-            :checked="draft.criticality === k"
-            @change="update({ criticality: k })"
-          />
-          {{ CRITICALITY_LABELS[k] }}
-        </label>
-      </fieldset>
       <slot name="aside" />
+      <div class="reqform__field">
+        <span class="field-label" aria-hidden="true">Type</span>
+        <SegmentedControl
+          :model-value="draft.type"
+          class="reqform__type"
+          label="Type"
+          :options="TYPES"
+          @update:model-value="update({ type: $event })"
+        />
+      </div>
+      <div class="reqform__field">
+        <span class="field-label" aria-hidden="true">Criticité</span>
+        <SegmentedControl
+          :model-value="draft.criticality"
+          class="reqform__criticality"
+          label="Criticité"
+          :options="LEVELS"
+          @update:model-value="update({ criticality: $event })"
+        />
+      </div>
       <div class="reqform__field">
         <label :for="ids.source">Source · facultatif</label>
         <input
@@ -246,16 +222,15 @@ const endpoints = computed({
 <style scoped>
 .reqform {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 18rem;
-  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem 1.5rem;
   align-items: start;
 }
 
-.reqform__main,
-.reqform__aside {
+.reqform__column {
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: 0.75rem;
   min-width: 0;
 }
 
@@ -263,46 +238,16 @@ const endpoints = computed({
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  align-items: start;
 }
 
-.reqform__field > label,
-.reqform__label,
-.reqform__choices legend {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.reqform__hint {
-  margin-left: 0.5rem;
-  color: var(--color-subtle);
-}
-
-.reqform input[type="text"],
-.reqform textarea {
+.reqform :is(input[type="text"], select, textarea) {
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .reqform textarea {
   resize: vertical;
-}
-
-.reqform__title {
-  font-weight: 600;
-}
-
-.reqform input:focus-visible,
-.reqform textarea:focus-visible,
-.reqform__handle:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 
 .reqform__criteria {
@@ -323,15 +268,19 @@ const endpoints = computed({
 .reqform__handle {
   display: inline-grid;
   place-items: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
-  font: inherit;
   color: var(--color-muted);
   cursor: grab;
+}
+
+.reqform__handle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 .reqform__cid {
@@ -339,26 +288,5 @@ const endpoints = computed({
   width: 2rem;
   font: 600 var(--text-small) var(--font-mono);
   color: var(--color-muted);
-}
-
-.reqform__choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.875rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.reqform__choices legend {
-  width: 100%;
-  margin-bottom: 0.25rem;
-  padding: 0;
-}
-
-.reqform__choices label {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
 }
 </style>

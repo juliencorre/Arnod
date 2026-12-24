@@ -74,7 +74,7 @@ describe("étape Batch ou SQL dans un test (4.4-b)", () => {
     const core = await open((c) => {
       c.steps.pins[BOUTIQUE_TESTS] = { batch: "1.0.0" };
     });
-    await click(page(), ".add__other");
+    await click(page(), ".split__other");
     const picker = page().get(".picker");
     const batch = picker.findAll(".picker__option").find((o) => o.text().includes("Batch"));
     expect(batch?.text()).not.toContain("à venir");
@@ -87,9 +87,9 @@ describe("étape Batch ou SQL dans un test (4.4-b)", () => {
     const panel = page().get(".panel");
     expect(panel.get(".panel__kind").text()).toBe("BATCH");
     expect(panel.text()).toContain("Commande");
-    // La nature est déjà au projet : ni carte, ni phrase d'origine (R7, Q5).
-    expect(panel.find(".nature-form__head").exists()).toBe(false);
-    expect(panel.text()).not.toContain("Vient du catalogue des étapes");
+    // La nature est déjà au projet : ni phrase d'origine, ni suite de l'essai (R7, Q5).
+    expect(panel.text()).not.toContain("catalogue des étapes");
+    expect(panel.text()).not.toContain("L'essai");
     const command = panel.get("textarea.def__code");
     await command.setValue("./facturation.sh --date {{date}}");
     await flushPromises();
@@ -120,7 +120,7 @@ describe("étape Batch ou SQL dans un test (4.4-b)", () => {
     const password = panel.get<HTMLInputElement>('input[type="password"]');
     expect(password.element.value).toBe("");
     expect(password.attributes("placeholder")).toBe("Gardé au coffre de ce poste");
-    expect(panel.text()).toContain("Un mot de passe va au coffre de ce poste");
+    expect(panel.get(".nature-form__hint").text()).toBe("Jamais écrit dans le projet");
     expect(panel.text()).not.toContain("coffre:");
   });
 });

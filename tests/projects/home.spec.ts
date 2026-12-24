@@ -131,7 +131,12 @@ describe("barre de l'accueil (PA2)", () => {
     await home();
     const filled = app.findAll(".home__page .button--primary").map((b) => b.text());
     expect(filled).toEqual(["+ Nouveau test"]);
-    expect(await menu()).toEqual(["Ajouter un contrat…", "Importer…", "Nouvel environnement…"]);
+    expect(await menu()).toEqual([
+      "Ajouter un contrat…",
+      "Importer…",
+      "Nouvel environnement…",
+      "Partager avec l'équipe…",
+    ]);
 
     await click(app, '.home-bar [role="menuitem"]', "Ajouter un contrat…");
     expect(app.findAll("dialog[open]")).toHaveLength(1);

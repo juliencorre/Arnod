@@ -2,6 +2,7 @@
  * Recette (docs/plan-v7.md), lot A : affichage des produits et versions (pur). Le cœur décide
  * (ordre, identifiants, version retenue) ; ici, on met en mots.
  */
+import type { StateTone } from "@/components/ui/stateTag";
 import type { ContractPin, Product, ProductVersion, ProductVersionState } from "@/types/ipc";
 
 /** Libellé d'un état (6.1-a). */
@@ -9,6 +10,12 @@ export const STATE_LABELS: Record<ProductVersionState, string> = {
   planned: "prévue",
   inProgress: "en cours",
   delivered: "livrée",
+};
+
+export const STATE_TONES: Record<ProductVersionState, StateTone> = {
+  planned: "neutral",
+  inProgress: "current",
+  delivered: "ok",
 };
 
 /** `2026-12-13` → `13/12`. */
@@ -37,6 +44,12 @@ export function contractLabel(pin: ContractPin): string {
   const name = contractName(pin);
   if (!pin.version) return name;
   return `${name} ${pin.version.startsWith("v") ? pin.version : `v${pin.version}`}`;
+}
+
+/** Version à proposer d'abord : celle en cours, sinon la dernière. */
+export function currentVersion(product: Product | null): ProductVersion | null {
+  const versions = product?.versions ?? [];
+  return versions.find((v) => v.state === "inProgress") ?? versions.at(-1) ?? null;
 }
 
 /** Position d'une version (6.1-b) : « après Lot remboursement · avant v3.1 ». */

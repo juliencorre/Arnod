@@ -11,8 +11,10 @@ import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
-import { IpcError } from "@/lib/ipc";
+import type { ChoiceOption } from "@/components/ui/choice";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import { testsOf } from "@/lib/campaigns";
+import { IpcError } from "@/lib/ipc";
 import { useCampaignsStore } from "@/stores/campaigns";
 import { useRecetteStore } from "@/stores/recette";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -24,7 +26,6 @@ const workbench = useWorkbenchStore();
 const productId = useId();
 const versionId = useId();
 const nameId = useId();
-const tagsId = useId();
 const validationId = useId();
 
 const dialog = computed(() => campaigns.dialog);
@@ -77,6 +78,27 @@ const plans = computed(() => campaigns.lists[projectId.value]?.plans ?? []);
 const otherCampaigns = computed(
   () => validationsList.value.find((v) => v.version === target.value)?.campaigns ?? [],
 );
+/** D'où viennent ses tests ; ce qui n'existe pas encore n'est pas proposé. */
+const sources = computed<ChoiceOption<SourceKind>[]>(() => [
+  ...(plans.value.length > 0
+    ? [
+        {
+          id: "plan" as const,
+          label: "Partir d'un plan de test",
+          hint: "Sélection réutilisable, modifiable pour cette campagne seulement.",
+        },
+      ]
+    : []),
+  {
+    id: "tags",
+    label: "Par étiquettes",
+    hint: "Un test qui porte l'une d'elles entre seul ; la liste jouée est figée à chaque exécution.",
+  },
+  ...(otherCampaigns.value.length > 0
+    ? [{ id: "campaign" as const, label: "Reprendre la sélection d'une autre campagne" }]
+    : []),
+  { id: "tests", label: "Choisir les tests à la main" },
+]);
 const allTests = computed(() => {
   const nodes: TreeNode[] = workbench.trees[projectId.value]?.nodes ?? [];
   return testsOf(nodes);
@@ -135,6 +157,18 @@ watch(
 watch(otherCampaigns, (list) => {
   if (!list.some((c) => c.id === other.value)) other.value = list[0]?.id ?? "";
 });
+
+/** Une seule validation possible : elle se lit sous le titre au lieu de se choisir. */
+const pickValidation = computed(
+  () =>
+    dialog.value?.kind === "newCampaign" &&
+    (dialog.value.plan !== null || validationsList.value.length > 1),
+);
+const description = computed(() =>
+  dialog.value?.kind === "newCampaign" && !pickValidation.value
+    ? `Pour la validation de ${campaigns.validationTitle(projectId.value, target.value)}`
+    : undefined,
+);
 
 const title = computed(() => {
   switch (dialog.value?.kind) {
@@ -217,7 +251,7 @@ const submitLabel = computed(() => {
 </script>
 
 <template>
-  <BaseDialog :open="dialog !== null" :title="title" @close="close">
+  <BaseDialog :open="dialog !== null" :title="title" :description="description" @close="close">
     <form id="campaign-dialog" class="cdlg" novalidate @submit.prevent="submit()">
       <template v-if="dialog?.kind === 'newValidation'">
         <p class="cdlg__text">
@@ -281,7 +315,7 @@ const submitLabel = computed(() => {
       </template>
 
       <template v-else-if="dialog?.kind === 'newCampaign'">
-        <div v-if="dialog.plan !== null || validationsList.length > 1" class="cdlg__field">
+        <div v-if="pickValidation" class="cdlg__field">
           <label :for="validationId">Pour la validation</label>
           <select :id="validationId" v-model="target">
             <option v-for="v in validationsList" :key="v.version" :value="v.version">
@@ -289,9 +323,6 @@ const submitLabel = computed(() => {
             </option>
           </select>
         </div>
-        <p v-else class="cdlg__hint">
-          Pour la validation de {{ campaigns.validationTitle(projectId, target) }}
-        </p>
         <div class="cdlg__field">
           <label :for="nameId">Nom</label>
           <input :id="nameId" v-model="name" type="text" autocomplete="off" placeholder="Smoke" />
@@ -300,68 +331,36 @@ const submitLabel = computed(() => {
             environnement par environnement.
           </span>
         </div>
-        <fieldset class="cdlg__choices">
-          <legend>Tests de cette campagne</legend>
-          <label v-if="plans.length > 0" class="cdlg__option">
-            <input v-model="source" type="radio" value="plan" />
-            <span>
-              <strong>Partir d'un plan de test</strong>
-              <select v-if="source === 'plan'" v-model="plan" aria-label="Plan de test">
-                <option v-for="p in plans" :key="p.id" :value="p.id">
-                  {{ p.name }} · {{ p.tests }} test{{ p.tests > 1 ? "s" : "" }}
-                </option>
-              </select>
-              <span class="cdlg__hint"
-                >Sélection réutilisable, modifiable pour cette campagne seulement</span
-              >
-            </span>
-          </label>
-          <label class="cdlg__option">
-            <input v-model="source" type="radio" value="tags" />
-            <span>
-              <strong>Par étiquettes</strong>
-              <input
-                v-if="source === 'tags'"
-                :id="tagsId"
-                v-model="tags"
-                type="text"
-                autocomplete="off"
-                aria-label="Étiquettes"
-                :placeholder="
-                  knownTags.length > 0 ? knownTags.map((t) => `#${t}`).join(' ') : '#smoke'
-                "
-              />
-              <span class="cdlg__hint">
-                Un test qui porte l'une d'elles entre seul ; la liste jouée est figée à chaque
-                exécution.
-              </span>
-            </span>
-          </label>
-          <label v-if="otherCampaigns.length > 0" class="cdlg__option">
-            <input v-model="source" type="radio" value="campaign" />
-            <span>
-              <strong>Reprendre la sélection d'une autre campagne</strong>
-              <select v-if="source === 'campaign'" v-model="other" aria-label="Campagne">
-                <option v-for="c in otherCampaigns" :key="c.id" :value="c.id">{{ c.name }}</option>
-              </select>
-            </span>
-          </label>
-          <label class="cdlg__option">
-            <input v-model="source" type="radio" value="tests" />
-            <span>
-              <strong>Choisir les tests à la main</strong>
-              <span class="cdlg__hint">dans le référentiel de tests</span>
-            </span>
-          </label>
-          <ul v-if="source === 'tests'" class="cdlg__tests" aria-label="Tests du référentiel">
-            <li v-for="t in allTests" :key="t">
-              <label>
-                <input v-model="picked" type="checkbox" :value="t" />
-                {{ t }}
-              </label>
-            </li>
-          </ul>
-        </fieldset>
+        <ChoiceGroup v-model="source" label="Tests de cette campagne" :options="sources">
+          <template #more="{ option }">
+            <select v-if="option.id === 'plan'" v-model="plan" aria-label="Plan de test">
+              <option v-for="p in plans" :key="p.id" :value="p.id">
+                {{ p.name }} · {{ p.tests }} test{{ p.tests > 1 ? "s" : "" }}
+              </option>
+            </select>
+            <input
+              v-else-if="option.id === 'tags'"
+              v-model="tags"
+              type="text"
+              autocomplete="off"
+              aria-label="Étiquettes"
+              :placeholder="
+                knownTags.length > 0 ? knownTags.map((t) => `#${t}`).join(' ') : '#smoke'
+              "
+            />
+            <select v-else-if="option.id === 'campaign'" v-model="other" aria-label="Campagne">
+              <option v-for="c in otherCampaigns" :key="c.id" :value="c.id">{{ c.name }}</option>
+            </select>
+            <ul v-else class="cdlg__tests" aria-label="Tests du référentiel">
+              <li v-for="t in allTests" :key="t">
+                <label>
+                  <input v-model="picked" type="checkbox" :value="t" />
+                  {{ t }}
+                </label>
+              </li>
+            </ul>
+          </template>
+        </ChoiceGroup>
       </template>
 
       <template v-else-if="dialog?.kind === 'deleteValidation'">
@@ -422,11 +421,6 @@ const submitLabel = computed(() => {
   gap: 0.25rem;
 }
 
-.cdlg__field label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
 .cdlg__hint {
   font-size: var(--text-small);
   color: var(--color-muted);
@@ -452,39 +446,6 @@ const submitLabel = computed(() => {
   font-weight: 600;
   line-height: 1.4;
   color: var(--color-muted);
-}
-
-.cdlg__choices {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.cdlg__choices legend {
-  margin-bottom: 0.25rem;
-  padding: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.cdlg__option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
-.cdlg__option > span {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.cdlg__option strong {
-  font-weight: 600;
 }
 
 .cdlg__tests {

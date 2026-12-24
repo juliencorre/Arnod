@@ -7,8 +7,16 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { countNode, countStatuses, countTitle, lastPlayed } from "@/lib/status";
-import type { RequestStatuses, TreeNode } from "@/types/ipc";
+import {
+  countNode,
+  countStatuses,
+  countTitle,
+  lastPlayed,
+  runCounts,
+  runVerdict,
+  type RunVerdict,
+} from "@/lib/status";
+import type { RequestStatuses, RunItem, TreeNode } from "@/types/ipc";
 
 import { cssValue } from "../css";
 import { buildTree, createFakeWorkbench, newRequest, okOutcome } from "../fakeWorkbench";
@@ -89,6 +97,40 @@ describe("comptage des statuts (R6)", () => {
     // L'échec d'une requête est déjà compté : le résultat du test ne l'ajoute pas une seconde fois.
     const failed = { ...statuses, "Achats/Payer": { passed: false, at: 2 } };
     expect(countNode(purchases(), failed)).toEqual({ passed: 1, executed: 2, total: 2 });
+  });
+});
+
+describe("verdict d'un run dans une barre (docs/plan-meme-barre.md, R1)", () => {
+  /** Verdict d'un run aux lignes de ces statuts. */
+  function verdict(
+    statuses: RunItem["status"][],
+    run = { finished: true, cancelled: false },
+  ): RunVerdict {
+    return runVerdict(run, runCounts(statuses.map((status) => ({ status }) as RunItem)));
+  }
+
+  it("en cours, son avancement ; fini, ce qui est en échec ou tout ce qui a réussi", () => {
+    const running = { finished: false, cancelled: false };
+    expect(verdict(["passed", "failed", "running", "pending"], running)).toEqual({
+      text: "◐ En cours · 2/4",
+      tone: "running",
+    });
+    expect(verdict(["passed", "failed", "error", "skipped"])).toEqual({
+      text: "✕ 2 en échec sur 4",
+      tone: "ko",
+    });
+    expect(verdict(["passed", "passed", "skipped"])).toEqual({
+      text: "✓ 2 réussies sur 3 · 1 non jouée",
+      tone: "ok",
+    });
+    expect(verdict(["passed"]).text).toBe("✓ 1 réussie sur 1");
+  });
+
+  it("annulé, ce qui a eu le temps d'être joué", () => {
+    expect(verdict(["passed", "skipped", "pending"], { finished: true, cancelled: true })).toEqual({
+      text: "Annulé · 2/3",
+      tone: "muted",
+    });
   });
 });
 

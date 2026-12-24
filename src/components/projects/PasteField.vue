@@ -99,7 +99,7 @@ function onEscape(event: KeyboardEvent): void {
     >
       <input
         v-model="text"
-        class="paste__input"
+        class="paste__input field--bare"
         type="text"
         spellcheck="false"
         autocomplete="off"
@@ -131,9 +131,9 @@ function onEscape(event: KeyboardEvent): void {
   align-items: center;
   gap: 0.5rem;
   box-sizing: border-box;
-  /* Un bouton compact et 7 px autour. */
-  min-height: calc(var(--control-sm) + 1rem);
-  padding: 0 0.4375rem 0 0.875rem;
+  /* Un bouton compact et 6 px autour, bord compris : ses coins suivent ceux du champ. */
+  min-height: var(--control-lg);
+  padding: 0 0.3125rem 0 0.875rem;
   border: 1px dashed var(--color-border-control);
   border-radius: var(--radius-lg);
   background-color: var(--color-surface);
@@ -160,17 +160,9 @@ function onEscape(event: KeyboardEvent): void {
 
 .paste__input {
   flex: 1;
-  align-self: stretch;
   min-width: 0;
   padding: 0;
-  border: 0;
   font-family: var(--font-mono);
-  color: var(--color-text);
-  background: none;
-}
-
-.paste__input:focus {
-  outline: none;
 }
 
 /* Par-dessus le champ, qui garde sa saisie et son focus. */

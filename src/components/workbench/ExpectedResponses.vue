@@ -2,7 +2,8 @@
 /**
  * Réponses attendues d'un endpoint (EP8, EP9 ; écrans 3.2-a2 et 3.2-a3) : exemples complets (code,
  * texte, nom, description, en-têtes, corps) enregistrés dans le fichier OpenCollection. Ajouter,
- * dupliquer, supprimer avec « Annuler », modifier.
+ * dupliquer, supprimer avec « Annuler », modifier ; une réponse ouverte range ces deux commandes
+ * sous son « ⋯ » (docs/plan-meme-barre.md, R3).
  *
  * Étude des parcours (S6, X3) : la dernière réponse reçue se garde par « Garder comme réponse
  * attendue », dans le « ⋯ » de la réponse ; l'aide n'est plus que celle de la liste vide.
@@ -10,6 +11,9 @@
 import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import IconButton from "@/components/ui/IconButton.vue";
+import type { MenuItem } from "@/components/ui/menu";
+import MoreMenu from "@/components/ui/MoreMenu.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import { useReadyRow, type TableRow } from "@/composables/useReadyRow";
 import { useSidebarStore } from "@/stores/sidebar";
@@ -103,6 +107,17 @@ function remove(index: number): void {
   });
 }
 
+const MENU: MenuItem[] = [
+  { id: "duplicate", label: "Dupliquer" },
+  { id: "remove", label: "Supprimer", tone: "danger", separatorBefore: true },
+];
+
+function onMenu(action: string): void {
+  if (selected.value === null) return;
+  if (action === "duplicate") duplicate(selected.value);
+  else remove(selected.value);
+}
+
 // --- En-têtes : une ligne prête au bout (docs/plan-requete-allegee.md, R5) -------------------
 
 type Header = Example["headers"][number];
@@ -147,28 +162,23 @@ function setStatus(text: string): void {
           <span class="expected__code" :class="`expected__code--${family(example.status)}`">{{
             example.status ?? "—"
           }}</span>
-          <button
-            type="button"
-            class="expected__open"
-            :aria-label="`Modifier la réponse ${label(example)}`"
-            @click="selected = index"
-          >
-            <span class="expected__name">{{ example.name || "Sans nom" }}</span>
-            <span class="expected__text">{{ example.statusText }}</span>
-            <span v-if="example.description" class="expected__desc">{{ example.description }}</span>
+          <button type="button" class="expected__open" @click="selected = index">
+            <span class="visually-hidden"
+              >Modifier la réponse {{ example.status ?? "sans code" }}&nbsp;:</span
+            >
+            {{ " " }}<span class="expected__name">{{ example.name || "Sans nom" }}</span
+            >{{ " " }}<span class="expected__text">{{ example.statusText }}</span
+            >{{ " "
+            }}<span v-if="example.description" class="expected__desc">{{
+              example.description
+            }}</span>
           </button>
-          <button
-            type="button"
-            class="expected__copy"
-            title="Dupliquer"
-            :aria-label="`Dupliquer la réponse ${label(example)}`"
+          <IconButton
+            icon="copy"
+            :label="`Dupliquer la réponse ${label(example)}`"
+            hint="Dupliquer"
             @click="duplicate(index)"
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M5.5 5.5h7v8h-7z" />
-              <path d="M3.5 10.5v-8h7" />
-            </svg>
-          </button>
+          />
           <RowRemoveButton
             :label="`Supprimer la réponse ${label(example)}`"
             @click="remove(index)"
@@ -181,11 +191,16 @@ function setStatus(text: string): void {
 
     <template v-else>
       <div class="expected__bar">
-        <button type="button" class="expected__back" @click="selected = null">
+        <button type="button" class="link expected__back" @click="selected = null">
           ← Réponses attendues
         </button>
-        <BaseButton @click="duplicate(selected ?? 0)">Dupliquer</BaseButton>
-        <BaseButton variant="danger" @click="remove(selected ?? 0)">Supprimer</BaseButton>
+        <MoreMenu
+          edge
+          :items="MENU"
+          :label="`Actions de la réponse ${label(current)}`"
+          hint="Autres actions"
+          @select="onMenu"
+        />
       </div>
       <div class="expected__fields">
         <label class="expected__field">
@@ -224,11 +239,11 @@ function setStatus(text: string): void {
         @focusout="onFocusout"
         @mousedown="onMousedown"
       >
-        <h3 class="expected__title">
+        <h3 class="caption">
           En-têtes de la réponse
           <span v-if="headers.length > 0" class="expected__count">{{ headers.length }}</span>
         </h3>
-        <div class="expected__header expected__title" aria-hidden="true">
+        <div class="expected__header caption" aria-hidden="true">
           <span>Nom</span>
           <span>Valeur</span>
         </div>
@@ -262,9 +277,7 @@ function setStatus(text: string): void {
         </div>
       </div>
       <div class="expected__bar">
-        <label class="expected__title expected__body-title" :for="bodyId"
-          >Corps de la réponse</label
-        >
+        <label class="caption expected__body-title" :for="bodyId">Corps de la réponse</label>
         <select v-model="current.bodyKind" aria-label="Type du corps de la réponse">
           <option v-for="k in BODY_KINDS" :key="k.id" :value="k.id">{{ k.label }}</option>
           <option v-if="current.bodyKind === 'binary'" value="binary">Binaire</option>
@@ -311,6 +324,7 @@ function setStatus(text: string): void {
 }
 
 .expected__open {
+  min-height: var(--control-sm);
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -372,31 +386,6 @@ function setStatus(text: string): void {
   background-color: var(--color-danger-soft);
 }
 
-.expected__copy {
-  display: inline-grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.expected__copy svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linejoin: round;
-}
-
-.expected__copy:hover {
-  color: var(--color-text);
-  background-color: var(--color-chip);
-}
-
 .expected__add {
   align-self: flex-start;
 }
@@ -410,25 +399,26 @@ function setStatus(text: string): void {
 }
 
 .expected__back {
-  min-height: var(--control-sm);
   margin-right: auto;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.expected__back:hover {
-  text-decoration: underline;
 }
 
 .expected__fields {
-  display: grid;
-  grid-template-columns: 4.5rem minmax(6rem, 0.6fr) minmax(8rem, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+/* Le nom prend le plus de place ; à l'étroit, il passe à la ligne. */
+.expected__fields > .expected__field {
+  flex: 1 1 8rem;
+}
+
+.expected__fields > .expected__field:first-child {
+  flex: 0 0 4.5rem;
+}
+
+.expected__fields > .expected__field:nth-child(2) {
+  flex: 0.6 1 6rem;
 }
 
 .expected__field {
@@ -443,8 +433,7 @@ function setStatus(text: string): void {
 .expected__input {
   min-width: 0;
   min-height: var(--control-sm);
-  padding: 0.1875rem 0.5rem;
-  border-color: var(--color-border);
+  padding: 0 0.5rem;
   font-size: var(--text-body);
 }
 
@@ -478,13 +467,6 @@ function setStatus(text: string): void {
   align-items: center;
 }
 
-.expected__title {
-  margin: 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
-}
-
 .expected__body-title {
   margin-right: auto;
 }
@@ -496,13 +478,7 @@ function setStatus(text: string): void {
   resize: none;
 }
 
-:is(
-  .expected__open,
-  .expected__copy,
-  .expected__back,
-  .expected__input,
-  .expected__body
-):focus-visible {
+:is(.expected__open, .expected__input, .expected__body):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }

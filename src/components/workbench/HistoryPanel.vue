@@ -9,10 +9,11 @@ import { computed, ref, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import FactsList from "@/components/ui/FactsList.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import { useGuard } from "@/composables/useGuard";
 import { envSwatch } from "@/lib/environments";
 import { countLabel, formatBytes, formatDuration, formatSentAt } from "@/lib/format";
-import { onTablistKeydown } from "@/lib/tablist";
 import { useHistoryStore } from "@/stores/history";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -92,11 +93,11 @@ async function clear(): Promise<void> {
   });
 }
 
-const PARTS: [Part, string][] = [
-  ["body", "Corps"],
-  ["headers", "En-têtes"],
-  ["sent", "Envoyé"],
-  ["checks", "Assertions"],
+const PARTS: readonly { id: Part; label: string }[] = [
+  { id: "body", label: "Corps" },
+  { id: "headers", label: "En-têtes" },
+  { id: "sent", label: "Envoyé" },
+  { id: "checks", label: "Assertions" },
 ];
 </script>
 
@@ -106,7 +107,20 @@ const PARTS: [Part, string][] = [
       <p class="history__count">
         {{ countLabel(items.length, "envoi", "envois") }} sur ce poste, hors Git
       </p>
-      <BaseButton v-if="items.length > 0" variant="link" @click="guard(clear)">Effacer</BaseButton>
+      <HelpButton label="Aide sur l'historique">
+        <p>
+          Les {{ view?.max ?? 20 }} derniers envois de chaque requête restent sur ce poste ; rien
+          n'est partagé avec l'équipe.
+        </p>
+        <p>Un envoi déplié se compare au précédent.</p>
+      </HelpButton>
+      <BaseButton
+        v-if="items.length > 0"
+        variant="link"
+        class="history__clear"
+        @click="guard(clear)"
+        >Effacer</BaseButton
+      >
     </div>
 
     <p v-if="items.length === 0" class="history__empty">
@@ -160,25 +174,12 @@ const PARTS: [Part, string][] = [
         </button>
 
         <div v-if="open === item.entry.id" class="history__detail">
-          <div
-            role="tablist"
-            aria-label="Contenu de l'envoi"
+          <SegmentedControl
+            v-model="part"
             class="history__parts"
-            @keydown="onTablistKeydown"
-          >
-            <button
-              v-for="[id, label] in PARTS"
-              :key="id"
-              type="button"
-              role="tab"
-              class="history__part"
-              :aria-selected="part === id"
-              :tabindex="part === id ? 0 : -1"
-              @click="part = id"
-            >
-              {{ label }}
-            </button>
-          </div>
+            label="Contenu de l'envoi"
+            :options="PARTS"
+          />
           <template v-if="part === 'body'">
             <pre class="history__code">{{ bodyOf(item) }}</pre>
             <p v-if="item.entry.truncated" class="history__note">
@@ -223,7 +224,7 @@ const PARTS: [Part, string][] = [
             <button
               v-if="item.changes.length > 0"
               type="button"
-              class="history__link"
+              class="link"
               :aria-expanded="shownDiffs.has(item.entry.id)"
               @click="guard(() => showDiff(item.entry.id))"
             >
@@ -253,11 +254,6 @@ const PARTS: [Part, string][] = [
         </div>
       </li>
     </ul>
-
-    <p class="history__footer">
-      Les {{ view?.max ?? 20 }} derniers envois de chaque requête restent sur ce poste ; rien n'est
-      partagé avec l'équipe. Un envoi déplié se compare au précédent.
-    </p>
   </div>
 </template>
 
@@ -272,22 +268,19 @@ const PARTS: [Part, string][] = [
 .history__head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
+  min-height: var(--control-sm);
+}
+
+.history__clear {
+  margin-left: auto;
 }
 
 .history__count,
-.history__empty,
-.history__footer {
+.history__empty {
   margin: 0;
   font-size: var(--text-small);
   color: var(--color-muted);
-}
-
-/* La note reste en bas du volet. */
-.history__footer {
-  margin-top: auto;
-  padding-top: 0.5rem;
 }
 
 .history__list {
@@ -416,36 +409,7 @@ const PARTS: [Part, string][] = [
 }
 
 .history__parts {
-  display: flex;
-  gap: 0.8125rem;
-}
-
-.history__part {
-  min-height: 1.75rem;
-  padding: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  font: inherit;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.history__part:hover {
-  color: var(--color-text);
-}
-
-.history__part[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.history__part:focus-visible,
-.history__link:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
+  align-self: flex-start;
 }
 
 .history__code {
@@ -486,21 +450,6 @@ const PARTS: [Part, string][] = [
 .history__compare {
   margin: 0;
   font-size: var(--text-small);
-}
-
-.history__link {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.history__link:hover {
-  text-decoration: underline;
 }
 
 .history__diff {

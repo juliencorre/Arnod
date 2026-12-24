@@ -3,6 +3,7 @@
  * 6.5-a à e). Pur : le cœur calcule les critères et les décisions possibles, ici on ne fait que
  * les écrire.
  */
+import type { StateTone } from "@/components/ui/stateTag";
 import type {
   DecisionKind,
   DecisionRecord,
@@ -61,6 +62,13 @@ export const DECISION_LABELS: Record<DecisionKind, string> = {
   validated: "Validée",
   withReserves: "Avec réserves",
   refused: "Refusée",
+};
+
+/** Teinte d'une décision (`StateTag`). */
+export const DECISION_TONES: Record<DecisionKind, StateTone> = {
+  validated: "ok",
+  withReserves: "current",
+  refused: "ko",
 };
 
 export const DECISION_HINTS: Record<DecisionKind, string> = {

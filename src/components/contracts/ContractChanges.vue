@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
  * Contrat comparé à sa version d'avant (docs/plan-contrat-une-page.md, CO9 ; 6.6-c) : une bande sous
- * la barre dit combien d'endpoints ont changé et combien de tests sont à revoir ; « Détail ▾ » la
+ * la barre dit combien d'endpoints ont changé et combien de tests sont à revoir ; « ▸ Détail » la
  * déplie. Le cœur compare à l'enregistrement d'une nouvelle version (R8 du plan V8).
  */
 import { computed, ref, useId } from "vue";
 
+import BaseButton from "@/components/ui/BaseButton.vue";
 import { useGuard } from "@/composables/useGuard";
 import { changeFlags } from "@/lib/endpoints";
 import { comparisonText, endpointTests, testsText } from "@/lib/review";
@@ -43,25 +44,25 @@ function openReview(): void {
       <p class="changes__summary">
         <strong>Comparée à v{{ comparison.previous }}</strong> · {{ comparisonText(comparison) }}
       </p>
-      <button
+      <BaseButton
         v-if="cause.tests.length > 0"
-        type="button"
+        variant="link"
         class="changes__link"
         title="Ouvrir les tests à revoir"
         @click="openReview"
       >
         ⟲ {{ testsText(cause.tests.length) }} à revoir
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         v-if="rows.length > 0"
-        type="button"
+        variant="link"
         class="changes__link"
         :aria-expanded="open"
         :aria-controls="detailId"
         @click="open = !open"
       >
-        Détail <span aria-hidden="true">{{ open ? "▴" : "▾" }}</span>
-      </button>
+        <span aria-hidden="true">{{ open ? "▾" : "▸" }}</span> Détail
+      </BaseButton>
     </div>
     <ul v-if="open" :id="detailId" class="changes__rows">
       <li v-for="row in rows" :key="row.key" class="change">
@@ -82,15 +83,15 @@ function openReview(): void {
             detail
           }}</span>
         </span>
-        <button
+        <BaseButton
           v-if="row.tests > 0"
-          type="button"
+          variant="link"
           class="changes__link"
           :title="`Ouvrir les tests à revoir : ${row.key}`"
           @click="openReview"
         >
           ⟲ {{ row.tests }} à revoir
-        </button>
+        </BaseButton>
       </li>
     </ul>
   </section>
@@ -123,26 +124,8 @@ function openReview(): void {
 
 .changes__link {
   flex: none;
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
   font-size: var(--text-small);
-  font-weight: 600;
   white-space: nowrap;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.changes__link:hover {
-  text-decoration: underline;
-}
-
-.changes__link:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 .changes__rows {
@@ -166,7 +149,7 @@ function openReview(): void {
 }
 
 .change__method {
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
 }
 
 .change__method--get {

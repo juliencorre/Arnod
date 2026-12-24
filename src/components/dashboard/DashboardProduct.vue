@@ -6,8 +6,9 @@
  */
 import { computed } from "vue";
 
+import StateTag from "@/components/ui/StateTag.vue";
 import { useGuard } from "@/composables/useGuard";
-import { barHeight, ENV_LABELS, percentText, STATE_LABELS } from "@/lib/dashboard";
+import { barHeight, ENV_LABELS, percentText, STATE_LABELS, STATE_TONES } from "@/lib/dashboard";
 import { shortDate } from "@/lib/recette";
 import { useDashboardStore } from "@/stores/dashboard";
 import type { EnvOutcome, VersionRow } from "@/types/ipc";
@@ -76,13 +77,6 @@ function openVersion(version: string): void {
 
 <template>
   <template v-if="view">
-    <div class="prod__head">
-      <h2 class="prod__title">{{ view.name }}</h2>
-      <span class="prod__muted">
-        {{ view.versions.length }} versions métier · {{ view.requirements }} exigences en vigueur
-      </span>
-    </div>
-
     <div class="prod__charts">
       <figure
         v-for="c in charts"
@@ -109,66 +103,70 @@ function openVersion(version: string): void {
       </figure>
     </div>
 
-    <table class="prod__table" :aria-label="`Versions de ${view.name}`">
-      <thead>
-        <tr>
-          <th scope="col">Version</th>
-          <th scope="col">État</th>
-          <th scope="col">Environnements</th>
-          <th scope="col" class="prod__num">Réussite</th>
-          <th scope="col" class="prod__num">Couverture</th>
-          <th scope="col" class="prod__num">Exigences</th>
-          <th scope="col" class="prod__num">Critiques</th>
-          <th scope="col"><span class="visually-hidden">Ouvrir</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="v in view.versions" :key="v.id" class="prod__row" @click="openVersion(v.id)">
-          <th scope="row" class="prod__version">
-            <span class="prod__number">{{ v.number }}</span>
-            <span v-if="v.label" class="prod__label">{{ v.label }}</span>
-          </th>
-          <td>
-            <span class="prod__state" :class="`prod__state--${v.state}`">
-              {{ STATE_LABELS[v.state] }}
-            </span>
-            <span class="prod__muted">{{ stateLine(v) }}</span>
-          </td>
-          <td>
-            <ul class="prod__envs" :aria-label="`Environnements de ${v.number}`">
-              <li
-                v-for="e in v.environments"
-                :key="e.environment"
-                class="prod__env"
-                :class="`prod__env--${e.outcome}`"
-                :title="`${e.environment} : ${ENV_LABELS[e.outcome]}`"
-              >
-                <span aria-hidden="true">{{ MARKS[e.outcome] }}</span>
-                <span class="visually-hidden"
-                  >{{ e.environment }} : {{ ENV_LABELS[e.outcome] }}</span
+    <div class="page__card">
+      <table class="page__table prod__table" :aria-label="`Versions de ${view.name}`">
+        <thead>
+          <tr>
+            <th scope="col">Version</th>
+            <th scope="col">État</th>
+            <th scope="col">Environnements</th>
+            <th scope="col" class="prod__num">Réussite</th>
+            <th scope="col" class="prod__num">Couverture</th>
+            <th scope="col" class="prod__num">Exigences</th>
+            <th scope="col" class="prod__num">Critiques</th>
+            <th scope="col"><span class="visually-hidden">Ouvrir</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="v in view.versions" :key="v.id" class="prod__row" @click="openVersion(v.id)">
+            <th scope="row">
+              <span class="prod__number">{{ v.number }}</span>
+              <span v-if="v.label" class="prod__label">{{ v.label }}</span>
+            </th>
+            <td>
+              <StateTag
+                class="prod__state"
+                :label="STATE_LABELS[v.state]"
+                :tone="STATE_TONES[v.state]"
+              />
+              <span class="prod__muted">{{ stateLine(v) }}</span>
+            </td>
+            <td>
+              <ul class="prod__envs" :aria-label="`Environnements de ${v.number}`">
+                <li
+                  v-for="e in v.environments"
+                  :key="e.environment"
+                  class="prod__env"
+                  :class="`prod__env--${e.outcome}`"
+                  :title="`${e.environment} : ${ENV_LABELS[e.outcome]}`"
                 >
-              </li>
-            </ul>
-          </td>
-          <td class="prod__num">{{ percentText(v.passRate) }}</td>
-          <td class="prod__num">{{ percentText(v.coverage) }}</td>
-          <td class="prod__num">{{ v.requirements }}</td>
-          <td class="prod__num" :class="{ prod__alert: v.criticalUncovered > 0 }">
-            {{ v.criticalUncovered > 0 ? v.criticalUncovered : "—" }}
-          </td>
-          <td>
-            <button
-              type="button"
-              class="prod__open"
-              :aria-label="`Ouvrir ${view.name} ${v.number}`"
-              @click.stop="openVersion(v.id)"
-            >
-              ›
-            </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+                  <span aria-hidden="true">{{ MARKS[e.outcome] }}</span>
+                  <span class="visually-hidden"
+                    >{{ e.environment }} : {{ ENV_LABELS[e.outcome] }}</span
+                  >
+                </li>
+              </ul>
+            </td>
+            <td class="prod__num">{{ percentText(v.passRate) }}</td>
+            <td class="prod__num">{{ percentText(v.coverage) }}</td>
+            <td class="prod__num">{{ v.requirements }}</td>
+            <td class="prod__num" :class="{ prod__alert: v.criticalUncovered > 0 }">
+              {{ v.criticalUncovered > 0 ? v.criticalUncovered : "—" }}
+            </td>
+            <td>
+              <button
+                type="button"
+                class="prod__open"
+                :aria-label="`Ouvrir ${view.name} ${v.number}`"
+                @click.stop="openVersion(v.id)"
+              >
+                ›
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <p class="prod__muted">
       Environnements dans l'ordre de la chaîne : {{ view.environments.join(" · ") }} — ✓ validé · ✕
       en échec · ○ à lancer
@@ -177,18 +175,6 @@ function openVersion(version: string): void {
 </template>
 
 <style scoped>
-.prod__head {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-}
-
-.prod__title {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
 .prod__muted {
   margin: 0;
   font-weight: 400;
@@ -198,7 +184,7 @@ function openVersion(version: string): void {
 
 .prod__charts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
   gap: 0.75rem;
 }
 
@@ -264,26 +250,6 @@ function openVersion(version: string): void {
   color: var(--color-muted);
 }
 
-.prod__table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.prod__table th,
-.prod__table td {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-  vertical-align: middle;
-}
-
-.prod__table thead th {
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
-}
-
 .prod__row {
   cursor: pointer;
 }
@@ -292,21 +258,17 @@ function openVersion(version: string): void {
   background: var(--tree-hover);
 }
 
-.prod__version {
-  font-weight: 400;
-}
-
 .prod__label {
   margin-left: 0.5rem;
+}
+
+.prod__table .prod__num {
+  text-align: right;
 }
 
 .prod__number {
   font-family: var(--font-mono);
   font-weight: 600;
-}
-
-.prod__table .prod__num {
-  text-align: right;
 }
 
 .prod__alert {
@@ -315,22 +277,6 @@ function openVersion(version: string): void {
 
 .prod__state {
   margin-right: 0.375rem;
-  padding: 0 0.5rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
-  color: var(--color-muted);
-  background-color: var(--color-chip);
-}
-
-.prod__state--inProgress {
-  color: var(--color-text);
-  background-color: var(--color-accent-soft);
-}
-
-.prod__state--validated,
-.prod__state--delivered {
-  color: var(--color-success);
-  background-color: var(--color-success-soft);
 }
 
 .prod__envs {
@@ -363,8 +309,8 @@ function openVersion(version: string): void {
 }
 
 .prod__open {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -376,11 +322,5 @@ function openVersion(version: string): void {
 
 .prod__open:hover {
   color: var(--color-text);
-}
-
-@media (width < 60rem) {
-  .prod__charts {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

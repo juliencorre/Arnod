@@ -23,12 +23,12 @@ export const useStepsStore = defineStore("steps", () => {
   const catalog = ref<StepCatalog | null>(null);
   /** Catalogue vu depuis chaque projet (natures du projet, épinglage). */
   const byProject = ref<Record<string, StepCatalog>>({});
-  /** Nouveautés vues pendant cette session (la barre d'état ne les annonce plus). */
+  /** Nouveautés vues pendant cette session (la palette Ctrl+K ne les annonce plus). */
   const seen = ref(false);
   const natures = computed<StepNature[]>(() => catalog.value?.natures ?? []);
   /** Natures qui s'essaient depuis l'accueil. */
   const trialNatures = computed<StepNature[]>(() => natures.value.filter((n) => n.trial));
-  /** Nombre de nouveautés annoncées par la barre d'état (4.4-a). */
+  /** Nombre de nouveautés annoncées par la commande « Catalogue des étapes » (4.4-a). */
   const news = computed(() => (seen.value ? 0 : natures.value.filter((n) => n.new).length));
   /** Envoi d'essai en cours, pour l'annuler. */
   const sendingId = ref<string | null>(null);
@@ -66,7 +66,7 @@ export const useStepsStore = defineStore("steps", () => {
     return result;
   }
 
-  /** Les nouveautés sont vues : la barre d'état ne les annonce plus (4.4-a). */
+  /** Les nouveautés sont vues : la palette ne les annonce plus (4.4-a). */
   async function markSeen(): Promise<void> {
     if (seen.value || natures.value.every((n) => !n.new)) return;
     seen.value = true;

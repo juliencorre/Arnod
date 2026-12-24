@@ -183,11 +183,6 @@ async function submit(): Promise<void> {
   gap: 0.25rem;
 }
 
-.new-env__field label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
 .new-env__optional {
   margin-left: 0.25rem;
   font-style: italic;

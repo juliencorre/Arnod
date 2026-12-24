@@ -10,7 +10,7 @@ import { componentPaths, cssRules, cssValue, rawSource } from "./css";
 describe("formes et dispositions (lot B)", () => {
   it("AM16 (1.1-e, 2.2-f) : recherche et boutons à droite du titre de « Tous les projets »", () => {
     const file = "src/components/projects/AllProjects.vue";
-    expect(cssValue(file, ".all__intro", "flex")).toBe("1 1 18rem");
+    expect(cssValue(file, ".all__title", "flex")).toBe("1 1 18rem");
     expect(cssValue(file, ".all__tools", "flex")).toBe("0 1 34rem");
     expect(cssValue(file, ".all__tools", "flex-wrap")).toBe("nowrap");
   });
@@ -37,15 +37,12 @@ describe("formes et dispositions (lot B)", () => {
     }
   });
 
-  it("AM23 (2.2-b, 2.2-d) : libellés des champs en texte secondaire, taille small", () => {
-    for (const [file, selector] of [
-      ["src/components/workbench/TestTransferDialog.vue", ".transfer__label"],
-      ["src/components/workbench/TemplateTransferDialog.vue", ".transfer-template__label"],
-      ["src/components/workbench/TrialFilingDialog.vue", ".filing__label"],
-    ] as const) {
+  it("AM23 (2.2-b, 2.2-d) : libellés des champs en texte secondaire, taille small, partout", () => {
+    const file = "src/styles.css";
+    for (const selector of [":where(label[for], legend)", ".field-label"]) {
       expect(cssValue(file, selector, "color")).toBe("var(--color-muted)");
       expect(cssValue(file, selector, "font-size")).toBe("var(--text-small)");
-      expect(cssValue(file, selector, "font-weight")).toBeUndefined();
+      expect(cssValue(file, selector, "font-weight")).toBe("400");
     }
   });
 
@@ -63,10 +60,21 @@ describe("formes et dispositions (lot B)", () => {
     expect(cssValue(file, ".field", "grid-template-columns")).toBeUndefined();
   });
 
+  it("la fenêtre ne défile jamais : sa racine retient ce qui échappe à un volet", () => {
+    expect(cssValue("src/styles.css", "#app", "position")).toBe("relative");
+    expect(cssValue("src/styles.css", "#app", "overflow")).toBe("clip");
+  });
+
   it("AM27 (4.1-a quater) : « Supprimer » de la barre de sélection en rouge sur fond inversé", () => {
     expect(
       cssValue("src/components/workbench/SelectionBar.vue", ".selection__action--danger", "color"),
     ).toBe("var(--color-danger-inverse)");
+  });
+
+  it("écarte l'état d'une version de sa date et aligne ses nombres à droite (6.7-b)", () => {
+    const file = "src/components/dashboard/DashboardProduct.vue";
+    expect(cssValue(file, ".prod__state", "margin-right")).toBe("0.375rem");
+    expect(cssValue(file, ".prod__table .prod__num", "text-align")).toBe("right");
   });
 
   it("AM17 (1.2-a bis) : une ligne d'ajout de menu en couleur de lien", () => {
@@ -91,6 +99,12 @@ describe("champs de texte (docs/plan-creer-en-glissant.md, CG11)", () => {
       color: "var(--color-text)",
       "background-color": "var(--color-surface)",
     });
+  });
+
+  it("sur une ligne, la hauteur du champ est celle de l'échelle : pas de marge en haut ni en bas", () => {
+    // Avec 5 px en haut et en bas, un champ de 28 px en mesurait 31,5.
+    expect(base?.declarations.get("padding")).toBe("0 0.625rem");
+    expect(cssValue("src/styles.css", ":where(textarea)", "padding-block")).toBe("0.3125rem");
   });
 
   it("la règle vaut pour chaque champ de texte des écrans, et cède au style d'un composant", () => {

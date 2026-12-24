@@ -8,8 +8,8 @@
  * de la requête (`variables`, lues par le cœur avec leur source), puis les valeurs dynamiques ;
  * une saisie qui ne répond à rien la ferme.
  *
- * Motif « combobox » : le champ garde le focus et porte `aria-expanded`, `aria-controls` et
- * `aria-activedescendant` vers la liste (`listbox`).
+ * Le champ garde le focus. Tant que la liste (`listbox`) est ouverte, il y mène par
+ * `aria-controls` et `aria-activedescendant` ; un champ de texte n'a pas d'`aria-expanded`.
  */
 import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from "vue";
 
@@ -23,6 +23,7 @@ import {
   variableQuery,
   type DynamicQuery,
 } from "@/lib/dynamicValues";
+import { vTitleIfCut } from "@/lib/truncate";
 import { useInputStore } from "@/stores/input";
 import type { KnownVariable } from "@/types/ipc";
 
@@ -107,14 +108,22 @@ function isField(target: EventTarget | null): target is Field {
   );
 }
 
-function close(): void {
-  const f = field.value;
-  if (f) {
-    f.removeAttribute("aria-expanded");
-    f.removeAttribute("aria-controls");
-    f.removeAttribute("aria-activedescendant");
-    f.removeAttribute("aria-autocomplete");
+/** Attributs du champ `f` qui mènent à la liste, ou aucun quand elle est fermée. */
+function announce(f: Field, opened: boolean): void {
+  const links: Record<string, string | null> = {
+    "aria-autocomplete": opened ? "list" : null,
+    "aria-haspopup": opened ? "listbox" : null,
+    "aria-controls": opened ? listId : null,
+    "aria-activedescendant": opened && items.value.length > 0 ? optionId(active.value) : null,
+  };
+  for (const [name, value] of Object.entries(links)) {
+    if (value === null) f.removeAttribute(name);
+    else f.setAttribute(name, value);
   }
+}
+
+function close(): void {
+  if (field.value) announce(field.value, false);
   field.value = null;
   at.value = null;
   position.value = null;
@@ -140,9 +149,7 @@ function check(f: Field): void {
     active.value = 0;
   }
   at.value = query;
-  f.setAttribute("aria-autocomplete", "list");
-  f.setAttribute("aria-expanded", String(open.value));
-  f.setAttribute("aria-controls", listId);
+  announce(f, open.value);
   void nextTick(place);
 }
 
@@ -216,24 +223,14 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 watch(active, (index) => {
-  field.value?.setAttribute("aria-activedescendant", optionId(index));
+  if (field.value) announce(field.value, open.value);
   void nextTick(() => {
     document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" });
   });
 });
-watch(open, (isOpen) => {
-  const f = field.value;
-  if (!f) return;
-  if (isOpen) {
-    f.setAttribute("aria-expanded", "true");
-    f.setAttribute("aria-activedescendant", optionId(active.value));
-  } else {
-    // Liste fermée faute de proposition : le champ ne l'annonce plus.
-    f.setAttribute("aria-expanded", "false");
-    f.removeAttribute("aria-activedescendant");
-  }
-});
-watch(items, () => {
+// La liste s'ouvre, ou se ferme faute de proposition ; ses lignes changent à chaque frappe.
+watch([open, items], ([opened]) => {
+  if (field.value) announce(field.value, opened);
   void nextTick(place);
 });
 
@@ -328,7 +325,7 @@ function style(): Record<string, string> {
           >
             <span class="dynamic-values__name">{{ item.name }}</span>
             <span class="dynamic-values__desc">{{ item.description }}</span>
-            <span class="dynamic-values__example">{{ item.example }}</span>
+            <span v-title-if-cut class="dynamic-values__example">{{ item.example }}</span>
           </li>
         </ul>
       </template>
@@ -345,7 +342,7 @@ function style(): Record<string, string> {
 .dynamic-values {
   position: fixed;
   z-index: 20;
-  width: min(30rem, 90vw);
+  width: min(35rem, 90vw);
   box-sizing: border-box;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -395,7 +392,7 @@ function style(): Record<string, string> {
 
 .dynamic-values__option {
   display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr) minmax(0, 9rem);
+  grid-template-columns: 8rem minmax(0, 1fr) minmax(0, 9.5rem);
   align-items: center;
   gap: 0.75rem;
   min-height: var(--control-md);
@@ -411,6 +408,7 @@ function style(): Record<string, string> {
 
 .dynamic-values__name {
   font: 600 var(--text-small) / 1.4 var(--font-mono);
+  overflow-wrap: anywhere;
 }
 
 .dynamic-values__desc,

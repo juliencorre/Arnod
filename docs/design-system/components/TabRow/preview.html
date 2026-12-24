@@ -1,0 +1,41 @@
+<!-- @dsCard group="Page" height=140 subtitle="TabRow" -->
+<div class="demo">
+  <style>
+    .demo {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 16px 0;
+      font: var(--text-body) / 1.5 var(--font-sans);
+      color: var(--color-text);
+      background: var(--color-surface);
+    }
+  </style>
+  <div class="tab-row tab-row--page">
+    <div role="tablist" class="tab-row__tabs" aria-label="Vues du référentiel">
+      <button type="button" role="tab" class="tab-row__tab" aria-selected="true">
+        Exigences <span class="tab-row__count">24</span>
+      </button>
+      <button type="button" role="tab" class="tab-row__tab" aria-selected="false" tabindex="-1">
+        Couverture
+      </button>
+    </div>
+  </div>
+  <div class="tab-row tab-row--page">
+    <div role="tablist" class="tab-row__tabs" aria-label="Réponse">
+      <button type="button" role="tab" class="tab-row__tab" aria-selected="true">Réponse</button>
+      <button type="button" role="tab" class="tab-row__tab" aria-selected="false" tabindex="-1">
+        Assertions <span class="tab-row__count tab-row__count--ko">✕ 1</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="tab-row__tab tab-row__tab--empty"
+        aria-selected="false"
+        tabindex="-1"
+      >
+        Variables
+      </button>
+    </div>
+  </div>
+</div>

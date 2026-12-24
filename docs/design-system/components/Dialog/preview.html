@@ -16,8 +16,6 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
-      font-size: var(--text-small);
-      color: var(--color-muted);
     }
   </style>
   <dialog open class="dialog" aria-labelledby="dialog-title" aria-describedby="dialog-description">
@@ -27,10 +25,10 @@
         Un projet est un dossier, à ranger dans Git.
       </p>
       <div class="dialog__body">
-        <label class="demo__field" for="project-name">
-          Nom
-          <input id="project-name" class="search" type="text" value="boutique-tests" />
-        </label>
+        <div class="demo__field">
+          <label for="project-name">Nom</label>
+          <input id="project-name" type="text" value="boutique-tests" />
+        </div>
       </div>
       <footer class="dialog__footer">
         <button type="button" class="button button--secondary">Annuler</button>

@@ -43,9 +43,15 @@ function splitSelectors(text: string): string[] {
 export function cssRules(path: string): CssRule[] {
   const text = SOURCES[`/${path}`];
   if (text === undefined) throw new Error(`fichier inconnu : ${path}`);
-  const css = path.endsWith(".vue")
-    ? [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1] ?? "").join("\n")
-    : text;
+  return rulesOf(
+    path.endsWith(".vue")
+      ? [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1] ?? "").join("\n")
+      : text,
+  );
+}
+
+/** Règles d'une feuille de style. */
+export function rulesOf(css: string): CssRule[] {
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const rules: CssRule[] = [];
   for (const match of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

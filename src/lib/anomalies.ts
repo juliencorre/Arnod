@@ -2,6 +2,7 @@
  * Affichage des anomalies (docs/plan-v7.md, lot E1, 6.4-a à 6.4-e) : libellés, filtres du
  * tableau, âge et dates. Les règles (cycle, clôture par rejeu) sont dans le cœur.
  */
+import type { StateTone } from "@/components/ui/stateTag";
 import type {
   AnomalyCause,
   AnomalyResolutionKind,
@@ -17,6 +18,16 @@ export const STATUS_LABELS: Record<AnomalyStatus, string> = {
   toVerify: "Corrigée · à vérifier",
   closed: "Clôturée",
   rejected: "Rejetée",
+};
+
+/** Teinte d'un statut : à traiter, en main, acquis ; « Rejetée » n'attend plus rien. */
+export const STATUS_TONES: Record<AnomalyStatus, StateTone> = {
+  created: "ko",
+  acknowledged: "ko",
+  inProgress: "current",
+  toVerify: "current",
+  closed: "ok",
+  rejected: "neutral",
 };
 
 /** Le cycle, dans l'ordre (6.4-c) ; « Rejetée » en sort. */
@@ -69,7 +80,7 @@ export function nextStatuses(status: AnomalyStatus): AnomalyStatus[] {
   );
 }
 
-/** Onglets du tableau (6.4-b). */
+/** Filtres du tableau (6.4-b). */
 export type AnomalyFilter = "open" | "created" | "inProgress" | "toVerify" | "closed" | "all";
 
 export const FILTERS: { id: AnomalyFilter; label: string }[] = [

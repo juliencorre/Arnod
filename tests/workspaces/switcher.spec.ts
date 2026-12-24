@@ -28,6 +28,7 @@ import {
   switcherItem,
   switcherItems,
   switcherNames,
+  workspaceTitle,
 } from "../switcher";
 
 let wrapper: AppWrapper | undefined;
@@ -157,7 +158,7 @@ describe("sélecteur de workspace (S1, S2, S8)", () => {
     expect(currentWorkspace(wrapper)).toBe("Recette sprint 42");
     expect(isSwitcherOpen(wrapper)).toBe(false);
     expect(document.activeElement).toBe(trigger(wrapper));
-    expect(wrapper.get("main h1").text()).toBe("Recette sprint 42");
+    expect(workspaceTitle(wrapper)).toBe("Recette sprint 42");
     expect(useNavigationStore().titleSubject).toBe("Recette sprint 42");
   });
 
@@ -173,7 +174,7 @@ describe("sélecteur de workspace (S1, S2, S8)", () => {
     expect(currentWorkspace(wrapper)).toBe("Tous les projets");
     expect(wrapper.find(".shell__sidebar > .shell__switcher .switcher").exists()).toBe(true);
     expect(wrapper.find(".shell__switcher--top").exists()).toBe(false);
-    const aside = wrapper.get("aside");
+    const aside = wrapper.get(".sidebar");
     expect(aside.get("h2").text()).toBe("Projets · 3");
     expect(aside.findAll(".project__name").map((name) => name.text())).toEqual([
       "boutique-tests",
@@ -223,7 +224,7 @@ describe("sélecteur de workspace (S1, S2, S8)", () => {
       path: "/home/julien/dev/partenaires-v2",
       workspaceId: null,
     });
-    expect(wrapper.get("aside h2").text()).toBe("Projets · 4");
+    expect(wrapper.get(".sidebar h2").text()).toBe("Projets · 4");
     expect(wrapper.get(".toast").text()).toBe("« partenaires-v2 » ajouté à « Tous les projets ».");
   });
 
@@ -370,13 +371,10 @@ describe("créer et gérer depuis le sélecteur (S3, S5)", () => {
 
     await chooseSwitcherAction(wrapper, "Gérer les workspaces…");
     expect(wrapper.get("main h1").text()).toBe("Workspaces");
-    expect(wrapper.get<HTMLInputElement>("main form input").element.value).toBe("Boutique");
+    const name = wrapper.get<HTMLInputElement>('main [aria-label="Nom du workspace"]');
+    expect(name.element.value).toBe("Boutique");
 
-    await wrapper
-      .get("main")
-      .findAll("button")
-      .find((b) => b.text().includes("Retour"))
-      ?.trigger("click");
+    await wrapper.get("main .page-bar__crumb").trigger("click");
     await flushPromises();
     await press("W", { code: "KeyW", ctrlKey: true, shiftKey: true });
     expect(wrapper.get("main h1").text()).toBe("Workspaces");
@@ -396,7 +394,7 @@ describe("actions d'un workspace (S4)", () => {
       "RenommerF2",
       "Changer la couleur▸",
       "Gérer les workspaces…",
-      "Supprimer « Boutique »Les projets restent dans « Tous les projets ».Suppr",
+      "SupprimerLes projets restent dans « Tous les projets ».Suppr",
     ]);
     // Échap ferme les actions et rend le focus à la ligne ; le sélecteur reste ouvert.
     await press("Escape");
@@ -417,7 +415,7 @@ describe("actions d'un workspace (S4)", () => {
     await switcherItem(wrapper, "Mes projets").get(".switcher__more").trigger("click");
     await flushPromises();
 
-    expect(actionLabels(wrapper)[3]).toContain("Supprimer « Mes projets »");
+    expect(actionLabels(wrapper)[3]).toContain("Supprimer");
   });
 
   it("AM14 (1.1-b bis) : les actions s'ouvrent à côté du sélecteur, sans le recouvrir", async () => {
@@ -500,7 +498,7 @@ describe("actions d'un workspace (S4)", () => {
     await openSwitcher(wrapper);
     await switcherItem(wrapper, "Boutique").trigger("contextmenu");
     await flushPromises();
-    await chooseAction(wrapper, "Supprimer « Boutique »");
+    await chooseAction(wrapper, "Supprimer");
 
     expect(core.commands()).toContain("workspace_delete");
     expect(await switcherNames(wrapper)).toEqual(["Tous les projets", "Mes projets"]);

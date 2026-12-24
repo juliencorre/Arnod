@@ -11,11 +11,13 @@
  * s'affiche à la place de la réponse (`CaseView`, monté par l'onglet de la requête), ici seulement
  * quand la réponse a sa fenêtre. Jamais proposé sur l'étape d'un test.
  */
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import SaveState from "@/components/ui/SaveState.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import CaseView from "@/components/workbench/CaseView.vue";
 import { useAutosave } from "@/composables/useAutosave";
 import { useGuard } from "@/composables/useGuard";
@@ -32,8 +34,6 @@ const datasets = useDatasetsStore();
 const windows = useWindowsStore();
 const guard = useGuard();
 const root = useTemplateRef<HTMLElement>("root");
-const helpId = useId();
-const helpOpen = ref(false);
 const editor = computed(() => workbench.editors[props.editorKey] ?? null);
 const set = computed(() => datasets.sets[props.editorKey] ?? null);
 const editable = computed(() => set.value?.link.editable ?? true);
@@ -227,8 +227,13 @@ const fileKind = computed(() => {
 });
 
 /** Source choisie : un tableau d'Arnod, ou un fichier CSV relu à chaque envoi (4.7-a bis). */
-const source = computed<"table" | "file" | null>(() =>
-  table.value === null ? null : editable.value ? "table" : "file",
+type Source = "table" | "file";
+const SOURCES: readonly { id: Source | ""; label: string }[] = [
+  { id: "table", label: "Tableau" },
+  { id: "file", label: "Fichier" },
+];
+const source = computed<Source | "">(() =>
+  table.value === null ? "" : editable.value ? "table" : "file",
 );
 
 /**
@@ -267,41 +272,30 @@ async function openFile(): Promise<void> {
 <template>
   <div ref="root" class="data" @paste="guard(() => onPaste($event))">
     <div class="data__bar">
-      <span class="data__label" aria-hidden="true">Source</span>
-      <div class="data__sources" role="group" aria-label="Source des données">
-        <button
-          type="button"
-          class="data__source"
-          :aria-pressed="source === 'table'"
-          @click="guard(useTable)"
-        >
-          Tableau
-        </button>
-        <button
-          type="button"
-          class="data__source"
-          :aria-pressed="source === 'file'"
-          @click="guard(useFile)"
-        >
-          Fichier
-        </button>
-      </div>
-      <!-- X3 : l'aide derrière un « ? », à droite du titre, ouverte au clavier. -->
-      <button
-        type="button"
-        class="data__help"
-        aria-label="Aide sur les jeux de données"
-        :aria-expanded="helpOpen"
-        :aria-controls="helpId"
-        @click="helpOpen = !helpOpen"
-      >
-        ?
-      </button>
+      <span class="field-label" aria-hidden="true">Source</span>
+      <SegmentedControl
+        label="Source des données"
+        :options="SOURCES"
+        :model-value="source"
+        buttons
+        @update:model-value="guard($event === 'file' ? useFile : useTable)"
+      />
+      <HelpButton label="Aide sur les jeux de données">
+        <p>
+          La requête est jouée une fois par cas, et échoue dès qu'un cas échoue. Chaque colonne est
+          une variable, à écrire <code v-text="'{{nom}}'" /> dans l'adresse, le corps ou une
+          assertion.
+        </p>
+        <p>
+          Coller des cellules depuis un tableur ajoute des lignes. Un fichier CSV ou un classeur
+          Excel (sa première feuille) est rangé tel quel dans le projet, partagé avec l'équipe et
+          relu à chaque envoi.
+        </p>
+      </HelpButton>
       <span class="data__spacer" />
       <template v-if="table">
-        <!-- Q4 : tout s'enregistre seul ; seul ce qui attend ou échoue se montre. -->
         <SaveState
-          v-if="editable && autosave.state.value !== 'saved'"
+          v-if="editable"
           :state="autosave.state.value"
           :error="autosave.error.value"
           @retry="autosave.flush()"
@@ -309,13 +303,6 @@ async function openFile(): Promise<void> {
         <BaseButton v-if="editable" variant="link" @click="addRow()">+ Cas</BaseButton>
       </template>
     </div>
-    <p v-show="helpOpen" :id="helpId" class="data__muted">
-      Jouez cette requête une fois par cas : chaque colonne est une variable, à écrire
-      <code v-text="'{{nom}}'" /> dans l'adresse, le corps ou une assertion ; la requête compte une
-      fois et échoue dès qu'un cas échoue. Coller des cellules depuis un tableur ajoute des lignes.
-      Un fichier CSV ou un classeur Excel (sa première feuille) choisi est rangé tel quel dans le
-      projet (dossier données), partagé avec l'équipe et relu à chaque envoi.
-    </p>
     <template v-if="table">
       <p v-if="!editable && set" class="data__file">
         <span class="data__badge">{{ fileKind }}</span> <b>{{ set.link.file }}</b> ·
@@ -332,7 +319,7 @@ async function openFile(): Promise<void> {
                 <input
                   v-if="editable"
                   v-model="table.columns[c]"
-                  class="data__input data__input--head"
+                  class="data__input data__input--head field--quiet"
                   :aria-label="`Nom de la colonne ${c + 1}`"
                 />
                 <span v-else>{{ column }}</span>
@@ -380,7 +367,7 @@ async function openFile(): Promise<void> {
               <input
                 v-if="editable"
                 v-model="row[c]"
-                class="data__input"
+                class="data__input field--quiet"
                 :data-cell="`${r}:${c}`"
                 :aria-label="`Cas ${r + 1}, ${table.columns[c]}`"
                 @keydown="onCellKeydown($event, r, c)"
@@ -427,60 +414,6 @@ async function openFile(): Promise<void> {
   flex: 1;
 }
 
-.data__label {
-  margin: 0;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-}
-
-/* « Tableau | Fichier » : un choix en deux boutons (T11). */
-.data__sources {
-  display: inline-flex;
-  gap: 0.125rem;
-  padding: 0.125rem;
-  border-radius: var(--radius-md);
-  background-color: var(--color-chip);
-}
-
-.data__source {
-  min-height: 1.5rem;
-  padding: 0 0.625rem;
-  border: 0;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.data__source[aria-pressed="true"] {
-  font-weight: 600;
-  color: var(--color-text);
-  background-color: var(--color-surface);
-}
-
-.data__help {
-  display: inline-grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
-  background-color: var(--color-surface);
-  cursor: pointer;
-}
-
-.data__help[aria-expanded="true"] {
-  color: var(--color-text);
-  border-color: var(--color-border-control);
-}
-
 .data__file {
   display: flex;
   align-items: center;
@@ -491,7 +424,7 @@ async function openFile(): Promise<void> {
 .data__badge {
   padding: 0 0.375rem;
   border-radius: var(--radius-sm);
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
   color: var(--color-family-data-text);
   background: var(--color-family-data-bg);
 }
@@ -543,17 +476,7 @@ async function openFile(): Promise<void> {
   width: 100%;
   min-height: var(--control-sm);
   padding: 0 0.375rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
   font: var(--text-small) var(--font-mono);
-  color: var(--color-text);
-  background-color: transparent;
-}
-
-.data__input:hover,
-.data__input:focus-visible {
-  border-color: var(--color-border-control);
-  background-color: var(--color-bg);
 }
 
 .data__input--head {
@@ -565,7 +488,7 @@ async function openFile(): Promise<void> {
   align-items: center;
   gap: 0.25rem;
   min-width: 2rem;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0 0.25rem;
   border: 0;
   border-radius: var(--radius-sm);
@@ -578,8 +501,8 @@ async function openFile(): Promise<void> {
 .data__column {
   display: inline-grid;
   place-items: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -599,8 +522,6 @@ async function openFile(): Promise<void> {
 
 .data__case:focus-visible,
 .data__column:focus-visible,
-.data__source:focus-visible,
-.data__help:focus-visible,
 .data__input:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
@@ -626,13 +547,5 @@ async function openFile(): Promise<void> {
   margin: 0;
   font-size: var(--text-small);
   color: var(--color-muted);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 </style>

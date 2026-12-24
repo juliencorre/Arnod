@@ -132,7 +132,7 @@ describe("réponse détachable", () => {
     await core.emit(EVENTS.result, shared());
     await flushPromises();
     expect(app.get(".result__facts").text()).toContain("200 OK");
-    expect(app.get(".result__badge--ok").text()).toBe("✓ 1");
+    expect(app.get(".tab-row__count--ok").text()).toBe("✓ 1");
 
     await core.emit(EVENTS.result, shared({ outcome: null, error: "Hôte introuvable." }));
     await flushPromises();
@@ -204,6 +204,6 @@ describe("réponse détachable", () => {
     await flushPromises();
 
     expect(app.text()).not.toContain("Aucun run pour l'instant");
-    expect(app.find('section[aria-label="Run"]').exists()).toBe(true);
+    expect(app.find(".run .page-bar").exists()).toBe(true);
   });
 });

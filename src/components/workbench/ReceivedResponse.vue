@@ -14,9 +14,11 @@
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
-import BaseMenu from "@/components/ui/BaseMenu.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
 import FactsList from "@/components/ui/FactsList.vue";
+import IconButton from "@/components/ui/IconButton.vue";
 import type { Box, MenuItem } from "@/components/ui/menu";
+import MoreMenu from "@/components/ui/MoreMenu.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import ResponseBody from "@/components/workbench/ResponseBody.vue";
 import ValueMenu from "@/components/workbench/ValueMenu.vue";
@@ -162,7 +164,7 @@ const filterOpen = computed(
 );
 const filterKeys = computed(() => shortcuts.keysOf("filterResponse").map(formatCombo)[0]);
 const body = useTemplateRef<InstanceType<typeof ResponseBody>>("body");
-const funnel = ref<HTMLButtonElement | null>(null);
+const funnel = useTemplateRef<InstanceType<typeof IconButton>>("funnel");
 
 async function openFilter(): Promise<void> {
   if (part.value !== "body") await response.setPart(props.editorKey, "body");
@@ -253,55 +255,40 @@ function onAction(id: string): void {
         </button>
       </li>
       <li v-if="others > 0">
-        <button type="button" class="received__others" @click="emit('assertions')">
+        <BaseButton variant="link" class="received__others" @click="emit('assertions')">
           Voir {{ countLabel(others, "autre échec", "autres échecs") }}
-        </button>
+        </BaseButton>
       </li>
     </ul>
     <div class="received__bar">
       <SegmentedControl v-model="part" label="Partie de la réponse" :options="parts" />
       <span v-if="!transcript" class="received__tools">
-        <button
+        <IconButton
           v-if="filterable && part === 'body'"
           ref="funnel"
-          type="button"
+          icon="filter"
           class="received__tool"
-          :class="{ 'received__tool--on': filterOpen }"
-          aria-label="Filtrer en JSONPath"
-          :title="filterKeys ? `Filtrer en JSONPath (${filterKeys})` : 'Filtrer en JSONPath'"
-          :aria-pressed="filterOpen"
+          label="Filtrer en JSONPath"
+          :hint="filterKeys ? `Filtrer en JSONPath (${filterKeys})` : undefined"
+          :pressed="filterOpen"
           @click="toggleFilter"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2.5 3h11l-4.3 5.2v4.3l-2.4 1V8.2L2.5 3Z" />
-          </svg>
-        </button>
-        <button
+        />
+        <IconButton
           v-if="hasBody && part !== 'headers'"
-          type="button"
+          icon="copy"
           class="received__tool"
-          aria-label="Copier le corps"
-          title="Copier le corps"
+          label="Copier le corps"
           @click="response.copy(editorKey)"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M5.5 5.5h7v8h-7z" />
-            <path d="M3.5 10.5v-8h7" />
-          </svg>
-        </button>
-        <BaseMenu :items="items" label="Actions sur la réponse" align="end" @select="onAction">
-          <template #trigger="{ attrs }">
-            <button
-              v-bind="attrs"
-              type="button"
-              class="received__tool received__more"
-              aria-label="Plus d'actions sur la réponse"
-              title="Plus d'actions sur la réponse"
-            >
-              ⋯
-            </button>
-          </template>
-        </BaseMenu>
+        />
+        <MoreMenu
+          class="received__more"
+          edge
+          :items="items"
+          label="Actions sur la réponse"
+          hint="Plus d'actions sur la réponse"
+          spoken="Plus d'actions sur la réponse"
+          @select="onAction"
+        />
       </span>
     </div>
     <template v-if="part === 'headers'">
@@ -390,7 +377,7 @@ function onAction(id: string): void {
   align-items: baseline;
   box-sizing: border-box;
   width: 100%;
-  min-height: 2rem;
+  min-height: var(--control-md);
   padding: 0.375rem 0.625rem;
   border: 0;
   border-radius: var(--radius-md);
@@ -426,76 +413,29 @@ function onAction(id: string): void {
 }
 
 .received__others {
-  min-height: 1.5rem;
   padding: 0 0.625rem;
-  border: 0;
-  font: inherit;
   font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
 }
 
-.received__others:hover {
-  text-decoration: underline;
-}
-
+/* Les outils passent sous « Corps | En-têtes » quand ils n'y tiennent plus. */
 .received__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.25rem 0.5rem;
   min-height: var(--control-sm);
 }
 
 .received__tools {
   display: flex;
   gap: 0.125rem;
-}
-
-.received__tool {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-sm);
-  height: var(--control-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.received__tool svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.received__more {
-  font: inherit;
-  font-size: var(--text-body-large);
-  line-height: 1;
-}
-
-/* Le filtre ouvert garde un état visible. */
-.received__tool--on {
-  color: var(--color-link);
-  background-color: var(--color-accent-soft);
-}
-
-.received__tool:is(:hover, [aria-expanded="true"]) {
-  color: var(--color-text);
-  background-color: var(--color-chip);
+  margin-left: auto;
 }
 
 /* Un texte qui se clique et se glisse : 24 px de haut, sans écarter les lignes. */
 .received__value {
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   margin: -0.25rem 0;
   padding: 0;
   border: 0;
@@ -518,7 +458,7 @@ function onAction(id: string): void {
   background: var(--color-accent-soft);
 }
 
-:is(.received__failure, .received__others, .received__tool, .received__value):focus-visible {
+:is(.received__failure, .received__value):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }

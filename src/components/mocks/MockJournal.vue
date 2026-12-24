@@ -3,14 +3,17 @@
  * Journal d'un mock en direct (3.5-c, 3.5-c bis) : chaque appel reçu, la réponse renvoyée, la
  * règle appliquée et la requête d'Arnod à l'origine ; filtres (Tous, Sans règle, Sans endpoint,
  * Erreurs) et chemin ; « Créer une règle depuis cet appel », « Ajouter cet endpoint au
- * contrat… », « Copier en cURL ».
+ * contrat… », « Copier en cURL ». Le nom du mock, son état et « Effacer le journal » sont dans la
+ * barre de sa page.
  */
 import { computed, onMounted, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import SearchInput from "@/components/ui/SearchInput.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import { useGuard } from "@/composables/useGuard";
 import { shortPath } from "@/lib/mocks";
-import { onTablistKeydown } from "@/lib/tablist";
+import { vTitleIfCut } from "@/lib/truncate";
 import {
   type JournalFilter,
   callNote,
@@ -45,7 +48,12 @@ const shown = computed(() => {
     (c) => matchesFilter(c, filter.value) && (text === "" || c.path.toLowerCase().includes(text)),
   );
 });
-const count = (id: JournalFilter): number => calls.value.filter((c) => matchesFilter(c, id)).length;
+const options = computed(() =>
+  FILTERS.map((f) => ({
+    ...f,
+    count: calls.value.filter((c) => matchesFilter(c, f.id)).length,
+  })),
+);
 const current = computed<MockCall | null>(
   () => calls.value.find((c) => c.id === selected.value) ?? null,
 );
@@ -127,47 +135,13 @@ function onRowKeydown(event: KeyboardEvent, index: number): void {
 
 <template>
   <section class="journal" :aria-label="`Journal du mock ${view.name}`">
-    <header class="journal__head">
-      <h3 class="journal__title">Mock {{ view.name }}</h3>
-      <span v-if="view.running" class="journal__live">
-        <span class="journal__dot" aria-hidden="true" />en direct · :{{ view.spec.port }}
-      </span>
-      <span v-else class="journal__muted">arrêté</span>
-      <span class="journal__spacer" />
-      <span class="journal__muted">{{ calls.length }} appel{{ calls.length > 1 ? "s" : "" }}</span>
-      <BaseButton
-        variant="link"
-        :disabled="calls.length === 0"
-        @click="guard(() => mocks.clearJournal(projectId, view.name))"
-        >Effacer</BaseButton
-      >
-    </header>
-    <div class="journal__filters">
-      <div
-        class="journal__chips"
-        role="tablist"
-        aria-label="Filtrer le journal"
-        @keydown="onTablistKeydown"
-      >
-        <button
-          v-for="f in FILTERS"
-          :key="f.id"
-          type="button"
-          role="tab"
-          class="journal__chip"
-          :aria-selected="filter === f.id"
-          :tabindex="filter === f.id ? 0 : -1"
-          @click="filter = f.id"
-        >
-          {{ f.label }} <span class="journal__chip-count">{{ count(f.id) }}</span>
-        </button>
-      </div>
-      <input
+    <div v-if="calls.length > 0" class="journal__filters">
+      <SegmentedControl v-model="filter" label="Filtrer le journal" :options="options" />
+      <SearchInput
         v-model="search"
         class="journal__search"
-        type="search"
-        placeholder="Filtrer par chemin…"
-        aria-label="Filtrer par chemin"
+        label="Filtrer par chemin"
+        placeholder="Chemin"
       />
     </div>
     <p v-if="calls.length === 0" class="journal__empty">
@@ -191,7 +165,7 @@ function onRowKeydown(event: KeyboardEvent, index: number): void {
         <span class="journal__time">{{ callTime(call.at) }}</span>
         <span class="journal__method">{{ call.method }}</span>
         <span class="journal__path">
-          <span class="journal__url">{{ shortPath(view, call.path) }}</span>
+          <span v-title-if-cut class="journal__url">{{ shortPath(view, call.path) }}</span>
           <span v-if="callNote(call)" class="journal__note"> ← {{ callNote(call) }} </span>
         </span>
         <span class="journal__status" :class="statusClass(call.status)">{{ call.status }}</span>
@@ -201,7 +175,7 @@ function onRowKeydown(event: KeyboardEvent, index: number): void {
     <template v-if="current">
       <div class="journal__detail">
         <div class="journal__box">
-          <p class="journal__label">Reçu</p>
+          <p class="caption journal__label">Reçu</p>
           <pre class="journal__code">{{
             [
               `${current.method} ${shortPath(view, current.path)}`,
@@ -213,7 +187,7 @@ function onRowKeydown(event: KeyboardEvent, index: number): void {
           }}</pre>
         </div>
         <div class="journal__box">
-          <p class="journal__label">Renvoyé</p>
+          <p class="caption journal__label">Renvoyé</p>
           <pre class="journal__code">{{
             [`${current.statusText} · ${String(current.duration)} ms`, pretty(current.responseBody)]
               .filter((part) => part !== "")
@@ -270,44 +244,20 @@ function onRowKeydown(event: KeyboardEvent, index: number): void {
 
 <style scoped>
 .journal {
-  display: flex;
-  flex-direction: column;
   gap: 0.625rem;
-  min-width: 0;
+  padding: 0.75rem 1.25rem 1.25rem;
 }
 
-.journal__head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.journal > * {
+  flex: none;
 }
 
-.journal__title {
-  margin: 0;
-  font-size: var(--text-body-large);
-  font-weight: 600;
+.journal__search {
+  width: 10rem;
+  min-height: var(--control-sm);
+  margin-left: auto;
 }
 
-.journal__live {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  font-size: var(--text-small);
-  color: var(--color-success);
-}
-
-.journal__dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-success);
-}
-
-.journal__spacer {
-  flex: 1;
-}
-
-.journal__muted,
 .journal__empty {
   margin: 0;
   font-size: var(--text-small);
@@ -319,40 +269,6 @@ function onRowKeydown(event: KeyboardEvent, index: number): void {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-.journal__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-
-.journal__chip {
-  min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-size: var(--text-small);
-  color: var(--color-text);
-  background-color: var(--color-surface);
-  cursor: pointer;
-}
-
-.journal__chip[aria-selected="true"] {
-  border-color: var(--color-text);
-  color: var(--color-surface);
-  background-color: var(--color-text);
-}
-
-.journal__chip-count {
-  font-family: var(--font-mono);
-}
-
-.journal__search {
-  flex: 1;
-  min-width: 8rem;
-  margin-left: auto;
 }
 
 .journal__list {
@@ -382,8 +298,7 @@ function onRowKeydown(event: KeyboardEvent, index: number): void {
   background-color: var(--color-accent-soft);
 }
 
-.journal__row:focus-visible,
-.journal__chip:focus-visible {
+.journal__row:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
@@ -449,10 +364,6 @@ function onRowKeydown(event: KeyboardEvent, index: number): void {
 
 .journal__label {
   margin: 0 0 0.375rem;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
 }
 
 .journal__code {

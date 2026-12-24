@@ -104,11 +104,9 @@ describe("étiquettes d'un dossier (4.9-b)", () => {
       { name: "Créer", tags: [], faded: false },
       { name: "Lister", tags: ["smoke"], faded: false },
     ]);
-    // T9 : un « + » compact dans la ligne de titre du dossier.
-    expect(app.get(".folder__tags .tag__add").attributes("aria-label")).toBe(
-      "Ajouter une étiquette",
-    );
-    await click(app, ".folder__tags .tag__add");
+    // « Étiquettes… » du « ⋯ » ouvre le champ d'ajout, dans la barre (MB10).
+    await click(app, '.folder [aria-label="Actions du dossier Clients"]');
+    await click(app, '[role="menuitem"]', "Étiquettes…");
     const input = app.get(".folder__tags .tag__input");
     await input.setValue("régression");
     await input.trigger("keydown", { key: "Enter" });

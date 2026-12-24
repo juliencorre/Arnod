@@ -5,6 +5,7 @@
  */
 import { computed } from "vue";
 
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import type { RequestSettings, ResolvedSettings } from "@/types/ipc";
 
 const props = defineProps<{ inherited: ResolvedSettings }>();
@@ -16,7 +17,16 @@ interface Row {
   key: Key;
   label: string;
   hint: string;
-  options: { value: number | boolean | null; label: string }[];
+  options: { value: number | boolean | null; label: string; title?: string }[];
+}
+
+/** Choix « Hérité » d'un réglage, avec la valeur qu'il prend. */
+function inheritedChoice(value: string): Row["options"][number] {
+  return {
+    value: null,
+    label: `Hérité · ${value}`,
+    title: "Le réglage du dossier, sinon celui du projet",
+  };
 }
 
 function seconds(ms: number): string {
@@ -49,7 +59,7 @@ const rows = computed<Row[]>(() => {
       hint: "Au-delà, la requête échoue.",
       options: withCurrent(
         [
-          { value: null, label: `Hérité · ${seconds(i.timeoutMs)}` },
+          inheritedChoice(seconds(i.timeoutMs)),
           { value: 5000, label: "5 s" },
           { value: 10000, label: "10 s" },
           { value: 60000, label: "60 s" },
@@ -64,7 +74,7 @@ const rows = computed<Row[]>(() => {
       label: "Suivre les redirections",
       hint: "Codes 301, 302, 307, 308.",
       options: [
-        { value: null, label: `Hérité · ${yesNo(i.followRedirects)}` },
+        inheritedChoice(yesNo(i.followRedirects)),
         { value: true, label: "Oui" },
         { value: false, label: "Non" },
       ],
@@ -75,7 +85,7 @@ const rows = computed<Row[]>(() => {
       hint: "Évite les boucles.",
       options: withCurrent(
         [
-          { value: null, label: `Hérité · ${String(i.maxRedirects)}` },
+          inheritedChoice(String(i.maxRedirects)),
           { value: 1, label: "1" },
           { value: 3, label: "3" },
           { value: 10, label: "10" },
@@ -89,7 +99,7 @@ const rows = computed<Row[]>(() => {
       label: "Encoder l'adresse",
       hint: "Espaces et accents dans le chemin et les paramètres.",
       options: [
-        { value: null, label: `Hérité · ${yesNo(i.encodeUrl)}` },
+        inheritedChoice(yesNo(i.encodeUrl)),
         { value: true, label: "Oui" },
         { value: false, label: "Non" },
       ],
@@ -97,7 +107,8 @@ const rows = computed<Row[]>(() => {
   ];
 });
 
-function choose(key: Key, value: number | boolean | null): void {
+function choose({ key, options }: Row, id: string): void {
+  const value = options.find((option) => String(option.value) === id)?.value ?? null;
   const current = settings.value;
   if (key === "followRedirects" || key === "encodeUrl") {
     current[key] = typeof value === "boolean" ? value : null;
@@ -111,23 +122,17 @@ function choose(key: Key, value: number | boolean | null): void {
   <div class="settings">
     <div v-for="row in rows" :key="row.key" class="setting">
       <div class="setting__text">
-        <span :id="`setting-${row.key}`" class="setting__label">{{ row.label }}</span>
+        <span class="setting__label">{{ row.label }}</span>
         <span class="setting__hint">{{ row.hint }}</span>
       </div>
-      <div class="setting__choices" role="group" :aria-labelledby="`setting-${row.key}`">
-        <button
-          v-for="option in row.options"
-          :key="String(option.value)"
-          type="button"
-          class="setting__choice"
-          :aria-pressed="settings[row.key] === option.value"
-          @click="choose(row.key, option.value)"
-        >
-          {{ option.label }}
-        </button>
-      </div>
+      <SegmentedControl
+        :data-setting="row.key"
+        :label="row.label"
+        :model-value="String(settings[row.key])"
+        :options="row.options.map((option) => ({ ...option, id: String(option.value) }))"
+        @update:model-value="(id) => choose(row, id)"
+      />
     </div>
-    <p class="hint">« Hérité » reprend le réglage du dossier, puis celui du projet.</p>
   </div>
 </template>
 
@@ -159,44 +164,9 @@ function choose(key: Key, value: number | boolean | null): void {
   font-weight: 600;
 }
 
-.setting__hint,
-.hint {
+.setting__hint {
   margin: 0;
   font-size: var(--text-small);
   color: var(--color-muted);
-}
-
-.setting__choices {
-  display: flex;
-  flex-wrap: wrap;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.setting__choice {
-  padding: 0.3125rem 0.625rem;
-  border: 0;
-  border-left: 1px solid var(--color-border);
-  font: inherit;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-  background: var(--color-surface);
-  cursor: pointer;
-}
-
-.setting__choice:first-child {
-  border-left: 0;
-}
-
-.setting__choice[aria-pressed="true"] {
-  font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-chip);
-}
-
-.setting__choice:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
 }
 </style>

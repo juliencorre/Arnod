@@ -9,7 +9,14 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { type DOMWrapper, flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { contractLabel, nextNumber, shortDate, versionDates, versionPosition } from "@/lib/recette";
+import {
+  contractLabel,
+  currentVersion,
+  nextNumber,
+  shortDate,
+  versionDates,
+  versionPosition,
+} from "@/lib/recette";
 
 import type { FakeCore } from "../fakeCore";
 import { boutique } from "../fakeRecette";
@@ -44,6 +51,18 @@ async function clickRow(app: AppWrapper, selector: string, text: string): Promis
   if (!found) throw new Error(`« ${text} » introuvable dans ${selector}`);
   await found.trigger("click");
   await flushPromises();
+}
+
+/** Titre de la page : le champ d'un produit, qui se renomme sur place, ou celui d'une version. */
+function title(app: AppWrapper): string {
+  const field = app.find<HTMLInputElement>(".product .page-bar__title input");
+  return field.exists() ? field.element.value : app.get(".product .page-bar__title").text();
+}
+
+/** Une commande du « ⋯ » de la page. */
+async function fromMenu(app: AppWrapper, label: string): Promise<void> {
+  await app.get(".product .page-bar__more").trigger("click");
+  await clickRow(app, '[role="menuitem"]', label);
 }
 
 /** Appuie sur `key`, qui retire le champ : un navigateur envoie alors `blur`, happy-dom non. */
@@ -81,6 +100,16 @@ describe("produits et versions : affichage (pur)", () => {
     expect(nextNumber(product)).toBe("v3.2");
     expect(nextNumber({ id: "x", name: "X", versions: [] })).toBe("v1");
   });
+
+  it("la version proposée d'abord est celle en cours, sinon la dernière", () => {
+    expect(currentVersion(product)?.id).toBe("boutique-v3");
+    const planned = product.versions.map((v) => ({ ...v, state: "planned" as const }));
+    expect(currentVersion({ ...product, versions: planned })?.id).toBe(planned.at(-1)?.id);
+    expect([currentVersion({ ...product, versions: [] }), currentVersion(null)]).toEqual([
+      null,
+      null,
+    ]);
+  });
 });
 
 describe("produits et versions : barre latérale (PV1)", () => {
@@ -88,13 +117,15 @@ describe("produits et versions : barre latérale (PV1)", () => {
     const { app } = await withProducts();
     const section = app.find("section.products");
     expect(section.find(".section-head").text()).toContain("Produits et versions");
-    const versions = section.findAll(".products__row--version").map((r) => r.text());
+    const versions = section
+      .findAll(".products__row--version")
+      .map((r) => r.text().replace(/\s+/g, " "));
     expect(versions).toEqual([
-      "v1livrée",
-      "v2livrée",
-      "Lot remboursementlivrée",
-      "v3en cours",
-      "v3.1prévue",
+      "v1 livrée",
+      "v2 livrée",
+      "Lot remboursement livrée",
+      "v3 en cours",
+      "v3.1 prévue",
     ]);
     // Le chevron replie le produit.
     await section.find(".products__chevron").trigger("click");
@@ -120,7 +151,7 @@ describe("produits et versions : barre latérale (PV1)", () => {
       "Boutique",
       "Back-office",
     ]);
-    expect(app.find(".product__title").text()).toBe("Back-office");
+    expect(title(app)).toBe("Back-office");
     expect(app.text()).toContain("Aucune version métier");
   });
 
@@ -182,8 +213,8 @@ describe("produits et versions : un produit (6.1-a)", () => {
   it("montre les versions ordonnées : libellé, état, dates, contrats", async () => {
     const { app } = await withProducts();
     await clickRow(app, ".products__row--product", "Boutique");
-    expect(app.find(".product__title").text()).toBe("Boutique");
-    expect(app.find(".product__head").text()).toContain("5 versions métier");
+    expect(title(app)).toBe("Boutique");
+    expect(app.get(".product .page-bar").text()).toContain("5 versions métier");
     expect(rows(app)).toEqual(["v1", "v2", "Lot remboursement", "v3", "v3.1"]);
     const v2 = app.findAll(".product__table tbody tr")[1];
     expect(v2?.text()).toContain("Commande en ligne");
@@ -210,38 +241,49 @@ describe("produits et versions : un produit (6.1-a)", () => {
     expect(document.activeElement?.getAttribute("data-id")).toBe("boutique-v3");
   });
 
-  it("« Renommer » change le nom sur place", async () => {
+  it("« Renommer » place le curseur dans le titre ; Entrée le valide", async () => {
     const { app, core } = await withProducts();
     await clickRow(app, ".products__row--product", "Boutique");
-    await clickRow(app, ".product__head button", "Renommer");
-    const input = app.find(".product__rename");
+    await fromMenu(app, "Renommer");
+    const input = app.get(".product .page-bar__title input");
+    expect(document.activeElement).toBe(input.element);
     await input.setValue("Boutique en ligne");
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(core.recette.products[BOUTIQUE_TESTS]?.[0]?.name).toBe("Boutique en ligne");
-    expect(app.find(".product__title").text()).toBe("Boutique en ligne");
+    expect(core.calls.filter((c) => c.cmd === "recette_product_rename")).toHaveLength(1);
+    expect(title(app)).toBe("Boutique en ligne");
   });
 
-  it("CG8 : Échap garde le nom ; Entrée ne renomme qu'une fois", async () => {
+  it("F2 y mène aussi ; Échap garde le nom ; un nom refusé revient à l'ancien", async () => {
     const { app, core } = await withProducts();
     await clickRow(app, ".products__row--product", "Boutique");
-    await clickRow(app, ".product__head button", "Renommer");
-    await app.find(".product__rename").setValue("Boutique en ligne");
-    await pressAndRemove(app.find(".product__rename"), "Escape");
+    const input = app.get<HTMLInputElement>(".product .page-bar__title input");
+    await app.get(".product__number").trigger("keydown", { key: "F2" });
+    await flushPromises();
+    expect(document.activeElement).toBe(input.element);
+    await input.setValue("Boutique en ligne");
+    await input.trigger("keydown", { key: "Escape" });
+    await flushPromises();
     expect(core.recette.products[BOUTIQUE_TESTS]?.[0]?.name).toBe("Boutique");
-    expect(app.find(".product__title").text()).toBe("Boutique");
+    expect(title(app)).toBe("Boutique");
 
-    await clickRow(app, ".product__head button", "Renommer");
-    await app.find(".product__rename").setValue("Boutique en ligne");
-    await pressAndRemove(app.find(".product__rename"), "Enter");
-    expect(core.calls.filter((c) => c.cmd === "recette_product_rename")).toHaveLength(1);
-    expect(app.find(".product__title").text()).toBe("Boutique en ligne");
+    core.failNext("recette_product_rename", {
+      kind: "nameTaken",
+      message: "Le produit « Caisse » existe déjà.",
+    });
+    input.element.focus();
+    await input.setValue("Caisse");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(document.body.textContent).toContain("Le produit « Caisse » existe déjà.");
+    expect(title(app)).toBe("Boutique");
   });
 
   it("« Supprimer » retire le produit, « Annuler » le remet", async () => {
     const { app, core } = await withProducts();
     await clickRow(app, ".products__row--product", "Boutique");
-    await clickRow(app, ".product__head button", "Supprimer");
+    await fromMenu(app, "Supprimer");
     expect(core.recette.products[BOUTIQUE_TESTS]).toEqual([]);
     await clickRow(app, ".toast button", "Annuler");
     expect(core.recette.products[BOUTIQUE_TESTS]?.[0]?.name).toBe("Boutique");
@@ -252,7 +294,7 @@ describe("produits et versions : nouvelle version (6.1-c, PV2)", () => {
   it("propose le numéro suivant, après la dernière, ses contrats repris ; crée à la place choisie", async () => {
     const { app, core } = await withProducts();
     await clickRow(app, ".products__row--product", "Boutique");
-    await clickRow(app, ".product__head button", "+ Version");
+    await clickRow(app, ".product .page-bar button", "+ Version");
     const dialog = app.find("dialog[open]");
     expect(dialog.text()).toContain("Nouvelle version · Boutique");
     const [number, label] = dialog.findAll("input[type='text']");
@@ -278,7 +320,7 @@ describe("produits et versions : nouvelle version (6.1-c, PV2)", () => {
   it("un numéro déjà pris est refusé dans la fenêtre", async () => {
     const { app } = await withProducts();
     await clickRow(app, ".products__row--product", "Boutique");
-    await clickRow(app, ".product__head button", "+ Version");
+    await clickRow(app, ".product .page-bar button", "+ Version");
     const dialog = app.find("dialog[open]");
     await dialog.find("input[type='text']").setValue("V3");
     await dialog.find("form").trigger("submit");
@@ -293,15 +335,19 @@ describe("produits et versions : une version (6.1-b, PV3)", () => {
   it("montre sa position, ses contrats ; « Marquer livrée » pose la date du jour", async () => {
     const { app, core } = await withProducts();
     await clickRow(app, ".products__row--version", "v3");
-    expect(app.find(".product__title").text()).toBe("Boutique v3");
+    expect(title(app)).toBe("v3");
+    expect(app.get(".product .page-bar__crumbs").text()).toBe("Boutique ›");
     expect(app.find(".product__facts").text()).toContain("après Lot remboursement · avant v3.1");
     expect(app.find(".product__facts").text()).toContain("commandes v2.4.0");
-    await clickRow(app, ".product__head button", "Marquer livrée");
+    await clickRow(app, ".product .page-bar button", "Marquer livrée");
     const v3 = core.recette.products[BOUTIQUE_TESTS]?.[0]?.versions[3];
     expect(v3?.state).toBe("delivered");
     expect(v3?.delivered).toBe("2026-12-09");
-    expect(app.find(".product__head").text()).toContain("livrée");
-    expect(app.find(".product__head").text()).toContain("Remettre en cours");
+    expect(app.get(".product .page-bar").text()).toContain("livrée");
+    // Livrée, elle n'a plus d'étape suivante : revenir en arrière est sous « ⋯ ».
+    expect(app.find(".product .page-bar .button--primary").exists()).toBe(false);
+    await fromMenu(app, "Remettre en cours");
+    expect(core.recette.products[BOUTIQUE_TESTS]?.[0]?.versions[3]?.state).toBe("inProgress");
   });
 
   it("ce qui s'applique : la version retenue de chaque test, et pourquoi", async () => {
@@ -314,14 +360,12 @@ describe("produits et versions : une version (6.1-b, PV3)", () => {
     await flushPromises();
     await clickRow(app, ".products__row--version", "v3");
     await flushPromises();
-    const table = app.findAll(".product__table").at(-1);
-    const cells = table?.findAll("tbody td").map((td) => td.text());
+    const cells = app.findAll(".product__applied tbody td").map((td) => td.text());
     expect(cells).toEqual(["Clients", "v2v3.1", "✓ v2", "placé avant v3"]);
     await clickRow(app, ".products__row--version", "v3.1");
     await flushPromises();
-    expect(app.find(".product__title").text()).toBe("Boutique v3.1");
-    const after = app.findAll(".product__table").at(-1);
-    expect(after?.findAll("tbody td").map((td) => td.text())).toEqual([
+    expect(title(app)).toBe("v3.1");
+    expect(app.findAll(".product__applied tbody td").map((td) => td.text())).toEqual([
       "Clients",
       "v2v3.1",
       "✓ v3.1",

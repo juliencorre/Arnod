@@ -48,18 +48,96 @@ h2 {
 }
 
 /*
+ * Bouton sans habillage : la police de l'interface, pas celle du navigateur (13,33 px). Comme les
+ * champs, sans priorité : un composant qui style son bouton l'emporte.
+ */
+:where(button) {
+  font: inherit;
+}
+
+/* Deux graisses, 400 et 600 : celle du navigateur pour ces balises est 700. */
+:where(h1, h2, h3, h4, b, strong, th) {
+  font-weight: 600;
+}
+
+/* La taille d'un titre vient de l'échelle, posée par sa classe ; jamais celle du navigateur. */
+:where(h1, h2, h3, h4) {
+  font-size: inherit;
+}
+
+/*
  * Champ de texte : le gabarit commun (docs/design-system/components/Field), pour qu'aucun ne garde
  * le style du navigateur. `:where` n'a aucune priorité : un composant qui style son champ l'emporte.
  */
 :where(input:not([type="checkbox"], [type="radio"]), textarea) {
   box-sizing: border-box;
   min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
+  padding: 0 0.625rem;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   font: inherit;
   color: var(--color-text);
   background-color: var(--color-surface);
+}
+
+/* Sur une ligne, la hauteur du champ place le texte ; sur plusieurs, il s'écarte du cadre. */
+:where(textarea) {
+  padding-block: 0.3125rem;
+}
+
+:where(input:not([type="checkbox"], [type="radio"]), textarea, select):disabled {
+  color: var(--color-muted);
+  background-color: var(--color-chip);
+  cursor: default;
+}
+
+/* Une valeur refusée : le cadre le dit, à côté du message du champ. */
+:where(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+/*
+ * Champ discret : il se lit comme un texte, son cadre paraît au survol et au focus (nom écrit sur
+ * place, description, cellule d'un tableau).
+ */
+.field--quiet:not(:hover, :focus, [aria-invalid="true"]) {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+/*
+ * Groupe d'un champ : le cadre et le contour de focus sont les siens ; le champ, `field--bare`, n'en
+ * a pas et prend sa hauteur (adresse d'une requête, « Essayer une étape », paires en texte).
+ */
+.field-group {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--control-md);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+}
+
+.field-group:has(.field--bare:focus) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.field-group:has(.field--bare[aria-invalid="true"]) {
+  border-color: var(--color-danger);
+}
+
+.field--bare {
+  align-self: stretch;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.field--bare:focus {
+  outline: none;
 }
 
 /*
@@ -70,7 +148,7 @@ select {
   box-sizing: border-box;
   min-height: var(--control-md);
   padding: 0 1.75rem 0 0.625rem;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   font: inherit;
   color: var(--color-text);
@@ -99,8 +177,38 @@ select {
 }
 
 /*
- * Case à cocher : la couleur d'accent et une coche foncée (7:1), comme l'interrupteur ; la case
- * native du système tirait sur le bleu.
+ * Libellé d'un champ, relié par `for`, ou légende d'un groupe : plus discret que la valeur (design
+ * system, « Field »). `.field-label` : le même là où rien ne se relie. Un `<label>` qui enveloppe sa
+ * case est une réponse, en texte courant.
+ */
+:where(label[for], legend),
+.field-label {
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-small);
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+/* Titre d'un groupe de réglages : une question, ou plusieurs champs. */
+.field-label--title {
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* En-tête d'un bloc dans un volet : « Corps », « À disposition ». */
+.caption {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+
+/*
+ * Case à cocher : la couleur d'accent et une coche foncée (7:1) ; la case native du système tirait
+ * sur le bleu.
  */
 input[type="checkbox"] {
   display: inline-grid;
@@ -138,12 +246,17 @@ input[type="radio"]:checked {
   background: var(--color-accent);
 }
 
-input[type="radio"]:checked::after {
+/* Présent dans les deux états : la ligne de base, donc l'alignement au texte, ne change pas. */
+input[type="radio"]::after {
   width: 0.375rem;
   height: 0.375rem;
   border-radius: var(--radius-pill);
   background: var(--color-accent-text);
   content: "";
+}
+
+input:is([type="radio"], [type="checkbox"]):not(:checked)::after {
+  visibility: hidden;
 }
 
 input[type="radio"]:disabled {
@@ -161,7 +274,7 @@ input[type="checkbox"]:checked {
   background: var(--color-accent);
 }
 
-input[type="checkbox"]:checked::after {
+input[type="checkbox"]::after {
   width: 0.25rem;
   height: 0.5rem;
   margin-top: -0.125rem;
@@ -193,16 +306,41 @@ input[type="search"]::-webkit-search-decoration {
   appearance: none;
 }
 
-/* Mouvement réduit à la demande du système (AC8) : transitions et animations quasi immédiates. */
+/*
+ * Mouvement réduit à la demande du système (AC8) : aucune transition, animations quasi immédiates.
+ * Une durée minuscule ne suffit pas : `transition-property` vaut `all`, chaque élément en lancerait
+ * une à chaque propriété qui change.
+ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
+    transition: none !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Bouton écrit comme un lien, dans un texte, un tableau ou au bout d'un titre. */
+.link {
+  min-height: var(--control-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  color: var(--color-link);
+  background: none;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 /* Texte réservé aux lecteurs d'écran. */
@@ -216,6 +354,287 @@ input[type="search"]::-webkit-search-decoration {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/*
+ * Page d'un onglet (docs/plan-meme-barre.md) : sa barre et ses onglets (`PageBar`, `TabRow`) restent
+ * en haut, son contenu défile dessous. Une liste et son détail défilent chacun de leur côté : une
+ * telle page n'a pas de `.page__body`.
+ */
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.page__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  padding: 1rem 1.25rem;
+  overflow: auto;
+}
+
+.page__body > * {
+  flex: none;
+}
+
+/* Une liste et le détail de l'élément choisi : à l'étroit, l'une au-dessus de l'autre. */
+.page__split {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background-color: var(--color-surface);
+}
+
+.page__list {
+  box-sizing: border-box;
+  flex: none;
+  width: clamp(13rem, 26%, 20rem);
+  padding: 0.5rem;
+  border-right: 1px solid var(--color-border);
+  overflow: auto;
+}
+
+/* Un élément de cette liste : toute la ligne le choisit. */
+.page__item {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-md);
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  text-align: left;
+  color: var(--color-text);
+  background: none;
+  cursor: pointer;
+}
+
+.page__item:hover {
+  background-color: var(--color-chip);
+}
+
+.page__item[aria-current="true"] {
+  font-weight: 600;
+  background-color: var(--color-accent-soft);
+}
+
+.page__item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.page__detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Ce que l'on sait de l'élément choisi, au bord droit d'un contenu plus large que lui. */
+.page__side {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: clamp(16rem, 32%, 22rem);
+  padding: 1rem 1.25rem;
+  border-left: 1px solid var(--color-border);
+  overflow: auto;
+}
+
+.page__side > * {
+  flex: none;
+}
+
+.page__split--stacked {
+  flex-direction: column;
+}
+
+.page__split--stacked > .page__list {
+  width: auto;
+  max-height: 40%;
+  border-right: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* Un contenu et son côté défilent ensemble, l'un sous l'autre. */
+.page__split--stacked:has(> .page__side) {
+  overflow: auto;
+}
+
+.page__split--stacked:has(> .page__side) > * {
+  flex: none;
+  width: auto;
+  overflow: visible;
+}
+
+.page__split--stacked > .page__side {
+  border-top: 1px solid var(--color-border);
+  border-left: 0;
+}
+
+/* Titre d'une partie : son nom, combien elle a d'éléments, puis son aide ou sa commande. */
+.page__part {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  min-height: var(--control-xs);
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.page__part > :is(h2, h3, h4) {
+  margin: 0;
+  font: inherit;
+}
+
+.page__count {
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+/* Ce qu'il faut savoir d'un élément, sur une ligne : chaque nom au-dessus de sa valeur. */
+.page__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin: 0;
+}
+
+.page__facts dt {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.page__facts dd {
+  margin: 0.125rem 0 0;
+}
+
+/* Un nom technique et sa version : un contrat, une version métier. */
+.page__chip {
+  display: inline-block;
+  margin-right: 0.375rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-sm);
+  font: var(--text-caption) var(--font-mono);
+  white-space: nowrap;
+  color: var(--color-text);
+  background-color: var(--color-chip);
+}
+
+/* Un tableau ou un bloc posé sur le fond de la page. */
+.page__card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  overflow: auto;
+}
+
+/* Tête d'un bloc : son nom, puis, au bord droit (`.page__end`), ce qui le précise. */
+.page__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  min-height: var(--control-lg);
+  margin: 0;
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+  background-color: var(--color-chip);
+}
+
+.page__head > :is(h2, h3, h4) {
+  margin: 0;
+  font: inherit;
+}
+
+.page__end {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+/* Ce qu'il faut savoir, ou confirmer, avant d'aller plus loin. */
+.page__notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-accent-soft);
+}
+
+.page__notice > :first-child {
+  flex: 1 1 16rem;
+}
+
+/* Ce qui a échoué et arrête la suite. */
+.page__notice--ko {
+  border-color: var(--color-danger);
+  background-color: var(--color-danger-soft);
+}
+
+.page__muted {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.page__error {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+/* Tableau d'une page : en-têtes sur fond estompé, lignes de 40 px séparées d'un trait. */
+.page__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.page__table :is(th, td) {
+  box-sizing: border-box;
+  height: var(--control-lg);
+  padding: 0.25rem 0.5rem;
+  font-weight: 400;
+  text-align: left;
+}
+
+.page__table :is(th, td):first-child {
+  padding-left: 1rem;
+}
+
+.page__table :is(th, td):last-child {
+  padding-right: 1rem;
+}
+
+.page__table thead th {
+  height: var(--control-md);
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+  background-color: var(--color-chip);
+}
+
+.page__table tbody tr {
+  border-top: 1px solid var(--color-border);
 }
 
 /*
@@ -261,6 +680,377 @@ input[type="search"]::-webkit-search-decoration {
   font-size: var(--text-small);
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* src/components/ui/PageBar.vue */
+/*
+ * Chaque élément part de sa largeur utile (`flex-basis`) et grandit jusqu'à celle de son texte
+ * (`max-width: max-content`), le titre d'abord ; une seconde ligne ne sert que si ces largeurs utiles
+ * ne tiennent pas sur la première.
+ */
+.page-bar {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+}
+
+.page-bar__crumbs {
+  display: flex;
+  flex: 10 1 5rem;
+  align-items: center;
+  max-width: max-content;
+  font-size: var(--text-small);
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+
+.page-bar__crumb {
+  flex: 0 1 auto;
+  min-width: 1.5rem;
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.page-bar__crumb--link {
+  min-height: var(--control-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.page-bar__crumb--link:hover {
+  text-decoration: underline;
+  color: var(--color-text);
+}
+
+.page-bar__crumb--link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.page-bar__separator {
+  flex: none;
+  white-space: pre;
+}
+
+.page-bar__separator + .page-bar__crumb {
+  margin-left: 0.25rem;
+}
+
+.page-bar__code {
+  flex: none;
+  padding: 0.0625rem 0.4375rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  white-space: nowrap;
+  background-color: var(--color-surface);
+}
+
+.page-bar__title {
+  display: flex;
+  flex: 1000 1 12rem;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--control-sm);
+  max-width: max-content;
+  margin: 0;
+  font-size: var(--text-body-large);
+  font-weight: 600;
+}
+
+/* Le champ a une marge intérieure : son texte reste aligné sur celui d'un titre simple. */
+.page-bar__title--field {
+  margin-left: -0.25rem;
+}
+
+/* Un titre à saisir (`title`) prend la place libre. */
+.page-bar__title--entry {
+  max-width: none;
+}
+
+/* Un état se lit en entier ; un simple fait se coupe. */
+.page-bar > .fact--muted {
+  flex: 10 1 5rem;
+  max-width: max-content;
+}
+
+.page-bar__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Les commandes restent ensemble, au bord droit, sur la première ligne ou la seconde. */
+.page-bar__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem 0.5rem;
+  margin-left: auto;
+}
+
+.page-bar__end > button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* src/components/ui/EditableTitle.vue */
+/* Le champ prend la largeur de son texte : un calque invisible (::after) donne la taille. */
+.editable-title {
+  position: relative;
+  display: inline-block;
+  min-width: 2ch;
+  max-width: 100%;
+  font-size: var(--text-body-large);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.editable-title::after,
+.editable-title__input {
+  padding: 0.125rem 0.25rem;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: pre;
+}
+
+.editable-title::after {
+  content: attr(data-value);
+  display: block;
+  visibility: hidden;
+  border: 1px solid transparent;
+  overflow: hidden;
+}
+
+/* Posé sur le calque : sa largeur propre, celle de quelques lettres, laisserait un blanc après « v2 ». */
+.editable-title__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  color: inherit;
+  text-overflow: ellipsis;
+}
+
+.editable-title--readonly {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.125rem 0.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* src/components/ui/BarFact.vue */
+.fact {
+  flex: 0 1 auto;
+  min-width: 1.5rem;
+  overflow: hidden;
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+
+.fact--link {
+  min-height: var(--control-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+.fact--link:hover {
+  text-decoration: underline;
+}
+
+.fact--link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Un résultat se lit d'abord ; un simple fait reste en texte courant. */
+.fact--ok,
+.fact--ko,
+.fact--running,
+.fact--link {
+  font-weight: 600;
+}
+
+.fact--ok {
+  color: var(--color-success);
+}
+
+.fact--ko {
+  color: var(--color-danger);
+}
+
+.fact--running {
+  color: var(--color-link);
+}
+
+.fact__ago {
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+/* src/components/ui/StateTag.vue */
+.state-tag {
+  display: inline-block;
+  flex: none;
+  padding: 0.0625rem 0.5rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+  font-weight: 400;
+  white-space: nowrap;
+  color: var(--color-muted);
+  background-color: var(--color-chip);
+}
+
+.state-tag--current {
+  color: var(--color-text);
+  background-color: var(--color-accent-soft);
+}
+
+.state-tag--ok {
+  color: var(--color-success);
+  background-color: var(--color-success-soft);
+}
+
+.state-tag--ko {
+  color: var(--color-danger);
+  background-color: var(--color-danger-soft);
+}
+
+/* src/components/ui/OutcomeBar.vue */
+.outcome-bar {
+  display: flex;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-border);
+}
+
+.outcome-bar__passed {
+  background-color: var(--color-success);
+}
+
+.outcome-bar__failed {
+  background-color: var(--color-danger);
+}
+
+/* src/components/ui/TabRow.vue */
+.tab-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* Ce qui suit les onglets d'une page passe sous eux plutôt que de les couper. */
+.tab-row--page {
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding: 0 1.25rem;
+  background-color: var(--color-surface);
+}
+
+.tab-row--page > * {
+  margin-block: 0.25rem;
+}
+
+/* Les onglets prennent la hauteur de la rangée ; ceux qui débordent défilent ; leur marge laisse la place du contour de focus. */
+.tab-row__tabs {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 0.8125rem;
+  min-width: 0;
+  min-height: 2.25rem;
+  margin-inline: -0.25rem;
+  padding-inline: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  align-self: stretch;
+}
+
+.tab-row__tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab-row__tab {
+  flex: none;
+  margin-inline: -0.25rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+  color: var(--color-muted);
+  background: none;
+  cursor: pointer;
+  align-self: stretch;
+}
+
+.tab-row__tab:hover {
+  color: var(--color-text);
+}
+
+.tab-row__tab--empty {
+  color: var(--color-subtle);
+}
+
+/* Trait sous le texte seul, à sa largeur. */
+.tab-row__tab[aria-selected="true"] {
+  font-weight: 600;
+  color: var(--color-text);
+  background: linear-gradient(var(--color-accent), var(--color-accent)) content-box no-repeat
+    bottom / 100% 2px;
+}
+
+.tab-row__count {
+  margin-left: 0.25rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  background: var(--color-chip);
+}
+
+.tab-row__count--ok,
+.tab-row__count--ko {
+  font-weight: 600;
+}
+
+.tab-row__count--ok {
+  color: var(--color-success);
+  background: var(--color-success-soft);
+}
+
+.tab-row__count--ko {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.tab-row__tab:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 
 /* src/components/ui/BaseButton.vue */
@@ -341,8 +1131,8 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 .button--link {
-  min-height: 0;
-  padding: 0.25rem 0;
+  min-height: var(--control-xs);
+  padding: 0;
   color: var(--color-link);
   background: none;
 }
@@ -351,89 +1141,212 @@ input[type="search"]::-webkit-search-decoration {
   text-decoration: underline;
 }
 
-/* src/components/ui/ToggleSwitch.vue */
-.toggle {
+/* src/components/ui/MenuButton.vue */
+.menu-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.menu-button__caret {
+  font-size: var(--text-caption);
+}
+
+/* src/components/ui/SplitButton.vue */
+.split {
   display: inline-flex;
+  flex: none;
+}
+
+.split__main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.split__other {
+  min-width: 1.875rem;
+  padding: 0;
+  border-left-width: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  font-size: var(--text-caption);
+}
+
+/* Un trait sépare les deux moitiés : en contour, c'est le bord de l'action ; en plein, il se trace ici. */
+.split__other.button--primary {
+  position: relative;
+}
+
+.split__other.button--primary::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: color-mix(in srgb, currentColor 35%, transparent);
+  content: "";
+}
+
+/* Les deux moitiés forment un seul bouton : aucune ne se réduit seule sous le doigt. */
+.split .split__main:active,
+.split .split__other:active {
+  transform: none;
+}
+
+.split__main:focus-visible,
+.split__other:focus-visible {
+  z-index: 1;
+}
+
+/* src/components/ui/MoreMenu.vue */
+.more {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 0.625rem;
+  justify-content: center;
+  min-width: var(--control-sm);
+  min-height: var(--control-sm);
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  font-size: var(--text-body-large);
+  line-height: 1;
+  color: var(--color-muted);
+  background: none;
   cursor: pointer;
 }
 
-.toggle--disabled {
-  cursor: not-allowed;
+.more--edge {
+  margin-right: -0.375rem;
 }
 
-.toggle__switch {
-  position: relative;
-  flex: none;
-  width: 2.25rem;
-  box-sizing: border-box;
-  height: 1.25rem;
-  padding: 0;
-  border: 1px solid var(--color-border-control);
+.more:is(:hover, [aria-expanded="true"]) {
+  color: var(--color-text);
+  background-color: var(--color-chip);
+}
+
+.more:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.more__count {
+  margin-left: 0.25rem;
+  padding: 0 0.375rem;
   border-radius: var(--radius-pill);
+  font-size: var(--text-caption);
+  line-height: 1.5;
   background: var(--color-chip);
-  cursor: inherit;
-  transition: background-color 140ms var(--ease-out);
 }
 
-.toggle__switch:hover:not(:disabled) {
-  border-color: var(--color-muted);
+/* src/components/ui/IconButton.vue */
+.icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--color-muted);
+  background: none;
+  cursor: pointer;
 }
 
-.toggle__switch[aria-checked="true"] {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
+.icon-button svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.toggle__switch:disabled {
-  opacity: 0.55;
+/* Ce qu'elle ouvre est montré : l'état reste visible. */
+.icon-button--on {
+  color: var(--color-link);
+  background-color: var(--color-accent-soft);
 }
 
-/* Activé mais non modifiable (workspace déjà par défaut) : l'état reste lisible. */
-.toggle__switch[aria-checked="true"]:disabled {
-  opacity: 0.8;
+.icon-button:hover {
+  color: var(--color-text);
+  background-color: var(--color-chip);
 }
 
-.toggle__switch:focus-visible {
+.icon-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.icon-button:disabled {
+  color: var(--color-subtle);
+  background: none;
+  cursor: default;
+}
+
+/* src/components/ui/HelpButton.vue */
+.help {
+  display: inline-flex;
+  flex: none;
+}
+
+.help__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-muted);
+  background: none;
+  cursor: pointer;
+}
+
+.help__button:is(:hover, [aria-expanded="true"]) {
+  color: var(--color-text);
+  background-color: var(--color-chip);
+}
+
+.help__button:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
-.toggle__thumb {
-  position: absolute;
-  top: calc(0.125rem - 1px);
-  left: calc(0.125rem - 1px);
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
+.help__text {
+  position: fixed;
+  z-index: 20;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 1rem));
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-body);
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  color: var(--color-text);
   background: var(--color-surface);
-  box-shadow: 0 0 0 1px var(--color-border-control);
-  transition: transform 200ms var(--ease-settle);
+  box-shadow: var(--shadow-popover);
 }
 
-.toggle__switch[aria-checked="true"] .toggle__thumb {
-  transform: translateX(1rem);
-  box-shadow: 0 0 0 1px var(--color-link);
+.help__text p {
+  margin: 0;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .toggle__switch:active:not(:disabled) .toggle__thumb {
-    scale: 0.9;
-  }
+.help__text p + p {
+  margin-top: 0.5rem;
 }
 
 /* src/components/ui/SearchInput.vue */
 .search {
-  box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .search::placeholder {
@@ -447,8 +1360,11 @@ input[type="search"]::-webkit-search-decoration {
 
 /* src/components/ui/SegmentedControl.vue */
 .segments {
+  box-sizing: border-box;
   display: inline-flex;
   flex: none;
+  flex-wrap: wrap;
+  max-width: 100%;
   padding: 2px;
   border-radius: var(--radius-md);
   background: var(--color-chip);
@@ -458,35 +1374,131 @@ input[type="search"]::-webkit-search-decoration {
   position: relative;
   display: inline-flex;
   align-items: center;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0 0.625rem;
+  border: 0;
   border-radius: calc(var(--radius-md) - 2px);
   font-size: var(--text-small);
   white-space: nowrap;
   color: var(--color-muted);
+  background: none;
   cursor: pointer;
+  gap: 0.375rem;
 }
 
 .segments__item:hover {
   color: var(--color-text);
 }
 
-.segments__item:has(:checked) {
+.segments__item:is(:has(:checked), [aria-pressed="true"]) {
   font-weight: 600;
   color: var(--color-text);
   background: var(--color-surface);
   box-shadow: inset 0 0 0 1px var(--color-border-strong);
 }
 
-.segments__item:has(:focus-visible) {
+.segments__item:is(:focus-visible, :has(:focus-visible)) {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
 
 @media (forced-colors: active), (prefers-contrast: more) {
-  .segments__item:has(:checked) {
+  .segments__item:is(:has(:checked), [aria-pressed="true"]) {
     outline: 1px solid currentColor;
   }
+}
+
+/* src/components/ui/ChoiceGroup.vue */
+.choice-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice-group__question {
+  margin-bottom: 0.375rem;
+}
+
+.choice-group__options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.choice-group__answer {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-height: var(--control-xs);
+  cursor: pointer;
+}
+
+.choice-group__answer:has(:disabled) {
+  color: var(--color-subtle);
+  cursor: default;
+}
+
+.choice-group__answer input {
+  margin-top: 0.125rem;
+}
+
+.choice-group__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.choice-group__label--mono {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+}
+
+.choice-group__hint {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+/* Sous le libellé, à son bord gauche. */
+.choice-group__more {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0.25rem 0 0.25rem 1.5rem;
+}
+
+.choice-group__more:empty {
+  display: none;
+}
+
+.choice-group--cards .choice-group__options {
+  flex-flow: row wrap;
+}
+
+.choice-group--cards .choice-group__option {
+  flex: 1 1 9rem;
+}
+
+.choice-group--cards .choice-group__answer {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.choice-group--cards .choice-group__answer:hover {
+  border-color: var(--color-border-control);
+}
+
+.choice-group--cards .choice-group__answer:has(:checked) {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent-soft);
+}
+
+.choice-group--cards .choice-group__label {
+  font-weight: 600;
 }
 
 /* src/components/ui/BaseMenu.vue */
@@ -593,6 +1605,7 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 .menu__check {
+  flex: none;
   width: 1rem;
   text-align: center;
 }
@@ -733,6 +1746,11 @@ input[type="search"]::-webkit-search-decoration {
   overflow-y: auto;
 }
 
+.dialog__body:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
 .dialog__title {
   margin: 0;
   font-size: var(--text-title);
@@ -780,6 +1798,7 @@ input[type="search"]::-webkit-search-decoration {
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
+  align-items: center;
 }
 
 /* src/components/ui/ToastHost.vue */
@@ -812,6 +1831,7 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 .toast__action {
+  min-height: var(--control-sm);
   flex: none;
   padding: 0.25rem 0.5rem;
   border: none;
@@ -842,8 +1862,8 @@ input[type="search"]::-webkit-search-decoration {
   display: grid;
   flex: none;
   place-items: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
@@ -851,15 +1871,10 @@ input[type="search"]::-webkit-search-decoration {
   color: var(--color-toast-text);
   background: none;
   cursor: pointer;
-  opacity: 0.8;
 }
 
 .toast__close::before {
   content: "✕";
-}
-
-.toast__close:hover {
-  opacity: 1;
 }
 
 /* src/components/ui/SectionHeading.vue */
@@ -868,7 +1883,7 @@ input[type="search"]::-webkit-search-decoration {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
 }
 
 .section-head__toggle,
@@ -879,7 +1894,7 @@ input[type="search"]::-webkit-search-decoration {
   align-items: center;
   gap: 0.25rem;
   min-width: 0;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0 var(--tree-pad, 0.375rem) 0
     calc(var(--tree-pad, 0.375rem) + var(--tree-indent, 1.25rem));
   border: none;

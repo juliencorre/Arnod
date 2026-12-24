@@ -206,8 +206,8 @@ function openNew(): void {
 .reqs__tool {
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
@@ -264,8 +264,8 @@ function openNew(): void {
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   margin-left: calc((var(--tree-lead) - 1.5rem) / 2);
   padding: 0;
   border: 0;
@@ -280,7 +280,7 @@ function openNew(): void {
   align-items: center;
   gap: var(--tree-gap);
   width: 100%;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0 var(--tree-pad) 0
     calc(
       var(--tree-pad) + var(--tree-indent) * (2 + var(--depth, 0)) + var(--tree-lead) +

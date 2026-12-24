@@ -29,7 +29,7 @@ export function shownName(app: AppWrapper): string {
 
 /** Joue une entrée du « ⋯ » de la barre. */
 export async function barAction(app: AppWrapper, label: string): Promise<void> {
-  await click(app, ".contract-bar__more");
+  await click(app, ".contract-bar .page-bar__more");
   await click(app, '.contract-bar [role="menuitem"]', label);
 }
 

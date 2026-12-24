@@ -267,7 +267,7 @@ function itemsFor(contract: ContractSummary): MenuItem[] {
     ...(catalog.isInbox(props.projectId) && contract.deduced && contract.error === null
       ? [{ id: "file", label: "Ranger dans un projet…" }]
       : []),
-    { id: "delete", label: "Mettre à la corbeille", tone: "danger", separatorBefore: true },
+    { id: "delete", label: "Supprimer", tone: "danger", separatorBefore: true },
   ];
 }
 
@@ -348,7 +348,7 @@ const endpointItems = computed<MenuItem[]>(() => [
   { id: "duplicate", label: "Dupliquer" },
   // Lot J (4.1-g).
   { id: "copy-move", label: "Copier ou déplacer…" },
-  { id: "delete", label: "Mettre à la corbeille", tone: "danger", separatorBefore: true },
+  { id: "delete", label: "Supprimer", tone: "danger", separatorBefore: true },
 ]);
 
 /** Actions d'une opération qui n'a pas encore de requête (CG5). */
@@ -699,7 +699,9 @@ async function rename(name: string): Promise<void> {
                       "
                     >
                       <span class="crow__method" aria-hidden="true">{{ operation.method }}</span>
+                      {{ " " }}
                       <span class="crow__name" aria-hidden="true">{{ operation.path }}</span>
+                      {{ " " }}
                       <span
                         v-if="operation.requests.length === 0 && creatable(contract, operation)"
                         class="crow__hint"
@@ -765,6 +767,7 @@ async function rename(name: string): Promise<void> {
                             aria-hidden="true"
                             >{{ example.status ?? "—" }}</span
                           >
+                          {{ " " }}
                           <span class="crow__name" aria-hidden="true">{{
                             example.name || "Sans nom"
                           }}</span>
@@ -892,8 +895,8 @@ async function rename(name: string): Promise<void> {
 .contracts__tool {
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
@@ -978,7 +981,7 @@ async function rename(name: string): Promise<void> {
   align-items: center;
   gap: var(--tree-gap);
   width: 100%;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0 var(--tree-pad) 0 calc(var(--tree-pad) + var(--tree-indent) * 2);
   border: none;
   border-radius: var(--radius-md);
@@ -1024,7 +1027,7 @@ async function rename(name: string): Promise<void> {
   align-items: center;
   gap: var(--tree-gap);
   min-width: 0;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0;
   border: 0;
   background: none;
@@ -1090,6 +1093,7 @@ async function rename(name: string): Promise<void> {
 /* ⋯ du contrat : au survol, au focus ou sur le contrat ouvert dans un onglet ; caché, il ne prend
    aucune largeur (1.2-h : la version garde le bord droit). */
 .contract-row__more {
+  height: var(--control-xs);
   flex: none;
   width: 0;
   overflow: hidden;
@@ -1181,7 +1185,7 @@ span.crow__toggle {
   align-items: center;
   gap: var(--tree-gap);
   min-width: 0;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0;
   border: 0;
   background: none;
@@ -1239,6 +1243,7 @@ span.crow__toggle {
 /* ⋯ de l'endpoint : dans l'ordre de tabulation, visible au survol ou au focus ; caché, il ne
    prend aucune largeur (comme les actions d'un projet), le chemin garde sa place. */
 .crow__more {
+  height: var(--control-xs);
   flex: none;
   width: 0;
   overflow: hidden;

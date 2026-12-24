@@ -213,7 +213,7 @@ const items = computed<MenuItem[]>(() => {
   };
   const remove: MenuItem = {
     id: "delete",
-    label: "Mettre à la corbeille",
+    label: "Supprimer",
     tone: "danger",
     separatorBefore: true,
   };
@@ -260,7 +260,7 @@ const items = computed<MenuItem[]>(() => {
       { id: "copy-move-folder", label: "Copier ou déplacer vers…" },
       { id: "create-template", label: "Créer un template…" },
       { id: "copy-command", label: "Copier la commande" },
-      { id: "delete", label: "Supprimer le dossier", tone: "danger", separatorBefore: true },
+      { id: "delete", label: "Supprimer", tone: "danger", separatorBefore: true },
     ];
   }
   return [
@@ -798,6 +798,7 @@ function toggleFromChevron(): void {
         type="button"
         class="row__main"
         role="treeitem"
+        aria-haspopup="menu"
         :aria-expanded="node.kind === 'folder' ? isOpen : undefined"
         :aria-selected="isSelected || picked"
         :aria-level="depth + 1"
@@ -865,13 +866,15 @@ function toggleFromChevron(): void {
       </button>
       <!--
         AM39 (5.2-d) et AM36 : ▶ et « + » au survol d'un dossier ; X7 : ▶ aussi sur un test. Au
-        clavier, le menu ⋯ (Maj+F10), ou la vue du dossier et l'onglet du test.
+        clavier, le menu ⋯ (Maj+F10), ou la vue du dossier et l'onglet du test. Ces boutons sont à la
+        souris : pour un lecteur d'écran, un arbre ne contient que ses lignes, et leur menu.
       -->
       <button
         v-if="node.kind === 'folder'"
         type="button"
         class="row__tool"
         tabindex="-1"
+        aria-hidden="true"
         :aria-label="
           isTest ? `Exécuter le test ${node.name}` : `Exécuter les tests de ${node.name}`
         "
@@ -893,6 +896,7 @@ function toggleFromChevron(): void {
               class="row__tool"
               v-bind="attrs"
               tabindex="-1"
+              aria-hidden="true"
               :aria-label="`Ajouter dans ${node.name}`"
               :title="`Ajouter dans ${node.name}`"
             >
@@ -916,6 +920,7 @@ function toggleFromChevron(): void {
             v-bind="attrs"
             data-context-menu
             tabindex="-1"
+            aria-hidden="true"
             :aria-label="`Actions pour ${node.name}`"
           >
             ⋯
@@ -1038,7 +1043,7 @@ function toggleFromChevron(): void {
   align-items: center;
   gap: var(--tree-gap);
   min-width: 0;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0;
   border: 0;
   background: none;
@@ -1122,8 +1127,7 @@ function toggleFromChevron(): void {
 }
 
 .row__dirty {
-  font-size: 0.625rem; /* impeccable-disable-line design-system-font-size: glyphe ● de modification (exception R1 à R8) */
-  color: var(--color-accent);
+  font-size: var(--text-caption);
 }
 
 .row__invalid {
@@ -1155,6 +1159,7 @@ function toggleFromChevron(): void {
  */
 .row__tool,
 .row__more {
+  height: var(--control-xs);
   flex: none;
   width: 0;
   overflow: hidden;
@@ -1210,17 +1215,7 @@ function toggleFromChevron(): void {
   min-width: 0;
   min-height: var(--control-sm);
   padding: 0 0.375rem;
-  border: 1px solid var(--color-focus);
-  border-radius: var(--radius-md);
-  font: inherit;
   font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: var(--color-surface);
-}
-
-.row__input:focus {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 0;
 }
 
 /* Touches de la saisie, sous le champ, alignées sur le nom. */

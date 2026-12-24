@@ -89,7 +89,7 @@ describe("ajouter un contrat (C1 à C4)", () => {
     expect(app?.get(".contract-row").text()).toContain("Petstore");
     // 1.2-h : la version en texte estompé au bord droit, sans pastille ni « v ».
     expect(app?.get(".contract-row__version").text()).toBe("1.0.0");
-    expect(app?.get(".contract-bar__name").text()).toBe("Petstore");
+    expect(app?.get(".contract-bar .page-bar__name").text()).toBe("Petstore");
     expect(app?.get(".zone__tab-button[aria-selected='true']").text()).toContain("Petstore");
     expect(app?.get(".toast").text()).toContain("Contrat « Petstore » ajouté.");
   });
@@ -116,7 +116,7 @@ describe("ajouter un contrat (C1 à C4)", () => {
     await app?.get("dialog[open] input").setValue("Paiements");
     await app?.get("dialog[open] form").trigger("submit");
     await flushPromises();
-    expect(app?.get(".contract-bar__name").text()).toBe("Paiements");
+    expect(app?.get(".contract-bar .page-bar__name").text()).toBe("Paiements");
     expect(app?.get(".source__title").text()).toBe("Source");
     expect((app?.get(".source__editor").element as HTMLTextAreaElement).value).toContain(
       'title: "Paiements"',
@@ -137,7 +137,7 @@ describe("ajouter un contrat (C1 à C4)", () => {
       replace: null,
     });
     expect(app?.find("dialog[open]").exists()).toBe(false);
-    expect(app?.get(".contract-bar__name").text()).toBe("Petstore");
+    expect(app?.get(".contract-bar .page-bar__name").text()).toBe("Petstore");
   });
 });
 
@@ -200,7 +200,7 @@ describe("page du contrat (C5, C6, C10)", () => {
 
     await chip?.trigger("click");
     await flushPromises();
-    expect(app?.get(".contract-bar__name").text()).toBe("Petstore");
+    expect(app?.get(".contract-bar .page-bar__name").text()).toBe("Petstore");
     // La page du contrat s'ouvre sur cet endpoint (docs/plan-contrat-une-page.md, CO7).
     expect(core.calls.filter((c) => c.cmd === "layout_open_selection").at(-1)?.args).toEqual({
       content: { kind: "contract", projectId: BOUTIQUE_TESTS, path: "contracts/petstore.yaml" },
@@ -267,9 +267,9 @@ describe("page du contrat (C5, C6, C10)", () => {
       confirmed: false,
     });
     // Le run reste dans la page (docs/plan-contrat-une-page.md, CO5) ; la barre y mène.
-    expect(app?.find(".run__title").exists()).toBe(false);
+    expect(app?.find(".run").exists()).toBe(false);
     await click(app as AppWrapper, ".contract-bar__last");
-    expect(app?.get(".run__title").text()).toContain("Contrats de service / Petstore /");
+    expect(app?.get(".run .page-bar__crumbs").text()).toContain("Petstore");
     expect(app?.findAll(".run__item")).toHaveLength(3);
   });
 });
@@ -278,7 +278,7 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
   it("3.1-e : le chemin du fichier est hors de l'en-tête, en infobulle du nom", async () => {
     await setup(true);
     await openContract(app as AppWrapper);
-    const name = app?.get(".contract-bar__name");
+    const name = app?.get(".contract-bar .page-bar__name");
     expect(name?.text()).toBe("Petstore");
     expect(name?.attributes("title")).toBe("contracts/petstore.yaml · OpenAPI 3.0.3");
     expect(app?.get(".contract-bar").text()).not.toContain("contracts/petstore.yaml");
@@ -339,7 +339,7 @@ describe("contrat selon 3.1-e et 3.1-g", () => {
       environment: "Local",
     });
     // Depuis la barre latérale, le run s'ouvre dans son onglet, comme avant.
-    expect(app?.get(".run__title").text()).toContain("Contrats de service / Petstore /");
+    expect(app?.get(".run .page-bar__crumbs").text()).toContain("Petstore");
   });
 
   it("3.1-g : sans environnement actif, l'exécution le dit au lieu de ne rien faire", async () => {
@@ -455,7 +455,7 @@ describe("source et suppression (C9, C11)", () => {
 
     await app?.get('[aria-label="Actions pour le contrat Petstore"]').trigger("click");
     await flushPromises();
-    await click(app as AppWrapper, '[role="menuitem"]', "Mettre à la corbeille");
+    await click(app as AppWrapper, '[role="menuitem"]', "Supprimer");
 
     expect(core.calls.find((c) => c.cmd === "contract_delete")?.args).toMatchObject({
       permanent: false,

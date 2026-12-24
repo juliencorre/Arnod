@@ -99,7 +99,7 @@ describe("étape SOAP d'un test (4.3-f)", () => {
 
   it("SO5 : « + Étape », nature SOAP, service WSDL et opération, puis la ligne « SOAP »", async () => {
     const core = await openTest();
-    await click(page(), ".add__other");
+    await click(page(), ".split__other");
     const input = page().get(".picker__input");
     await input.setValue("soap");
     await input.trigger("keydown", { key: "Enter" });

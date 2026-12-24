@@ -6,6 +6,7 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { rawSource } from "./css";
 import type { FakeCore } from "./fakeCore";
 import { newRequest } from "./fakeWorkbench";
 import type { AppWrapper } from "./mountApp";
@@ -67,7 +68,7 @@ describe("menu d'un dossier et outils au survol (AM36, AM39 ; 4.1-a, 5.2-d)", ()
       "Copier ou déplacer vers…",
       "Créer un template…",
       "Copier la commande",
-      "Supprimer le dossier",
+      "Supprimer",
     ]);
     // « Nouveau ▸ » porte le titre « Dans le dossier « … » » et les raccourcis.
     await menu.get('[role="menuitem"]').trigger("keydown", { key: "ArrowRight" });
@@ -167,15 +168,22 @@ describe("vue d'un dossier (AM37, 4.1-a bis)", () => {
     });
     if (!app) throw new Error("application absente");
     // Étude des parcours (T5) : un fil court, le titre modifiable, ce que range le dossier.
-    expect(app.get(".folder__crumbs").text()).toBe("Référentiel de tests ›");
-    expect((app.get(".folder__title input").element as HTMLInputElement).value).toBe("commandes");
-    expect(app.get(".folder__summary").text()).toBe("1 test · 1 requête libre");
-    const rows = app.findAll(".folder__row").map((row) =>
-      row
-        .findAll("td")
-        .map((td) => td.text())
-        .slice(1),
+    expect(app.get(".folder .page-bar__crumbs").text()).toBe("boutique-tests ›");
+    expect((app.get(".folder .page-bar__title input").element as HTMLInputElement).value).toBe(
+      "commandes",
     );
+    expect(app.get(".folder__summary").text()).toBe("1 test · 1 requête libre");
+    const rows = app
+      .findAll(".folder__row")
+      .map((row) =>
+        [
+          ".folder__num",
+          "td:nth-child(3)",
+          ".folder__name",
+          ".folder__contents",
+          ".folder__result",
+        ].map((cell) => row.get(cell).text()),
+      );
     expect(rows).toEqual([
       ["1", "test", "v2", "2 étapes", "—"],
       ["2", "DELETE", "Annuler", "—", "—"],
@@ -185,10 +193,31 @@ describe("vue d'un dossier (AM37, 4.1-a bis)", () => {
     expect(core.workbench.collapsed).toContain("commandes");
   });
 
-  it("« + Sous-dossier » et « + Test » nomment sur place, « ▶ Exécuter le dossier » lance le run", async () => {
+  it("à l'étroit, ce que contient un test passe à côté de son nom : la colonne laisse sa place", async () => {
+    await openView();
+    if (!app) throw new Error("application absente");
+    // Une requête ne contient rien : seul le test le répète à côté de son nom.
+    const beside = app.findAll(".folder__row").map((row) => {
+      const text = row.find(".folder__cell .folder__inside");
+      return text.exists() ? text.text() : null;
+    });
+    expect(beside).toEqual(["2 étapes", null]);
+    // Jamais les deux à la fois : la colonne en large, le texte à côté du nom à l'étroit.
+    const css = rawSource("src/components/zones/FolderTab.vue").split(
+      "@container (max-width: 28rem)",
+    );
+    expect(css).toHaveLength(2);
+    expect(css[0]).toMatch(/\.folder__inside \{\s*display: none;/);
+    expect(css[1]).toMatch(
+      /^ \{\s*\.folder__contents \{\s*display: none;\s*\}\s*\.folder__inside \{\s*display: inline;/,
+    );
+  });
+
+  it("« Nouveau sous-dossier » et « + Test » nomment sur place, « ▶ Exécuter le dossier » lance le run", async () => {
     const core = await openView();
     if (!app) throw new Error("application absente");
-    await click(app, ".folder button", "+ Sous-dossier");
+    await click(app, '.folder [aria-label="Actions du dossier commandes"]');
+    await click(app, '[role="menuitem"]', "Nouveau sous-dossier");
     const field = app.get(".folder__create input");
     expect(document.activeElement).toBe(field.element);
     await field.setValue("erreurs");

@@ -14,7 +14,12 @@ import {
   workspace,
 } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
-import { chooseWorkspace, chooseWorkspaceCommand } from "../switcher";
+import {
+  chooseWorkspace,
+  chooseWorkspaceCommand,
+  currentWorkspace,
+  workspaceTitle,
+} from "../switcher";
 
 let wrapper: AppWrapper | undefined;
 
@@ -63,7 +68,8 @@ describe("vue d'un workspace (2a, W3, W7)", () => {
     wrapper = await mountApp();
 
     expect(cardNames(wrapper)).toEqual(["boutique-tests", "auth-sso"]);
-    expect(wrapper.get("main .workspace-home__heading").text()).toBe("Boutique2 projets");
+    expect(workspaceTitle(wrapper)).toBe("Boutique");
+    expect(wrapper.get("main .workspace-home__summary").text()).toBe("2 projets");
     const filled = wrapper.findAll("main .button--primary").map((b) => b.text());
     expect(filled).toEqual(["+ Nouveau projet"]);
     await wrapper.get(".workspace-home__more").trigger("click");
@@ -81,71 +87,78 @@ describe("vue d'un workspace (2a, W3, W7)", () => {
     expect(sidebarProjects).toEqual(["boutique-tests", "auth-sso"]);
   });
 
-  it("renomme le workspace sur place, avec l'erreur du cœur", async () => {
+  /** Nom du workspace dans le titre de sa page, modifiable sur place. */
+  const nameField = () => {
+    const field = wrapper?.get<HTMLInputElement>('main h1 [aria-label="Nom du workspace"]');
+    if (!field) throw new Error("nom du workspace introuvable");
+    return field;
+  };
+
+  it("« Renommer » met le curseur dans le nom ; un nom refusé par le cœur revient, avec sa raison", async () => {
     const core = installFakeCore(boutiqueSnapshot());
     wrapper = await mountApp();
 
     await chooseWorkspaceCommand(wrapper, "Renommer");
-    const input = wrapper.get<HTMLInputElement>("main form input");
-    expect(input.element.value).toBe("Boutique");
+    expect(document.activeElement).toBe(nameField().element);
+    expect(nameField().element.value).toBe("Boutique");
 
-    await input.setValue("mes projets");
-    await wrapper.get("main form").trigger("submit");
+    await nameField().setValue("mes projets");
+    await nameField().trigger("keydown", { key: "Enter" });
     await flushPromises();
-    expect(wrapper.get("main form [role='alert']").text()).toBe(
-      "Un workspace « Mes projets » existe déjà.",
-    );
+    expect(wrapper.get(".toast").text()).toContain("Un workspace « Mes projets » existe déjà.");
+    expect(nameField().element.value).toBe("Boutique");
 
-    await input.setValue("Boutique v2");
-    await wrapper.get("main form").trigger("submit");
+    await chooseWorkspaceCommand(wrapper, "Renommer");
+    await nameField().setValue("Boutique v2");
+    await nameField().trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(core.calls.filter((c) => c.cmd === "workspace_rename").at(-1)?.args).toEqual({
       workspaceId: BOUTIQUE,
       name: "Boutique v2",
     });
-    expect(wrapper.get("main h1").text()).toBe("Boutique v2");
-    expect(wrapper.find("main form").exists()).toBe(false);
+    expect(currentWorkspace(wrapper)).toContain("Boutique v2");
   });
 
-  it("Échap annule le renommage, le focus revient à « ⋯ »", async () => {
+  it("Échap rend le nom d'origine", async () => {
     const core = installFakeCore(boutiqueSnapshot());
     wrapper = await mountApp();
     await chooseWorkspaceCommand(wrapper, "Renommer");
+    await nameField().setValue("Boutique en ligne");
 
-    await wrapper.get("main form").trigger("keydown", { key: "Escape" });
+    await nameField().trigger("keydown", { key: "Escape" });
 
-    expect(wrapper.find("main form").exists()).toBe(false);
+    expect(nameField().element.value).toBe("Boutique");
     expect(core.commands()).not.toContain("workspace_rename");
-    expect(document.activeElement).toBe(wrapper.get(".workspace-home__more").element);
   });
 
-  it("F2 renomme depuis la page ; « Enregistrer » est alors le seul bouton plein (PA9)", async () => {
+  it("F2 renomme depuis la page, sans bouton de plus (PA9)", async () => {
     installFakeCore(boutiqueSnapshot());
     wrapper = await mountApp();
 
     (wrapper.get(".workspace-home__more").element as HTMLElement).focus();
     await press("F2");
 
-    const input = wrapper.get<HTMLInputElement>("main form input");
-    expect(document.activeElement).toBe(input.element);
-    expect(wrapper.findAll("main .button--primary").map((b) => b.text())).toEqual(["Enregistrer"]);
+    expect(document.activeElement).toBe(nameField().element);
+    expect(wrapper.findAll("main .button--primary").map((b) => b.text())).toEqual([
+      "+ Nouveau projet",
+    ]);
     // F2 dans le champ ne recommence pas : la saisie reste.
-    await input.setValue("Boutique en ligne");
+    await nameField().setValue("Boutique en ligne");
     await press("F2");
-    expect(input.element.value).toBe("Boutique en ligne");
+    expect(nameField().element.value).toBe("Boutique en ligne");
   });
 
-  it("changer de workspace pendant un renommage l'abandonne : le nom saisi n'en touche pas un autre", async () => {
+  it("changer de workspace pendant un renommage ne donne pas le nom saisi à l'autre", async () => {
     const core = installFakeCore(richSnapshot());
     wrapper = await mountApp();
     await chooseWorkspaceCommand(wrapper, "Renommer");
-    await wrapper.get("main form input").setValue("Boutique en ligne");
+    await nameField().setValue("Boutique en ligne");
 
     await chooseWorkspace(wrapper, "Recette sprint 42");
 
-    expect(wrapper.find("main form").exists()).toBe(false);
-    expect(wrapper.get("main h1").text()).toBe("Recette sprint 42");
-    expect(core.commands()).not.toContain("workspace_rename");
+    expect(nameField().element.value).toBe("Recette sprint 42");
+    const renamed = core.calls.filter((c) => c.cmd === "workspace_rename").map((c) => c.args);
+    expect(renamed.every((args) => args.workspaceId === BOUTIQUE)).toBe(true);
   });
 
   it("« Changer la couleur ▸ » applique une couleur et coche celle du workspace (PA9)", async () => {
@@ -207,7 +220,7 @@ describe("vue d'un workspace (2a, W3, W7)", () => {
     expect(dialog.text()).toContain("Il sera rangé dans le workspace ouvert");
     expect(dialog.findAll(".storage__chip").map((c) => c.text().replace(/\s+/g, " "))).toEqual([
       "Tous les projets par défaut",
-      "Boutique workspace ouvert ×",
+      "Boutique workspace ouvert×",
     ]);
   });
 });
@@ -296,7 +309,7 @@ describe("projet introuvable (P10)", () => {
     expect(wrapper.get(".toast").text()).toContain(
       "Le dossier du projet « auth-sso » est introuvable",
     );
-    expect(wrapper.get("main h1").text()).toBe("Boutique");
+    expect(workspaceTitle(wrapper)).toBe("Boutique");
   });
 
   it("AM13 (1.1-a) : la carte garde un bord plein ; « Ouvrir » est grisé dans son menu", async () => {

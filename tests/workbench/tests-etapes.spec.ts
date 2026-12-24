@@ -11,7 +11,7 @@ import type { RequestDoc } from "@/types/ipc";
 
 import { newRequest, okOutcome } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject, openResponseTab } from "./helpers";
+import { click, openProject, openResponseTab, stepTitle } from "./helpers";
 
 let app: AppWrapper | undefined;
 
@@ -46,11 +46,11 @@ describe("test = dossier d'étapes (4.2-a)", () => {
     await click(app, '[role="treeitem"]', "Clients");
 
     const tab = app.get(".test");
-    expect(tab.get<HTMLInputElement>(".test__title input").element.value).toBe("Clients");
+    expect(tab.get<HTMLInputElement>(".page-bar__title input").element.value).toBe("Clients");
     const steps = tab.findAll(".step").map((s) => s.text().replace(/\s+/g, " "));
-    expect(steps[0]).toMatch(/^1\s*Créer.*POST/);
+    expect(steps[0]).toMatch(/^Étape 1 : Créer POST/);
     expect(steps[0]).toContain("→ client.id");
-    expect(steps[1]).toMatch(/^2\s*Lister.*GET \/clients/);
+    expect(steps[1]).toMatch(/^Étape 2 : Lister GET \/clients/);
     expect(app.findAll(".zone__badge").map((b) => b.text())).toContain("TEST");
 
     await click(app, ".test button", "Exécuter le test");
@@ -76,9 +76,7 @@ describe("test = dossier d'étapes (4.2-a)", () => {
     expect((title.element as HTMLInputElement).value).toBe("Étape 3");
     expect(document.activeElement).toBe(app.get(".editor__url").element);
     // Sa place se lit dans la liste, à gauche : la page n'a pas changé.
-    expect(app.get('.steps [aria-current="true"]').attributes("aria-label")).toBe(
-      "Étape 3 : Étape 3",
-    );
+    expect(stepTitle(app.get('.steps [aria-current="true"]').element)).toBe("Étape 3 : Étape 3");
   });
 });
 
@@ -109,7 +107,7 @@ describe("nouveau test (4.1-b)", () => {
     expect(names).toContain("1Étape 1");
     expect(document.activeElement).toBe(app.get(".editor__url").element);
     // La page du test s'ouvre sur elle (PT13).
-    expect(app.get<HTMLInputElement>(".test__title input").element.value).toBe("Nouveau test");
+    expect(app.get<HTMLInputElement>(".page-bar__title input").element.value).toBe("Nouveau test");
     expect(app.findAll(".steps .step__name").map((n) => n.text())).toEqual(["Étape 1"]);
   });
 });

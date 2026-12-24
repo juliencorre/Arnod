@@ -2,7 +2,9 @@
 /**
  * Certificat client d'un environnement (docs/plan-v3.md, lot D, AU1 ; écran 3.4-d). Le projet ne
  * dit que les serveurs auxquels le présenter (R10) ; chacun importe le sien, gardé sur son poste
- * (R9). Tout passe par le store `clientCerts`.
+ * (R9). Tout passe par le store `clientCerts`. Rien n'est montré tant qu'aucun certificat n'est
+ * attendu ni importé : le premier s'ajoute par le « ⋯ » de l'environnement (docs/plan-meme-barre.md,
+ * R7, MB9).
  */
 import { computed, nextTick, ref, useId, watch } from "vue";
 
@@ -79,6 +81,15 @@ function cancelImport(): void {
   error.value = "";
 }
 
+defineExpose({
+  /** Un certificat est attendu, ou importé sur ce poste. */
+  shown,
+  /** Choisit le fichier d'un certificat, puis demande sa phrase de passe. */
+  choose: (): void => {
+    guard(choose);
+  },
+});
+
 function saveDomains(): void {
   const domains = domainsText.value
     .split(/[\s,;]+/)
@@ -93,75 +104,63 @@ function saveDomains(): void {
 </script>
 
 <template>
-  <section class="cert" :aria-labelledby="ids.title">
-    <div class="cert__head">
-      <h3 :id="ids.title" class="cert__title">Certificat client</h3>
-      <span class="cert__sub">présenté aux serveurs qui le demandent</span>
+  <section v-if="shown || pending !== null" class="cert" :aria-labelledby="ids.title">
+    <h4 :id="ids.title" class="page__part">Certificat client</h4>
+    <div v-if="installed" class="cert__file">
+      <span class="cert__kind" aria-hidden="true">PFX</span>
+      <span class="cert__text">
+        <span class="cert__name">{{ installed.fileName }}</span>
+        <span class="cert__meta">{{ installed.issuer }} · expire le {{ installed.notAfter }}</span>
+      </span>
+      <span class="cert__actions">
+        <span class="cert__vault" title="jamais partagé">{{ cert?.vault }}</span>
+        <BaseButton variant="link" @click="guard(choose)">Remplacer…</BaseButton>
+      </span>
+    </div>
+    <div v-else-if="pending === null" class="cert__file cert__file--missing">
+      <span class="cert__kind" aria-hidden="true">PFX</span>
+      <span class="cert__text">
+        <span class="cert__name">Aucun certificat sur ce poste</span>
+        <span class="cert__meta">Ces serveurs en attendent un : importez le vôtre.</span>
+      </span>
+      <span class="cert__actions">
+        <BaseButton variant="link" @click="guard(choose)">Importer…</BaseButton>
+      </span>
     </div>
 
-    <template v-if="shown || pending !== null">
-      <div v-if="installed" class="cert__file">
-        <span class="cert__kind" aria-hidden="true">PFX</span>
-        <span class="cert__text">
-          <span class="cert__name">{{ installed.fileName }}</span>
-          <span class="cert__meta"
-            >{{ installed.issuer }} · expire le {{ installed.notAfter }}</span
-          >
-        </span>
-        <span class="cert__actions">
-          <span class="cert__vault" title="jamais partagé">{{ cert?.vault }}</span>
-          <BaseButton variant="link" @click="guard(choose)">Remplacer…</BaseButton>
-        </span>
-      </div>
-      <div v-else-if="pending === null" class="cert__file cert__file--missing">
-        <span class="cert__kind" aria-hidden="true">PFX</span>
-        <span class="cert__text">
-          <span class="cert__name">Aucun certificat sur ce poste</span>
-          <span class="cert__meta">Ces serveurs en attendent un : importez le vôtre.</span>
-        </span>
-        <span class="cert__actions">
-          <BaseButton variant="link" @click="guard(choose)">Importer…</BaseButton>
-        </span>
-      </div>
+    <form v-if="pending !== null" class="cert__import" @submit.prevent="confirmImport">
+      <label :for="ids.passphrase" class="cert__label">
+        Phrase de passe de « {{ pendingName }} »
+      </label>
+      <input
+        :id="ids.passphrase"
+        ref="passphraseInput"
+        v-model="passphrase"
+        type="password"
+        autocomplete="off"
+        :aria-invalid="error !== ''"
+        :aria-describedby="error !== '' ? ids.error : undefined"
+        @keydown.escape.prevent="cancelImport"
+      />
+      <BaseButton type="submit">Importer</BaseButton>
+      <BaseButton variant="link" @click="cancelImport">Annuler</BaseButton>
+      <p v-if="error !== ''" :id="ids.error" class="cert__error" role="alert">{{ error }}</p>
+    </form>
 
-      <form v-if="pending !== null" class="cert__import" @submit.prevent="confirmImport">
-        <label :for="ids.passphrase" class="cert__label">
-          Phrase de passe de « {{ pendingName }} »
-        </label>
-        <input
-          :id="ids.passphrase"
-          ref="passphraseInput"
-          v-model="passphrase"
-          type="password"
-          autocomplete="off"
-          :aria-invalid="error !== ''"
-          :aria-describedby="error !== '' ? ids.error : undefined"
-          @keydown.escape.prevent="cancelImport"
-        />
-        <BaseButton type="submit">Importer</BaseButton>
-        <BaseButton variant="link" @click="cancelImport">Annuler</BaseButton>
-        <p v-if="error !== ''" :id="ids.error" class="cert__error" role="alert">{{ error }}</p>
-      </form>
-
-      <div class="cert__domains">
-        <label :for="ids.domains">Serveurs :</label>
-        <input
-          :id="ids.domains"
-          v-model="domainsText"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-          placeholder="scoring.partenaire.fr, *.partenaire.fr"
-          @change="saveDomains"
-          @keydown.enter.prevent="saveDomains"
-        />
-      </div>
-      <p class="cert__note">
-        Gardé dans le {{ cert?.vault }} de ce poste, jamais envoyé : l'équipe voit qu'un certificat
-        est attendu, chacun importe le sien.
-      </p>
-    </template>
-    <BaseButton v-else class="cert__add" @click="guard(choose)">+ Certificat client…</BaseButton>
+    <div class="cert__domains">
+      <label :for="ids.domains">Serveurs :</label>
+      <input
+        :id="ids.domains"
+        v-model="domainsText"
+        class="field--quiet"
+        type="text"
+        spellcheck="false"
+        autocomplete="off"
+        placeholder="scoring.partenaire.fr, *.partenaire.fr"
+        @change="saveDomains"
+        @keydown.enter.prevent="saveDomains"
+      />
+    </div>
   </section>
 </template>
 
@@ -172,25 +171,13 @@ function saveDomains(): void {
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
-.cert__head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: baseline;
-}
-.cert__title {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-.cert__sub,
-.cert__meta,
-.cert__note {
+.cert__meta {
   font-size: var(--text-small);
   color: var(--color-muted);
 }
 .cert__file {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   align-items: center;
   padding: 0.625rem 0.75rem;
@@ -214,6 +201,7 @@ function saveDomains(): void {
 }
 .cert__text {
   display: flex;
+  flex: 1 1 8rem;
   flex-direction: column;
   gap: 0.125rem;
   min-width: 0;
@@ -262,20 +250,5 @@ function saveDomains(): void {
   padding: 0 0.375rem;
   font-family: var(--editor-font);
   font-size: var(--text-small);
-  background-color: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-}
-.cert__domains input:hover,
-.cert__domains input:focus {
-  background-color: var(--color-surface);
-  border-color: var(--color-border-control);
-}
-.cert__note {
-  margin: 0;
-  line-height: 1.55;
-}
-.cert__add {
-  align-self: flex-start;
 }
 </style>

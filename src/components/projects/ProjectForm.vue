@@ -15,9 +15,10 @@
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import ColorDot from "@/components/ui/ColorDot.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MenuButton from "@/components/ui/MenuButton.vue";
+import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import { ALL_PROJECTS } from "@/composables/useProjectActions";
 import { IpcError } from "@/lib/ipc";
 import { useCatalogStore } from "@/stores/catalog";
@@ -181,7 +182,7 @@ async function submit(): Promise<void> {
     @keydown.esc="mode === 'firstRun' && !submitting && emit('cancel')"
   >
     <div class="field">
-      <label :for="ids.name" class="field__label">Nom du projet</label>
+      <label :for="ids.name">Nom du projet</label>
       <input
         :id="ids.name"
         ref="nameInput"
@@ -200,7 +201,7 @@ async function submit(): Promise<void> {
     </div>
 
     <div class="field">
-      <span :id="ids.folderLabel" class="field__label">Dossier</span>
+      <span :id="ids.folderLabel" class="field-label">Dossier</span>
       <div class="folder" role="group" :aria-labelledby="ids.folderLabel">
         <code class="folder__path" data-testid="project-folder">{{ folder }}</code>
         <BaseButton
@@ -217,7 +218,7 @@ async function submit(): Promise<void> {
     </div>
 
     <div v-if="mode === 'dialog'" class="field">
-      <span :id="ids.storage" class="field__label">Rangement</span>
+      <span :id="ids.storage" class="field-label">Rangement</span>
       <div
         class="storage"
         role="group"
@@ -233,27 +234,20 @@ async function submit(): Promise<void> {
           <span v-if="selectedWorkspace.id === initialWorkspaceId" class="storage__badge"
             >workspace ouvert</span
           >
-          <button
-            type="button"
-            class="storage__remove"
-            :aria-label="`Ne pas ranger dans « ${selectedWorkspace.name} »`"
+          <RowRemoveButton
+            :label="`Ne pas ranger dans « ${selectedWorkspace.name} »`"
             @click="workspaceId = null"
-          >
-            ×
-          </button>
+          />
         </span>
-        <BaseMenu
+        <MenuButton
           v-else
+          class="storage__add"
+          variant="link"
+          label="+ Ajouter à un workspace"
           :items="workspaceItems"
-          label="Ajouter à un workspace"
+          align="start"
           @select="onWorkspaceMenu"
-        >
-          <template #trigger="{ attrs }">
-            <button v-bind="attrs" type="button" class="storage__add">
-              + Ajouter à un workspace ▾
-            </button>
-          </template>
-        </BaseMenu>
+        />
       </div>
       <div v-if="creatingWorkspace && !selectedWorkspace" class="storage__create">
         <label :for="ids.newWorkspace" class="visually-hidden">Nom du nouveau workspace</label>
@@ -315,30 +309,13 @@ async function submit(): Promise<void> {
   gap: 0.375rem;
 }
 
-.field__label {
-  font-size: var(--text-body);
-  color: var(--color-muted);
-}
-
 .field__input {
-  box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .field__input:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -1px;
-}
-
-.field__input[aria-invalid="true"] {
-  border-color: var(--color-danger);
 }
 
 .field__error {
@@ -401,36 +378,6 @@ async function submit(): Promise<void> {
   font-size: var(--text-small);
   font-weight: 400;
   color: var(--color-muted);
-}
-
-.storage__remove {
-  padding: 0 0.125rem;
-  border: none;
-  font: inherit;
-  font-size: 1rem; /* impeccable-disable-line design-system-font-size: glyphe × de retrait (exception R1 à R8) */
-  line-height: 1;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.storage__add {
-  min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body);
-  font-weight: 600;
-  color: var(--color-text);
-  background: none;
-  cursor: pointer;
-}
-
-.storage__add:focus-visible,
-.storage__remove:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 
 .storage__create {

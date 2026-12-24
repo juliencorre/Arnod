@@ -133,7 +133,7 @@ describe("4.11-a : note d'un test", () => {
     await flushPromises();
     // Rien n'est noté sur la page du test : la note se lit sur demande (PT3).
     expect(app.find("main .test__grade").exists()).toBe(false);
-    await click(app, "main .test__more", "⋯");
+    await click(app, "main .test__bar .page-bar__more", "⋯");
     await click(app, 'main [role="menuitem"]', "Qualité");
     expect(app.get("main .test__page-title").text()).toBe("Qualité");
     expect(app.get("main .test__grade").text()).toBe("C · 62/100");
@@ -161,10 +161,11 @@ describe("4.11-b : notes d'un dossier", () => {
     });
     await flushPromises();
     await click(app, "main .folder__view", "Qualité");
-    expect(app.find("main .fq__summary").text()).toBe("2 tests · note moyenne C (46)");
+    expect(app.find("main .folder__notes").text()).toBe("2 tests · note moyenne C (46)");
+    expect(app.get("main .folder__view[aria-selected='true']").text()).toBe("Qualité C");
     const names = app.findAll("main .fq__row").map((r) => r.find(".fq__open").text());
     expect(names).toEqual(["Commander et payer", "Lister"]);
-    await click(app, "main .fq__head button", "Trier par note");
+    await app.get('main [aria-label="Ordre des tests"] input[value="score"]').setValue(true);
     expect(app.findAll("main .fq__row").map((r) => r.find(".fq__open").text())).toEqual([
       "Lister",
       "Commander et payer",

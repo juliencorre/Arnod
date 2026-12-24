@@ -13,9 +13,9 @@ import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from
 import TryStep from "@/components/home/TryStep.vue";
 import FirstRun from "@/components/projects/FirstRun.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import ColorDot from "@/components/ui/ColorDot.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MenuButton from "@/components/ui/MenuButton.vue";
 import SearchInput from "@/components/ui/SearchInput.vue";
 import TrayIcon from "@/components/ui/TrayIcon.vue";
 import { ALL_PROJECTS, useProjectActions } from "@/composables/useProjectActions";
@@ -88,15 +88,9 @@ onMounted(async () => {
   <FirstRun v-if="catalog.isFirstRun" />
   <div v-else class="all">
     <header class="all__header">
-      <div class="all__intro">
-        <h1 :id="titleId" class="all__title">
-          {{ ALL_PROJECTS }} <span class="all__count">· {{ catalog.projects.length }}</span>
-        </h1>
-        <p class="all__text">
-          Chaque projet connu d'Arnod, une seule fois. Glissez une ligne sur le sélecteur de
-          workspace pour ajouter le projet à un workspace.
-        </p>
-      </div>
+      <h1 :id="titleId" class="all__title">
+        {{ ALL_PROJECTS }} <span class="all__count">· {{ catalog.projects.length }}</span>
+      </h1>
       <div class="all__tools">
         <SearchInput
           v-model="query"
@@ -105,7 +99,7 @@ onMounted(async () => {
         />
         <BaseButton @click="imports.open(null, null)">Importer…</BaseButton>
         <BaseButton variant="primary" @click="dialogs.openNewProject(null)"
-          >Nouveau projet</BaseButton
+          >+ Nouveau projet</BaseButton
         >
       </div>
     </header>
@@ -114,8 +108,8 @@ onMounted(async () => {
       <TryStep :primary="false" />
     </div>
 
-    <div class="all__table-wrap">
-      <table ref="table" class="all__table" :aria-labelledby="titleId">
+    <div class="page__card">
+      <table ref="table" class="page__table all__table" :aria-labelledby="titleId">
         <thead>
           <tr>
             <th scope="col">Projet</th>
@@ -186,34 +180,25 @@ onMounted(async () => {
               </template>
               <span v-else class="all__muted">—</span>
             </td>
-            <td class="all__action">
-              <BaseMenu
-                v-if="!catalog.isInbox(project.id)"
-                align="end"
-                :items="addItems(project)"
-                :label="`Ajouter ${project.name} à un workspace`"
-                @select="(workspaceId) => addToWorkspaces(project.id, [workspaceId])"
-              >
-                <template #trigger="{ attrs }">
-                  <button
-                    v-bind="attrs"
-                    type="button"
-                    class="all__add"
-                    :aria-label="`Ajouter ${project.name} à un workspace`"
-                  >
-                    Ajouter à… ▾
-                  </button>
-                </template>
-              </BaseMenu>
-              <button
-                type="button"
-                class="all__forget"
-                :aria-label="`Oublier ${project.name}`"
-                :title="`Retirer de « ${ALL_PROJECTS} » et des workspaces ; les fichiers restent sur le disque`"
-                @click="forgetProject(project.id)"
-              >
-                Oublier
-              </button>
+            <td>
+              <span class="all__actions">
+                <MenuButton
+                  v-if="!catalog.isInbox(project.id)"
+                  variant="link"
+                  label="Ajouter à…"
+                  :spoken="`Ajouter à… un workspace : ${project.name}`"
+                  :items="addItems(project)"
+                  @select="(workspaceId) => addToWorkspaces(project.id, [workspaceId])"
+                />
+                <BaseButton
+                  variant="link"
+                  class="all__forget"
+                  :aria-label="`Oublier ${project.name}`"
+                  :title="`Retirer de « ${ALL_PROJECTS} » et des workspaces ; les fichiers restent sur le disque`"
+                  @click="forgetProject(project.id)"
+                  >Oublier</BaseButton
+                >
+              </span>
             </td>
           </tr>
           <tr v-if="rows.length === 0">
@@ -222,10 +207,6 @@ onMounted(async () => {
         </tbody>
       </table>
     </div>
-    <p class="all__muted">
-      Un projet sans workspace reste ici : rien n'est perdu quand on retire un projet ou qu'on
-      supprime un workspace.
-    </p>
   </div>
 </template>
 
@@ -242,7 +223,7 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -281,17 +262,14 @@ onMounted(async () => {
 .all__header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-}
-
-.all__intro {
-  flex: 1 1 18rem;
+  gap: 0.5rem 1rem;
 }
 
 .all__title {
-  margin: 0 0 0.25rem;
+  flex: 1 1 18rem;
+  margin: 0;
   font-size: var(--text-display);
   font-weight: 600;
 }
@@ -337,11 +315,6 @@ onMounted(async () => {
   color: var(--color-danger);
 }
 
-.all__text {
-  margin: 0;
-  color: var(--color-muted);
-}
-
 .all__tools {
   display: flex;
   flex: 0 1 34rem;
@@ -353,34 +326,9 @@ onMounted(async () => {
   flex: 1 1 14rem;
 }
 
-.all__table-wrap {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.all__table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.all__table th,
-.all__table td {
-  padding: 0.75rem;
-  text-align: left;
-  vertical-align: middle;
-}
-
-.all__table thead th {
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
-  background: var(--color-sidebar);
-}
-
-.all__table tbody tr + tr {
-  border-top: 1px solid var(--color-border);
+/* Deux lignes par projet, son nom et son dossier. */
+.all__table tbody :is(th, td) {
+  padding-block: 0.5rem;
 }
 
 .all__row--highlight {
@@ -442,35 +390,16 @@ onMounted(async () => {
   color: var(--color-muted);
 }
 
-.all__action {
-  text-align: right;
+.all__actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: flex-end;
 }
 
-.all__add {
-  padding: 0.25rem 0.5rem;
-  border: none;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.all__add:focus-visible,
-.all__forget:focus-visible {
-  outline: 2px solid var(--color-focus);
-}
-
+/* Rare et sans retour visible ici : en retrait de « Ajouter à… ». */
 .all__forget {
-  padding: 0.25rem 0.5rem;
-  border: none;
-  border-radius: var(--radius-md);
-  font: inherit;
-  white-space: nowrap;
+  font-weight: 400;
   color: var(--color-muted);
-  background: none;
-  cursor: pointer;
 }
 </style>

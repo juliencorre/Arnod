@@ -12,10 +12,17 @@
  */
 import { computed, ref, useId, watch } from "vue";
 
+import TrackerDialog from "@/components/anomalies/TrackerDialog.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
-import TrackerDialog from "@/components/anomalies/TrackerDialog.vue";
-import { attachmentLabel, longDate, SEVERITY_LABELS, STATUS_LABELS } from "@/lib/anomalies";
+import StateTag from "@/components/ui/StateTag.vue";
+import {
+  attachmentLabel,
+  longDate,
+  SEVERITY_LABELS,
+  STATUS_LABELS,
+  STATUS_TONES,
+} from "@/lib/anomalies";
 import { IpcError } from "@/lib/ipc";
 import { useAnomaliesStore } from "@/stores/anomalies";
 import type { AnomalySeverity, NewAnomalyPlace } from "@/types/ipc";
@@ -26,7 +33,6 @@ const productId = useId();
 const versionId = useId();
 const severityId = useId();
 const assigneeId = useId();
-const ticketId = useId();
 
 const dialog = computed(() => anomalies.dialog);
 const proposal = computed(() => dialog.value?.proposal ?? null);
@@ -136,7 +142,7 @@ function addTo(id: string): void {
         </BaseButton>
       </p>
       <p class="adlg__muted">
-        ANO-? <span class="adlg__status">{{ STATUS_LABELS.created }}</span>
+        ANO-? <StateTag :label="STATUS_LABELS.created" :tone="STATUS_TONES.created" />
       </p>
       <div class="adlg__grid">
         <label :for="titleId">Titre</label>
@@ -181,9 +187,9 @@ function addTo(id: string): void {
           placeholder="Équipe fabricant"
         />
         <template v-if="tracker">
-          <span class="adlg__label">Ticket chez le fabricant</span>
-          <label class="adlg__ticket" :for="ticketId">
-            <input :id="ticketId" v-model="withTicket" type="checkbox" />
+          <span class="field-label">Ticket chez le fabricant</span>
+          <label class="adlg__ticket">
+            <input v-model="withTicket" type="checkbox" />
             Créer aussi dans {{ tracker }}
           </label>
         </template>
@@ -280,14 +286,6 @@ function addTo(id: string): void {
   color: var(--color-muted);
 }
 
-.adlg__status {
-  margin-left: 0.25rem;
-  padding: 0.0625rem 0.5rem;
-  border-radius: var(--radius-pill);
-  color: var(--color-danger);
-  background-color: var(--color-danger-soft);
-}
-
 .adlg__existing {
   display: flex;
   flex-wrap: wrap;
@@ -307,18 +305,10 @@ function addTo(id: string): void {
   gap: 0.5rem 1rem;
 }
 
-.adlg__grid label,
-.adlg__label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.adlg__grid .adlg__ticket {
+.adlg__ticket {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: var(--text-body);
-  color: var(--color-text);
 }
 
 .adlg__inline {

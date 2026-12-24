@@ -166,6 +166,7 @@ const sending = computed<Sending>({
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem 1rem;
+  align-items: end;
 }
 
 .oauth2__field {
@@ -180,21 +181,9 @@ const sending = computed<Sending>({
   grid-column: 1 / -1;
 }
 
-.oauth2__field label {
-  color: var(--color-muted);
-}
-
 .oauth2__field input,
 .oauth2__field select {
   min-width: 0;
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 .oauth2__field input {

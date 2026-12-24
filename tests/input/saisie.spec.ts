@@ -201,7 +201,7 @@ describe("variables inconnues soulignées (5.1-b ter)", () => {
       if (!found) throw new Error(`onglet ${label} absent`);
       return found;
     };
-    expect(tab("En-têtes").get(".editor__badge").text()).toBe("2");
+    expect(tab("En-têtes").get(".tab-row__count").text()).toBe("2");
     expect(tab("Corps").text()).toBe("Corps");
     expect(app.find(".editor__dot").exists()).toBe(false);
   });
@@ -274,7 +274,7 @@ describe("la requête en texte (5.1-b quater)", () => {
     expect(app.findAll(".pairs__row:not(.pairs__row--ready)")).toHaveLength(10);
     expect(core.calls.some((c) => c.cmd === "pairs_from_text")).toBe(true);
     const tab = app.findAll('[role="tab"]').find((t) => t.text().startsWith("En-têtes"));
-    expect(tab?.get(".editor__badge").text()).toBe("10");
+    expect(tab?.get(".tab-row__count").text()).toBe("10");
   });
 
   it("une ligne illisible est signalée et garde le texte", async () => {
@@ -410,18 +410,16 @@ describe("une commande cURL collée (2.1-a sexies)", () => {
     expect(app.get<HTMLInputElement>(".try__input").element.value).toBe(
       "https://api.boutique.dev/orders",
     );
-    expect(app.get(".try__note").text()).toBe("Reconnu : une commande cURL.");
-    // AM5 (2.1-a sexies) : « REST · requête », repris de la commande.
-    expect(app.get(".nature-form__noun").text()).toBe("· requête");
-    expect(app.get(".nature-form__title").text()).toBe(
-      "repris de la commande, à vérifier avant l'envoi",
-    );
-    expect(app.get('[role="radio"][aria-checked="true"]').text()).toBe("POST");
+    expect(app.get(".try__status").text()).toBe("Reconnu : une commande cURL.");
+    expect(
+      app.get<HTMLInputElement>('.nature-form input[type="radio"][value="POST"]').element.checked,
+    ).toBe(true);
     const areas = app.findAll<HTMLTextAreaElement>("textarea").map((t) => t.element.value);
     expect(areas).toContain("Content-Type: application/json\nAuthorization: Bearer {{token}}");
     expect(areas).toContain('{"customerId":"cus_31"}');
     expect(areas.join()).not.toContain("eyJ");
-    const note = app.get(".try__import").text();
+    // Ce qui a été repris se lit dans le formulaire, sous ses champs (2.1-a sexies).
+    const note = app.get(".nature-form .try__import").text();
     expect(note).toContain("Repris de la commande : méthode, adresse, 2 en-têtes et le corps.");
     expect(note).toContain("variable locale {{token}}");
     expect(note).toContain("--compressed est ignorée");

@@ -31,6 +31,7 @@ import StepList from "@/components/flow/StepList.vue";
 import StepPanel from "@/components/flow/StepPanel.vue";
 import TestBar from "@/components/flow/TestBar.vue";
 import QualityPanel from "@/components/quality/QualityPanel.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
 import FolderProperties from "@/components/zones/FolderProperties.vue";
 import RequestPane from "@/components/zones/RequestPane.vue";
 import { useAutosave } from "@/composables/useAutosave";
@@ -47,6 +48,7 @@ import {
   type PaletteEntry,
   type StepMark,
 } from "@/lib/flow";
+import { toResume } from "@/lib/quality";
 import {
   droppedStep,
   isStepDrag,
@@ -54,7 +56,6 @@ import {
   stepDropMode,
   type StepSource,
 } from "@/lib/requestDrag";
-import { toResume } from "@/lib/quality";
 import { findFolder } from "@/lib/tree";
 import { useContractsStore } from "@/stores/contracts";
 import { useFlowsStore } from "@/stores/flows";
@@ -395,7 +396,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section ref="root" class="test" :aria-labelledby="titleId">
+  <section ref="root" class="page test" :aria-labelledby="titleId">
     <p v-if="error" class="test__error" role="alert">{{ error }}</p>
     <template v-else-if="view && flow">
       <TestBar
@@ -412,9 +413,9 @@ onBeforeUnmount(() => {
 
       <div v-else-if="page !== 'steps'" class="test__page">
         <div class="test__page-head">
-          <button type="button" class="test__back" @click="showSteps">
+          <BaseButton variant="link" @click="showSteps">
             <span aria-hidden="true">‹ </span>Étapes
-          </button>
+          </BaseButton>
           <h3 class="test__page-title">{{ page === "quality" ? "Qualité" : "Propriétés" }}</h3>
           <template v-if="page === 'quality' && note">
             <span class="test__grade">{{ note.grade }} · {{ note.score }}/100</span>
@@ -441,15 +442,15 @@ onBeforeUnmount(() => {
 
       <div
         v-else
-        class="test__body"
-        :class="[`test__body--${mode}`, { 'test__body--stacked': narrow }]"
+        class="page__split"
+        :class="[`test__body--${mode}`, { 'page__split--stacked': narrow }]"
         @dragover="valueDrop.onDragOver"
         @dragleave="valueDrop.onDragLeave"
         @drop="valueDrop.onDrop"
       >
         <div
           v-if="mode === 'list'"
-          class="test__steps"
+          class="page__list test__steps"
           @dragover="onDragOver"
           @dragleave="onDragLeave"
           @drop="onDrop"
@@ -493,7 +494,7 @@ onBeforeUnmount(() => {
 
         <div
           ref="detail"
-          class="test__detail"
+          class="page__detail test__detail"
           @pointerdown.capture="keepShown"
           @focusin="keepShown"
         >
@@ -528,29 +529,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .test {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
   background: var(--color-surface);
-}
-
-.test__body {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-/* Les étapes et l'étape choisie défilent chacune de leur côté. */
-.test__steps {
-  box-sizing: border-box;
-  flex: none;
-  width: clamp(13rem, 26%, 20rem);
-  overflow: auto;
-  padding: 0.5rem;
-  border-right: 1px solid var(--color-border);
 }
 
 .test__add {
@@ -563,28 +542,8 @@ onBeforeUnmount(() => {
   border-right: 1px solid var(--color-border);
 }
 
-.test__detail {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-}
-
 /* Étroite : les étapes au-dessus, l'étape choisie dessous. */
-.test__body--stacked {
-  flex-direction: column;
-}
-
-.test__body--stacked > .test__steps {
-  width: auto;
-  max-height: 40%;
-  border-right: 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.test__body--stacked > .test__diagram {
+.page__split--stacked > .test__diagram {
   flex-basis: 50%;
   min-width: 0;
   border-right: 0;
@@ -651,27 +610,6 @@ onBeforeUnmount(() => {
 .test__resume {
   font-size: var(--text-small);
   color: var(--color-muted);
-}
-
-.test__back {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  cursor: pointer;
-}
-
-.test__back:hover {
-  text-decoration: underline;
-}
-
-.test__back:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 .test__note,

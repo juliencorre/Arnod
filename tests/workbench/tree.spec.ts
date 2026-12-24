@@ -102,7 +102,7 @@ describe("arborescence du projet", () => {
       .find((li) => li.get('[role="treeitem"]').text().includes("Santé"));
     await row?.get(".row__more").trigger("click");
     await flushPromises();
-    await click(app, '[role="menuitem"]', "Mettre à la corbeille");
+    await click(app, '[role="menuitem"]', "Supprimer");
     expect(core.calls.find((c) => c.cmd === "tree_batch")?.args).toMatchObject({
       paths: ["sante.yml"],
       action: { kind: "delete", permanent: false },

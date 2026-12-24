@@ -6,6 +6,7 @@ import { installFakeCore } from "../fakeCore";
 import { fichierVerrouilleLotG, versionPlusRecenteLotG } from "../fakeStartup";
 import { boutiqueSnapshot, firstRunSnapshot } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
+import { workspaceTitle } from "../switcher";
 
 /** Lot G - Démarrage et erreurs (docs/plan-mvp-g-demarrage-erreurs.md, écrans 0.3). */
 let app: AppWrapper | undefined;
@@ -47,7 +48,7 @@ describe("démarrage normal et lent (0.3-a)", () => {
 
     expect(app.find(".startup-skeleton").exists()).toBe(false);
     expect(app.find(".startup-problem").exists()).toBe(false);
-    expect(app.get("main h1").text()).toBe("Boutique");
+    expect(workspaceTitle(app)).toBe("Boutique");
     const commands = core.commands();
     expect(commands.indexOf("startup_status")).toBeLessThan(commands.indexOf("catalog_load"));
     expect(core.startup.shown).toBe(1);
@@ -64,7 +65,7 @@ describe("démarrage normal et lent (0.3-a)", () => {
     expect(skeleton.find(".startup-skeleton__sidebar").exists()).toBe(true);
     expect(skeleton.findAll(".startup-skeleton__card")).toHaveLength(2);
     expect(app.text()).not.toContain("Chargement");
-    expect(app.find("main").exists()).toBe(false);
+    expect(app.find(".shell").exists()).toBe(false);
     // L'interface ne signale « prête » qu'une fois rendue ; le cœur montre la fenêtre à 300 ms.
     expect(core.startup.shown).toBe(0);
   });
@@ -153,7 +154,7 @@ describe("fichier verrouillé (0.3-b bis)", () => {
     const retry = core.calls.find((c) => c.cmd === "startup_retry");
     expect(retry?.args).toEqual({ automatic: true });
     expect(app.find(".startup-problem").exists()).toBe(false);
-    expect(app.get("main h1").text()).toBe("Boutique");
+    expect(workspaceTitle(app)).toBe("Boutique");
   });
 
   it("« Réessayer » à la main garde l'erreur si le verrou tient, avec l'essai suivant", async () => {

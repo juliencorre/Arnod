@@ -10,6 +10,7 @@
  */
 import { computed } from "vue";
 
+import BaseButton from "@/components/ui/BaseButton.vue";
 import FactsList from "@/components/ui/FactsList.vue";
 import { tokenLine } from "@/lib/auth";
 import { drawnParts, sourceLabel } from "@/lib/sent";
@@ -85,16 +86,16 @@ function keep(drawn: DrawnValue): void {
           <code class="sent__name">{{ drawn.name }}</code>
           <code class="sent__value" :title="drawn.value">{{ drawn.value }}</code>
           <span v-if="keptAs(drawn)" class="sent__kept">gardée : {{ keptAs(drawn) }}</span>
-          <button
+          <BaseButton
             v-else-if="drawn.source !== null"
-            type="button"
+            variant="link"
             class="sent__keep"
             :aria-label="`Garder ${drawn.name} dans une variable`"
             :title="`Ranger la valeur dans une variable du test, que les étapes suivantes réutilisent (${drawn.source})`"
             @click="keep(drawn)"
           >
             Garder
-          </button>
+          </BaseButton>
         </li>
       </ul>
     </template>
@@ -161,7 +162,7 @@ function keep(drawn: DrawnValue): void {
 }
 
 .sent__method {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .sent__url {
@@ -227,21 +228,6 @@ function keep(drawn: DrawnValue): void {
 .sent__kept {
   color: var(--color-link);
   background: var(--color-accent-soft);
-}
-
-.sent__keep {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  cursor: pointer;
-}
-
-.sent__keep:hover {
-  text-decoration: underline;
 }
 
 .sent__keep:focus-visible,

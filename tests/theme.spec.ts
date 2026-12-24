@@ -123,7 +123,7 @@ const PAIRS: { foreground: string[]; background: string[]; minimum: number }[] =
     background: ["--color-text"],
     minimum: 4.5,
   },
-  // Bord des cases, radios et de l'interrupteur éteint (DE4, WCAG 1.4.11).
+  // Bord des cases et des radios (DE4, WCAG 1.4.11).
   {
     foreground: ["--color-border-control"],
     background: ["--color-bg", "--color-surface", "--color-sidebar"],

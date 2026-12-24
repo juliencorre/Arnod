@@ -10,8 +10,8 @@
  */
 import { computed, ref, watch } from "vue";
 
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MenuButton from "@/components/ui/MenuButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import { useGuard } from "@/composables/useGuard";
 import { KIND_LABELS, runMark, stepName, stepSummary, stepKindLabel } from "@/lib/flow";
@@ -200,7 +200,7 @@ const templateList = computed(() => templates.list(props.projectId));
               }}</span>
               <button
                 type="button"
-                class="hooks__name"
+                class="link hooks__name"
                 :aria-expanded="step.kind === 'request' ? undefined : editing === step.id"
                 @click="
                   step.kind === 'request'
@@ -298,30 +298,27 @@ const templateList = computed(() => templates.list(props.projectId));
               </div>
             </li>
           </ul>
-          <BaseMenu
+          <MenuButton
+            variant="link"
+            label="+ Étape"
+            :spoken="`+ Étape dans « ${TITLES[phase]} »`"
             :items="KIND_ITEMS"
-            :label="`Ajouter une étape à « ${TITLES[phase]} »`"
+            align="start"
             @select="(kind) => add(phase, kind)"
-          >
-            <template #trigger="{ attrs }">
-              <button type="button" class="hooks__add" v-bind="attrs">+ Étape</button>
-            </template>
-          </BaseMenu>
+          />
         </section>
       </template>
     </div>
     <div v-if="empty.length > 0" class="hooks__empty">
-      <BaseMenu
+      <MenuButton
         v-for="phase in empty"
         :key="phase"
+        class="hooks__new"
+        :label="`+ ${TITLES[phase]}`"
         :items="KIND_ITEMS"
-        :label="`Ajouter une étape à « ${TITLES[phase]} »`"
+        align="start"
         @select="(kind) => add(phase, kind)"
-      >
-        <template #trigger="{ attrs }">
-          <button type="button" class="hooks__new" v-bind="attrs">+ {{ TITLES[phase] }}</button>
-        </template>
-      </BaseMenu>
+      />
     </div>
   </div>
 </template>
@@ -416,24 +413,8 @@ const templateList = computed(() => templates.list(props.projectId));
 .hooks__kind {
   flex: none;
   min-width: 4rem;
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
   color: var(--color-muted);
-}
-
-.hooks__name {
-  padding: 0;
-  border: 0;
-  font: inherit;
-  color: var(--color-text);
-  background: none;
-  cursor: pointer;
-}
-
-.hooks__name:focus-visible,
-.hooks__add:focus-visible,
-.hooks__new:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 .hooks__content {
@@ -470,52 +451,17 @@ const templateList = computed(() => templates.list(props.projectId));
 .hooks__code,
 .hooks__input {
   flex: 1;
-  min-height: var(--control-md);
   padding: 0.25rem 0.5rem;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
   font: var(--text-small) var(--font-mono);
-  color: var(--color-text);
-  background-color: var(--color-bg);
 }
 
 .hooks__code {
   min-height: 5rem;
 }
 
-/* « + Étape » d'une phase : un lien, aligné sur les noms des étapes. */
-.hooks__add {
-  min-height: var(--control-sm);
-  margin-left: 4.5rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
 .hooks__empty {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-/* Une phase encore vide : un bouton en pointillés, qui ouvre le choix de la nature. */
-.hooks__new {
-  min-height: var(--control-md);
-  padding: 0 0.75rem;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: none;
-  cursor: pointer;
-}
-
-.hooks__new:hover,
-.hooks__new[aria-expanded="true"] {
-  background-color: var(--color-chip);
 }
 </style>

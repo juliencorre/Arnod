@@ -152,25 +152,13 @@ async function submit(): Promise<void> {
 }
 
 .popover__input {
-  box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
   font-size: var(--text-body);
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .popover__input:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -1px;
-}
-
-.popover__input[aria-invalid="true"] {
-  border-color: var(--color-danger);
 }
 
 .popover__error {

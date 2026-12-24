@@ -1,16 +1,27 @@
 <script setup lang="ts">
 /**
- * Onglet d'un mock (3.5-b, 3.5-c) : adresse, Démarrer / Redémarrer / Arrêter, endpoints avec leur
- * réponse, délai et nombre d'appels, règles de l'endpoint choisi ; « Journal » : le dernier run du
- * projet à gauche, le journal du mock en direct à droite. Les réglages s'enregistrent seuls.
+ * Page d'un mock (3.5-b, 3.5-c ; docs/plan-meme-barre.md, MB1). Sa barre : son contrat, son état,
+ * « ▶ Démarrer » ou « Arrêter » ; redémarrer, ouvrir dans le navigateur, effacer le journal et
+ * supprimer sont sous « ⋯ ». « Endpoints » : leur réponse, leur délai et leurs appels, les règles de
+ * celui choisi, le port. « Journal » : le dernier run du projet à gauche, les appels reçus en direct
+ * à droite. Les réglages s'enregistrent seuls.
  */
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
 import MockJournal from "@/components/mocks/MockJournal.vue";
+import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
+import IconButton from "@/components/ui/IconButton.vue";
+import type { MenuItem } from "@/components/ui/menu";
+import PageBar from "@/components/ui/PageBar.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
+import TabRow from "@/components/ui/TabRow.vue";
+import type { RowTab } from "@/components/ui/tabs";
 import { useGuard } from "@/composables/useGuard";
+import { useNarrow } from "@/composables/useNarrow";
 import { OPERATORS } from "@/lib/assertions";
+import { formatDuration } from "@/lib/format";
 import {
   callExplanation,
   callOf,
@@ -20,7 +31,8 @@ import {
   ruleAnswer,
   rulesCount,
 } from "@/lib/mocks";
-import { onTablistKeydown } from "@/lib/tablist";
+import { isBad, runCounts, runVerdict } from "@/lib/status";
+import { vTitleIfCut } from "@/lib/truncate";
 import { callTime, useMocksStore } from "@/stores/mocks";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { FlowCheck, MockRule, MockSpec, RunItem, Scalar } from "@/types/ipc";
@@ -33,10 +45,20 @@ const SAVE_MS = 500;
 const mocks = useMocksStore();
 const workbench = useWorkbenchStore();
 const guard = useGuard();
-const ids = { port: useId(), env: useId() };
+const ids = { title: useId(), panel: useId(), port: useId(), help: useId() };
+const root = useTemplateRef<HTMLElement>("root");
+/** Une règle tient sur une ligne, le run à côté du journal ; à l'étroit, l'un sous l'autre. */
+const narrow = useNarrow(() => root.value, 44);
 
 const view = computed(() => mocks.find(props.projectId, props.name));
-const tab = ref<"endpoints" | "journal">("endpoints");
+
+type MockPart = "endpoints" | "journal";
+const tab = ref<MockPart>("endpoints");
+const tabs = computed<RowTab<MockPart>[]>(() => [
+  { id: "endpoints", label: "Endpoints" },
+  { id: "journal", label: "Journal", count: view.value?.calls ?? 0 },
+]);
+const tabId = (id: MockPart): string => `${ids.panel}-${id}`;
 const chosen = ref<string | null>(null);
 const draft = ref<MockSpec | null>(null);
 const selectedCall = ref<number | null>(null);
@@ -70,9 +92,34 @@ const rules = computed<MockRule[]>(() => {
   return draft.value.endpoints[key]?.rules ?? [];
 });
 
-const sinceText = computed(() =>
-  view.value?.since === undefined ? "" : callTime(view.value.since).slice(0, 5),
+/** « ● En cours depuis 10:12 », ou « Arrêté ». */
+const state = computed(() =>
+  view.value?.since === undefined
+    ? ({ text: "Arrêté", tone: "muted" } as const)
+    : ({
+        text: `● En cours depuis ${callTime(view.value.since).slice(0, 5)}`,
+        tone: "ok",
+      } as const),
 );
+
+const menu = computed<MenuItem[]>(() => [
+  ...(view.value?.running
+    ? [
+        { id: "restart", label: "Redémarrer" },
+        { id: "open", label: "Ouvrir dans le navigateur" },
+      ]
+    : []),
+  ...(view.value && view.value.calls > 0 ? [{ id: "clear", label: "Effacer le journal" }] : []),
+  { id: "delete", label: "Supprimer", tone: "danger", separatorBefore: true },
+]);
+
+function onMenu(id: string): void {
+  const { projectId, name } = props;
+  if (id === "restart") guard(() => mocks.restart(projectId, name));
+  else if (id === "open") guard(() => mocks.openInBrowser(projectId, name));
+  else if (id === "clear") guard(() => mocks.clearJournal(projectId, name));
+  else guard(() => mocks.remove(projectId, name));
+}
 
 function flush(): void {
   if (timer === null) return;
@@ -170,19 +217,20 @@ const run = computed(() => workbench.runs[props.projectId] ?? null);
 const runItems = computed<RunItem[]>(() =>
   (run.value?.items ?? []).filter((i) => i.kind === "request"),
 );
-const passed = computed(() => runItems.value.filter((i) => i.status === "passed").length);
-const failed = computed(
-  () => runItems.value.filter((i) => i.status === "failed" || i.status === "error").length,
+const verdict = computed(() =>
+  run.value ? runVerdict(run.value, runCounts(runItems.value)) : null,
 );
-const duration = computed(() => {
+/** « Local · 0,9 s » : l'environnement du run et sa durée. */
+const runMeta = computed(() => {
   const r = run.value;
-  if (!r?.finishedAt) return "";
-  return `${((r.finishedAt - r.startedAt) / 1000).toFixed(1).replace(".", ",")} s`;
+  if (!r) return "";
+  const duration = r.finishedAt ? [formatDuration(r.finishedAt - r.startedAt)] : [];
+  return [r.environment, ...duration].join(" · ");
 });
 const item = computed(
   () =>
     runItems.value.find((i) => `${i.path}#${String(i.stepId)}` === chosenItem.value) ??
-    runItems.value.find((i) => i.status === "failed" || i.status === "error") ??
+    runItems.value.find(isBad) ??
     null,
 );
 const itemCall = computed(() =>
@@ -197,7 +245,7 @@ function chooseItem(i: RunItem): void {
 
 function mark(i: RunItem): string {
   if (i.status === "passed") return "✓";
-  if (i.status === "failed" || i.status === "error") return "✕";
+  if (isBad(i)) return "✕";
   return "·";
 }
 
@@ -208,146 +256,146 @@ function rerun(): void {
 </script>
 
 <template>
-  <div class="mock">
-    <p class="mock__crumbs">Mocks / {{ name }}</p>
-    <p v-if="!view" class="mock__muted">Ce mock n'existe plus dans le projet.</p>
+  <section
+    ref="root"
+    class="page mock"
+    :class="{ 'mock--narrow': narrow }"
+    :aria-labelledby="ids.title"
+  >
+    <p v-if="!view" class="mock__gone">Ce mock n'existe plus dans le projet.</p>
     <template v-else>
-      <header class="mock__head">
-        <h2 class="mock__title">Mock {{ view.name }}</h2>
-        <span class="mock__contract">
-          {{ view.contractTitle
-          }}<template v-if="view.contractVersion"> v{{ view.contractVersion }}</template>
-        </span>
-        <span v-if="view.running" class="mock__state mock__state--on">
-          <span class="mock__dot" aria-hidden="true" />En cours depuis {{ sinceText }}
-        </span>
-        <span v-else class="mock__state">Arrêté</span>
-        <span class="mock__spacer" />
-        <template v-if="view.running">
-          <BaseButton @click="guard(() => mocks.restart(projectId, name))">Redémarrer</BaseButton>
-          <BaseButton variant="danger" @click="guard(() => mocks.stop(projectId, name))"
-            >■ Arrêter</BaseButton
+      <PageBar
+        :title-id="ids.title"
+        :title="view.name"
+        :crumbs="[{ label: 'Mocks' }]"
+        :menu="menu"
+        :menu-label="`Actions sur le mock ${view.name}`"
+        @menu="onMenu"
+      >
+        <template #facts="{ narrow: tight }">
+          <BarFact
+            v-if="!tight"
+            class="mock__contract"
+            :text="`${view.contractTitle}${view.contractVersion ? ` v${view.contractVersion}` : ''}`"
+          />
+          <BarFact
+            class="mock__state"
+            :class="{ 'mock__state--on': view.running }"
+            role="status"
+            v-bind="state"
+          />
+        </template>
+        <template #main>
+          <BaseButton v-if="view.running" @click="guard(() => mocks.stop(projectId, name))"
+            >Arrêter</BaseButton
+          >
+          <BaseButton
+            v-else
+            variant="primary"
+            :disabled="view.error !== undefined"
+            @click="guard(() => mocks.start(projectId, name))"
+            >▶ Démarrer</BaseButton
           >
         </template>
-        <BaseButton
-          v-else
-          variant="primary"
-          :disabled="view.error !== undefined"
-          @click="guard(() => mocks.start(projectId, name))"
-          >▶ Démarrer</BaseButton
-        >
-        <BaseButton variant="link" @click="guard(() => mocks.remove(projectId, name))"
-          >Supprimer</BaseButton
-        >
-      </header>
-      <p v-if="view.error" class="mock__error" role="alert">{{ view.error }}</p>
-      <div class="mock__address">
+      </PageBar>
+      <TabRow
+        v-model="tab"
+        page
+        label="Vues du mock"
+        :tabs="tabs"
+        :panel="ids.panel"
+        :tab-id="tabId"
+        tab-class="mock__tab"
+      >
         <span class="mock__url">
-          <code>{{ view.url }}</code>
-          <BaseButton variant="link" @click="guard(copyUrl)">Copier</BaseButton>
-          <BaseButton
-            variant="link"
-            :disabled="!view.running"
-            @click="guard(() => mocks.openInBrowser(projectId, name))"
-            >Ouvrir ↗</BaseButton
-          >
+          <code v-title-if-cut>{{ view.url }}</code>
+          <IconButton icon="copy" label="Copier l'adresse" @click="guard(copyUrl)" />
         </span>
-        <span v-for="use in view.usedBy" :key="use.environment + use.variable" class="mock__use">
-          Utilisé par l'environnement <strong>{{ use.environment }}</strong> :
-          <code>{{ use.variable }}</code> pointe ici
-        </span>
-      </div>
+      </TabRow>
 
-      <div class="mock__tabs" role="tablist" aria-label="Vues du mock" @keydown="onTablistKeydown">
-        <button
-          type="button"
-          role="tab"
-          class="mock__tab"
-          :aria-selected="tab === 'endpoints'"
-          :tabindex="tab === 'endpoints' ? 0 : -1"
-          @click="tab = 'endpoints'"
-        >
-          Endpoints
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="mock__tab"
-          :aria-selected="tab === 'journal'"
-          :tabindex="tab === 'journal' ? 0 : -1"
-          @click="tab = 'journal'"
-        >
-          Journal · {{ view.calls }}
-        </button>
-      </div>
-
-      <div v-if="tab === 'endpoints'" class="mock__panel" role="tabpanel" aria-label="Endpoints">
-        <table class="mock__table">
-          <thead>
-            <tr>
-              <th scope="col" class="mock__col-method">
-                <span class="visually-hidden">Méthode</span>
-              </th>
-              <th scope="col">Endpoint</th>
-              <th scope="col">Réponse</th>
-              <th scope="col">Délai</th>
-              <th scope="col" class="mock__num">Appels</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="e in view.endpoints"
-              :key="e.key"
-              class="mock__row"
-              :aria-selected="endpoint?.key === e.key"
-              @click="chosen = e.key"
-            >
-              <td class="mock__method">{{ e.method }}</td>
-              <td>
-                <button type="button" class="mock__path" @click.stop="chosen = e.key">
-                  {{ e.path }}
-                </button>
-                <span v-if="e.summary" class="mock__summary">{{ e.summary }}</span>
-              </td>
-              <td>
-                <span class="mock__status">{{ e.status }}</span>
-                {{ endpointAnswer(e) }}
-                <span v-if="rulesCount(e)" class="mock__rules-count">{{ rulesCount(e) }}</span>
-              </td>
-              <td>
-                <label class="mock__delay">
-                  <input
-                    type="number"
-                    min="0"
-                    step="10"
-                    :value="draft?.endpoints[e.key]?.delay ?? 0"
-                    :aria-label="`Délai de ${e.method} ${e.path}, en millisecondes`"
-                    :title="delayText(e.delay)"
-                    @click.stop
-                    @input="setDelay(e.key, ($event.target as HTMLInputElement).value)"
-                  />
-                  ms
-                </label>
-              </td>
-              <td class="mock__num">{{ e.calls }}</td>
-            </tr>
-          </tbody>
-        </table>
+      <div
+        v-if="tab === 'endpoints'"
+        :id="ids.panel"
+        class="page__body mock__body"
+        role="tabpanel"
+        :aria-labelledby="tabId('endpoints')"
+      >
+        <p v-if="view.error" class="mock__error" role="alert">{{ view.error }}</p>
+        <div class="page__card">
+          <table class="page__table">
+            <thead>
+              <tr>
+                <th scope="col" class="mock__col-method">
+                  <span class="visually-hidden">Méthode</span>
+                </th>
+                <th scope="col">Endpoint</th>
+                <th scope="col">Réponse</th>
+                <th scope="col">Délai</th>
+                <th scope="col" class="mock__num">Appels</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="e in view.endpoints"
+                :key="e.key"
+                class="mock__row"
+                :aria-selected="endpoint?.key === e.key"
+                @click="chosen = e.key"
+              >
+                <td class="mock__method">{{ e.method }}</td>
+                <td>
+                  <button type="button" class="mock__path" @click.stop="chosen = e.key">
+                    {{ e.path }}
+                  </button>
+                  <span v-if="e.summary" class="mock__summary">{{ e.summary }}</span>
+                </td>
+                <td>
+                  <span class="mock__status">{{ e.status }}</span>
+                  {{ endpointAnswer(e) }}
+                  <span v-if="rulesCount(e)" class="mock__rules-count">{{ rulesCount(e) }}</span>
+                </td>
+                <td>
+                  <label class="mock__delay">
+                    <input
+                      type="number"
+                      min="0"
+                      step="10"
+                      :value="draft?.endpoints[e.key]?.delay ?? 0"
+                      :aria-label="`Délai de ${e.method} ${e.path}, en millisecondes`"
+                      :title="delayText(e.delay)"
+                      @click.stop
+                      @input="setDelay(e.key, ($event.target as HTMLInputElement).value)"
+                    />
+                    ms
+                  </label>
+                </td>
+                <td class="mock__num">{{ e.calls }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
         <section
           v-if="endpoint"
           class="mock__rules"
           :aria-label="`Règles de ${endpoint.method} ${endpoint.path}`"
         >
-          <header class="mock__rules-head">
-            <h3 class="mock__rules-title">Règles de {{ endpoint.method }} {{ endpoint.path }}</h3>
-            <span class="mock__muted">évaluées dans l'ordre, sinon l'exemple du contrat</span>
-            <span class="mock__spacer" />
-            <BaseButton variant="link" @click="addRule">+ Règle</BaseButton>
+          <header class="page__part">
+            <h3>
+              Règles de {{ endpoint.method }} {{ endpoint.path }}
+              <span class="page__count">{{ rules.length }}</span>
+            </h3>
+            <HelpButton label="À propos des règles">
+              <p>
+                Elles sont lues dans l'ordre : la première qui correspond à l'appel donne la
+                réponse. Sinon, le mock renvoie l'exemple du contrat.
+              </p>
+            </HelpButton>
+            <BaseButton variant="link" class="mock__add" @click="addRule">+ Règle</BaseButton>
           </header>
           <ol class="mock__rule-list">
             <li v-for="(rule, index) in rules" :key="index" class="mock__rule">
-              <span class="mock__kw">SI</span>
+              <span class="mock__kw">Si</span>
               <input
                 class="mock__input mock__input--target"
                 :value="rule.when.target"
@@ -415,7 +463,7 @@ function rerun(): void {
                 :label="`Retirer la règle ${index + 1}`"
                 @click="removeRule(index)"
               />
-              <details class="mock__body">
+              <details class="mock__answer">
                 <summary>Corps de la réponse{{ rule.body ? "" : " (vide)" }}</summary>
                 <textarea
                   class="mock__textarea"
@@ -430,16 +478,15 @@ function rerun(): void {
               </details>
             </li>
             <li class="mock__rule mock__rule--else">
-              <span class="mock__kw">SINON</span>
+              <span class="mock__kw">Sinon</span>
               <span class="mock__else">{{ endpointAnswer(endpoint) }}</span>
-              <span class="mock__spacer" />
               <span class="mock__status">{{ endpoint.status }}</span>
             </li>
           </ol>
         </section>
 
         <div v-if="draft" class="mock__settings">
-          <label class="mock__setting" :for="ids.port">Port</label>
+          <label :for="ids.port">Port</label>
           <input
             :id="ids.port"
             class="mock__input mock__input--status"
@@ -451,32 +498,43 @@ function rerun(): void {
               edit((s) => (s.port = Number(($event.target as HTMLInputElement).value) || s.port))
             "
           />
-          <span v-if="draft.environment" class="mock__muted">
-            Démarré avec chaque run sur <strong>{{ draft.environment }}</strong> ; s'arrête à la
-            fermeture d'Arnod.
-          </span>
-          <span v-else class="mock__muted">S'arrête à la fermeture d'Arnod.</span>
+          <p class="mock__use">
+            <template v-for="use in view.usedBy" :key="use.environment + use.variable">
+              Utilisé par l'environnement <strong>{{ use.environment }}</strong> (<code>{{
+                use.variable
+              }}</code
+              >).
+            </template>
+            {{
+              draft.environment
+                ? `Démarré avec chaque run sur ${draft.environment}, arrêté à la fermeture d'Arnod.`
+                : "Arrêté à la fermeture d'Arnod."
+            }}
+          </p>
         </div>
       </div>
 
-      <div v-else class="mock__panel mock__panel--split" role="tabpanel" aria-label="Journal">
-        <section class="mock__run" aria-label="Tests contre le mock">
-          <template v-if="run">
+      <div
+        v-else
+        :id="ids.panel"
+        class="page__split"
+        :class="{ 'page__split--stacked': narrow }"
+        role="tabpanel"
+        :aria-labelledby="tabId('journal')"
+      >
+        <section class="page__list mock__run" aria-label="Tests contre le mock">
+          <template v-if="run && verdict">
             <header class="mock__run-head">
-              <h3 class="mock__run-title">
-                {{ run.folder ? `Dossier ${run.folder.split("/").at(-1)}` : "Run du projet" }}
-              </h3>
-              <span class="mock__muted">environnement {{ run.environment }}</span>
-              <span class="mock__spacer" />
+              <div class="mock__run-text">
+                <h3 v-title-if-cut class="mock__run-title">
+                  {{ run.folder ? `Dossier ${run.folder.split("/").at(-1)}` : "Run du projet" }}
+                </h3>
+                <p class="mock__score">
+                  <BarFact v-bind="verdict" /> <span class="mock__muted">{{ runMeta }}</span>
+                </p>
+              </div>
               <BaseButton :disabled="!run.finished" @click="rerun">▶ Exécuter</BaseButton>
             </header>
-            <p class="mock__score">
-              <strong>{{ passed }} / {{ runItems.length }}</strong>
-              <span v-if="failed > 0" class="mock__failed"
-                >{{ failed }} échec{{ failed > 1 ? "s" : "" }}</span
-              >
-              <span class="mock__muted">{{ duration }}</span>
-            </p>
             <ul class="mock__items">
               <li v-for="i in runItems" :key="`${i.path}#${i.stepId}`">
                 <button
@@ -487,22 +545,19 @@ function rerun(): void {
                 >
                   <span
                     class="mock__mark"
-                    :class="{ 'mock__mark--bad': i.status === 'failed' || i.status === 'error' }"
+                    :class="{ 'mock__mark--bad': isBad(i) }"
                     aria-hidden="true"
                     >{{ mark(i) }}</span
                   >
                   <span class="mock__method">{{ i.method }}</span>
-                  <span class="mock__item-name">{{ i.name }}</span>
+                  <span v-title-if-cut class="mock__item-name">{{ i.name }}</span>
                   <span class="mock__muted">{{
                     i.durationMs === null ? "" : `${i.durationMs} ms`
                   }}</span>
                 </button>
               </li>
             </ul>
-            <div
-              v-if="item && (item.status === 'failed' || item.status === 'error')"
-              class="mock__failure"
-            >
+            <div v-if="item && isBad(item)" class="mock__failure">
               <p class="mock__failure-title">✕ {{ failureOf(item) }}</p>
               <p v-if="itemCall" class="mock__failure-text">
                 {{ callExplanation(itemCall, view) }}
@@ -515,76 +570,131 @@ function rerun(): void {
             résultats s'affichent ici, ses appels dans le journal.
           </p>
         </section>
-        <MockJournal v-model:selected="selectedCall" :project-id="projectId" :view="view" />
+        <MockJournal
+          v-model:selected="selectedCall"
+          class="page__detail"
+          :project-id="projectId"
+          :view="view"
+        />
       </div>
     </template>
-  </div>
+  </section>
 </template>
 
 <style scoped>
-.mock {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-  padding: 1rem 1.25rem;
-  overflow: auto;
+.mock__gone {
+  margin: 1.25rem;
+  color: var(--color-muted);
 }
 
-.mock__crumbs,
+.mock__body {
+  background-color: var(--color-surface);
+}
+
+/* L'adresse du mock, au bout des onglets. */
+.mock__url {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.mock__url code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mock__row {
+  cursor: pointer;
+}
+
+.mock__row[aria-selected="true"] {
+  background-color: var(--color-accent-soft);
+}
+
+.mock__path {
+  min-height: var(--control-xs);
+  padding: 0;
+  border: 0;
+  font-family: var(--font-mono);
+  color: var(--color-text);
+  background: none;
+  cursor: pointer;
+}
+
+.mock__add {
+  margin-left: auto;
+}
+
+.mock__kw {
+  min-width: 2.25rem;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+/* Ce que renvoie le mock quand aucune règle ne correspond. */
+.mock__rule--else {
+  display: flex;
+  border-style: dashed;
+}
+
+.mock__else {
+  flex: 1;
+  color: var(--color-muted);
+}
+
+.mock__use {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+/* Le dernier run du projet, à gauche des appels reçus. */
+.mock__run {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: clamp(16rem, 38%, 24rem);
+  padding: 0.75rem 1.25rem;
+}
+
+.mock__run > * {
+  flex: none;
+}
+
+.mock__run-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.mock__run-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.mock__run-title {
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mock__score {
+  display: flex;
+  gap: 0.375rem;
+  align-items: baseline;
+  margin: 0;
+}
+
 .mock__muted {
   margin: 0;
   font-size: var(--text-small);
   color: var(--color-muted);
-}
-
-.mock__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.mock__title {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
-.mock__contract {
-  padding: 0 0.375rem;
-  border-radius: var(--radius-sm);
-  font: 600 var(--text-caption) var(--font-mono);
-  color: var(--color-family-calls-text);
-  background-color: var(--color-family-calls-bg);
-}
-
-.mock__state {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.125rem 0.625rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
-  color: var(--color-muted);
-  background-color: var(--color-chip);
-}
-
-.mock__state--on {
-  color: var(--color-success);
-  background-color: var(--color-success-soft);
-}
-
-.mock__dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-success);
-}
-
-.mock__spacer {
-  flex: 1;
 }
 
 .mock__error {
@@ -592,104 +702,9 @@ function rerun(): void {
   color: var(--color-danger);
 }
 
-.mock__address {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.mock__url {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-}
-
-.mock__use {
-  font-size: var(--text-body);
-}
-
-.mock__tabs {
-  display: flex;
-  gap: 0.25rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.mock__tab {
-  min-height: var(--control-md);
-  padding: 0 0.75rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  font: inherit;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.mock__tab[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.mock__tab:focus-visible,
-.mock__path:focus-visible,
 .mock__item:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
-}
-
-.mock__panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-}
-
-.mock__panel--split {
-  display: grid;
-  grid-template-columns: minmax(16rem, 1fr) minmax(20rem, 1.3fr);
-  align-items: start;
-  gap: 1.25rem;
-}
-
-.mock__table {
-  width: 100%;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  border-collapse: separate;
-  border-spacing: 0;
-  background-color: var(--color-surface);
-}
-
-.mock__table th {
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--color-border);
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  text-align: left;
-  color: var(--color-muted);
-}
-
-.mock__table td {
-  padding: 0.375rem 0.75rem;
-  vertical-align: middle;
-}
-
-.mock__row + .mock__row td {
-  border-top: 1px solid var(--color-border);
-}
-
-.mock__row {
-  cursor: pointer;
-}
-
-.mock__row[aria-selected="true"] td {
-  background-color: var(--color-accent-soft);
 }
 
 .mock__col-method {
@@ -699,15 +714,6 @@ function rerun(): void {
 .mock__method {
   font: 600 var(--text-caption) var(--font-mono);
   color: var(--color-muted);
-}
-
-.mock__path {
-  padding: 0;
-  border: 0;
-  font: var(--text-body) var(--font-mono);
-  color: var(--color-text);
-  background: none;
-  cursor: pointer;
 }
 
 .mock__summary {
@@ -748,19 +754,6 @@ function rerun(): void {
   gap: 0.5rem;
 }
 
-.mock__rules-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-
-.mock__rules-title {
-  margin: 0;
-  font-size: var(--text-body-large);
-  font-weight: 600;
-}
-
 .mock__rule-list {
   display: flex;
   flex-direction: column;
@@ -783,22 +776,6 @@ function rerun(): void {
   background-color: var(--color-surface);
 }
 
-.mock__rule--else {
-  display: flex;
-  border-style: dashed;
-  background-color: transparent;
-}
-
-.mock__kw {
-  width: 3rem;
-  font: 600 var(--text-caption) var(--font-mono);
-  color: var(--color-muted);
-}
-
-.mock__else {
-  color: var(--color-muted);
-}
-
 .mock__input {
   min-width: 0;
 }
@@ -815,10 +792,26 @@ function rerun(): void {
   color: var(--color-muted);
 }
 
-.mock__body {
+/* Le corps de la réponse, sous la ligne de sa règle. */
+.mock__answer {
   grid-column: 2 / -1;
   font-size: var(--text-small);
   color: var(--color-muted);
+}
+
+/* À l'étroit, une règle passe à la ligne. */
+.mock--narrow .mock__rule {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.mock--narrow .mock__rule > :is(.mock__input:not(.mock__input--status), .mock__select) {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+
+.mock--narrow .mock__answer {
+  flex: 1 1 100%;
 }
 
 .mock__textarea {
@@ -833,44 +826,6 @@ function rerun(): void {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-.mock__setting {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.mock__run {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.mock__run-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-
-.mock__run-title {
-  margin: 0;
-  font-size: var(--text-body-large);
-  font-weight: 600;
-}
-
-.mock__score {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: var(--text-title);
-}
-
-.mock__failed {
-  font-size: var(--text-body);
-  color: var(--color-danger);
 }
 
 .mock__items {

@@ -20,7 +20,8 @@ import { activeRequest } from "../fakeWindows";
 import { newRequest, okOutcome, runOf } from "../fakeWorkbench";
 import { BOUTIQUE_TESTS, boutiqueSnapshot } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
-import { click, drag, dragData, openProject } from "../workbench/helpers";
+import { stubWidth } from "../width";
+import { chooseInTabMenu, click, drag, dragData, openProject } from "../workbench/helpers";
 import {
   barAction,
   detailAction,
@@ -118,7 +119,9 @@ function texts(selector: string): string[] {
 
 /** Textes des éléments posés l'un à côté de l'autre dans `selector`. */
 function parts(selector: string): string[] {
-  return texts(`${selector} > *`).filter((text) => text !== "");
+  return texts(`${selector} > :not(.page-bar__end), ${selector} > .page-bar__end > *`).filter(
+    (text) => text !== "",
+  );
 }
 
 /** Identité de la ligne montrée à droite ; aucune tant que le contrat n'a pas de requête. */
@@ -146,9 +149,9 @@ function wait(ms: number): Promise<void> {
 
 /** Entrées du « ⋯ » de la barre, puis le referme. */
 async function barMenu(): Promise<string[]> {
-  await click(page(), ".contract-bar__more");
+  await click(page(), ".contract-bar .page-bar__more");
   const labels = texts('.contract-bar [role="menuitem"] .menu__label');
-  await click(page(), ".contract-bar__more");
+  await click(page(), ".contract-bar .page-bar__more");
   return labels;
 }
 
@@ -170,7 +173,7 @@ describe("barre du contrat (CO1, CO8, R3, R4, R8)", () => {
       "⋯",
       "▶ Exécuter tout",
     ]);
-    expect(page().get(".contract-bar__name").attributes("title")).toBe(
+    expect(page().get(".contract-bar .page-bar__name").attributes("title")).toBe(
       "contracts/commandes.yaml · OpenAPI 3.0.3",
     );
     expect(page().get(".contract-bar__run").attributes("title")).toBe(
@@ -504,7 +507,7 @@ describe("exécuter le contrat dans sa page (CO5, R5)", () => {
     await dialog.get(".button--primary, .button--danger").trigger("click");
     await flushPromises();
     expect(callsOf("contract_run").map((c) => c.args.confirmed)).toEqual([false, true]);
-    expect(page().find(".run__title").exists()).toBe(false);
+    expect(page().find(".run").exists()).toBe(false);
     expect(page().find(".contract-bar__last").exists()).toBe(true);
   });
 
@@ -663,7 +666,7 @@ describe("un endpoint et son onglet (CO7, R2)", () => {
   it("mis à la corbeille : son opération reste montrée, « Annuler » le retrouve", async () => {
     await openPage();
     await openEndpoint(page(), "POST /orders");
-    await detailAction(page(), "Mettre à la corbeille");
+    await detailAction(page(), "Supprimer");
     expect([shown(), tabCount()]).toEqual(["POST /orders", 1]);
     expect(page().find(".operation").exists()).toBe(true);
     await click(page(), ".toast button", "Annuler");
@@ -713,7 +716,7 @@ describe("source du contrat (CO8)", () => {
     const waiting = page()
       .findAll(".contract-bar__last")
       .find((b) => b.text().includes("Source modifiée"));
-    await click(page(), ".contract-bar__more");
+    await click(page(), ".contract-bar .page-bar__more");
     expect(flat(page().get('.contract-bar [role="menuitem"]:last-of-type').text())).toContain(
       "● Modifiée",
     );
@@ -772,27 +775,14 @@ describe("place de la réponse et largeur (CO11, R8)", () => {
   });
 
   it("étroite : endpoints au-dessus ; ce qui n'a plus la place passe sous « ⋯ » ou en infobulle", async () => {
-    // happy-dom ne mesure rien : chaque élément observé reçoit la même largeur.
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(private readonly notify: (entries: unknown[]) => void) {}
-        observe(): void {
-          this.notify([{ contentRect: { width: 480 } }]);
-        }
-        unobserve(): void {
-          return;
-        }
-        disconnect(): void {
-          return;
-        }
-      },
-    );
+    stubWidth(480);
     await openPage({}, (c) => {
       c.workbench.now = Date.now();
     });
-    expect(page().find(".contract__body--stacked").exists()).toBe(true);
-    expect(page().find(".contract-bar__crumb, .contract-bar__version").exists()).toBe(false);
+    expect(page().find(".contract .page__split--stacked").exists()).toBe(true);
+    expect(page().find(".contract-bar .page-bar__crumbs, .contract-bar__version").exists()).toBe(
+      false,
+    );
     expect(page().find(".contract__detail .add-to-test").exists()).toBe(false);
     expect((await detailMenu())[0]).toBe("Ajouter à un test");
     await runAll();
@@ -912,8 +902,7 @@ describe("brouillons et fichiers (CO12)", () => {
   it("côte à côte, la page et l'onglet du même endpoint partagent la saisie et son envoi", async () => {
     await openPage();
     await detailAction(page(), "Ouvrir dans un onglet");
-    await page().get('[aria-label="Diviser à droite"]').trigger("click");
-    await flushPromises();
+    await chooseInTabMenu(page(), "Diviser à droite");
     const urls = (): string[] =>
       page()
         .findAll<HTMLInputElement>(".editor__url")

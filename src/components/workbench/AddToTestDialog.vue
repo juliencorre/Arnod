@@ -153,7 +153,7 @@ async function submit(): Promise<void> {
   >
     <form v-if="targets !== null" ref="form" class="add-step" novalidate @submit.prevent="submit">
       <template v-if="creating">
-        <label :for="ids.name" class="add-step__label">Nom du test</label>
+        <label :for="ids.name">Nom du test</label>
         <input
           :id="ids.name"
           v-model="name"
@@ -163,7 +163,7 @@ async function submit(): Promise<void> {
           :aria-describedby="error ? ids.error : undefined"
         />
         <template v-if="folders.length > 1">
-          <span class="add-step__label">Ranger dans</span>
+          <span class="field-label">Ranger dans</span>
           <ChoiceList v-model="folder" :items="folders" label="Ranger dans" />
         </template>
       </template>
@@ -204,12 +204,6 @@ async function submit(): Promise<void> {
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
-}
-
-/* Libellé d'un champ : texte secondaire, petite taille (composant Field, 2.2-b, 3.2-c). */
-.add-step__label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .add-step__none {
