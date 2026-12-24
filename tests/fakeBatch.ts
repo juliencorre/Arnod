@@ -3,7 +3,7 @@
  * une fois, annulation complète en cas d'échec, dossiers dupliqués) sont testées côté Rust
  * (`tree/batch_tests.rs`).
  */
-import type { BatchAction, BatchResult, Flow, RequestDoc } from "@/types/ipc";
+import type { BatchAction, BatchResult, DataTable, Flow, RequestDoc } from "@/types/ipc";
 
 import type { FakeWorkbench } from "./fakeWorkbench";
 
@@ -11,6 +11,7 @@ interface Snapshot {
   requests: [string, RequestDoc][];
   folders: string[];
   flows: [string, Flow][];
+  datasets: [string, DataTable][];
 }
 
 /** Annulations, par jeton ; `null` une fois faites. */
@@ -21,6 +22,7 @@ function snapshot(wb: FakeWorkbench): Snapshot {
     requests: [...wb.requests.entries()].map(([p, r]) => [p, structuredClone(r)]),
     folders: [...wb.folders],
     flows: [...wb.flows.entries()].map(([p, f]) => [p, structuredClone(f)]),
+    datasets: [...wb.datasets.entries()].map(([p, d]) => [p, structuredClone(d)]),
   };
 }
 
@@ -36,7 +38,7 @@ function baseName(path: string): string {
 }
 
 /** Chemins distincts, sans ceux qu'un dossier choisi contient (règle du cœur). */
-function normalize(paths: string[]): string[] {
+export function normalize(paths: string[]): string[] {
   return [...new Set(paths)].filter((p) => !paths.some((o) => p.startsWith(`${o}/`)));
 }
 
@@ -88,6 +90,7 @@ export function handleBatch(
       wb.requests = new Map(before.requests);
       wb.folders = new Set(before.folders);
       wb.flows = new Map(before.flows);
+      wb.datasets = new Map(before.datasets);
       return null;
     }
     default:

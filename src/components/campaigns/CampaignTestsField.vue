@@ -2,7 +2,9 @@
 /**
  * Tests d'une nouvelle campagne (docs/plan-recette-courte.md, RE1, RE3 ; 6.3-b, 6.3-b bis, 4.9-c) :
  * une ligne dit ce qui sera joué ; « Choisir… » montre les autres façons de le désigner. Ce qui
- * n'existe pas encore (aucun plan, aucune étiquette, aucune autre campagne) n'est pas proposé.
+ * n'existe pas encore (aucun plan, aucune étiquette, aucune autre campagne) n'est pas proposé. Demandée
+ * pour un test, un dossier ou une sélection (docs/plan-glisser-partout.md, GP8), la fenêtre en part ; un
+ * dossier est suivi tant qu'aucune case n'est touchée.
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
@@ -46,7 +48,9 @@ const kind = ref<Kind>(source.value.kind);
 const plan = ref(source.value.kind === "plan" ? source.value.id : (plans.value[0]?.id ?? ""));
 const other = ref("");
 const tags = ref<string[]>([]);
-const picked = ref<string[]>([]);
+/** Tests et dossiers pour lesquels la fenêtre a été ouverte, tels quels tant que rien n'est coché. */
+const given = ref<string[] | null>(source.value.kind === "tests" ? source.value.paths : null);
+const picked = ref<string[]>(testsUnder(given.value ?? []));
 
 const options = computed<ChoiceOption<Kind>[]>(() => [
   { id: "all", label: "Tout le référentiel" },
@@ -58,8 +62,21 @@ const options = computed<ChoiceOption<Kind>[]>(() => [
   ...(tests.value.length > 0 ? [{ id: "tests" as const, label: "À la main" }] : []),
 ]);
 
-/** Ce que joue la ligne repliée : « Tout le référentiel », « Plan « Paiements » ». */
+/** Tests choisis un par un ou par leur dossier, dans l'ordre du référentiel. */
+function testsUnder(paths: string[]): string[] {
+  return tests.value
+    .map((test) => test.path)
+    .filter((path) => paths.some((p) => path === p || path.startsWith(`${p}/`)));
+}
+
+/** Ce que joue la ligne repliée : « Tout le référentiel », « Plan « Paiements » », « Dossier « … » ». */
 const summary = computed(() => {
+  if (kind.value === "tests") {
+    const [only = "", ...others] = given.value ?? [];
+    if (others.length > 0) return "Sélection";
+    const name = only.split("/").at(-1) ?? only;
+    return tests.value.some((test) => test.path === only) ? name : `Dossier « ${name} »`;
+  }
   const found = kind.value === "plan" ? plans.value.find((p) => p.id === plan.value) : undefined;
   return found ? `Plan « ${found.name} »` : "Tout le référentiel";
 });
@@ -92,7 +109,7 @@ watch([kind, plan, other, tags, picked], () => {
       source.value = { kind: "tags", tags: tags.value };
       break;
     case "tests":
-      source.value = { kind: "tests", paths: picked.value };
+      source.value = { kind: "tests", paths: given.value ?? picked.value };
       break;
     default:
       source.value = { kind: "all" };
@@ -104,6 +121,7 @@ function toggle(path: string, on: boolean): void {
   const kept = new Set(picked.value);
   if (on) kept.add(path);
   else kept.delete(path);
+  given.value = null;
   picked.value = tests.value.map((t) => t.path).filter((p) => kept.has(p));
 }
 

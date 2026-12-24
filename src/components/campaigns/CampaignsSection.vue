@@ -3,8 +3,10 @@
  * Section « Campagnes » d'un projet dans la barre latérale (6.3, V7 lot C1) : chaque validation
  * (produit et version métier), dépliée sur ses campagnes, puis les plans de test. Un clic ouvre la
  * validation (6.3-a), la campagne (6.3-c) ou le plan (6.3-e) ; « + » propose d'abord une campagne
- * (6.3-b), qui naît avec la validation qui lui manque. Dépliable comme toutes les sections (1.2-h) ;
- * elle s'affiche dès la première validation, ou depuis « Plus ».
+ * (6.3-b), qui naît avec la validation qui lui manque. Un test ou un dossier glissé sur une campagne
+ * ou un plan le rejoint (docs/plan-glisser-partout.md, GP4 ; sans glisser : « Ajouter à une
+ * campagne ▸ » de son « ⋯ »). Dépliable comme toutes les sections (1.2-h) ; elle s'affiche dès la
+ * première validation, ou depuis « Plus ».
  */
 import { computed, onMounted, ref } from "vue";
 
@@ -12,8 +14,11 @@ import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import SectionHeading from "@/components/ui/SectionHeading.vue";
 import { useGuard } from "@/composables/useGuard";
+import { useRecetteDrop } from "@/composables/useRecetteDrop";
+import { vSpring } from "@/composables/useSpringOpen";
 import { countLabel } from "@/lib/format";
 import { useCampaignsStore } from "@/stores/campaigns";
+import type { SelectionTarget } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; projectName: string }>();
 
@@ -63,6 +68,15 @@ function toggle(version: string): void {
   else next.add(version);
   folded.value = next;
 }
+
+/** Des tests et des dossiers glissés sur une campagne ou un plan. */
+const joining = useRecetteDrop(() => props.projectId);
+const campaign = (version: string, id: string): SelectionTarget => ({
+  kind: "campaign",
+  version,
+  id,
+});
+const plan = (id: string): SelectionTarget => ({ kind: "plan", id });
 </script>
 
 <template>
@@ -99,7 +113,16 @@ function toggle(version: string): void {
     </SectionHeading>
     <ul v-if="expanded" class="camps__list">
       <template v-for="v in validations" :key="v.version">
-        <li class="camps__item">
+        <li
+          v-spring="
+            folded.has(v.version)
+              ? () => {
+                  toggle(v.version);
+                }
+              : null
+          "
+          class="camps__item"
+        >
           <button
             type="button"
             class="camps__chevron"
@@ -128,9 +151,13 @@ function toggle(version: string): void {
             <button
               type="button"
               class="camps__row camps__row--campaign"
+              :class="{ 'camps__row--drop': joining.isOver(campaign(v.version, c.id)) }"
               :aria-label="`Campagne ${c.name} de ${v.productName} ${v.versionNumber}`"
               @click="guard(() => campaigns.openCampaign(projectId, v.version, c.id, true))"
               @dblclick="guard(() => campaigns.openCampaign(projectId, v.version, c.id))"
+              @dragover="joining.onDragOver($event, campaign(v.version, c.id))"
+              @dragleave="joining.onDragLeave"
+              @drop="joining.onDrop($event, campaign(v.version, c.id))"
             >
               <span class="camps__name">{{ c.name }}</span>
             </button>
@@ -141,9 +168,13 @@ function toggle(version: string): void {
         <button
           type="button"
           class="camps__row camps__row--plan"
+          :class="{ 'camps__row--drop': joining.isOver(plan(p.id)) }"
           :aria-label="`Plan de test ${p.name}, ${countLabel(p.tests, 'test', 'tests')}`"
           @click="guard(() => campaigns.openPlan(projectId, p.id, true))"
           @dblclick="guard(() => campaigns.openPlan(projectId, p.id))"
+          @dragover="joining.onDragOver($event, plan(p.id))"
+          @dragleave="joining.onDragLeave"
+          @drop="joining.onDrop($event, plan(p.id))"
         >
           <span class="camps__mark" aria-hidden="true">☰</span>
           <span class="camps__name">{{ p.name }}</span>
@@ -248,6 +279,10 @@ function toggle(version: string): void {
 
 .camps__row--campaign {
   padding-left: calc(var(--tree-pad) + var(--tree-indent) * 3 + var(--tree-lead) + var(--tree-gap));
+}
+
+.camps__row--drop {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
 .camps__add {

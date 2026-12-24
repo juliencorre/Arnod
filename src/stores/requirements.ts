@@ -27,9 +27,11 @@ import {
   within,
   type RequirementFilter,
 } from "@/lib/requirements";
+import { coveredText } from "@/lib/recetteTargets";
 import { useReviewStore } from "@/stores/review";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
+import { useWorkbenchStore } from "@/stores/workbench";
 import type {
   ContentRef,
   Coverage,
@@ -161,9 +163,14 @@ export const useRequirementsStore = defineStore("requirements", () => {
     details.value = Object.fromEntries(Object.entries(details.value).filter(([k]) => k !== key));
   }
 
+  /** Montre `view` ; les exigences affichées et « Couvre » des tests ouverts suivent. */
+  async function show(projectId: string, view: RequirementsView): Promise<void> {
+    lists.value[projectId] = view;
+    await Promise.all([refreshDetails(projectId), refreshCovers(projectId)]);
+  }
+
   async function apply(projectId: string, change: RequirementsChange): Promise<RequirementsChange> {
-    lists.value[projectId] = change.view;
-    await refreshDetails(projectId);
+    await show(projectId, change.view);
     return change;
   }
 
@@ -301,8 +308,7 @@ export const useRequirementsStore = defineStore("requirements", () => {
         ? {
             label: "Annuler",
             run: async () => {
-              lists.value[projectId] = await ipc.recetteRequirementUndo(projectId, token);
-              await refreshDetails(projectId);
+              await show(projectId, await ipc.recetteRequirementUndo(projectId, token));
             },
           }
         : undefined,
@@ -515,6 +521,25 @@ export const useRequirementsStore = defineStore("requirements", () => {
     return found;
   }
 
+  /** Test dont la page doit s'ouvrir sur la recherche d'une exigence. */
+  const covering = ref<string | null>(null);
+
+  /**
+   * « Couvrir une exigence… » du « ⋯ » d'un test (docs/plan-glisser-partout.md, GP8), sans glisser : sa
+   * page, le curseur dans « Couvre », qui sert la demande.
+   */
+  async function startCover(projectId: string, test: string): Promise<void> {
+    covering.value = coverKey(projectId, test);
+    await useWorkbenchStore().openTest(projectId, test);
+  }
+
+  /** La demande de recherche faite pour ce test, rendue une seule fois. */
+  function takeCovering(projectId: string, test: string): boolean {
+    if (covering.value !== coverKey(projectId, test)) return false;
+    covering.value = null;
+    return true;
+  }
+
   /** « + Exigence » de « Couvre » (6.2-c), ou « Lier un test » de la fiche. */
   async function link(
     projectId: string,
@@ -531,6 +556,21 @@ export const useRequirementsStore = defineStore("requirements", () => {
     );
     await refreshDetails(projectId);
     if (lists.value[projectId]) await load(projectId);
+  }
+
+  /**
+   * Tests déposés sur une exigence, ou sur un critère (docs/plan-glisser-partout.md, GP3) : ils gardent
+   * leurs autres liens ; « Annuler » retire celui-là.
+   */
+  async function linkTests(
+    projectId: string,
+    id: string,
+    criterion: string | null,
+    paths: string[],
+  ): Promise<void> {
+    const { change, tests } = await ipc.recetteRequirementCover(projectId, id, criterion, paths);
+    await apply(projectId, change);
+    undoToast(projectId, coveredText(tests, id, criterion), change.undo);
   }
 
   /** « × » d'une exigence de « Couvre », ou « retirer le lien » (6.2-b). */
@@ -705,7 +745,11 @@ export const useRequirementsStore = defineStore("requirements", () => {
     pendingLink,
     cover,
     loadCover,
+    covering,
+    startCover,
+    takeCovering,
     link,
+    linkTests,
     unlink,
     proposeTest,
     createTest,

@@ -6,8 +6,16 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
+import { MAX_DROP_BYTES } from "@/lib/droppedFiles";
 import { ipc } from "@/lib/ipc";
-import type { CasePreview, CasesOutcome, DataSet, DataTable, RequestDoc } from "@/types/ipc";
+import type {
+  CasePreview,
+  CasesOutcome,
+  DataReceived,
+  DataSet,
+  DataTable,
+  RequestDoc,
+} from "@/types/ipc";
 
 export const useDatasetsStore = defineStore("datasets", () => {
   /** Jeu de données de chaque requête ouverte, par clé d'éditeur (`null` : aucun). */
@@ -38,11 +46,51 @@ export const useDatasetsStore = defineStore("datasets", () => {
     return set;
   }
 
-  async function importFile(key: string, projectId: string, path: string): Promise<boolean> {
-    const set = await ipc.dataImport(projectId, path);
-    if (set === null) return false;
-    sets.value[key] = set;
-    return true;
+  /** « Fichier » : choisi dans le sélecteur du système ; `null` si l'utilisateur annule. */
+  async function importFile(
+    key: string,
+    projectId: string,
+    path: string,
+  ): Promise<DataReceived | null> {
+    const received = await ipc.dataImport(projectId, path);
+    if (received) adopt(key, received);
+    return received;
+  }
+
+  /** Fichier déposé sur « Données » (4.7-a ter) : même suite qu'`importFile`. */
+  async function dropFile(
+    key: string,
+    projectId: string,
+    path: string,
+    file: File,
+  ): Promise<DataReceived> {
+    // Refusé avant d'être lu : un gros fichier ne passe jamais en mémoire de l'interface.
+    if (file.size > MAX_DROP_BYTES) {
+      throw new Error(
+        `« ${file.name} » est trop gros pour être déposé (50 Mo au plus) : choisissez-le par « Fichier ».`,
+      );
+    }
+    const content = Array.from(new Uint8Array(await file.arrayBuffer()));
+    const received = await ipc.dataDrop(projectId, path, file.name, content);
+    adopt(key, received);
+    return received;
+  }
+
+  /** Les cas d'avant ne disent plus rien de ce jeu de données. */
+  function adopt(key: string, received: DataReceived): void {
+    sets.value[key] = received.set;
+    outcomes.value[key] = null;
+  }
+
+  /** « Annuler » : le jeu de données d'avant revient. */
+  async function takeBack(
+    key: string,
+    projectId: string,
+    path: string,
+    received: DataReceived,
+  ): Promise<void> {
+    await ipc.treeBatchUndo(received.undoToken);
+    await load(key, projectId, path);
   }
 
   async function remove(key: string, projectId: string, path: string): Promise<void> {
@@ -101,6 +149,8 @@ export const useDatasetsStore = defineStore("datasets", () => {
     load,
     save,
     importFile,
+    dropFile,
+    takeBack,
     remove,
     parse,
     open,

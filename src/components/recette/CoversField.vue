@@ -5,6 +5,9 @@
  * dans la version métier du test (le cœur les choisit), « + Créer une exigence « … » » ouvre la
  * fiche, le lien suit la création. Motif combobox : ↑ ↓, Entrée, Échap.
  *
+ * « Couvrir une exigence… » du menu ⋯ d'un test ouvre sa page sur cette recherche
+ * (docs/plan-glisser-partout.md, GP8) : l'équivalent, sans glisser, d'un test déposé sur une exigence.
+ *
  * Un projet qui n'a pas d'exigence n'en montre rien : le champ paraît avec la section
  * « Exigences » (première exigence, ou « Plus ▸ Afficher »), ou si le test porte déjà un lien
  * (docs/plan-creer-en-glissant.md, CG10).
@@ -96,6 +99,15 @@ async function start(): Promise<void> {
   await nextTick();
   input.value?.focus();
 }
+
+// Demandée d'un menu ⋯, la recherche s'ouvre une fois les propositions lues.
+watch(
+  () => requirements.covering !== null && cover.value !== null && shown.value,
+  (ready) => {
+    if (ready && requirements.takeCovering(props.projectId, props.test)) void start();
+  },
+  { immediate: true },
+);
 
 function stop(): void {
   searching.value = false;

@@ -366,6 +366,94 @@ describe("BaseMenu, position", () => {
     expect(nestedMenu.find('[role="menu"]').exists()).toBe(false);
   });
 
+  it("des entrées se rangent en groupes : leur titre se voit, et se dit avec chacune", async () => {
+    const grouped = mount(BaseMenu, {
+      props: {
+        label: "Actions pour « Carte expirée »",
+        items: [
+          {
+            id: "to",
+            label: "Ajouter à une campagne",
+            children: [
+              { id: "a", label: "Complète", group: "Campagnes", note: "déjà joué", disabled: true },
+              { id: "b", label: "Smoke", note: "Boutique v3" },
+              { id: "c", label: "Non-régression paiements", group: "Plans de test" },
+              { id: "d", label: "Nouvelle campagne…", separatorBefore: true },
+            ],
+          },
+          { id: "rename", label: "Renommer", group: "Le test" },
+        ],
+      },
+      slots: {
+        trigger: ({ attrs }: { attrs: MenuTriggerAttrs }) =>
+          h("button", { ...attrs, type: "button", class: "trigger" }, "⋯"),
+      },
+      attachTo: document.body,
+    });
+    wrapper = grouped;
+    await openWithClick(wrapper);
+    await press("ArrowRight");
+    const shown = grouped.findAll(".menu__list--sub > li").map((li) => li.text());
+    expect(shown).toEqual([
+      "Campagnes",
+      "Complètedéjà joué",
+      "SmokeBoutique v3",
+      "Plans de test",
+      "Non-régression paiements",
+      "",
+      "Nouvelle campagne…",
+    ]);
+    /** Titre dit avec une entrée ; aucun après un trait. */
+    const described = (level: string, index: string) => {
+      const item = grouped.get(`[data-level="${level}"][data-index="${index}"]`);
+      const id = item.attributes("aria-describedby");
+      return id === undefined ? null : document.getElementById(id)?.textContent.trim();
+    };
+    expect(["0", "1", "2", "3"].map((index) => described("1", index))).toEqual([
+      "Campagnes",
+      "Campagnes",
+      "Plans de test",
+      null,
+    ]);
+    expect(["0", "1"].map((index) => described("0", index))).toEqual([null, "Le test"]);
+    // Un titre ne se choisit pas : les flèches vont d'une entrée à l'autre, les grisées sautées.
+    expect(focusedText()).toBe("Smoke");
+    await press("ArrowDown");
+    expect(focusedText()).toBe("Non-régression paiements");
+  });
+
+  it("une entrée qui se grise menu ouvert passe le focus à la suivante", async () => {
+    wrapper = mountMenu();
+    await openWithClick(wrapper);
+    expect(focusedText()).toBe("Ouvrir");
+    const [open, ...others] = items;
+    if (!open) throw new Error("menu vide");
+    await wrapper.setProps({ items: [{ ...open, disabled: true }, ...others] });
+    await flushPromises();
+    expect(focusedText()).toBe("Ajouter à un autre workspace");
+    // Une autre entrée grisée ne déplace rien.
+    await press("End");
+    await wrapper.setProps({ items: [open, ...others] });
+    await flushPromises();
+    expect(focusedText()).toBe("Retirer de « Boutique »");
+  });
+
+  it("dit qu'il s'ouvre avant de s'afficher : un sous-menu ne se calcule qu'alors", async () => {
+    const lazy = mountMenu();
+    wrapper = lazy;
+    expect(lazy.emitted("opened")).toBeUndefined();
+    const trigger = lazy.get<HTMLButtonElement>(".trigger");
+    trigger.element.click();
+    // Rien n'est encore rendu : ce qui change maintenant paraît avec le menu.
+    expect(lazy.emitted("opened")).toHaveLength(1);
+    expect(lazy.find('[role="menu"]').exists()).toBe(false);
+    await flushPromises();
+    expect(lazy.find('[role="menu"]').exists()).toBe(true);
+    await press("Escape");
+    await openWithClick(lazy);
+    expect(lazy.emitted("opened")).toHaveLength(2);
+  });
+
   it("le second niveau s'ouvre au survol et se choisit à la souris", async () => {
     const nestedMenu = mountNested();
     wrapper = nestedMenu;

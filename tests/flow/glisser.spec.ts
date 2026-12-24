@@ -258,20 +258,17 @@ describe("endpoint glissé dans la liste du test (CG1)", () => {
     });
   });
 
-  it("un dossier, un test ou un glisser étranger sont refusés dès le survol (R7)", async () => {
-    await openTest((c) => {
-      c.workbench.folders.add("Archives");
-      c.workbench.requests.set("Archives/ancien.yml", newRequest("Ancien"));
-    });
+  it("un dossier ou un glisser étranger sont refusés dès le survol (R7)", async () => {
+    await openTest((c) => c.workbench.folders.add("Archives"));
     layOut();
-    const test = await grabRow("Archives");
+    const folder = await grabRow("Archives");
     const stranger = dragData();
     stranger.setData("text/plain", "bonjour");
     expect({
-      test: await drag(main(), "dragover", test, { clientY: 5 }),
+      folder: await drag(main(), "dragover", folder, { clientY: 5 }),
       stranger: await drag(main(), "dragover", stranger, { clientY: 5 }),
       line: line(),
-    }).toEqual({ test: false, stranger: false, line: null });
+    }).toEqual({ folder: false, stranger: false, line: null });
   });
 
   it("une modification en attente du schéma est enregistrée avant, et gardée", async () => {
@@ -351,7 +348,10 @@ describe("annuler le dépôt (CG7)", () => {
 
 describe("endpoint glissé dans le schéma (CG2)", () => {
   async function openDiagram(): Promise<void> {
-    await openTest((c) => c.workbench.flows.set("Clients", structuredClone(FLOW)));
+    await openTest((c) => {
+      c.workbench.folders.add("Archives");
+      c.workbench.flows.set("Clients", structuredClone(FLOW));
+    });
     await inMenu("Voir en schéma");
   }
 
@@ -403,9 +403,7 @@ describe("endpoint glissé dans le schéma (CG2)", () => {
 
   it("dans le vide, l'étape est libre, comme depuis la palette ; un dossier est refusé", async () => {
     await openDiagram();
-    const folder = dragData();
-    folder.setData("application/x-arnod-folder", "{}");
-    const refused = await drag(canvas(), "dragover", folder);
+    const refused = await drag(canvas(), "dragover", await grabRow("Archives"));
     const shown = page().findAll(".edge__plus--drop").length;
     const data = await grabEndpoint();
     await drag(canvas(), "dragover", data);

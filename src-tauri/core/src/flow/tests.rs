@@ -970,6 +970,101 @@ fn b_quater_une_etape_inseree_prend_l_operation_d_un_contrat_sans_lien() {
     assert_eq!(error.kind, crate::error::CommandErrorKind::NotFound);
 }
 
+/// `docs/plan-glisser-partout.md`, GP5 : un test ou un template déposé dans un test.
+#[test]
+fn gp5_un_test_ou_un_template_depose_devient_l_etape_qui_le_joue() {
+    let dir = project();
+    let root = dir.path();
+    for (parent, name) in [
+        ("", "Parcours"),
+        ("", "comptes"),
+        ("comptes", "Se connecter"),
+        ("templates", "Session"),
+    ] {
+        fs::create_dir_all(root.join(parent)).unwrap();
+        tree::create_folder(root, parent, name).unwrap();
+    }
+    for test in ["Parcours", "comptes/Se connecter", "templates/Session"] {
+        tree::create_request(root, test, Some("Lire")).unwrap();
+    }
+    tree::set_folder_tags_raw(root, "templates/Session", &["arnod:template".to_owned()]).unwrap();
+
+    let first = edit::add_call(
+        root,
+        "Parcours",
+        "comptes/Se connecter",
+        &edit::Placement::Start,
+    )
+    .unwrap();
+    let last =
+        edit::add_call(root, "Parcours", "templates/Session", &edit::Placement::End).unwrap();
+    let flow = edit::read_flow(root, "Parcours").unwrap();
+    assert_eq!(flow.steps.len(), 3);
+    assert_eq!(flow.steps[0].id, first.step);
+    assert_eq!(
+        flow.steps[0].action,
+        Action::Test {
+            test: "comptes/Se connecter".to_owned()
+        }
+    );
+    assert_eq!(flow.steps[2].id, last.step);
+    assert_eq!(
+        flow.steps[2].action,
+        Action::Template {
+            template: "templates/Session".to_owned(),
+            values: BTreeMap::new()
+        }
+    );
+    assert!(
+        flow.steps
+            .iter()
+            .all(|s| reconcile::incomplete(s).is_none())
+    );
+    // Le nom suit celui de ce qui est joué.
+    let nodes = tree::read(root).unwrap();
+    let Some(tree::TreeNode::Folder { flow_steps, .. }) = crate::template::find(&nodes, "Parcours")
+    else {
+        panic!("un test");
+    };
+    let names: Vec<_> = flow_steps.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Se connecter", "", "Session"]);
+}
+
+#[test]
+fn gp5_un_test_ne_se_joue_pas_lui_meme_et_un_dossier_ne_se_joue_pas() {
+    let dir = project();
+    let root = dir.path();
+    fs::create_dir_all(root.join("templates")).unwrap();
+    tree::create_folder(root, "", "Parcours").unwrap();
+    tree::create_request(root, "Parcours", Some("Lire")).unwrap();
+    tree::create_folder(root, "templates", "Session").unwrap();
+    tree::create_request(root, "templates/Session", Some("Lire")).unwrap();
+    tree::set_folder_tags_raw(root, "templates/Session", &["arnod:template".to_owned()]).unwrap();
+    tree::create_folder(root, "", "brouillons").unwrap();
+    for (path, target, message) in [
+        ("Parcours", "Parcours", "Un test ne se joue pas lui-même."),
+        (
+            "templates/Session",
+            "templates/Session",
+            "Un template ne se joue pas lui-même.",
+        ),
+        (
+            "Parcours",
+            "brouillons",
+            "Ce test n'existe plus, ou ce dossier n'est pas un test.",
+        ),
+        (
+            "Parcours",
+            "templates/Disparu",
+            "Ce template n'existe plus.",
+        ),
+    ] {
+        let refused = edit::add_call(root, path, target, &edit::Placement::End).unwrap_err();
+        assert_eq!(refused.message, message);
+    }
+    assert_eq!(edit::read_flow(root, "Parcours").unwrap().steps.len(), 1);
+}
+
 #[test]
 fn une_variable_posee_par_une_etape_d_avant_est_connue_a_la_saisie() {
     let dir = project();

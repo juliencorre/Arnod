@@ -3889,10 +3889,8 @@ describe("Accueil d'un projet (1.2-d, 1.2-d ter à 1.2-d septies)", () => {
           ?.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer }));
       }, type);
     await drag("dragover");
-    await browser.$(".paste__drop").waitForDisplayed({ timeout: 10_000 });
-    expect(await browser.$(".paste__drop").getText()).toBe(
-      `Déposez pour ajouter ce contrat à « ${NAME} »`,
-    );
+    await browser.$(".drop-frame__text").waitForDisplayed({ timeout: 10_000 });
+    expect(await textOf(".drop-frame__text")).toBe(`Déposez pour ajouter à « ${NAME} »`);
     await screenshot(browser, "36e-accueil-contrat-glisse");
     await drag("drop");
     await browser.$(".contract-bar .page-bar__name").waitForDisplayed({ timeout: 10_000 });
@@ -8495,5 +8493,281 @@ describe("Version 9, lot D - Tests de charge (5.4-a, 5.4-b)", () => {
     await screenshot(browser, "v9-charge-resultat");
     // Le résultat est gardé sur le poste, jamais dans le projet (Q4).
     expect(existsSync(path.join(project(), "charge"))).toBe(false);
+  });
+});
+
+describe("Glisser partout (2.3-c, 4.7-a ter, 6.2-c bis, 6.3-e bis, 4.1-a quinquies)", () => {
+  // Un projet à part, créé au début et oublié à la fin.
+  const NAME = "Glisser partout";
+  const PAY = "Paiements/Payer une commande";
+  const EXPIRED = "Paiements/Carte expirée";
+  const REQUIREMENTS = `aside [aria-label="Exigences de ${NAME}"]`;
+  const CAMPAIGNS = `aside [aria-label="Campagnes de ${NAME}"]`;
+  const project = () => path.join(sandbox.home, "arnod", NAME);
+  const read = (file: string) => readFileSync(path.join(project(), file), "utf8");
+  const row = (folder: string) => `aside .row__main[data-path="${folder}"]`;
+  const campaign = (name: string) => `${CAMPAIGNS} .camps__row[aria-label^="Campagne ${name} "]`;
+  let projectId = "";
+
+  function invoke(cmd: string, args: unknown): Promise<unknown> {
+    return browser.execute(
+      (name, payload) =>
+        (
+          window as unknown as {
+            __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+          }
+        ).__TAURI_INTERNALS__.invoke(name, payload),
+      cmd,
+      args,
+    );
+  }
+
+  /**
+   * Saisit la ligne `source`, ou un fichier de l'explorateur. WebDriver ne joue pas le glisser natif :
+   * ses évènements partent de la page. Le navigateur n'y écrit pas `dropEffect`, par lequel une cible
+   * dit qu'elle prend ce qui la survole : il est rendu modifiable.
+   */
+  async function grab(source: string | { name: string; text: string }): Promise<void> {
+    await browser.execute((from) => {
+      const dataTransfer = Object.defineProperty(new DataTransfer(), "dropEffect", {
+        value: "none",
+        writable: true,
+      });
+      (window as unknown as { __held: DataTransfer }).__held = dataTransfer;
+      if (typeof from !== "string") {
+        dataTransfer.items.add(new File([from.text], from.name));
+        return;
+      }
+      const element = document.querySelector(from);
+      if (!element) throw new Error(`« ${from} » introuvable`);
+      element.dispatchEvent(
+        new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }),
+      );
+    }, source);
+  }
+
+  /** Survole `target` avec ce qui est saisi, ou l'y dépose. */
+  async function drag(type: "dragover" | "drop", target: string): Promise<void> {
+    await browser.execute(
+      (kind, css) => {
+        const element = document.querySelector(css);
+        if (!element) throw new Error(`« ${css} » introuvable`);
+        // Un pointeur ne survole que ce qui se voit.
+        element.scrollIntoView({ block: "center" });
+        const dataTransfer = (window as unknown as { __held: DataTransfer }).__held;
+        element.dispatchEvent(
+          new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer }),
+        );
+      },
+      type,
+      target,
+    );
+  }
+
+  /** Reste au-dessus de `target` jusqu'à voir `mark`, comme un pointeur qui ne bouge plus. */
+  async function hover(target: string, mark: string): Promise<void> {
+    await browser.waitUntil(
+      async () => {
+        await drag("dragover", target);
+        return browser.$(mark).isExisting();
+      },
+      { timeout: 10_000, timeoutMsg: `${mark} attendu au survol de ${target}` },
+    );
+  }
+
+  async function open(content: Record<string, string>, shown: string): Promise<void> {
+    await invoke("layout_open_selection", { content: { ...content, projectId } });
+    await browser.$(shown).waitForDisplayed({ timeout: 15_000 });
+  }
+
+  /** Attend la notification `text`, puis choisit « Annuler ». */
+  async function undo(text: string): Promise<void> {
+    await browser.waitUntil(async () => (await toastText(browser)).includes(text), {
+      timeout: 10_000,
+      timeoutMsg: `notification « ${text} » attendue`,
+    });
+    await clickText(".toast__action", "Annuler");
+  }
+
+  async function until(file: string, matches: (text: string) => boolean): Promise<void> {
+    await browser.waitUntil(() => existsSync(path.join(project(), file)) && matches(read(file)), {
+      timeout: 10_000,
+      timeoutMsg: `${file} attendu à jour`,
+    });
+  }
+
+  beforeAll(async () => {
+    const created = (await invoke("project_create", {
+      name: NAME,
+      location: path.join(sandbox.home, "arnod"),
+      workspaceId: null,
+    })) as { projectId: string };
+    projectId = created.projectId;
+    const request = (name: string, address: string) =>
+      `info:\n  name: ${name}\n  type: http\n  seq: 1\nhttp:\n  method: GET\n  url: http://127.0.0.1:9/${address}\n`;
+    const files = {
+      "Rechercher.yml": request("Rechercher", "orders?qty={{qty}}"),
+      [`${PAY}/payer.yml`]: request("Payer", "payments"),
+      [`${EXPIRED}/refuser.yml`]: request("Refuser", "payments/expired"),
+      "recette/produits.yml":
+        "format: 1\nproducts:\n- id: boutique\n  name: Boutique\n  versions:\n  - id: boutique-v1\n    number: v1\n    state: inProgress\n",
+      "recette/exigences/Paiement/EX-PAI-001.yml":
+        "format: 1\nid: EX-PAI-001\ntitle: Refuser une carte expirée\nproduct: boutique\ntype: business\ncriticality: high\ncriteria:\n- id: C1\n  text: Le paiement est refusé\n- id: C2\n  text: Le client peut changer de carte\nlastCriterion: 2\nsince: boutique-v1\n",
+      "recette/validations/boutique-v1/validation.yml":
+        "format: 1\nproduct: boutique\nversion: boutique-v1\ncreated: 2026-12-01\n",
+      "recette/validations/boutique-v1/smoke.yml": `format: 1\nname: Smoke\ntests:\n- ${PAY}\n`,
+      "recette/validations/boutique-v1/regression.yml": `format: 1\nname: Régression\ntests:\n- ${PAY}\n`,
+    };
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(project(), file)), { recursive: true });
+      writeFileSync(path.join(project(), file), text);
+    }
+    await restart();
+    await open({ kind: "test", path: PAY }, "main .test .steps");
+    await browser.$(row(EXPIRED)).waitForExist({ timeout: 15_000 });
+  });
+
+  afterAll(async () => {
+    await invoke("project_forget", { projectId });
+  });
+
+  it("une collection déposée pendant qu'un test est ouvert remplit « Importer » ; rien n'est écrit avant (GP1, R6)", async () => {
+    const before = readdirSync(project()).sort();
+    const copies = path.join(sandbox.dataDir, "depots");
+    await grab({
+      name: "boutique.postman_collection.json",
+      text: readFileSync(
+        path.join(
+          import.meta.dirname,
+          "../src-tauri/core/src/postman/fixtures/boutique.postman_collection.json",
+        ),
+        "utf8",
+      ),
+    });
+    await hover("main .test", ".drop-frame");
+    expect(await textOf(".drop-frame__text")).toBe(`Déposez pour ajouter à « ${NAME} »`);
+    await screenshot(browser, "glisser-fichier");
+
+    await drag("drop", "main .test");
+    await browser.$("dialog[open] .import__source-name").waitForDisplayed({ timeout: 15_000 });
+    // La fenêtre nomme le fichier déposé, jamais sa copie de travail.
+    const source = await textOf("dialog[open] .import__source");
+    expect(source).toContain("boutique.postman_collection.json");
+    expect(source).toContain("Collection Postman · 5 requêtes dans 3 dossiers");
+    expect(readdirSync(project()).sort()).toEqual(before);
+    expect(readdirSync(copies)).toHaveLength(1);
+
+    await browser.$("dialog[open] .button--primary").click();
+    await browser.$("main .report").waitForDisplayed({ timeout: 15_000 });
+    const added = readdirSync(project()).filter((name) => !before.includes(name));
+    expect(added).toContain("Boutique");
+    expect(existsSync(path.join(project(), "Boutique", "Commandes"))).toBe(true);
+    // La copie de travail ne sert qu'à l'import.
+    await browser.waitUntil(() => readdirSync(copies).length === 0, {
+      timeout: 10_000,
+      timeoutMsg: "copie de travail effacée attendue",
+    });
+  });
+
+  it("un fichier CSV déposé sur « Données » en fait le jeu de données de la requête (GP7, 4.7-a ter)", async () => {
+    await open({ kind: "request", path: "Rechercher.yml" }, ".request-pane .editor__url");
+    await chooseInRow("send", "Données", "Rechercher");
+    await browser.$(".request-pane .data").waitForDisplayed({ timeout: 10_000 });
+    await grab({ name: "quantites.csv", text: "qty,attendu\n1,201\n0,400\n" });
+    await hover(".request-pane .data", ".data__frame");
+    // Le panneau passe avant la fenêtre : un seul cadre (R7).
+    expect(await browser.$$(".drop-frame").length).toBe(1);
+    expect(await textOf(".drop-frame__text")).toBe("Déposez pour en faire le jeu de données");
+    await screenshot(browser, "glisser-donnees");
+
+    await drag("drop", ".request-pane .data");
+    await browser.waitUntil(async () => (await browser.$$(".data__table tbody tr").length) === 2, {
+      timeout: 10_000,
+      timeoutMsg: "deux cas attendus",
+    });
+    expect(read("données/quantites.csv")).toBe("qty,attendu\n1,201\n0,400\n");
+    expect(read("Rechercher.yml")).toContain("data-file:données/quantites.csv");
+    await undo("quantites.csv");
+    await until("Rechercher.yml", (text) => !text.includes("quantites.csv"));
+    expect(existsSync(path.join(project(), "données", "quantites.csv"))).toBe(false);
+  });
+
+  it("un test glissé couvre une exigence, dont le dossier s'ouvre au survol ; « Annuler » le délie (GP3, GP6)", async () => {
+    await grab(row(EXPIRED));
+    // Le dossier « Paiement » est replié : s'y arrêter l'ouvre, sans rien y déposer.
+    await hover(`${REQUIREMENTS} .reqs__row--folder`, `${REQUIREMENTS} .reqs__row--requirement`);
+    await hover(`${REQUIREMENTS} .reqs__row--requirement`, ".reqs__row--drop");
+    await screenshot(browser, "glisser-exigence");
+
+    await drag("drop", `${REQUIREMENTS} .reqs__row--requirement`);
+    await until(`${EXPIRED}/folder.yml`, (text) => text.includes("exig:EX-PAI-001"));
+    await undo("« Carte expirée » couvre EX-PAI-001.");
+    await browser.waitUntil(
+      () =>
+        !existsSync(path.join(project(), EXPIRED, "folder.yml")) ||
+        !read(`${EXPIRED}/folder.yml`).includes("exig:"),
+      { timeout: 10_000, timeoutMsg: "lien à l'exigence retiré attendu" },
+    );
+  });
+
+  it("un test glissé rejoint une campagne ; celle qui le joue déjà le refuse (GP4, R2, 6.3-e bis)", async () => {
+    const smoke = "recette/validations/boutique-v1/smoke.yml";
+    await grab(row(PAY));
+    await drag("dragover", campaign("Smoke"));
+    await drag("drop", campaign("Smoke"));
+    expect(read(smoke).split(PAY)).toHaveLength(2);
+
+    await grab(row(EXPIRED));
+    await hover(campaign("Smoke"), ".camps__row--drop");
+    await screenshot(browser, "glisser-campagne");
+    await drag("drop", campaign("Smoke"));
+    await until(smoke, (text) => text.includes(EXPIRED));
+    await undo("« Carte expirée » rejoint la campagne « Smoke ».");
+    await until(smoke, (text) => !text.includes(EXPIRED));
+  });
+
+  it("sans glisser : « Ajouter à une campagne ▸ » et « Couvrir une exigence… » (GP8, 4.1-a quinquies)", async () => {
+    const openMenu = () =>
+      browser.execute((css) => {
+        document
+          .querySelector(css)
+          ?.closest(".row")
+          ?.querySelector<HTMLElement>(".row__more")
+          ?.click();
+      }, row(EXPIRED));
+    await openMenu();
+    await clickText('aside [role="menuitem"]', "Ajouter à une campagne");
+    await browser.$("aside .menu__list--sub").waitForDisplayed({ timeout: 10_000 });
+    await screenshot(browser, "glisser-menu");
+    await clickText('aside .menu__list--sub [role="menuitem"]', "Régression");
+    await until("recette/validations/boutique-v1/regression.yml", (text) => text.includes(EXPIRED));
+
+    await openMenu();
+    await clickText('aside [role="menuitem"]', "Couvrir une exigence…");
+    await browser.$("main .covers__search input").waitForDisplayed({ timeout: 15_000 });
+    await browser.$("main .covers__search input").setValue("carte");
+    // La première proposition est l'exigence entière ; ses critères la suivent.
+    await waitForAny("main .covers__option", "exigence proposée attendue");
+    await browser.keys("Enter");
+    await until(`${EXPIRED}/folder.yml`, (text) => text.includes("exig:EX-PAI-001"));
+    await browser.waitUntil(
+      async () => (await textOf("main .covers__open")).startsWith("EX-PAI-001"),
+      { timeout: 10_000, timeoutMsg: "« Couvre EX-PAI-001 » attendu dans la page du test" },
+    );
+  });
+
+  it("un test déposé dans la page d'un autre en devient une étape, qui le joue (GP5)", async () => {
+    await open({ kind: "test", path: PAY }, "main .test .steps");
+    await grab(row(EXPIRED));
+    await hover("main .test .step", ".step--drop-before, .step--drop-after");
+    await drag("drop", "main .test .step");
+    await browser.waitUntil(async () => (await browser.$$("main .test .step").length) === 2, {
+      timeout: 10_000,
+      timeoutMsg: "deux étapes attendues",
+    });
+    expect(await textOf("main .test .steps")).toContain("Carte expirée");
+    await until("opencollection.yml", (text) => text.includes(EXPIRED));
+    // Le test joué reste à sa place : rien n'est copié ni déplacé (R1).
+    expect(existsSync(path.join(project(), EXPIRED, "refuser.yml"))).toBe(true);
   });
 });

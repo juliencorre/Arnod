@@ -3,10 +3,12 @@
  * données, templates et « Plus ». En mémoire, sans les règles métier (testées côté Rust) : il
  * reproduit la forme des réponses du cœur.
  */
+import { findFolder } from "@/lib/tree";
 import type {
   CaseOutcome,
   CasesOutcome,
   CommandError,
+  DataReceived,
   DataSet,
   DataTable,
   Flow,
@@ -240,6 +242,21 @@ function dataSet(wb: FakeWorkbench, path: string): DataSet | null {
   return { link: clone(request.data), error: null, ...clone(table) };
 }
 
+/** Un fichier choisi ou déposé devient le jeu de données de la requête (`dataset::receive`). */
+function receiveData(
+  wb: FakeWorkbench,
+  path: string,
+  name: string,
+  table: DataTable,
+): DataReceived {
+  const undoToken = remember(wb);
+  const request = wb.requests.get(path) ?? fail("notFound", "Introuvable.");
+  request.data = { file: `données/${name}`, editable: false };
+  wb.datasets.set(path, table);
+  const set = dataSet(wb, path) ?? fail("notFound", "Introuvable.");
+  return { set, undoToken };
+}
+
 /** Valeurs de chaque cas, comme `dataset::cases`. */
 function cases(table: DataTable): Record<string, string>[] {
   return table.rows
@@ -387,6 +404,26 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
       wb.flows.set(path, flow);
       return { step: step.id, request };
     }
+    case "flow_add_call": {
+      // Comme `flow::edit::add_call` : sans nom, l'étape prend celui de ce qu'elle joue.
+      const target = String(args.target);
+      const template = target.startsWith("templates/");
+      if (path === target || path.startsWith(`${target}/`))
+        fail("invalidRequest", `Un ${template ? "template" : "test"} ne se joue pas lui-même.`);
+      if (template) {
+        if (!wb.templates.some((t) => t.path === target))
+          fail("notFound", "Ce template n'existe plus.");
+      } else if (findFolder(buildTree(wb), target)?.test !== true)
+        fail("notFound", "Ce test n'existe plus, ou ce dossier n'est pas un test.");
+      const flow = clone(testView(wb, path).flow);
+      const id = freeId(flow);
+      const step: FlowStep = template
+        ? { id, name: "", kind: "template", template: target, values: {} }
+        : { id, name: "", kind: "test", test: target };
+      insertStep(flow, step, args.placement as StepPlacement);
+      wb.flows.set(path, flow);
+      return { step: id, request: null };
+    }
     case "flow_remove_step": {
       const undoToken = remember(wb);
       const flow = clone(testView(wb, path).flow);
@@ -524,17 +561,27 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
       wb.datasets.set(path, clone(args.table as DataTable));
       return dataSet(wb, path);
     }
-    case "data_import": {
-      const request = wb.requests.get(path) ?? fail("notFound", "Introuvable.");
-      request.data = { file: "données/filtres-commandes.csv", editable: false };
-      wb.datasets.set(path, {
+    case "data_import":
+      return receiveData(wb, path, "filtres-commandes.csv", {
         columns: ["statut", "limite"],
         rows: [
           ["pending", "10"],
           ["paid", "10"],
         ],
       });
-      return dataSet(wb, path);
+    case "data_drop": {
+      const name = String(args.name);
+      if (!/\.(?:csv|tsv|txt|xlsx|xlsm|xls|ods)$/i.test(name))
+        fail(
+          "invalidRequest",
+          `« ${name} » n'est pas un jeu de données : il faut un fichier CSV ou un classeur.`,
+        );
+      const text = new TextDecoder().decode(new Uint8Array(args.content as number[]));
+      const [columns = [], ...rows] = text
+        .split(/\r?\n/)
+        .filter((line) => line !== "")
+        .map((line) => line.split(/[,;\t]/));
+      return receiveData(wb, path, name, { columns, rows });
     }
     case "data_remove": {
       const request = wb.requests.get(path);

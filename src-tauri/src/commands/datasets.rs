@@ -54,6 +54,35 @@ pub fn data_save(
     Ok(set)
 }
 
+/// Jeu de données tiré d'un fichier, et le jeton de « Annuler » (`tree_batch_undo`).
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct DataReceived {
+    pub set: DataSet,
+    pub undo_token: Uuid,
+}
+
+/// Fichier déposé sur « Données » (`docs/plan-glisser-partout.md`, GP7, 4.7-a ter) : même suite que
+/// [`data_import`], à partir de son contenu.
+#[tauri::command]
+pub async fn data_drop(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    project: Uuid,
+    path: String,
+    name: String,
+    content: Vec<u8>,
+) -> Result<DataReceived, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let (set, undo) = dataset::receive(&ctx.root, &path, &name, &content)?;
+    request_changed(&window, project, &path);
+    Ok(DataReceived {
+        set,
+        undo_token: super::batch::remember(project, undo),
+    })
+}
+
 /// « Fichier » (4.7-a bis) : un CSV ou un classeur, choisi dans le sélecteur natif, rangé dans `données/` en
 /// lecture seule. `None` si l'utilisateur annule. Le plugin dialog n'est appelé que depuis Rust.
 #[tauri::command]
@@ -62,7 +91,7 @@ pub async fn data_import(
     state: State<'_, AppState>,
     project: Uuid,
     path: String,
-) -> Result<Option<DataSet>, CommandError> {
+) -> Result<Option<DataReceived>, CommandError> {
     let ctx = state.project_ctx(project)?;
     let picked = window
         .dialog()
@@ -83,9 +112,12 @@ pub async fn data_import(
             format!("Le fichier choisi n'est pas accessible : {error}."),
         )
     })?;
-    let set = dataset::import(&ctx.root, &path, &source)?;
+    let (set, undo) = dataset::import(&ctx.root, &path, &source)?;
     request_changed(&window, project, &path);
-    Ok(Some(set))
+    Ok(Some(DataReceived {
+        set,
+        undo_token: super::batch::remember(project, undo),
+    }))
 }
 
 /// Délie le jeu de données de la requête `path`.

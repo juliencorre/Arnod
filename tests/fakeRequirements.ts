@@ -21,8 +21,10 @@ import type {
   Requirement,
   RequirementChangeLine,
   RequirementCheck,
+  RequirementCovered,
   RequirementDetail,
   RequirementDraft,
+  RequirementRefusal,
   RequirementRow,
   RequirementStatus,
   RequirementsChange,
@@ -157,6 +159,33 @@ function linksOf(r: FakeRequirements, project: string, id: string): [string, str
     if (mine.length > 0) out.push([path, mine]);
   }
   return out;
+}
+
+/** Un test lié à l'exigence `id`, ou qui couvre son critère ; un lien entier vaut pour chacun. */
+function isLinked(tags: string[], id: string, criterion: string | null): boolean {
+  return tags.some(
+    (tag) =>
+      tag === `exig:${id}` ||
+      (criterion === null ? tag.startsWith(`exig:${id}#`) : tag === `exig:${id}#${criterion}`),
+  );
+}
+
+/** Exigences où les tests `tests` n'ajouteraient rien, ou qui ont pris fin. */
+export function requirementRefusals(
+  r: FakeRequirements,
+  project: string,
+  tests: string[],
+): RequirementRefusal[] {
+  const linked = (id: string, criterion: string | null): boolean =>
+    tests.every((test) => isLinked(links(r, project).get(test) ?? [], id, criterion));
+  return [...store(r, project).entries.values()].flatMap(
+    ({ requirement: { id, until, criteria } }) => {
+      const ended = until !== undefined;
+      if (!ended && !linked(id, null)) return [];
+      const refused = criteria.map((c) => c.id).filter((c) => ended || linked(id, c));
+      return [{ id, ended, criteria: refused }];
+    },
+  );
 }
 
 /** Exigences que couvre un test, d'après ses liens. */
@@ -492,6 +521,14 @@ function testCoverage(
     by.set(id, list);
   }
   for (const [id] of by) if (tags.includes(`exig:${id}`)) by.set(id, []);
+  /** Critères que le test ne couvre pas encore. */
+  const left = (q: Requirement) => {
+    const covered = by.get(q.id);
+    const kept = q.criteria.filter(
+      (c) => !covered || (covered.length > 0 && !covered.includes(c.id)),
+    );
+    return kept.map((c) => ({ ...c }));
+  };
   const written = recette.testVersions.get(test);
   let product = products.find((p) => p.versions.some((v) => v.id === written));
   let version = written;
@@ -519,18 +556,18 @@ function testCoverage(
     }),
     candidates: [...s.entries.values()]
       .map((e) => e.requirement)
-      .filter((q) => !by.has(q.id))
+      .filter((q) => !by.has(q.id) || left(q).length > 0)
       .filter((q) =>
         product && version
           ? q.product === product.id && inForce(product, q, version)
           : q.until === undefined,
       )
-      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .sort((a, b) => Number(by.has(a.id)) - Number(by.has(b.id)) || (a.id < b.id ? -1 : 1))
       .map((q) => ({
         id: q.id,
         title: q.title,
         since: number(q.since),
-        criteria: q.criteria.map((c) => ({ ...c })),
+        criteria: left(q),
       })),
   };
 }
@@ -655,15 +692,18 @@ export function handleRequirements(
         const test = args.test as string;
         const id = args.requirement as string;
         const criteria = args.criteria as string[];
-        const tags = (links(r, project).get(test) ?? []).filter(
-          (t) => t !== `exig:${id}` && !t.startsWith(`exig:${id}#`),
-        );
+        const before = links(r, project).get(test) ?? [];
+        const others = before.filter((t) => t !== `exig:${id}` && !t.startsWith(`exig:${id}#`));
+        const adding = !(args.remove as boolean) && criteria.length > 0;
+        const tags = adding ? [...before] : others;
         if (!(args.remove as boolean)) {
           const req = entry(r, project, id).requirement;
           const unknown = criteria.find((c) => !req.criteria.some((k) => k.id === c));
           if (unknown !== undefined) fail("invalidRequest", `${id} n'a pas de critère ${unknown}.`);
           if (criteria.length === 0) tags.push(`exig:${id}`);
-          else for (const c of criteria) tags.push(`exig:${id}#${c}`);
+          else if (!before.includes(`exig:${id}`))
+            for (const c of criteria)
+              if (!before.includes(`exig:${id}#${c}`)) tags.push(`exig:${id}#${c}`);
         }
         links(r, project).set(test, tags);
         return testCoverage(r, recette, project, test);
@@ -942,10 +982,37 @@ export function handleRequirements(
       s.folders = new Set([...s.folders].filter((f) => !within(f, folder)));
       return change(r, project, wb, null, token);
     }
+    case "recette_requirement_cover": {
+      const id = args.id as string;
+      const criterion = args.criterion as string | null;
+      const tests = args.tests as string[];
+      const req = entry(r, project, id).requirement;
+      if (req.until !== undefined)
+        fail("invalidRequest", `${id} est terminée : un test ne peut plus la couvrir.`);
+      if (criterion !== null && !req.criteria.some((c) => c.id === criterion))
+        fail("invalidRequest", `${id} n'a pas de critère ${criterion}.`);
+      const known = links(r, project);
+      const added = tests.filter((test) => !isLinked(known.get(test) ?? [], id, criterion));
+      if (added.length === 0) {
+        const target = criterion === null ? id : `${id} · ${criterion}`;
+        const only = tests.length === 1 ? tests[0]?.split("/").at(-1) : undefined;
+        fail(
+          "invalidRequest",
+          only ? `« ${only} » est déjà lié à ${target}.` : `Ces tests sont déjà liés à ${target}.`,
+        );
+      }
+      const token = push(r, project);
+      const tag = criterion === null ? `exig:${id}` : `exig:${id}#${criterion}`;
+      for (const test of added) known.set(test, [...(known.get(test) ?? []), tag]);
+      return {
+        change: change(r, project, wb, id, token),
+        tests: added,
+      } satisfies RequirementCovered;
+    }
     case "recette_requirement_undo": {
       const saved = r.undo.get(args.token as string);
       if (!saved || saved.project !== project)
-        fail("undoExpired", "Cette suppression ne peut plus être annulée.");
+        fail("undoExpired", "Cette action ne peut plus être annulée.");
       r.undo.delete(args.token as string);
       if (saved) {
         r.projects[project] = saved.store;

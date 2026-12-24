@@ -233,7 +233,7 @@ pub fn clean_name(text: &str, what: &str) -> Result<String, CommandError> {
     Ok(name)
 }
 
-fn under(path: &str, folder: &str) -> bool {
+pub(super) fn under(path: &str, folder: &str) -> bool {
     folder.is_empty() || path == folder || path.starts_with(&format!("{folder}/"))
 }
 

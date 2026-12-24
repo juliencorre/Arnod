@@ -62,6 +62,8 @@ const emit = defineEmits<{
   rename: [name: string];
   /** Entrée du « ⋯ » choisie. */
   menu: [id: string];
+  /** Le « ⋯ » s'ouvre. */
+  menuOpened: [];
 }>();
 
 /** Largeurs, en rem, sous lesquelles la barre s'écourte. */
@@ -161,6 +163,7 @@ defineExpose({
         :items="menu"
         :label="menuLabel"
         @select="emit('menu', $event)"
+        @opened="emit('menuOpened')"
       />
       <slot name="main" :reduced="reduced" :narrow="narrow" />
     </div>

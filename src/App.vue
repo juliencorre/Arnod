@@ -11,12 +11,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AppShell from "@/components/layout/AppShell.vue";
+import FileDropLayer from "@/components/layout/FileDropLayer.vue";
 import StartupProblemScreen from "@/components/startup/StartupProblemScreen.vue";
 import StartupSkeleton from "@/components/startup/StartupSkeleton.vue";
 import ToastHost from "@/components/ui/ToastHost.vue";
 import ContentWindow from "@/components/windows/ContentWindow.vue";
 import SidebarWindow from "@/components/windows/SidebarWindow.vue";
 import { useDrafts } from "@/composables/useDrafts";
+import { useSpringOpen } from "@/composables/useSpringOpen";
 import { useStepTabs } from "@/composables/useStepTabs";
 import { events, ipc } from "@/lib/ipc";
 import { refuseValue } from "@/lib/valueDrag";
@@ -48,6 +50,7 @@ const workbench = useWorkbenchStore();
 const contracts = useContractsStore();
 const drafts = useDrafts();
 useStepTabs();
+useSpringOpen();
 const ready = ref(false);
 let booting = false;
 
@@ -162,5 +165,7 @@ onMounted(async () => {
     <AppShell v-else />
   </template>
   <StartupSkeleton v-else :kind="skeletonKind" :caption="caption" />
+  <!-- Toujours là : un fichier déposé ne remplace jamais Arnod, même sur l'écran d'une erreur. -->
+  <FileDropLayer />
   <ToastHost />
 </template>

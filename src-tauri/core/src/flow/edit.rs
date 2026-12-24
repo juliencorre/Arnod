@@ -684,6 +684,56 @@ pub fn add_as(
     Ok(StepAdded { step: id, request })
 }
 
+/// Ajoute au test `path` une étape qui joue `target` (`docs/plan-glisser-partout.md`, GP5) : un test
+/// du référentiel, ou un template avec les défauts de ses paramètres. Sans nom à elle, l'étape prend
+/// celui de ce qu'elle joue.
+pub fn add_call(
+    root: &Path,
+    path: &str,
+    target: &str,
+    placement: &Placement,
+) -> Result<StepAdded, CommandError> {
+    let missing = |message: &str| CommandError::new(CommandErrorKind::NotFound, message);
+    let template = target.starts_with(&format!("{}/", tree::TEMPLATES_DIR));
+    // Un test ne se joue pas lui-même, ni un template depuis un de ses propres tests.
+    if path == target || path.starts_with(&format!("{target}/")) {
+        return Err(invalid(
+            if template {
+                "Un template ne se joue pas lui-même."
+            } else {
+                "Un test ne se joue pas lui-même."
+            }
+            .to_owned(),
+        ));
+    }
+    let mut flow = read_flow(root, path)?;
+    let mut step = if template {
+        crate::template::read(root, target)?;
+        new_step(&flow, StepKind::Template, None)
+    } else {
+        let found = crate::template::node(root, target);
+        if !matches!(found, Some(TreeNode::Folder { test: true, .. })) {
+            return Err(missing(
+                "Ce test n'existe plus, ou ce dossier n'est pas un test.",
+            ));
+        }
+        new_step(&flow, StepKind::Test, None)
+    };
+    step.name.clear();
+    match &mut step.action {
+        Action::Test { test } => target.clone_into(test),
+        Action::Template { template, .. } => target.clone_into(template),
+        _ => {}
+    }
+    let id = step.id.clone();
+    insert(&mut flow, step, placement);
+    save(root, path, &flow)?;
+    Ok(StepAdded {
+        step: id,
+        request: None,
+    })
+}
+
 /// Donne à l'étape requête `id` du test `path` la requête de l'opération `operation` du contrat
 /// `contract` (4.3-b quater) : méthode, adresse, paramètres, corps et assertion d'exemple, sans
 /// lien au contrat (une étape n'est jamais liée). Le fichier et son rang restent ceux de

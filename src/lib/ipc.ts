@@ -9,6 +9,13 @@ import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  SelectionTarget,
+  SelectionAdded,
+  RequirementCovered,
+  DroppedFile,
+  Dropped,
+  DropRefusals,
+  DataReceived,
   SecurityCheckKind,
   SecurityPlan,
   LoadPlan,
@@ -613,6 +620,14 @@ export const ipc = {
   /** Reconnaît le format d'un dossier ou d'un fichier, sans rien écrire. */
   importDetect: (path: string): Promise<ImportSource> =>
     call<ImportSource>("import_detect", { path }),
+  /** Reconnaît ce qui a été déposé sur la fenêtre, dans un projet ou non ; rien n'y est écrit. */
+  importDropped: (
+    files: DroppedFile[],
+    folders: string[],
+    intoProject: boolean,
+  ): Promise<Dropped> => call<Dropped>("import_dropped", { files, folders, intoProject }),
+  /** Efface la copie de travail d'un dépôt dont « Importer » n'a plus besoin. */
+  importForget: (path: string): Promise<void> => call("import_forget", { path }),
   /** Importe dans un nouveau projet ou dans un projet existant. */
   importRun: (path: string, target: ImportTarget, options: ImportOptions): Promise<ImportDone> =>
     call<ImportDone>("import_run", { path, target, options }),
@@ -873,6 +888,13 @@ export const ipc = {
     nature: string | null = null,
   ): Promise<StepAdded> =>
     call<StepAdded>("flow_add_step", { project, path, kind, placement, name, protocol, nature }),
+  /** Ajoute une étape qui joue `target`, un test ou un template déposé (4.3-b ter). */
+  flowAddCall: (
+    project: string,
+    path: string,
+    target: string,
+    placement: StepPlacement,
+  ): Promise<StepAdded> => call<StepAdded>("flow_add_call", { project, path, target, placement }),
   /** Retire une étape (« Supprimer l'étape », « Annuler l'insertion ») ; « Annuler » la remet. */
   flowRemoveStep: (project: string, path: string, step: string): Promise<StepRemoved> =>
     call<StepRemoved>("flow_remove_step", { project, path, step }),
@@ -1093,6 +1115,17 @@ export const ipc = {
     remove: boolean,
   ): Promise<TestCoverage> =>
     call<TestCoverage>("recette_test_link", { project, test, requirement, criteria, remove }),
+  /** Lie des tests à une exigence, ou à son critère, en plus de ce qu'ils couvrent (6.2-c bis). */
+  recetteRequirementCover: (
+    project: string,
+    id: string,
+    criterion: string | null,
+    tests: string[],
+  ): Promise<RequirementCovered> =>
+    call<RequirementCovered>("recette_requirement_cover", { project, id, criterion, tests }),
+  /** Exigences, campagnes et plans qui refuseraient ces tests et dossiers, et pourquoi. */
+  recetteDropRefusals: (project: string, paths: string[]): Promise<DropRefusals> =>
+    call<DropRefusals>("recette_drop_refusals", { project, paths }),
   /** « Créer un test » sur l'exigence ou un critère (6.2-b quinquies). */
   recetteRequirementTestProposal: (
     project: string,
@@ -1191,6 +1224,13 @@ export const ipc = {
     edit: CampaignEdit,
   ): Promise<CampaignsChange> =>
     call<CampaignsChange>("recette_campaign_edit", { project, version, id, edit }),
+  /** Ajoute des tests et des dossiers à ce que joue une campagne ou un plan (6.3-e bis). */
+  recetteSelectionAdd: (
+    project: string,
+    target: SelectionTarget,
+    paths: string[],
+  ): Promise<SelectionAdded> =>
+    call<SelectionAdded>("recette_selection_add", { project, target, paths }),
   recetteCampaignDelete: (project: string, version: string, id: string): Promise<CampaignsChange> =>
     call<CampaignsChange>("recette_campaign_delete", { project, version, id }),
   /** Annule une suppression (validation, campagne, plan) ou la création d'une campagne. */
@@ -1500,9 +1540,16 @@ export const ipc = {
     call<DataSet | null>("data_read", { project, path }),
   dataSave: (project: string, path: string, table: DataTable): Promise<DataSet> =>
     call<DataSet>("data_save", { project, path, table }),
-  /** « Fichier CSV… » : sélecteur natif (4.7-a bis) ; `null` si l'utilisateur annule. */
-  dataImport: (project: string, path: string): Promise<DataSet | null> =>
-    call<DataSet | null>("data_import", { project, path }),
+  /** « Fichier » : sélecteur natif (4.7-a bis) ; `null` si l'utilisateur annule. */
+  dataImport: (project: string, path: string): Promise<DataReceived | null> =>
+    call<DataReceived | null>("data_import", { project, path }),
+  /** Fichier déposé sur « Données » (4.7-a ter) : même suite que `dataImport`. */
+  dataDrop: (
+    project: string,
+    path: string,
+    name: string,
+    content: number[],
+  ): Promise<DataReceived> => call<DataReceived>("data_drop", { project, path, name, content }),
   /** V3 lot B : « Choisir… » d'un fichier du corps, copié dans `fichiers/` (R2). */
   bodyFilePick: (project: string): Promise<BodyFile | null> =>
     call<BodyFile | null>("body_file_pick", { project }),

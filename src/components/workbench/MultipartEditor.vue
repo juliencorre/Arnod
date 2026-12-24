@@ -11,6 +11,7 @@ import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import BodyFileCell from "@/components/workbench/BodyFileCell.vue";
 import { useGuard } from "@/composables/useGuard";
 import { useReadyRow, type TableRow } from "@/composables/useReadyRow";
+import { takeFiles } from "@/lib/droppedFiles";
 import { useKnownVariables, vVariables } from "@/lib/variables";
 import { useUploadsStore } from "@/stores/uploads";
 import type { FormPart } from "@/types/ipc";
@@ -74,10 +75,7 @@ function textOf(event: Event): string {
 }
 
 function onDragOver(event: DragEvent): void {
-  if (event.dataTransfer?.types.includes("Files")) {
-    event.preventDefault();
-    over.value = true;
-  }
+  if (takeFiles(event)) over.value = true;
 }
 
 function onDrop(event: DragEvent): void {
