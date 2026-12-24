@@ -130,7 +130,8 @@ tenues par l'interface et vérifiées par Vitest.
 - `lib/home.ts` (pur) : lignes, tris, raisons et avancement, d'après l'arborescence et les statuts
   publiés par le cœur ; l'étape fautive suit la règle de la page d'un test (`defaultStep`).
 - `useProjectActions.showHome` ouvre l'accueil (PA1) ; `workbench.runSelection(…, stay)` laisse le run
-  dans la page (PA6), comme `runFolder` et `runContract`. `useContractDrop` reçoit un fichier glissé
+  dans la page (PA6), comme `runFolder` et `runContract`. `useContractDrop` (remplacé depuis par `useFileDrop`,
+  [`plan-glisser-partout.md`](plan-glisser-partout.md)) reçoit un fichier glissé
   (PA4), `useTrialSend`, partagé avec l'accueil d'Arnod, envoie un essai (PA8).
 - `WorkspaceHome.vue` : barre, « ⋯ », cartes des projets (PA9) ; `lib/workspaceColors.ts` donne les
   couleurs aux trois menus qui les proposent.

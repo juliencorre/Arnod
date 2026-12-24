@@ -62,7 +62,7 @@ synchronisation). Puis barre latérale en bandes selon 1.2-h (section « Barre l
 projet »), dont plus aucun écart n'est `aligner: code` : toute section se déplie (chevron), sans
 trait entre les sections ; la maquette suit.
 
-**Refonte de l'ergonomie** (en cours), d'après l'analyse du 22 décembre 2026 : huit lots, une pull
+**Refonte de l'ergonomie** (livrée), d'après l'analyse du 22 décembre 2026 : huit lots, une pull
 request chacun (liste dans `docs/plan-creer-en-glissant.md`). Lot 1 « Créer en glissant » livré
 (sections « Copier et déplacer », « Tests en schéma » et « Anomalies »). Les pages requête, test et
 contrat sont refaites sur une même forme : une barre, une liste, un détail. Lot 2 « Requête
@@ -70,8 +70,8 @@ allégée » livré (section « Page d'une requête »). Lot 3 « Test sur une p
 « Page d'un test »). Lot 4 « Contrat sur une page » livré (section « Page d'un contrat »). Lot 5
 « Accueil du projet » livré (section « Accueil d'un projet »). Lot 6 « Même barre, même style »
 livré (section « Barre d'une page et contrôles communs »). Lot 7 « Recette courte » livré (section
-« Recette en liste et détail » ; campagnes, exigences et anomalies prennent la même forme). La barre
-latérale garde son organisation.
+« Recette en liste et détail » ; campagnes, exigences et anomalies prennent la même forme). Lot 8
+« Glisser partout » livré (section « Glisser partout »). La barre latérale garde son organisation.
 
 **Version 5** (en cours) : `docs/plan-v5.md` (SOAP, WS-Security, import SoapUI, mocks ; lots en
 `claude/v5-<lot>`). Lots A à D livrés (sections « SOAP », « WS-Security », « Import SoapUI » et
@@ -177,6 +177,10 @@ src/                    Frontend Vue
   lib/resultTabs.ts     Onglets de la réponse et sections de son « ⋯ », place de la réponse (pur)
   lib/body.ts           Corps d'une requête vu par l'éditeur : variante vide, corps encore vide
   lib/valueDrag.ts      Valeur reçue en cours de glissé, refusée partout où rien ne la prend
+  lib/requestDrag.ts    Requêtes, dossiers et sélections glissés : types, contenu, ce qui est saisi
+  lib/dragEnd.ts        Fin d'un glissé, même quand l'élément saisi a quitté la page
+  lib/droppedFiles.ts   Fichiers de l'explorateur déposés : refus au survol, lecture
+  lib/recetteTargets.ts Exigences, campagnes et plans de test qui reçoivent des tests glissés (pur)
   lib/undoChange.ts     « Annuler » une modification sans perdre celles faites depuis (pur)
   lib/endpoints.ts      Endpoints d'un contrat dans sa page : lignes, groupes, filtre, marques (pur)
   lib/home.ts           Accueil d'un projet : lignes à corriger et récentes, raisons, avancement (pur)
@@ -193,26 +197,32 @@ src/                    Frontend Vue
                         (côté droit et export de l'onglet du run), mocks (mocks déclarés, en
                         cours, journaux), recette (produits et versions, ce qui s'applique), requirements (exigences),
                         campaigns (validations, campagnes, plans de test), manual (étapes manuelles
-                        en attente), anomalies (anomalies, création, rejeu)
+                        en attente), anomalies (anomalies, création, rejeu), recetteTargets (ce
+                        qui refuserait les tests glissés vers la recette)
   composables/          Actions partagées : projets (useProjectActions), onglets (useTabActions),
                         brouillons avant fermeture ou sortie (useDrafts), ligne prête d'un tableau
                         (useReadyRow), barre latérale affichée (useSidebarVisible), élément montré
                         par une page en liste et détail (useShownItem ; pour un test, useShownStep ;
                         pour la recette, useShownId, useShownRow), sa fiche (useShownSheet) et le
                         clavier de sa liste (useRowKeys), propositions d'un champ (useSuggestions),
-                        valeur déposée dans un test (useValueDrop), contrat glissé sur l'accueil d'un
-                        projet (useContractDrop), essai sans projet (useTrialSend), fil d'une page
-                        (usePageCrumbs), étiquettes d'un dossier (useFolderTags), largeur d'une zone
-                        (useNarrow), ce qui s'ouvre sous un champ (usePlacement)
+                        valeur déposée dans un test (useValueDrop), dépôts : fichier sur la fenêtre
+                        (useFileDrop), test sur la recette (useRecetteDrop) ou dans un autre test
+                        (useStepDrop), marque du survol (useDragMark), ce qui s'ouvre au survol
+                        (useSpringOpen) ; « Ajouter à une campagne ▸ » (useAddToCampaign), essai sans
+                        projet (useTrialSend), fil d'une page (usePageCrumbs), étiquettes d'un dossier
+                        (useFolderTags), largeur d'une zone (useNarrow), ce qui s'ouvre sous un champ
+                        (usePlacement)
   components/ui/        Composants de base : barre d'une page (PageBar, BarFact, StateTag), onglets
                         (TabRow), boutons (BaseButton, IconButton) et menus (BaseMenu, MoreMenu,
                         MenuButton, SplitButton), choix (SegmentedControl, ChoiceGroup, ChoiceList),
                         liste (ItemRow) et son filtre (ListFilter, FilterChip), nom connu ou nouveau
                         (SuggestInput), étiquettes à choisir (TagsField),
                         aide (HelpButton), dialogue, notification, faits nom et valeur (FactsList),
-                        en-tête et icônes des sections (SectionHeading, SectionIcon)
+                        en-tête et icônes des sections (SectionHeading, SectionIcon), cadre de ce qui
+                        reçoit un dépôt (DropFrame)
   components/layout/    Coquille : sélecteur de workspace (WorkspaceSwitcher), barre latérale (un
-                        SidebarProject par projet), zone principale
+                        SidebarProject par projet), zone principale, cadre d'un fichier glissé
+                        (FileDropLayer)
   components/zones/     Zones : arbre, onglets, séparations (SplitHandle), requête et sa réponse
                         (RequestPane), onglet d'une requête, d'un test (TestTab), réponse dans
                         l'onglet ou dans sa fenêtre (ResultSide, ResultTab)
@@ -320,11 +330,13 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
                         d'un test (versions.rs), recette/produits.yml (store.rs) ; exigences
                         (requirements.rs, pur), fichiers (req_files.rs), vue et liens (req_view.rs) ;
                         campagnes (campaigns.rs, pur ; camp_files.rs), créées d'un coup
-                        (new_campaign.rs), pourquoi un test échoue (failures.rs) ; anomalies
+                        (new_campaign.rs), tests ajoutés d'un coup (selection.rs), ce qui refuse un
+                        dépôt (drop_targets.rs), pourquoi un test échoue (failures.rs) ; anomalies
                         (anomalies.rs, pur ; ano_files.rs)
     src/mock/           Mocks (V5 lot D) : déclaration, simulation (respond.rs, pur), serveur HTTP
                         local (server.rs), registre des mocks en cours et journaux
-    src/network/, input/, curl/, bruno/, import.rs, response/, startup.rs : voir leurs sections
+    src/network/, input/, curl/, bruno/, import.rs, import/ (fichiers déposés), response/,
+                        startup.rs : voir leurs sections
   cli/                  Ligne de commande (crate arnod-cli, binaire arnod-cli livré sous le nom
                         arnod) : arguments, cible, sortie, run en lecture seule ; tests/ de bout
                         en bout contre un serveur local
@@ -836,8 +848,9 @@ Référence : `docs/plan-accueil-du-projet.md` (cas PA1 à PA10, règles R1 à R
 - « Relancer » et ▶ rejouent sur place (`workbench.runSelection(…, stay)`) : pendant l'exécution, les
   lignes gardent leur place (`frozen`, R7) et les listes se refont à la fin. Un clic sur un test en
   échec l'ouvre sur l'étape fautive.
-- Un fichier glissé sur la page devient un contrat (`useContractDrop`, `ContractSource::File` : son
-  contenu, jamais pris pour une adresse à lire) ; un glissé interne à Arnod est refusé au survol.
+- Un fichier glissé sur la page suit la section « Glisser partout » : un contrat s'ajoute
+  (`ContractSource::File` : son contenu, jamais pris pour une adresse à lire), une collection remplit
+  « Importer ».
 - Page d'un workspace (`WorkspaceHome.vue`, PA9) : « + Nouveau projet » est son seul bouton plein ;
   renommer (F2), couleur, ajouter un projet existant, ouvrir un dossier et importer sont sous « ⋯ ».
 - Faux cœur : `tests/fakePaste.ts`, `tests/fakeStatuses.ts`, `tests/fakeHome.ts` (projet déjà joué).
@@ -882,7 +895,8 @@ du projet » (option a), captures `docs/maquettes/6*.png`.
   contrat, ressource ou opération ouverts. Au bord droit, en texte, jamais en pastille :
   « réussies / exécutées » estompé (`StatusCount`), puis la colonne des marques ✓ / ✕, commune
   aux dossiers et aux requêtes (`StatusMark`) ; un test se lit comme une requête, sa marque seule.
-- Menus par `BaseMenu` (entrées `radio`, `swatch`, `tag`, `detail` pour les environnements) ; pas
+- Menus par `BaseMenu` (entrées `radio`, `swatch`, `tag`, `detail` pour les environnements ; `group`,
+  le titre d'un groupe d'entrées ; `note`, une précision ou pourquoi une entrée est grisée) ; pas
   de texte d'aide vide : une ligne d'ajout (« + Nouvelle requête », « + Ajouter un contrat »).
 - Raccourcis : Ctrl+N (nouvelle requête) et Ctrl+Maj+E (environnements) sur le projet de l'onglet
   actif, sinon le projet ouvert, sinon le premier déplié.
@@ -1390,6 +1404,39 @@ Référence : `docs/plan-gestes.md` (cas GE1 à GE7, règles G2 à G12 des Human
   le schéma d'un test zoome à Ctrl+molette et au pincement (`zoomFromWheel`) ; Échap annule le
   glisser d'un `SplitHandle`.
 
+## Glisser partout
+
+Référence : `docs/plan-glisser-partout.md` (cas GP1 à GP8, règles R1 à R10), écrans 2.3-a, 2.3-c,
+4.1-a quinquies, 4.7-a ter, 6.2-c bis et 6.3-e bis.
+
+- Un dépôt ajoute, il ne retire rien, et le pointeur montre une copie (R1). Ce qui ne changerait rien
+  se refuse au survol (R2). Tout s'annule par la notification, fichiers remis à l'octet (R3), et chaque
+  glissé a son entrée de menu (R8) : un nouveau glissé respecte les quatre.
+- Fichier de l'explorateur (GP1, GP2) : `useFileDrop`, monté une fois par fenêtre par `FileDropLayer`,
+  empêche la fenêtre de l'ouvrir à la place d'Arnod (R4) et montre un seul cadre. Ce qui le reçoit
+  porte `data-file-target` (l'identifiant d'un projet, vide pour en créer un, `IMPORT_TARGET`) ;
+  ailleurs, `data-file-default`, l'onglet affiché (R7). Un endroit qui prend lui-même des fichiers
+  (corps, « Données ») appelle `takeFiles` dans son `dragover` : il passe devant.
+- Le cœur reconnaît le contenu (`import/dropped.rs`, `import_dropped`) : la fenêtre ne donne pas
+  l'adresse d'un fichier déposé. Un contrat s'ajoute aussitôt ; une collection est rangée dans une copie
+  de travail (`<données>/depots/<uuid>/`) que montre « Importer », effacée ensuite (`import_forget`, et
+  `sweep` au démarrage). Un refus nomme le fichier, jamais la copie, et dit quoi faire.
+- Tests et dossiers vers la recette (GP3, GP4) : `useRecetteDrop`, sur toute ligne ou page d'une
+  exigence, d'un critère, d'une campagne ou d'un plan (`RecetteTarget`). `recette_drop_refusals` se lit
+  une fois par glissé ; `recette_requirement_cover` garde les autres liens d'un test ;
+  `recette_selection_add` suit un dossier en entier, à la place de ce qu'il contient.
+- Test ou template vers les étapes d'un test ouvert (GP5) : `useStepDrop`, `flow_add_call` ; l'étape le
+  joue, il reste à sa place. Un test ne se joue pas lui-même.
+- S'arrêter 0,7 s sur ce qui est replié, ou sur un onglet, l'ouvre pendant un glissé (`useSpringOpen`,
+  R9) : l'élément porte `v-spring` avec ce qui le déplie, `null` s'il est ouvert ; jamais une action.
+- Une seule marque de survol par fenêtre (`useDragMark`). La fin d'un glissé se lit par `onDragEnd`
+  (`lib/dragEnd.ts`) : l'élément saisi a pu quitter la page, son `dragend` n'arrive alors pas.
+- Sans glisser (GP8) : `useAddToCampaign` (menu d'un test, d'un dossier, de leur page, barre de la
+  sélection) et « Couvrir une exigence… » (`requirements.startCover`), dans un projet qui montre ses
+  campagnes ou ses exigences ; ce qui ne changerait rien est grisé, avec sa raison.
+- Tests : `tests/fileDrag.ts` dépose fichiers et dossiers ; dans un navigateur, de vrais fichiers se
+  glissent par `Input.dispatchDragEvent` de DevTools.
+
 ## Ergonomie et clavier
 
 Référence : `docs/plan-qualite-mvp.md`, lot J (T29 à T31 : ER1, ER2, ER5 à ER8, IN7, IN8, AC2 à
@@ -1683,7 +1730,9 @@ Référence : `docs/plan-v4.md`, lot D (cas JD1 à JD7 ; règles R11, R12), écr
   main (séparateur `,`, `;` ou tabulation reconnu, `MAX_CASES`). Un classeur (`.xlsx`, `.xlsm`,
   `.xls`, `.ods`, 4.7-a bis) est lu par `calamine`, sa première feuille seulement
   (`dataset::workbook_rows`) : choisi par « Fichier », il est rangé tel quel dans `données/`,
-  toujours en `data-file:`, et se copie octet pour octet (`dataset::write_bytes`).
+  toujours en `data-file:`, et se copie octet pour octet (`dataset::write_bytes`). Déposé sur
+  « Données » (4.7-a ter), un fichier suit le même chemin (`dataset::receive`, `data_drop`) ; choisi ou
+  déposé, « Annuler » remet le jeu d'avant.
 - Envoi : `request_send_cases` joue la requête une fois par cas (valeurs du cas en tête des
   variables, R15) ; le run la compte pour une ligne (`RunItem.cases`). Les colonnes du tableau
   sont des variables connues de `request_input`. Une étape d'un test ne lit
