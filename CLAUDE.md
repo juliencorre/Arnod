@@ -472,7 +472,9 @@ Linux : installer d'abord les dépendances système
 - L'avancement d'un run arrive par `arnod://run` (révision croissante), jamais par interrogation :
   le store n'applique pas une révision plus ancienne que celle qu'il montre.
 - Côté interface, l'état « modifié » d'une requête se lit par `workbench.isDirty` (brouillon
-  sérialisé une fois par modification) : ne pas sérialiser un brouillon dans un composant.
+  sérialisé une fois par modification) : ne pas sérialiser un brouillon dans un composant. Un nœud de
+  l'arborescence se retrouve par `findRequest` (index par chemin), sans la parcourir : une lettre tapée
+  ne redessine ni la barre des onglets ni l'arbre (`tests/zones/frappe.spec.ts`).
 
 ## Run et statuts
 

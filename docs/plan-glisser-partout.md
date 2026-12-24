@@ -165,7 +165,8 @@ exigences) ne change pas.
 - [x] **T5** Exigences et campagnes (GP3, GP4) ; ouverture au survol (GP6).
 - [x] **T6** Étape « Test existant » ou « Template » (GP5) ; menus (GP8).
 - [x] **T7** `maquette-etat.yml`, `CLAUDE.md`, README, e2e, images avant et après, parcours rejoués ;
-      banc de l'interface (`scripts/perf-interface.mjs`) remis en marche.
+      banc de l'interface (`scripts/perf-interface.mjs`) remis en marche ; une lettre tapée ne
+      redessine plus la barre des onglets.
 
 ## 9. Critères d'acceptation
 
