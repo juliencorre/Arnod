@@ -7,7 +7,7 @@ import { useContractsStore } from "@/stores/contracts";
 import { useFlowsStore } from "@/stores/flows";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
-import { useWorkbenchStore } from "@/stores/workbench";
+import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 
 /** Dernier segment d'un chemin, sans extension : le nom montré d'un fichier. */
 function fileName(path: string): string {
@@ -60,11 +60,21 @@ export function useDrafts() {
     return false;
   }
 
-  /** Enregistre une source de contrat ; `false`, et la raison montrée, si elle ne l'est pas. */
+  /**
+   * Enregistre un contrat, sa source et les endpoints modifiés dans sa page
+   * (docs/plan-contrat-une-page.md, CO12) ; `false`, et la raison montrée, si l'un ne l'est pas.
+   */
   async function saveContract(key: string): Promise<boolean> {
-    if (await contracts.save(key)) return true;
-    toasts.show(refusal([], [key]) ?? "", { tone: "error" });
-    return false;
+    const entry = contracts.open[key];
+    const endpoints = entry ? workbench.contractEditors(entry.projectId, entry.path) : [];
+    const unsaved: string[] = [];
+    for (const { projectId, path } of endpoints) {
+      const request = requestKey(projectId, path);
+      if ((await workbench.save(request)) !== "saved") unsaved.push(request);
+    }
+    const message = refusal(unsaved, (await contracts.save(key)) ? [] : [key]);
+    if (message !== null) toasts.show(message, { tone: "error" });
+    return message === null;
   }
 
   /**

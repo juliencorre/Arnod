@@ -164,14 +164,16 @@ impl Content {
     }
 }
 
-/// Étape que montre l'onglet d'un test (`docs/plan-test-une-page.md`, R1).
+/// Ce que montre l'onglet d'un test ou d'un contrat à côté de sa liste : une étape
+/// (`docs/plan-test-une-page.md`, R1), un endpoint (`docs/plan-contrat-une-page.md`, R1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ShownStep {
-    /// Une étape requête, par le chemin de sa requête dans le projet.
+    /// Une étape requête ou un endpoint, par le chemin de sa requête dans le projet.
     Request { path: String },
-    /// Une étape d'une autre nature, par son identifiant dans le schéma du test.
+    /// Une étape d'une autre nature, par son identifiant dans le schéma du test ; dans l'onglet
+    /// d'un contrat, une opération sans requête, par sa clé.
     Other { id: String },
 }
 
@@ -188,7 +190,8 @@ pub struct Tab {
     #[serde(default)]
     pub preview: bool,
     /// Onglet d'un test : l'étape qu'il montre, absente tant qu'aucune n'a été montrée
-    /// (`docs/plan-test-une-page.md`, R1).
+    /// (`docs/plan-test-une-page.md`, R1). Onglet d'un contrat : l'endpoint qu'il montre
+    /// (`docs/plan-contrat-une-page.md`, R1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub step: Option<ShownStep>,
@@ -204,21 +207,23 @@ impl Tab {
         }
     }
 
-    /// Une étape n'est montrée que par l'onglet de son test (R1) : l'onglet d'un autre contenu
-    /// n'en a pas, et la requête d'une étape est rangée dans le dossier du test.
+    /// Une étape n'est montrée que par l'onglet de son test (R1) : la requête d'une étape est
+    /// rangée dans le dossier du test. Celle d'un endpoint peut être rangée n'importe où dans le
+    /// projet : c'est son lien au contrat, que la disposition ne lit pas, qui la désigne. L'onglet
+    /// d'un autre contenu ne montre rien de tel.
     fn check_step(&self, step: &ShownStep) -> Result<(), CommandError> {
-        let Content::Test { path: test, .. } = &self.content else {
-            return Err(refused("Seul l'onglet d'un test montre une étape."));
-        };
-        match step {
-            ShownStep::Request { path } if parent(path) != Some(test.as_str()) => {
+        match (&self.content, step) {
+            (Content::Test { path: test, .. }, ShownStep::Request { path })
+                if parent(path) != Some(test.as_str()) =>
+            {
                 Err(refused("Cette requête n'est pas une étape de ce test."))
             }
-            _ => Ok(()),
+            (Content::Test { .. } | Content::Contract { .. }, _) => Ok(()),
+            _ => Err(only_pages_show()),
         }
     }
 
-    /// Oublie une étape qui n'est plus celle de ce test : requête déplacée ou supprimée,
+    /// Oublie une étape qui n'est plus celle de ce test, requête déplacée ou supprimée, ou un
     /// `windows.json` incohérent.
     fn repair_step(&mut self) {
         if self
@@ -524,6 +529,11 @@ fn refused(message: impl Into<String>) -> CommandError {
     CommandError::new(CommandErrorKind::InvalidRequest, message)
 }
 
+/// Seules les pages d'un test et d'un contrat ont une liste et ce qu'elle montre ([`ShownStep`]).
+fn only_pages_show() -> CommandError {
+    refused("Seul l'onglet d'un test ou d'un contrat montre une étape ou un endpoint.")
+}
+
 impl Layout {
     /// Une zone avec ces onglets.
     pub fn single(tabs: Vec<Tab>) -> Self {
@@ -619,8 +629,8 @@ impl Layout {
         Ok(id)
     }
 
-    /// [`Self::open_tab`], sur l'étape `step` d'un test si elle est donnée
-    /// (`docs/plan-test-une-page.md`, R2) ; sinon, il garde celle qu'il montrait.
+    /// [`Self::open_tab`], sur l'étape `step` d'un test ou l'endpoint `step` d'un contrat s'il est
+    /// donné (`docs/plan-test-une-page.md`, R2) ; sinon, l'onglet garde ce qu'il montrait.
     pub fn open_on(
         &mut self,
         content: Content,
@@ -652,14 +662,18 @@ impl Layout {
         Ok(())
     }
 
-    /// L'onglet d'un test montre cette étape ; `None` : aucune en particulier
-    /// (`docs/plan-test-une-page.md`, R1).
+    /// L'onglet d'un test montre cette étape, celui d'un contrat cet endpoint ; `None` : aucun en
+    /// particulier (`docs/plan-test-une-page.md` et `docs/plan-contrat-une-page.md`, R1).
     pub fn show_step(&mut self, tab: Uuid, step: Option<ShownStep>) -> Result<(), CommandError> {
         let found = self.tab_mut(tab)?;
         match &step {
             Some(shown) => found.check_step(shown)?,
-            None if !matches!(found.content, Content::Test { .. }) => {
-                return Err(refused("Seul l'onglet d'un test montre une étape."));
+            None if !matches!(
+                found.content,
+                Content::Test { .. } | Content::Contract { .. }
+            ) =>
+            {
+                return Err(only_pages_show());
             }
             None => {}
         }
@@ -956,7 +970,8 @@ impl Layout {
     }
 
     /// Renomme le chemin des requêtes `from` (fichier ou dossier) en `to`. L'étape montrée par
-    /// l'onglet d'un test suit ; sa requête sortie du test, elle est oubliée (R1).
+    /// l'onglet d'un test suit ; sa requête sortie du test, elle est oubliée (R1). L'endpoint
+    /// montré par celui d'un contrat suit de même, où que sa requête soit rangée.
     pub fn rename_path(&mut self, project_id: Uuid, from: &str, to: &str) {
         let renamed = |path: &mut String| {
             if let Some(rest) = within(path, from) {
@@ -965,32 +980,26 @@ impl Layout {
         };
         self.root.for_each_zone_mut(&mut |zone| {
             for tab in &mut zone.tabs {
-                if let Content::Request {
-                    project_id: id,
-                    path,
+                if tab.content.project_id() != Some(project_id) {
+                    continue;
                 }
-                | Content::Test {
-                    project_id: id,
-                    path,
-                }
-                | Content::Folder {
-                    project_id: id,
-                    path,
-                } = &mut tab.content
-                    && *id == project_id
+                if let Content::Request { path, .. }
+                | Content::Test { path, .. }
+                | Content::Folder { path, .. } = &mut tab.content
                 {
                     renamed(path);
-                    if let Some(ShownStep::Request { path }) = &mut tab.step {
-                        renamed(path);
-                    }
-                    tab.repair_step();
                 }
+                if let Some(ShownStep::Request { path }) = &mut tab.step {
+                    renamed(path);
+                }
+                tab.repair_step();
             }
         });
     }
 
     /// Ferme les onglets des requêtes ou du contrat situés à `path` (fichier ou dossier) ;
-    /// l'onglet d'un test oublie l'étape dont la requête a disparu (R1).
+    /// l'onglet d'un test oublie l'étape dont la requête a disparu (R1), celui d'un contrat
+    /// l'endpoint.
     pub fn close_path(&mut self, project_id: Uuid, path: &str) {
         self.root.for_each_zone_mut(&mut |zone| {
             for tab in &mut zone.tabs {

@@ -572,13 +572,13 @@ export function markWords(mark: StepMark | null): string {
  * réponse, sinon la première en échec, sinon la première.
  */
 export function defaultStep(
-  flow: Flow,
+  steps: readonly FlowStep[],
   markOf: (step: FlowStep) => StepMark | null,
 ): FlowStep | null {
   return (
-    flow.steps.find((step) => markOf(step)?.tone === "wait") ??
-    flow.steps.find((step) => markOf(step)?.tone === "ko") ??
-    flow.steps[0] ??
+    steps.find((step) => markOf(step)?.tone === "wait") ??
+    steps.find((step) => markOf(step)?.tone === "ko") ??
+    steps[0] ??
     null
   );
 }
@@ -587,9 +587,13 @@ export function defaultStep(
  * Étape que désigne l'onglet d'un test (`ShownStep`, docs/plan-test-une-page.md, R1) : une requête
  * par son chemin, une autre nature par son identifiant. `null` si le schéma ne l'a pas.
  */
-export function findShown(flow: Flow, test: string, shown: ShownStep): FlowStep | null {
-  if (shown.kind === "other") return flow.steps.find((s) => s.id === shown.id) ?? null;
-  return flow.steps.find((s) => s.kind === "request" && `${test}/${s.file}` === shown.path) ?? null;
+export function findShown(
+  steps: readonly FlowStep[],
+  test: string,
+  shown: ShownStep,
+): FlowStep | null {
+  if (shown.kind === "other") return steps.find((s) => s.id === shown.id) ?? null;
+  return steps.find((s) => s.kind === "request" && `${test}/${s.file}` === shown.path) ?? null;
 }
 
 /** Ce que l'onglet du test retient pour montrer cette étape. */
@@ -599,7 +603,7 @@ export function shownStep(test: string, step: FlowStep): ShownStep {
     : { kind: "other", id: step.id };
 }
 
-/** Les deux désignent la même étape, ou aucune. */
+/** Les deux désignent la même étape ou le même endpoint, ou aucun. */
 export function sameShown(a: ShownStep | null, b: ShownStep | null): boolean {
   if (a === null || b === null) return a === b;
   if (a.kind === "request") return b.kind === "request" && a.path === b.path;

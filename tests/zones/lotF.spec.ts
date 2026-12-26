@@ -7,10 +7,10 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { byUse, fitTabs, isRunning } from "@/lib/tabs";
+import { byUse, fitTabs, isRunning, requestShown } from "@/lib/tabs";
 import { nextPlacement } from "@/stores/windows";
 import { requestKey, useWorkbenchStore } from "@/stores/workbench";
-import type { RunView } from "@/types/ipc";
+import type { ContentRef, ContentTab, RunView, ShownStep } from "@/types/ipc";
 
 import { cssValue } from "../css";
 import type { AppWrapper } from "../mountApp";
@@ -75,6 +75,48 @@ describe("fonctions d'affichage des onglets (lib/tabs)", () => {
     expect(isRunning({ kind: "result" }, activity)).toBe(false);
     const done = { ...activity, run: () => ({ ...run, finished: true }) };
     expect(isRunning({ kind: "run", projectId: "p" }, done)).toBe(false);
+  });
+
+  it("◐ pour un contrat dont un endpoint est envoyé ou joué (docs/plan-contrat-une-page.md, CO5)", () => {
+    const contract: ContentRef = { kind: "contract", projectId: "p", path: "contracts/api.yaml" };
+    const played = (path: string, status: string, finished = false): RunView =>
+      ({ finished, items: [{ path, test: null, status }] }) as unknown as RunView;
+    const activity = (run: RunView | null, sending = false) => ({
+      sending: () => sending,
+      run: () => run,
+      linked: () => new Set(["API/a.yml"]),
+    });
+    expect(isRunning(contract, activity(null))).toBe(false);
+    expect(isRunning(contract, activity(null, true))).toBe(true);
+    expect(isRunning(contract, activity(played("API/a.yml", "running")))).toBe(true);
+    expect(isRunning(contract, activity(played("API/a.yml", "pending")))).toBe(true);
+    expect(isRunning(contract, activity(played("API/a.yml", "passed")))).toBe(false);
+    expect(isRunning(contract, activity(played("API/a.yml", "running", true)))).toBe(false);
+    // Le run joue autre chose : le contrat n'est pas en cours.
+    expect(isRunning(contract, activity(played("t/1.yml", "running")))).toBe(false);
+  });
+
+  it("requête que montre un onglet : la sienne, ou l'endpoint choisi dans son contrat (CO7)", () => {
+    const tab = (content: ContentRef, step?: ShownStep): ContentTab => ({
+      id: "o1",
+      content,
+      preview: false,
+      ...(step ? { step } : {}),
+    });
+    const endpoint: ShownStep = { kind: "request", path: "API/a.yml" };
+    const contract: ContentRef = { kind: "contract", projectId: "p", path: "contracts/api.yaml" };
+    expect(requestShown(null, "p")).toBeNull();
+    expect(requestShown(tab({ kind: "request", projectId: "p", path: "a.yml" }), "p")).toBe(
+      "a.yml",
+    );
+    expect(requestShown(tab(contract, endpoint), "p")).toBe("API/a.yml");
+    expect(requestShown(tab(contract, endpoint), "autre")).toBeNull();
+    expect(requestShown(tab(contract, { kind: "other", id: "GET /a" }), "p")).toBeNull();
+    expect(requestShown(tab(contract), "p")).toBeNull();
+    // L'étape d'un test se lit sur le test, pas sur une ligne de contrat.
+    expect(
+      requestShown(tab({ kind: "test", projectId: "p", path: "T" }, endpoint), "p"),
+    ).toBeNull();
   });
 
   it("Ctrl+J passe de l'autre côté, ou revient à l'automatique", () => {

@@ -589,7 +589,7 @@ export type OperationNode = { key: string, method: string, path: string, summary
 
 export type OperationTarget = { contract: string, contractName: string, operation: string, current: boolean, };
 
-export type OperationView = { key: string, method: string, path: string, summary: string | null, operationId: string | null, tag: string | null, deprecated: boolean, supported: boolean, externalRefs: boolean, request: string | null, };
+export type OperationView = { key: string, method: string, path: string, summary: string | null, operationId: string | null, tag: string | null, deprecated: boolean, supported: boolean, externalRefs: boolean, requests: Array<LinkedView>, };
 
 export type OrphanView = { path: string, name: string, operation: string, };
 
@@ -775,7 +775,7 @@ export type ScriptResolved = { report: ImportReport, undoToken: string, };
 
 export type SearchGroup = { title: string, hits: Array<SearchHit>, total: number, };
 
-export type SearchHit = { kind: SearchKind, projectId: string, label: string, detail: string, method: string | null, path: string | null, contract: string | null, highlight: Array<[number, number]>, };
+export type SearchHit = { kind: SearchKind, projectId: string, label: string, detail: string, method: string | null, path: string | null, contract: string | null, operation: string | null, highlight: Array<[number, number]>, };
 
 export type SearchKind = "request" | "test" | "folder" | "operation" | "contract" | "environment" | "project";
 

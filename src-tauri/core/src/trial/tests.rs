@@ -85,10 +85,8 @@ fn r11_premier_essai_contrat_et_requete() {
     assert_eq!(contract.operations.len(), 1);
     // Le contrat liste la requête liée à son opération.
     let view = contract_file::view(root, &recorded.contract).unwrap();
-    assert_eq!(
-        view.operations[0].request.as_deref(),
-        Some(recorded.path.as_str())
-    );
+    assert_eq!(view.operations[0].requests.len(), 1);
+    assert_eq!(view.operations[0].requests[0].path, recorded.path);
 }
 
 #[test]

@@ -136,7 +136,11 @@ async function openHit(hit: SearchHit, elsewhere: boolean): Promise<void> {
     if (hit.path !== null && (hit.kind === "request" || hit.kind === "operation")) {
       await workbench.showRequest(hit.projectId, hit.path, open);
     } else if (content !== null) {
-      await open(content);
+      // Une opération qui n'a pas encore de requête se crée dans la page de son contrat (CO7).
+      await open(
+        content,
+        hit.operation === null ? undefined : { kind: "other", id: hit.operation },
+      );
     } else if (hit.kind === "environment") {
       await workbench.openEnvironments(hit.projectId, hit.label);
     } else if (hit.kind === "project") {

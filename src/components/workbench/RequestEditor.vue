@@ -12,6 +12,10 @@
  * test est le bouton plein), son enchaînement est sous le « ⋯ » de l'envoi. Ce que la barre du test
  * dit déjà (environnement, exigences, « à revoir ») n'est pas répété.
  *
+ * Endpoint dans la page de son contrat (`inContract`, docs/plan-contrat-une-page.md, CO3, CO6, CO7) :
+ * le même éditeur, sans le nom du contrat ni l'environnement ; « Ajouter à un test ▾ » dans la ligne
+ * de titre, « Ouvrir dans un onglet » sous ⋯.
+ *
  * - Titre (X1) : ce qui précède le nom (contrat, dossier ou test), le nom modifiable, les
  *   étiquettes ; à droite, seulement ce qui est utile (R7) : l'environnement si la barre latérale
  *   ne le montre pas, « Modifié depuis l'envoi · Revenir », un enregistrement en échec ou suspendu ;
@@ -34,6 +38,7 @@ import {
   watch,
 } from "vue";
 
+import AddToTestMenu from "@/components/contracts/AddToTestMenu.vue";
 import StepLinks from "@/components/flow/StepLinks.vue";
 import StepOperation from "@/components/flow/StepOperation.vue";
 import TeamHistory from "@/components/sync/TeamHistory.vue";
@@ -77,13 +82,14 @@ import {
   type EditorTab,
 } from "@/lib/editorTabs";
 import { awaitsOperation, chainLinks, type StepPlace } from "@/lib/flow";
+import type { StepSource } from "@/lib/requestDrag";
 import { formatCombo } from "@/lib/shortcuts";
 import { onTablistKeydown } from "@/lib/tablist";
 import { findFolder, testOf } from "@/lib/tree";
 import { pathParamNames } from "@/lib/url";
 import { KNOWN_VARIABLES, vVariables } from "@/lib/variables";
 import { useCatalogStore } from "@/stores/catalog";
-import { useContractsStore } from "@/stores/contracts";
+import { contractKey, useContractsStore } from "@/stores/contracts";
 import { useDatasetsStore } from "@/stores/datasets";
 import { useEditorViewStore } from "@/stores/editorView";
 import { useFlowsStore } from "@/stores/flows";
@@ -105,6 +111,8 @@ const props = defineProps<{
   alone?: boolean;
   /** Étape montrée par la page de son test ; absente dans l'onglet d'une requête. */
   step?: StepPlace;
+  /** Endpoint montré par la page de son contrat. */
+  inContract?: boolean;
 }>();
 defineSlots<{ response?(): unknown }>();
 /** Racine de l'éditeur : la liste des valeurs dynamiques écoute ses champs (5.1-h). */
@@ -195,14 +203,15 @@ async function renameTo(name: string): Promise<void> {
 const narrow = useNarrow(() => editorRoot.value, 35);
 
 /**
- * L'environnement se lit déjà sous le projet, dans l'en-tête d'une fenêtre détachée (R7) ou, pour
- * une étape, dans la barre du test.
+ * L'environnement se lit déjà sous le projet, dans l'en-tête d'une fenêtre détachée (R7) ou dans la
+ * barre du test ou du contrat qui montre la requête.
  */
 const { shows } = useSidebarVisible();
 const showEnvironment = computed(
   () =>
     editor.value !== null &&
     !props.step &&
+    !props.inContract &&
     windows.kind === "main" &&
     !shows(editor.value.projectId),
 );
@@ -253,23 +262,40 @@ const contract = computed(() => {
   };
 });
 
+/** Ce qui précède le nom ; rien quand la barre du test ou du contrat qui montre la requête le dit. */
+const origin = computed<"contract" | "test" | "folder" | null>(() => {
+  if (props.step || props.inContract) return null;
+  if (contract.value) return "contract";
+  if (inTest.value) return "test";
+  return folderName.value === "" ? null : "folder";
+});
+
+/** La page du contrat s'ouvre sur cet endpoint (CO7). */
 function openContract(): void {
+  const current = editor.value;
   const link = request.value?.contract;
-  if (link && editor.value) void contracts.show(editor.value.projectId, link.file);
+  if (!link || !current) return;
+  const { projectId, path } = current;
+  void contracts.show(projectId, link.file, false, { kind: "request", path });
 }
 
 /** Délier (R8, S6) : la requête n'est plus vérifiée contre le contrat ; « Annuler » la relie. */
 function unlinkContract(): void {
+  const current = editor.value;
   const draft = request.value;
   const link = draft?.contract;
-  if (!draft || !link) return;
+  if (!current || !draft || !link) return;
+  const { projectId, path, serial } = current;
   delete draft.contract;
   toasts.show(`« ${draft.name} » n'est plus liée au contrat.`, {
     action: {
       label: "Annuler",
-      run: () => {
-        const current = editor.value?.draft;
-        if (current) current.contract = link;
+      run: async () => {
+        // La page du contrat ne la montre plus : son éditeur a pu être oublié.
+        const unlinked =
+          Object.values(workbench.editors).find((e) => e.serial === serial) ??
+          (await workbench.openEditor(projectId, path));
+        if (unlinked.draft) unlinked.draft.contract = link;
       },
     },
   });
@@ -305,7 +331,9 @@ const menuItems = computed<MenuItem[]>(() => {
   if (!draft) return [];
   const items: MenuItem[] = [];
   // R8 : le même premier choix que sur la ligne de l'endpoint (3.2-c).
-  if (nature.value === "endpoint" && addToTest.value) items.push(addToTest.value);
+  if (nature.value === "endpoint" && addToTest.value && !addsInTitle.value)
+    items.push(addToTest.value);
+  if (props.inContract) items.push({ id: "open", label: "Ouvrir dans un onglet" });
   items.push({
     id: "curl",
     label: "Copier en cURL",
@@ -362,13 +390,24 @@ const inbox = computed(() => catalog.isInbox(editor.value?.projectId ?? ""));
 const templating = ref(false);
 /** « Ajouter à un test ▸ » d'un endpoint (3.2-c). */
 const { entry: addToTest, select: selectTest } = useAddToTest(() => editor.value?.projectId ?? "");
+/** Dans la page du contrat, l'entrée a son bouton dans la ligne de titre, s'il y tient (CO6). */
+const addsInTitle = computed(
+  () => props.inContract && !narrow.value && nature.value === "endpoint",
+);
+const stepSource = computed<StepSource>(() => ({
+  kind: "request",
+  projectId: editor.value?.projectId ?? "",
+  path: editor.value?.path ?? "",
+  name: request.value?.name ?? "",
+  mode: "copy",
+}));
 
 function onMenu(id: string): void {
   const current = editor.value;
   const draft = request.value;
   if (!current || !draft) return;
   const { projectId, path } = current;
-  if (selectTest(id, { kind: "request", projectId, path, name: draft.name, mode: "copy" })) return;
+  if (selectTest(id, stepSource.value)) return;
   if (stepMenu.select(id)) return;
   if (id.startsWith(MOVE)) {
     guard(() => workbench.move(projectId, path, id.slice(MOVE.length)));
@@ -387,8 +426,16 @@ function onMenu(id: string): void {
     case "rename":
       void nextTick(() => title.value?.focus());
       break;
+    case "open":
+      guard(() => workbench.openRequest(projectId, path));
+      break;
     case "duplicate":
-      guard(() => workbench.duplicate(projectId, path));
+      guard(() => {
+        const page = props.inContract ? draft.contract?.file : undefined;
+        return page === undefined
+          ? workbench.duplicate(projectId, path)
+          : contracts.duplicateShown(contractKey(projectId, page), path);
+      });
       break;
     case "copy-move":
       transfer.openDialog({ projectId, path, name: draft.name });
@@ -506,6 +553,14 @@ watch(
     }, INSPECT_MS);
   },
   { deep: true, immediate: true },
+);
+// La même requête dans son onglet et dans la page de son contrat : celle qui se ferme fait oublier ses
+// variables, l'autre les relit.
+watch(
+  () => inputs.inputs.has(props.editorKey),
+  (kept) => {
+    if (!kept) void inputs.inspect(props.editorKey);
+  },
 );
 onBeforeUnmount(() => {
   clearTimeout(inspectTimer);
@@ -781,7 +836,7 @@ watch(
       <div class="editor__title">
         <span v-if="step" class="editor__number" aria-hidden="true">{{ step.number }}</span>
         <button
-          v-else-if="contract"
+          v-else-if="origin === 'contract' && contract"
           type="button"
           class="editor__prefix editor__opener editor__contract"
           :title="`Ouvrir le contrat (${contract.file}) · ${contract.operation}`"
@@ -790,7 +845,7 @@ watch(
           {{ contract.name }}<span class="visually-hidden"> · {{ contract.operation }}</span>
         </button>
         <button
-          v-else-if="inTest"
+          v-else-if="origin === 'test'"
           type="button"
           class="editor__prefix editor__opener"
           :title="`Ouvrir le test « ${folderName} »`"
@@ -798,12 +853,10 @@ watch(
         >
           {{ folderName }}
         </button>
-        <span v-else-if="folderName" class="editor__prefix editor__folder" :title="folder">
+        <span v-else-if="origin === 'folder'" class="editor__prefix editor__folder" :title="folder">
           {{ folderName }}
         </span>
-        <span v-if="!step && (contract || folderName)" class="editor__sep" aria-hidden="true"
-          >›</span
-        >
+        <span v-if="origin" class="editor__sep" aria-hidden="true">›</span>
         <EditableTitle
           ref="title"
           class="editor__name"
@@ -852,6 +905,7 @@ watch(
             </button>
           </p>
         </div>
+        <AddToTestMenu v-if="addsInTitle" small :source="stepSource" />
         <BaseMenu :items="menuItems" :label="actionsLabel" align="end" @select="onMenu">
           <template #trigger="{ attrs }">
             <button
@@ -1279,6 +1333,11 @@ watch(
 .editor__name {
   flex: 0 1 auto;
   min-width: 4rem;
+}
+
+/* Rien devant le nom : son texte s'aligne sur l'adresse, au-delà de la marge intérieure du champ. */
+.editor__name:first-child {
+  margin-left: calc(-0.25rem - 1px);
 }
 
 .editor__tags {

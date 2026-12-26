@@ -31,6 +31,7 @@ import StatusMark from "@/components/workbench/StatusMark.vue";
 import TrialFilingDialog from "@/components/workbench/TrialFilingDialog.vue";
 import { countLabel } from "@/lib/format";
 import { countStatuses } from "@/lib/status";
+import { requestShown } from "@/lib/tabs";
 import { vTitleIfCut } from "@/lib/truncate";
 import { useCatalogStore } from "@/stores/catalog";
 import { type ContractNode, useContractsStore } from "@/stores/contracts";
@@ -173,6 +174,9 @@ const activeRequest = computed(() => {
   return content?.kind === "request" && content.projectId === props.projectId ? content.path : null;
 });
 
+/** Celle que montre l'onglet actif : la requête active, ou l'endpoint de la page d'un contrat. */
+const shownRequest = computed(() => requestShown(windows.activeTab, props.projectId));
+
 function holds(requests: LinkedView[]): boolean {
   return activeRequest.value !== null && requests.some((r) => r.path === activeRequest.value);
 }
@@ -182,12 +186,12 @@ function operationHolds(operation: OperationNode): boolean {
 }
 
 /**
- * Ligne de l'opération mise en évidence : son endpoint est la requête active (la ligne est
+ * Ligne de l'opération mise en évidence : l'onglet actif montre son endpoint (la ligne est
  * l'endpoint, Q4 du lot D), ou elle est repliée sur la requête active (RC2).
  */
 function operationSelected(contract: ContractSummary, operation: OperationNode): boolean {
   const endpoint = operation.requests[0];
-  if (endpoint !== undefined && endpoint.path === activeRequest.value) return true;
+  if (endpoint !== undefined && endpoint.path === shownRequest.value) return true;
   return !isOpen(operationNode(contract, operation)) && operationHolds(operation);
 }
 
@@ -199,17 +203,33 @@ function contractHolds(contract: ContractSummary): boolean {
   return holds(contract.unplaced) || contract.resources.some(resourceHolds);
 }
 
-/** Onglet du contrat actif, ou contrat replié sur la requête active (RC2). */
-function contractSelected(contract: ContractSummary): boolean {
-  const content = windows.activeTab?.content;
-  const tab =
-    content?.kind === "contract" &&
-    content.projectId === props.projectId &&
-    content.path === contract.path;
-  return tab || (!isOpen(contractNode(contract)) && contractHolds(contract));
+/** La ligne de cette requête liée est affichée : rien ne la replie. */
+function rowShown(contract: ContractSummary, request: string | null): boolean {
+  if (request === null || !isOpen(contractNode(contract))) return false;
+  const isShown = (r: LinkedView): boolean => r.path === request;
+  if (contract.unplaced.some(isShown)) return isOpen(unplacedNode(contract));
+  return contract.resources.some(
+    (resource) =>
+      isOpen(resourceNode(contract, resource)) &&
+      resource.operations.some((operation) => {
+        const place = operation.requests.findIndex(isShown);
+        return place === 0 || (place > 0 && isOpen(operationNode(contract, operation)));
+      }),
+  );
 }
 
-// Requête active ouverte ailleurs (onglet du contrat, autre fenêtre, essai) : son contrat se
+/**
+ * Page du contrat active, tant que la ligne de l'endpoint qu'elle montre n'est pas affichée
+ * (docs/plan-contrat-une-page.md, CO7) ; ou contrat replié sur la requête active (RC2).
+ */
+function contractSelected(contract: ContractSummary): boolean {
+  const content = windows.activeTab?.content;
+  if (content?.kind === "contract" && content.projectId === props.projectId)
+    return content.path === contract.path && !rowShown(contract, shownRequest.value);
+  return !isOpen(contractNode(contract)) && contractHolds(contract);
+}
+
+// Requête active ouverte ailleurs (page du contrat, autre fenêtre, essai) : son contrat se
 // déplie, une fois la liste à jour si elle ne l'est pas encore (RC4).
 let pendingReveal: string | null = null;
 

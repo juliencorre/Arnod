@@ -21,6 +21,9 @@ transverses:
   - texte: "Page d'un test (plan-test-une-page) : une barre (dossier, nom, dernier résultat, étiquettes, « ⋯ », « ▶ Exécuter »), les étapes à gauche, l'étape choisie à droite, sa requête et sa réponse modifiables sur place. Redessinée sur les écrans qui la montrent en 1.2-a, 4.1-e à g, 4.2, 4.3, 4.6-a et b, 4.11-a, 5.1-h, 6.2-c et 6.6-b. Les écrans qui n'en montrent qu'un fond (1.3, 1.5, 4.9-a, 0.4-a) gardent l'ancienne forme."
     aligner: maquette
     page: "4.2"
+  - texte: "Page d'un contrat (plan-contrat-une-page) : une barre (« Contrats › », nom, version, dernière exécution, « ⋯ », « ▶ Exécuter tout »), les endpoints à gauche, l'endpoint choisi à droite, sa requête et sa réponse modifiables sur place. Redessinée sur les écrans qui la montrent en 3.1-e à g, 3.5-a, 4.10-a et 6.6-c."
+    aligner: maquette
+    page: "3.1"
   - texte: "Natures d'étape : la maquette range la palette par famille (REST, SOAP, IHM, Script, Manuelle, puis la logique, puis ce qui se réutilise) et colore un template en violet ; l'application suit l'ordre du catalogue (REST, SOAP, Condition, Boucle, Attente, Variable, Script, Test existant, Template, Manuelle, puis les natures ajoutées au projet) et les couleurs des familles du design system."
     aligner: maquette
     page: "4.3"
@@ -45,7 +48,7 @@ transverses:
     page: "0.5"
   - texte: "Page d'une requête (plan-requete-allegee) : titre et adresse sur toute la largeur, envoi à gauche, réponse à droite, le reste sous « ⋯ ». Redessinée sur les écrans qui la montrent en 1.4-j, 2.2, 3.2-a à a3, 3.3-0 et c, 3.4-b et g, 4.2, 4.3, 4.5, 4.7-a à b, 5.1, 7.1-d et e. Les écrans qui n'en montrent qu'un fond (1.4-a à i, 3.4-c, 4.7-b bis, 7.1-b et c) gardent l'ancienne forme."
     aligner: maquette
-  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : juste avant « ▶ Exécuter… » dans les en-têtes de dossier et de contrat. Dans la ligne de titre d'une requête et dans la barre d'un test, elle ne paraît que si la barre latérale de la fenêtre ne montre pas déjà l'environnement (plan-requete-allegee, R7 ; plan-test-une-page, PT1)."
+  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : juste avant « ▶ Exécuter… » dans l'en-tête d'un dossier. Dans la ligne de titre d'une requête et dans la barre d'un test ou d'un contrat, elle ne paraît que si la barre latérale de la fenêtre ne montre pas déjà l'environnement (plan-requete-allegee, R7 ; plan-test-une-page, PT1 ; plan-contrat-une-page, R8)."
     aligner: maquette
   - texte: "En-têtes (sections, groupes d'un menu, colonnes d'un tableau, libellés) : la maquette les écrit en capitales, police à chasse fixe de 11 px ; l'application les écrit comme une phrase, police système de 12 px en 600, selon les recommandations d'Apple. Les natures d'étape (« Requête », « Condition ») perdent aussi leurs capitales."
     aligner: maquette
@@ -722,6 +725,7 @@ pages:
       - "plan-contrats-services (C1–C12)"
       - "plan-requetes-dans-contrats (RC1–RC9)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
+      - "plan-contrat-une-page (CO1–CO12)"
     liees: ["3.2", "2.3", "5.2"]
     journal:
       - "2026-11-09 : Contrats OpenAPI, requêtes créées, conformité (PR #28)."
@@ -733,29 +737,40 @@ pages:
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : e : chemin du fichier en infobulle, « ▶ Exécuter (7) » en bouton plein avec la pastille d'environnement, ▶ sur la ligne du contrat ; g : « Voir l'opération », pastille d'environnement (S2, S3, S4, X8)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : e : plus de « Créer les requêtes » une fois tout créé, « ▶ Exécuter (7) » secondaire, aucun bouton plein, aides retirées ; g : environnement du run écrit, sans pastille, comptes sur une ligne."
       - "2026-12-02 : e, g : chemin du fichier en infobulle du nom, « Créer les requêtes (N) » masqué une fois tout créé, pastille d'environnement avant « ▶ Exécuter », ▶ sur la ligne du contrat, filtre des opérations au-delà de 15 ; l'exécution nomme son environnement (sans environnement actif, une notification le dit), conformité écrite une fois pour la ligne choisie avec « Voir l'opération » (code aligné selon etude-parcours-utilisateurs, lot C)."
+      - "2026-12-23 : e, f, g redessinés, e bis, e ter et e quater ajoutés : les endpoints à gauche, l'endpoint choisi à droite, sa requête et sa réponse modifiables sur place, sans ouvrir d'onglet ; une opération sans requête la reçoit d'un clic sur sa ligne (e bis) ; générer des tests, créer un mock, sécurité et source sont sous le « ⋯ » du contrat (e ter) ; la source prend la place des endpoints (e quater) ; l'exécution reste dans la page, chaque endpoint porte son résultat, le run est à un clic (g) (plan-contrat-une-page, CO1 à CO12, PR #189)."
     ecrans:
       e:
         etat: livré
-        pr: [28, 40]
+        pr: [28, 40, 189]
         captures: [09-contrat]
         ecart:
-          - texte: "L'écran décrit un contrat écrit dans Arnod (« + Groupe », « + Endpoint », version et description modifiables, colonne Tests) ; l'application montre un fichier OpenAPI (onglets Opérations et Source, « Créer les requêtes » par cases à cocher)."
-            aligner: à décider
-          - texte: "« 3 opérations · 3 avec requête » et « Requête › » sur chaque ligne au lieu de « Endpoints de ce contrat » (7, en pastille) et ▶ par ligne (C5, C10)."
-            aligner: maquette
+          texte: "La maquette d'avant dessinait un contrat écrit dans Arnod (« + Groupe », « + Endpoint », nom, version et description modifiables) ; l'écran redessiné montre, comme l'application, un fichier OpenAPI ou WSDL dont la source se modifie en texte. L'écrire dans Arnod reste à décider."
+          aligner: à décider
+      "e bis":
+        etat: livré
+        version: MVP
+        pr: [28, 189]
+        captures: [09b-contrat-requetes-a-creer]
+      "e ter":
+        etat: livré
+        version: MVP
+        pr: [189]
+        captures: [09c-contrat-menu]
+      "e quater":
+        etat: livré
+        version: MVP
+        pr: [28, 189]
+        captures: [09d-contrat-source]
       f:
         etat: livré
-        pr: [28]
+        pr: [28, 189]
         ecart:
           texte: "« Nouveau contrat » ne demande que « Nom du service » : ni version ni description (un contrat reste un fichier OpenAPI)."
           aligner: maquette
       g:
         etat: livré
-        pr: [28]
+        pr: [28, 189]
         captures: [10-run-contrat]
-        ecart:
-          texte: "Les résultats s'affichent en place dans la vue du contrat (conformes / écarts, détail à droite) ; l'application ouvre un onglet de run (réussi / en échec, résultat par dossier). Une partie de l'écran n'est pas rendue (gabarits « {{ … }} »)."
-          aligner: à décider
   "3.2":
     nom: "Endpoint"
     version: [MVP, V4]
@@ -938,11 +953,12 @@ pages:
       - "plan-v5 (lot D : MK1 à MK3, R10)"
     journal:
       - "2026-12-09 : Mocks livrés : « Nouveau mock » d'après un contrat (OpenAPI ou WSDL), onglet du mock (endpoints, règles, délais, port), journal en direct avec ses filtres, « Ajouter cet endpoint au contrat… », barre d'état des mocks en cours ; un run sur l'environnement du mock le démarre (a à d, plan-v5 lot D, PR #136)."
+      - "2026-12-23 : a redessiné : la fenêtre s'ouvre par « Créer un mock » du « ⋯ » du contrat, sur sa nouvelle page (plan-contrat-une-page, CO8, PR #189)."
     ecrans:
       a:
         etat: livré
         version: V5
-        pr: [136]
+        pr: [136, 189]
         captures: [v5-nouveau-mock]
       b:
         etat: livré
@@ -1479,8 +1495,9 @@ pages:
     journal:
       - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b, c, d, e."
       - "2026-12-09 : a à e livrés (V9 lot A) : génération depuis un contrat ou une exigence, propositions à cocher puis créées, analyse d'un échec du run et correction de l'assertion, clé et réglages dans les préférences."
+      - "2026-12-23 : a redessiné : la fenêtre s'ouvre par « Générer des tests… » du « ⋯ » du contrat, sur sa nouvelle page (plan-contrat-une-page, CO8, PR #189)."
     ecrans:
-      a: { etat: livré, version: V9, pr: [155], captures: [v9-agent-generer] }
+      a: { etat: livré, version: V9, pr: [155, 189], captures: [v9-agent-generer] }
       b: { etat: livré, version: V9, pr: [155], captures: [v9-agent-propositions] }
       c: { etat: livré, version: V9, pr: [155], captures: [v9-agent-exigence] }
       d: { etat: livré, version: V9, pr: [155], captures: [v9-agent-analyse] }
@@ -2024,6 +2041,7 @@ pages:
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
       - "2026-12-09 : a à e livrés (V8 lot C) : exigence modifiée « ses tests sont à revoir », bandeau dans le test, comparaison de deux versions d'un contrat, anomalies ouvertes et matrice par environnement, liste « À revoir » et « Toujours valable »."
       - "2026-12-23 : b redessiné : le bandeau « À revoir » est une bande sous la barre du test, au-dessus des étapes (plan-test-une-page, PT1, PR #188)."
+      - "2026-12-23 : c redessiné : la comparaison est une bande sous la barre du contrat (combien d'endpoints ont changé, combien de tests sont à revoir), « Détail » la déplie ; « modifié », « cassant » ou « ajouté » se lit sur chaque endpoint de la liste (plan-contrat-une-page, CO9, PR #189)."
     ecrans:
       a:
         etat: livré
@@ -2043,7 +2061,7 @@ pages:
       c:
         etat: livré
         version: V8
-        pr: [154]
+        pr: [154, 189]
         captures: [v8-contrat-compare]
         ecart:
           texte: "La comparaison se fait quand la version du contrat change à l'enregistrement (Q6), avec la version précédente ; elle couvre paramètres, corps de la requête et réponse de succès (sous-ensemble de JSON Schema), sans choisir deux versions quelconques."

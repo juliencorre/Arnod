@@ -111,11 +111,13 @@ pub struct OperationView {
     /// Méthode envoyable (TRACE ne l'est pas).
     pub supported: bool,
     pub external_refs: bool,
-    /// Requête liée à cette opération (R4), s'il y en a une.
-    pub request: Option<String>,
+    /// Requêtes liées à cette opération, dans l'ordre de l'arborescence : la première est
+    /// l'endpoint (R4), les autres la suivent (`docs/plan-contrat-une-page.md`, CO2).
+    pub requests: Vec<LinkedView>,
 }
 
-/// Requête liée dont l'opération n'est plus dans le contrat (R11).
+/// Requête liée dont l'opération n'est plus dans le contrat (R11), ou dont le contrat est
+/// illisible.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -398,6 +400,14 @@ impl Linked {
             examples: self.examples.clone(),
         }
     }
+
+    fn orphan(&self) -> OrphanView {
+        OrphanView {
+            path: self.path.clone(),
+            name: self.name.clone(),
+            operation: self.link.operation.clone(),
+        }
+    }
 }
 
 /// Réponses attendues d'une requête, pour la barre latérale (R2 du lot D).
@@ -467,8 +477,8 @@ pub fn linked_paths(root: &Path, path: &str) -> Vec<String> {
         .collect()
 }
 
-/// Vue du contrat pour son onglet (C5, C12). Un fichier illisible donne une vue
-/// avec son erreur et sa source.
+/// Vue du contrat pour son onglet (C5, C12). Un fichier illisible donne une vue avec son erreur,
+/// sa source et ses requêtes, toutes hors contrat comme dans la barre latérale (R4).
 pub fn view(root: &Path, path: &str) -> Result<ContractView, CommandError> {
     let absolute = resolve_path(root, path)?;
     let source = read_text(&absolute)?;
@@ -490,17 +500,19 @@ pub fn view(root: &Path, path: &str) -> Result<ContractView, CommandError> {
             source,
             error: Some(reason),
             operations: Vec::new(),
-            orphans: Vec::new(),
+            orphans: links.iter().map(Linked::orphan).collect(),
         },
     })
 }
 
 fn view_of(path: &str, contract: &Contract, source: String, links: &[Linked]) -> ContractView {
-    let by_operation: HashMap<&str, &Linked> = links
-        .iter()
-        .rev()
-        .map(|l| (l.link.operation.as_str(), l))
-        .collect();
+    let mut by_operation: HashMap<&str, Vec<LinkedView>> = HashMap::new();
+    for link in links {
+        by_operation
+            .entry(link.link.operation.as_str())
+            .or_default()
+            .push(link.view());
+    }
     let operations = contract
         .operations
         .iter()
@@ -514,19 +526,16 @@ fn view_of(path: &str, contract: &Contract, source: String, links: &[Linked]) ->
             deprecated: operation.deprecated,
             supported: supported(operation),
             external_refs: operation.external_refs,
-            request: by_operation
+            requests: by_operation
                 .get(operation.key.as_str())
-                .map(|l| l.path.clone()),
+                .cloned()
+                .unwrap_or_default(),
         })
         .collect();
     let orphans = links
         .iter()
         .filter(|l| contract.operation(&l.link.operation).is_none())
-        .map(|l| OrphanView {
-            path: l.path.clone(),
-            name: l.name.clone(),
-            operation: l.link.operation.clone(),
-        })
+        .map(Linked::orphan)
         .collect();
     ContractView {
         deduced: deduce::is_deduced(&contract.doc),

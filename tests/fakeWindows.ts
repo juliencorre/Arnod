@@ -160,11 +160,22 @@ function pin(layout: WindowLayout, id: string): void {
   if (found) found.preview = false;
 }
 
-/** Refuse une étape qui n'est pas celle du test de l'onglet (docs/plan-test-une-page.md, R1). */
+/**
+ * Refuse une étape qui n'est pas celle du test de l'onglet (docs/plan-test-une-page.md, R1) ;
+ * l'onglet d'un contrat montre un endpoint, où que sa requête soit rangée
+ * (docs/plan-contrat-une-page.md, R1).
+ */
 function checkStep(content: ContentRef, step: ShownStep | null): void {
-  if (content.kind !== "test") {
-    fail("invalidRequest", "Seul l'onglet d'un test montre une étape.");
-  } else if (step?.kind === "request" && parentOf(step.path) !== content.path) {
+  if (content.kind !== "test" && content.kind !== "contract") {
+    fail(
+      "invalidRequest",
+      "Seul l'onglet d'un test ou d'un contrat montre une étape ou un endpoint.",
+    );
+  } else if (
+    content.kind === "test" &&
+    step?.kind === "request" &&
+    parentOf(step.path) !== content.path
+  ) {
     fail("invalidRequest", "Cette requête n'est pas une étape de ce test.");
   }
 }
@@ -173,7 +184,7 @@ function parentOf(path: string): string {
   return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
 }
 
-/** Étape montrée par l'onglet d'un test (R1). */
+/** Étape montrée par l'onglet d'un test, endpoint montré par celui d'un contrat (R1). */
 function showStep(layout: WindowLayout, id: string, step: ShownStep | null): void {
   const found = zoneOfTab(layout, id).tabs.find((t) => t.id === id);
   if (!found) return;
@@ -235,19 +246,18 @@ function replaceContent(
 
 /**
  * Une requête, un dossier ou un test renommé : ses onglets en prennent le chemin. L'étape montrée
- * suit sa requête, ou s'oublie si elle a quitté le test (R1).
+ * suit sa requête, ou s'oublie si elle a quitté le test (R1) ; l'endpoint d'un contrat suit toujours.
  */
 export function renamePath(fw: FakeWindows, projectId: string, from: string, to: string): void {
   const moved = (path: string): string =>
     path === from || path.startsWith(`${from}/`) ? `${to}${path.slice(from.length)}` : path;
   for (const t of fw.windows.flatMap(tabsIn)) {
     const c = t.content;
-    if (c.kind !== "request" && c.kind !== "test" && c.kind !== "folder") continue;
-    if (c.projectId !== projectId) continue;
-    c.path = moved(c.path);
+    if (c.kind === "result" || c.projectId !== projectId) continue;
+    if (c.kind === "request" || c.kind === "test" || c.kind === "folder") c.path = moved(c.path);
     if (t.step?.kind !== "request") continue;
     t.step = { kind: "request", path: moved(t.step.path) };
-    if (parentOf(t.step.path) !== c.path) delete t.step;
+    if (c.kind === "test" && parentOf(t.step.path) !== c.path) delete t.step;
   }
 }
 
@@ -431,7 +441,10 @@ export function activeRequest(fw: FakeWindows): ActiveRequest | null {
       if (active?.content.kind === "request") {
         return { projectId: active.content.projectId, path: active.content.path };
       }
-      if (active?.content.kind === "test" && active.step?.kind === "request") {
+      if (
+        (active?.content.kind === "test" || active?.content.kind === "contract") &&
+        active.step?.kind === "request"
+      ) {
         return { projectId: active.content.projectId, path: active.step.path };
       }
     }
@@ -450,8 +463,8 @@ function selectionTarget(fw: FakeWindows): string {
 /** Ferme les onglets d'une requête ou d'un contrat supprimé (ou de ce qu'il contenait). */
 export function closePath(fw: FakeWindows, projectId: string, path: string): void {
   for (const t of fw.windows.flatMap(tabsIn)) {
-    if (t.content.kind !== "test" || t.content.projectId !== projectId) continue;
-    if (t.step?.kind !== "request") continue;
+    if (t.content.kind !== "test" && t.content.kind !== "contract") continue;
+    if (t.content.projectId !== projectId || t.step?.kind !== "request") continue;
     if (t.step.path === path || t.step.path.startsWith(`${path}/`)) delete t.step;
   }
   for (const w of fw.windows) {

@@ -27,7 +27,7 @@ export function useTabActions() {
   }
 
   /**
-   * Enregistre la requête, le test ou la source du contrat de l'onglet s'il a changé : rien n'est
+   * Enregistre la requête, le test ou le contrat de l'onglet s'il a changé : rien n'est
    * perdu. `false` (et la raison montrée) s'il n'a pas pu l'être : échec, conflit, secret en
    * attente, source illisible (R6, R10).
    */
@@ -39,10 +39,13 @@ export function useTabActions() {
     return true;
   }
 
-  /** Oublie ce que montrait un onglet fermé ; les étapes d'un test le sont avec lui (IN6). */
+  /**
+   * Oublie ce que montrait un onglet fermé (IN6) : le contrat, et les requêtes que plus rien ne
+   * montre ici ; la page d'un contrat garde l'endpoint dont l'onglet se ferme.
+   */
   function release(content: ContentRef): void {
-    if (content.kind === "request") workbench.release(contentKey(content));
     if (content.kind === "contract") contracts.release(contentKey(content));
+    workbench.pruneEditors();
   }
 
   /** Ferme un onglet après avoir enregistré sa requête, son test ou son contrat (F1). */

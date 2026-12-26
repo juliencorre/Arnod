@@ -283,6 +283,11 @@ input[type="search"]::-webkit-search-decoration {
     transform 160ms var(--ease-settle);
 }
 
+.button--small {
+  min-height: var(--control-sm);
+  padding: 0 0.625rem;
+}
+
 .button:not(:disabled):active {
   transition-duration: 0s;
   filter: brightness(0.92);

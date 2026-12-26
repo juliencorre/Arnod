@@ -23,7 +23,15 @@ describe("BaseButton", () => {
     const button = wrapper.get("button");
     expect(button.attributes("type")).toBe("button");
     expect(button.classes()).toContain("button--primary");
+    expect(button.classes()).not.toContain("button--small");
     expect(button.text()).toBe("Créer le projet");
+  });
+
+  it("small : la petite taille, dans une ligne de titre, une barre d'outils ou une liste", () => {
+    const wrapper = mount(BaseButton, { props: { small: true }, slots: { default: "Ajouter" } });
+    expect(wrapper.get("button").classes()).toEqual(
+      expect.arrayContaining(["button", "button--secondary", "button--small"]),
+    );
   });
 });
 

@@ -2,10 +2,12 @@
  * Faux cœur de la recherche Ctrl+K (1.5-a, 1.5-b), sur les requêtes et dossiers du faux établi.
  * Les règles (sans casse ni accents, adresses, groupes, ordre) sont testées côté Rust
  * (`search/tests.rs`) ; le faux cœur en reprend ce dont les parcours d'interface ont besoin :
- * recherche par nom dans les requêtes et les dossiers, par adresse dans les requêtes.
+ * recherche par nom dans les requêtes, les dossiers et les opérations des contrats, par adresse dans
+ * les requêtes.
  */
 import type { SearchGroup, SearchHit, SearchResults } from "@/types/ipc";
 
+import { type FakeContracts, summaries } from "./fakeContracts";
 import { BOUTIQUE_TESTS } from "./fixtures";
 import type { FakeWorkbench } from "./fakeWorkbench";
 
@@ -25,7 +27,11 @@ function group(title: string, hits: SearchHit[]): SearchGroup[] {
   return hits.length === 0 ? [] : [{ title, hits: hits.slice(0, 8), total: hits.length }];
 }
 
-export function fakeSearch(wb: FakeWorkbench, text: string): SearchResults {
+export function fakeSearch(
+  wb: FakeWorkbench,
+  contracts: FakeContracts,
+  text: string,
+): SearchResults {
   const query = text.trim();
   if (query === "") return { text, address: false, groups: [] };
   const requests = [...wb.requests.entries()].sort(([a], [b]) => a.localeCompare(b));
@@ -60,10 +66,35 @@ export function fakeSearch(wb: FakeWorkbench, text: string): SearchResults {
     if (highlight)
       folders.push({ ...hitOf(path, name, null, highlight), kind: "folder", method: null });
   }
+  const endpoints = summaries(contracts, wb).flatMap((contract) =>
+    contract.resources
+      .flatMap((resource) => resource.operations)
+      .flatMap((operation): SearchHit[] => {
+        const label = operation.summary ?? operation.path;
+        const highlight = match(label);
+        const path = operation.requests[0]?.path ?? null;
+        return highlight === null
+          ? []
+          : [
+              {
+                ...hitOf("", label, operation.method, highlight),
+                kind: "operation",
+                detail: `${operation.path} · ${contract.name}`,
+                path,
+                contract: contract.path,
+                operation: operation.key,
+              },
+            ];
+      }),
+  );
   return {
     text,
     address: false,
-    groups: [...group("Tests", tests), ...group("Dossiers", folders)],
+    groups: [
+      ...group("Tests", tests),
+      ...group("Dossiers", folders),
+      ...group("Endpoints", endpoints),
+    ],
   };
 }
 
@@ -81,6 +112,7 @@ function hitOf(
     method,
     path,
     contract: null,
+    operation: null,
     highlight,
   };
 }

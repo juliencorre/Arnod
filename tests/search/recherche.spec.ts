@@ -124,6 +124,43 @@ describe("recherche Ctrl+K (1.5)", () => {
     expect(shown(app)).toEqual([["Tests qui l'appellent", ["Lister"]]]);
   });
 
+  it("un endpoint sans requête ouvre la page de son contrat, sur lui", async () => {
+    let core: FakeCore;
+    const contract = "contracts/commandes.yaml";
+    ({ app, core } = await openProject((c) => {
+      c.contracts.files.set(contract, {
+        name: "API Commandes",
+        version: "2.4.0",
+        source: "openapi: 3.0.3\n",
+        operations: [
+          { key: "GET /orders", method: "GET", path: "/orders", summary: "Tout lire", tag: null },
+          {
+            key: "DELETE /orders/{id}",
+            method: "DELETE",
+            path: "/orders/{id}",
+            summary: "Tout annuler",
+            tag: null,
+          },
+        ],
+      });
+    }));
+    const input = await openPalette(app);
+    await type(app, "tout annuler");
+    expect(shown(app)).toEqual([["Endpoints", ["Tout annuler"]]]);
+    press("Enter", { key: "Enter" }, input);
+    await flushPromises();
+    expect(core.calls.filter((c) => c.cmd === "layout_open").at(-1)?.args).toMatchObject({
+      content: { kind: "contract", path: contract },
+      step: { kind: "other", id: "DELETE /orders/{id}" },
+    });
+    expect(app.get(".operation__name").text()).toBe("Tout annuler");
+    expect(app.get('.endpoint__row[aria-current="true"]').attributes("data-endpoint")).toBe(
+      "DELETE /orders/{id}",
+    );
+    // La montrer n'écrit rien.
+    expect(core.commands()).not.toContain("contract_generate");
+  });
+
   it("aucun résultat le dit ; Échap ferme et rend le focus", async () => {
     ({ app } = await openProject());
     const before = document.activeElement;

@@ -348,13 +348,19 @@ async function chooseInRow(row: keyof typeof ROWS, label: string, owner = ""): P
 }
 
 /**
- * Étape montrée à droite, d'après la liste du test. Lue dans la page : `getText` du pilote WebKit
- * rend un texte vide pour le nom d'une ligne, pourtant affiché.
+ * Texte de `selector` lu dans la page : `getText` du pilote WebKit perd des blancs entre éléments, et
+ * rend un texte vide pour un nom qui peut être coupé, pourtant affiché en entier.
  */
-function shownStep(): Promise<string> {
+function textOf(selector: string): Promise<string> {
   return browser.execute(
-    () => document.querySelector(".step--shown .step__name")?.textContent.trim() ?? "",
+    (css) => document.querySelector(css)?.textContent.replace(/\s+/g, " ").trim() ?? "",
+    selector,
   );
+}
+
+/** Étape montrée à droite, d'après la liste du test. */
+function shownStep(): Promise<string> {
+  return textOf(".step--shown .step__name");
 }
 
 /** Ajoute une étape d'une autre nature qu'une requête au test ouvert, cherchée au clavier. */
@@ -370,6 +376,13 @@ async function addStep(nature: string): Promise<void> {
 async function chooseInTestMenu(label: string): Promise<void> {
   await browser.$(".test__more").click();
   await clickText('.test__bar [role^="menuitem"]', label);
+}
+
+/** Choisit `label` dans le « ⋯ » de la barre du contrat ouvert, une fois le contrat lu. */
+async function chooseInContractMenu(label: string): Promise<void> {
+  await browser.$(".contract-bar__more").waitForDisplayed({ timeout: 15_000 });
+  await browser.$(".contract-bar__more").click();
+  await clickText('.contract-bar [role^="menuitem"]', label);
 }
 
 /** Choisit le produit `name` dans le filtre du référentiel des exigences (le premier par défaut). */
@@ -1075,7 +1088,49 @@ describe("Contrats de services", () => {
 
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
 
-  it("ajoute un contrat collé, présenté dans son onglet (C2, C5)", async () => {
+  /** Endpoints de la page du contrat, lus dans le DOM : le pilote rend vide un texte coupé. */
+  const endpoints = (): Promise<
+    { id: string; name: string; mark: string; missing: boolean; shown: boolean }[]
+  > =>
+    browser.execute(() =>
+      Array.from(document.querySelectorAll<HTMLElement>(".endpoint__row")).map((row) => ({
+        id: row.dataset.endpoint ?? "",
+        name: row.querySelector(".endpoint__name")?.textContent.trim() ?? "",
+        // Le code seul : « , réussie » n'est que pour les lecteurs d'écran.
+        mark: (row.querySelector(".endpoint__mark")?.textContent ?? "").split(",")[0]?.trim() ?? "",
+        missing: row.querySelector(".endpoint__create") !== null,
+        shown: row.getAttribute("aria-current") === "true",
+      })),
+    );
+  /** Choisit l'endpoint `id` dans la liste, et attend sa requête à droite. */
+  const showEndpoint = async (id: string, name: string): Promise<void> => {
+    await browser.$(`[data-endpoint="${id}"]`).click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          (wanted) =>
+            document.querySelector<HTMLInputElement>(".contract__detail .editor__name input")
+              ?.value === wanted,
+          name,
+        ),
+      { timeout: 10_000, timeoutMsg: `« ${name} » attendue à droite de la liste` },
+    );
+  };
+  /** Exécute le contrat dans sa page, et attend ce que la barre en dit. */
+  const runContract = async (result: string): Promise<void> => {
+    await browser.$(".contract-bar__run").click();
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          (wanted) =>
+            document.querySelector(".contract-bar__last")?.textContent.includes(wanted) === true,
+          result,
+        ),
+      { timeout: 15_000, timeoutMsg: `« ${result} » attendu dans la barre du contrat` },
+    );
+  };
+
+  it("ajoute un contrat collé, présenté dans sa page (C2, C5)", async () => {
     // S1 (1.2-a ter) : le « + » ouvre directement la fenêtre unique d'ajout ; section repliée, il ne
     // paraît qu'au survol (1.2-h).
     await clickHidden('button[aria-label="Ajouter un contrat à boutique-tests"]');
@@ -1090,23 +1145,35 @@ describe("Contrats de services", () => {
     }, animalerie(url));
     await dialog.$("button=Ajouter").click();
 
-    const name = browser.$(".contract__name");
-    await name.waitForDisplayed({ timeout: 10_000 });
-    expect(await name.getText()).toBe("Animalerie");
-    expect(await browser.$(".contract__coverage").getText()).toBe("3 opérations · 0 avec requête");
+    await browser.$(".contract-bar__name").waitForDisplayed({ timeout: 10_000 });
+    expect(await textOf(".contract-bar__name")).toBe("Animalerie");
+    expect(await browser.$(".contract-bar__version").getText()).toBe("v2.1.0");
     expect(await browser.$(".contract-row__version").getText()).toBe("2.1.0");
+    // Aucune requête encore : chaque opération propose la sienne, le détail toutes d'un coup.
+    expect((await endpoints()).map((e) => [e.id, e.name, e.missing])).toEqual([
+      ["GET /pets", "Lister les animaux", true],
+      ["POST /pets", "Créer un animal", true],
+      ["GET /pets/{petId}", "Trouver un animal", true],
+    ]);
+    expect(await browser.$(".contract__start button").getText()).toBe("Créer les requêtes (3)");
     expect(readFileSync(path.join(project(), "contracts", "animalerie.yaml"), "utf8")).toBe(
       animalerie(url),
     );
   });
 
-  it("crée les requêtes du contrat et renseigne baseUrl (C6, R8)", async () => {
-    await browser.$(".contract__actions").$("button*=Créer les requêtes (3)").click();
-    await browser.waitUntil(
-      async () =>
-        (await browser.$(".contract__coverage").getText()) === "3 opérations · 3 avec requête",
-      { timeout: 10_000 },
-    );
+  it("crée les requêtes du contrat et renseigne baseUrl (C6, R8 ; plan-contrat-une-page, CO4)", async () => {
+    // Un clic sur une opération crée sa requête et la montre ; « + Créer les requêtes » fait le reste.
+    await showEndpoint("GET /pets/{petId}", "Trouver un animal");
+    expect((await endpoints()).map((e) => e.missing)).toEqual([true, true, false]);
+    const rest = browser.$(".endpoints__generate");
+    expect(await rest.getText()).toBe("+ Créer les requêtes (2)");
+    await screenshot(browser, "09b-contrat-requetes-a-creer");
+    await rest.click();
+    await browser.waitUntil(async () => (await endpoints()).every((e) => !e.missing), {
+      timeout: 10_000,
+      timeoutMsg: "requêtes du contrat non créées",
+    });
+    expect(await rest.isExisting()).toBe(false);
     const request = readFileSync(
       path.join(project(), "Animalerie", "animaux", "trouver-un-animal.yml"),
       "utf8",
@@ -1148,12 +1215,82 @@ describe("Contrats de services", () => {
       timeout: 10_000,
       timeoutMsg: "endpoint de l'opération non ouvert",
     });
-    await clickText(".zone__tab-button", "Animalerie");
-    await screenshot(browser, "09-contrat");
   });
 
-  it("exécute le contrat : réponses conformes (C10)", async () => {
-    await browser.$(".contract__run").click();
+  it("essaie deux endpoints dans la page, sans ouvrir d'onglet (CO2, CO3)", async () => {
+    await clickText(".zone__tab-button", "Animalerie");
+    const tabs = await zoneTabs();
+    for (const [id, name] of [
+      ["GET /pets", "Lister les animaux"],
+      ["GET /pets/{petId}", "Trouver un animal"],
+    ] as const) {
+      await showEndpoint(id, name);
+      await browser.$(".contract__detail .editor__line button[type=submit]").click();
+      await browser.waitUntil(
+        async () => (await endpoints()).some((e) => e.id === id && e.mark === "✓ 200"),
+        { timeout: 15_000, timeoutMsg: `${id} : réponse attendue sur sa ligne` },
+      );
+    }
+    expect(await browser.$(".contract__detail .result").getText()).toContain("Rex");
+    expect(await endpoints()).toMatchObject([
+      { mark: "✓ 200", shown: false },
+      { mark: "", shown: false },
+      { mark: "✓ 200", shown: true },
+    ]);
+    expect(await zoneTabs()).toEqual(tabs);
+    await screenshot(browser, "09-contrat");
+
+    // Ce qui sert moins souvent est sous « ⋯ » (CO8).
+    await browser.$(".contract-bar__more").click();
+    await browser.$('.contract-bar [role="menu"]').waitForDisplayed();
+    expect(await browser.$$('.contract-bar [role="menuitem"]').map((e) => e.getText())).toEqual([
+      "Générer des tests…",
+      "Créer un mock",
+      "Sécurité…",
+      "Source",
+    ]);
+    await screenshot(browser, "09c-contrat-menu");
+    await browser.keys("Escape");
+    await browser.$('.contract-bar [role="menu"]').waitForExist({ reverse: true });
+  });
+
+  it("la source prend la place des endpoints ; modifiée, la barre le dit (CO8)", async () => {
+    await chooseInContractMenu("Source");
+    await browser.$(".source__editor").waitForDisplayed({ timeout: 10_000 });
+    const text = animalerie(url).replace(
+      "  version:",
+      "  description: Vente d'animaux\n  version:",
+    );
+    await browser.execute((value) => {
+      const area = document.querySelector<HTMLTextAreaElement>(".source__editor");
+      if (!area) throw new Error("source introuvable");
+      area.value = value;
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    }, text);
+    await browser.$(".source__state").waitForDisplayed({ timeout: 10_000 });
+    await screenshot(browser, "09d-contrat-source");
+    // « ‹ Endpoints » y ramène sans rien perdre : la source attend, la barre y mène.
+    await browser.$(".source__back").click();
+    await browser.$(".contract__detail .editor__name").waitForDisplayed({ timeout: 10_000 });
+    await clickText(".contract-bar__last", "Source modifiée");
+    await browser.$(".source__editor").waitForDisplayed({ timeout: 10_000 });
+    await clickText(".source__head button", "Enregistrer");
+    await browser.waitUntil(
+      () => readFileSync(path.join(project(), "contracts", "animalerie.yaml"), "utf8") === text,
+      { timeout: 10_000, timeoutMsg: "source du contrat non enregistrée" },
+    );
+    await browser.$(".source__state").waitForExist({ reverse: true, timeout: 10_000 });
+    await browser.$(".source__back").click();
+  });
+
+  it("exécute le contrat dans sa page : réponses conformes (C10, CO5)", async () => {
+    const tabs = await zoneTabs();
+    await runContract("✓ Réussi");
+    expect((await endpoints()).map((e) => e.mark)).toEqual(["✓ 200", "✓ 201", "✓ 200"]);
+    expect(await zoneTabs()).toEqual(tabs);
+
+    // Le run reste à un clic.
+    await browser.$(".contract-bar__last").click();
     const progress = browser.$(".run__progress");
     await progress.waitForDisplayed({ timeout: 10_000 });
     await browser.waitUntil(async () => (await progress.getText()) === "3 réussies sur 3", {
@@ -1169,7 +1306,24 @@ describe("Contrats de services", () => {
   it("un écart au contrat fait échouer la conformité, avec le chemin (C8)", async () => {
     broken = true;
     await clickText(".zone__tab-button", "Animalerie");
-    await browser.$(".contract__run").click();
+    await showEndpoint("GET /pets", "Lister les animaux");
+    await runContract("3 en échec sur 3");
+    broken = false;
+    expect((await endpoints()).map((e) => e.mark)).toEqual(["✕ 200", "✕ 201", "✕ 200"]);
+    // L'endpoint choisi le reste ; sa réponse dit l'écart (CO5).
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () =>
+            document
+              .querySelector(".contract__detail .received__failures")
+              ?.textContent.includes("body[0].id : attendu entier") === true,
+        ),
+      { timeout: 10_000, timeoutMsg: "écart au contrat attendu avec la réponse" },
+    );
+    await screenshot(browser, "10-run-contrat");
+
+    await browser.$(".contract-bar__last").click();
     const progress = browser.$(".run__progress");
     await browser.waitUntil(async () => (await progress.getText()).includes("3 en échec"), {
       timeout: 15_000,
@@ -1178,13 +1332,13 @@ describe("Contrats de services", () => {
     const errors = await browser.$$(".run__error").map((e) => e.getText());
     expect(errors.some((text) => text.includes("body[0].id : attendu entier"))).toBe(true);
     expect(errors.some((text) => text.includes("body.id : attendu entier"))).toBe(true);
-    await screenshot(browser, "10-run-contrat");
-    broken = false;
   });
 
   it("une requête liée est vérifiée contre le contrat à l'envoi (R8, S3)", async () => {
+    // Un endpoint garde son onglet, à un clic de la page de son contrat (CO7).
     await clickText(".zone__tab-button", "Animalerie");
-    await browser.$('[aria-label="Ouvrir la requête de GET /pets/{petId}"]').click();
+    await showEndpoint("GET /pets/{petId}", "Trouver un animal");
+    await chooseInRow("title", "Ouvrir dans un onglet", "Trouver un animal");
     const linked = "GET /pets/{petId}";
     await chooseInRow("response", "Assertions", linked);
     // Page de la requête liée (d'autres zones peuvent en afficher d'autres).
@@ -3004,11 +3158,6 @@ describe("Lot F - onglets et clavier", () => {
       type,
       shift,
     );
-  }
-
-  /** Texte du DOM : WebKitGTK peut perdre les blancs entre éléments avec `getText`. */
-  async function textOf(selector: string): Promise<string> {
-    return browser.execute((css) => document.querySelector(css)?.textContent ?? "", selector);
   }
 
   async function dblclickRow(name: string): Promise<void> {
@@ -5248,18 +5397,7 @@ describe("Version 5, lot D - Mocks (3.5-a à 3.5-d)", () => {
       { timeout: 15_000, timeoutMsg: "contrat « API Paiements » attendu" },
     );
     await clickText("aside .contract-row__main", "API Paiements");
-    await waitForAny("button[aria-haspopup='dialog']", "onglet du contrat attendu");
-    // Le bouton paraît avec l'onglet du contrat, une fois le contrat lu.
-    await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          Array.from(document.querySelectorAll("button")).some((b) =>
-            b.textContent.includes("Créer un mock"),
-          ),
-        ),
-      { timeout: 15_000, timeoutMsg: "« Créer un mock » attendu dans l'onglet du contrat" },
-    );
-    await clickText("button", "Créer un mock");
+    await chooseInContractMenu("Créer un mock");
     await browser.$("dialog[open] .new-mock").waitForDisplayed({ timeout: 10_000 });
     await browser.waitUntil(
       async () => (await browser.$$("dialog[open] .new-mock__endpoint").length) === 3,
@@ -5856,14 +5994,6 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
 
 describe("Lot G - Démarrage et erreurs (0.3)", () => {
   const statePath = () => path.join(sandbox.dataDir, "arnod.json");
-
-  /** Texte d'un élément du DOM (WebKitGTK peut perdre les blancs entre éléments). */
-  function textOf(selector: string): Promise<string> {
-    return browser.execute(
-      (s) => document.querySelector(s)?.textContent.replace(/\s+/g, " ").trim() ?? "",
-      selector,
-    );
-  }
 
   it("un arnod.json illisible s'explique, intact, avec deux issues (0.3-b, 0.3-b ter)", async () => {
     const original = readFileSync(statePath(), "utf8");
@@ -7472,10 +7602,14 @@ describe("Version 8, lot C - Analyse d'impact (6.6-a à 6.6-e)", () => {
       { timeout: 10_000, timeoutMsg: "cause du contrat attendue dans la liste" },
     );
     await clickText("main .rev__subject", "API Impact");
-    await browser.$("main .compare").waitForDisplayed({ timeout: 10_000 });
-    const compare = await browser.$("main .compare").getText();
-    expect(compare).toContain("/impact-orders");
-    expect(compare).toContain("cassant");
+    // Une bande sous la barre du contrat ; « Détail » dit ce qui change dans chaque endpoint.
+    const changes = browser.$("main .changes");
+    await changes.waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .changes__summary").getText()).toContain("1 changement cassant");
+    await clickText("main .changes__link", "Détail");
+    await browser.$("main .change").waitForDisplayed({ timeout: 10_000 });
+    expect(await textOf("main .change__path")).toBe("/impact-orders");
+    expect(await browser.$("main .change__flag--breaking").getText()).toBe("cassant");
     await screenshot(browser, "v8-contrat-compare");
   });
 
@@ -7603,8 +7737,7 @@ describe("Version 9, lot A - Agent (4.10-a à 4.10-e)", () => {
     if (await expand.isExisting()) await expand.click();
     await waitText("aside .contract-row__main", "API Agent", "contrat « API Agent » attendu");
     await clickText("aside .contract-row__main", "API Agent");
-    await waitText("main button", "Générer des tests…", "« Générer des tests… » attendu");
-    await clickText("main button", "Générer des tests…");
+    await chooseInContractMenu("Générer des tests…");
     await browser.$("dialog[open] .gen").waitForDisplayed({ timeout: 10_000 });
     expect(await browser.$("dialog[open] .gen__ops").getText()).toContain("/agent-orders");
     await screenshot(browser, "v9-agent-generer");
@@ -7844,8 +7977,7 @@ describe("Version 9, lot C - Tests de sécurité (3.6-a, 3.6-b)", () => {
       { timeout: 15_000, timeoutMsg: "contrat « API Sécurisée » attendu" },
     );
     await clickText("aside .contract-row__main", "API Sécurisée");
-    await browser.$("main .contract__head").waitForDisplayed({ timeout: 10_000 });
-    await clickText("main .contract__head button", "Sécurité…");
+    await chooseInContractMenu("Sécurité…");
     await browser.$("main .sec__list").waitForDisplayed({ timeout: 10_000 });
     const kinds = (await browser.$$("main .sec__kind").map((k) => k.getText())).join("\n");
     expect(kinds).toContain("Accès sans jeton");
