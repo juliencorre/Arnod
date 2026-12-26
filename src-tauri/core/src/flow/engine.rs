@@ -16,6 +16,7 @@ use crate::request::assertions::ResponseData;
 use crate::request::extract::ExtractedValue;
 use crate::script::ScriptOutcome;
 use crate::steps::run::StepRunResult;
+use crate::text::count;
 
 /// Tâche asynchrone rendue par un [`Runner`].
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -551,7 +552,10 @@ async fn run_steps<'a>(
                             .run
                             .as_ref()
                             .map_or(0, |run| run.actions.iter().filter(|a| a.ok).count());
-                        report.detail = Some(format!("{played}/{} actions", actions.len()));
+                        report.detail = Some(format!(
+                            "{played}/{}",
+                            count(actions.len(), "action", "actions")
+                        ));
                         report.ui = outcome.run;
                         runner.report(&step.id, report);
                         if outcome.passed {

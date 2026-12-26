@@ -26,6 +26,7 @@ import { useCatalogStore } from "@/stores/catalog";
 import { useContractsStore } from "@/stores/contracts";
 import { useInterfaceStore } from "@/stores/interface";
 import { useNavigationStore } from "@/stores/navigation";
+import { useSelectionStore } from "@/stores/selection";
 import { useStartupStore } from "@/stores/startup";
 import { useToastStore } from "@/stores/toasts";
 import { useMocksStore } from "@/stores/mocks";
@@ -48,6 +49,7 @@ const toasts = useToastStore();
 const windows = useWindowsStore();
 const workbench = useWorkbenchStore();
 const contracts = useContractsStore();
+const selection = useSelectionStore();
 const drafts = useDrafts();
 useStepTabs();
 useSpringOpen();
@@ -167,5 +169,5 @@ onMounted(async () => {
   <StartupSkeleton v-else :kind="skeletonKind" :caption="caption" />
   <!-- Toujours là : un fichier déposé ne remplace jamais Arnod, même sur l'écran d'une erreur. -->
   <FileDropLayer />
-  <ToastHost />
+  <ToastHost :raised="selection.count > 0" />
 </template>

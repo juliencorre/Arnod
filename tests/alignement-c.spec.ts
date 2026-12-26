@@ -47,9 +47,9 @@ const SENT: Sent = {
   oauth2: null,
 };
 
-async function sent(): Promise<AppWrapper> {
+async function sent(over: Partial<Sent> = {}): Promise<AppWrapper> {
   const opened = await openProject((c) => {
-    c.workbench.nextSend = okOutcome({ sent: structuredClone(SENT) });
+    c.workbench.nextSend = okOutcome({ sent: { ...structuredClone(SENT), ...over } });
   });
   await click(opened.app, '[role="treeitem"]', "Lister");
   await click(opened.app, "button", "Envoyer");
@@ -109,6 +109,13 @@ describe("onglet Envoyé (AM29, 5.1-h)", () => {
       "7c1e2b04",
       "lea@example.com",
     ]);
+  });
+
+  it("une requête sans en-tête à elle n'a pas de section « En-têtes »", async () => {
+    app = await sent({ headers: [] });
+    await openResponseTab(app, "Envoyé");
+    expect(app.findAll(".sent__title").map((t) => t.text())).not.toContain("En-têtes");
+    expect(app.find(".sent__headers").exists()).toBe(false);
   });
 
   it("le découpage retrouve chaque valeur tirée, la plus longue d'abord", () => {

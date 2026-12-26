@@ -303,6 +303,7 @@ describe("dans un run (4.7-b bis)", () => {
     const row = app.findAll(".run__item").find((r) => r.text().includes("Lister les commandes"));
     expect(row?.text()).toContain("2 cas");
     expect(row?.text()).toContain("✕ cas 1");
+    expect(row?.get(".run__cases-line").text()).toContain("1 cas réussi sur 2");
     await row
       ?.findAll("button")
       .find((b) => b.text().includes("Voir les 2 cas"))

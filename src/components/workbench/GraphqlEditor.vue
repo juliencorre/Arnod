@@ -11,6 +11,7 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import { placeBelow, VIEWPORT_MARGIN, type Point } from "@/components/ui/menu";
 import { useGuard } from "@/composables/useGuard";
 import { caretBox } from "@/lib/dynamicValues";
+import { countLabel } from "@/lib/format";
 import { useKnownVariables, vVariables } from "@/lib/variables";
 import { useGraphqlStore } from "@/stores/graphql";
 import type { GraphqlBody, GraphqlSuggestion } from "@/types/ipc";
@@ -228,8 +229,8 @@ const listStyle = computed(() =>
       <p :id="schemaId" class="graphql__state">
         <strong>Schéma</strong>{{ " " }}
         <template v-if="schema"
-          >lu par introspection · {{ typeCount }} types : la saisie propose champs et
-          arguments.</template
+          >lu par introspection · {{ countLabel(typeCount, "type", "types") }} : la saisie propose
+          champs et arguments.</template
         >
         <span v-else-if="problem" class="graphql__problem">{{ problem }}</span>
         <template v-else>pas encore lu : sans lui, la saisie ne propose rien.</template>

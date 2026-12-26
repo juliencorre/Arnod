@@ -27,6 +27,7 @@ import { useAutosave } from "@/composables/useAutosave";
 import { useDragMark } from "@/composables/useDragMark";
 import { useGuard } from "@/composables/useGuard";
 import { droppedItems, mayServe, takeFiles } from "@/lib/droppedFiles";
+import { countLabel } from "@/lib/format";
 import { variableNames } from "@/lib/variables";
 import { useDatasetsStore } from "@/stores/datasets";
 import { useToastStore } from "@/stores/toasts";
@@ -90,6 +91,9 @@ const current = computed(() =>
   Math.min(Math.max(datasets.selected[props.editorKey] ?? 1, 1), Math.max(caseCount.value, 1)),
 );
 const outcome = computed(() => datasets.outcomes[props.editorKey] ?? null);
+const casesPassed = computed(
+  () => outcome.value?.cases.filter((c) => c.outcome?.passed === true).length ?? 0,
+);
 
 function caseStatus(number: number): "ok" | "ko" | null {
   const found = outcome.value?.cases.find((c) => c.number === number);
@@ -364,7 +368,7 @@ async function openFile(): Promise<void> {
     <template v-if="table">
       <p v-if="!editable && set" class="data__file">
         <span class="data__badge">{{ fileKind }}</span> <b>{{ set.link.file }}</b> ·
-        {{ caseCount }} lignes
+        {{ countLabel(caseCount, "ligne", "lignes") }}
         <BaseButton variant="link" @click="guard(openFile)">Ouvrir</BaseButton>
       </p>
       <p v-if="set?.error" class="data__error" role="alert">{{ set.error }}</p>
@@ -444,8 +448,7 @@ async function openFile(): Promise<void> {
       <!-- La réponse a sa fenêtre : le cas choisi reste visible ici (4.7-a). -->
       <CaseView v-if="windows.resultDetached" class="data__case-view" :editor-key="editorKey" />
       <p v-if="outcome" class="data__muted">
-        {{ outcome.cases.filter((c) => c.outcome?.passed).length }} cas réussis sur
-        {{ outcome.cases.length }}.
+        {{ countLabel(casesPassed, "cas réussi", "cas réussis") }} sur {{ outcome.cases.length }}.
       </p>
     </template>
     <p v-else class="data__empty">

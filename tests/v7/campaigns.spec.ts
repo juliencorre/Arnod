@@ -5,9 +5,11 @@
  * d'une campagne dans `campaign-page.spec.ts`.
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { flushPromises } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia } from "pinia";
 import { afterEach, describe, expect, it } from "vitest";
 
+import CampaignReportSheet from "@/components/campaigns/CampaignReport.vue";
 import {
   evolutionLabel,
   planRows,
@@ -17,7 +19,7 @@ import {
   togglePlanRow,
 } from "@/lib/campaigns";
 import { useCampaignsStore } from "@/stores/campaigns";
-import type { TreeNode } from "@/types/ipc";
+import type { CampaignReport, TreeNode } from "@/types/ipc";
 
 import type { FakeCore } from "../fakeCore";
 import { BOUTIQUE_TESTS } from "../fixtures";
@@ -143,6 +145,52 @@ describe("compte rendu (6.3-d)", () => {
     expect(app.get<HTMLInputElement>('[aria-label="Nom de la campagne"]').element.value).toBe(
       "Complète",
     );
+  });
+
+  it("chaque nombre s'accorde avec ce qu'il compte", () => {
+    const figures = (over: Partial<CampaignReport>): string[] => {
+      const report: CampaignReport = {
+        version: "boutique-v3",
+        campaignId: "smoke",
+        campaign: "Smoke",
+        productName: "Boutique",
+        versionNumber: "v3",
+        environment: RECETTE,
+        contracts: ["commandes v2.4.0"],
+        tests: 1,
+        passed: 1,
+        remaining: [],
+        fixed: [{ path: "commandes/Payer", name: "Payer", since: 1 }],
+        executions: 1,
+        from: null,
+        to: null,
+        verdict: "validated",
+        conclusion: "",
+        results: [],
+        generated: "2026-11-06T10:05",
+        ...over,
+      };
+      const sheet = mount(CampaignReportSheet, {
+        props: { projectId: BOUTIQUE_TESTS, version: report.version, campaignId: "smoke", report },
+        global: { plugins: [createPinia()] },
+      });
+      const texts = [sheet.get(".report__quiet"), ...sheet.findAll(".report__figures li")];
+      return texts.map((node) => node.text().replaceAll(/\s+/g, " "));
+    };
+    expect(figures({})).toEqual([
+      "commandes v2.4.0 · 1 test · 1 exécution",
+      "1 test de la campagne",
+      "1 réussi à la dernière exécution",
+      "0 en échec",
+      "1 corrigé pendant la campagne",
+    ]);
+    expect(figures({ tests: 2, passed: 0, fixed: [], executions: 2 })).toEqual([
+      "commandes v2.4.0 · 2 tests · 2 exécutions",
+      "2 tests de la campagne",
+      "0 réussi à la dernière exécution",
+      "0 en échec",
+      "0 corrigé pendant la campagne",
+    ]);
   });
 });
 

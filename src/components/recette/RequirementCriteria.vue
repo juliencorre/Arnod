@@ -8,6 +8,7 @@
 import { computed, useId } from "vue";
 
 import type { RecetteDrop } from "@/composables/useRecetteDrop";
+import { countLabel } from "@/lib/format";
 import type { RecetteTarget } from "@/lib/recetteTargets";
 import { testsText } from "@/lib/review";
 import type { CriterionCoverage, Requirement } from "@/types/ipc";
@@ -44,7 +45,7 @@ const target = (criterion: string): RecetteTarget => ({
     <component :is="level" :id="titleId" class="page__part">
       Critères d'acceptation
       <span v-if="criteria.length > 0" class="page__count">
-        {{ covered }} sur {{ criteria.length }} couverts
+        {{ covered }} sur {{ countLabel(criteria.length, "couvert", "couverts") }}
       </span>
     </component>
     <ul v-if="criteria.length > 0" class="page__card req__criteria">

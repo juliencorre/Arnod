@@ -49,6 +49,7 @@ pub mod storage;
 #[cfg(feature = "sync")]
 pub mod sync;
 pub mod template;
+pub mod text;
 pub mod tree;
 pub mod trial;
 #[cfg(any(test, feature = "ts"))]

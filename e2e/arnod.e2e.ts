@@ -2941,6 +2941,15 @@ describe("Lot E - tests et étapes", () => {
     await browser.waitUntil(() => browser.$(".dynamic-values").isExisting(), {
       timeoutMsg: "liste des valeurs dynamiques attendue",
     });
+    const wrapped = await browser.execute(() =>
+      [...document.querySelectorAll(".dynamic-values__name")]
+        .filter((name) => {
+          const line = Number.parseFloat(getComputedStyle(name).lineHeight);
+          return name.getBoundingClientRect().height > 1.5 * line;
+        })
+        .map((name) => name.textContent),
+    );
+    expect(wrapped).toEqual([]);
     await screenshot(browser, "25-valeurs-dynamiques");
     await browser.keys(["ArrowDown", "Enter"]);
     await browser.waitUntil(async () => (await value()).endsWith("{{$randomInt}}"), {
@@ -4053,6 +4062,13 @@ describe("Version 1 - Apparence et raccourcis (1.6-f, 1.6-f bis)", () => {
     expect(text).toContain("Requête et réponse");
     expect(text).toContain("Ctrl+Entrée");
     expect(text).toContain("fixe");
+    // La barre de défilement a sa place : elle ne couvre aucun bouton du bord droit.
+    const free = await browser.execute(() => {
+      const edge = document.querySelector("dialog[open] .dialog__body")?.getBoundingClientRect();
+      const buttons = [...document.querySelectorAll(".shortcuts button")];
+      return Math.min(...buttons.map((b) => (edge?.right ?? 0) - b.getBoundingClientRect().right));
+    });
+    expect(free).toBeGreaterThanOrEqual(12);
     await screenshot(browser, "v1-raccourcis");
     await browser.keys("Escape");
     await browser.$("dialog[open]").waitForExist({ reverse: true, timeout: 5_000 });
@@ -4505,6 +4521,12 @@ describe("Sélection multiple (4.1-a quater)", () => {
         () => document.querySelector(".selection__count")?.textContent.trim() ?? "",
       ),
     ).toBe("2 sélectionnés");
+    // Une notification se pose au-dessus de la barre, jamais sur ses boutons.
+    const [notice, bar] = await browser.execute(() => [
+      document.querySelector(".toast-host")?.getBoundingClientRect().bottom ?? Infinity,
+      document.querySelector(".selection")?.getBoundingClientRect().top ?? 0,
+    ]);
+    expect(notice).toBeLessThan(bar);
     await screenshot(browser, "35-selection-multiple");
     await clickText(".selection button", "Dupliquer");
     const copies = files.map((f) => path.join(project(), f.replace(".yml", "-copie.yml")));
@@ -5444,6 +5466,14 @@ describe("Version 6, lot B2 - Nature Batch et étape du catalogue (2.1-a quinqui
       timeout: 20_000,
       timeoutMsg: "test Batch réussi attendu",
     });
+    // Dans la liste, la durée seule : la sortie de la commande se lit à droite.
+    const mark = await browser.execute(() => {
+      const row = [...document.querySelectorAll(".step__row")].find((r) =>
+        r.querySelector(".step__name")?.textContent.includes("Batch"),
+      );
+      return row?.querySelector(".step__mark")?.textContent.trim() ?? "";
+    });
+    expect(mark).toMatch(/^✓ [\d,]+ m?s/);
     await screenshot(browser, "v6-batch-etape");
   });
 });

@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 use serde_json::{Value, json};
 
 use crate::contract::conformance::validate_at;
+use crate::text::count;
 
 const SCHEMA_TEXT: &str =
     include_str!("../../../../docs/opencollection/opencollection-v1.0.0.schema.json");
@@ -63,7 +64,7 @@ pub fn check(part: Part, value: &Value) -> Result<(), String> {
         "non conforme à OpenCollection 1.0.0 : {}{}",
         shown.join(" ; "),
         if more > 0 {
-            format!(" (+{more} autres écarts)")
+            format!(" (+{})", count(more, "autre écart", "autres écarts"))
         } else {
             String::new()
         }

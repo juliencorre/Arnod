@@ -514,7 +514,11 @@ fn contracts_of(products: &Products, version: &str) -> Vec<String> {
                         .trim_end_matches(".yml")
                         .trim_end_matches(".json")
                         .trim_end_matches(".wsdl");
-                    format!("{name} v{}", c.version.trim_start_matches('v'))
+                    // Un WSDL n'a pas de version : son nom seul.
+                    match c.version.trim_start_matches('v') {
+                        "" => name.to_owned(),
+                        version => format!("{name} v{version}"),
+                    }
                 })
                 .collect()
         })

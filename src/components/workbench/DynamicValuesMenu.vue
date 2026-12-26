@@ -392,7 +392,8 @@ function style(): Record<string, string> {
 
 .dynamic-values__option {
   display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr) minmax(0, 9.5rem);
+  /* 9rem : le plus long nom, « $randomAlphaNumeric », sur une ligne. */
+  grid-template-columns: 9rem minmax(0, 1fr) minmax(0, 9.5rem);
   align-items: center;
   gap: 0.75rem;
   min-height: var(--control-md);

@@ -217,8 +217,9 @@ const run = computed(() => workbench.runs[props.projectId] ?? null);
 const runItems = computed<RunItem[]>(() =>
   (run.value?.items ?? []).filter((i) => i.kind === "request"),
 );
+/** Le verdict du run entier, comme dans son onglet ; dessous, seules ses requêtes sont listées. */
 const verdict = computed(() =>
-  run.value ? runVerdict(run.value, runCounts(runItems.value)) : null,
+  run.value ? runVerdict(run.value, runCounts(run.value.items)) : null,
 );
 /** « Local · 0,9 s » : l'environnement du run et sa durée. */
 const runMeta = computed(() => {
@@ -535,7 +536,10 @@ function rerun(): void {
               </div>
               <BaseButton :disabled="!run.finished" @click="rerun">▶ Exécuter</BaseButton>
             </header>
-            <ul class="mock__items">
+            <p v-if="runItems.length === 0" class="mock__muted">
+              Ce run n'a envoyé aucune requête.
+            </p>
+            <ul v-else class="mock__items">
               <li v-for="i in runItems" :key="`${i.path}#${i.stepId}`">
                 <button
                   type="button"

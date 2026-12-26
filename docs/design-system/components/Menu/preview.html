@@ -11,8 +11,9 @@
       color: var(--color-text);
       background: var(--color-bg);
     }
+    /* « relative », pas « static » : le flou derrière le menu (::before) se cale sur lui. */
     .demo .menu__popover {
-      position: static;
+      position: relative;
     }
   </style>
   <div class="menu__popover">

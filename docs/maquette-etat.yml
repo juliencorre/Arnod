@@ -12,9 +12,6 @@ transverses:
   - texte: "Interface de bureau du 13 décembre 2026. La barre latérale et les onglets partagent un fond gris bleuté. Les contrôles ont un rayon de 8 px, les surfaces de 14 px. Les indications et les onglets vides atteignent 4,5:1 dans les deux thèmes."
     aligner: maquette
     page: "0.5"
-  - texte: "Accueil 2.1-a et 2.1-a bis. L’essai reste en tête. Le bouton Créer un projet révèle le nom et le dossier à la demande. Annuler ou Échap referme le formulaire et rend le focus au bouton."
-    aligner: maquette
-    page: "2.1"
   - texte: "Projets 1.1-a : les cartes regroupent le nom, le chemin et les compteurs."
     aligner: maquette
     page: "1.1"
@@ -35,8 +32,6 @@ transverses:
     page: "5.1"
   - texte: "Barre de titre : les écrans dessinent une barre intégrée (logo, sélecteur de workspace, boutons de fenêtre) ; l'application garde la barre du système et place le sélecteur en tête de la barre latérale (plan-selecteur-workspace)."
     aligner: maquette
-  - texte: "Environnement : l'application crée « Local » dans chaque projet et dans Non classés ; un écran montre encore « Aucun environnement » (1.2-d)."
-    aligner: maquette
   - texte: "Couleurs : les écrans écrivent encore des teintes hors du design system (texte moyen #3a3732 et #4a463f, bordures #ddd6cb, bleus des contrats) ; le bouton principal et les teintes presque identiques sont alignés (scripts/maquette-couleurs.py). 0.5-e liste ce qui reste, avec le jeton le plus proche."
     aligner: maquette
     page: "0.5"
@@ -53,9 +48,6 @@ transverses:
     page: "0.5"
   - texte: "Pastille d'environnement : dans la barre d'un dossier, d'un test, d'un contrat, de la sécurité ou de la charge, et dans la ligne de titre d'une requête, elle ne paraît que si la barre latérale de la fenêtre ne montre pas déjà l'environnement (plan-meme-barre, R7)."
     aligner: maquette
-  - texte: "En-têtes (sections, groupes d'un menu, colonnes d'un tableau, libellés) : écrits comme une phrase, police système de 12 px en 600, selon les recommandations d'Apple. Trois écrans les écrivent encore en capitales (1.2-a bis, 1.2-a ter et 1.5-b)."
-    aligner: maquette
-    page: "0.5"
   - texte: "Menus et listes de choix : fond légèrement translucide et flou de 20 px dans l'application sous Windows (opaque sous Linux, et si la transparence est réduite ou le contraste renforcé) ; opaques dans la maquette."
     aligner: maquette
     page: "0.5"
@@ -84,12 +76,13 @@ pages:
     nom: "Modèle et vocabulaire"
     version: Cadre
     etat: référence
-    developpement: "CLAUDE.md (vocabulaire) ; pas encore de plan « tests et étapes »."
+    developpement: "CLAUDE.md (section « Vocabulaire et finitions ») ; docs/plan-mvp-e-tests-etapes.md."
     liees: ["4.2", "6.3"]
     journal:
       - "2026-11 : Décision : plus de suites de tests ; un test est un dossier d'étapes, une campagne joue une sélection de tests."
       - "2026-11-12 : Encart repris de « Tests et étapes » pour servir à toutes les pages."
       - "2026-11-13 : Le dossier devient un test dans l'application : verdict, arrêt sur échec, valeurs extraites passées aux étapes suivantes, étapes numérotées (plan-mvp-e-tests-etapes, PR #51)."
+      - "2026-12-26 : Textes relus sur l'application livrée : natures d'étape, lien au contrat perdu hors de son opération, copier et déplacer, test joué par un autre test, commande cURL collée sur l'accueil."
     ecrans: {}
   "0.3":
     nom: "Démarrage et erreurs"
@@ -322,28 +315,20 @@ pages:
       - "2026-12-23 : e : le filtre du référentiel à côté de la page d'une requête telle qu'elle est aujourd'hui (plan-meme-barre, MB4, PR #191)."
       - "2026-12-24 : d quater : « Nouvelle campagne… » dans le « ⋯ » de l'accueil, même sans produit ni version (plan-recette-courte, RE1, PR #192)."
       - "2026-12-24 : d sexies redessiné : un contrat glissé sur l'accueil prend le cadre commun à toute la fenêtre ; dans la barre latérale, s'arrêter sur ce qui est replié l'ouvre pendant un glissé (plan-glisser-partout, GP1, GP6, PR #193)."
+      - "2026-12-26 : a bis et a ter redessinés d'après l'application : le menu des environnements s'ouvre sous le sélecteur du projet, ✓ devant celui qui sert ; « + » ajoute les requêtes GraphQL, WebSocket et SOAP et « Nouveau mock… » ; l'environnement d'un projet neuf est « Local » (d, d bis) ; plus de rangée d'onglets de workspaces."
     ecrans:
       a:
         etat: livré
         pr: [33]
         captures: [03-workspace-boutique]
-        ecart:
-          texte: "En 1.2-a bis et 1.2-a ter, la maquette dessine encore une rangée d'onglets de workspaces (S8) et des requêtes sans section avant « CONTRATS » ; l'application a le sélecteur et les sections « Contrats de service » puis « Référentiel de tests », avec leurs icônes (RC6, I1)."
-          aligner: maquette
       "a bis":
         etat: livré
         pr: [33]
         captures: [08b-menu-environnement]
-        ecart:
-          texte: "✓ à gauche de l'environnement actif (composant Menu du design system) ; pas d'« Aucun environnement » : « Local » existe dans chaque projet ; rangée d'onglets de workspaces encore dessinée (S8)."
-          aligner: maquette
       "a ter":
         etat: livré
         pr: [33, 48, 65]
         captures: [22-menu-ajouter]
-        ecart:
-          texte: "La zone principale d'un projet vide garde ses quatre points de départ (1.2-d), dont « + Test »."
-          aligner: maquette
       d:
         etat: livré
         pr: [36, 40, 48, 190]
@@ -520,6 +505,7 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : commandes seulement après « > » (indication au pied de la palette), champ-bouton « Rechercher… » dans la barre latérale."
       - "2026-12-02 : a : portée changée dans la palette (Tab ou clic) sans changer de workspace, commandes après « > » (exécuter le test ou le dossier de l'onglet actif, changer d'environnement, gérer les environnements, nouveau projet, importer), champ-bouton « Rechercher… » en tête de la barre latérale (code aligné selon etude-parcours-utilisateurs, lot N)."
       - "2026-12-23 : a et b : la page d'une requête telle qu'elle est aujourd'hui, derrière la palette ; portée et rappel des touches dessinés (plan-meme-barre, MB1, PR #191)."
+      - "2026-12-26 : b : le titre de chaque groupe s'écrit comme une phrase."
     ecrans:
       a:
         etat: livré
@@ -606,6 +592,7 @@ pages:
       - "2026-12-09 : gRPC (sans écran propre, page 4.4) : « grpc://hôte:port » est reconnu, appel unaire d'une méthode d'un .proto du dossier personnel (essai) ou du projet (étape), message et réponse en JSON, métadonnées et délai ; HTTP/2 en clair écrit à la main dans le module WASM (plan-v6, lot F1)."
       - "2026-12-09 : a quater : Kafka publie un message (partition de la clé, comme le client Java) ou attend celui qui correspond (« Message attendu si », clé), à partir de maintenant ou du début du topic, par son module WASM ; protocole écrit à la main, serveurs de l'étape seulement (plan-v6, lot E1, PR #142)."
       - "2026-12-23 : a ter à a sexies : un seul bouton « Essayer » pour toutes les natures, choix court commun, réponse sous le formulaire, aide derrière « ? » (plan-meme-barre, MB3, MB5, MB8, PR #191)."
+      - "2026-12-26 : a et a bis redessinés d'après l'application : le logo, une carte de deux rangées, « Créer un projet » qui s'ouvre sur place et « Importer un projet » ; la barre latérale vide propose « + Ouvrir un projet »."
     ecrans:
       a:
         etat: livré
@@ -728,13 +715,11 @@ pages:
       - "2026-12-09 : d : collections Postman 2.0 et 2.1 importées (dossiers, requêtes, authentification, corps, environnements, secrets au coffre), tests simples en assertions et extractions sans code, autres scripts exécutés avec pm émulé et « Marquer comme vérifié » (plan-v4-postman)."
       - "2026-12-23 : b, d, e et f : le rapport d'import prend la barre commune, une liste et un détail ; la fenêtre « Importer », les champs et les choix communs (plan-meme-barre, MB1, MB5, MB16, PR #191)."
       - "2026-12-24 : a redessiné, c ajouté : un contrat, une collection ou un dossier Bruno se dépose n'importe où dans la fenêtre, au premier lancement comme sur un projet ouvert ; un cadre dit où il va ; un contrat s'ajoute aussitôt, une collection remplit « Importer » (plan-glisser-partout, GP1, GP2, PR #193)."
+      - "2026-12-26 : a : l'accueil derrière le cadre de dépôt est celui de 2.1-a ; b : l'environnement d'un projet neuf est « Local »."
     ecrans:
       a:
         etat: livré
         pr: [11, 29, 50, 193]
-        ecart:
-          texte: "Comme en 2.1-a, l'écran dessine « Créer un projet » ouvert, à côté de l'import ; l'application montre deux rangées, « Créer un projet » et « Importer un projet », et le formulaire s'ouvre à la demande."
-          aligner: maquette
       b:
         etat: livré
         version: MVP
@@ -1777,13 +1762,14 @@ pages:
     journal:
       - "2026-11-27 : Ligne de commande (plan-v2, lot D) : arnod run d'un dossier, d'un test, d'une requête ou d'une étiquette, en lecture seule, variables ARNOD_VAR_<nom>, rapports JUnit, Allure et HTML, codes de sortie 0, 1 et 2 ; exécutable autonome (Windows : bin/arnod.exe de l'installeur, dans le PATH de l'utilisateur ; Linux : lié statiquement) ; « Copier la commande » du menu ⋯ d'un test ou d'un dossier."
       - "2026-12-23 : c : barre commune de la campagne (plan-meme-barre, MB1, PR #191)."
+      - "2026-12-26 : c redessiné : « Copier la commande » dans le « ⋯ » de la page d'un test, la notification nomme l'environnement ; plus d'image Docker ni d'exemples de chaînes d'intégration dans la présentation (plan-v2, Q4)."
     ecrans:
       a:
         etat: livré
         version: V2
         pr: [96]
         ecart:
-          texte: "Écran de terminal, sans capture de l'application (tests de bout en bout de la commande : src-tauri/cli/tests/). Chaque test a sa ligne (pas « … 24 autres ») ; 8 en parallèle par défaut, comme l'application (--parallele pour changer) ; sans --env, le premier environnement du projet ; le texte de l'écran parle d'une image Docker, retirée (Q4)."
+          texte: "Écran de terminal, sans capture de l'application (tests de bout en bout de la commande : src-tauri/cli/tests/). Chaque test a sa ligne (pas « … 24 autres ») ; 8 en parallèle par défaut, comme l'application (--parallele pour changer) ; sans --env, le premier environnement du projet."
           aligner: maquette
       b:
         etat: livré
@@ -1797,9 +1783,6 @@ pages:
         version: V2
         pr: [96, 191]
         captures: [v2-copier-commande-menu, v2-copier-commande]
-        ecart:
-          texte: "L'entrée est sous le « ⋯ » d'un test, d'un dossier et d'un run ; l'écran la dessine dans le menu d'une campagne. La notification nomme l'environnement actif : « ✓ Commande copiée · elle utilise l'environnement « … » »."
-          aligner: maquette
       d:
         etat: remplacé
         ecart:
@@ -2207,6 +2190,7 @@ pages:
       - "2026-12-23 : c redessiné : la comparaison est une bande sous la barre du contrat (combien d'endpoints ont changé, combien de tests sont à revoir), « Détail » la déplie ; « modifié », « cassant » ou « ajouté » se lit sur chaque endpoint de la liste (plan-contrat-une-page, CO9, PR #189)."
       - "2026-12-23 : a, c, d et e : barre commune ; en e, « Toujours valable » au bord droit (plan-meme-barre, MB1, PR #191)."
       - "2026-12-24 : a redessiné sur la même fiche : le bandeau, les critères et les tests « à revoir », puis les anomalies ouvertes (plan-recette-courte, RE8, PR #192)."
+      - "2026-12-26 : d : l'onglet ouvert est celui des exigences."
     ecrans:
       a:
         etat: livré

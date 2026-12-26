@@ -117,6 +117,8 @@ describe("saisie d'une étiquette (4.9-a)", () => {
       options: ["non-régression3", "nominal1", "+ Créer « no »"],
       firstActive: true,
     });
+    const spoken = app.findAll(".tag-list__count").map((c) => c.attributes("aria-label"));
+    expect(spoken).toEqual(["3 requêtes", "1 requête"]);
   });
 
   it("Entrée ajoute la proposition choisie ; ↓ passe à la suivante", async () => {

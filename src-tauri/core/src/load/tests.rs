@@ -154,6 +154,13 @@ fn ch2_chiffres_courbes_etapes_et_seuil_depasse() {
         report.breach.as_deref(),
         Some("95e centile à 700 ms pour 500 ms au plus, à partir de 3 utilisateurs.")
     );
+    // Dès la première seconde, un seul utilisateur est parti.
+    let slow: Vec<Sample> = (0..10).map(|i| sample(i * 50, 0, 700, true)).collect();
+    summarize(&mut report, &slow, &["Payer".into()], 4000);
+    assert_eq!(
+        report.breach.as_deref(),
+        Some("95e centile à 700 ms pour 500 ms au plus, à partir de 1 utilisateur.")
+    );
     assert_eq!(duration_text(1900.0), "1,9 s");
     assert_eq!(number_text(0.4), "0,4");
     assert_eq!(number_text(48.0), "48");

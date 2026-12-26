@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::contract::generate as contract_generate;
 use crate::report::doc::{Doc, Table};
+use crate::text::count;
 
 /// Résultats gardés par projet (Q4).
 pub const MAX_KEPT: usize = 20;
@@ -403,7 +404,12 @@ pub fn judge(report: &mut Report) {
                 .series
                 .iter()
                 .find(|s| s.p95_ms > limit)
-                .map(|s| format!(", à partir de {} utilisateurs", s.users))
+                .map(|s| {
+                    format!(
+                        ", à partir de {}",
+                        count(s.users, "utilisateur", "utilisateurs")
+                    )
+                })
                 .unwrap_or_default();
             breach = Some(format!(
                 "95e centile à {} pour {} au plus{from}.",

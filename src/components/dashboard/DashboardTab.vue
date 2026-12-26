@@ -18,6 +18,7 @@ import PageBar from "@/components/ui/PageBar.vue";
 import { useGuard } from "@/composables/useGuard";
 import { usePageCrumbs } from "@/composables/usePageCrumbs";
 import { STATE_LABELS } from "@/lib/dashboard";
+import { countLabel } from "@/lib/format";
 import { useDashboardStore, type DashboardLevel } from "@/stores/dashboard";
 import type { DashboardFormat } from "@/types/ipc";
 
@@ -87,9 +88,9 @@ const facts = computed<Fact[]>(() => {
   if (l.kind === "product") {
     const p = product.value;
     if (!p) return [];
-    const n = p.versions.length;
-    const versions = `${String(n)} version${n > 1 ? "s" : ""}`;
-    return [{ text: `${versions} · ${String(p.requirements)} exigences en vigueur` }];
+    const versions = countLabel(p.versions.length, "version", "versions");
+    const inForce = countLabel(p.requirements, "exigence en vigueur", "exigences en vigueur");
+    return [{ text: `${versions} · ${inForce}` }];
   }
   const v = version.value;
   if (!v) return [];

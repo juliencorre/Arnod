@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CommandError, CommandErrorKind};
+use crate::text::count;
 
 /// Format des fichiers de validation, de campagne, d'exécution et de plan.
 pub const FORMAT: u32 = 1;
@@ -418,13 +419,12 @@ pub fn report_markdown(report: &super::camp_files::CampaignReport) -> String {
     }
     let _ = writeln!(
         out,
-        "- {} tests de la campagne\n- {} réussis à la dernière exécution\n- {} en échec\n- {} corrigés pendant la campagne\n- {} exécution{}{}\n",
-        report.tests,
-        report.passed,
+        "- {} de la campagne\n- {} à la dernière exécution\n- {} en échec\n- {} pendant la campagne\n- {}{}\n",
+        count(report.tests, "test", "tests"),
+        count(report.passed, "réussi", "réussis"),
         report.remaining.len(),
-        report.fixed.len(),
-        report.executions,
-        if report.executions > 1 { "s" } else { "" },
+        count(report.fixed.len(), "corrigé", "corrigés"),
+        count(report.executions, "exécution", "exécutions"),
         match (&report.from, &report.to) {
             (Some(from), Some(to)) => format!(
                 ", du {} au {}",

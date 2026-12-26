@@ -8,6 +8,7 @@ use super::camp_files::{
     NewCampaignSource,
 };
 use super::campaigns::{self, Evolution, ExecutedTest, Plan, TestOutcome, Verdict};
+use super::products::ContractPin;
 use super::store;
 use super::tests::{boutique, project};
 use crate::error::CommandErrorKind;
@@ -382,6 +383,36 @@ fn compte_rendu_genere_depuis_les_executions() {
     assert!(md.contains("| Payer | — | E1 (toujours) |"), "{md}");
     assert!(md.contains("- Créer une commande (E2)"), "{md}");
     assert!(md.contains("Paiement accepté avec réserve."), "{md}");
+    // Chaque nombre s'accorde avec ce qu'il compte.
+    assert!(md.contains("- 2 tests de la campagne\n"), "{md}");
+    assert!(md.contains("- 1 réussi à la dernière exécution\n"), "{md}");
+    assert!(
+        md.contains("- 1 corrigé pendant la campagne\n- 2 exécutions, du"),
+        "{md}"
+    );
+}
+
+/// Un contrat sans version (un WSDL n'en a pas) s'écrit par son seul nom, jamais « scoring v ».
+#[test]
+fn un_contrat_sans_version_s_ecrit_par_son_nom() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let v2 = setup(root);
+    let mut products = store::read(root).unwrap();
+    let pin = |file: &str, version: &str| ContractPin {
+        file: file.to_owned(),
+        version: version.to_owned(),
+    };
+    products.products[0].versions[1].contracts = vec![
+        pin("contracts/commandes.yaml", "2.4.0"),
+        pin("contracts/paiements.json", "v1.3.0"),
+        pin("contracts/scoring.wsdl", ""),
+    ];
+    let view = camp_files::validation(root, &products, &v2).unwrap();
+    assert_eq!(
+        view.contracts,
+        ["commandes v2.4.0", "paiements v1.3.0", "scoring"]
+    );
 }
 
 #[test]

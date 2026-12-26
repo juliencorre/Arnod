@@ -4,6 +4,7 @@
 use super::pdf::{Column, Flow};
 use crate::recette::criteria::{self, DecisionKind};
 use crate::recette::decision::DecisionRecord;
+use crate::text::count;
 
 /// `2026-11-06T10:05` → `06/11/2026 10:05`.
 pub fn french_stamp(stamp: &str) -> String {
@@ -53,10 +54,10 @@ pub fn render(record: &DecisionRecord) -> Vec<u8> {
         || "—".to_owned(),
         |e| {
             format!(
-                "campagne {} : {} tests, {} réussis, {} en échec",
+                "campagne {} : {}, {}, {} en échec",
                 e.campaign,
-                e.played,
-                e.passed,
+                count(e.played, "test", "tests"),
+                count(e.passed, "réussi", "réussis"),
                 e.played - e.passed
             )
         },

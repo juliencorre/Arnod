@@ -23,6 +23,7 @@ import {
   OUTCOME_LABELS,
 } from "@/lib/dashboard";
 import { CRITERION_LABELS, DECISION_LABELS, thresholdText, valueText } from "@/lib/decision";
+import { countLabel } from "@/lib/format";
 import { KIND_LABELS } from "@/lib/requirements";
 import { useAnomaliesStore } from "@/stores/anomalies";
 import { useDashboardStore } from "@/stores/dashboard";
@@ -214,8 +215,9 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
             </li>
           </ul>
           <p class="ver__muted">
-            {{ view.requirements.covered }} / {{ view.requirements.inForce }} exigences couvertes ·
-            {{ criticalText(view.requirements.criticalUncovered) }}
+            {{ view.requirements.covered }} /
+            {{ countLabel(view.requirements.inForce, "exigence couverte", "exigences couvertes") }}
+            · {{ criticalText(view.requirements.criticalUncovered) }}
           </p>
         </template>
       </section>

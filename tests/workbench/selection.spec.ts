@@ -2,6 +2,9 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useToastStore } from "@/stores/toasts";
+
+import { cssValue } from "../css";
 import type { FakeCore } from "../fakeCore";
 import { newRequest } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
@@ -74,6 +77,31 @@ describe("sélection multiple (4.1-a quater)", () => {
       selected: "true",
       actions: ["Déplacer vers…", "Dupliquer", "Exécuter", "Supprimer", "×"],
     });
+  });
+
+  it("une notification se pose au-dessus de la barre, jamais sur ses boutons", async () => {
+    ({ app } = await openShop());
+    useToastStore().show("Rechargé depuis le disque : 2 requêtes ajoutées");
+    const raised = (): boolean => app?.get(".toast-host").classes("toast-host--raised") ?? false;
+    const before = raised();
+    await item(app, "A lister").trigger("click", { ctrlKey: true });
+    const during = raised();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await flushPromises();
+    expect({ before, during, after: raised() }).toEqual({
+      before: false,
+      during: true,
+      after: false,
+    });
+
+    // Le bas de la notification passe au-dessus du haut de la barre : sa place, plus sa hauteur.
+    const rem = (value: string | undefined): number => Number.parseFloat(value ?? "");
+    const bar = "src/components/workbench/SelectionBar.vue";
+    const button = rem(cssValue("src/styles.css", ":root", "--control-md"));
+    const padding = rem(cssValue(bar, ".selection", "padding"));
+    const top = rem(cssValue(bar, ".selection", "bottom")) + button + 2 * padding;
+    const host = "src/components/ui/ToastHost.vue";
+    expect(rem(cssValue(host, ".toast-host--raised", "bottom"))).toBeGreaterThan(top);
   });
 
   it("« Dupliquer » duplique la sélection ; « Annuler » la remet", async () => {

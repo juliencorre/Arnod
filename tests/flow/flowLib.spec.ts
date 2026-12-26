@@ -12,6 +12,7 @@ import {
   runMark,
   shownChain,
   stepHelp,
+  stepMark,
   stepSummary,
 } from "@/lib/flow";
 import { layoutFlow } from "@/lib/flowLayout";
@@ -108,37 +109,56 @@ describe("libellés d'un schéma (4.3-a)", () => {
     expect([0, 1, 2, 3].map((i) => linksToNext(FLOW, i))).toEqual([true, true, false, false]);
   });
 
+  const item = (over: Partial<RunItem>): RunItem => ({
+    path: "t/client.yml",
+    name: "Créer un client",
+    method: "POST",
+    status: "passed",
+    httpStatus: 201,
+    durationMs: 88,
+    slow: false,
+    assertions: [],
+    error: null,
+    test: "t",
+    step: 1,
+    extracted: [],
+    kind: "request",
+    stepId: "s1",
+    detail: null,
+    branch: null,
+    passes: 1,
+    hook: null,
+    folder: null,
+    cases: [],
+    network: false,
+    ...over,
+  });
+
   it("4.2-a : la marque d'une requête porte son code HTTP et sa durée", () => {
-    const item = (over: Partial<RunItem>): RunItem => ({
-      path: "t/client.yml",
-      name: "Créer un client",
-      method: "POST",
-      status: "passed",
-      httpStatus: 201,
-      durationMs: 88,
-      slow: false,
-      assertions: [],
-      error: null,
-      test: "t",
-      step: 1,
-      extracted: [],
-      kind: "request",
-      stepId: "s1",
-      detail: null,
-      branch: null,
-      passes: 1,
-      hook: null,
-      folder: null,
-      cases: [],
-      network: false,
-      ...over,
-    });
     expect(runMark(item({}))?.text).toBe("✓ 201 · 88 ms");
     expect(runMark(item({ status: "failed", httpStatus: 500, durationMs: 1200 }))?.text).toBe(
       "✕ 500 · 1,2 s",
     );
     expect(runMark(item({ status: "error", httpStatus: null, durationMs: null }))?.text).toBe("✕");
     expect(runMark(item({ kind: "condition", detail: "oui" }))?.text).toBe("✓ oui");
+  });
+
+  it("PT2 : dans la liste, une marque reste courte ; ce qu'une étape écrit se lit à sa droite", () => {
+    const played = { httpStatus: null, durationMs: 20 };
+    const batch = { ...played, kind: "nature" as const, detail: "Code de sortie 0 · 20 ms\nfini" };
+    expect(stepMark(item(batch), null)).toEqual({ text: "✓ 20 ms", tone: "ok" });
+    expect(stepMark(item({ ...batch, status: "failed" }), null)).toEqual({ text: "✕", tone: "ko" });
+    const script = { ...played, kind: "script" as const, detail: "total calculé : 42" };
+    expect(stepMark(item(script), null)?.text).toBe("✓ 20 ms");
+    expect(stepMark(item({ ...script, status: "failed" }), null)?.text).toBe("✕");
+    // Dans le navigateur : l'action où l'étape s'est arrêtée.
+    const ui = { ...played, kind: "ui" as const, status: "failed" as const };
+    expect(stepMark(item({ ...ui, detail: "1/3 actions" }), null)?.text).toBe("✕ 1/3");
+    expect(stepMark(item({ ...ui, detail: "0/1 action" }), null)?.text).toBe("✕ 0/1");
+    // Ce qui tient en un mot reste écrit : la branche suivie, les tours, les étapes d'un test joué.
+    const short = { ...played, kind: "condition" as const, detail: "oui" };
+    expect(stepMark(item(short), null)?.text).toBe("✓ oui");
+    expect(stepMark(item({ ...short, kind: "test", detail: "3/3" }), null)?.text).toBe("✓ 3/3");
   });
 });
 
