@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use percent_encoding::{AsciiSet, CONTROLS, NON_ALPHANUMERIC, utf8_percent_encode};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -27,6 +27,30 @@ const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'~');
 
+/// Comme `encodeURIComponent`, qu'un script peut appeler.
+const COMPONENT: &AsciiSet = &UNRESERVED
+    .remove(b'!')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')')
+    .remove(b'*');
+
+/// Ce que reqwest encode dans une adresse écrite telle quelle : après `?`, puis dans le chemin.
+const URL_QUERY: &AsciiSet = &CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'\'')
+    .add(b'<')
+    .add(b'>');
+const URL_PATH: &AsciiSet = &URL_QUERY
+    .remove(b'\'')
+    .add(b'?')
+    .add(b'^')
+    .add(b'`')
+    .add(b'{')
+    .add(b'}');
+
 /// Variables de l'environnement actif, locales comprises (R6).
 #[derive(Debug, Clone, Default)]
 pub struct Variables {
@@ -39,18 +63,19 @@ pub struct Variables {
 }
 
 impl Variables {
-    /// Valeurs secrètes non vides, à masquer partout (R9), les plus longues
-    /// d'abord : un secret contenu dans un autre ne le découpe pas, ce qui en
+    /// Valeurs secrètes non vides, à masquer partout (R9), sous chacune de leurs formes (ES4),
+    /// les plus longues d'abord : un secret contenu dans un autre ne le découpe pas, ce qui en
     /// laisserait la fin lisible.
-    fn secret_values(&self) -> Vec<&str> {
-        let mut values: Vec<&str> = self
+    fn secret_values(&self) -> Vec<String> {
+        let mut values: Vec<String> = self
             .secrets
             .iter()
             .filter_map(|name| self.values.get(name))
-            .map(String::as_str)
             .filter(|value| !value.is_empty())
+            .flat_map(|value| written_forms(value))
             .collect();
-        values.sort_by_key(|value| std::cmp::Reverse(value.len()));
+        values.sort_unstable_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+        values.dedup();
         values
     }
 
@@ -75,12 +100,47 @@ impl Variables {
     /// (corps d'une réponse, jusqu'à 5 Mo).
     pub fn mask_owned(&self, mut text: String) -> String {
         for secret in self.secret_values() {
-            if text.contains(secret) {
-                text = text.replace(secret, MASK);
+            if text.contains(&secret) {
+                text = text.replace(&secret, MASK);
             }
         }
         text
     }
+}
+
+/// Formes sous lesquelles un secret part ou revient (ES4) : tel quel, encodé dans une adresse ou
+/// un formulaire, échappé dans un JSON ou un XML, en base64.
+fn written_forms(secret: &str) -> [String; 10] {
+    let percent = |set| utf8_percent_encode(secret, set).to_string();
+    let json = Value::from(secret).to_string();
+    [
+        secret.to_owned(),
+        percent(UNRESERVED),
+        percent(UNRESERVED).replace("%20", "+"),
+        percent(COMPONENT),
+        percent(URL_QUERY),
+        percent(URL_PATH),
+        json[1..json.len() - 1].to_owned(),
+        crate::xml::escape_text(secret),
+        crate::xml::escape_attribute(secret),
+        STANDARD.encode(secret),
+    ]
+}
+
+/// Identifiants des en-têtes `Basic` (ES4) : le base64 se relit comme un texte en clair, d'où
+/// qu'ils viennent (onglet Auth, en-tête écrit à la main, script).
+fn basic_credentials(headers: &[(String, String)]) -> Vec<String> {
+    headers
+        .iter()
+        .filter(|(name, _)| {
+            name.eq_ignore_ascii_case("Authorization")
+                || name.eq_ignore_ascii_case("Proxy-Authorization")
+        })
+        .filter_map(|(_, value)| value.trim().split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Basic"))
+        .map(|(_, credentials)| credentials.trim().to_owned())
+        .filter(|credentials| !credentials.is_empty())
+        .collect()
 }
 
 /// Requête prête à partir : variables résolues, authentification appliquée.
@@ -100,7 +160,8 @@ pub struct Prepared {
     pub used: Vec<String>,
     /// Lot H : jeton OAuth 2 à obtenir avant l'envoi (`docs/plan-mvp-h-reseau-auth.md`, R8).
     pub oauth2: Option<OAuth2Grant>,
-    /// Lot H : valeurs ajoutées à l'envoi (jeton, cookies `HttpOnly`) à masquer partout.
+    /// Valeurs ajoutées à l'envoi à masquer partout : identifiants `Basic` encodés (ES4), et,
+    /// lot H, jeton et cookies `HttpOnly`.
     pub hidden: Vec<String>,
     /// V3 lot B : corps multipart ou fichier, construit juste avant l'envoi
     /// (`upload::load`) ; `body` montre alors ce qui part, fichiers remplacés par leur taille.
@@ -780,6 +841,7 @@ pub fn prepare_with(
         upload = out.upload;
     }
 
+    let hidden = basic_credentials(&headers);
     Ok(Prepared {
         method: request.method,
         url,
@@ -794,7 +856,7 @@ pub fn prepare_with(
         drawn,
         used,
         oauth2,
-        hidden: Vec::new(),
+        hidden,
         upload,
         bytes: None,
         client_cert: None,
@@ -948,6 +1010,78 @@ mod tests {
         assert_eq!(v.mask("Bearer s3cret et s3cret"), "Bearer •••• et ••••");
         assert_eq!(v.mask("rien"), "rien");
         assert_eq!(v.mask_owned("Bearer s3cret".to_owned()), "Bearer ••••");
+    }
+
+    /// ES4 : un secret encodé se relit ; il est masqué sous chacune des formes où il part.
+    #[test]
+    fn es4_un_secret_encode_reste_masque() {
+        let v = vars(&[("motDePasse", "S3cret & \"d'été\"?<{}")], &["motDePasse"]);
+        for (form, text) in [
+            (
+                "paramètre d'adresse ou formulaire",
+                "S3cret%20%26%20%22d%27%C3%A9t%C3%A9%22%3F%3C%7B%7D",
+            ),
+            (
+                "formulaire, espaces en +",
+                "S3cret+%26+%22d%27%C3%A9t%C3%A9%22%3F%3C%7B%7D",
+            ),
+            (
+                "encodeURIComponent",
+                "S3cret%20%26%20%22d'%C3%A9t%C3%A9%22%3F%3C%7B%7D",
+            ),
+            (
+                "adresse, après ?",
+                "S3cret%20&%20%22d%27%C3%A9t%C3%A9%22?%3C{}",
+            ),
+            (
+                "adresse, dans le chemin",
+                "S3cret%20&%20%22d'%C3%A9t%C3%A9%22%3F%3C%7B%7D",
+            ),
+            ("texte JSON", r#"S3cret & \"d'été\"?<{}"#),
+            ("texte XML", "S3cret &amp; \"d'été\"?&lt;{}"),
+            ("attribut XML", "S3cret &amp; &quot;d'été&quot;?&lt;{}"),
+            ("base64", "UzNjcmV0ICYgImQnw6l0w6kiPzx7fQ=="),
+        ] {
+            assert_eq!(v.mask(&format!("[{text}]")), format!("[{MASK}]"), "{form}");
+        }
+    }
+
+    /// ES4 : le base64 d'un en-tête `Basic` rend l'identifiant et le mot de passe.
+    #[test]
+    fn es4_identifiants_basic_a_masquer() {
+        let v = vars(
+            &[("baseUrl", "https://api.test"), ("motDePasse", "s3cret")],
+            &["motDePasse"],
+        );
+        let shown = |request: &Request| {
+            let p = prepare(request, &v).unwrap();
+            let v = v.hiding(&p.hidden);
+            p.headers
+                .iter()
+                .map(|(name, value)| format!("{name}: {}", v.mask(value)))
+                .collect::<Vec<_>>()
+        };
+        let mut r = request("{{baseUrl}}/x");
+        r.auth = Auth {
+            kind: AuthKind::Basic,
+            username: "alice".into(),
+            password: "{{motDePasse}}".into(),
+            ..Auth::default()
+        };
+        assert_eq!(shown(&r), [format!("Authorization: Basic {MASK}")]);
+        // En-tête écrit à la main, ou par un script : « alice:s3cret ».
+        r.auth = Auth::default();
+        r.headers = vec![
+            Pair::new("authorization", "basic YWxpY2U6czNjcmV0"),
+            Pair::new("X-Ref", "YWxpY2U"),
+        ];
+        assert_eq!(
+            shown(&r),
+            [
+                format!("authorization: basic {MASK}"),
+                "X-Ref: YWxpY2U".to_owned()
+            ]
+        );
     }
 
     #[test]

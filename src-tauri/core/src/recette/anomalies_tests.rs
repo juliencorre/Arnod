@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use uuid::Uuid;
 
@@ -9,12 +10,14 @@ use super::ano_files;
 use super::anomalies::{self, AnomalyStatus, EventKind, Resolution, Severity, next_id, number_of};
 use super::store;
 use super::tests::{boutique, project};
+use crate::environment::{self, Variable};
 use crate::error::CommandErrorKind;
 use crate::http::HttpResponse;
 use crate::request::assertions::AssertionResult;
-use crate::request::model::{Assertion, Operator, Request, Scalar};
+use crate::request::model::{Assertion, Auth, AuthKind, Method, Operator, Request, Scalar};
 use crate::results::RequestResult;
-use crate::workbench::{SendOutcome, Sent};
+use crate::secrets::MemorySecretStore;
+use crate::workbench::{ProjectCtx, SendOutcome, Sent, Workbench};
 
 const REQUEST: &str = "commandes/Créer une commande/creer.yml";
 const TEST: &str = "commandes/Créer une commande";
@@ -357,4 +360,64 @@ fn r1_un_fichier_illisible_est_signale_et_jamais_reecrit() {
     assert_eq!(fs::read_to_string(&file).unwrap(), "id: [");
     // Son numéro reste pris (R5).
     assert_eq!(create(root, &products), "ANO-0002");
+}
+
+/// ES4 : une anomalie reprend la requête envoyée, secrets masqués sous toutes leurs formes.
+#[tokio::test]
+async fn es4_aucun_secret_encode_dans_la_piece_jointe() {
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .respond_with(wiremock::ResponseTemplate::new(201).set_body_string("{}"))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("projet");
+    fs::create_dir_all(&root).unwrap();
+    environment::init(&root).unwrap();
+    let products = setup(&root);
+    let ctx = ProjectCtx {
+        id: Uuid::from_u128(1),
+        root: root.clone(),
+        data_dir: dir.path().join("data"),
+    };
+    let bench = Workbench::new(Arc::new(MemorySecretStore::default()));
+    let mut env = environment::list(&root).remove(0);
+    env.variables = vec![Variable {
+        name: "baseUrl".into(),
+        value: server.uri(),
+    }];
+    env.locals = vec!["motDePasse".into()];
+    let name = env.name.clone();
+    bench.save_environment(&ctx, &env, Some(&name)).unwrap();
+    bench
+        .set_local(&ctx, &name, "motDePasse", "S3cret!pass word", true)
+        .unwrap();
+    let mut result = failed_result();
+    let mut request = result.request.clone().unwrap();
+    request.method = Method::Post;
+    request.auth = Auth {
+        kind: AuthKind::Basic,
+        username: "alice".into(),
+        password: "{{motDePasse}}".into(),
+        ..Auth::default()
+    };
+    let outcome = bench
+        .send(&ctx, Uuid::new_v4(), &name, request, false)
+        .await
+        .unwrap();
+    result.outcome = Some(outcome);
+    let draft = ano_files::propose(&root, &products, &result).unwrap().draft;
+    let id = ano_files::create(
+        &root,
+        &products,
+        draft,
+        Some(&result),
+        "J",
+        "2026-11-06T10:47",
+    )
+    .unwrap();
+    let text = ano_files::attachment(&root, &id, "requete-envoyee.txt").unwrap();
+    assert!(text.contains("Authorization: Basic ••••\n"), "{text}");
+    // « alice:S3cret!pass word »
+    assert!(!text.contains("YWxpY2U6UzNjcmV0IXBhc3Mgd29yZA"), "{text}");
 }
