@@ -628,6 +628,11 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
   color: var(--color-muted);
 }
 
+/* Sur l'entrée choisie, le gris se lit mal : raccourci et détail suivent son texte. */
+.menu__item--active > :is(.menu__shortcut, .menu__detail) {
+  color: inherit;
+}
+
 .menu__detail {
   max-width: 12rem;
   overflow: hidden;

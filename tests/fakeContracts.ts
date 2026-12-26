@@ -82,12 +82,12 @@ function slug(name: string): string {
   );
 }
 
-/** Lecture simplifiée : `title:` et `version:` du texte. */
-function parse(text: string): FakeContract {
+/** Lecture simplifiée : `title:` et `version:` du texte ; `subject` : ce que nomme un refus. */
+function parse(text: string, subject = "Ce texte"): FakeContract {
   if (!text.includes("openapi:")) {
     fail(
       "invalidRequest",
-      "Ce texte n'est pas un contrat lisible : ce n'est pas un contrat OpenAPI : champ « openapi » ou « swagger » absent.",
+      `${subject} n'est pas un contrat lisible : ce n'est pas un contrat OpenAPI : champ « openapi » ou « swagger » absent.`,
     );
   }
   const read = (field: string): string =>
@@ -330,7 +330,10 @@ export function handleContracts(
           "Impossible de joindre exemple.invalid. Vérifiez l'adresse et la connexion.",
         );
       }
-      const contract = source.kind === "template" ? template(source.name) : parse(source.text);
+      const contract =
+        source.kind === "template"
+          ? template(source.name)
+          : parse(source.text, source.kind === "file" ? `« ${source.name} »` : undefined);
       return view(fc, wb, add(fc, contract));
     }
     case "contract_import_file": {

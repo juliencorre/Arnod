@@ -24,7 +24,6 @@ import type {
   ProjectLastRun,
   RequestDoc,
   RequestResult,
-  RequestStatuses,
   RunGroup,
   RunItem,
   RunView,
@@ -38,6 +37,12 @@ import type {
   VariableUser,
   NewEnvironment,
 } from "@/types/ipc";
+import {
+  type FakeStatuses,
+  ignoreFailure,
+  publishedStatuses,
+  recordTestEnds,
+} from "./fakeStatuses";
 import { BLANK_CAPTURE } from "./fakeSteps";
 
 /** V5 lot B : options WS-Security par défaut (`WsSecurity::default`). */
@@ -142,7 +147,8 @@ export function okOutcome(overrides: Partial<SendOutcome> = {}): SendOutcome {
   };
 }
 
-export interface FakeWorkbench {
+/** Les statuts (`request_statuses`) : `publishedStatuses` dit ce que le cœur en montre. */
+export interface FakeWorkbench extends FakeStatuses {
   /** Requêtes par chemin ; les dossiers se déduisent des chemins et de `folders`. */
   requests: Map<string, RequestDoc>;
   folders: Set<string>;
@@ -164,8 +170,6 @@ export interface FakeWorkbench {
   projectLastRuns: ProjectLastRun[];
   /** Derniers résultats gardés par le cœur, par chemin (`request_result`, R5). */
   results: Map<string, RequestResult>;
-  /** Statut de la dernière exécution de chaque requête (`request_statuses`). */
-  statuses: RequestStatuses;
   /** Vérifications en échec des lignes d'un run, par chemin. */
   runChecks: Map<string, RunItem["assertions"]>;
   /** Corps reçu par une ligne de run, par chemin (sinon celui d'`okOutcome`). */
@@ -236,6 +240,7 @@ export function createFakeWorkbench(): FakeWorkbench {
     runStatus: new Map(),
     projectLastRuns: [],
     statuses: {},
+    testEnds: {},
     runChecks: new Map(),
     runBodies: new Map(),
     runCodes: new Map(),
@@ -546,11 +551,13 @@ const STATUS_TEXTS: Record<number, string> = {
   500: "Internal Server Error",
 };
 
+/** Exécute un dossier, ou seulement ce que `only` y prend : des requêtes, des tests entiers. */
 export function runOf(wb: FakeWorkbench, folder: string, only?: string[], project = ""): RunView {
-  const prefix = folder === "" ? "" : `${folder}/`;
-  const entries = orderedRequests(wb).filter(
-    (r) => (folder === "" || r.path.startsWith(prefix)) && (!only || only.includes(r.path)),
-  );
+  const chosen = (path: string): boolean =>
+    [[folder], only ?? [""]].every((taken) =>
+      taken.some((t) => t === "" || path === t || path.startsWith(`${t}/`)),
+    );
+  const entries = orderedRequests(wb).filter((r) => chosen(r.path));
   wb.runNumber += 1;
   const stopped = new Set<string>();
   const items: RunItem[] = entries.map(({ path, test, step }) => {
@@ -581,8 +588,8 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[], projec
       cases: casesOf(wb, path, status),
     };
   });
-  items.push(...uiItems(wb, folder, stopped));
-  items.push(...manualItems(wb, folder, stopped));
+  items.push(...uiItems(wb, chosen, stopped));
+  items.push(...manualItems(wb, chosen, stopped));
   const ends = playFlows(wb, items);
   const startedAt = (wb.now ?? 0) + wb.runNumber;
   for (const item of items) {
@@ -620,6 +627,7 @@ export function runOf(wb: FakeWorkbench, folder: string, only?: string[], projec
     });
   }
   holdAfterManual(wb, items);
+  recordTestEnds(wb, items, ends, wb.now ?? 1);
   const waiting = items.some((i) => i.manual?.waiting === true);
   return {
     id: `run-${String(entries.length)}-${Math.random().toString(36).slice(2, 7)}`,
@@ -734,10 +742,14 @@ function resumeAfterManual(wb: FakeWorkbench, items: RunItem[], asked: RunItem):
 }
 
 /** V7 lot D1 : lignes des étapes manuelles des tests du dossier, comme `Runner::manual`. */
-function manualItems(wb: FakeWorkbench, folder: string, stopped: Set<string>): RunItem[] {
+function manualItems(
+  wb: FakeWorkbench,
+  chosen: (path: string) => boolean,
+  stopped: Set<string>,
+): RunItem[] {
   const lines: RunItem[] = [];
   for (const [test, flow] of wb.flows) {
-    if (folder !== "" && test !== folder && !test.startsWith(`${folder}/`)) continue;
+    if (!chosen(test)) continue;
     flow.steps.forEach((step, index) => {
       if (step.kind !== "manual") return;
       const skipped = stopped.has(test);
@@ -783,10 +795,14 @@ function manualItems(wb: FakeWorkbench, folder: string, stopped: Set<string>): R
 }
 
 /** V6 lot C : lignes des étapes IHM des tests du dossier, comme `Runner::ui` du cœur. */
-function uiItems(wb: FakeWorkbench, folder: string, stopped: Set<string>): RunItem[] {
+function uiItems(
+  wb: FakeWorkbench,
+  chosen: (path: string) => boolean,
+  stopped: Set<string>,
+): RunItem[] {
   const lines: RunItem[] = [];
   for (const [test, flow] of wb.flows) {
-    if (folder !== "" && test !== folder && !test.startsWith(`${folder}/`)) continue;
+    if (!chosen(test)) continue;
     flow.steps.forEach((step, index) => {
       if (step.kind !== "ui") return;
       const given = wb.uiRuns.get(`${test}#${step.id}`);
@@ -1000,7 +1016,7 @@ function writeStep(wb: FakeWorkbench, folder: string, name: string, seq: number)
  * Requête créée par Arnod (S13, `tree::new_request`) : son adresse `{{baseUrl}}/` vise le projet,
  * elle hérite donc de son authentification.
  */
-function createdRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
+export function createdRequest(name: string, overrides: Partial<RequestDoc> = {}): RequestDoc {
   const request = newRequest(name, overrides);
   request.auth.type = "inherit";
   return request;
@@ -1186,9 +1202,11 @@ export function handleWorkbench(
           map.set(moved(p), value);
         }
       }
-      wb.statuses = Object.fromEntries(
-        Object.entries(wb.statuses).map(([p, status]) => [moved(p), status]),
-      );
+      for (const book of ["statuses", "testEnds"] as const) {
+        wb[book] = Object.fromEntries(
+          Object.entries(wb[book]).map(([p, status]) => [moved(p), status]),
+        );
+      }
       return next;
     }
     case "tree_duplicate": {
@@ -1233,7 +1251,7 @@ export function handleWorkbench(
       return outcome;
     }
     case "request_statuses":
-      return structuredClone(wb.statuses);
+      return publishedStatuses(wb);
     case "result_ignore_check":
     case "result_unignore_check": {
       const path = String(args.path);
@@ -1377,6 +1395,11 @@ export function handleWorkbench(
       wb.lastRun = run;
       return structuredClone(run);
     }
+    case "run_selection": {
+      const run = runOf(wb, "", args.paths as string[], String(args.project));
+      wb.lastRun = run;
+      return structuredClone(run);
+    }
     case "run_status":
       return structuredClone(wb.lastRun);
     case "run_cancel":
@@ -1397,6 +1420,7 @@ export function handleWorkbench(
       }
       run.revision += 1;
       run.tests = testsOf(run.items);
+      recordTestEnds(wb, run.items, run.ends, wb.now ?? 1);
       return null;
     }
     case "run_retry_failures": {
@@ -1405,10 +1429,7 @@ export function handleWorkbench(
         (i) => i.status === "failed" || i.status === "error",
       );
       // Un test en échec est rejoué en entier (lot E, TE5).
-      const tests = new Set(bad.map((i) => i.test).filter((t) => t !== null));
-      const failed = (previous?.items ?? [])
-        .filter((i) => bad.includes(i) || (i.test !== null && tests.has(i.test)))
-        .map((i) => i.path);
+      const failed = bad.map((i) => i.test ?? i.path);
       wb.runStatus.clear();
       wb.lastRun = runOf(wb, previous?.folder ?? "", failed);
       return structuredClone(wb.lastRun);
@@ -1434,7 +1455,9 @@ export function handleWorkbench(
       }
       run.revision += 1;
       run.groups = groupsOf(run.folder, run.items);
-      wb.statuses[item.path] = { passed: item.status === "passed", at: 2 };
+      if (item.kind === "request")
+        wb.statuses[item.path] = { passed: item.status === "passed", at: 2 };
+      else if (item.status === "passed") ignoreFailure(wb, item.path);
       return structuredClone(run);
     }
     case "project_last_runs":

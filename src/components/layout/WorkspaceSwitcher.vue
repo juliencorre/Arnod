@@ -20,13 +20,13 @@ import type { MenuItem } from "@/components/ui/menu";
 import NameDialog from "@/components/workbench/NameDialog.vue";
 import { ALL_PROJECTS, useProjectActions } from "@/composables/useProjectActions";
 import { droppedProject, isProjectDrag } from "@/lib/dnd";
-import { COLOR_LABELS, countLabel } from "@/lib/format";
+import { countLabel } from "@/lib/format";
+import { colorItems, itemColor } from "@/lib/workspaceColors";
 import { useCatalogStore } from "@/stores/catalog";
 import { useDialogStore } from "@/stores/dialogs";
 import { useInterfaceStore } from "@/stores/interface";
 import { useNavigationStore } from "@/stores/navigation";
 import { useToastStore } from "@/stores/toasts";
-import type { WorkspaceColor } from "@/types/ipc";
 
 const catalog = useCatalogStore();
 const shortcuts = useInterfaceStore();
@@ -216,15 +216,7 @@ const actionItems = computed<MenuItem[]>(() => {
   if (!workspace) return [];
   return [
     { id: "rename", label: "Renommer", shortcut: "F2" },
-    {
-      id: "color",
-      label: "Changer la couleur",
-      children: (Object.keys(COLOR_LABELS) as WorkspaceColor[]).map((color) => ({
-        id: `color:${color}`,
-        label: COLOR_LABELS[color],
-        checked: workspace.color === color,
-      })),
-    },
+    { id: "color", label: "Changer la couleur", children: colorItems(workspace.color) },
     { id: "manage", label: "Gérer les workspaces…", separatorBefore: true },
     {
       id: "delete",
@@ -262,14 +254,15 @@ async function onAction(id: string): Promise<void> {
   const workspaceId = actionTarget.value;
   actionTarget.value = null;
   if (workspaceId === null) return;
+  const color = itemColor(id);
   if (id === "rename") startRename(workspaceId);
   else if (id === "manage") {
     close(false);
     navigation.showManage(workspaceId);
   } else if (id === "delete") await remove(workspaceId);
-  else if (id.startsWith("color:")) {
+  else if (color) {
     try {
-      await catalog.setWorkspaceColor(workspaceId, id.slice("color:".length) as WorkspaceColor);
+      await catalog.setWorkspaceColor(workspaceId, color);
     } catch (error) {
       toasts.showError(error);
     }

@@ -150,8 +150,8 @@ describe("filtrer le référentiel (1.2-e, F1 à F5)", () => {
 describe("accès rapide du projet", () => {
   it("ouvre le test ou la requête indiquée dans un onglet", async () => {
     ({ app } = await openProject());
-    expect(app.findAll(".start__name").map((el) => el.text())).toEqual(["Clients", "Santé"]);
-    await click(app, ".start__open", "Santé");
+    expect(app.findAll(".home-list__name").map((el) => el.text())).toEqual(["Clients", "Santé"]);
+    await click(app, ".home-list__open", "Santé");
     await flushPromises();
     expect(app.get(".zone__tab--active .zone__name").text()).toBe("Santé");
     expect(app.find(".editor__address").exists()).toBe(true);
@@ -179,24 +179,24 @@ describe("projet créé (1.2-d) et menu « + » (1.2-a ter)", () => {
     expect(wrapper().find(".contracts__ghost").exists()).toBe(false);
     expect(
       wrapper()
-        .findAll("main .start__action")
+        .findAll("main .starts__action")
         .map((b) => b.text()),
     ).toEqual(["Importer…", "+ Contrat", "+ Test", "+ Environnement"]);
     // DE6 : des rangées complètes à toute largeur, « + Environnement » sur une ligne.
-    const welcome = "src/components/zones/ProjectWelcome.vue";
-    const columns = cssRules(welcome)
-      .filter((rule) => rule.selectors.includes(".start__cards"))
+    const starts = "src/components/projects/HomeStarts.vue";
+    const columns = cssRules(starts)
+      .filter((rule) => rule.selectors.includes(".starts__cards"))
       .map((rule) => rule.declarations.get("grid-template-columns"));
     expect(columns).toEqual([
       "repeat(4, minmax(0, 1fr))",
       "repeat(2, minmax(0, 1fr))",
       "minmax(0, 1fr)",
     ]);
-    expect(cssValue(welcome, ".start__action", "white-space")).toBe("nowrap");
+    expect(cssValue(starts, ".starts__action", "white-space")).toBe("nowrap");
     // AM2 (1.2-d) : les textes des cartes « Décrire un contrat » et « Écrire un test ».
-    const start = wrapper().get("main .start").text();
-    expect(start).toContain("Vous y écrirez vos premiers tests.");
-    expect(start).toContain("Directement dans le référentiel de tests, sans contrat.");
+    const cards = wrapper().get("main .starts").text();
+    expect(cards).toContain("Vous y écrirez vos premiers tests.");
+    expect(cards).toContain("Directement dans le référentiel de tests, sans contrat.");
 
     // Au clavier : Entrée sur l'en-tête déplie la section et montre sa ligne d'ajout.
     await toggles[1]?.trigger("click");
@@ -205,18 +205,18 @@ describe("projet créé (1.2-d) et menu « + » (1.2-a ter)", () => {
 
   it("les points de départ créent un contrat, un test, un environnement", async () => {
     const core = await emptyProject();
-    await click(wrapper(), "main .start__action", "+ Contrat");
+    await click(wrapper(), "main .starts__action", "+ Contrat");
     // AM7 (3.1-f) : « Nouveau contrat de service », « Créer le contrat ».
     expect(wrapper().get("dialog[open] h2").text()).toBe("Nouveau contrat de service");
     expect(wrapper().get('dialog[open] button[type="submit"]').text()).toBe("Créer le contrat");
     await click(wrapper(), "dialog[open] button", "Annuler");
 
-    await click(wrapper(), "main .start__action", "+ Environnement");
+    await click(wrapper(), "main .starts__action", "+ Environnement");
     // AM34 (3.3-b) : la fenêtre de création ; l'environnement créé s'ouvre dans sa page (AM43).
     expect(wrapper().get("dialog[open] h2").text()).toBe("Nouvel environnement");
     await click(wrapper(), "dialog[open] button", "Annuler");
 
-    await click(wrapper(), "main .start__action", "+ Test");
+    await click(wrapper(), "main .starts__action", "+ Test");
     expect(core.calls.find((c) => c.cmd === "tree_create_test")?.args).toMatchObject({
       parent: "",
     });

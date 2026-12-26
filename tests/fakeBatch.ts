@@ -5,7 +5,7 @@
  */
 import type { BatchAction, BatchResult, Flow, RequestDoc } from "@/types/ipc";
 
-import { type FakeWorkbench, runOf } from "./fakeWorkbench";
+import type { FakeWorkbench } from "./fakeWorkbench";
 
 interface Snapshot {
   requests: [string, RequestDoc][];
@@ -89,15 +89,6 @@ export function handleBatch(
       wb.folders = new Set(before.folders);
       wb.flows = new Map(before.flows);
       return null;
-    }
-    case "run_selection": {
-      const chosen = normalize(args.paths as string[]);
-      const only = [...wb.requests.keys()].filter((k) =>
-        chosen.some((p) => k === p || k.startsWith(`${p}/`)),
-      );
-      const run = runOf(wb, "", only);
-      wb.lastRun = run;
-      return structuredClone(run);
     }
     default:
       return undefined;

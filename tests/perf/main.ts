@@ -17,6 +17,7 @@ import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { RunView } from "@/types/ipc";
 
+import { publishedStatuses } from "../fakeStatuses";
 import { groupsOf, testsOf } from "../fakeWorkbench";
 import { snapshotOf } from "../fakeWindows";
 import {
@@ -269,7 +270,8 @@ async function flot(rythme: number, statuts: boolean, pas = 1, limite = Infinity
     traitement.push(performance.now() - t1);
     if (etats) {
       etats[item.path] = { passed: item.status === "passed", at: Date.now() };
-      const chargeStatuts = { projectId: PROJET, statuses: copie(etats) };
+      const statuses = publishedStatuses({ statuses: etats, testEnds: {} });
+      const chargeStatuts = { projectId: PROJET, statuses };
       const t2 = performance.now();
       await core.emit("arnod://statuts", chargeStatuts);
       await nextTick();

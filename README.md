@@ -100,7 +100,7 @@ Cas d'usage détaillés dans [`docs/plan-projets-workspaces.md`](docs/plan-proje
 | S3, S4, S5   | « + Nouveau workspace » ; « ⋯ », clic droit ou Maj+F10 sur un workspace : renommer (F2), couleur, gérer (Ctrl+Maj+W), supprimer avec « Annuler ». |
 | S6           | Glisser une ligne de « Tous les projets » sur le sélecteur l'ouvre ; la déposer sur un workspace y ajoute le projet.                              |
 | I1, I2, RC6  | Dans un projet déplié, « Contrats de service » puis « Référentiel de tests » sont précédés d'une icône, avec leur nombre et « + ».                |
-| W6, O10      | « Ajouter un projet » à un workspace : créer, importer, ou reprendre des projets existants.                                                       |
+| W6, O10      | « + Nouveau projet » dans un workspace ; reprendre un projet existant, ouvrir un dossier ou importer sont sous son « ⋯ ».                         |
 | O11          | Gestion des workspaces : nom, couleur, projets, suppression avec « Annuler ».                                                                     |
 | F4           | Fermeture propre par le menu **Fichier › Quitter** (`Ctrl+Q`) ou la croix de la fenêtre.                                                          |
 | N7           | Thème clair ou sombre selon le système, police système.                                                                                           |
@@ -262,13 +262,28 @@ Cas CO1 à CO12 de [`docs/plan-contrat-une-page.md`](docs/plan-contrat-une-page.
 | CO9, CO10  | Quand la version change, une bande compare les deux et mène aux tests à revoir ; au-delà de quinze endpoints, un filtre.                              |
 | CO11, CO12 | Réponse à côté, dessous ou dans sa fenêtre ; fermer l'onglet enregistre d'abord les endpoints et la source.                                           |
 
+### Accueil d'un projet
+
+Cas PA1 à PA10 de [`docs/plan-accueil-du-projet.md`](docs/plan-accueil-du-projet.md) (écrans 1.2-d à
+1.2-d septies et 1.1-a).
+
+| ID       | Comportement                                                                                                                                                                                         |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PA1      | Un clic sur le nom d'un projet montre son accueil, dans un onglet dès qu'il y en a d'ouverts : aucun n'est fermé pour y revenir.                                                                     |
+| PA3, PA8 | Une adresse (`https://…`, `POST https://…`, `{{baseUrl}}/…`) ou une commande cURL collée crée un test et l'envoie, le secret de ses en-têtes rangé au coffre ; dans « Non classés », c'est un essai. |
+| PA4      | Un contrat OpenAPI, Swagger ou WSDL glissé sur l'accueil rejoint le projet et s'ouvre.                                                                                                               |
+| PA5, PA6 | « À corriger » donne l'étape fautive et sa raison, « Relancer » rejoue ces tests sur place ; « Récents » garde les derniers réussis.                                                                 |
+| PA7      | Un projet vide propose quatre départs : importer, décrire un contrat, écrire un test, configurer un environnement.                                                                                   |
+| PA2, PA9 | Un seul bouton plein : « + Nouveau test » dans un projet, « + Nouveau projet » dans un workspace ; le reste est sous « ⋯ ».                                                                          |
+| PA10     | Un test a le résultat de sa dernière exécution, quelle que soit l'étape en échec : le même dans la barre latérale, son dossier et sa page.                                                           |
+
 ### Barre latérale du projet
 
 Cas B1 à B6 de [`docs/plan-barre-laterale-projet.md`](docs/plan-barre-laterale-projet.md).
 
 | ID     | Comportement                                                                                                                                  |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| B1, B5 | La ligne du projet porte + (ajouter) et ⋯, pas de ▶ ; un projet replié montre son environnement à droite de son nom.                          |
+| B1, B5 | La ligne du projet porte + (ajouter) et ⋯, pas de ▶ ; son nom montre son accueil, le chevron le plie ; replié, il montre son environnement.   |
 | B2     | Une pastille sous le nom ouvre le menu des environnements : couleur, adresse, protégé, gestion et création.                                   |
 | B3, B4 | « + » : nouveau test, requête libre, dossier, contrat, environnement ; un projet vide propose « + Nouveau test » et « + Ajouter un contrat ». |
 | B6     | Ctrl+N crée un test, Ctrl+Maj+E ouvre les environnements du projet sélectionné.                                                               |

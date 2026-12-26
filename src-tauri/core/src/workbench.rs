@@ -27,7 +27,7 @@ use crate::request::extract::{self, ExtractedValue};
 use crate::request::model::{Extraction, ExtractionScope, Method, Request};
 use crate::request::resolve::{self, DrawnValue, MASK, Prepared, Variables};
 use crate::secrets::{self, SecretStore};
-use crate::statuses::{self, StatusBook, Statuses};
+use crate::statuses::{self, StatusBook, StatusFailure, Statuses};
 use crate::tree;
 
 /// Identifiant du résultat de conformité au contrat d'une requête liée.
@@ -909,34 +909,35 @@ impl Workbench {
 
     // ---------------------------------------------------------------- statuts
 
-    /// Modifie les statuts d'un projet ; s'ils ont changé, les écrit et les diffuse (R4, R5).
+    /// Modifie les statuts d'un projet ; s'ils ont changé, les écrit et les diffuse (R4, R5). Le
+    /// verrou couvre la diffusion : de deux requêtes qui finissent ensemble, la dernière diffusée est
+    /// la plus récente, sinon une marque manque dans les fenêtres jusqu'au changement suivant.
     fn with_statuses(&self, ctx: &ProjectCtx, change: impl FnOnce(&mut StatusBook) -> bool) {
-        let changed = {
-            let Ok(mut all) = self.statuses.lock() else {
-                return;
-            };
-            let book = all
-                .entry(ctx.id)
-                .or_insert_with(|| statuses::load(&ctx.data_dir, ctx.id));
-            if change(book) {
-                if !self.read_only() {
-                    let _ = statuses::save(&ctx.data_dir, ctx.id, book);
-                }
-                Some(book.requests.clone())
-            } else {
-                None
-            }
+        let Ok(mut all) = self.statuses.lock() else {
+            return;
         };
-        if let (Some(statuses), Some(notifier)) = (changed, self.notifier()) {
-            notifier.statuses_changed(ctx.id, &statuses);
+        let book = all.entry(ctx.id).or_insert_with(|| {
+            let mut book = statuses::load(&ctx.data_dir, ctx.id);
+            book.forget_missing(&ctx.root);
+            book
+        });
+        if !change(book) {
+            return;
+        }
+        if !self.read_only() {
+            let _ = statuses::save(&ctx.data_dir, ctx.id, book);
+        }
+        if let Some(notifier) = self.notifier() {
+            notifier.statuses_changed(ctx.id, &book.published());
         }
     }
 
-    /// Statut de la dernière exécution de chaque requête du projet (R5).
+    /// Statut de la dernière exécution de chaque requête du projet (R5) et verdict de chaque test
+    /// (`docs/plan-accueil-du-projet.md`, R1).
     pub fn statuses(&self, ctx: &ProjectCtx) -> Statuses {
         let mut found = Statuses::new();
         self.with_statuses(ctx, |book| {
-            found = book.requests.clone();
+            found = book.published();
             false
         });
         found
@@ -953,6 +954,20 @@ impl Workbench {
         self.with_statuses(ctx, |book| {
             book.record(path, passed, http_status, now_ms());
             true
+        });
+    }
+
+    /// Fin d'un test joué par un run, ou d'une utilisation de template (R1 de l'accueil du projet).
+    /// `failure` : ce qui l'a mis en échec, `None` quand c'est une requête.
+    fn record_test(
+        &self,
+        ctx: &ProjectCtx,
+        path: &str,
+        passed: bool,
+        failure: Option<StatusFailure>,
+    ) {
+        self.with_statuses(ctx, |book| {
+            book.record_test(path, passed, failure, now_ms())
         });
     }
 
@@ -1917,7 +1932,14 @@ impl Workbench {
             }
         };
         if let Some((passed, http_status)) = passed {
-            self.record_status(ctx, path, passed, http_status);
+            match path.split_once('#') {
+                // Étape d'une autre nature (attente) : seul le verdict de son test en dépend.
+                Some((test, step)) if passed => {
+                    self.with_statuses(ctx, |book| book.ignore_failure(test, step));
+                }
+                Some(_) => {}
+                None => self.record_status(ctx, path, passed, http_status),
+            }
         }
         if let Some(notifier) = self.notifier() {
             notifier.run_changed(ctx.id, &view);
@@ -2020,9 +2042,11 @@ pub fn test_steps(nodes: &[tree::TreeNode]) -> HashMap<String, (String, usize)> 
 
 mod client_cert;
 mod load;
+mod paste;
 mod run;
 
 pub use load::Measured;
+pub use paste::{KeptSecret, PastedTest};
 
 #[cfg(test)]
 mod tests;

@@ -15,9 +15,9 @@ const VERSIONS = ["Cadre", "MVP", "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8"
 const ALIGN = ["maquette", "code", "à décider"];
 const PAGE_STATES = ["livré", "en partie", "à faire", "référence"];
 const CODE = /^[0-7]\.\d+$/;
-const LETTER = /^(0|[a-z]\d?|e — survol)( (bis|ter|quater|quinquies|sexies))?$/;
+const LETTER = /^(0|[a-z]\d?|e — survol)( (bis|ter|quater|quinquies|sexies|septies))?$/;
 // Repère cité dans un texte : « 3.2-a2 », « 1.2-d bis ».
-const CITED = /\b([0-7]\.\d+)-([a-z]\d?(?: (?:bis|ter|quater|quinquies|sexies))?)\b/g;
+const CITED = /\b([0-7]\.\d+)-([a-z]\d?(?: (?:bis|ter|quater|quinquies|sexies|septies))?)\b/g;
 
 const errors = [];
 const fail = (where, message) => errors.push(`${where} : ${message}`);

@@ -9,6 +9,7 @@ import { useCatalogStore } from "@/stores/catalog";
 import { useDialogStore } from "@/stores/dialogs";
 import { useNavigationStore } from "@/stores/navigation";
 import { useToastStore } from "@/stores/toasts";
+import { contentProject, useWindowsStore } from "@/stores/windows";
 
 /** Libellé de l'onglet épinglé, qui remplace l'ancien « référentiel ». */
 export const ALL_PROJECTS = "Tous les projets";
@@ -29,6 +30,7 @@ export function useProjectActions() {
   const navigation = useNavigationStore();
   const toasts = useToastStore();
   const dialogs = useDialogStore();
+  const windows = useWindowsStore();
 
   function projectName(projectId: string): string {
     return catalog.projectById(projectId)?.name ?? "Le projet";
@@ -38,8 +40,34 @@ export function useProjectActions() {
     return catalog.workspaceById(workspaceId)?.name ?? "ce workspace";
   }
 
-  /** Ouvre un projet dans l'onglet courant (P5) ; un dossier introuvable est notifié (P10). */
+  /**
+   * Montre l'accueil d'un projet (docs/plan-accueil-du-projet.md, PA1), à côté de ses onglets ; un
+   * dossier introuvable est notifié (P10). `preview` : l'onglet laissera sa place au suivant.
+   */
+  async function showHome(
+    projectId: string,
+    workspaceId: string | null,
+    preview: boolean,
+  ): Promise<void> {
+    try {
+      await catalog.openProject(projectId);
+      navigation.showProject(projectId, workspaceId);
+      await windows.openHome(projectId, preview);
+    } catch (error) {
+      toasts.showError(error);
+    }
+  }
+
+  /**
+   * Ouvre un projet depuis un workspace ou « Tous les projets » (P5) : là où on l'avait laissé s'il a
+   * l'onglet actif, sinon sur son accueil.
+   */
   async function openProject(projectId: string, workspaceId: string | null): Promise<void> {
+    const active = windows.activeTab?.content;
+    if (!active || contentProject(active) !== projectId) {
+      await showHome(projectId, workspaceId, true);
+      return;
+    }
     try {
       await catalog.openProject(projectId);
       navigation.showProject(projectId, workspaceId);
@@ -50,10 +78,12 @@ export function useProjectActions() {
 
   /**
    * Après une création ou un import (P1, P2, P12) : ouvre le projet et l'annonce,
-   * avec « Ranger dans un workspace… » ou « Ajouter à un autre… » (P4).
+   * avec « Ranger dans un workspace… » ou « Ajouter à un autre… » (P4). `home` : sur son accueil,
+   * sauf quand l'import ouvre son rapport ou son contrat.
    */
-  function announceCreated(projectId: string, workspaceId: string | null): void {
+  function announceCreated(projectId: string, workspaceId: string | null, home = true): void {
     navigation.showProject(projectId, workspaceId);
+    if (home) void windows.openHome(projectId, true);
     const workspaces = (catalog.projectById(projectId)?.workspaceIds ?? []).map(workspaceName);
     const name = projectName(projectId);
     const message =
@@ -169,6 +199,7 @@ export function useProjectActions() {
   }
 
   return {
+    showHome,
     openProject,
     announceCreated,
     addToWorkspaces,

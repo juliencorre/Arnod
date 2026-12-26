@@ -1,16 +1,16 @@
 <script setup lang="ts">
 /**
- * Statut d'un dossier, d'une ressource ou d'un test dans la barre latérale (ST2, R6 ; maquette
- * 1.2-h) : « réussies / exécutées » en texte estompé, puis la colonne des marques, ✕ rouge s'il y
- * a un échec, ✓ vert sinon ; le texte dit le compte et la marque le verdict, jamais la couleur
- * seule. Sans aucune exécution, le nombre de requêtes (`fallback`) et une marque vide. Un test se
- * lit comme une requête (`markOnly`) : sa marque seule.
+ * Statut d'un dossier ou d'une ressource dans la barre latérale (ST2, R6 ; maquette 1.2-h) :
+ * « réussies / exécutées » en texte estompé, puis la colonne des marques, ✕ rouge s'il y a un échec,
+ * ✓ vert sinon ; le texte dit le compte et la marque le verdict, jamais la couleur seule. Sans aucune
+ * exécution, le nombre de requêtes (`fallback`) et une marque vide. Un test se lit comme une requête :
+ * sa marque seule (StatusMark).
  */
 import { computed } from "vue";
 
 import { countTitle, type StatusCount } from "@/lib/status";
 
-const props = defineProps<{ count: StatusCount; fallback: number; markOnly?: boolean }>();
+const props = defineProps<{ count: StatusCount; fallback: number }>();
 
 const played = computed(() => props.count.executed > 0);
 const failed = computed(() => props.count.executed > props.count.passed);
@@ -22,12 +22,10 @@ const failed = computed(() => props.count.executed > props.count.passed);
     :class="played ? (failed ? 'status-count--ko' : 'status-count--ok') : undefined"
     :title="played ? countTitle(count) : undefined"
   >
-    <template v-if="!markOnly">
-      <span v-if="played" class="status-count__ratio" aria-hidden="true"
-        >{{ count.passed }}/{{ count.executed }}</span
-      >
-      <span v-else class="status-count__ratio">{{ fallback }}</span>
-    </template>
+    <span v-if="played" class="status-count__ratio" aria-hidden="true"
+      >{{ count.passed }}/{{ count.executed }}</span
+    >
+    <span v-else class="status-count__ratio">{{ fallback }}</span>
     <span class="status-count__mark" aria-hidden="true">{{
       played ? (failed ? "✕" : "✓") : ""
     }}</span>

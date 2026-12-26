@@ -13,7 +13,7 @@ use super::requirements::{
 use super::store;
 use super::tests::{boutique, project};
 use crate::error::CommandErrorKind;
-use crate::statuses::{RequestStatus, Statuses};
+use crate::statuses::{StatusBook, StatusFailure, Statuses};
 use crate::tree::{self, undo::Undo};
 
 const TEST: &str = "commandes/Créer une commande";
@@ -172,23 +172,29 @@ fn ex3_un_lien_vers_une_exigence_terminee_est_signale() {
     assert_eq!(detail.tests[0].ended_links, ["EX-CMD-001"]);
 }
 
-fn status(passed: bool) -> RequestStatus {
-    RequestStatus {
-        passed,
-        at: 1,
-        http_status: None,
+/// Statuts du poste après ces exécutions de requêtes.
+fn played(requests: &[(&str, bool)]) -> StatusBook {
+    let mut book = StatusBook::default();
+    for (path, passed) in requests {
+        book.record(path, *passed, None, 1);
     }
+    book
 }
 
 #[test]
-fn ex3_le_dernier_resultat_d_un_test_se_lit_sur_ses_requetes() {
-    let mut statuses = Statuses::new();
-    assert_eq!(req_links::test_result(TEST, &statuses), None);
-    statuses.insert(format!("{TEST}/creer.yml"), status(true));
-    statuses.insert("commandes/Autre/x.yml".to_owned(), status(false));
-    assert_eq!(req_links::test_result(TEST, &statuses), Some(true));
-    statuses.insert(format!("{TEST}/payer.yml"), status(false));
-    assert_eq!(req_links::test_result(TEST, &statuses), Some(false));
+fn ex3_le_dernier_resultat_d_un_test_est_son_verdict() {
+    let (creer, payer) = (format!("{TEST}/creer.yml"), format!("{TEST}/payer.yml"));
+    let result = |book: &StatusBook| req_links::test_result(TEST, &book.published());
+    assert_eq!(result(&StatusBook::default()), None);
+    let mut book = played(&[(&creer, true), ("commandes/Autre/x.yml", false)]);
+    assert_eq!(result(&book), Some(true));
+    assert_eq!(
+        result(&played(&[(&creer, true), (&payer, false)])),
+        Some(false)
+    );
+    // Une étape qui n'est pas une requête le met aussi en échec (PA10).
+    book.record_test(TEST, false, Some(StatusFailure::default()), 2);
+    assert_eq!(result(&book), Some(false));
 }
 
 #[test]
@@ -244,8 +250,7 @@ fn ex4_couverture_d_une_version_compte_les_exigences_en_vigueur() {
     setup(root);
     let products = store::read(root).unwrap();
     tree::set_folder_tags_raw(root, TEST, &["exig:EX-CMD-001".to_owned()]).unwrap();
-    let mut statuses = Statuses::new();
-    statuses.insert(format!("{TEST}/creer.yml"), status(false));
+    let statuses = played(&[(&format!("{TEST}/creer.yml"), false)]).published();
     let scan = req_files::scan(root);
     let links = req_view::test_links(root).unwrap();
 

@@ -54,6 +54,18 @@ export async function chooseWorkspace(app: AppWrapper, name: string): Promise<vo
   await flushPromises();
 }
 
+/** Choisit une commande du « ⋯ » de la page d'un workspace (1.1-a ter). */
+export async function chooseWorkspaceCommand(app: AppWrapper, label: string): Promise<void> {
+  await app.get(".workspace-home__more").trigger("click");
+  await flushPromises();
+  const found = app
+    .findAll('.workspace-home [role="menuitem"]')
+    .find((item) => item.get(".menu__label").text() === label);
+  if (!found) throw new Error(`« ${label} » absent du menu du workspace`);
+  await found.trigger("click");
+  await flushPromises();
+}
+
 /** Choisit une entrée de pied du menu : « Nouveau workspace », « Gérer les workspaces… ». */
 export async function chooseSwitcherAction(app: AppWrapper, label: string): Promise<void> {
   await openSwitcher(app);

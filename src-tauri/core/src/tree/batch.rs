@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::undo::Undo;
 use super::{
-    duplicate, exists_ignoring_case, invalid_request, move_to, relative_path,
+    TreeNode, duplicate, exists_ignoring_case, invalid_request, move_to, read, relative_path,
     rename_folder_settings, resolve,
 };
 use crate::error::CommandError;
@@ -57,6 +57,42 @@ pub fn normalize(paths: &[String]) -> Vec<String> {
         kept.push(path.to_owned());
     }
     kept
+}
+
+/// Ce que joue une exécution de la sélection `paths` (`docs/plan-accueil-du-projet.md`, R4) : les
+/// requêtes choisies et tout ce que contiennent les dossiers choisis. Un test et l'utilisation d'un
+/// template y sont pris par leur dossier : ils se jouent entiers, même sans aucune requête.
+pub fn playable(root: &Path, paths: &[String]) -> Result<Vec<String>, CommandError> {
+    fn collect(node: &TreeNode, out: &mut Vec<String>) {
+        match node {
+            TreeNode::Folder {
+                path,
+                test,
+                template,
+                ..
+            } if *test || template.is_some() => out.push(path.clone()),
+            TreeNode::Folder { children, .. } => {
+                for child in children {
+                    collect(child, out);
+                }
+            }
+            TreeNode::Request {
+                path,
+                invalid: false,
+                ..
+            } => out.push(path.clone()),
+            TreeNode::Request { .. } => {}
+        }
+    }
+    let nodes = read(root)?;
+    let mut out = Vec::new();
+    for path in normalize(paths) {
+        resolve(root, &path)?;
+        if let Some(node) = crate::template::find(&nodes, &path) {
+            collect(node, &mut out);
+        }
+    }
+    Ok(out)
 }
 
 /// Parcourt `dir` : `visit(chemin, dossier)` pour chaque élément, puis descend dans un dossier si

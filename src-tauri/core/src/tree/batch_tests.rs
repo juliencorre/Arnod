@@ -132,3 +132,56 @@ fn m5_un_echec_remet_ce_qui_a_ete_fait() {
     assert_eq!(error.kind, crate::error::CommandErrorKind::InvalidRequest);
     assert_eq!(all(root), before);
 }
+
+/// R4 (`docs/plan-accueil-du-projet.md`) : un test sans requête et l'utilisation d'un template sont
+/// joués avec le dossier qui les contient, comme lorsqu'ils sont choisis seuls.
+#[test]
+fn r4_une_selection_joue_tout_ce_qu_elle_contient() {
+    let (dir, paths) = shop();
+    let root = dir.path();
+    create_folder(root, "archives", "v1").unwrap();
+    let old = create_request(root, "archives/v1", Some("Ancienne")).unwrap();
+    // Un test fait d'une seule étape manuelle : aucun fichier de requête.
+    create_folder(root, "archives", "Appeler").unwrap();
+    crate::flow::edit::add(
+        root,
+        "archives/Appeler",
+        crate::flow::StepKind::Manual,
+        &crate::flow::edit::Placement::End,
+        None,
+    )
+    .unwrap();
+    // L'utilisation d'un template : un dossier sans fichier à elle.
+    create_folder(root, "archives", "Paiement").unwrap();
+    fs::write(
+        root.join("archives/Paiement/folder.yml"),
+        "info:\n  name: Paiement\n  type: folder\n  tags:\n    - template:templates/Payer\n",
+    )
+    .unwrap();
+    let all = |names: &[&str]| {
+        let mut found = playable(
+            root,
+            &names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>(),
+        )
+        .unwrap();
+        found.sort();
+        found
+    };
+    let inside = [
+        "archives/Appeler".to_owned(),
+        "archives/Paiement".to_owned(),
+        "archives/v1".to_owned(),
+    ];
+    assert_eq!(all(&["archives"]), inside);
+    assert_eq!(all(&["archives/Appeler"]), [inside[0].clone()]);
+    assert_eq!(all(&["archives/Paiement"]), [inside[1].clone()]);
+    // Une étape choisie seule reste elle-même : le run joue son test.
+    assert_eq!(all(&[&old]), [old.as_str()]);
+    assert_eq!(
+        all(&[&paths[2], "commandes"]),
+        ["commandes", paths[2].as_str()]
+    );
+    // Supprimé depuis : rien à jouer, comme avant.
+    assert!(all(&["archives/partie.yml"]).is_empty());
+    assert!(playable(root, &["../ailleurs".to_owned()]).is_err());
+}

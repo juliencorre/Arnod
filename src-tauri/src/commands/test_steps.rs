@@ -1,6 +1,8 @@
 //! Domaine « tests et étapes » (`docs/plan-mvp-e-tests-etapes.md`) : onglet
 //! d'un test, nouveau test, « + Étape », variables lues par les autres requêtes.
 
+use std::sync::Arc;
+
 use tauri::{Manager, State, WebviewWindow};
 use uuid::Uuid;
 
@@ -8,6 +10,7 @@ use crate::error::CommandError;
 use crate::state::AppState;
 use crate::tree::{self, CreatedTest, TestView, VariableUser};
 use crate::windows::{self, ProjectScope};
+use crate::workbench::{PastedTest, Workbench};
 
 fn tree_changed(window: &WebviewWindow, project: Uuid) {
     windows::project_changed(
@@ -41,6 +44,33 @@ pub fn tree_create_test(
 ) -> Result<CreatedTest, CommandError> {
     let ctx = state.project_ctx(project)?;
     let created = tree::create_test_named(&ctx.root, &parent, name.as_deref())?;
+    tree_changed(&window, project);
+    Ok(created)
+}
+
+/// Test créé d'après une adresse ou une commande cURL collée dans l'accueil du projet
+/// (`docs/plan-accueil-du-projet.md`, PA3) ; ses secrets vont au coffre, dans l'environnement
+/// `environment`. Une saisie refusée ne laisse rien.
+#[tauri::command]
+pub fn tree_create_from_text(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    bench: State<'_, Arc<Workbench>>,
+    project: Uuid,
+    text: String,
+    environment: String,
+) -> Result<PastedTest, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let created = bench.create_from_text(&ctx, &text, &environment)?;
+    if !created.secrets.is_empty() {
+        windows::project_changed(
+            window.app_handle(),
+            window.label(),
+            project,
+            ProjectScope::Environments,
+            None,
+        );
+    }
     tree_changed(&window, project);
     Ok(created)
 }

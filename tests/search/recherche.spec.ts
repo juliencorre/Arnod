@@ -12,6 +12,7 @@ import { SEARCH_DELAY_MS } from "@/stores/search";
 import type { ContentRef, ShownStep } from "@/types/ipc";
 
 import type { FakeCore } from "../fakeCore";
+import { AUTH_SSO } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
 import { openProject } from "../workbench/helpers";
 
@@ -115,6 +116,29 @@ describe("recherche Ctrl+K (1.5)", () => {
     await flushPromises();
     expect(core.commands()).toContain("layout_split");
     expect(core.calls.find((c) => c.cmd === "layout_split")?.args.side).toBe("right");
+  });
+
+  it("un projet s'ouvre sur son accueil ; Ctrl+Entrée le montre dans une autre zone (PA1)", async () => {
+    let core: FakeCore;
+    ({ app, core } = await openProject());
+    let input = await openPalette(app);
+    await type(app, "auth-sso");
+    expect(shown(app)).toContainEqual(["Projets", ["auth-sso"]]);
+    press("Enter", { key: "Enter" }, input);
+    await flushPromises();
+    expect(app.get("main h1").text()).toBe("auth-sso");
+    // La fenêtre n'a pas d'onglet : son accueil est la zone elle-même.
+    expect(core.commands()).not.toContain("layout_open_selection");
+
+    input = await openPalette(app);
+    await type(app, "auth-sso");
+    press("Enter", { key: "Enter", ctrlKey: true }, input);
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "layout_open")?.args.content).toEqual({
+      kind: "home",
+      projectId: AUTH_SSO,
+    });
+    expect(core.commands()).toContain("layout_split");
   });
 
   it("une adresse trouve les requêtes qui l'appellent", async () => {

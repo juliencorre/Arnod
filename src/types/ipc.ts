@@ -140,6 +140,7 @@ export type CommandName =
   // Lot E : tests et étapes (docs/plan-mvp-e-tests-etapes.md).
   | "test_read"
   | "tree_create_test"
+  | "tree_create_from_text"
   | "tree_add_step"
   | "request_variable_users"
   | "flow_save"
@@ -1275,16 +1276,32 @@ export interface RunView {
   ends: TestEnd[];
 }
 
-/** Dernière exécution d'une requête (`RequestStatus`, R4). */
+/**
+ * Échec d'un test que le statut de ses requêtes ne dit pas (`StatusFailure`,
+ * docs/plan-accueil-du-projet.md, R1).
+ */
+export interface StatusFailure {
+  /** Étape en échec (identifiant dans le schéma) ; `null` : aucune étape n'est en cause. */
+  step: string | null;
+  /** Raison, prête à afficher. */
+  reason: string | null;
+}
+
+/** Dernière exécution d'une requête, ou verdict d'un test (`RequestStatus`, R4). */
 export interface RequestStatus {
   passed: boolean;
   /** Fin de l'exécution, en millisecondes depuis l'époque Unix. */
   at: number;
   /** Code HTTP reçu (4.2-a) ; absent sans réponse et dans un fichier écrit avant lui. */
   httpStatus?: number;
+  /** Verdict d'un test seulement : ce qui l'a mis en échec, si ce n'est pas une requête. */
+  failure?: StatusFailure;
 }
 
-/** Statuts d'un projet, par chemin de requête (`Statuses`, R5). */
+/**
+ * Statuts d'un projet (`Statuses`, R5) : par chemin de requête, et par dossier de test pour son
+ * verdict.
+ */
 export type RequestStatuses = Record<string, RequestStatus>;
 
 /** Statuts diffusés par `arnod://statuts` (`StatusesChange`). */
@@ -1315,6 +1332,8 @@ export interface ExampleInput {
 
 /** Ce qu'affiche un onglet de contenu (`Content` en Rust). */
 export type ContentRef =
+  /** L'accueil d'un projet (1.2-d ter, docs/plan-accueil-du-projet.md, PA1). */
+  | { kind: "home"; projectId: string }
   | { kind: "request"; projectId: string; path: string }
   | { kind: "run"; projectId: string }
   | { kind: "contract"; projectId: string; path: string }
@@ -1622,6 +1641,8 @@ export interface ContractView {
 
 /** Origine d'un contrat ajouté (`ContractSource`). */
 export type ContractSource =
+  /** Fichier glissé sur l'accueil du projet (PA4) : jamais lu comme une adresse. */
+  | { kind: "file"; name: string; text: string }
   | { kind: "text"; text: string }
   | { kind: "url"; url: string }
   | { kind: "template"; name: string };
@@ -2317,6 +2338,27 @@ export interface StepRemoved {
 export interface CreatedTest {
   folder: string;
   step: string;
+}
+
+/**
+ * Secret d'une commande cURL rangé au coffre (`KeptSecret`), jamais sa valeur
+ * (docs/plan-accueil-du-projet.md, R3).
+ */
+export interface KeptSecret {
+  /** Variable locale secrète qui le remplace (`token`). */
+  name: string;
+  header: string;
+}
+
+/** Réponse de `tree_create_from_text` (`PastedTest`, PA3 de l'accueil du projet). */
+export interface PastedTest {
+  /** Dossier du test, à la racine du référentiel. */
+  folder: string;
+  /** Requête de sa seule étape. */
+  step: string;
+  secrets: KeptSecret[];
+  /** Options de la commande cURL sans équivalent. */
+  ignored: CurlIgnored[];
 }
 
 /** Requête qui lit une variable (`VariableUser`, EX5). */

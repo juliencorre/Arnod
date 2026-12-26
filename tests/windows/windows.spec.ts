@@ -139,6 +139,25 @@ describe("fenêtre de contenu (F8, F10, F12)", () => {
   });
 });
 
+describe("accueil d'un projet dans une fenêtre détachée (PA1)", () => {
+  it("dit où il est, et ses commandes ouvrent leur fenêtre sur place", async () => {
+    const core = installFakeCore(boutiqueSnapshot());
+    core.workbench.requests.set("sante.yml", newRequest("Santé"));
+    const home = { kind: "home", projectId: BOUTIQUE_TESTS } as const;
+    const window = newWindow("content", [tab(home)]);
+    core.windows.windows.push(window);
+    core.windows.label = window.label;
+    app = await mountApp();
+
+    expect(app.get('nav[aria-label="Emplacement"]').text()).toBe("boutique-tests›Accueil");
+    expect(app.get(".home-bar__title").text()).toBe("boutique-tests");
+    await app.get(".home-bar__more").trigger("click");
+    await flushPromises();
+    await click(app, '.home-bar [role="menuitem"]', "Importer…");
+    expect(app.get("dialog[open] h2").text()).toBe("Importer");
+  });
+});
+
 describe("barre latérale détachée (F9, Z5)", () => {
   it("pilote les fenêtres qui suivent la sélection", async () => {
     const core = setup("sidebar");
@@ -157,15 +176,20 @@ describe("barre latérale détachée (F9, Z5)", () => {
     const core = setup("sidebar");
     app = await mountApp();
 
-    // Sans vue projet ici, choisir le projet le déplie.
+    // Sans vue projet ici, choisir le projet le déplie ; son accueil s'ouvre en aperçu là-bas (PA1).
     await click(app, "aside .project__main", "boutique-tests");
     expect(app.find('[aria-label="Replier boutique-tests"]').exists()).toBe(true);
     await click(app, '[role="treeitem"]', "Santé");
 
-    expect(core.calls.find((c) => c.cmd === "layout_open_selection")?.args).toEqual({
-      content: { kind: "request", projectId: BOUTIQUE_TESTS, path: "sante.yml" },
-      preview: true,
-    });
+    const opened = core.calls.filter((c) => c.cmd === "layout_open_selection");
+    expect(opened.map((c) => c.args)).toEqual([
+      { content: { kind: "home", projectId: BOUTIQUE_TESTS }, preview: true },
+      {
+        content: { kind: "request", projectId: BOUTIQUE_TESTS, path: "sante.yml" },
+        preview: true,
+      },
+    ]);
+    // La requête a pris la place de l'aperçu.
     expect(mainContents(core)).toEqual(["sante.yml"]);
   });
 

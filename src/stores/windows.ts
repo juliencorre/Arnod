@@ -86,6 +86,9 @@ export function sameContent(a: ContentRef, b: ContentRef): boolean {
   if (a.kind === "environments" || b.kind === "environments") {
     return a.kind === b.kind && a.projectId === b.projectId;
   }
+  if (a.kind === "home" || b.kind === "home") {
+    return a.kind === b.kind && a.projectId === b.projectId;
+  }
   if (a.kind === "mock" || b.kind === "mock") {
     return (
       a.kind === "mock" && b.kind === "mock" && a.projectId === b.projectId && a.name === b.name
@@ -206,6 +209,8 @@ export function contentKey(content: ContentRef): string {
       return `${content.projectId}::dossier::${content.path}`;
     case "environments":
       return `${content.projectId}::environnements`;
+    case "home":
+      return `${content.projectId}::accueil`;
     case "mock":
       return `${content.projectId}::mock::${content.name}`;
     case "product":
@@ -468,6 +473,21 @@ export const useWindowsStore = defineStore("windows", () => {
     else void togglePlacement();
   }
 
+  /** Ouvre un contenu là où suit la sélection (Z5). */
+  function openSelection(content: ContentRef, preview = false, step?: ShownStep): Promise<boolean> {
+    return run(() => ipc.layoutOpenSelection(content, preview, step));
+  }
+
+  /**
+   * Accueil d'un projet (docs/plan-accueil-du-projet.md, PA1) : la fenêtre principale le montre
+   * d'elle-même tant qu'elle n'a aucun onglet ; sinon, il prend un onglet.
+   */
+  function openHome(projectId: string, preview = false): Promise<boolean> {
+    const bare = zones.value.length <= 1 && (zones.value[0]?.tabs.length ?? 0) === 0;
+    if (kind.value === "main" && bare) return Promise.resolve(true);
+    return openSelection({ kind: "home", projectId }, preview);
+  }
+
   /** Séparation à régler depuis la zone `zone` (Alt+Maj+flèches, F4). */
   function splitNear(zone: string, axis: "row" | "column") {
     return layout.value ? splitAround(layout.value.root, zone, axis) : null;
@@ -499,8 +519,8 @@ export const useWindowsStore = defineStore("windows", () => {
     splitAround: splitNear,
     open: (content: ContentRef, zone: string | null = null, step?: ShownStep) =>
       run(() => ipc.layoutOpen(content, zone, step)),
-    openSelection: (content: ContentRef, preview = false, step?: ShownStep) =>
-      run(() => ipc.layoutOpenSelection(content, preview, step)),
+    openSelection,
+    openHome,
     // Test et contrat sur une page (docs/plan-test-une-page.md et plan-contrat-une-page.md, R1, R2).
     // L'élément montré suit la page : un onglet fermé entre-temps n'a rien à dire.
     showStep: (tab: string, step: ShownStep | null) =>

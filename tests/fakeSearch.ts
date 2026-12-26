@@ -2,10 +2,10 @@
  * Faux cœur de la recherche Ctrl+K (1.5-a, 1.5-b), sur les requêtes et dossiers du faux établi.
  * Les règles (sans casse ni accents, adresses, groupes, ordre) sont testées côté Rust
  * (`search/tests.rs`) ; le faux cœur en reprend ce dont les parcours d'interface ont besoin :
- * recherche par nom dans les requêtes, les dossiers et les opérations des contrats, par adresse dans
- * les requêtes.
+ * recherche par nom dans les requêtes, les dossiers, les opérations des contrats et les projets, par
+ * adresse dans les requêtes.
  */
-import type { SearchGroup, SearchHit, SearchResults } from "@/types/ipc";
+import type { ProjectView, SearchGroup, SearchHit, SearchResults } from "@/types/ipc";
 
 import { type FakeContracts, summaries } from "./fakeContracts";
 import { BOUTIQUE_TESTS } from "./fixtures";
@@ -30,6 +30,7 @@ function group(title: string, hits: SearchHit[]): SearchGroup[] {
 export function fakeSearch(
   wb: FakeWorkbench,
   contracts: FakeContracts,
+  projects: ProjectView[],
   text: string,
 ): SearchResults {
   const query = text.trim();
@@ -87,6 +88,20 @@ export function fakeSearch(
             ];
       }),
   );
+  const named = projects.flatMap((project): SearchHit[] => {
+    const highlight = match(project.name);
+    return highlight === null
+      ? []
+      : [
+          {
+            ...hitOf("", project.name, null, highlight),
+            kind: "project",
+            projectId: project.id,
+            detail: "Projet",
+            path: null,
+          },
+        ];
+  });
   return {
     text,
     address: false,
@@ -94,6 +109,7 @@ export function fakeSearch(
       ...group("Tests", tests),
       ...group("Dossiers", folders),
       ...group("Endpoints", endpoints),
+      ...group("Projets", named),
     ],
   };
 }

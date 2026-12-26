@@ -353,6 +353,28 @@ fn r1_un_texte_refuse_n_ecrit_rien() {
 }
 
 #[test]
+fn pa4_un_fichier_est_range_comme_un_texte_et_son_refus_le_nomme() {
+    let dir = project();
+    assert_eq!(
+        file::add_file(dir.path(), "petstore.openapi.yaml", PETSTORE).unwrap(),
+        "contracts/petstore.yaml"
+    );
+    // Une adresse n'est jamais lue depuis un fichier.
+    for text in ["https://exemple.invalid/openapi.yaml", "bonjour: 1"] {
+        let error = file::add_file(dir.path(), "notes.yaml", text).unwrap_err();
+        assert_eq!(error.kind, CommandErrorKind::InvalidRequest);
+        assert!(
+            error
+                .message
+                .starts_with("« notes.yaml » n'est pas un contrat lisible : "),
+            "{}",
+            error.message
+        );
+    }
+    assert_eq!(file::list(dir.path()).len(), 1);
+}
+
+#[test]
 fn r10_enregistre_seulement_une_source_lisible() {
     let dir = project();
     let path = file::add(dir.path(), PETSTORE).unwrap();

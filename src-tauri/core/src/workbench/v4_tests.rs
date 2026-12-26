@@ -489,3 +489,185 @@ async fn r5_ignorer_l_echec_qui_a_arrete_le_test_rend_sa_fin() {
     assert_ne!(after.tests[0].status, ItemStatus::Failed);
     assert_eq!(after.tests[0].passed, 1);
 }
+
+/// Réussi, étape et raison de l'échec de `path`, tels que diffusés
+/// (`docs/plan-accueil-du-projet.md`, R1).
+fn verdict(f: &Fixture, path: &str) -> Option<(bool, Option<String>, Option<String>)> {
+    f.bench.statuses(&f.ctx).remove(path).map(|status| {
+        let failure = status.failure.unwrap_or_default();
+        (status.passed, failure.step, failure.reason)
+    })
+}
+
+#[tokio::test]
+async fn pa10_un_test_en_echec_sur_un_script_reste_en_echec_jusqu_a_sa_prochaine_execution() {
+    let server = MockServer::start().await;
+    Mock::given(path("/ok"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let f = fixture(&server).await;
+    tree::create_folder(&f.ctx.root, "", "T").unwrap();
+    let ok = request(&f, "T", "Créer", "{{baseUrl}}/ok", |_| {});
+    let save = |code: &str| {
+        let script = Action::Script { code: code.into() };
+        let flow = Flow {
+            on_failure: OnFailure::Stop,
+            steps: vec![Step::request(&file_of(&ok)), step("js", "Total", script)],
+        };
+        flows::save_flow(&f.ctx.root, "T", Some(&flow)).unwrap();
+    };
+    save("assert(false, 'le total doit être positif');");
+    run(&f, "T").await;
+    let (passed, failed_step, reason) = verdict(&f, "T").unwrap();
+    assert!(!passed);
+    assert_eq!(failed_step.as_deref(), Some("js"));
+    assert!(reason.unwrap().contains("le total doit être positif"));
+    // Ses requêtes ont pourtant toutes réussi, et la renvoyer seule n'y change rien.
+    f.bench.record_status(&f.ctx, &ok, true, Some(200));
+    assert!(f.bench.statuses(&f.ctx)[&ok].passed);
+    assert!(!verdict(&f, "T").unwrap().0);
+    // Gardé sur le poste : Arnod relancé le dit encore.
+    let restarted = Workbench::new(Arc::new(MemorySecretStore::default()));
+    assert_eq!(restarted.statuses(&f.ctx), f.bench.statuses(&f.ctx));
+
+    save("assert(true);");
+    run(&f, "T").await;
+    assert_eq!(verdict(&f, "T"), Some((true, None, None)));
+}
+
+#[tokio::test]
+async fn pa10_un_test_reussi_par_une_branche_oublie_l_echec_de_l_autre() {
+    let server = MockServer::start().await;
+    Mock::given(path("/ok"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let f = fixture(&server).await;
+    tree::create_folder(&f.ctx.root, "", "T").unwrap();
+    let ok = request(&f, "T", "Lire", "{{baseUrl}}/ok", |_| {});
+    let other = request(&f, "T", "Secours", "{{baseUrl}}/ko", |r| {
+        r.assertions.push(status_is(200));
+    });
+    let mut condition = step(
+        "c",
+        "Lu ?",
+        Action::Condition {
+            check: Check {
+                target: "status".into(),
+                operator: Operator::Equals,
+                value: Some(Scalar::Int(200)),
+            },
+            otherwise: None,
+        },
+    );
+    condition.next = Some(END.into());
+    let flow = Flow {
+        on_failure: OnFailure::Stop,
+        steps: vec![
+            Step::request(&file_of(&ok)),
+            condition,
+            Step::request(&file_of(&other)),
+        ],
+    };
+    flows::save_flow(&f.ctx.root, "T", Some(&flow)).unwrap();
+    f.bench.record_status(&f.ctx, &other, false, Some(500));
+    assert!(!verdict(&f, "T").unwrap().0);
+    let view = run(&f, "T").await;
+    assert_eq!(line(&view, "Secours").status, ItemStatus::Skipped);
+    assert_eq!(verdict(&f, "T"), Some((true, None, None)));
+    // Un échec sur une requête, lui, se lit sur la requête : rien d'autre n'est gardé.
+    f.bench.record_status(&f.ctx, &ok, false, Some(500));
+    assert_eq!(verdict(&f, "T"), Some((false, None, None)));
+}
+
+#[tokio::test]
+async fn pa10_avant_en_echec_et_utilisation_d_un_template_ont_leur_verdict() {
+    let server = MockServer::start().await;
+    Mock::given(path("/ok"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let f = fixture(&server).await;
+    tree::create_folder(&f.ctx.root, "", "D").unwrap();
+    tree::create_folder(&f.ctx.root, "D", "T").unwrap();
+    request(&f, "D/T", "Lire", "{{baseUrl}}/ok", |_| {});
+    let avant = request(&f, "D", "Préparer", "{{baseUrl}}/absent", |r| {
+        r.assertions.push(status_is(201));
+    });
+    tree::create_folder(&f.ctx.root, "", "paiements").unwrap();
+    request(&f, "paiements", "Payer", "{{baseUrl}}/{{chemin}}", |r| {
+        r.assertions.push(status_is(200));
+    });
+    let params = [crate::template::TemplateParam {
+        name: "chemin".into(),
+        default: "absent".into(),
+        description: String::new(),
+    }];
+    crate::template::create(&f.ctx.root, "paiements", "Payer", "", &params, true).unwrap();
+    let hooks = FolderHooks {
+        before_all: vec![Step::request(&file_of(&avant))],
+        ..FolderHooks::default()
+    };
+    flows::save_hooks(&f.ctx.root, "D", &hooks).unwrap();
+
+    run(&f, "").await;
+    let failed = |reason: &str| Some((false, None, Some(reason.to_owned())));
+    assert_eq!(verdict(&f, "D/T"), failed("Avant en échec"));
+    assert_eq!(
+        verdict(&f, "paiements"),
+        failed("0 étape réussie sur 1 jouée")
+    );
+
+    flows::save_hooks(&f.ctx.root, "D", &FolderHooks::default()).unwrap();
+    let values = BTreeMap::from([("chemin".to_owned(), "ok".to_owned())]);
+    crate::template::set_values(&f.ctx.root, "paiements", &values).unwrap();
+    run(&f, "").await;
+    assert_eq!(verdict(&f, "D/T"), Some((true, None, None)));
+    assert_eq!(verdict(&f, "paiements"), Some((true, None, None)));
+}
+
+#[tokio::test]
+async fn pa10_ignorer_l_echec_d_une_attente_rend_son_verdict_au_test() {
+    let server = MockServer::start().await;
+    Mock::given(path("/ok"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let f = fixture(&server).await;
+    tree::create_folder(&f.ctx.root, "", "T").unwrap();
+    let ok = request(&f, "T", "Lire", "{{baseUrl}}/ok", |_| {});
+    let polled = request(&f, "T", "Suivre", "{{baseUrl}}/ok", |r| {
+        r.assertions.push(status_is(202));
+    });
+    let wait = Action::Wait {
+        file: Some(file_of(&polled)),
+        check: Check {
+            target: "status".into(),
+            operator: Operator::Equals,
+            value: Some(Scalar::Int(202)),
+        },
+        interval_ms: 1,
+        attempts: 1,
+    };
+    let flow = Flow {
+        on_failure: OnFailure::Stop,
+        steps: vec![Step::request(&file_of(&ok)), step("w", "Attendre", wait)],
+    };
+    flows::save_flow(&f.ctx.root, "T", Some(&flow)).unwrap();
+    let done = run(&f, "T").await;
+    let waited = line(&done, "Attendre");
+    assert_eq!(verdict(&f, "T").unwrap().1.as_deref(), Some("w"));
+    let Some(check) = waited.assertions.iter().find(|a| !a.passed) else {
+        panic!("aucune assertion en échec : {waited:?}");
+    };
+
+    let after = f
+        .bench
+        .ignore_in_run(&f.ctx, done.id, &waited.path, &check.id)
+        .unwrap();
+    assert!(after.ends.is_empty());
+    assert_eq!(verdict(&f, "T"), Some((true, None, None)));
+    // L'étape n'est pas une requête : elle n'a pas de statut à elle.
+    assert!(!f.bench.statuses(&f.ctx).contains_key(&waited.path));
+}

@@ -278,6 +278,7 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::startup::RetryPlan>();
     v.visit::<crate::startup::DetailRow>();
     v.visit::<crate::startup::StartupProblem>();
+    v.visit::<crate::statuses::StatusFailure>();
     v.visit::<crate::statuses::RequestStatus>();
     v.visit::<crate::steps::definition::Family>();
     v.visit::<crate::steps::definition::Engine>();
@@ -302,6 +303,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::tree::batch::BatchDone>();
     v.visit::<crate::tree::TreeNode>();
     v.visit::<crate::tree::CreatedTest>();
+    v.visit::<crate::workbench::KeptSecret>();
+    v.visit::<crate::workbench::PastedTest>();
     v.visit::<crate::tree::StepView>();
     v.visit::<crate::tree::TestView>();
     v.visit::<crate::tree::VariableUser>();

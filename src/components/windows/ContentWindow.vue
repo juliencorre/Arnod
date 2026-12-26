@@ -6,7 +6,7 @@
 import { computed, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
-import ConfirmProtectedDialog from "@/components/workbench/ConfirmProtectedDialog.vue";
+import SharedDialogs from "@/components/layout/SharedDialogs.vue";
 import EnvironmentChip from "@/components/workbench/EnvironmentChip.vue";
 import ZoneArea from "@/components/zones/ZoneArea.vue";
 import { useDrafts } from "@/composables/useDrafts";
@@ -43,6 +43,7 @@ const crumbs = computed<string[]>(() => {
   if (content.kind === "run") return [project, "Run"];
   if (content.kind === "importReport") return [project, "Rapport d'import"];
   if (content.kind === "environments") return [project, "Environnements"];
+  if (content.kind === "home") return [project, "Accueil"];
   if (content.kind === "mock") return [project, "Mocks", content.name];
   if (content.kind === "product")
     return [project, "Produits et versions", recette.tabName(content)];
@@ -128,7 +129,7 @@ watch(
     <main class="content-window__main">
       <ZoneArea />
     </main>
-    <ConfirmProtectedDialog />
+    <SharedDialogs />
   </div>
 </template>
 

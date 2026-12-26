@@ -147,30 +147,7 @@ fn keep_secrets(
         return Ok(());
     }
     environment::init(&ctx.root)?;
-    let mut local = environment::list(&ctx.root)
-        .into_iter()
-        .find(|env| env.name == environment::LOCAL)
-        .ok_or_else(|| {
-            CommandError::new(
-                CommandErrorKind::NotFound,
-                "L'environnement « Local » de « Non classés » est introuvable.",
-            )
-        })?;
-    let missing: Vec<String> = secrets
-        .keys()
-        .filter(|name| !local.locals.contains(name))
-        .cloned()
-        .collect();
-    if !missing.is_empty() {
-        // Une variable partagée du même nom céderait sa place à la locale.
-        local.variables.retain(|v| !missing.contains(&v.name));
-        local.locals.extend(missing);
-        bench.save_environment(ctx, &local, Some(environment::LOCAL))?;
-    }
-    for (name, value) in secrets {
-        bench.set_local(ctx, environment::LOCAL, name, value, true)?;
-    }
-    Ok(())
+    bench.keep_secrets(ctx, environment::LOCAL, secrets)
 }
 
 /// Prévient les fenêtres que l'arborescence et les contrats du projet ont changé.

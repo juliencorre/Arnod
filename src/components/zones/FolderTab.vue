@@ -37,7 +37,7 @@ import FolderProperties from "@/components/zones/FolderProperties.vue";
 import ViewHeader from "@/components/zones/ViewHeader.vue";
 import { useGuard } from "@/composables/useGuard";
 import { countLabel, formatAgo } from "@/lib/format";
-import { countStatuses, requestPaths } from "@/lib/status";
+import { countNode, hasVerdict, lastPlayed } from "@/lib/status";
 import { initial } from "@/lib/sync";
 import { foldTag, hasTags, tagCounts, taggedTests } from "@/lib/tags";
 import { findFolder, folderCounts, parentPath, testCount, type FolderNode } from "@/lib/tree";
@@ -107,17 +107,10 @@ const parent = computed(() => {
 /** « 4 tests · 2 sous-dossiers » (sans les zéros, sauf les tests). */
 const summary = computed(() => (folder.value ? folderCounts(folder.value).join(" · ") : ""));
 
-/** Dernière exécution des requêtes du dossier : ✓ si toutes ont réussi, ✕ sinon (ST2). */
-const lastRun = computed(() => {
-  const current = folder.value;
-  const statuses = workbench.statuses[props.projectId];
-  if (!current || !statuses) return null;
-  const paths = requestPaths(current);
-  const known = paths.flatMap((p) => (statuses[p] ? [statuses[p]] : []));
-  if (known.length === 0) return null;
-  const at = Math.max(...known.map((s) => s.at));
-  return { passed: countStatuses(paths, statuses).passed === known.length, at };
-});
+/** Dernière exécution du dossier : ✓ si tout ce qu'il range a réussi, ✕ sinon (ST2). */
+const lastRun = computed(() =>
+  folder.value ? lastPlayed(folder.value, workbench.statuses[props.projectId]) : null,
+);
 
 // --- En-tête (T5, X8, T14) ---------------------------------------------------------------
 
@@ -161,17 +154,12 @@ function content(node: TreeNode): string {
 
 /** Colonne « Résultat » : dernière exécution, « réussies/exécutées » pour un dossier. */
 function result(node: TreeNode): { text: string; tone: "ok" | "ko" | "none" } {
-  const counts = countStatuses(requestPaths(node), workbench.statuses[props.projectId]);
-  if (counts.executed === 0) return { text: "—", tone: "none" };
-  if (kindOf(node) === "folder") {
-    return {
-      text: `${String(counts.passed)}/${String(counts.executed)}`,
-      tone: counts.passed === counts.executed ? "ok" : "ko",
-    };
-  }
-  return counts.passed === counts.executed
-    ? { text: "✓ Réussi", tone: "ok" }
-    : { text: "✕ Échec", tone: "ko" };
+  const { passed, executed } = countNode(node, workbench.statuses[props.projectId]);
+  if (executed === 0) return { text: "—", tone: "none" };
+  const tone = passed === executed ? "ok" : "ko";
+  if (node.kind === "folder" && !hasVerdict(node))
+    return { text: `${String(passed)}/${String(executed)}`, tone };
+  return { text: tone === "ok" ? "✓ Réussi" : "✕ Échec", tone };
 }
 
 function open(node: TreeNode): void {

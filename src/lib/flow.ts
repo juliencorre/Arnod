@@ -12,6 +12,7 @@ import type {
   Protocol,
   RequestDoc,
   RequestStatus,
+  RequestStatuses,
   RunItem,
   ShownStep,
   StepKind,
@@ -527,6 +528,24 @@ export function runMark(
   }
 }
 
+/**
+ * Dernier statut gardé d'une étape : celui de sa requête ; pour une autre nature, l'échec que son test
+ * garde d'elle (docs/plan-accueil-du-projet.md, R1).
+ */
+export function stepStatus(
+  step: FlowStep,
+  requests: StepView[],
+  test: string,
+  statuses: RequestStatuses | undefined,
+): RequestStatus | null {
+  if (step.kind === "request") {
+    const request = stepRequest(step, requests);
+    return (request && statuses?.[request.path]) ?? null;
+  }
+  const verdict = statuses?.[test];
+  return verdict?.failure?.step === step.id ? verdict : null;
+}
+
 /** Résultat d'une étape sur sa ligne : une marque, et le ton qui la colore. */
 export interface StepMark {
   text: string;
@@ -535,8 +554,8 @@ export interface StepMark {
 
 /**
  * Dernier résultat d'une étape (docs/plan-test-une-page.md, PT2) : sa ligne du run montré (« ✓ 201 »,
- * « ✓ 2,3 s », « non jouée », « en attente » d'une réponse), sinon la dernière exécution de sa
- * requête, gardée avec son statut.
+ * « ✓ 2,3 s », « non jouée », « en attente » d'une réponse), sinon son dernier statut gardé
+ * (`stepStatus`).
  */
 export function stepMark(
   item: RunItem | null,

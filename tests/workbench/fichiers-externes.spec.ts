@@ -218,4 +218,29 @@ describe("Fichiers modifiés hors d'Arnod (lot I)", () => {
     const store = (await import("@/stores/workbench")).useWorkbenchStore();
     expect(Object.values(store.editors).map((e) => e.path)).toContain("Clients/liste.yml");
   });
+
+  // L'ouverture d'un projet lit l'arborescence, puis attend le reste : un changement fait entre les
+  // deux ne doit pas laisser à l'écran l'état d'avant.
+  it("montre un dossier et un environnement arrivés pendant l'ouverture du projet", async () => {
+    let finish = (): void => undefined;
+    let core;
+    ({ app, core } = await openProject((c) => {
+      finish = c.holdNext("run_last");
+    }));
+    expect(app.findAll('[role="treeitem"]')).toHaveLength(0);
+
+    core.workbench.folders.add("Paiement");
+    core.workbench.envs = core.workbench.envs.flatMap((env) => [env, { ...env, name: "Recette" }]);
+    for (const scope of ["environments", "tree"] as const) {
+      await core.emit(EVENTS.project, { ...fromDisk(""), scope, path: null });
+    }
+    finish();
+    await flushPromises();
+
+    expect(app.findAll('[role="treeitem"]').map((row) => row.attributes("data-path"))).toContain(
+      "Paiement",
+    );
+    await click(app, "aside .chip");
+    expect(app.findAll('[role="menuitemradio"]').map((entry) => entry.text())).toContain("Recette");
+  });
 });

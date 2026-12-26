@@ -1,5 +1,7 @@
 //! Lecture d'une commande cURL collée (2.1-a sexies, R4 à R7).
 
+use std::collections::BTreeMap;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
@@ -29,7 +31,7 @@ pub struct Ignored {
 pub struct CurlRequest {
     /// Méthode en majuscules (`GET` si rien ne la donne).
     pub method: String,
-    /// Adresse ; `http://` ajouté si le schéma manque, comme cURL.
+    /// Adresse ; `http://` ajouté si le schéma manque, comme cURL, sauf devant une variable.
     pub url: String,
     /// En-têtes dans l'ordre de la commande, `-u`, `-b`, `-A`, `-e` compris.
     pub headers: Vec<(String, String)>,
@@ -74,6 +76,9 @@ pub fn words(text: &str) -> Result<Vec<String>, String> {
                         chars.next();
                     }
                 }
+                // Hors d'un mot, un espace échappé est une fin de ligne : un champ d'une
+                // ligne remplace celles d'une commande collée par des espaces.
+                Some(other) if other.is_whitespace() && !in_word => {}
                 Some(other) => {
                     current.push(other);
                     in_word = true;
@@ -479,7 +484,8 @@ pub fn parse(input: &str) -> Result<CurlRequest, String> {
         .url
         .take()
         .ok_or_else(|| "la commande ne donne aucune adresse".to_owned())?;
-    if !url.contains("://") {
+    // Une variable en tête (`{{baseUrl}}/orders`) porte le début de l'adresse.
+    if !url.contains("://") && !url.starts_with("{{") {
         url = format!("http://{url}");
     }
     let data = (!reader.data.is_empty()).then(|| reader.data.join("&"));
@@ -568,20 +574,61 @@ fn secret_name(header: &str) -> Option<String> {
         .then(|| camel(header))
 }
 
+/// L'en-tête `name` identifie l'appelant : jeton, clé d'API, mot de passe ou cookie.
+pub fn identifies(name: &str) -> bool {
+    let name = name.trim();
+    name.eq_ignore_ascii_case("Authorization") || secret_name(name).is_some()
+}
+
+/// Variable qui remplace un secret : libre, ou déjà connue avec cette valeur.
+enum Slot {
+    Free(String),
+    Known(String),
+}
+
+/// Variable du secret `value` : `base`, sinon `base2`, `base3`… sans prendre le nom d'un autre
+/// secret ni celui d'une variable de `known` qui a une autre valeur.
+fn slot(
+    base: &str,
+    value: &str,
+    known: &BTreeMap<String, Option<String>>,
+    secrets: &[Secret],
+) -> Slot {
+    let mut n = 1;
+    loop {
+        let name = if n == 1 {
+            base.to_owned()
+        } else {
+            format!("{base}{n}")
+        };
+        n += 1;
+        if secrets.iter().any(|s| s.name.eq_ignore_ascii_case(&name)) {
+            continue;
+        }
+        match known.iter().find(|(k, _)| k.eq_ignore_ascii_case(&name)) {
+            None => return Slot::Free(name),
+            Some((same, Some(kept))) if kept == value => return Slot::Known(same.clone()),
+            Some(_) => {}
+        }
+    }
+}
+
 /// Retire les secrets des en-têtes (R5) : chacun est remplacé par `{{nom}}` et
 /// rendu à part. Une variable du shell (`$TOKEN`) devient `{{token}}`, sans
 /// secret ; une valeur qui est déjà une variable `{{…}}` est laissée.
 pub fn take_secrets(headers: &mut [(String, String)]) -> Vec<Secret> {
+    take_secrets_among(headers, &BTreeMap::new())
+}
+
+/// Comme [`take_secrets`], parmi les variables `known` d'un projet
+/// (`docs/plan-accueil-du-projet.md`, R3) : une variable d'une autre valeur garde son nom, le
+/// secret en prend un autre ; celle qui a déjà cette valeur est reprise, sans secret à ranger.
+/// `None` : le nom est pris, sa valeur ne se reprend pas.
+pub fn take_secrets_among(
+    headers: &mut [(String, String)],
+    known: &BTreeMap<String, Option<String>>,
+) -> Vec<Secret> {
     let mut secrets: Vec<Secret> = Vec::new();
-    let unique = |base: &str, secrets: &[Secret]| {
-        let mut name = base.to_owned();
-        let mut n = 2;
-        while secrets.iter().any(|s| s.name == name) {
-            name = format!("{base}{n}");
-            n += 1;
-        }
-        name
-    };
     for (header, value) in headers.iter_mut() {
         if value.contains("{{") || value.trim().is_empty() {
             continue;
@@ -609,13 +656,17 @@ pub fn take_secrets(headers: &mut [(String, String)]) -> Vec<Secret> {
             *value = format!("{prefix}{reference}");
             continue;
         }
-        let name = unique(&base, &secrets);
-        *value = format!("{prefix}{{{{{name}}}}}");
-        secrets.push(Secret {
-            name,
-            value: secret,
-            header: header.clone(),
-        });
+        match slot(&base, &secret, known, &secrets) {
+            Slot::Known(name) => *value = format!("{prefix}{{{{{name}}}}}"),
+            Slot::Free(name) => {
+                *value = format!("{prefix}{{{{{name}}}}}");
+                secrets.push(Secret {
+                    name,
+                    value: secret,
+                    header: header.clone(),
+                });
+            }
+        }
     }
     secrets
 }

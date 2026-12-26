@@ -311,6 +311,24 @@ describe("la barre du test (PT1, PT14 ; T5, T9, T10)", () => {
         .map((m) => flat(m.text())),
     ).toEqual(["✓ 201, réussie", "✕, en échec"]);
   });
+
+  it("sans run, une étape d'une autre nature qui a arrêté le test porte ✕ et se montre d'abord", async () => {
+    await openTest((c) => {
+      c.workbench.statuses["Clients/creer.yml"] = { passed: true, at: 1, httpStatus: 201 };
+      c.workbench.testEnds.Clients = {
+        passed: false,
+        at: 2,
+        failure: { step: "c", reason: "attendu 201, reçu 200" },
+      };
+    });
+    expect(
+      page()
+        .findAll(".step__mark")
+        .map((m) => flat(m.text())),
+    ).toEqual(["✓ 201, réussie", "✕, en échec"]);
+    expect(current()).toBe("Étape 2 : Client créé ?");
+    expect(flat(page().get(".test__last").text())).toMatch(/^✕ En échec/);
+  });
 });
 
 describe("l'étape choisie, dans la même page (PT3 à PT5, R1, R2, R5)", () => {

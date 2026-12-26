@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::parse::{self, camel, take_secrets, words};
+use super::parse::{self, camel, identifies, take_secrets, take_secrets_among, words};
 use super::render::{self, hide_credentials, placeholder, quote, shell_name};
 use crate::error::CommandErrorKind;
 use crate::request::model::*;
@@ -39,6 +39,30 @@ fn r4_fin_de_ligne_echappee() {
         words(text).unwrap(),
         ["curl", "-X", "POST", "https://api.test/x", "-H", "A: b"]
     );
+}
+
+/// Un champ d'une ligne remplace les fins de ligne collées par des espaces : le `\` qui
+/// les précédait n'échappe plus rien (`docs/plan-accueil-du-projet.md`, PA3).
+#[test]
+fn r4_fin_de_ligne_echappee_dans_un_champ_d_une_ligne() {
+    let expected = ["curl", "-X", "POST", "https://api.test/x", "-H", "A: b"];
+    assert_eq!(
+        words("curl -X POST \\ 'https://api.test/x' \\ -H 'A: b'").unwrap(),
+        expected
+    );
+    // Retrait de la ligne suivante, fin de ligne de Windows devenue deux espaces, `\` final.
+    assert_eq!(
+        words("curl -X POST \\   'https://api.test/x' \\  -H 'A: b' \\").unwrap(),
+        expected
+    );
+    let request = parse::parse("curl \\ https://api.test/x \\ -d a=1").unwrap();
+    assert_eq!(
+        (request.method.as_str(), request.url.as_str()),
+        ("POST", "https://api.test/x")
+    );
+    assert!(request.ignored.is_empty());
+    // Dans un mot, un espace échappé reste un espace.
+    assert_eq!(words(r"fichier\ joint.txt").unwrap(), ["fichier joint.txt"]);
 }
 
 #[test]
@@ -605,4 +629,49 @@ fn au3_ntlm_copie_avec_ntlm_et_mot_de_passe_en_variable() {
         !text.contains("p4ss") && !text.contains("Authorization"),
         "{text}"
     );
+}
+
+/// `docs/plan-accueil-du-projet.md`, R3 : parmi les variables d'un projet, un nom pris par une autre
+/// valeur est évité, la variable qui a déjà cette valeur est reprise.
+#[test]
+fn r3_secrets_nommes_parmi_les_variables_du_projet() {
+    let known = BTreeMap::from([
+        ("Token".to_owned(), Some("autre".to_owned())),
+        ("xApiKey".to_owned(), Some("k1".to_owned())),
+        ("cookie".to_owned(), None),
+    ]);
+    let mut headers = vec![
+        ("Authorization".to_owned(), "Bearer abc".to_owned()),
+        ("X-Api-Key".to_owned(), "k1".to_owned()),
+        ("Cookie".to_owned(), "session=1".to_owned()),
+    ];
+    let secrets = take_secrets_among(&mut headers, &known);
+    let values: Vec<&str> = headers.iter().map(|(_, value)| value.as_str()).collect();
+    assert_eq!(values, ["Bearer {{token2}}", "{{xApiKey}}", "{{cookie2}}"]);
+    let names: Vec<&str> = secrets.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["token2", "cookie2"]);
+}
+
+#[test]
+fn en_tetes_qui_identifient_l_appelant() {
+    for name in [
+        "Authorization",
+        " authorization ",
+        "X-Api-Key",
+        "Cookie",
+        "X-Auth-Token",
+    ] {
+        assert!(identifies(name), "{name}");
+    }
+    for name in ["Accept", "Content-Type", "X-Canal", ""] {
+        assert!(!identifies(name), "{name}");
+    }
+}
+
+/// Une adresse qui commence par une variable garde sa forme : cURL ne lui ajoute pas `http://`.
+#[test]
+fn r4_adresse_qui_commence_par_une_variable() {
+    let url = |command: &str| parse::parse(command).unwrap().url;
+    assert_eq!(url("curl {{baseUrl}}/orders"), "{{baseUrl}}/orders");
+    assert_eq!(url("curl boutique.test/x"), "http://boutique.test/x");
 }

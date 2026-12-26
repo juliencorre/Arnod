@@ -174,13 +174,14 @@ async function toggle(): Promise<void> {
   else await ensureExpanded();
 }
 
-/** Détachée, la barre n'a pas de vue projet : le projet se déplie (F9). */
-async function choose(): Promise<void> {
-  if (windows.kind === "sidebar") {
-    await ensureExpanded();
-    return;
-  }
-  await actions.openProject(id.value, props.workspaceId);
+/**
+ * Un clic sur le nom du projet montre son accueil, en aperçu ; un double-clic l'y laisse
+ * (docs/plan-accueil-du-projet.md, PA1). Détachée, la barre n'a pas de vue projet : le projet se
+ * déplie aussi (F9).
+ */
+async function showHome(preview = true): Promise<void> {
+  if (windows.kind !== "sidebar") await actions.showHome(id.value, props.workspaceId, preview);
+  else if (await ensureExpanded()) await windows.openHome(id.value, preview);
 }
 
 async function onAdd(item: string): Promise<void> {
@@ -200,7 +201,7 @@ async function onAdd(item: string): Promise<void> {
 }
 
 async function onMore(item: string): Promise<void> {
-  if (item === "open") await actions.openProject(id.value, props.workspaceId);
+  if (item === "open") await showHome(false);
   else if (item === "environments") {
     if (await ensureExpanded()) environment.value?.manage();
   } else if (item === "settings") await openSettings();
@@ -264,7 +265,8 @@ defineExpose({
         :aria-current="current ? 'page' : undefined"
         :draggable="!inbox"
         @dragstart="startProjectDrag($event, id)"
-        @click="choose"
+        @click="showHome()"
+        @dblclick="showHome(false)"
       >
         <TrayIcon v-if="inbox" class="project__tray" />
         <span v-title-if-cut class="project__name">{{ name }}</span>

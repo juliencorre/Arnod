@@ -108,8 +108,8 @@ async fn download(url: &str) -> Result<String, CommandError> {
     })
 }
 
-/// Ajoute un contrat collé, lu depuis une adresse ou créé vide (C2 à C4). Une adresse collée à la
-/// place du texte est lue comme une adresse (S1, [`file::pasted_address`]).
+/// Ajoute un contrat collé, glissé, lu depuis une adresse ou créé vide (C2 à C4). Une adresse collée
+/// à la place du texte est lue comme une adresse (S1, [`file::pasted_address`]).
 #[tauri::command]
 pub async fn contract_add(
     window: WebviewWindow,
@@ -118,18 +118,18 @@ pub async fn contract_add(
     source: ContractSource,
 ) -> Result<ContractView, CommandError> {
     let root = root(&state, project)?;
-    let text = match source {
+    let path = match source {
         ContractSource::Text { text } => match file::pasted_address(&text).map(str::to_owned) {
-            Some(url) => download(&url).await?,
-            None => text,
+            Some(url) => file::add(&root, &download(&url).await?),
+            None => file::add(&root, &text),
         },
-        ContractSource::Url { url } => download(&url).await?,
+        ContractSource::File { name, text } => file::add_file(&root, &name, &text),
+        ContractSource::Url { url } => file::add(&root, &download(&url).await?),
         ContractSource::Template { name } => {
             let name = crate::tree::item_name(&name)?;
-            file::template(&name)
+            file::add(&root, &file::template(&name))
         }
-    };
-    let path = file::add(&root, &text)?;
+    }?;
     changed(&window, project, &[ProjectScope::Contracts], Some(&path));
     file::view(&root, &path)
 }
@@ -152,9 +152,12 @@ pub async fn contract_import_file(
         .set_title(if replace.is_some() {
             "Remplacer le contrat par un fichier"
         } else {
-            "Importer un contrat OpenAPI"
+            "Importer un contrat OpenAPI ou WSDL"
         })
-        .add_filter("Contrat OpenAPI", &["yaml", "yml", "json"])
+        .add_filter(
+            "Contrat OpenAPI ou WSDL",
+            &["yaml", "yml", "json", "wsdl", "xml"],
+        )
         .set_parent(&window)
         .blocking_pick_file();
     let Some(picked) = picked else {
@@ -174,7 +177,10 @@ pub async fn contract_import_file(
             compared(&window, project, &root, &path, before.as_deref(), &text);
             path
         }
-        None => file::add(&root, &text)?,
+        None => {
+            let name = source.file_name().unwrap_or_default().to_string_lossy();
+            file::add_file(&root, &name, &text)?
+        }
     };
     changed(&window, project, &[ProjectScope::Contracts], Some(&path));
     file::view(&root, &path).map(Some)

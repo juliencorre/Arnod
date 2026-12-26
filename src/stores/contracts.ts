@@ -5,6 +5,7 @@ import { events, ipc } from "@/lib/ipc";
 import { movedPath } from "@/lib/tree";
 import { contentKey, useWindowsStore } from "@/stores/windows";
 import { useToastStore } from "@/stores/toasts";
+import { MAX_DROP_BYTES } from "@/stores/uploads";
 import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type {
   ContractSource,
@@ -339,6 +340,24 @@ export const useContractsStore = defineStore("contracts", () => {
     return view;
   }
 
+  /**
+   * Fichier glissé sur l'accueil du projet (docs/plan-accueil-du-projet.md, PA4) : son texte est
+   * vérifié et rangé par le cœur, dont le refus nomme le fichier.
+   */
+  async function addFile(projectId: string, file: File): Promise<ContractView> {
+    // Refusé avant d'être lu : un gros fichier ne passe jamais en mémoire de l'interface.
+    if (file.size > MAX_DROP_BYTES) {
+      throw new Error(`« ${file.name} » est trop gros pour être un contrat (50 Mo au plus).`);
+    }
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    } catch {
+      throw new Error(`« ${file.name} » n'est pas un contrat : ce n'est pas un texte UTF-8.`);
+    }
+    return add(projectId, { kind: "file", name: file.name, text });
+  }
+
   /** Importe un fichier choisi dans le sélecteur natif (C1) ; `true` si un contrat est ajouté. */
   async function importFile(projectId: string): Promise<boolean> {
     try {
@@ -562,6 +581,7 @@ export const useContractsStore = defineStore("contracts", () => {
   async function onProjectChange(change: ProjectChange): Promise<void> {
     if (change.origin === windows.label) return;
     const { projectId, scope } = change;
+    await workbench.whenLoaded(projectId);
     if (scope === "contracts") await sync(projectId);
     // Sans arborescence chargée ici, l'observateur n'a rien vu : les liens ont pu changer.
     if (scope === "contracts" || (scope === "tree" && !workbench.trees[projectId]))
@@ -623,6 +643,7 @@ export const useContractsStore = defineStore("contracts", () => {
     requestsOf,
     runOf,
     add,
+    addFile,
     importFile,
     replaceFromFile,
     save,

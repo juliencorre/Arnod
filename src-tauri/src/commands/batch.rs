@@ -11,8 +11,8 @@ use crate::commands::tree::follow_path;
 use crate::error::{CommandError, CommandErrorKind};
 use crate::layout::windows::Windows;
 use crate::state::AppState;
+use crate::tree::batch;
 use crate::tree::undo::{Undo, UndoBook};
-use crate::tree::{self, batch};
 use crate::watch::Renamed;
 use crate::windows::{self, ProjectScope};
 use crate::workbench::{RunView, Workbench};
@@ -117,7 +117,7 @@ pub fn tree_batch_undo(window: WebviewWindow, undo_token: Uuid) -> Result<(), Co
     Ok(())
 }
 
-/// Exécute les requêtes de la sélection (requêtes choisies et contenu des dossiers choisis).
+/// Exécute la sélection : requêtes choisies et tout ce que contiennent les dossiers choisis.
 #[tauri::command]
 pub fn run_selection(
     window: WebviewWindow,
@@ -129,14 +129,7 @@ pub fn run_selection(
     confirmed: bool,
 ) -> Result<RunView, CommandError> {
     let ctx = state.project_ctx(project)?;
-    let mut only = Vec::new();
-    for path in batch::normalize(&paths) {
-        if tree::resolve(&ctx.root, &path)?.is_dir() {
-            only.extend(tree::requests_in(&ctx.root, &path)?);
-        } else {
-            only.push(path);
-        }
-    }
+    let only = batch::playable(&ctx.root, &paths)?;
     let run = bench.start_run(&ctx, "", &environment, Some(only), confirmed)?;
     windows::run_started(&window, project, &run);
     Ok(run)

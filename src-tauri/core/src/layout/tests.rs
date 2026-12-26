@@ -33,6 +33,7 @@ fn names(layout: &Layout) -> Vec<Vec<String>> {
             zone.tabs
                 .iter()
                 .map(|tab| match &tab.content {
+                    Content::Home { .. } => "accueil".to_owned(),
                     Content::Request { path, .. } => path.trim_end_matches(".yml").to_owned(),
                     Content::Run { .. } => "run".to_owned(),
                     Content::Contract { path, .. } => format!("contrat:{path}"),
@@ -1591,4 +1592,33 @@ fn r1_l_endpoint_montre_se_relit_et_ne_devient_pas_un_onglet_de_test() {
         kind(read.become_request(tab)),
         CommandErrorKind::InvalidRequest
     );
+}
+
+/// PA1 (`docs/plan-accueil-du-projet.md`) : l'accueil d'un projet s'ouvre dans un onglet comme les
+/// autres. En aperçu, la sélection suivante prend sa place ; un double-clic l'y laisse ; il n'y en a
+/// qu'un par projet, et seul le projet oublié l'emporte.
+#[test]
+fn pa1_l_accueil_d_un_projet_dans_un_onglet() {
+    let home = |project: Uuid| Content::Home {
+        project_id: project,
+    };
+    let other = Uuid::from_u128(2);
+    let mut windows = Windows::default();
+    windows.open_selection(request("a"), false, None).unwrap();
+    windows.open_selection(home(PROJECT), true, None).unwrap();
+    windows.open_selection(home(PROJECT), true, None).unwrap();
+    assert_eq!(names(main_layout(&mut windows)), [["a", "accueil"]]);
+    windows.open_selection(home(other), true, None).unwrap();
+    assert_eq!(names(main_layout(&mut windows)), [["a", "accueil"]]);
+    windows.open_selection(request("b"), true, None).unwrap();
+    assert_eq!(names(main_layout(&mut windows)), [["a", "b"]]);
+
+    windows.open_selection(home(PROJECT), false, None).unwrap();
+    windows.open_selection(request("c"), true, None).unwrap();
+    assert_eq!(names(main_layout(&mut windows)), [["a", "c", "accueil"]]);
+    windows.close_path(PROJECT, "c.yml");
+    windows.close_path(PROJECT, "a.yml");
+    assert_eq!(names(main_layout(&mut windows)), [["accueil"]]);
+    windows.forget_project(PROJECT);
+    assert!(main_layout(&mut windows).tabs().is_empty());
 }

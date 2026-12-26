@@ -155,6 +155,9 @@ pub struct ContractView {
 pub enum ContractSource {
     /// Texte collé.
     Text { text: String },
+    /// Fichier glissé sur l'accueil du projet (`docs/plan-accueil-du-projet.md`, PA4) : son texte
+    /// n'est jamais pris pour une adresse, et un refus le nomme.
+    File { name: String, text: String },
     /// Adresse lue par le cœur.
     Url { url: String },
     /// Contrat vide, à partir d'un modèle.
@@ -619,6 +622,20 @@ pub(crate) fn free_name(dir: &Path, base: &str, ext: &str) -> String {
 /// `contracts/<nom>.yaml` ou `.json`. Renvoie son chemin relatif.
 pub fn add(root: &Path, text: &str) -> Result<String, CommandError> {
     let contract = load(text).map_err(|reason| not_a_contract(&reason))?;
+    store(root, text, &contract)
+}
+
+/// Ajoute le contrat lu dans le fichier `name`, choisi ou glissé : un refus le nomme.
+pub fn add_file(root: &Path, name: &str, text: &str) -> Result<String, CommandError> {
+    let contract = load(text).map_err(|reason| {
+        invalid(format!(
+            "« {name} » n'est pas un contrat lisible : {reason}"
+        ))
+    })?;
+    store(root, text, &contract)
+}
+
+fn store(root: &Path, text: &str, contract: &Contract) -> Result<String, CommandError> {
     let folder = dir(root);
     fs::create_dir_all(&folder)
         .map_err(|error| CommandError::io("Création du dossier impossible", &folder, &error))?;
