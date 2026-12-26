@@ -581,7 +581,7 @@ export interface StepMark {
 /**
  * Dernier résultat d'une étape (docs/plan-test-une-page.md, PT2) : sa ligne du run montré (« ✓ 201 »,
  * « ✓ 2,3 s », « non jouée », « en attente » d'une réponse), sinon son dernier statut gardé
- * (`stepStatus`).
+ * (`stepStatus`). La marque reste courte : ce qu'une étape a écrit se lit dans son panneau.
  */
 export function stepMark(
   item: RunItem | null,
@@ -596,7 +596,14 @@ export function stepMark(
     if (mark && item.kind === "ui" && item.detail !== null)
       return mark.tone === "ok" && item.durationMs !== null
         ? { ...mark, text: `✓ ${formatMs(item.durationMs)}` }
-        : { ...mark, text: mark.text.replace(" actions", "") };
+        : { ...mark, text: mark.text.replace(/ actions?$/, "") };
+    // La sortie d'une commande ou d'un script n'a pas de longueur connue : la durée, ou l'échec seul.
+    if (mark && (item.kind === "nature" || item.kind === "script"))
+      return mark.tone === "ko"
+        ? { ...mark, text: "✕" }
+        : mark.tone === "ok" && item.durationMs !== null
+          ? { ...mark, text: `✓ ${formatMs(item.durationMs)}` }
+          : mark;
     // La durée d'une requête se lit avec sa réponse : la ligne ne garde que le code.
     return mark && item.kind === "request" && item.httpStatus !== null
       ? { text: mark.text.split(" · ")[0] ?? mark.text, tone: mark.tone }

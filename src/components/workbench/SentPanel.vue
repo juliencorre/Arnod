@@ -59,8 +59,10 @@ function keep(drawn: DrawnValue): void {
       }}<code class="sent__url">{{ sent.url }}</code>
     </p>
 
-    <h3 class="sent__title">En-têtes</h3>
-    <FactsList class="sent__headers" :facts="sent.headers" />
+    <template v-if="sent.headers.length > 0">
+      <h3 class="sent__title">En-têtes</h3>
+      <FactsList class="sent__headers" :facts="sent.headers" />
+    </template>
 
     <!-- AM35 (3.4-b) : le jeton OAuth 2 ajouté à l'envoi, jamais sa valeur. -->
     <template v-if="sent.oauth2">

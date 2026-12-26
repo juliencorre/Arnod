@@ -10,9 +10,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { callExplanation, endpointAnswer, ruleAnswer, ruleCondition } from "@/lib/mocks";
 import { callNote, matchesFilter } from "@/stores/mocks";
+import { useWorkbenchStore } from "@/stores/workbench";
 
 import { mockCall, mockView, PAIEMENTS, seedPaiements } from "../fakeMocks";
 import type { FakeCore } from "../fakeCore";
+import { runOf } from "../fakeWorkbench";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import { type AppWrapper } from "../mountApp";
 import { openProject } from "../workbench/helpers";
@@ -240,6 +242,30 @@ describe("mocks : journal (3.5-c, 3.5-c bis)", () => {
     await clickText(app, ".journal__filters label", "Tous");
     await app.find('input[aria-label="Filtrer par chemin"]').setValue("capture");
     expect(app.findAll(".journal__row")).toHaveLength(1);
+  });
+
+  it("le dernier run garde son verdict, même sans requête (un parcours dans le navigateur)", async () => {
+    const { app, core } = await withMock({ running: true });
+    await openMock(app);
+    await clickText(app, ".mock__tab", "Journal");
+    const last = runOf(core.workbench, "Clients");
+    const items = last.items.slice(0, 1);
+    const workbench = useWorkbenchStore();
+    const shown = async (kind: "request" | "ui"): Promise<string[]> => {
+      workbench.runs[BOUTIQUE_TESTS] = {
+        ...last,
+        finished: true,
+        items: items.map((item) => ({ ...item, kind })),
+      };
+      await flushPromises();
+      return [
+        app.get(".mock__score .fact").text(),
+        app.findAll(".mock__items li, .mock__run > .mock__muted").map((l) => l.text())[0] ?? "",
+      ];
+    };
+    const played = expect.stringContaining(items[0]?.name ?? "requête absente");
+    expect(await shown("request")).toEqual(["✓ 1 réussie sur 1", played]);
+    expect(await shown("ui")).toEqual(["✓ 1 réussie sur 1", "Ce run n'a envoyé aucune requête."]);
   });
 
   it("« Ajouter cet endpoint au contrat… » propose le chemin généralisé", async () => {

@@ -25,6 +25,24 @@ describe("formes et dispositions (lot B)", () => {
     ).toBe("absolute");
   });
 
+  it("5.1-h : le plus long nom d'une valeur dynamique tient sur une ligne", () => {
+    const file = "src/components/workbench/DynamicValuesMenu.vue";
+    const columns = cssValue(file, ".dynamic-values__option", "grid-template-columns");
+    // `$randomAlphaNumeric`, en chasse fixe de 12 px : 0,61 em par caractère au plus.
+    const longest = "$randomAlphaNumeric".length * 0.61 * 0.75;
+    expect(Number.parseFloat(columns ?? "")).toBeGreaterThan(longest);
+  });
+
+  it("la barre de défilement d'une fenêtre se pose à côté du contenu, jamais dessus", () => {
+    const file = "src/components/ui/BaseDialog.vue";
+    const sides = (property: string): string[] =>
+      (cssValue(file, ".dialog__body", property) ?? "").split(" ");
+    // Le retrait rend la marge : le contenu garde sa largeur, la barre a la sienne à sa droite.
+    const [top, right, bottom, left] = sides("padding");
+    expect(sides("margin")).toEqual([top, right, bottom, left].map((v) => `-${String(v)}`));
+    expect(Number.parseFloat(right ?? "")).toBeGreaterThanOrEqual(1);
+  });
+
   it("AM19 (1.3-a, Q1) : × visible sur l'onglet actif, sur un autre au survol ou au focus", () => {
     const file = "src/components/zones/ZoneView.vue";
     expect(cssValue(file, ".zone__close", "opacity")).toBe("0");

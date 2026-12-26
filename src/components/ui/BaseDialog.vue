@@ -163,11 +163,14 @@ function onClick(event: MouseEvent): void {
   padding: 1.5rem;
 }
 
-/* Marge rendue par le retrait : les contours de focus ne sont pas rognés. */
+/*
+ * Marge rendue par le retrait : les contours de focus ne sont pas rognés, et la barre de défilement
+ * se pose dans la marge droite de la fenêtre, jamais sur le contenu.
+ */
 .dialog__body {
   min-height: 0;
-  margin: -0.25rem;
-  padding: 0.25rem;
+  margin: -0.25rem -1rem -0.25rem -0.25rem;
+  padding: 0.25rem 1rem 0.25rem 0.25rem;
   overflow-y: auto;
 }
 

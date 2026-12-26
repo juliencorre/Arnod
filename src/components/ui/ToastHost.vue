@@ -5,11 +5,19 @@
  */
 import { useToastStore } from "@/stores/toasts";
 
+/** `raised` : une barre d'actions tient déjà le bas de la fenêtre (4.1-a quater). */
+defineProps<{ raised?: boolean }>();
+
 const toasts = useToastStore();
 </script>
 
 <template>
-  <div class="toast-host" role="status" aria-live="polite">
+  <div
+    class="toast-host"
+    :class="{ 'toast-host--raised': raised }"
+    role="status"
+    aria-live="polite"
+  >
     <div
       v-if="toasts.current"
       :key="toasts.current.id"
@@ -59,6 +67,11 @@ const toasts = useToastStore();
   display: flex;
   justify-content: center;
   pointer-events: none;
+}
+
+/* Au-dessus de la barre de la sélection multiple, dont les boutons restent libres. */
+.toast-host--raised {
+  bottom: 6.25rem;
 }
 
 .toast {
