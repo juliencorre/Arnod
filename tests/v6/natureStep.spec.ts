@@ -70,11 +70,11 @@ describe("entrée de la palette d'une nature du catalogue (pur)", () => {
 });
 
 describe("étape Batch ou SQL dans un test (4.4-b)", () => {
-  it("« + Étape ▾ » insère une nature du projet et son formulaire s'enregistre", async () => {
+  it("« ▾ » insère une nature du projet et son formulaire s'enregistre", async () => {
     const core = await open((c) => {
       c.steps.pins[BOUTIQUE_TESTS] = { batch: "1.0.0" };
     });
-    await click(page(), ".test button", "+ Étape ▾");
+    await click(page(), ".add__other");
     const picker = page().get(".picker");
     const batch = picker.findAll(".picker__option").find((o) => o.text().includes("Batch"));
     expect(batch?.text()).not.toContain("à venir");
@@ -85,9 +85,12 @@ describe("étape Batch ou SQL dans un test (4.4-b)", () => {
     const added = core.calls.find((c) => c.cmd === "flow_add_step");
     expect(added?.args).toMatchObject({ kind: "nature", nature: "batch" });
     const panel = page().get(".panel");
+    expect(panel.get(".panel__kind").text()).toBe("BATCH");
     expect(panel.text()).toContain("Commande");
-    expect(panel.text()).toContain("ajoutée au projet");
-    const command = panel.get("textarea.panel__code");
+    // La nature est déjà au projet : ni carte, ni phrase d'origine (R7, Q5).
+    expect(panel.find(".nature-form__head").exists()).toBe(false);
+    expect(panel.text()).not.toContain("Vient du catalogue des étapes");
+    const command = panel.get("textarea.def__code");
     await command.setValue("./facturation.sh --date {{date}}");
     await flushPromises();
     const step = core.workbench.flows.get("Clients")?.steps.find((s) => s.kind === "nature");
@@ -112,7 +115,7 @@ describe("étape Batch ou SQL dans un test (4.4-b)", () => {
         ],
       });
     });
-    await click(page(), ".step__name", "Lire la commande");
+    await click(page(), ".step__row", "Lire la commande");
     const panel = page().get(".panel");
     const password = panel.get<HTMLInputElement>('input[type="password"]');
     expect(password.element.value).toBe("");

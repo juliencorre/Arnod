@@ -243,7 +243,13 @@ input[type="search"]::-webkit-search-decoration {
   text-underline-offset: 0.25em;
 }
 
-/* Image glissée d'une sélection multiple : le nombre d'éléments (gestes Apple, G8). */
+/* Champ qui recevra la valeur glissée d'une réponse (docs/plan-test-une-page.md, PT8). */
+[data-variables][data-drop] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+/* Image glissée : le nombre d'éléments d'une sélection (gestes Apple, G8), le nom d'une valeur. */
 .drag-badge {
   position: fixed;
   top: -100px;

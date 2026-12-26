@@ -6,13 +6,17 @@
  */
 import type { Flow, FlowStep } from "@/types/ipc";
 
-/** Largeur et hauteur d'un nœud d'étape, écart entre deux rangées et deux colonnes. */
-export const NODE_W = 208;
+/**
+ * Largeur et hauteur d'un nœud d'étape, écart entre deux rangées et deux colonnes : deux colonnes
+ * tiennent, à peine réduites, dans la moitié d'une page de 980 px.
+ */
+export const NODE_W = 184;
 export const NODE_H = 64;
-export const ROW_GAP = 46;
-export const COL_GAP = 64;
-/** Marge autour du schéma. */
-export const PAD = 24;
+export const ROW_GAP = 36;
+export const COL_GAP = 40;
+/** Marge autour du schéma, et place du retour d'une boucle à gauche de sa première colonne. */
+export const PAD = 20;
+const BACK_W = 32;
 /** Hauteur des pastilles Départ et Fin. */
 export const CAP_H = 30;
 
@@ -47,6 +51,8 @@ export interface LayoutEdge {
   points: [number, number][];
   /** Milieu, pour le « + » et les valeurs passées. */
   mid: [number, number];
+  /** Centre de « oui », « non » ou « répète ». */
+  tag: [number, number];
 }
 
 export interface Layout {
@@ -140,6 +146,65 @@ function rawEdges(flow: Flow): RawEdge[] {
   return edges;
 }
 
+/**
+ * Liens qui reviennent à une étape d'où l'on vient (boucle, « redemander tant que ») : suivis depuis
+ * la première étape, ils ne la poussent pas sous celles qui y reviennent.
+ */
+function returnsOf(flow: Flow, edges: RawEdge[]): ReadonlySet<RawEdge> {
+  const returns = new Set(edges.filter((e) => e.back));
+  const seen = new Set<string>();
+  const open = new Set<string>();
+  const follow = (id: string): void => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    open.add(id);
+    for (const edge of edges) {
+      if (edge.from !== id || returns.has(edge)) continue;
+      if (open.has(edge.to)) returns.add(edge);
+      else follow(edge.to);
+    }
+    open.delete(id);
+  };
+  for (const step of flow.steps) follow(step.id);
+  return returns;
+}
+
+/**
+ * Rangée de chaque étape : sous toutes celles qui y mènent, pour que les deux branches d'une
+ * condition se dessinent côte à côte. Une case déjà prise dans sa colonne la pousse plus bas.
+ */
+function rowsOf(
+  flow: Flow,
+  edges: RawEdge[],
+  column: ReadonlyMap<string, number>,
+  taken: Set<string>,
+): Map<string, number> {
+  const rows = new Map<string, number>();
+  const returns = returnsOf(flow, edges);
+  const place = (id: string): number => {
+    const known = rows.get(id);
+    if (known !== undefined) return known;
+    let row = 0;
+    for (const edge of edges) {
+      if (edge.to === id && edge.from !== "start" && !returns.has(edge))
+        row = Math.max(row, place(edge.from) + 1);
+    }
+    row = freeRow(column.get(id) ?? 0, row, taken);
+    rows.set(id, row);
+    return row;
+  };
+  for (const step of flow.steps) place(step.id);
+  return rows;
+}
+
+/** Première rangée libre de la colonne à partir de `row` ; elle est prise. */
+function freeRow(col: number, row: number, taken: Set<string>): number {
+  let free = row;
+  while (taken.has(`${String(col)}:${String(free)}`)) free += 1;
+  taken.add(`${String(col)}:${String(free)}`);
+  return free;
+}
+
 /** Place les nœuds et trace les liens du schéma `flow`. */
 export function layoutFlow(flow: Flow): Layout {
   const edges = rawEdges(flow);
@@ -158,7 +223,10 @@ export function layoutFlow(flow: Flow): Layout {
   const maxCol = Math.max(0, ...column.values());
   for (const step of flow.steps) if (!column.has(step.id)) column.set(step.id, maxCol + 1);
 
-  const colX = (col: number): number => PAD + col * (NODE_W + COL_GAP);
+  const taken = new Set<string>();
+  const rows = rowsOf(flow, edges, column, taken);
+  const margin = PAD + (edges.some((e) => e.back) ? BACK_W : 0);
+  const colX = (col: number): number => margin + col * (NODE_W + COL_GAP);
   const rowY = (row: number): number => PAD + CAP_H + ROW_GAP + row * (NODE_H + ROW_GAP);
   const nodes: LayoutNode[] = [
     {
@@ -177,52 +245,77 @@ export function layoutFlow(flow: Flow): Layout {
       kind: "step",
       index: i,
       x: colX(column.get(step.id) ?? 0),
-      y: rowY(i),
+      y: rowY(rows.get(step.id) ?? i),
       w: NODE_W,
       h: NODE_H,
     });
   });
-  // Fins : sous la dernière étape qui y mène, dans sa colonne.
-  const endRow = flow.steps.length;
+  // Fins : sous la dernière étape qui y mène ; l'échec dans la colonne la plus à droite.
+  let endCol: number | null = null;
   for (const kind of ["end", "fail"] as const) {
     const sources = edges.filter((e) => e.to === kind).map((e) => e.from);
-    if (sources.length === 0 && !(kind === "end" && flow.steps.length === 0)) continue;
-    const cols = sources.map((s) => (s === "start" ? 0 : (column.get(s) ?? 0)));
-    let col = kind === "end" ? Math.min(0, ...cols) : Math.max(...cols, 0);
-    if (kind === "fail" && nodes.some((n) => n.kind === "end" && n.x === colX(col))) col += 1;
+    if (sources.length === 0) continue;
+    const cols = sources.map((s) => column.get(s) ?? 0);
+    let col = kind === "end" ? Math.min(...cols) : Math.max(...cols);
+    if (kind === "end") endCol = col;
+    else if (endCol === col) col += 1;
+    const below = Math.max(...sources.map((s) => rows.get(s) ?? -1)) + 1;
     nodes.push({
       id: kind,
       kind,
       index: null,
       x: colX(col) + NODE_W / 2 - 64,
-      y: rowY(endRow),
+      y: rowY(freeRow(col, below, taken)),
       w: 128,
       h: CAP_H,
     });
   }
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  /** « Non » qui longent chaque colonne : le suivant passe un peu plus loin. */
+  const beside = new Map<number, number>();
   const laid: LayoutEdge[] = edges.flatMap((edge) => {
     const a = byId.get(edge.from);
     const b = byId.get(edge.to);
     if (!a || !b) return [];
     const points: [number, number][] = [];
+    let tag: [number, number] = [0, 0];
     if (edge.back) {
       // Retour de boucle : par la gauche des nœuds.
-      const left = Math.min(a.x, b.x) - 18;
+      const left = Math.min(a.x, b.x) - 26;
+      tag = [left, (a.y + a.h / 2 + b.y + b.h / 2) / 2];
       points.push(
         [a.x, a.y + a.h / 2],
         [left, a.y + a.h / 2],
         [left, b.y + b.h / 2],
         [b.x, b.y + b.h / 2],
       );
+    } else if (edge.otherwise) {
+      const sy = a.y + a.h / 2;
+      const tx = b.x + b.w / 2;
+      const up = b.y < a.y;
+      if (tx > a.x && tx < a.x + a.w) {
+        // « Non » vers sa propre colonne (condition qu'on vient d'insérer, étape sautée ou reprise) :
+        // par la droite des nœuds, il ne passe ni sur une étape, ni sur le « oui ».
+        const others = beside.get(a.x) ?? 0;
+        beside.set(a.x, others + 1);
+        const right = a.x + a.w + (others % 2 === 0 ? 16 : 26);
+        const ty = b.y + b.h / 2;
+        tag = [right, sy + (up ? -20 : 20)];
+        points.push([a.x + a.w, sy], [right, sy], [right, ty], [b.x + b.w, ty]);
+      } else {
+        // Vers une autre colonne : il part du côté où elle est, son libellé au-dessus du trait.
+        const sx = tx < a.x ? a.x : a.x + a.w;
+        tag = [(sx + tx) / 2, sy - 11];
+        points.push([sx, sy], [tx, sy], [tx, up ? b.y + b.h : b.y]);
+      }
     } else {
-      const sx = edge.otherwise ? a.x + a.w : a.x + a.w / 2;
-      const sy = edge.otherwise ? a.y + a.h / 2 : a.y + a.h;
+      const sx = a.x + a.w / 2;
+      const sy = a.y + a.h;
       const tx = b.x + b.w / 2;
       const ty = b.y;
-      if (edge.otherwise) {
-        points.push([sx, sy], [tx, sy], [tx, ty]);
-      } else if (Math.abs(sx - tx) < 1) {
+      // « Oui » à droite du trait qui descend.
+      tag = [sx + 18, sy + ROW_GAP / 2];
+      if (Math.abs(sx - tx) < 1) {
         points.push([sx, sy], [tx, ty]);
       } else {
         const bend = ty - ROW_GAP / 2;
@@ -242,10 +335,11 @@ export function layoutFlow(flow: Flow): Layout {
         back: edge.back,
         points,
         mid: [(x1 + x2) / 2, (y1 + y2) / 2],
+        tag,
       },
     ];
   });
-  const width = Math.max(...nodes.map((n) => n.x + n.w)) + PAD;
+  const width = Math.max(...nodes.map((n) => n.x + n.w), ...laid.map((e) => e.tag[0])) + PAD;
   const height = Math.max(...nodes.map((n) => n.y + n.h)) + PAD;
   return { nodes, edges: laid, width, height };
 }

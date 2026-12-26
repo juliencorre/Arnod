@@ -40,6 +40,7 @@ import {
   fakeProposal,
   type FakeWorkbench,
 } from "./fakeWorkbench";
+import { remember } from "./fakeBatch";
 import { STEP_CATALOG } from "./fakeSteps";
 
 const fail = (kind: CommandError["kind"], message: string): never => {
@@ -387,13 +388,14 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
       return { step: step.id, request };
     }
     case "flow_remove_step": {
+      const undoToken = remember(wb);
       const flow = clone(testView(wb, path).flow);
       const step =
         detachStep(flow, String(args.step)) ?? fail("notFound", "Cette étape n'existe plus.");
       if ((step.kind === "request" || step.kind === "wait") && step.file)
         wb.requests.delete(`${path}/${step.file}`);
       wb.flows.set(path, flow);
-      return testView(wb, path);
+      return { view: testView(wb, path), undoToken };
     }
     case "flow_rewrite": {
       // Comme `import::rewrite_from_test` : la proposition, ou une étape script.

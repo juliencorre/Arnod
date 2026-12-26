@@ -14,7 +14,7 @@ import type { RunView } from "@/types/ipc";
 
 import { cssValue } from "../css";
 import type { AppWrapper } from "../mountApp";
-import { openProject } from "../workbench/helpers";
+import { openProject, plainClients } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -87,7 +87,7 @@ describe("fonctions d'affichage des onglets (lib/tabs)", () => {
 
 describe("onglet d'aperçu (1.3-a)", () => {
   it("un simple clic ouvre en aperçu, en italique, remplacé par le suivant", async () => {
-    ({ app } = await openProject());
+    ({ app } = await openProject(plainClients));
     await clickRow(app, "Lister");
     expect(tabs(app)).toEqual([{ name: "Lister", preview: true }]);
     expect(app.get(".zone__tab-button").text()).toContain("(aperçu)");
@@ -98,7 +98,7 @@ describe("onglet d'aperçu (1.3-a)", () => {
 
   it("double-clic dans la barre latérale ou sur l'onglet : il reste", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await clickRow(app, "Lister");
     await app.get(".zone__tab-button").trigger("dblclick");
     await flushPromises();
@@ -115,7 +115,7 @@ describe("onglet d'aperçu (1.3-a)", () => {
 
   it("une modification rend l'aperçu permanent", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await clickRow(app, "Lister");
     await app.get(".editor__url").setValue("{{baseUrl}}/clients?page=2");
     await flushPromises();
@@ -124,7 +124,7 @@ describe("onglet d'aperçu (1.3-a)", () => {
   });
 
   it("◐ dans l'onglet pendant un envoi", async () => {
-    ({ app } = await openProject());
+    ({ app } = await openProject(plainClients));
     await clickRow(app, "Lister", true);
     expect(app.find(".zone__running").exists()).toBe(false);
     const workbench = useWorkbenchStore();
@@ -141,7 +141,7 @@ describe("trop d'onglets (1.3-b)", () => {
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(150);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     for (const name of ["Lister", "Créer", "Santé"]) await clickRow(app, name, true);
     await flushPromises();
 
@@ -183,7 +183,7 @@ describe("trop d'onglets (1.3-b)", () => {
   });
 
   it("« Fermer tout » depuis le menu de l'onglet", async () => {
-    ({ app } = await openProject());
+    ({ app } = await openProject(plainClients));
     for (const name of ["Lister", "Santé"]) await clickRow(app, name, true);
     await app.get('.zone__tab-button[aria-selected="true"]').trigger("keydown", {
       key: "F10",
@@ -200,7 +200,7 @@ describe("trop d'onglets (1.3-b)", () => {
 describe("Ctrl+Tab (1.3-c)", () => {
   it("liste les onglets dans l'ordre d'utilisation ; relâcher Ctrl ouvre le choix", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     for (const name of ["Lister", "Créer", "Santé"]) await clickRow(app, name, true);
 
     key("Tab", { ctrlKey: true });
@@ -245,7 +245,7 @@ describe("Ctrl+Tab (1.3-c)", () => {
 describe("au clavier (1.4-j)", () => {
   it("Ctrl+J met la réponse dessous puis à côté, par le code de la touche", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await clickRow(app, "Lister", true);
     // AZERTY : la touche J donne toujours le code KeyJ.
     key("KeyJ", { ctrlKey: true });
@@ -261,7 +261,7 @@ describe("au clavier (1.4-j)", () => {
 
   it("Ctrl+\\ masque la barre latérale, gardé par la fenêtre ; le bouton la rouvre", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     expect(app.find(".shell__sidebar").exists()).toBe(true);
     key("Backslash", { ctrlKey: true, key: "\\" });
     await flushPromises();
@@ -276,7 +276,7 @@ describe("au clavier (1.4-j)", () => {
 
   it("les entrées du menu Fenêtre agissent comme le clavier", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await clickRow(app, "Lister", true);
     await core.emit("arnod://raccourci", "placement");
     await flushPromises();

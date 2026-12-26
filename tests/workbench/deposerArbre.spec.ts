@@ -163,7 +163,7 @@ describe("endpoint déposé dans la barre latérale (CG4)", () => {
     await openShop();
     await drag(line("Clients").element, "drop", await grabOperation("GET"));
     await click(page(), ".toast button", "Ouvrir le test");
-    expect(page().get(".step--selected .step__name").text()).toBe("Relire un client");
+    expect(page().get(".step--shown .step__name").text()).toBe("Relire un client");
   });
 
   it("sur une étape : juste après elle, comptée dans tout le schéma, un trait dessous (R2)", async () => {

@@ -249,11 +249,11 @@ describe("liste des étapes : où l'étape va tomber (G3, G9)", () => {
     // Glisser étranger (aucune étape saisie) : ni trait ni dépôt.
     await steps()[1]?.trigger("dragover", { dataTransfer });
     expect(steps()[1]?.classes()).not.toContain("step--drop-before");
-    await page().get('[data-step-handle="r:creer.yml"]').trigger("dragstart", { dataTransfer });
+    await page().get('.step__row[data-step="r:creer.yml"]').trigger("dragstart", { dataTransfer });
     await steps()[2]?.trigger("dragover", { dataTransfer });
     const down = steps().map((s) => s.classes().filter((c) => c.startsWith("step--d")));
-    await page().get('[data-step-handle="r:creer.yml"]').trigger("dragend");
-    await page().get('[data-step-handle="r:lister.yml"]').trigger("dragstart", { dataTransfer });
+    await page().get('.step__row[data-step="r:creer.yml"]').trigger("dragend");
+    await page().get('.step__row[data-step="r:lister.yml"]').trigger("dragstart", { dataTransfer });
     await steps()[0]?.trigger("dragover", { dataTransfer });
     const up = steps()[0]
       ?.classes()
@@ -263,7 +263,7 @@ describe("liste des étapes : où l'étape va tomber (G3, G9)", () => {
     expect({
       down,
       up,
-      order: steps().map((s) => s.get(".step__handle").attributes("data-step-handle")),
+      order: steps().map((s) => s.get(".step__row").attributes("data-step")),
       after: page().findAll(".step--drop-before, .step--drop-after").length,
     }).toEqual({
       down: [["step--dragged"], [], ["step--drop-after"]],
@@ -277,9 +277,9 @@ describe("liste des étapes : où l'étape va tomber (G3, G9)", () => {
 describe("schéma : zoom au pincement et à Ctrl+molette (G2)", () => {
   it("Ctrl+molette zoome le schéma ; la molette seule le laisse", async () => {
     await openTest();
-    const modes = page().findAll(".test__mode");
-    await modes[1]?.trigger("click");
+    await page().get(".test__more").trigger("click");
     await flushPromises();
+    await click(page(), '[role="menuitem"]', "Voir en schéma");
     const value = () => page().get(".zoom__value").text();
     const canvas = page().get(".canvas");
     await canvas.trigger("wheel", { deltaY: -100 });

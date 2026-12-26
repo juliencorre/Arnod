@@ -3,22 +3,32 @@
  * une fois, annulation complète en cas d'échec, dossiers dupliqués) sont testées côté Rust
  * (`tree/batch_tests.rs`).
  */
-import type { BatchAction, BatchResult, RequestDoc } from "@/types/ipc";
+import type { BatchAction, BatchResult, Flow, RequestDoc } from "@/types/ipc";
 
 import { type FakeWorkbench, runOf } from "./fakeWorkbench";
 
 interface Snapshot {
   requests: [string, RequestDoc][];
   folders: string[];
+  flows: [string, Flow][];
 }
 
-const undoBy = new Map<string, Snapshot>();
+/** Annulations, par jeton ; `null` une fois faites. */
+const undoBy = new Map<string, Snapshot | null>();
 
 function snapshot(wb: FakeWorkbench): Snapshot {
   return {
     requests: [...wb.requests.entries()].map(([p, r]) => [p, structuredClone(r)]),
     folders: [...wb.folders],
+    flows: [...wb.flows.entries()].map(([p, f]) => [p, structuredClone(f)]),
   };
+}
+
+/** Garde l'état du projet avant une action ; rend le jeton de `tree_batch_undo`. */
+export function remember(wb: FakeWorkbench): string {
+  const token = `selection-${String(undoBy.size + 1)}`;
+  undoBy.set(token, snapshot(wb));
+  return token;
 }
 
 function baseName(path: string): string {
@@ -31,7 +41,7 @@ function normalize(paths: string[]): string[] {
 }
 
 function batch(wb: FakeWorkbench, paths: string[], action: BatchAction): BatchResult {
-  const before = snapshot(wb);
+  const undoToken = remember(wb);
   const items: [string, string | null][] = [];
   for (const path of normalize(paths)) {
     const inside = [...wb.requests.keys()].filter((k) => k === path || k.startsWith(`${path}/`));
@@ -58,9 +68,7 @@ function batch(wb: FakeWorkbench, paths: string[], action: BatchAction): BatchRe
       items.push([path, to]);
     }
   }
-  const token = `selection-${String(undoBy.size + 1)}`;
-  undoBy.set(token, before);
-  return { items, undoToken: token };
+  return { items, undoToken };
 }
 
 /** Commandes de la sélection multiple ; `undefined` si `cmd` n'en est pas une. */
@@ -75,9 +83,11 @@ export function handleBatch(
     case "tree_batch_undo": {
       const before = undoBy.get(String(args.undoToken));
       if (!before) throw { kind: "undoExpired", message: "Ne peut plus être annulé." };
-      undoBy.delete(String(args.undoToken));
+      // Le jeton reste connu, sans rien à remettre : le suivant ne le reprend pas.
+      undoBy.set(String(args.undoToken), null);
       wb.requests = new Map(before.requests);
       wb.folders = new Set(before.folders);
+      wb.flows = new Map(before.flows);
       return null;
     }
     case "run_selection": {

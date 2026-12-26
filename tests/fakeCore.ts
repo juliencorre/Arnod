@@ -12,6 +12,7 @@ import type {
   Coverage,
   RequirementDetail,
   ExitView,
+  RunView,
   SendOutcome,
   VersionDashboard,
   WorkspaceColor,
@@ -22,6 +23,7 @@ import {
   closePath,
   createFakeWindows,
   handleWindows,
+  renamePath,
   snapshotOf,
   type FakeWindows,
 } from "./fakeWindows";
@@ -782,6 +784,19 @@ export function installFakeCore(initial: CatalogSnapshot): FakeCore {
         const handled =
           contracts !== undefined ? contracts : handleWorkbench(core.workbench, cmd, args);
         if (handled === undefined) throw new Error(`commande inattendue : ${cmd}`);
+        if (cmd === "tree_rename" && typeof handled === "string" && handled !== args.path) {
+          // Les onglets de ce qui change de chemin le suivent, et le cœur le diffuse.
+          renamePath(core.windows, String(args.project), String(args.path), handled);
+          void core.emitWindows();
+        }
+        if (cmd === "run_start" || cmd === "run_retry_failures") {
+          // E9 : chaque requête jouée devient le dernier résultat de sa requête, diffusé.
+          for (const item of (handled as RunView).items) {
+            const result = core.workbench.results.get(item.path);
+            if (result && item.status !== "skipped" && item.status !== "pending")
+              void core.emit("arnod://resultat", { origin: "", result: structuredClone(result) });
+          }
+        }
         if (STATUS_CHANGES.has(cmd)) {
           // Le cœur diffuse les statuts après chaque exécution (R4).
           void core.emit("arnod://statuts", {

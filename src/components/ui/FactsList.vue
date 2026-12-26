@@ -2,8 +2,8 @@
 /**
  * Liste « nom, valeur » en lecture seule (docs/plan-requete-allegee.md, R4 ; écrans 5.1-b ter,
  * 3.4-g, 4.7-a) : en-têtes reçus ou envoyés, valeurs d'un cas. Une ligne par valeur, un trait
- * dessous ; le nom est estompé, la valeur se lit d'abord. L'emplacement par défaut ajoute une marque
- * après la valeur (« gardé »).
+ * dessous ; le nom est estompé, la valeur se lit d'abord. L'emplacement `value` présente la valeur
+ * autrement (un bouton) ; celui par défaut ajoute une marque après elle (« gardé »).
  */
 defineProps<{
   facts: readonly (readonly [name: string, value: string])[];
@@ -15,7 +15,8 @@ defineProps<{
     <div v-for="([name, value], index) in facts" :key="index" class="facts__row">
       <dt class="facts__name">{{ name }}</dt>
       <dd class="facts__value">
-        {{ value }}
+        <slot name="value" :fact="{ name, value }" :index="index">{{ value }}</slot>
+        {{ " " }}
         <slot :fact="{ name, value }" />
       </dd>
     </div>

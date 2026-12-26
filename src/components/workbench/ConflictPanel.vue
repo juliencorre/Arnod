@@ -4,7 +4,9 @@
  * pendant qu'elle était modifiée ici. Chaque élément qui diffère (calculé par le cœur) se règle
  * par « disque » ou « brouillon » ; « Appliquer et enregistrer » écrit le fichier une seule fois.
  * Rien n'est enregistré avant. Montre aussi le cas d'un fichier supprimé hors d'Arnod alors que
- * l'onglet avait un brouillon : « Restaurer » ou « Fermer l'onglet ».
+ * l'onglet avait un brouillon : « Restaurer » ou « Fermer l'onglet ». Pour l'étape d'un test
+ * (`inTest`), l'onglet est celui du test et reste ouvert : « Abandonner le brouillon » ;
+ * « Exécuter » y reste le seul bouton plein (docs/plan-test-une-page.md, R3).
  */
 import { computed, useId } from "vue";
 
@@ -13,7 +15,7 @@ import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { ConflictItem, ConflictSide } from "@/types/ipc";
 
-const props = defineProps<{ editorKey: string }>();
+const props = defineProps<{ editorKey: string; inTest?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const workbench = useWorkbenchStore();
@@ -84,7 +86,8 @@ async function restore(): Promise<void> {
         </p>
         <p v-else class="conflict__text">
           Le fichier <code>{{ editor.path }}</code> n'existe plus (un git pull, par exemple). Votre
-          brouillon est gardé : restaurez-le pour réécrire le fichier, ou fermez l'onglet.
+          brouillon est gardé : restaurez-le pour réécrire le fichier, ou
+          {{ inTest ? "abandonnez-le" : "fermez l'onglet" }}.
         </p>
       </div>
     </div>
@@ -167,7 +170,7 @@ async function restore(): Promise<void> {
         </tbody>
       </table>
       <div class="conflict__actions">
-        <BaseButton variant="primary" :disabled="!ready" @click="apply">
+        <BaseButton :variant="inTest ? 'secondary' : 'primary'" :disabled="!ready" @click="apply">
           Appliquer et enregistrer
         </BaseButton>
         <BaseButton @click="workbench.chooseConflict(editorKey, null, 'disk')">
@@ -184,8 +187,12 @@ async function restore(): Promise<void> {
       </p>
     </template>
     <div v-else class="conflict__actions">
-      <BaseButton variant="primary" @click="restore">Restaurer</BaseButton>
-      <BaseButton @click="emit('close')">Fermer l'onglet</BaseButton>
+      <BaseButton :variant="inTest ? 'secondary' : 'primary'" @click="restore"
+        >Restaurer</BaseButton
+      >
+      <BaseButton @click="emit('close')">{{
+        inTest ? "Abandonner le brouillon" : "Fermer l'onglet"
+      }}</BaseButton>
     </div>
   </section>
 </template>

@@ -22,7 +22,9 @@ export function useFocusRescue(main: Readonly<Ref<HTMLElement | null>>): void {
   const navigation = useNavigationStore();
   const windows = useWindowsStore();
   watch(
-    () => [navigation.view, windows.activeZone?.id, windows.activeZone?.activeTab] as const,
+    // Trois sources, comparées une à une : l'état des fenêtres est remplacé à chaque diffusion du
+    // cœur (étape montrée, réponse déplacée), même quand ni la vue ni l'onglet actif ne changent.
+    [() => navigation.view, () => windows.activeZone?.id, () => windows.activeZone?.activeTab],
     async () => {
       await nextTick();
       const root = main.value;

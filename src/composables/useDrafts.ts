@@ -45,6 +45,14 @@ export function useDrafts() {
     return null;
   }
 
+  /** Message d'un test dont le schéma n'est pas enregistré, `null` s'il n'y en a pas. */
+  function flowRefusal(tests: string[]): string | null {
+    const first = tests[0];
+    return first === undefined
+      ? null
+      : `Le schéma de « ${fileName(first)} » n'est pas enregistré : réessayez.`;
+  }
+
   /** Enregistre une requête ; `false`, et la raison montrée, si elle ne l'est pas. */
   async function saveRequest(key: string): Promise<boolean> {
     if ((await workbench.save(key)) === "saved") return true;
@@ -60,15 +68,27 @@ export function useDrafts() {
   }
 
   /**
-   * Enregistre contrats et requêtes modifiés de la fenêtre. `null` si tout l'est, sinon le
-   * message à montrer (rien n'est montré ici : l'appelant choisit, notification ou erreur).
+   * Enregistre un test, son schéma et ses étapes ouvertes (docs/plan-test-une-page.md, PT16) ;
+   * `false`, et la raison montrée, si l'un ne l'est pas.
+   */
+  async function saveTest(projectId: string, path: string): Promise<boolean> {
+    const message = await saveTouching([{ projectId, paths: [path] }]);
+    if (message !== null) toasts.show(message, { tone: "error" });
+    return message === null;
+  }
+
+  /**
+   * Enregistre contrats, schémas de tests et requêtes modifiés de la fenêtre. `null` si tout
+   * l'est, sinon le message à montrer (rien n'est montré ici : l'appelant choisit, notification ou
+   * erreur).
    */
   async function saveAll(): Promise<string | null> {
     const keys = Object.keys(contracts.open);
     const saved = await Promise.all(keys.map((key) => contracts.save(key)));
     const contractKeys = keys.filter((_, i) => !saved[i]);
+    const tests = await useFlowsStore().saveAll();
     const requests = await workbench.saveAll();
-    return refusal(requests, contractKeys);
+    return refusal(requests, contractKeys) ?? flowRefusal(tests);
   }
 
   /**
@@ -94,10 +114,7 @@ export function useDrafts() {
           ),
       );
     });
-    const flow = flows[0];
-    if (flow !== undefined && touched.length === 0)
-      return `Le schéma de « ${fileName(flow)} » n'est pas enregistré : réessayez.`;
-    return refusal(touched, []);
+    return refusal(touched, []) ?? flowRefusal(flows);
   }
 
   /** Comme `saveAll`, la raison d'un refus montrée en notification ; `true` si tout est écrit. */
@@ -117,5 +134,13 @@ export function useDrafts() {
     return true;
   }
 
-  return { saveRequest, saveContract, saveAll, saveTouching, saveAllOrSay, reattach };
+  return {
+    saveRequest,
+    saveContract,
+    saveTest,
+    saveAll,
+    saveTouching,
+    saveAllOrSay,
+    reattach,
+  };
 }

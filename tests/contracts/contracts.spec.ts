@@ -247,16 +247,22 @@ describe("onglet du contrat (C5, C6, C10)", () => {
       request: Record<string, unknown>;
     };
     expect(saved.request).not.toHaveProperty("contract");
+    // Sans contrat, elle est une étape du test de son dossier : c'est lui qui la montre
+    // (docs/plan-test-une-page.md, R2).
+    expect(app?.get('.zone__tab-button[aria-selected="true"] .zone__name').text()).toBe("animaux");
+    expect(app?.find(".test .editor__url").exists()).toBe(true);
 
-    // « Annuler » la relie de nouveau.
+    // « Annuler » la relie de nouveau : elle retrouve son onglet.
     const undo = [...document.querySelectorAll<HTMLButtonElement>(".toast button")].find(
       (b) => b.textContent.trim() === "Annuler",
     );
     undo?.click();
     await flushPromises();
-    expect(app?.get(".editor__contract").text()).toBe("Petstore · GET /pets");
     // Le lien remis s'enregistre ici, pas dans le faux cœur du test suivant.
     expect(await useWorkbenchStore().saveAll()).toEqual([]);
+    await flushPromises();
+    expect(app?.get(".editor__contract").text()).toBe("Petstore · GET /pets");
+    expect(app?.find(".test").exists()).toBe(false);
   });
 
   it("exécute les requêtes du contrat (C10)", async () => {

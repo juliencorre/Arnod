@@ -2,12 +2,16 @@ import { defineStore } from "pinia";
 import { computed, reactive, ref, watch, type ComputedRef } from "vue";
 
 import { events, ipc, IpcError } from "@/lib/ipc";
+import { movedPath, parentPath, stepTestOf } from "@/lib/tree";
 import { targetOf } from "@/lib/url";
 import { useDatasetsStore } from "@/stores/datasets";
+import { useEditorViewStore } from "@/stores/editorView";
+import { useFlowsStore } from "@/stores/flows";
 import { contentKey, MAIN_WINDOW, useWindowsStore } from "@/stores/windows";
 import { useToastStore } from "@/stores/toasts";
 import type {
   ConflictSide,
+  ContentRef,
   Protocol,
   FilesChange,
   RequestConflict,
@@ -21,6 +25,7 @@ import type {
   RequestStatuses,
   RunView,
   SendOutcome,
+  ShownStep,
   TestView,
   TreeNode,
   TreeView,
@@ -45,8 +50,18 @@ export type SaveState = "saved" | "pending" | "saving" | "error";
  */
 export type SaveOutcome = "saved" | "held" | "failed";
 
+/** Valeur rangée dans une variable (docs/plan-test-une-page.md, R7). */
+export interface KeptValue {
+  /** Nom de la variable. */
+  name: string;
+  /** Retire la variable créée ; `null` si elle lisait déjà la valeur. */
+  undo: (() => void) | null;
+}
+
 /** Requête ouverte : brouillon, version enregistrée, dernière réponse. */
 export interface Editor {
+  /** Numéro de l'éditeur : il le garde quand sa requête change de nom ou de place. */
+  serial: number;
   projectId: string;
   path: string;
   draft: RequestDoc | null;
@@ -252,12 +267,16 @@ export const useWorkbenchStore = defineStore("workbench", () => {
 
   // --- Requêtes ouvertes -----------------------------------------------------
 
+  /** Dernier numéro donné à un éditeur (`Editor.serial`). */
+  let lastSerial = 0;
+
   /** Brouillon d'une requête ouverte, lu une fois. */
   async function openEditor(projectId: string, path: string): Promise<Editor> {
     const key = requestKey(projectId, path);
     const existing = editors[key];
     if (existing) return existing;
     const editor: Editor = {
+      serial: ++lastSerial,
       projectId,
       path,
       draft: null,
@@ -532,6 +551,14 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     forget(key);
   }
 
+  /** Oublie les requêtes ouvertes à `path` ou dessous : elles n'y sont plus. */
+  function forgetUnder(projectId: string, path: string): void {
+    for (const [key, editor] of Object.entries(editors)) {
+      if (editor.projectId === projectId && movedPath(editor.path, path, path) !== null)
+        forget(key);
+    }
+  }
+
   /** Envoie la requête (E1) ; un environnement protégé demande confirmation (R8). */
   async function send(key: string, confirmed = false): Promise<void> {
     const editor = editors[key];
@@ -719,8 +746,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
    * « Garder » une valeur tirée (VD3) : une extraction de la valeur envoyée, nommée d'après sa
    * place (`externalRef`), range la valeur dans une variable du test.
    */
-  function keepDrawn(key: string, drawn: DrawnValue): string | null {
-    return drawn.source === null ? null : addExtraction(key, drawn.source);
+  function keepDrawn(key: string, drawn: DrawnValue): void {
+    if (drawn.source !== null) addExtraction(key, drawn.source);
   }
 
   /**
@@ -747,17 +774,28 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   }
 
   /**
-   * Ajoute l'extraction de `source` (`body.items[0].sku`) au brouillon, nommée d'après sa place
-   * (`sku`) ou `name` (4.2-b bis, E4) ; renvoie le nom de la variable, celle qui existait déjà
-   * pour cette source.
+   * Range la valeur `source` (`body.items[0].sku`) dans une variable (4.2-b bis, E4) : celle qui la
+   * lit déjà, activée au besoin, sinon une nouvelle, nommée `name` ou d'après sa place (`sku`).
    */
-  function addExtraction(key: string, source: string, name?: string): string | null {
+  function addExtraction(key: string, source: string, name?: string): KeptValue | null {
     const draft = editors[key]?.draft;
     const chosen = extractionName(key, source, name);
     if (!draft || chosen === null) return null;
-    if (draft.extractions.some((e) => e.source === source)) return chosen;
-    draft.extractions.push({ name: chosen, source, enabled: true, scope: "runtime" });
-    return chosen;
+    const existing = draft.extractions.find((e) => e.source === source);
+    if (existing?.enabled) return { name: chosen, undo: null };
+    if (existing) existing.enabled = true;
+    else draft.extractions.push({ name: chosen, source, enabled: true, scope: "runtime" });
+    return {
+      name: chosen,
+      undo: () => {
+        const now = editors[key]?.draft;
+        const at = now?.extractions.findIndex((e) => e.source === source) ?? -1;
+        const added = now?.extractions[at];
+        if (!now || !added) return;
+        if (existing) added.enabled = false;
+        else now.extractions.splice(at, 1);
+      },
+    };
   }
 
   /** Requêtes du projet qui lisent l'une des variables `names` de la requête `path` (EX5). */
@@ -773,10 +811,32 @@ export const useWorkbenchStore = defineStore("workbench", () => {
 
   /**
    * Ouvre une requête depuis la barre latérale, dans la fenêtre qui suit la sélection (Z5) ; en
-   * aperçu sur un simple clic (lot F, 1.3-a).
+   * aperçu sur un simple clic (lot F, 1.3-a). L'étape d'un test s'ouvre dans la page de son test
+   * (docs/plan-test-une-page.md, R2).
    */
   function openRequest(projectId: string, path: string, preview = false): Promise<boolean> {
-    return windows.openSelection({ kind: "request", projectId, path }, preview);
+    return showRequest(projectId, path, (content, step) =>
+      windows.openSelection(content, preview, step),
+    );
+  }
+
+  /**
+   * Montre la requête `path` à sa place, ouverte par `open` : dans la page de son test, choisie, si
+   * elle en est une étape (R2), sinon dans son onglet. L'arborescence d'un projet pas encore ouvert
+   * est d'abord lue.
+   */
+  async function showRequest(
+    projectId: string,
+    path: string,
+    open: (content: ContentRef, step?: ShownStep) => Promise<boolean>,
+  ): Promise<boolean> {
+    if (!trees.value[projectId]) await loadProject(projectId).catch(() => undefined);
+    const test = stepTestOf(trees.value[projectId]?.tests ?? [], path)?.path;
+    if (test === undefined) return open({ kind: "request", projectId, path });
+    if (!(await open({ kind: "test", projectId, path: test }, { kind: "request", path })))
+      return false;
+    useFlowsStore().selectFile(projectId, test, path.slice(test.length + 1));
+    return true;
   }
 
   /** Crée une requête et l'ouvre ; `open` faux (X6) : elle se nomme d'abord sur place. */
@@ -807,15 +867,22 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     return path;
   }
 
-  /** Les brouillons ouverts suivent un renommage ou un déplacement. */
+  /**
+   * Les requêtes ouvertes suivent un renommage ou un déplacement, avec leurs onglets d'envoi et de
+   * réponse ; le schéma des tests affichés aussi.
+   */
   function moveEditors(projectId: string, from: string, to: string): void {
+    windows.followMove(projectId, from, to);
     for (const [key, editor] of Object.entries(editors)) {
-      if (editor.projectId !== projectId) continue;
-      if (editor.path !== from && !editor.path.startsWith(`${from}/`)) continue;
-      editor.path = `${to}${editor.path.slice(from.length)}`;
+      const path = editor.projectId === projectId ? movedPath(editor.path, from, to) : null;
+      if (path === null) continue;
+      const next = requestKey(projectId, path);
+      editor.path = path;
       forget(key);
-      editors[requestKey(projectId, editor.path)] = editor;
+      editors[next] = editor;
+      useEditorViewStore().move(key, next);
     }
+    useFlowsStore().follow(projectId, from, to);
   }
 
   /** Renomme ; rend le nouveau chemin (un dossier ou un nom de fichier dérivé change, R3). */
@@ -864,14 +931,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
    */
   async function remove(projectId: string, path: string, name: string): Promise<void> {
     const done = await ipc.treeBatch(projectId, [path], { kind: "delete", permanent: false });
-    for (const [key, editor] of Object.entries(editors)) {
-      if (
-        editor.projectId === projectId &&
-        (editor.path === path || editor.path.startsWith(`${path}/`))
-      ) {
-        forget(key);
-      }
-    }
+    forgetUnder(projectId, path);
     await refreshTree(projectId);
     useToastStore().show(`« ${name} » mis à la corbeille.`, {
       action: {
@@ -1216,20 +1276,28 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   /**
    * Oublie les requêtes ouvertes qu'aucun onglet de la fenêtre ne montre plus : onglet fermé ou
    * remplacé par le cœur, aperçu remplacé (IN6). Un brouillon non enregistré est gardé ; la
-   * requête active, que montre l'onglet de résultat, aussi.
+   * requête active, que montre l'onglet de résultat, aussi. L'onglet d'un test garde les étapes
+   * qu'il a montrées : revenir à l'une d'elles ne la relit pas (docs/plan-test-une-page.md, PT16).
    */
   function pruneEditors(): void {
-    const shown = new Set<string>();
-    for (const zone of windows.zones) {
-      for (const tab of zone.tabs) {
-        if (tab.content.kind === "request") {
-          shown.add(requestKey(tab.content.projectId, tab.content.path));
-        }
-      }
+    const requests = new Set<string>();
+    const tests = new Set<string>();
+    for (const { content } of windows.zones.flatMap((zone) => zone.tabs)) {
+      if (content.kind === "request") requests.add(requestKey(content.projectId, content.path));
+      if (content.kind === "test") tests.add(requestKey(content.projectId, content.path));
     }
     const active = windows.activeRequest;
-    if (active) shown.add(requestKey(active.projectId, active.path));
-    for (const key of Object.keys(editors)) if (!shown.has(key)) release(key);
+    if (active) requests.add(requestKey(active.projectId, active.path));
+    for (const [key, { projectId, path }] of Object.entries(editors)) {
+      if (!requests.has(key) && !tests.has(requestKey(projectId, parentPath(path)))) release(key);
+    }
+  }
+
+  /** Requêtes ouvertes qui sont des étapes du test `test`, ou l'étaient (supprimées sur le disque). */
+  function stepEditors(projectId: string, test: string): Editor[] {
+    return Object.values(editors).filter(
+      (editor) => editor.projectId === projectId && parentPath(editor.path) === test,
+    );
   }
 
   // --- Fichiers modifiés hors d'Arnod (lot I, docs/plan-mvp-i-fichiers-externes.md) ---
@@ -1401,6 +1469,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     await events.onFiles((change) => {
       void onFiles(change);
     });
+    // Un onglet renommé ou déplacé garde son éditeur, sans le relire.
+    windows.onTabMoved(moveEditors);
     // Onglets de la fenêtre changés (fermés, remplacés, déplacés) : les éditeurs qu'ils ne
     // montrent plus sont libérés (IN6).
     watch(
@@ -1493,23 +1563,13 @@ export const useWorkbenchStore = defineStore("workbench", () => {
       return;
     }
     // Un dossier ou un test parti emporte les requêtes ouvertes qu'il range.
-    for (const [key, editor] of Object.entries(editors)) {
-      if (
-        editor.projectId === projectId &&
-        (editor.path === from || editor.path.startsWith(`${from}/`))
-      )
-        forget(key);
-    }
+    forgetUnder(projectId, from);
   }
 
   /** Relit les requêtes ouvertes du dossier `folder` (rangs d'étapes renumérotés). */
   async function reloadIn(projectId: string, folder: string): Promise<void> {
-    for (const [key, editor] of Object.entries(editors)) {
-      const parent = editor.path.includes("/")
-        ? editor.path.slice(0, editor.path.lastIndexOf("/"))
-        : "";
-      if (editor.projectId === projectId && parent === folder) await reload(key);
-    }
+    for (const { path } of stepEditors(projectId, folder))
+      await reload(requestKey(projectId, path));
   }
 
   return {
@@ -1522,6 +1582,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     ignoreCheck,
     removeCheck,
     editors,
+    stepEditors,
     expanded,
     pending,
     loadProject,
@@ -1544,11 +1605,13 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     saveAll,
     unsavedReason,
     release,
+    forgetUnder,
     send,
     cancelSend,
     proposeAssertions,
     addExampleFromResponse,
     openRequest,
+    showRequest,
     createRequest,
     createFolder,
     rename,

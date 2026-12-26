@@ -1,28 +1,31 @@
 <script setup lang="ts">
 /**
- * Un test en schéma (4.3-b à 4.3-d) : palette des natures, nœuds, liens « oui » / « non », Départ
- * et fins. Au survol ou au focus d'un lien, un « + » ouvre le choix de la nature (4.3-b bis) ;
- * glisser une nature de la palette sur un lien l'insère à cet endroit, dans le vide elle crée une
- * étape libre (4.3-b ter) ; un endpoint ou une requête de la barre latérale se dépose de même (plan
- * « Créer en glissant », CG2). Après exécution, le chemin suivi est en vert, la branche non empruntée
- * en pointillé, les valeurs passées sur les liens (4.3-d). Le cœur insère et reconnecte (R3).
+ * Un test en schéma (4.3-b à 4.3-d), à la place de la liste de ses étapes : palette des natures,
+ * nœuds, liens « oui » / « non », Départ et fins. Au survol ou au focus d'un lien, un « + » ouvre le
+ * choix de la nature (4.3-b bis) ; glisser une nature de la palette sur un lien l'insère à cet
+ * endroit, dans le vide elle crée une étape libre (4.3-b ter) ; un endpoint ou une requête de la
+ * barre latérale se dépose de même (plan « Créer en glissant », CG2). Après exécution, le chemin
+ * suivi est en vert, la branche non empruntée en pointillé, les valeurs passées sur les liens
+ * (4.3-d). Le cœur insère et reconnecte (R3).
  */
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
 import StepPicker from "@/components/flow/StepPicker.vue";
+import StepSummary from "@/components/flow/StepSummary.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
-import type { PaletteEntry } from "@/lib/flow";
+import { useGuard } from "@/composables/useGuard";
 import {
+  familyColor,
   KIND_FAMILY,
+  markWords,
   PALETTE,
   paletteFamily,
   paletteLabel,
-  soapNature,
-  runMark,
   stepItem,
+  stepMark,
   stepName,
-  stepSummary,
-  stepKindLabel,
+  stepNature,
+  type PaletteEntry,
 } from "@/lib/flow";
 import {
   edgePath,
@@ -31,6 +34,7 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   type LayoutEdge,
+  type LayoutNode,
 } from "@/lib/flowLayout";
 import {
   droppedStep,
@@ -39,10 +43,10 @@ import {
   stepDropMode,
   type StepSource,
 } from "@/lib/requestDrag";
+import { vTitleIfCut } from "@/lib/truncate";
 import { useFlowsStore } from "@/stores/flows";
 import { useNavigationStore } from "@/stores/navigation";
-import { useWorkbenchStore } from "@/stores/workbench";
-import { useToastStore } from "@/stores/toasts";
+import { useStepsStore } from "@/stores/steps";
 import type { Flow, RunItem, StepPlacement, TestEnd, TestView } from "@/types/ipc";
 
 const props = defineProps<{
@@ -51,8 +55,12 @@ const props = defineProps<{
   view: TestView;
   flow: Flow;
   items: RunItem[] | undefined;
+  /** Nom de chaque contrat d'après son chemin (service d'une étape SOAP, 4.3-f). */
+  services: Record<string, string>;
   end: TestEnd | null;
   selected: string | null;
+  /** Étape qui recevra la valeur glissée (docs/plan-test-une-page.md, PT8). */
+  aimed?: string | null;
 }>();
 const emit = defineEmits<{
   select: [id: string];
@@ -62,14 +70,41 @@ const emit = defineEmits<{
 
 const flows = useFlowsStore();
 const navigation = useNavigationStore();
-const workbench = useWorkbenchStore();
-const toasts = useToastStore();
+const steps = useStepsStore();
+const guard = useGuard();
+const uid = useId();
+
+// --- Palette ---------------------------------------------------------------------------------
+
+/** Natures proposées : celles d'Arnod, puis celles du catalogue que le projet a prises. */
+const palette = computed<{ entry: PaletteEntry; label: string; family: string }[]>(() => [
+  ...PALETTE.flatMap((group) => group.kinds).map((entry) => ({
+    entry,
+    label: paletteLabel(entry),
+    family: paletteFamily(entry),
+  })),
+  ...(steps.viewOf(props.projectId)?.natures ?? [])
+    .filter((nature) => nature.origin === "catalog" && nature.inProject && nature.runnable)
+    .map((nature) => ({
+      entry: `nature:${nature.id}` as const,
+      label: nature.name,
+      family: nature.family,
+    })),
+]);
+onMounted(() => {
+  steps.loadFor(props.projectId).catch(() => undefined);
+});
+
+// --- Zoom ------------------------------------------------------------------------------------
 
 const layout = computed(() => layoutFlow(props.flow));
 const zoom = ref(1);
-const canvas = ref<HTMLElement | null>(null);
+const canvas = useTemplateRef<HTMLElement>("canvas");
+/** Le schéma suit la largeur de son volet tant que son zoom n'a pas été choisi. */
+const fitted = ref(true);
 
 function setZoom(value: number): void {
+  fitted.value = false;
   zoom.value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 10) / 10));
 }
 
@@ -84,6 +119,7 @@ function onWheel(event: WheelEvent): void {
   const before = zoom.value;
   const after = zoomFromWheel(before, event.deltaY, event.deltaMode);
   if (after === before) return;
+  fitted.value = false;
   zoom.value = after;
   if (!element) return;
   const rect = element.getBoundingClientRect();
@@ -97,11 +133,23 @@ function onWheel(event: WheelEvent): void {
   });
 }
 
-/** « Ajuster » : le schéma tient dans la largeur visible. */
+/** « Ajuster » : le schéma tient dans la largeur visible, sans être agrandi. */
 function fit(): void {
+  fitted.value = true;
   const width = canvas.value?.clientWidth ?? 0;
-  if (width > 0) setZoom(Math.min(1, (width - 16) / layout.value.width));
+  if (width === 0) return;
+  const share = Math.floor((width / layout.value.width) * 100) / 100;
+  zoom.value = Math.min(1, Math.max(ZOOM_MIN, share));
 }
+onMounted(fit);
+watch(
+  () => layout.value.width,
+  () => {
+    if (fitted.value) fit();
+  },
+);
+
+// --- Dernière exécution ----------------------------------------------------------------------
 
 function nodeItem(id: string): RunItem | null {
   return stepItem(props.items, props.path, id);
@@ -148,6 +196,23 @@ function edgeNames(edge: LayoutEdge): string[] {
   return props.view.info.find((i) => i.id === edge.from)?.extracts.slice(0, 2) ?? [];
 }
 
+/** Étape où le test s'est arrêté, et pourquoi (4.3-d). */
+const stopped = computed(() => {
+  if (!props.end || props.end.passed) return null;
+  const id = props.end.failedStep;
+  const item = id === null ? null : nodeItem(id);
+  const failed = item?.assertions.find((a) => !a.passed && !a.ignored);
+  return {
+    id,
+    step: id === null ? null : label(id),
+    detail:
+      item?.error ??
+      (failed ? `${failed.target} : ${failed.message ?? "en échec"}` : props.end.reason),
+  };
+});
+
+// --- Nœuds -----------------------------------------------------------------------------------
+
 function label(id: string): string {
   if (id === "start") return "Départ";
   if (id === "end") return "Fin ✓";
@@ -156,32 +221,91 @@ function label(id: string): string {
   return step ? stepName(step, props.view.steps) : id;
 }
 
+const CAPS = { start: "▶ Départ", end: "✓ Fin", fail: "✕ Fin en échec" };
+/** Départ et fins. */
+const caps = computed(() =>
+  layout.value.nodes.flatMap((node) =>
+    node.kind === "step"
+      ? []
+      : [
+          {
+            node,
+            kind: node.kind,
+            text: CAPS[node.kind],
+            skipped: played.value && !reached(node.id),
+          },
+        ],
+  ),
+);
+
+/** Étapes : ce que montre leur nœud. */
+const nodes = computed(() =>
+  layout.value.nodes.flatMap((node) => {
+    const step = node.index === null ? undefined : props.flow.steps[node.index];
+    if (node.index === null || !step) return [];
+    const item = nodeItem(node.id);
+    const mark = stepMark(item, null);
+    return [
+      {
+        node,
+        step,
+        number: node.index + 1,
+        name: label(node.id),
+        nature: stepNature(step, props.view.steps),
+        // La méthode d'une requête REST porte déjà sa couleur.
+        color:
+          stepNature(step, props.view.steps) === "REST"
+            ? undefined
+            : familyColor(KIND_FAMILY[step.kind]),
+        mark,
+        state: {
+          "node--selected": props.selected === node.id,
+          "node--skipped": played.value && !reached(node.id),
+          "node--ok": mark?.tone === "ok",
+          "node--ko": mark?.tone === "ko",
+        },
+      },
+    ];
+  }),
+);
+
+function placeOf(node: LayoutNode): Record<string, string> {
+  return {
+    left: `${node.x}px`,
+    top: `${node.y}px`,
+    width: `${node.w}px`,
+    height: `${node.h}px`,
+  };
+}
+
+// --- Insérer une étape -----------------------------------------------------------------------
+
 function placementOf(edge: LayoutEdge): StepPlacement {
   return edge.after === null
     ? { kind: "start" }
     : { kind: "link", after: edge.after, otherwise: edge.otherwise };
 }
 
-/** Sélecteur ouvert sur un lien : sa place et son lien. */
-const picker = ref<{ x: number; y: number; placement: StepPlacement; label: string } | null>(null);
-
-function openPicker(edge: LayoutEdge): void {
-  picker.value = {
-    x: edge.mid[0],
-    y: edge.mid[1],
-    placement: placementOf(edge),
-    label: `Insérer entre « ${label(edge.from)} » et « ${label(edge.to)} »`,
-  };
+function insertLabel(edge: LayoutEdge): string {
+  return `Insérer une étape entre « ${label(edge.from)} » et « ${label(edge.to)} »`;
 }
 
-async function add(kind: PaletteEntry, placement: StepPlacement): Promise<void> {
-  picker.value = null;
-  try {
-    // Le store choisit l'étape insérée (« à configurer ») : la choisir encore la quitterait.
-    await flows.add(props.projectId, props.path, kind, placement);
-  } catch (caught) {
-    toasts.show(caught instanceof Error ? caught.message : String(caught), { tone: "error" });
-  }
+/** Lien dont le « + » a ouvert le choix de la nature. */
+const inserting = ref<LayoutEdge | null>(null);
+
+/** Refermé sans choix, il rend le focus au « + ». */
+async function closePicker(): Promise<void> {
+  const key = inserting.value?.key;
+  inserting.value = null;
+  await nextTick();
+  if (key !== undefined && document.activeElement === document.body)
+    canvas.value?.querySelector<HTMLElement>(`[data-edge="${CSS.escape(key)}"]`)?.focus();
+}
+
+function add(kind: PaletteEntry, placement: StepPlacement): void {
+  inserting.value = null;
+  // Le store choisit l'étape insérée (« à configurer ») : la choisir encore la quitterait.
+  guard(() => flows.add(props.projectId, props.path, kind, placement));
 }
 
 const dragKind = ref<PaletteEntry | null>(null);
@@ -234,239 +358,203 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
   incoming.value = false;
   over.value = null;
   if (kind) {
-    void add(kind, placement);
+    add(kind, placement);
     return;
   }
   const source = isOwn(event, edge) ? null : droppedStep(event);
   if (source) emit("receive", source, placement);
 }
-
-/** Résumé d'un test arrêté (4.3-d) : l'étape et la raison. */
-const stopped = computed(() => {
-  if (!props.end || props.end.passed) return null;
-  const id = props.end.failedStep;
-  const item = id === null ? null : nodeItem(id);
-  const failure =
-    item?.error ??
-    item?.assertions.find((a) => !a.passed && !a.ignored)?.message ??
-    props.end.reason ??
-    null;
-  const target = item?.assertions.find((a) => !a.passed && !a.ignored)?.target;
-  return {
-    step: id === null ? null : label(id),
-    detail: failure === null ? null : target === undefined ? failure : `${target} — ${failure}`,
-    open: id === null ? null : opener(id),
-  };
-});
-
-/** « Ouvrir le template » ou « Ouvrir la requête » de l'étape qui a arrêté le test (4.3-d). */
-function opener(id: string): { label: string; run: () => void } | null {
-  const step = props.flow.steps.find((s) => s.id === id);
-  if (step?.kind === "template" && step.template !== "") {
-    const template = step.template;
-    return {
-      label: "Ouvrir le template",
-      run: () => void workbench.openFolder(props.projectId, template),
-    };
-  }
-  const file = step?.kind === "request" || step?.kind === "wait" ? step.file : null;
-  if (file) {
-    return {
-      label: "Ouvrir la requête",
-      run: () => void workbench.openRequest(props.projectId, `${props.path}/${file}`),
-    };
-  }
-  return null;
-}
 </script>
 
 <template>
   <div class="diagram">
-    <aside class="palette" aria-label="Palette des natures d'étape">
-      <div v-for="group in PALETTE" :key="group.title" class="palette__group">
-        <p class="palette__title">{{ group.title }}</p>
-        <button
-          v-for="kind in group.kinds"
-          :key="kind"
-          type="button"
-          class="palette__item"
-          :class="`palette__item--${paletteFamily(kind)}`"
-          draggable="true"
-          :aria-label="`Ajouter une étape ${paletteLabel(kind)} à la fin`"
-          @dragstart="onDragStart($event, kind)"
-          @dragend="dragKind = null"
-          @click="add(kind, { kind: 'end' })"
-        >
-          <span aria-hidden="true">⋮⋮</span> {{ paletteLabel(kind) }}
-        </button>
-      </div>
-      <!-- Le catalogue des étapes, en lecture seule (plan V4, hors périmètre : synchronisation). -->
-      <BaseButton variant="link" @click="navigation.showSteps(projectId)"
-        >Parcourir le catalogue…</BaseButton
+    <div class="palette" role="group" aria-label="Palette des natures d'étape">
+      <button
+        v-for="{ entry, label: name, family } in palette"
+        :key="entry"
+        type="button"
+        class="palette__item"
+        draggable="true"
+        :aria-label="`Ajouter une étape ${name} à la fin`"
+        title="Cliquez pour l'ajouter à la fin, glissez-la sur un lien pour l'insérer, dans le vide pour une étape libre."
+        @dragstart="onDragStart($event, entry)"
+        @dragend="dragKind = null"
+        @click="add(entry, { kind: 'end' })"
       >
-      <p class="palette__hint">
-        Glissez sur un lien pour insérer, ou dans le vide pour une étape libre.
-      </p>
-    </aside>
-
-    <div
-      ref="canvas"
-      class="canvas"
-      @wheel="onWheel"
-      @dragover="onDragOver($event, null)"
-      @dragleave="onDragLeave"
-      @drop.prevent="onDrop($event, null)"
-    >
-      <div
-        class="board"
-        :style="{
-          width: `${layout.width}px`,
-          height: `${layout.height}px`,
-          transform: `scale(${zoom})`,
-        }"
-      >
-        <svg
-          class="links"
-          :width="layout.width"
-          :height="layout.height"
+        <span
+          class="palette__dot"
           aria-hidden="true"
-          focusable="false"
-        >
-          <defs>
-            <marker
-              id="flow-arrow"
-              viewBox="0 0 10 10"
-              refX="9"
-              refY="5"
-              markerWidth="7"
-              markerHeight="7"
-              orient="auto-start-reverse"
-            >
-              <path d="M 0 0 L 10 5 L 0 10 z" class="links__head" />
-            </marker>
-          </defs>
-          <path
-            v-for="edge in layout.edges"
-            :key="edge.key"
-            :d="edgePath(edge)"
-            class="links__path"
-            :class="[`links__path--${edgeState(edge)}`, { 'links__path--over': over === edge.key }]"
-            marker-end="url(#flow-arrow)"
-          />
-        </svg>
-
-        <template v-for="node in layout.nodes" :key="node.id">
-          <div
-            v-if="node.kind !== 'step'"
-            class="cap"
-            :class="`cap--${node.kind}`"
-            :style="{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w}px` }"
-          >
-            {{
-              node.kind === "start" ? "▶ Départ" : node.kind === "end" ? "✓ Fin" : "✕ Fin en échec"
-            }}
-          </div>
-          <button
-            v-else-if="flow.steps[node.index ?? 0]"
-            type="button"
-            class="node"
-            :class="[
-              `node--${KIND_FAMILY[flow.steps[node.index ?? 0]!.kind]}`,
-              {
-                'node--selected': selected === node.id,
-                'node--skipped': played && !reached(node.id),
-              },
-            ]"
-            :style="{
-              left: `${node.x}px`,
-              top: `${node.y}px`,
-              width: `${node.w}px`,
-              height: `${node.h}px`,
-            }"
-            :aria-label="`Étape ${(node.index ?? 0) + 1} : ${label(node.id)}`"
-            :aria-pressed="selected === node.id"
-            @click="emit('select', node.id)"
-          >
-            <span class="node__head">
-              <span class="node__kind">{{
-                soapNature(flow.steps[node.index ?? 0]!, view.steps) ??
-                stepKindLabel(flow.steps[node.index ?? 0]!)
-              }}</span>
-              <span
-                v-if="runMark(nodeItem(node.id))"
-                class="node__mark"
-                :class="`node__mark--${runMark(nodeItem(node.id))?.tone}`"
-                >{{ runMark(nodeItem(node.id))?.text }}</span
-              >
-            </span>
-            <span class="node__name">{{ label(node.id) }}</span>
-            <span class="node__summary">{{
-              stepSummary(flow.steps[node.index ?? 0]!, view.steps)
-            }}</span>
-          </button>
-        </template>
-
-        <template v-for="edge in layout.edges" :key="`plus-${edge.key}`">
-          <span
-            v-if="edge.label === 'oui' || edge.label === 'non' || edge.label === 'répète'"
-            class="edge__label"
-            :style="{
-              left: `${edge.points[1]?.[0] ?? edge.mid[0]}px`,
-              top: `${(edge.points[1]?.[1] ?? edge.mid[1]) - 18}px`,
-            }"
-            >{{ edge.label }}</span
-          >
-          <span
-            v-for="(value, n) in [...edgeValues(edge), ...edgeNames(edge)]"
-            :key="value"
-            class="edge__value"
-            :class="{ 'edge__value--played': played }"
-            :style="{ left: `${edge.mid[0] + 18}px`, top: `${edge.mid[1] - 10 + n * 18}px` }"
-            >{{ value }}</span
-          >
-          <button
-            v-if="!edge.back"
-            type="button"
-            class="edge__plus"
-            :class="{ 'edge__plus--drop': dropping, 'edge__plus--over': over === edge.key }"
-            :style="{ left: `${edge.mid[0]}px`, top: `${edge.mid[1]}px` }"
-            :aria-label="`Insérer une étape entre « ${label(edge.from)} » et « ${label(edge.to)} »`"
-            @click.stop="openPicker(edge)"
-            @dragover.stop="onDragOver($event, edge)"
-            @drop.prevent.stop="onDrop($event, edge)"
-          >
-            {{ dropping ? "Insérer ici" : "+" }}
-          </button>
-        </template>
-
-        <div
-          v-if="picker"
-          class="board__picker"
-          :style="{ left: `${picker.x + 16}px`, top: `${picker.y - 12}px` }"
-        >
-          <StepPicker
-            :label="picker.label"
-            :project="projectId"
-            @pick="(kind) => picker && add(kind, picker.placement)"
-            @close="picker = null"
-          />
-        </div>
-      </div>
+          :style="{ background: familyColor(family) }"
+        />{{ name }}
+      </button>
+      <BaseButton variant="link" @click="navigation.showSteps(projectId)">Catalogue…</BaseButton>
     </div>
 
-    <div class="diagram__foot">
-      <p v-if="stopped" class="diagram__stopped" role="status">
-        <b>✕ Arrêtée{{ stopped.step === null ? "" : ` à « ${stopped.step} »` }}</b>
-        <span v-if="stopped.detail"> · {{ stopped.detail }}</span>
-        <BaseButton v-if="stopped.open" variant="link" @click="stopped.open.run()">{{
-          stopped.open.label
-        }}</BaseButton>
-      </p>
-      <p v-else-if="played" class="diagram__legend">
-        Chemin suivi en vert, branche non empruntée en pointillé. Les valeurs passées d'une étape à
-        l'autre s'affichent sur les liens.
-      </p>
-      <span class="diagram__spacer" />
+    <p v-if="stopped" class="diagram__stopped" role="status">
+      <b>✕ Arrêtée{{ stopped.step === null ? "" : ` à « ${stopped.step} »` }}</b>
+      <span v-if="stopped.detail" class="diagram__cause">{{ stopped.detail }}</span>
+      <BaseButton
+        v-if="stopped.id !== null && stopped.id !== selected"
+        variant="link"
+        @click="emit('select', stopped.id)"
+        >Voir l'étape</BaseButton
+      >
+    </p>
+
+    <div class="diagram__view">
+      <div
+        ref="canvas"
+        class="canvas"
+        @wheel="onWheel"
+        @dragover="onDragOver($event, null)"
+        @dragleave="onDragLeave"
+        @drop.prevent="onDrop($event, null)"
+      >
+        <!-- Sa taille à l'écran, zoom compris : ce qui défile n'est ni plus grand, ni plus petit. -->
+        <div
+          class="canvas__space"
+          :style="{ width: `${layout.width * zoom}px`, height: `${layout.height * zoom}px` }"
+        >
+          <div
+            class="board"
+            :style="{
+              width: `${layout.width}px`,
+              height: `${layout.height}px`,
+              transform: `scale(${zoom})`,
+            }"
+          >
+            <svg
+              class="links"
+              :width="layout.width"
+              :height="layout.height"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <g
+                v-for="edge in layout.edges"
+                :key="edge.key"
+                class="links__path"
+                :class="[
+                  `links__path--${edgeState(edge)}`,
+                  { 'links__path--over': over === edge.key || inserting?.key === edge.key },
+                ]"
+              >
+                <path :d="edgePath(edge)" />
+                <circle
+                  :cx="edge.points.at(-1)?.[0]"
+                  :cy="edge.points.at(-1)?.[1]"
+                  r="3"
+                  class="links__end"
+                />
+              </g>
+            </svg>
+
+            <div
+              v-for="cap in caps"
+              :key="cap.node.id"
+              class="cap"
+              :class="[`cap--${cap.kind}`, { 'cap--skipped': cap.skipped }]"
+              :style="placeOf(cap.node)"
+            >
+              {{ cap.text }}
+            </div>
+
+            <button
+              v-for="{ node, step, number, name, nature, color, mark, state } in nodes"
+              :key="node.id"
+              type="button"
+              class="node"
+              :class="[state, { 'node--aimed': aimed === node.id }]"
+              :style="placeOf(node)"
+              :data-step="node.id"
+              :aria-label="`Étape ${number} : ${name}`"
+              :aria-current="selected === node.id ? 'true' : undefined"
+              :aria-describedby="`${uid}-${number}-head ${uid}-${number}-summary`"
+              @click="emit('select', node.id)"
+            >
+              <span :id="`${uid}-${number}-head`" class="node__head">
+                <span class="node__kind" :style="{ color }">{{ nature }}</span>
+                <span v-if="mark" class="node__mark" :class="`node__mark--${mark.tone}`"
+                  >{{ mark.text
+                  }}<span v-if="markWords(mark)" class="visually-hidden"
+                    >, {{ markWords(mark) }}</span
+                  ></span
+                >
+              </span>
+              <span v-title-if-cut class="node__name">{{ name }}</span>
+              <StepSummary
+                :id="`${uid}-${number}-summary`"
+                :step="step"
+                :requests="view.steps"
+                :services="services"
+              />
+            </button>
+
+            <template v-for="edge in layout.edges" :key="`plus-${edge.key}`">
+              <span
+                v-if="edge.label !== null"
+                class="edge__label"
+                :style="{ left: `${edge.tag[0]}px`, top: `${edge.tag[1]}px` }"
+                >{{ edge.label }}</span
+              >
+              <span
+                class="edge__values"
+                :style="{ left: `${edge.mid[0] + 16}px`, top: `${edge.mid[1]}px` }"
+              >
+                <span
+                  v-for="value in [...edgeValues(edge), ...edgeNames(edge)]"
+                  :key="value"
+                  v-title-if-cut
+                  class="edge__value"
+                  :class="{ 'edge__value--played': played }"
+                  >{{ value }}</span
+                >
+              </span>
+              <button
+                v-if="!edge.back"
+                type="button"
+                class="edge__plus"
+                :class="{
+                  'edge__plus--drop': dropping,
+                  'edge__plus--over': over === edge.key || inserting?.key === edge.key,
+                }"
+                :style="{ left: `${edge.mid[0]}px`, top: `${edge.mid[1]}px` }"
+                :data-edge="edge.key"
+                :aria-label="insertLabel(edge)"
+                :title="insertLabel(edge)"
+                aria-haspopup="dialog"
+                :aria-expanded="inserting?.key === edge.key"
+                @mousedown.prevent
+                @click.stop="inserting = inserting?.key === edge.key ? null : edge"
+                @dragover.stop="onDragOver($event, edge)"
+                @drop.prevent.stop="onDrop($event, edge)"
+              >
+                {{ dropping ? "Insérer ici" : "+" }}
+              </button>
+            </template>
+          </div>
+
+          <!-- Hors du schéma réduit : un élément transformé déplacerait ce qui s'ouvre en position
+          fixe. -->
+          <div
+            v-if="inserting"
+            class="canvas__anchor"
+            :style="{
+              left: `${inserting.mid[0] * zoom}px`,
+              top: `${inserting.mid[1] * zoom}px`,
+            }"
+          >
+            <StepPicker
+              :key="inserting.key"
+              :label="insertLabel(inserting)"
+              :project="projectId"
+              @pick="(kind) => inserting && add(kind, placementOf(inserting))"
+              @close="closePicker"
+            />
+          </div>
+        </div>
+      </div>
+
       <div
         class="zoom"
         role="group"
@@ -490,7 +578,7 @@ function opener(id: string): { label: string; run: () => void } | null {
         >
           +
         </button>
-        <button type="button" class="zoom__fit" @click="fit">Ajuster</button>
+        <button type="button" class="zoom__button zoom__fit" @click="fit">Ajuster</button>
       </div>
     </div>
   </div>
@@ -498,127 +586,115 @@ function opener(id: string): { label: string; run: () => void } | null {
 
 <style scoped>
 .diagram {
-  display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 0.5rem 0.75rem;
-  min-height: 24rem;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .palette {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  grid-row: 1 / 3;
-  padding: 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-sidebar);
-}
-
-.palette__group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.palette__title {
-  margin: 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.3125rem;
+  align-items: center;
+  padding: 0.5rem 0.625rem;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .palette__item {
-  display: flex;
-  align-items: center;
+  display: inline-flex;
   gap: 0.375rem;
-  min-height: var(--control-sm);
+  align-items: center;
+  min-height: 1.5rem;
   padding: 0 0.5rem;
-  border: 1px solid;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   font: inherit;
   font-size: var(--text-small);
-  font-weight: 600;
-  text-align: left;
+  color: var(--color-text);
+  background: var(--color-surface);
   cursor: grab;
+}
+
+.palette__item:hover {
+  background: var(--color-bg);
+}
+
+.palette__dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: var(--radius-sm);
 }
 
 .palette__item:focus-visible,
 .node:focus-visible,
 .edge__plus:focus-visible,
-.zoom__button:focus-visible,
-.zoom__fit:focus-visible {
+.zoom__button:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
-.palette__item--calls,
-.node--calls {
-  border-color: var(--color-family-calls-border);
-  color: var(--color-family-calls-text);
-  background: var(--color-family-calls-bg);
-}
-
-.palette__item--jobs,
-.node--jobs {
-  border-color: var(--color-family-jobs-border);
-  color: var(--color-family-jobs-text);
-  background: var(--color-family-jobs-bg);
-}
-
-.palette__item--data,
-.node--data {
-  border-color: var(--color-family-data-border);
-  color: var(--color-family-data-text);
-  background: var(--color-family-data-bg);
-}
-
-.palette__item--code,
-.node--code {
-  border-color: var(--color-family-code-border);
-  color: var(--color-family-code-text);
-  background: var(--color-family-code-bg);
-}
-
-.palette__item--messages,
-.node--messages {
-  border-color: var(--color-family-messages-border);
-  color: var(--color-family-messages-text);
-  background: var(--color-family-messages-bg);
-}
-
-.palette__item--interface,
-.node--interface {
-  border-color: var(--color-family-interface-border);
-  color: var(--color-family-interface-text);
-  background: var(--color-family-interface-bg);
-}
-
-.palette__item--files,
-.node--files {
-  border-color: var(--color-family-files-border);
-  color: var(--color-family-files-text);
-  background: var(--color-family-files-bg);
-}
-
-.palette__hint {
-  margin: 0.25rem 0 0;
+.diagram__stopped {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  align-items: baseline;
+  margin: 0;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
   font-size: var(--text-small);
-  color: var(--color-muted);
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
 }
 
+.diagram__cause {
+  min-width: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.diagram__view {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Toile pointillée, qui défile avec le schéma ; le bas laisse la dernière fin au-dessus du zoom. */
 .canvas {
+  flex: 1;
+  min-width: 0;
   overflow: auto;
-  min-height: 20rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg);
+  padding-bottom: 2.5rem;
+  background-color: var(--color-bg);
+  background-image: radial-gradient(var(--color-border-strong) 1px, transparent 1px);
+  background-size: 1.25rem 1.25rem;
+  background-attachment: local;
+}
+
+.canvas__space {
+  position: relative;
+  margin: 0 auto;
+}
+
+/* La place du « + » : le choix de la nature s'ouvre dessous. */
+.canvas__anchor {
+  position: absolute;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.75rem 0 0 -0.75rem;
+  pointer-events: none;
+}
+
+.canvas__anchor > * {
+  pointer-events: auto;
 }
 
 .board {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   transform-origin: 0 0;
 }
 
@@ -630,36 +706,40 @@ function opener(id: string): { label: string; run: () => void } | null {
 
 .links__path {
   fill: none;
-  stroke: var(--color-border-strong);
+  stroke: var(--color-subtle);
   stroke-width: 1.5;
+}
+
+.links__end {
+  fill: var(--color-subtle);
+  stroke: none;
 }
 
 .links__path--taken {
   stroke: var(--color-success);
-  stroke-width: 2.5;
+  stroke-width: 2;
+}
+
+.links__path--taken .links__end {
+  fill: var(--color-success);
 }
 
 .links__path--skipped {
-  stroke: var(--color-subtle);
   stroke-dasharray: 5 4;
 }
 
-/* Lien visé par un glisser : le même accent que le trait de la liste. */
+/* Lien visé par un glisser, ou dont le « + » est ouvert : le même accent que le trait de la liste. */
 .links__path--over {
   stroke: var(--color-accent);
-  stroke-width: 2.5;
+  stroke-width: 2;
   stroke-dasharray: 5 4;
-}
-
-.links__head {
-  fill: var(--color-border-strong);
 }
 
 .cap {
   position: absolute;
   display: grid;
+  box-sizing: border-box;
   place-items: center;
-  height: 1.875rem;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-pill);
   font-size: var(--text-small);
@@ -669,46 +749,83 @@ function opener(id: string): { label: string; run: () => void } | null {
 }
 
 .cap--end {
-  border-color: var(--color-success);
   color: var(--color-success);
-  background: var(--color-success-soft);
 }
 
 .cap--fail {
-  border-color: var(--color-danger);
   color: var(--color-danger);
-  background: var(--color-danger-soft);
+}
+
+.cap--skipped {
+  border-style: dashed;
+  color: var(--color-muted);
 }
 
 .node {
   position: absolute;
   display: flex;
+  box-sizing: border-box;
   flex-direction: column;
   justify-content: center;
-  gap: 0.125rem;
-  padding: 0.375rem 0.625rem;
-  border: 1px solid;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-lg);
   font: inherit;
   text-align: left;
+  color: var(--color-text);
+  background: var(--color-surface);
   cursor: pointer;
 }
 
-.node--selected {
-  box-shadow: 0 0 0 2px var(--color-focus);
+.node:hover {
+  border-color: var(--color-muted);
+}
+
+.node--ok {
+  border-color: var(--color-success);
+}
+
+.node--ko {
+  border-color: var(--color-danger);
 }
 
 .node--skipped {
   border-style: dashed;
+}
+
+.node--skipped .node__name {
   color: var(--color-muted);
-  background: var(--color-surface);
+}
+
+/* Une valeur glissée sera déposée sur cette étape. */
+.node--aimed {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.node--selected {
+  background: var(--color-accent-soft);
+  box-shadow: 0 0 0 2px var(--color-accent);
 }
 
 .node__head {
   display: flex;
-  justify-content: space-between;
   gap: 0.5rem;
-  font: 600 var(--text-caption) var(--font-mono);
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: var(--text-small);
+}
+
+.node__kind {
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.node__mark {
+  overflow: hidden;
+  font: 600 var(--text-small) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .node__mark--ok {
@@ -719,51 +836,57 @@ function opener(id: string): { label: string; run: () => void } | null {
   color: var(--color-danger);
 }
 
+.node__mark--wait {
+  font-family: inherit;
+  color: var(--color-link);
+}
+
 .node__mark--muted {
+  font-family: inherit;
   font-weight: 400;
   color: var(--color-muted);
 }
 
 .node__name {
   overflow: hidden;
-  font-size: var(--text-body);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-text);
-}
-
-.node__summary {
-  overflow: hidden;
-  font: var(--text-caption) var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-muted);
 }
 
 .edge__label {
   position: absolute;
-  padding: 0 0.25rem;
-  font-size: var(--text-caption);
+  padding: 0 0.125rem;
+  font-size: var(--text-small);
   font-weight: 600;
   color: var(--color-muted);
   background: var(--color-bg);
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
+}
+
+.edge__values {
+  position: absolute;
+  display: flex;
+  gap: 0.25rem;
+  transform: translateY(-50%);
 }
 
 .edge__value {
-  position: absolute;
-  padding: 0 0.375rem;
+  max-width: 11rem;
+  overflow: hidden;
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-pill);
-  font: var(--text-caption) var(--font-mono);
+  font: var(--text-caption) / 1.5 var(--font-mono);
+  text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-link);
-  background: var(--color-accent-soft);
+  color: var(--color-muted);
+  background: var(--color-surface);
 }
 
 .edge__value--played {
+  border-color: var(--color-success);
   color: var(--color-success);
-  background: var(--color-success-soft);
 }
 
 .edge__plus {
@@ -778,6 +901,7 @@ function opener(id: string): { label: string; run: () => void } | null {
   font: inherit;
   font-size: var(--text-small);
   font-weight: 600;
+  white-space: nowrap;
   color: var(--color-text);
   background: var(--color-surface);
   opacity: 0;
@@ -787,11 +911,13 @@ function opener(id: string): { label: string; run: () => void } | null {
 
 .edge__plus:hover,
 .edge__plus:focus-visible,
-.edge__plus--drop {
+.edge__plus--drop,
+.edge__plus--over {
   opacity: 1;
 }
 
 .edge__plus--drop {
+  padding: 0 0.5rem;
   border-style: dashed;
   color: var(--color-link);
 }
@@ -803,55 +929,45 @@ function opener(id: string): { label: string; run: () => void } | null {
   background: var(--color-accent);
 }
 
-.board__picker {
-  position: absolute;
-  z-index: 2;
-}
-
-.diagram__foot {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  grid-column: 2;
-}
-
-.diagram__stopped {
-  margin: 0;
-  color: var(--color-danger);
-}
-
-.diagram__legend {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.diagram__spacer {
-  flex: 1;
-}
-
 .zoom {
+  position: absolute;
+  right: 1.125rem;
+  bottom: 0.75rem;
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
-.zoom__button,
-.zoom__fit {
-  min-width: 1.5rem;
-  min-height: 1.5rem;
-  padding: 0 0.375rem;
-  border: 1px solid var(--color-border-control);
+.zoom__button {
+  min-width: var(--control-sm);
+  min-height: var(--control-sm);
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-md);
   font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
+  color: var(--color-muted);
+  background: none;
   cursor: pointer;
 }
 
+.zoom__button:hover {
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+.zoom__fit {
+  padding: 0 0.625rem;
+  border-left: 1px solid var(--color-border);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
 .zoom__value {
-  min-width: 3rem;
-  font: var(--text-small) var(--font-mono);
+  min-width: 2.75rem;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
   text-align: center;
+  color: var(--color-muted);
 }
 </style>

@@ -328,14 +328,14 @@ describe("mouvement réduit (AC8)", () => {
 });
 
 describe("cibles (AC4)", () => {
-  it("« TEST », le retrait d'une étiquette et le × d'une ligne font 24 × 24 px au moins", () => {
-    for (const [file, selector] of [
-      ["src/components/workbench/StepBar.vue", ".steps__test"],
-      ["src/components/workbench/TagsEditor.vue", ".tag__remove"],
-      ["src/components/ui/RowRemoveButton.vue", ".row-remove"],
+  it("« + » entre deux étapes, le retrait d'une étiquette et le × d'une ligne font 24 × 24 px au moins", () => {
+    for (const [file, selector, bound] of [
+      ["src/components/flow/StepList.vue", ".steps__insert", ""],
+      ["src/components/workbench/TagsEditor.vue", ".tag__remove", "min-"],
+      ["src/components/ui/RowRemoveButton.vue", ".row-remove", "min-"],
     ] as const) {
-      expect(cssValue(file, selector, "min-width")).toBe("1.5rem");
-      expect(cssValue(file, selector, "min-height")).toBe("1.5rem");
+      expect(cssValue(file, selector, `${bound}width`)).toBe("1.5rem");
+      expect(cssValue(file, selector, `${bound}height`)).toBe("1.5rem");
     }
   });
 });

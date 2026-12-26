@@ -119,15 +119,16 @@ describe("filtrer le référentiel (1.2-e, F1 à F5)", () => {
     expect(document.activeElement).toBe(filterInput().element);
   });
 
-  it("un clic ouvre la requête et garde le filtre", async () => {
+  it("un clic ouvre l'étape dans son test et garde le filtre", async () => {
     let core: FakeCore;
     ({ app, core } = await openProject(commandes));
     await filterInput().setValue("stat");
     await flushPromises();
     await click(wrapper(), '.tree [role="treeitem"]', "Changer le statut");
     expect(core.calls.filter((c) => c.cmd === "layout_open_selection").at(-1)?.args).toEqual({
-      content: { kind: "request", projectId: expect.any(String), path: "commandes/v2/changer.yml" },
+      content: { kind: "test", projectId: expect.any(String), path: "commandes/v2" },
       preview: true,
+      step: { kind: "request", path: "commandes/v2/changer.yml" },
     });
     expect((filterInput().element as HTMLInputElement).value).toBe("stat");
   });

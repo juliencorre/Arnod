@@ -103,8 +103,9 @@ describe("WS-Security dans l'éditeur (3.4-c)", () => {
 });
 
 describe("WS-Security d'une étape SOAP (3.4-c)", () => {
-  it("le panneau dit ce qui remplace l'authentification du projet et ce qui est ajouté", async () => {
-    ({ app } = await openProject((c) => {
+  it("se règle dans l'onglet « Auth » de l'étape, sans quitter le test (PT1, WS1)", async () => {
+    let core: FakeCore;
+    ({ app, core } = await openProject((c) => {
       const request = soapRequest("Vérifier la solvabilité", { url: "{{baseUrl}}/ws/scoring" });
       request.auth = { ...request.auth, type: "wsse", username: "{{tplScoUser}}" };
       request.soap.security = { ...defaultWsSecurity(), digest: false, sign: true };
@@ -114,15 +115,24 @@ describe("WS-Security d'une étape SOAP (3.4-c)", () => {
       });
     }));
     await click(page(), '[role="treeitem"]', "Clients");
-    await click(page(), ".step__name", "Vérifier la solvabilité");
-    const panel = page().get(".panel");
-    expect(panel.text()).toContain("remplace celle du projet");
-    const lines = panel.findAll(".panel__wsse").map((l) => l.text());
-    expect(lines[0]).toContain("{{tplScoUser}} · mot de passe en clair");
-    expect(lines[2]).toContain("Signature");
-    expect(lines[2]).toContain("activé");
-    expect(lines[3]).toContain("Chiffrement");
-    expect(lines[3]).toContain("désactivé");
-    expect(panel.get(".panel__code").text()).toContain("<ds:Signature>…");
+    await click(page(), ".step__row", "Vérifier la solvabilité");
+    await click(page(), ".test__detail .editor__tab", "Auth");
+    const auth = page().get(".test__detail .auth");
+    expect(auth.get<HTMLSelectElement>("select").element.value).toBe("wsse");
+    expect(auth.get(".note").text()).toContain("Ajouté à l'enveloppe à chaque envoi");
+    const checks = page().findAll<HTMLInputElement>(".test__detail .wsse input[type='checkbox']");
+    // Jeton d'identité, sans condensé, horodatage, signature ; le chiffrement est à venir.
+    expect(checks.map((c) => c.element.checked)).toEqual([true, false, true, true, false]);
+    expect(checks.at(-1)?.attributes("disabled")).toBeDefined();
+    await checks[1]?.setValue(true);
+    await wait(AUTOSAVE_MS + 100);
+    await flushPromises();
+    expect(core.workbench.requests.get("Clients/verifier.yml")?.soap.security).toEqual({
+      ...defaultWsSecurity(),
+      digest: true,
+      sign: true,
+    });
+    // Toujours la page du test : aucun onglet ouvert pour l'étape.
+    expect(page().findAll(".zone__tab-button")).toHaveLength(1);
   });
 });

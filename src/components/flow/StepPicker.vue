@@ -7,12 +7,32 @@
  * V6 lot A (4.4-b) : avec `project`, les natures du catalogue suivent : celles du projet, puis
  * « À ajouter depuis le catalogue » (les choisir les ajoute au projet) ; un bandeau annonce les
  * nouveautés et mises à jour. Une nature dont le moteur n'est pas encore livré est « à venir ».
+ *
+ * Il s'ouvre sous l'élément qui le contient, en position fixe, comme un menu : la colonne des étapes
+ * et le schéma, qui défilent, ne le rognent pas.
  */
-import { computed, nextTick, onMounted, ref, useId } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+} from "vue";
 
+import { placeBelow, type Point } from "@/components/ui/menu";
 import { useGuard } from "@/composables/useGuard";
-import { PALETTE, paletteFamily, paletteHint, paletteLabel } from "@/lib/flow";
-import type { PaletteEntry } from "@/lib/flow";
+import {
+  familyColor,
+  PALETTE,
+  paletteFamily,
+  paletteHint,
+  paletteLabel,
+  type PaletteEntry,
+} from "@/lib/flow";
+import { vTitleIfCut } from "@/lib/truncate";
 import { useNavigationStore } from "@/stores/navigation";
 import { useStepsStore } from "@/stores/steps";
 import { useToastStore } from "@/stores/toasts";
@@ -178,14 +198,42 @@ function onInput(): void {
   active.value = 0;
 }
 
+const root = useTemplateRef<HTMLElement>("root");
+const place = ref<Point | null>(null);
+
+function settle(): void {
+  const picker = root.value;
+  const anchor = picker?.parentElement?.getBoundingClientRect();
+  if (!picker || !anchor) return;
+  const { clientWidth: width, clientHeight: height } = document.documentElement;
+  const size = { width: picker.offsetWidth, height: picker.offsetHeight };
+  place.value = placeBelow(anchor, size, { width, height }, "start");
+}
+// La liste raccourcit pendant la recherche, s'allonge quand le catalogue arrive.
+watch(groups, settle, { flush: "post" });
+
 onMounted(() => {
-  void nextTick(() => input.value?.focus());
+  settle();
+  document.addEventListener("scroll", settle, true);
+  window.addEventListener("resize", settle);
+  // Le curseur, une fois le choix à sa place : la page ne défile pas pour le montrer.
+  void nextTick(() => input.value?.focus({ preventScroll: true }));
   if (props.project) steps.loadFor(props.project).catch(() => undefined);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("scroll", settle, true);
+  window.removeEventListener("resize", settle);
 });
 </script>
 
 <template>
-  <div class="picker" role="dialog" :aria-label="label ?? 'Ajouter une étape'">
+  <div
+    ref="root"
+    class="picker"
+    role="dialog"
+    :aria-label="label ?? 'Ajouter une étape'"
+    :style="place ? { top: `${place.top}px`, left: `${place.left}px` } : undefined"
+  >
     <label :for="`${id}-input`" class="visually-hidden">Nature de l'étape</label>
     <input
       :id="`${id}-input`"
@@ -222,10 +270,13 @@ onMounted(() => {
           @mousedown.prevent="choose(kind)"
           @mouseenter="active = options.indexOf(kind)"
         >
-          <span class="picker__kind" :class="`picker__kind--${optionFamily(kind)}`">{{
-            optionLabel(kind)
-          }}</span>
-          <span class="picker__hint">{{ optionHint(kind) }}</span>
+          <span
+            class="picker__dot"
+            aria-hidden="true"
+            :style="{ background: familyColor(optionFamily(kind)) }"
+          />
+          <span class="picker__kind">{{ optionLabel(kind) }}</span>
+          <span v-title-if-cut class="picker__hint">{{ optionHint(kind) }}</span>
           <span v-if="optionBadge(kind)" class="picker__badge">{{ optionBadge(kind) }}</span>
           <span v-if="options[active] === kind" class="picker__enter" aria-hidden="true"
             >Entrée</span
@@ -244,9 +295,11 @@ onMounted(() => {
 
 <style scoped>
 .picker {
+  position: fixed;
+  z-index: 20;
   display: flex;
   flex-direction: column;
-  width: 22rem;
+  width: 24rem;
   max-width: calc(100vw - 2rem);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-lg);
@@ -289,8 +342,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: var(--control-md);
-  padding: 0.25rem 0.5rem;
+  min-height: var(--control-sm);
+  padding: 0 0.5rem;
   border-radius: var(--radius-md);
   cursor: pointer;
 }
@@ -299,68 +352,32 @@ onMounted(() => {
   background: var(--color-accent-soft);
 }
 
+.picker__dot {
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: var(--radius-sm);
+}
+
 .picker__kind {
   flex: none;
-  min-width: 5.5rem;
-  padding: 0 0.375rem;
-  border: 1px solid;
-  border-radius: var(--radius-sm);
-  font: 600 var(--text-caption) var(--font-mono);
-  text-align: center;
-}
-
-.picker__kind--calls {
-  border-color: var(--color-family-calls-border);
-  color: var(--color-family-calls-text);
-  background: var(--color-family-calls-bg);
-}
-
-.picker__kind--jobs {
-  border-color: var(--color-family-jobs-border);
-  color: var(--color-family-jobs-text);
-  background: var(--color-family-jobs-bg);
-}
-
-.picker__kind--data {
-  border-color: var(--color-family-data-border);
-  color: var(--color-family-data-text);
-  background: var(--color-family-data-bg);
-}
-
-.picker__kind--code {
-  border-color: var(--color-family-code-border);
-  color: var(--color-family-code-text);
-  background: var(--color-family-code-bg);
-}
-
-.picker__kind--messages {
-  border-color: var(--color-family-messages-border);
-  color: var(--color-family-messages-text);
-  background: var(--color-family-messages-bg);
-}
-
-.picker__kind--interface {
-  border-color: var(--color-family-interface-border);
-  color: var(--color-family-interface-text);
-  background: var(--color-family-interface-bg);
-}
-
-.picker__kind--files {
-  border-color: var(--color-family-files-border);
-  color: var(--color-family-files-text);
-  background: var(--color-family-files-bg);
+  min-width: 5.75rem;
+  font-weight: 600;
 }
 
 .picker__hint {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-muted);
 }
 
 .picker__enter {
   flex: none;
-  font: var(--text-caption) var(--font-mono);
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 

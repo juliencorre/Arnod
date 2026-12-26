@@ -52,7 +52,7 @@ export function byUse<T extends { id: string }>(
 
 /** Ce que l'interface sait des exécutions en cours, pour ◐. */
 export interface Activity {
-  /** Envoi en cours de cette requête (`projet::chemin`). */
+  /** Envoi en cours de cette requête, ou d'une étape de ce test. */
   sending: (projectId: string, path: string) => boolean;
   /** Run du projet, ou `null`. */
   run: (projectId: string) => RunView | null | undefined;
@@ -62,7 +62,7 @@ export interface Activity {
 
 /**
  * Le contenu s'exécute-t-il (◐, 1.3-a) ? Une requête en cours d'envoi ou jouée par un run en
- * cours, un test dont une étape est jouée, le run d'un projet tant qu'il n'est pas fini.
+ * cours, un test dont une étape est envoyée ou jouée, le run d'un projet tant qu'il n'est pas fini.
  */
 export function isRunning(content: ContentRef, activity: Activity): boolean {
   if (
@@ -93,10 +93,12 @@ export function isRunning(content: ContentRef, activity: Activity): boolean {
       return live !== null;
     case "test":
       return (
-        live?.items.some(
+        activity.sending(content.projectId, content.path) ||
+        (live?.items.some(
           (item) =>
             item.test === content.path && (item.status === "running" || item.status === "pending"),
-        ) ?? false
+        ) ??
+          false)
       );
     case "request":
       return (

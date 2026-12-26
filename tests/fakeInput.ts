@@ -18,7 +18,7 @@ import type {
   VariableSource,
 } from "@/types/ipc";
 
-import type { FakeWorkbench } from "./fakeWorkbench";
+import { testView, type FakeWorkbench } from "./fakeWorkbench";
 
 /** Remplace chaque `{{nom}}` d'un texte (lecture linéaire, sans expression régulière). */
 function eachVariable(text: string, replace: (name: string, all: string) => string): string {
@@ -128,6 +128,18 @@ function curl(wb: FakeWorkbench, request: RequestDoc): CurlCopy {
   return { command: lines.join(" \\\n  "), environment: wb.active };
 }
 
+/** Variables extraites par les étapes d'avant de son test, comme `tree::extracted_before`. */
+function extractedBefore(wb: FakeWorkbench, path: unknown): string[] {
+  const at = typeof path === "string" ? path.lastIndexOf("/") : -1;
+  if (typeof path !== "string" || at < 0 || !wb.requests.has(path)) return [];
+  const { flow, steps, info } = testView(wb, path.slice(0, at));
+  const file = path.slice(at + 1);
+  const step = steps.some((s) => s.path === path)
+    ? flow.steps.find((s) => s.kind === "request" && s.file === file)
+    : undefined;
+  return (info.find((i) => i.id === step?.id)?.available ?? []).map((value) => value.name);
+}
+
 /** Commandes du lot B ; `undefined` si `cmd` n'en est pas une. */
 export function handleInput(
   wb: FakeWorkbench,
@@ -144,9 +156,11 @@ export function handleInput(
         request.data && typeof args.path === "string"
           ? (wb.datasets.get(args.path)?.columns ?? [])
           : [];
+      const extracted = extractedBefore(wb, args.path);
       const known = [
         ...(env?.variables.map((v) => v.name) ?? []),
         ...(env?.locals ?? []),
+        ...extracted,
         ...columns,
       ];
       const unknown = used(request)
@@ -174,6 +188,12 @@ export function handleInput(
           source: "locale",
           value: null,
           secret: true,
+        })),
+        ...extracted.map((name) => ({
+          name,
+          source: "extraite avant",
+          value: null,
+          secret: false,
         })),
         ...columns.map((name) => ({
           name,

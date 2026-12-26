@@ -1,7 +1,8 @@
 /**
- * Tests en schéma (docs/plan-v4.md, lots A et B) : un test en liste (4.3-a), « + Étape ▾ » au
- * clavier (4.3-e), l'étape choisie (4.3-c), le schéma et l'insertion sur un lien (4.3-b bis), le
- * chemin suivi après exécution (4.3-d), sur le faux cœur.
+ * Page d'un test (docs/plan-test-une-page.md ; docs/plan-v4.md, lots A et B), sur le faux cœur : la
+ * barre (PT1, PT14), les étapes en liste (PT2, 4.3-a), l'étape choisie dans la même page (PT3 à PT5,
+ * 4.3-c), « + Étape | ▾ » et « + » entre deux étapes (PT6, PT7, 4.3-e), le schéma et l'insertion sur
+ * un lien (PT11, 4.3-b bis), le chemin suivi après exécution (4.3-d).
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
@@ -11,9 +12,12 @@ import { AUTOSAVE_MS, useWorkbenchStore } from "@/stores/workbench";
 import type { Flow } from "@/types/ipc";
 
 import { PETSTORE_OPERATIONS, PETSTORE_SOURCE } from "../fakeContracts";
-import type { FakeCore } from "../fakeCore";
-import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { installFakeCore, type FakeCore } from "../fakeCore";
+import { tab, zonesIn } from "../fakeWindows";
+import { newRequest } from "../fakeWorkbench";
+import { BOUTIQUE_TESTS, boutiqueSnapshot } from "../fixtures";
+import { type AppWrapper, mountApp } from "../mountApp";
+import { click, openEditorTab, openProject } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -61,65 +65,144 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-describe("test en liste (4.3-a, 4.2-a)", () => {
-  it("numérote toutes les étapes ; la suite n'est écrite que si ce n'est pas la ligne suivante", async () => {
-    await openTest();
-    const tab = page().get(".test");
-    // 4.2-a : ni « 3 étapes », ni résumé, ni note sous la liste (T10, X3).
-    expect(tab.find(".test__counts").exists()).toBe(false);
-    expect(tab.text()).not.toContain("chacune dit où l'on va ensuite");
-    expect(tab.text()).not.toContain("Les étapes s'exécutent dans l'ordre");
-    const rows = tab.findAll(".step").map((s) => s.text().replace(/\s+/g, " "));
-    expect(rows[0]).toContain("1POSTCréer");
-    // Une requête montre son chemin, sa méthode est déjà en tête.
-    expect(tab.findAll(".step__url").map((u) => u.text())).toEqual([
-      "/",
-      "status = 201",
-      "/clients",
+/** Schéma du dernier enregistrement, une fois son délai passé. */
+async function savedFlow(core: FakeCore): Promise<Flow> {
+  await wait(AUTOSAVE_MS + 50);
+  await flushPromises();
+  return core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
+}
+
+/** Texte d'un élément, espaces ramenés à un seul. */
+function flat(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+const TEST_MENU = "Actions du test Clients";
+
+/** Ouvre le « ⋯ » nommé `label` et rend ses entrées. */
+async function menuOf(label: string): Promise<string[]> {
+  await click(page(), `[aria-label="${label}"][aria-haspopup="menu"]`);
+  return page()
+    .findAll(`[role="menu"][aria-label="${label}"] > .menu__item .menu__label`)
+    .map((item) => item.text());
+}
+
+/** Choisit une entrée du « ⋯ » du test. */
+async function pickInMenu(entry: string): Promise<void> {
+  await menuOf(TEST_MENU);
+  await click(page(), '[role="menuitem"]', entry);
+}
+
+/** Étape choisie : son numéro et son nom, dans la liste. */
+function current(): string {
+  const row = page().get('.steps [aria-current="true"]');
+  return row.attributes("aria-label") ?? "";
+}
+
+/** Choisit une étape de la liste d'après son nom. */
+async function choose(name: string): Promise<void> {
+  await click(page(), ".step__name", name);
+}
+
+/** Insère une nature sur le « + » trouvé par `selector`. */
+async function insertOn(selector: string, text: string): Promise<void> {
+  await page().get(selector).trigger("click");
+  await flushPromises();
+  const input = page().get(".picker__input");
+  await input.setValue(text);
+  await input.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+}
+
+describe("les étapes d'un test, en liste (PT2, 4.3-a)", () => {
+  it("dit de chaque étape son numéro, son nom, ce qu'elle fait et où elle va", async () => {
+    await openTest((c) => {
+      const created = c.workbench.requests.get("Clients/creer.yml");
+      if (created)
+        created.extractions = [
+          { name: "clientId", source: "body.id", enabled: true, scope: "runtime" },
+        ];
+    });
+    const list = page().get('ol[aria-label="Étapes du test"]');
+    expect(list.findAll(".step__number").map((n) => n.text())).toEqual(["1", "2", "3"]);
+    expect(list.findAll(".step__name").map((n) => n.text())).toEqual([
+      "Créer",
+      "Client créé ?",
+      "Lister",
     ]);
-    expect(rows[0]).not.toContain("puis");
-    expect(rows[1]).toContain("Condition");
-    expect(rows[1]).toContain("si oui → 3");
-    expect(rows[1]).toContain("sinon → Fin en échec");
-    expect(rows[2]).not.toContain("puis");
-    expect(tab.findAll(".step__number").map((n) => n.text())).toEqual(["1", "2", "3"]);
+    expect(list.findAll(".summary").map((s) => flat(s.text()))).toEqual([
+      "POST /",
+      "Condition status = 201",
+      "GET /clients",
+    ]);
+    // Ce qu'elle donne aux suivantes, et ses suites quand elle en a deux.
+    expect(list.findAll(".step__pills").map((p) => flat(p.text()))).toEqual([
+      "→ clientId",
+      "oui → 3 non → Fin en échec",
+    ]);
   });
 
-  it("⋮⋮ se déplace au clavier ; le brouillon s'enregistre seul (R3)", async () => {
+  it("↑ ↓, Début et Fin passent d'une étape à l'autre ; une seule est dans l'ordre de tabulation", async () => {
+    await openTest();
+    expect(current()).toBe("Étape 1 : Créer");
+    const row = (): Element | null => document.activeElement;
+    page().get<HTMLElement>('[data-step="r:creer.yml"]').element.focus();
+    const press = async (key: string): Promise<void> => {
+      row()?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      await flushPromises();
+    };
+    await press("ArrowDown");
+    expect(current()).toBe("Étape 2 : Client créé ?");
+    expect(row()?.getAttribute("data-step")).toBe("c");
+    await press("End");
+    expect(current()).toBe("Étape 3 : Lister");
+    await press("Home");
+    expect(current()).toBe("Étape 1 : Créer");
+    expect(
+      page()
+        .findAll(".steps .step__row")
+        .map((r) => r.attributes("tabindex")),
+    ).toEqual(["0", "-1", "-1"]);
+  });
+
+  it("Alt+↑ et Alt+↓ la déplacent ; le brouillon s'enregistre seul (R8)", async () => {
     const core = await openTest();
-    const handle = page().get('[data-step-handle="r:lister.yml"]');
-    await handle.trigger("keydown", { key: "ArrowUp" });
-    await wait(AUTOSAVE_MS + 50);
-    await flushPromises();
-    const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
-    expect(saved.steps.map((s) => s.id)).toEqual(["r:creer.yml", "r:lister.yml", "c"]);
+    const row = page().get('[data-step="r:lister.yml"]');
+    await row.trigger("keydown", { key: "ArrowUp", altKey: true });
+    expect((await savedFlow(core)).steps.map((s) => s.id)).toEqual([
+      "r:creer.yml",
+      "r:lister.yml",
+      "c",
+    ]);
+    // La même chose sans clavier ni glisser : « Monter » et « Descendre » du « ⋯ » de l'étape.
+    await choose("Client créé ?");
+    const entries = await menuOf("Actions de l'étape Client créé ?");
+    expect(entries).toEqual(["Renommer", "Monter", "Descendre", "Supprimer l'étape"]);
+    await click(page(), '[role="menuitem"]', "Monter");
+    expect((await savedFlow(core)).steps.map((s) => s.id)).toEqual([
+      "r:creer.yml",
+      "c",
+      "r:lister.yml",
+    ]);
   });
 });
 
-describe("onglet du test (4.2-a ; T5, T9, T10, X8)", () => {
-  it("en-tête commun : TEST, parent, titre modifiable, pastille juste avant « ▶ Exécuter le test », ⋯", async () => {
+describe("la barre du test (PT1, PT14 ; T5, T9, T10)", () => {
+  it("son dossier, son nom, « ⋯ » puis un seul bouton plein : « ▶ Exécuter » (R3)", async () => {
     const core = await openTest();
-    const head = page().get(".test__title-row");
-    expect(head.get(".test__badge").text()).toBe("TEST");
-    expect(head.get(".test__crumbs").text()).toBe("Référentiel de tests ›");
-    const children = head.findAll(":scope > *");
-    const chip = children.findIndex((el) => el.find(".chip").exists());
-    const run = children.findIndex((el) => el.text().includes("Exécuter le test"));
-    expect(chip).toBeGreaterThan(0);
-    expect(run).toBe(chip + 1);
-    expect(children[run]?.classes()).toContain("button--primary");
-    // Un seul bouton plein, et plus de « + Étape ▾ » dans l'en-tête.
+    const bar = page().get(".test__bar");
+    expect(bar.get(".test__crumb").text()).toBe("Référentiel de tests ›");
+    const buttons = bar.findAll("button");
+    expect(buttons.at(-1)?.text()).toBe("▶ Exécuter le test");
+    expect(buttons.at(-2)?.attributes("aria-label")).toBe(TEST_MENU);
     expect(page().findAll(".test .button--primary")).toHaveLength(1);
-    expect(head.text()).not.toContain("+ Étape");
-    await click(page(), '.test [aria-label="Plus d\'actions sur le test"]');
-    expect(
-      page()
-        .findAll('[role="menu"][aria-label="Plus d\'actions sur le test"] [role="menuitem"]')
-        .map((i) => i.text()),
-    ).toEqual(["Copier la commande"]);
+    expect(buttons.at(-1)?.classes()).toContain("button--primary");
+    // « Envoyer » de l'étape montrée est en contour.
+    expect(page().get(".test .editor__send").classes()).not.toContain("button--primary");
 
-    // Le titre se valide par Entrée, par la même commande que « Renommer » (T5).
-    const title = page().get<HTMLInputElement>(".test__title input");
+    // Le titre se valide par Entrée, par la même commande que « Renommer » (T5) ; l'onglet et ses
+    // étapes suivent, sans relire la page.
+    const title = bar.get<HTMLInputElement>(".test__title input");
     expect(title.attributes("aria-label")).toBe("Nom du test");
     expect(title.element.value).toBe("Clients");
     await title.setValue("Clients VIP");
@@ -130,12 +213,34 @@ describe("onglet du test (4.2-a ; T5, T9, T10, X8)", () => {
       path: "Clients",
       name: "Clients VIP",
     });
+    expect(page().get(".zone__tab--active").text()).toContain("Clients VIP");
+    expect(
+      page()
+        .findAll(".step__name")
+        .map((n) => n.text()),
+    ).toEqual(["Créer", "Client créé ?", "Lister"]);
   });
 
-  it("les étiquettes du test s'écrivent dans son dossier (T9)", async () => {
+  it("« ⋯ » range le reste, chaque commande sous son nom", async () => {
     const core = await openTest();
-    await click(page(), '.test__tags [aria-label="Ajouter une étiquette"]');
+    expect(await menuOf(TEST_MENU)).toEqual([
+      "Voir en schéma",
+      "Propriétés",
+      "Qualité",
+      "Étiquettes…",
+      "Si une étape échoue",
+      "Copier la commande",
+    ]);
+    await click(page(), '[role="menuitem"]', "Copier la commande");
+    expect(core.calls.some((c) => c.cmd === "cli_command")).toBe(true);
+  });
+
+  it("les étiquettes s'y ajoutent sur place et s'écrivent dans son dossier (T9)", async () => {
+    const core = await openTest();
+    expect(page().find(".test__tags input").exists()).toBe(false);
+    await pickInMenu("Étiquettes…");
     const input = page().get<HTMLInputElement>(".test__tags input");
+    expect(document.activeElement).toBe(input.element);
     await input.setValue("parcours");
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
@@ -145,63 +250,34 @@ describe("onglet du test (4.2-a ; T5, T9, T10, X8)", () => {
     });
   });
 
-  it("onglets Étapes et Propriétés au clavier, « Liste · Schéma » au bout", async () => {
+  it("« Propriétés » et « Qualité » prennent la place des étapes, « ‹ Étapes » y ramène", async () => {
     await openTest();
-    const tabs = page().findAll('.test__tabs [role="tab"]');
-    expect(tabs.map((t) => t.text())).toEqual(["Étapes", "Propriétés", "Qualité"]);
-    expect(tabs.map((t) => t.attributes("tabindex"))).toEqual(["0", "-1", "-1"]);
-    expect(page().get('.test__bar [aria-label="Affichage des étapes"]').text()).toContain(
-      "ListeSchéma",
-    );
-    (tabs[0]?.element as HTMLElement).focus();
-    await tabs[0]?.trigger("keydown", { key: "ArrowRight" });
-    await flushPromises();
-    expect(document.activeElement?.textContent.trim()).toBe("Propriétés");
-    await click(page(), ".test__tab", "Propriétés");
+    await pickInMenu("Propriétés");
+    expect(page().get(".test__page-title").text()).toBe("Propriétés");
     expect(page().find(".test .props").exists()).toBe(true);
     expect(page().find(".test .steps").exists()).toBe(false);
+    // La barre reste : le test s'exécute de là.
+    expect(page().get(".test__bar").text()).toContain("Exécuter");
+    await click(page(), ".test button", "‹ Étapes");
+    expect(document.activeElement?.getAttribute("data-step")).toBe("r:creer.yml");
+    await pickInMenu("Qualité");
+    expect(page().get(".test__page-title").text()).toBe("Qualité");
   });
 
-  it("un seul « + Étape ▾ » sous la liste, et « + » entre deux étapes qui se suivent (T10)", async () => {
+  it("« Si une étape échoue » se choisit dans « ⋯ »", async () => {
     const core = await openTest();
-    expect(page().findAll(".test__quick")).toHaveLength(0);
-    expect(
-      page()
-        .findAll(".test button")
-        .filter((b) => b.text().includes("+ Étape")),
-    ).toHaveLength(1);
-    // Créer → condition → Lister : deux liens qui vont à la ligne suivante.
-    const plus = page().findAll(".steps__insert");
-    expect(plus.map((b) => b.attributes("aria-label"))).toEqual([
-      "Insérer une étape entre l'étape 1 et l'étape 2",
-      "Insérer une étape entre l'étape 2 et l'étape 3",
+    await pickInMenu("Si une étape échoue");
+    const choices = page().findAll('.menu__list--sub [role="menuitemradio"]');
+    expect(choices.map((c) => c.get(".menu__label").text())).toEqual([
+      "Arrêter le test",
+      "Continuer",
     ]);
-    await plus[0]?.trigger("click");
-    await flushPromises();
-    const input = page().get(".steps__picker .picker__input");
-    expect(document.activeElement).toBe(input.element);
-    // Échap ferme le choix et rend le focus au « + ».
-    await input.trigger("keydown", { key: "Escape" });
-    await flushPromises();
-    expect(page().find(".steps__picker").exists()).toBe(false);
-    expect(document.activeElement).toBe(page().findAll(".steps__insert")[0]?.element);
-    await page().findAll(".steps__insert")[0]?.trigger("click");
-    await flushPromises();
-    const again = page().get(".steps__picker .picker__input");
-    await again.setValue("vari");
-    await again.trigger("keydown", { key: "Enter" });
-    await flushPromises();
-    expect(core.calls.find((c) => c.cmd === "flow_add_step")?.args).toMatchObject({
-      path: "Clients",
-      kind: "variable",
-      placement: { kind: "link", after: "r:creer.yml", otherwise: false },
-    });
-    // L'étape insérée est choisie, « à configurer », et son insertion s'annule.
-    expect(page().get(".panel").text()).toContain("à configurer");
-    expect(page().findAll(".step")).toHaveLength(4);
+    expect(choices.map((c) => c.attributes("aria-checked"))).toEqual(["true", "false"]);
+    await choices[1]?.trigger("click");
+    expect((await savedFlow(core)).onFailure).toBe("continue");
   });
 
-  it("« ▶ Exécuter le test » reste dans l'onglet : code et durée sur les étapes, lien vers le run (T10, E9)", async () => {
+  it("« ▶ Exécuter » reste dans la page : code sur les étapes, verdict en lien vers le run (E9)", async () => {
     const core = await openTest((c) => {
       c.workbench.now = Date.now();
     });
@@ -210,130 +286,18 @@ describe("onglet du test (4.2-a ; T5, T9, T10, X8)", () => {
     expect(core.calls.find((c) => c.cmd === "run_start")?.args).toMatchObject({
       folder: "Clients",
     });
-    // Le run ne remplace pas l'onglet du test et n'en ouvre pas d'autre.
+    // Le run ne remplace pas la page du test et n'ouvre pas d'onglet.
     expect(page().findAll(".zone__tab-button")).toHaveLength(tabsBefore);
     expect(page().find(".test").exists()).toBe(true);
-    const marks = page()
-      .findAll(".step__mark")
-      .map((m) => m.text());
-    expect(marks[0]).toBe("✓ 200 · 12 ms, réussie");
+    expect(page().findAll(".step__mark")[0]?.text()).toMatch(/^✓ 200/);
     const last = page().get("button.test__last");
-    expect(last.text()).toBe("✓ Réussi à l'instant");
-    expect(last.attributes("aria-label")).toBe("✓ Réussi à l'instant, voir le run");
-    // ⋯ propose aussi « Dernier run ».
-    await click(page(), '.test [aria-label="Plus d\'actions sur le test"]');
-    expect(
-      page()
-        .findAll('[role="menu"][aria-label="Plus d\'actions sur le test"] [role="menuitem"]')
-        .map((i) => i.text()),
-    ).toEqual(["Dernier run", "Copier la commande"]);
+    expect(flat(last.text())).toBe("✓ Réussi à l'instant, voir le run");
+    // « ⋯ » propose aussi « Dernier run ».
+    expect(await menuOf(TEST_MENU)).toContain("Dernier run");
     await page().trigger("keydown", { key: "Escape" });
-    // Le lien ouvre l'onglet du run.
     await last.trigger("click");
     await flushPromises();
     expect(page().find(".run").exists()).toBe(true);
-  });
-});
-
-describe("une seule numérotation, code des étapes, « Si une étape échoue » (4.2-a)", () => {
-  it("la barre latérale et la barre des étapes numérotent comme l'onglet du test", async () => {
-    await openTest();
-    // « Lister » est l'étape 3 : la condition compte, comme dans la liste du test.
-    const row = page()
-      .findAll('[role="treeitem"]')
-      .find((r) => r.text().includes("Lister"));
-    expect(row?.get(".row__step").text()).toBe("3");
-    expect(row?.get(".row__step").attributes("aria-label")).toBe("Étape 3");
-    await row?.trigger("click");
-    await flushPromises();
-    const count = page().get('.editor .steps [aria-current="step"]');
-    expect(count.text()).toContain("3/3");
-    expect(count.text()).toContain("Étape 3 sur 3");
-  });
-
-  it("la barre latérale montre toutes les étapes du test, pas seulement les requêtes", async () => {
-    await openTest();
-    const test = page()
-      .findAll('[role="treeitem"]')
-      .find((r) => r.attributes("data-path") === "Clients");
-    const group = test?.element.closest("li")?.querySelector('[role="group"]');
-    const steps = Array.from(group?.querySelectorAll('[role="treeitem"]') ?? []).map((r) =>
-      r.textContent.replace(/\s+/g, " ").trim(),
-    );
-    // La condition a sa ligne, à son numéro, entre les deux requêtes.
-    expect(steps.map((s) => s.slice(0, 1))).toEqual(["1", "2", "3"]);
-    expect(steps[1]).toContain("Client créé ?");
-    // Un clic ouvre le test, l'étape choisie.
-    const condition = page()
-      .findAll('[role="treeitem"]')
-      .find((r) => r.text().includes("Client créé ?"));
-    await condition?.trigger("click");
-    await flushPromises();
-    expect(page().get(".test__sr").text()).toBe("Étape choisie : Condition");
-  });
-
-  it("au clavier, une étape du test porte l'arrêt de tabulation et Gauche revient au test", async () => {
-    await openTest();
-    const condition = page()
-      .findAll('[role="treeitem"]')
-      .find((r) => r.text().includes("Client créé ?"));
-    const test = page()
-      .findAll('[role="treeitem"]')
-      .find((r) => r.attributes("data-path") === "Clients");
-    // Bas depuis l'étape 1 atteint la condition.
-    const first = page()
-      .findAll('[role="treeitem"]')
-      .find((r) => r.text().includes("Créer"));
-    (first?.element as HTMLElement).focus();
-    await first?.trigger("keydown", { key: "ArrowDown" });
-    expect(document.activeElement).toBe(condition?.element);
-    await flushPromises();
-    // Elle garde l'arrêt de tabulation (Maj+Tab puis Tab y revient).
-    expect(condition?.attributes("tabindex")).toBe("0");
-    await condition?.trigger("keydown", { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(test?.element);
-  });
-
-  it("Ctrl+N sur une étape du test y ajoute une étape ; supprimée, elle rend l'arrêt", async () => {
-    const core = await openTest();
-    const condition = (): HTMLElement | undefined =>
-      page()
-        .findAll('[role="treeitem"]')
-        .find((r) => r.text().includes("Client créé ?"))?.element as HTMLElement | undefined;
-    condition()?.focus();
-    await flushPromises();
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true }));
-    await flushPromises();
-    expect(core.calls.find((c) => c.cmd === "tree_add_step")?.args).toMatchObject({
-      test: "Clients",
-    });
-    // La condition supprimée, une ligne montrée reprend l'arrêt de tabulation.
-    condition()?.focus();
-    condition()?.click();
-    await flushPromises();
-    await click(page(), ".panel button", "Supprimer l'étape");
-    await flushPromises();
-    expect(condition()).toBeUndefined();
-    expect(page().findAll('[role="treeitem"][tabindex="0"]')).toHaveLength(1);
-  });
-
-  it("une étape ajoutée dans l'onglet du test renumérote la barre latérale", async () => {
-    await openTest();
-    // Un template inséré entre « Créer » et la condition : « Lister » passe à l'étape 4.
-    await page().findAll(".steps__insert")[0]?.trigger("click");
-    await flushPromises();
-    const input = page().get(".steps__picker .picker__input");
-    await input.setValue("templ");
-    await input.trigger("keydown", { key: "Enter" });
-    await flushPromises();
-    const lister = page()
-      .findAll('[role="treeitem"]')
-      .find((r) => r.text().includes("Lister"));
-    expect(lister?.get(".row__step").text()).toBe("4");
-    const names = page()
-      .findAll('[role="treeitem"] .row__step')
-      .map((n) => n.text());
-    expect(names).toEqual(["1", "2", "3", "4"]);
   });
 
   it("sans run, la marque d'une étape porte le code de sa dernière exécution", async () => {
@@ -344,43 +308,181 @@ describe("une seule numérotation, code des étapes, « Si une étape échoue »
     expect(
       page()
         .findAll(".step__mark")
-        .map((m) => m.text()),
+        .map((m) => flat(m.text())),
     ).toEqual(["✓ 201, réussie", "✕, en échec"]);
-  });
-
-  it("« Si une étape échoue » est un choix segmenté, aux flèches comme au clic", async () => {
-    const core = await openTest();
-    const group = page().get('.test [role="radiogroup"]');
-    expect(
-      page()
-        .get(`#${group.attributes("aria-labelledby") ?? ""}`)
-        .text(),
-    ).toBe("Si une étape échoue");
-    const radios = () => page().findAll('.test [role="radio"]');
-    expect(radios().map((r) => r.text())).toEqual(["Arrêter le test", "Continuer"]);
-    expect(radios().map((r) => r.attributes("aria-checked"))).toEqual(["true", "false"]);
-    expect(radios().map((r) => r.attributes("tabindex"))).toEqual(["0", "-1"]);
-    (radios()[0]?.element as HTMLElement).focus();
-    await radios()[0]?.trigger("keydown", { key: "ArrowRight" });
-    await flushPromises();
-    expect(radios().map((r) => r.attributes("aria-checked"))).toEqual(["false", "true"]);
-    expect(document.activeElement?.textContent.trim()).toBe("Continuer");
-    await wait(AUTOSAVE_MS + 50);
-    await flushPromises();
-    const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
-    expect(saved.onFailure).toBe("continue");
-    await radios()[1]?.trigger("keydown", { key: "Home" });
-    await flushPromises();
-    expect(radios().map((r) => r.attributes("aria-checked"))).toEqual(["true", "false"]);
-    await click(page(), '.test [role="radio"]', "Continuer");
-    expect(radios()[1]?.attributes("aria-checked")).toBe("true");
   });
 });
 
-describe("ajouter une étape (4.3-e) et la configurer (4.3-c)", () => {
-  it("« + Étape ▾ » cherche une nature au clavier, l'ajoute et ouvre son panneau", async () => {
+describe("l'étape choisie, dans la même page (PT3 à PT5, R1, R2, R5)", () => {
+  it("une requête y a son éditeur et sa réponse, sans autre onglet", async () => {
     const core = await openTest();
-    await click(page(), ".test button", "+ Étape ▾");
+    expect(current()).toBe("Étape 1 : Créer");
+    const detail = page().get(".test__detail");
+    expect(detail.get<HTMLInputElement>('[aria-label="Nom de l\'étape"]').element.value).toBe(
+      "Créer",
+    );
+    expect(detail.get(".editor__number").text()).toBe("1");
+    expect(detail.find('[role="tablist"][aria-label="Réponse"]').exists()).toBe(true);
+    // Corrigée sur place, envoyée, puis le test entier : la page n'a pas changé.
+    await detail.get(".editor__url").setValue("{{baseUrl}}/clients");
+    await click(page(), ".test__detail button", "Envoyer");
+    expect(core.calls.find((c) => c.cmd === "request_send")?.args).toMatchObject({
+      path: "Clients/creer.yml",
+    });
+    await click(page(), ".test button", "Exécuter le test");
+    expect(page().findAll(".zone__tab-button")).toHaveLength(1);
+    expect(core.workbench.requests.get("Clients/creer.yml")?.url).toBe("{{baseUrl}}/clients");
+  });
+
+  it("ouverte depuis la barre latérale, une étape ouvre son test, elle choisie", async () => {
+    const core = await openTest();
+    const rows = (): string[] =>
+      page()
+        .findAll('.sidebar [role="treeitem"][aria-selected="true"]')
+        .map((r) => flat(r.text()));
+    // Aucune étape choisie : le test est la ligne mise en avant.
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain("Clients");
+    await click(page(), '[role="treeitem"]', "Lister");
+    expect(page().findAll(".zone__tab-button")).toHaveLength(1);
+    expect(current()).toBe("Étape 3 : Lister");
+    expect(rows()).toEqual(["3Lister"]);
+    const call = core.calls.filter((c) => c.cmd === "layout_open_selection").at(-1);
+    expect(call?.args).toMatchObject({
+      content: { kind: "test", path: "Clients" },
+      step: { kind: "request", path: "Clients/lister.yml" },
+    });
+    // Une étape d'une autre nature aussi, depuis sa ligne.
+    await click(page(), '[role="treeitem"]', "Client créé ?");
+    expect(current()).toBe("Étape 2 : Client créé ?");
+    expect(rows()).toEqual(["2Client créé ?"]);
+  });
+
+  it("choisie, elle le reste pendant une exécution ; sinon la première en échec est montrée", async () => {
+    await openTest((c) => {
+      c.workbench.runStatus.set("Clients/lister.yml", "failed");
+      c.workbench.runCodes.set("Clients/lister.yml", 500);
+    });
+    await click(page(), ".test button", "Exécuter le test");
+    expect(current()).toBe("Étape 3 : Lister");
+    await choose("Créer");
+    await click(page(), ".test button", "Exécuter le test");
+    expect(current()).toBe("Étape 1 : Créer");
+  });
+
+  it("l'onglet d'une requête qui est une étape devient celui de son test (R2)", async () => {
+    // L'onglet gardé par une version d'avant : la requête y est encore seule.
+    const core = installFakeCore(boutiqueSnapshot());
+    core.workbench.folders.add("Clients");
+    core.workbench.requests.set("Clients/creer.yml", newRequest("Créer", { method: "POST" }));
+    core.workbench.requests.set("Clients/lister.yml", newRequest("Lister"));
+    core.workbench.flows.set("Clients", structuredClone(FLOW));
+    const main = core.windows.windows[0]?.layout;
+    const zone = main ? zonesIn(main.root)[0] : undefined;
+    const path = "Clients/lister.yml";
+    const restored = tab({ kind: "request", projectId: BOUTIQUE_TESTS, path });
+    zone?.tabs.push(restored);
+    if (zone) zone.activeTab = restored.id;
+    app = await mountApp();
+    expect(
+      page()
+        .findAll(".zone__tab-button")
+        .map((t) => flat(t.text())),
+    ).toEqual(["TESTClients"]);
+    expect(current()).toBe("Étape 3 : Lister");
+  });
+
+  it("la barre latérale montre toutes les étapes du test, numérotées comme la page", async () => {
+    await openTest();
+    const test = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.attributes("data-path") === "Clients");
+    const group = test?.element.closest("li")?.querySelector('[role="group"]');
+    const steps = Array.from(group?.querySelectorAll('[role="treeitem"]') ?? []);
+    // La condition a sa ligne, à son numéro, entre les deux requêtes.
+    expect(steps.map((s) => s.querySelector(".row__step")?.textContent)).toEqual(["1", "2", "3"]);
+    expect(steps[1]?.textContent).toContain("Client créé ?");
+    expect(steps[2]?.querySelector(".row__step")?.getAttribute("aria-label")).toBe("Étape 3");
+  });
+
+  it("au clavier, une étape du test porte l'arrêt de tabulation et Gauche revient au test", async () => {
+    await openTest();
+    const row = (name: string) =>
+      page()
+        .findAll('[role="treeitem"]')
+        .find((r) => r.text().includes(name));
+    // Bas depuis l'étape 1 atteint la condition.
+    (row("Créer")?.element as HTMLElement).focus();
+    await row("Créer")?.trigger("keydown", { key: "ArrowDown" });
+    expect(document.activeElement).toBe(row("Client créé ?")?.element);
+    await flushPromises();
+    // Elle garde l'arrêt de tabulation (Maj+Tab puis Tab y revient).
+    expect(row("Client créé ?")?.attributes("tabindex")).toBe("0");
+    await row("Client créé ?")?.trigger("keydown", { key: "ArrowLeft" });
+    expect(document.activeElement?.getAttribute("data-path")).toBe("Clients");
+  });
+
+  it("supprimer une étape se défait par « Annuler » ; la barre latérale garde un arrêt (ER1)", async () => {
+    const core = await openTest();
+    const condition = (): HTMLElement | undefined =>
+      page()
+        .findAll('[role="treeitem"]')
+        .find((r) => r.text().includes("Client créé ?"))?.element as HTMLElement | undefined;
+    condition()?.focus();
+    condition()?.click();
+    await flushPromises();
+    await menuOf("Actions de l'étape Client créé ?");
+    await click(page(), '[role="menuitem"]', "Supprimer l'étape");
+    expect(core.calls.find((c) => c.cmd === "flow_remove_step")?.args).toMatchObject({
+      path: "Clients",
+      step: "c",
+    });
+    expect(page().findAll(".step")).toHaveLength(2);
+    expect(condition()).toBeUndefined();
+    expect(page().findAll('[role="treeitem"][tabindex="0"]')).toHaveLength(1);
+    // Sa voisine est montrée, et « Annuler » la rend à sa place.
+    expect(current()).toBe("Étape 2 : Lister");
+    expect(page().get(".toast").text()).toContain("« Client créé ? » supprimée.");
+    await click(page(), ".toast button", "Annuler");
+    expect(
+      page()
+        .findAll(".step__name")
+        .map((n) => n.text()),
+    ).toEqual(["Créer", "Client créé ?", "Lister"]);
+    expect(current()).toBe("Étape 2 : Client créé ?");
+  });
+});
+
+describe("ajouter une étape (PT6, PT7, 4.3-e) et la régler (4.3-c)", () => {
+  it("« + Étape » ajoute une requête, le curseur dans son adresse", async () => {
+    const core = await openTest();
+    await click(page(), ".test button", "+ Étape");
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_add_step")?.args).toMatchObject({
+      test: "Clients",
+    });
+    expect(page().findAll(".step")).toHaveLength(4);
+    expect(current()).toContain("Étape 4");
+    expect(document.activeElement).toBe(page().get(".test__detail .editor__url").element);
+  });
+
+  it("Ctrl+N sur une étape de la barre latérale en ajoute une", async () => {
+    const core = await openTest();
+    const condition = page()
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Client créé ?"))?.element as HTMLElement;
+    condition.focus();
+    await flushPromises();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true }));
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "tree_add_step")?.args).toMatchObject({
+      test: "Clients",
+    });
+  });
+
+  it("« ▾ » cherche une autre nature au clavier et ouvre sa définition", async () => {
+    const core = await openTest();
+    await click(page(), '.test [aria-label="Choisir une autre nature d\'étape"]');
     const input = page().get(".picker__input");
     expect(document.activeElement).toBe(input.element);
     await input.setValue("scri");
@@ -392,52 +494,76 @@ describe("ajouter une étape (4.3-e) et la configurer (4.3-c)", () => {
       placement: { kind: "end" },
     });
     const panel = page().get(".panel");
-    expect(panel.text()).toContain("Étape · Script");
-    expect(panel.text()).toContain("à configurer");
-    expect(panel.text()).toContain("vars — variables du test");
-    // Le code s'écrit dans le panneau et part à l'enregistrement.
-    await panel.get(".panel__code").setValue("assert(response.status === 201);");
-    await wait(AUTOSAVE_MS + 50);
-    await flushPromises();
-    const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
-    const script = saved.steps.at(-1);
+    expect(panel.get(".panel__number").text()).toBe("4");
+    expect(panel.get(".panel__kind").text()).toBe("Script");
+    expect(panel.get("dl").text()).toContain("variables du test");
+    // Le code s'écrit dans la page et part à l'enregistrement.
+    await panel.get(".def__code").setValue("assert(response.status === 201);");
+    const script = (await savedFlow(core)).steps.at(-1);
     expect(script?.kind === "script" && script.code).toBe("assert(response.status === 201);");
+  });
+
+  it("« + » entre deux étapes qui se suivent insère à cet endroit ; Échap y ramène", async () => {
+    const core = await openTest();
+    // Créer → condition → Lister : deux liens qui vont à la ligne suivante.
+    const plus = () => page().findAll(".steps__insert");
+    expect(plus().map((b) => b.attributes("aria-label"))).toEqual([
+      "Insérer une étape entre l'étape 1 et l'étape 2",
+      "Insérer une étape entre l'étape 2 et l'étape 3",
+    ]);
+    await plus()[0]?.trigger("click");
+    await flushPromises();
+    const input = page().get(".picker__input");
+    expect(document.activeElement).toBe(input.element);
+    await input.trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(page().find(".picker").exists()).toBe(false);
+    expect(document.activeElement).toBe(plus()[0]?.element);
+    await insertOn('[data-insert-after="r:creer.yml"]', "vari");
+    expect(core.calls.find((c) => c.cmd === "flow_add_step")?.args).toMatchObject({
+      path: "Clients",
+      kind: "variable",
+      placement: { kind: "link", after: "r:creer.yml", otherwise: false },
+    });
+    // L'étape insérée est choisie, et son insertion s'annule.
+    expect(page().findAll(".step")).toHaveLength(4);
+    expect(page().get(".panel__kind").text()).toBe("Variable");
+    const name = page().get<HTMLInputElement>('[aria-label="Nom de l\'étape"]').element.value;
+    expect(await menuOf(`Actions de l'étape ${name}`)).toContain("Annuler l'insertion");
+    // La barre latérale suit la numérotation.
+    expect(
+      page()
+        .findAll('[role="treeitem"] .row__step')
+        .map((n) => n.text()),
+    ).toEqual(["1", "2", "3", "4"]);
   });
 
   it("une frappe pendant la relecture de l'arborescence est gardée et enregistrée (4.2-a)", async () => {
     const core = await openTest();
-    await click(page(), ".test button", "+ Étape ▾");
-    const input = page().get(".picker__input");
-    await input.setValue("scri");
-    await input.trigger("keydown", { key: "Enter" });
-    await flushPromises();
-    // L'arborescence est relue (enregistrement du schéma, autre fenêtre) : l'onglet relit le test
+    await insertOn('.test [aria-label="Choisir une autre nature d\'étape"]', "scri");
+    // L'arborescence est relue (enregistrement du schéma, autre fenêtre) : la page relit le test
     // pendant que le code se tape.
     const release = core.holdNext("test_read");
     const workbench = useWorkbenchStore();
-    const projectId = Object.keys(workbench.trees)[0] ?? "";
-    await workbench.refreshTree(projectId);
+    await workbench.refreshTree(Object.keys(workbench.trees)[0] ?? "");
     await flushPromises();
-    await page().get(".panel__code").setValue("vars.set('a', 1);");
+    await page().get(".def__code").setValue("vars.set('a', 1);");
     release();
     await flushPromises();
-    expect((page().get(".panel__code").element as HTMLTextAreaElement).value).toBe(
-      "vars.set('a', 1);",
-    );
-    await wait(AUTOSAVE_MS + 50);
-    await flushPromises();
-    const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
-    const script = saved.steps.at(-1);
+    expect(page().get<HTMLTextAreaElement>(".def__code").element.value).toBe("vars.set('a', 1);");
+    const script = (await savedFlow(core)).steps.at(-1);
     expect(script?.kind === "script" && script.code).toBe("vars.set('a', 1);");
   });
 
-  it("un enregistrement refusé garde le brouillon quand l'arborescence est relue", async () => {
+  it("un enregistrement refusé garde le brouillon et le dit ; l'onglet ne se ferme pas (PT16)", async () => {
     const core = await openTest();
-    await click(page(), ".step__name", "Client créé ?");
+    await choose("Client créé ?");
+    const value = () => page().get<HTMLInputElement>('.panel [aria-label="Valeur"]');
     core.failNext("flow_save", { kind: "invalidRequest", message: "Refusé." });
-    await page().get('.panel [aria-label="Valeur"]').setValue("999");
+    await value().setValue("999");
     await wait(AUTOSAVE_MS + 50);
     await flushPromises();
+    expect(page().get(".test__bar .save-state").text()).toContain("Non enregistré");
     const reads = core.calls.filter((c) => c.cmd === "test_read").length;
     // L'enregistrement est retenté avant la relecture, et refusé encore.
     core.failNext("flow_save", { kind: "invalidRequest", message: "Refusé." });
@@ -446,49 +572,48 @@ describe("ajouter une étape (4.3-e) et la configurer (4.3-c)", () => {
     await flushPromises();
     // Le brouillon refusé n'est pas remplacé par la version enregistrée.
     expect(core.calls.filter((c) => c.cmd === "test_read").length).toBe(reads);
-    expect((page().get('.panel [aria-label="Valeur"]').element as HTMLInputElement).value).toBe(
-      "999",
+    expect(value().element.value).toBe("999");
+    // Fermer l'enregistre d'abord : refusé, l'onglet reste et la raison se lit.
+    core.failNext("flow_save", { kind: "invalidRequest", message: "Refusé." });
+    await click(page(), '[aria-label="Fermer Clients"]');
+    expect(page().find(".test").exists()).toBe(true);
+    expect(page().get(".toast--error").text()).toContain(
+      "Le schéma de « Clients » n'est pas enregistré",
     );
+    await click(page(), '[aria-label="Fermer Clients"]');
+    expect(page().find(".test").exists()).toBe(false);
+    const saved = core.workbench.flows.get("Clients")?.steps[1];
+    expect(saved?.kind === "condition" && saved.check.value).toBe(999);
+  });
+
+  it("fermer l'onglet enregistre l'étape en cours de modification (PT16)", async () => {
+    const core = await openTest();
+    await page().get(".test__detail .editor__url").setValue("{{baseUrl}}/nouveaux");
+    // Une modification rend l'aperçu permanent, et l'onglet la signale.
+    await flushPromises();
+    await click(page(), '[aria-label="Fermer Clients"]');
+    expect(core.workbench.requests.get("Clients/creer.yml")?.url).toBe("{{baseUrl}}/nouveaux");
+    expect(page().find(".test").exists()).toBe(false);
   });
 
   it("une condition se règle : cible, valeur, si oui et sinon", async () => {
     const core = await openTest();
-    await click(page(), ".step__name", "Client créé ?");
+    await choose("Client créé ?");
     const panel = page().get(".panel");
     await panel.get('[aria-label="Valeur"]').setValue("200");
-    const selects = panel.findAll("select");
-    // Dernier « sinon » : Fin ✓.
-    const otherwise = selects.find((s) =>
-      s.element.closest("label")?.textContent.includes("sinon"),
-    );
-    await otherwise?.setValue("end");
-    await wait(AUTOSAVE_MS + 50);
-    await flushPromises();
-    const saved = core.calls.filter((c) => c.cmd === "flow_save").at(-1)?.args.flow as Flow;
-    const condition = saved.steps[1];
+    const label = panel.findAll("label").find((l) => l.text() === "Sinon, aller à");
+    await panel.get(`#${label?.attributes("for") ?? ""}`).setValue("end");
+    const condition = (await savedFlow(core)).steps[1];
     expect(condition?.kind === "condition" && condition.check.value).toBe(200);
     expect(condition?.kind === "condition" && condition.otherwise).toBe("end");
   });
-
-  it("« Supprimer l'étape » passe par le cœur, qui reconnecte les liens", async () => {
-    const core = await openTest();
-    await click(page(), ".step__name", "Client créé ?");
-    await click(page(), ".panel button", "Supprimer l'étape");
-    expect(core.calls.find((c) => c.cmd === "flow_remove_step")?.args).toMatchObject({
-      path: "Clients",
-      step: "c",
-    });
-    expect(page().findAll(".step")).toHaveLength(2);
-  });
 });
 
-describe("test en schéma (4.3-b, 4.3-b bis, 4.3-d)", () => {
-  it("montre Départ, les nœuds et les fins, et insère sur un lien au clavier", async () => {
+describe("test en schéma (PT11, 4.3-b, 4.3-b bis, 4.3-d)", () => {
+  it("montre Départ, les étapes et les fins, et insère sur un lien au clavier", async () => {
     const core = await openTest();
-    const tabs = page().findAll(".test__mode");
-    await tabs[0]?.trigger("keydown", { key: "ArrowRight" });
-    await tabs[1]?.trigger("click");
-    await flushPromises();
+    await pickInMenu("Voir en schéma");
+    expect(page().find(".steps").exists()).toBe(false);
     const nodes = page()
       .findAll(".node")
       .map((n) => n.attributes("aria-label"));
@@ -498,29 +623,23 @@ describe("test en schéma (4.3-b, 4.3-b bis, 4.3-d)", () => {
         .findAll(".cap")
         .map((c) => c.text()),
     ).toEqual(["▶ Départ", "✓ Fin", "✕ Fin en échec"]);
-    const plus = page()
-      .findAll(".edge__plus")
-      .find(
-        (b) =>
-          b.attributes("aria-label") === "Insérer une étape entre « Créer » et « Client créé ? »",
-      );
-    expect(plus).toBeDefined();
-    await plus?.trigger("click");
-    const input = page().get(".board__picker .picker__input");
-    await input.setValue("vari");
-    await input.trigger("keydown", { key: "Enter" });
-    await flushPromises();
+    // L'étape choisie reste à droite, comme dans la liste.
+    await click(page(), ".node", "Client créé ?");
+    expect(page().get(".panel__kind").text()).toBe("Condition");
+    await insertOn('[aria-label="Insérer une étape entre « Créer » et « Client créé ? »"]', "vari");
     expect(core.calls.find((c) => c.cmd === "flow_add_step")?.args).toMatchObject({
       kind: "variable",
       placement: { kind: "link", after: "r:creer.yml", otherwise: false },
     });
     expect(page().findAll(".node")).toHaveLength(4);
-    // L'étape insérée reste choisie, « à configurer », et son insertion s'annule (4.3-b quater).
-    const panel = page().get(".panel");
-    expect(panel.text()).toContain("à configurer");
-    await click(page(), ".panel button", "Annuler l'insertion");
+    // L'étape insérée reste choisie, et son insertion s'annule (4.3-b quater).
+    const name = page().get<HTMLInputElement>('[aria-label="Nom de l\'étape"]').element.value;
+    await menuOf(`Actions de l'étape ${name}`);
+    await click(page(), '[role="menuitem"]', "Annuler l'insertion");
     expect(core.calls.some((c) => c.cmd === "flow_remove_step")).toBe(true);
     expect(page().findAll(".node")).toHaveLength(3);
+    await pickInMenu("Voir en liste");
+    expect(page().findAll(".step")).toHaveLength(3);
   });
 
   it("une requête insérée propose le service, l'opération et les données disponibles (4.3-b quater)", async () => {
@@ -537,22 +656,13 @@ describe("test en schéma (4.3-b, 4.3-b bis, 4.3-d)", () => {
           { name: "client.id", source: "body.id", enabled: true, scope: "runtime" },
         ];
     });
-    await page().findAll(".test__mode")[1]?.trigger("click");
-    await flushPromises();
-    await page()
-      .findAll(".edge__plus")
-      .find((b) => b.attributes("aria-label")?.includes("« Créer » et « Client créé ? »"))
-      ?.trigger("click");
-    const input = page().get(".board__picker .picker__input");
-    await input.setValue("rest");
-    await input.trigger("keydown", { key: "Enter" });
-    await flushPromises();
-    const panel = page().get(".panel");
-    expect(panel.text()).toContain("à configurer");
-    expect(panel.text()).toContain("Après « Créer », puis vers « Client créé ? ».");
-    // Données disponibles à ce point : ce que « Créer » extrait.
-    expect(panel.text()).toContain("client.id de « Créer »");
-    const [service, operation] = panel.findAll("select.panel__select");
+    await pickInMenu("Voir en schéma");
+    await insertOn('[aria-label="Insérer une étape entre « Créer » et « Client créé ? »"]', "rest");
+    const detail = page().get(".test__detail");
+    expect(detail.get(".response__info").text()).toBe(
+      "Choisissez une opération ou écrivez l'adresse, puis envoyez.",
+    );
+    const [service, operation] = detail.findAll("select.operation__select");
     expect(operation?.attributes("disabled")).toBeDefined();
     await service?.setValue("contracts/petstore.yaml");
     expect(
@@ -573,43 +683,46 @@ describe("test en schéma (4.3-b, 4.3-b bis, 4.3-d)", () => {
       contract: "contracts/petstore.yaml",
       operation: "GET /pets",
     });
-    expect(page().get(".panel").text()).toContain("{{baseUrl}}/pets");
+    expect(page().get<HTMLInputElement>(".test__detail .editor__url").element.value).toBe(
+      "{{baseUrl}}/pets",
+    );
+    // L'adresse écrite, le choix ne se propose plus (R9).
+    expect(page().find("select.operation__select").exists()).toBe(false);
+    // « Enchaînement » : ce que « Créer » donne, et l'étape suivante.
+    await openEditorTab(page(), "Enchaînement");
+    const links = page().get(".test__detail .links").text();
+    expect(links).toContain("client.id");
+    expect(links).toContain("Ensuite, aller à");
   });
 
-  it("« Parcourir le catalogue… » de la palette ouvre le catalogue des étapes", async () => {
+  it("« Catalogue… » de la palette ouvre le catalogue des étapes", async () => {
     await openTest();
-    await page().findAll(".test__mode")[1]?.trigger("click");
-    await flushPromises();
-    await click(page(), ".palette button", "Parcourir le catalogue…");
+    await pickInMenu("Voir en schéma");
+    await click(page(), ".palette button", "Catalogue…");
     expect(page().get("h1").text()).toBe("Catalogue des étapes");
   });
 
-  it("un test arrêté dit où, et ouvre la requête de l'étape (4.3-d)", async () => {
+  it("un test arrêté dit où, et montre l'étape en cause (4.3-d)", async () => {
     await openTest();
     await click(page(), ".test button", "Exécuter le test");
-    await click(page(), ".zone__tab-button", "Clients");
-    // Fin du test telle que le cœur la donne : arrêté par « Créer ».
+    // Fin du test telle que le cœur la donne : arrêté par « Lister ».
     const run = Object.values(useWorkbenchStore().runs)[0];
     if (!run) throw new Error("run attendu");
-    run.ends = [{ test: "Clients", passed: false, reason: null, failedStep: "r:creer.yml" }];
-    await page().findAll(".test__mode")[1]?.trigger("click");
-    await flushPromises();
+    run.ends = [{ test: "Clients", passed: false, reason: null, failedStep: "r:lister.yml" }];
+    await pickInMenu("Voir en schéma");
     const stopped = page().get(".diagram__stopped");
-    expect(stopped.text()).toContain("✕ Arrêtée à « Créer »");
-    await click(page(), ".diagram__stopped button", "Ouvrir la requête");
-    expect(
-      page()
-        .findAll(".zone__tab-button")
-        .some((t) => t.text().includes("Créer")),
-    ).toBe(true);
+    expect(stopped.text()).toContain("✕ Arrêtée à « Lister »");
+    expect(page().get(".node--selected").attributes("aria-label")).toBe("Étape 1 : Créer");
+    await click(page(), ".diagram__stopped button", "Voir l'étape");
+    expect(page().get(".node--selected").attributes("aria-label")).toBe("Étape 3 : Lister");
+    // Montrée, elle n'est plus proposée.
+    expect(page().find(".diagram__stopped button").exists()).toBe(false);
   });
 
   it("après exécution, marque chaque étape et suit le chemin", async () => {
     await openTest();
     await click(page(), ".test button", "Exécuter le test");
-    await click(page(), ".zone__tab-button", "Clients");
-    await page().findAll(".test__mode")[1]?.trigger("click");
-    await flushPromises();
+    await pickInMenu("Voir en schéma");
     const marks = page()
       .findAll(".node__mark")
       .map((m) => m.text());
@@ -618,9 +731,9 @@ describe("test en schéma (4.3-b, 4.3-b bis, 4.3-d)", () => {
   });
 });
 
-describe("étape exécutée : son exécution dans le panneau (4.3-d)", () => {
-  it("montre le verdict, les assertions avec la valeur reçue, l'envoi et la réponse", async () => {
-    const core = await openTest((c) => {
+describe("étape exécutée : son résultat dans la page (PT3, PT4, 4.3-d)", () => {
+  it("l'échec d'une requête se lit au-dessus du corps : attendu, puis reçu", async () => {
+    await openTest((c) => {
       c.workbench.runStatus.set("Clients/creer.yml", "failed");
       c.workbench.runCodes.set("Clients/creer.yml", 400);
       c.workbench.runBodies.set("Clients/creer.yml", '{"error":"nom manquant"}');
@@ -633,88 +746,29 @@ describe("étape exécutée : son exécution dans le panneau (4.3-d)", () => {
           actual: "400",
           ignored: false,
         },
-        {
-          id: "a2",
-          target: "body.client",
-          passed: true,
-          message: null,
-          actual: '{"id":7,"tags":["vip"]}',
-          ignored: false,
-        },
       ]);
     });
     await click(page(), ".test button", "Exécuter le test");
-    await click(page(), ".zone__tab-button", "Clients");
-    // Ce qui est parti, tel que le cœur le garde avec le résultat (E9).
-    const result = core.workbench.results.get("Clients/creer.yml");
-    if (!result?.outcome) throw new Error("résultat attendu");
-    result.outcome.sent = {
-      environment: "Local",
-      method: "POST",
-      url: "https://api.example.test/clients",
-      headers: [["content-type", "application/json"]],
-      body: '{"name":""}',
-      drawn: [],
-      used: [{ name: "baseUrl", value: "https://api.example.test", source: "environment" }],
-      extracted: [],
-      oauth2: null,
-    };
-    await click(page(), ".step__name", "Créer");
     await flushPromises();
-    const panel = page().get(".panel");
-    expect(panel.get(".panel__verdict").text()).toBe("✕ En échec · 400 · 12 ms");
-    const tabs = panel.findAll('[role="tab"]').map((t) => t.text());
-    expect(tabs).toEqual(["Résultat", "Envoyé", "Réponse", "Définition"]);
-    expect(panel.get('[role="tab"][aria-selected="true"]').text()).toBe("Résultat");
-    const checks = panel.get('[aria-label="Résultat des assertions"]').text();
-    expect(checks).toContain("status");
-    expect(checks).toContain("attendu 201, reçu 400");
-    // Une valeur JSON reçue est indentée, sur plusieurs lignes.
-    expect(panel.get(".exec__pretty").text()).toBe('{\n  "id": 7,\n  "tags": [\n    "vip"\n  ]\n}');
-    expect(checks).toContain("reçu 400");
-
-    await click(page(), ".panel [role='tab']", "Envoyé");
-    await flushPromises();
-    const sent = page().get(".panel [role='tabpanel']").text();
-    expect(sent).toContain("POST https://api.example.test/clients");
-    expect(sent).toContain("content-type");
-    expect(sent).toContain('"name": ""');
-    expect(sent).toContain("baseUrl");
-
-    await click(page(), ".panel [role='tab']", "Réponse");
-    await flushPromises();
-    const received = page().get(".panel [role='tabpanel']");
-    expect(received.get(".exec__status").text()).toContain("400");
-    expect(received.get('[aria-label="Corps de la réponse"]').text()).toContain("nom manquant");
-
-    // L'onglet choisi reste d'une étape exécutée à l'autre ; la définition reste accessible.
-    await click(page(), ".panel [role='tab']", "Définition");
-    expect(page().get(".panel").text()).toContain("Supprimer l'étape");
+    const detail = page().get(".test__detail").text();
+    expect(detail).toContain("attendu 201, reçu 400");
+    expect(detail).toContain("nom manquant");
+    expect(page().findAll(".step__mark")[0]?.text()).toContain("✕ 400");
   });
 
-  it("une étape en erreur dit pourquoi, et qu'aucune réponse n'est arrivée", async () => {
+  it("une condition jouée donne son résultat au bout de son titre", async () => {
     await openTest((c) => {
-      c.workbench.runStatus.set("Clients/creer.yml", "error");
+      c.workbench.flowRuns.set("Clients", {
+        end: { passed: true, reason: null, failedStep: null },
+        items: { c: { detail: "oui", branch: true } },
+      });
     });
+    await choose("Client créé ?");
+    expect(page().find(".panel__verdict").exists()).toBe(false);
     await click(page(), ".test button", "Exécuter le test");
-    await click(page(), ".zone__tab-button", "Clients");
-    await click(page(), ".step__name", "Créer");
-    await flushPromises();
-    const panel = page().get(".panel");
-    expect(panel.get(".panel__verdict").text()).toContain("En erreur");
-    expect(panel.get(".exec__error").text()).toContain(
-      "Variable « x » absente de l'environnement Local.",
-    );
-    await click(page(), ".panel [role='tab']", "Réponse");
-    await flushPromises();
-    expect(page().get(".panel").text()).toContain("Aucune réponse reçue");
-  });
-
-  it("sans exécution, le panneau ne montre que la définition", async () => {
-    await openTest();
-    await click(page(), ".step__name", "Créer");
-    const panel = page().get(".panel");
-    expect(panel.findAll('[role="tab"]')).toHaveLength(0);
-    expect(panel.text()).toContain("Assertions");
+    expect(flat(page().get(".panel__verdict").text())).toMatch(/^✓ /);
+    // Elle garde sa définition sous les yeux : pas d'onglets pour une condition.
+    expect(page().find('.panel [role="tab"]').exists()).toBe(false);
+    expect(page().find('.panel [aria-label="Valeur"]').exists()).toBe(true);
   });
 });

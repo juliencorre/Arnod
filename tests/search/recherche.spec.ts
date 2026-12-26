@@ -9,6 +9,7 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SEARCH_DELAY_MS } from "@/stores/search";
+import type { ContentRef, ShownStep } from "@/types/ipc";
 
 import type { FakeCore } from "../fakeCore";
 import type { AppWrapper } from "../mountApp";
@@ -96,12 +97,13 @@ describe("recherche Ctrl+K (1.5)", () => {
     press("Enter", { key: "Enter" }, input);
     await flushPromises();
     expect(app.find(".palette").exists()).toBe(false);
-    const opened = core.calls.filter((c) => c.cmd === "layout_open").at(-1)?.args.content as {
-      kind: string;
-      path: string;
+    // Le résultat est l'étape d'un test : il s'ouvre dessus (docs/plan-test-une-page.md, R2).
+    const opened = core.calls.filter((c) => c.cmd === "layout_open").at(-1)?.args as {
+      content: ContentRef;
+      step: Extract<ShownStep, { kind: "request" }>;
     };
-    expect(opened.kind).toBe("request");
-    expect(core.workbench.requests.get(opened.path)?.name).toBe(label);
+    expect(opened.content).toMatchObject({ kind: "test", path: "Clients" });
+    expect(core.workbench.requests.get(opened.step.path)?.name).toBe(label);
   });
 
   it("Ctrl+Entrée ouvre dans une autre zone, créée à droite s'il n'y en a qu'une", async () => {

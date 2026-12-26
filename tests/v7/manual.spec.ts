@@ -80,9 +80,9 @@ describe("étape manuelle : libellés (pur)", () => {
 });
 
 describe("écrire une étape manuelle (4.6-a, MA1)", () => {
-  it("« + Étape ▾ » l'insère ; le panneau écrit la consigne et l'attendu", async () => {
+  it("« ▾ » l'insère ; sa définition écrit la consigne et l'attendu", async () => {
     const core = await open();
-    await click(page(), ".test button", "+ Étape ▾");
+    await click(page(), ".add__other");
     const input = page().get(".picker__input");
     await input.setValue("Manuelle");
     await input.trigger("keydown", { key: "Enter" });
@@ -91,8 +91,8 @@ describe("écrire une étape manuelle (4.6-a, MA1)", () => {
       kind: "manual",
     });
     const panel = page().get(".panel");
-    expect(panel.get(".panel__kind").text()).toBe("Étape · Manuelle");
-    expect(panel.text()).toContain("Réussi · Échec · Bloqué");
+    expect(panel.get(".panel__kind").text()).toBe("Manuelle");
+    expect(panel.text()).toContain("la personne répond Réussi, Échec ou Bloqué");
     const areas = panel.findAll("textarea");
     await areas[0]?.setValue("Ouvrir le SMS");
     await areas[1]?.setValue("Le SMS cite {{orderId}}");
@@ -109,12 +109,15 @@ describe("écrire une étape manuelle (4.6-a, MA1)", () => {
 describe("répondre pendant l'exécution (4.6-b, 4.6-c)", () => {
   it("le test s'arrête sur l'étape et demande la réponse, valeurs remplies", async () => {
     const core = await open();
-    await click(page(), ".test button", "Exécuter le test");
-    await click(page(), ".zone__tab-button", "Clients");
-    await flushPromises();
-    const card = page().get(".manual");
-    expect(card.text()).toContain("Vérifier le SMS de confirmation");
-    expect(card.text()).toMatch(/étape 2 sur \d/);
+    await click(page(), ".test__bar button", "Exécuter le test");
+    // Le test montre l'étape qui attend (PT12) : son nom, qu'elle attend, puis la réponse à donner.
+    const panel = page().get(".test__detail .panel");
+    expect(panel.get<HTMLInputElement>(".panel__name input").element.value).toBe(
+      "Vérifier le SMS de confirmation",
+    );
+    expect(panel.get(".panel__verdict").text()).toBe("En attente de votre réponse");
+    expect(page().get('.step__row[aria-current="true"] .step__number').text()).toBe("2");
+    const card = panel.get(".manual");
     expect(card.text()).toContain("Le SMS cite la commande ord_8F2kQ et le montant 59,80 €.");
     // La barre d'état le rappelle (4.6-c).
     expect(page().get(".manual-status").text()).toContain("1 étape manuelle en attente");

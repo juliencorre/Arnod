@@ -16,6 +16,9 @@ export const STEP_KEY = "#step:";
 /** Chemin (ou clé d'étape) de la ligne qui porte l'arrêt de tabulation de l'arbre. */
 export const TREE_TAB_STOP: InjectionKey<ComputedRef<string | null>> = Symbol("treeTabStop");
 
+/** Chemin (ou clé d'étape) de la ligne de ce que montre l'onglet actif : elle est mise en avant. */
+export const TREE_OPEN_ROW: InjectionKey<ComputedRef<string | null>> = Symbol("treeOpenRow");
+
 /** Lignes affichées de l'arbre `tree`, dans l'ordre (un dossier replié ne rend pas ses enfants). */
 export function treeItems(tree: Element): HTMLElement[] {
   return Array.from(tree.querySelectorAll<HTMLElement>('[role="treeitem"]'));

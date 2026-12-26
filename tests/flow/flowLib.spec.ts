@@ -4,7 +4,15 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { chain, checkLabel, linksToNext, runMark, shownChain, stepSummary } from "@/lib/flow";
+import {
+  awaitsOperation,
+  chain,
+  checkLabel,
+  linksToNext,
+  runMark,
+  shownChain,
+  stepSummary,
+} from "@/lib/flow";
 import { layoutFlow } from "@/lib/flowLayout";
 import type { Flow, RunItem, StepView } from "@/types/ipc";
 
@@ -15,10 +23,7 @@ const requests: StepView[] = [
     name: "Créer un client",
     method: "POST",
     url: "{{baseUrl}}/customers",
-    assertionCount: 1,
     extractions: ["customerId"],
-    assertions: [],
-    extracts: [],
     invalid: false,
     protocol: "http",
   },
@@ -28,10 +33,7 @@ const requests: StepView[] = [
     name: "Refus attendu",
     method: "GET",
     url: "{{baseUrl}}/orders/{{order.id}}",
-    assertionCount: 0,
     extractions: [],
-    assertions: [],
-    extracts: [],
     invalid: false,
     protocol: "http",
   },
@@ -139,14 +141,26 @@ describe("libellés d'un schéma (4.3-a)", () => {
   });
 });
 
+describe("requête dont personne n'a encore écrit l'adresse (PT7)", () => {
+  it("attend une opération, HTTP ou SOAP seulement", () => {
+    expect(awaitsOperation({ protocol: "http", url: "" })).toBe(true);
+    expect(awaitsOperation({ protocol: "http", url: "{{baseUrl}}/ " })).toBe(true);
+    expect(awaitsOperation({ protocol: "soap", url: "{{baseUrl}}" })).toBe(true);
+    expect(awaitsOperation({ protocol: "http", url: "{{baseUrl}}/orders" })).toBe(false);
+    expect(awaitsOperation({ protocol: "http", url: "{{autreUrl}}/" })).toBe(false);
+    expect(awaitsOperation({ protocol: "graphql", url: "{{baseUrl}}/" })).toBe(false);
+    expect(awaitsOperation({ protocol: "websocket", url: "{{baseUrl}}" })).toBe(false);
+  });
+});
+
 describe("disposition du schéma (4.3-b)", () => {
-  it("garde le chemin principal en colonne, la branche « non » à droite, les fins en bas", () => {
+  it("garde le chemin principal en colonne, la branche « non » à côté, chaque fin dessous", () => {
     const layout = layoutFlow(FLOW);
     const node = (id: string) => layout.nodes.find((n) => n.id === id);
     expect(node("s1")?.x).toBe(node("w")?.x);
     expect(node("r")?.x).toBeGreaterThan(node("w")?.x ?? 0);
-    expect(node("end")).toBeDefined();
-    expect(node("fail")).toBeDefined();
+    expect(node("r")?.y).toBe(node("w")?.y);
+    expect(node("end")?.y).toBeGreaterThan(node("w")?.y ?? 0);
     expect(node("end")?.y).toBe(node("fail")?.y);
     // Un lien par suite : départ, suite du client, oui, non, attente → fin, refus → échec.
     expect(layout.edges.map((e) => `${e.from}→${e.to}`)).toEqual([
@@ -174,5 +188,122 @@ describe("disposition du schéma (4.3-b)", () => {
     expect(back?.from).toBe("s1");
     expect(back?.to).toBe("l");
     expect(back?.label).toBe("répète");
+    // Le retour et son libellé tiennent à gauche du schéma.
+    expect(back?.tag[0]).toBeGreaterThan(24);
+  });
+
+  /** Étape requête qui va à `next` (par défaut, à la suivante). */
+  const request = (id: string, next?: string): Flow["steps"][number] => ({
+    id,
+    name: id,
+    kind: "request",
+    file: `${id}.yml`,
+    ...(next === undefined ? {} : { next }),
+  });
+  const condition = (id: string, otherwise: string): Flow["steps"][number] => ({
+    id,
+    name: id,
+    kind: "condition",
+    check: { target: "status", operator: "equals", value: 201 },
+    otherwise,
+  });
+  /** Case de chaque nœud, en abscisse et ordonnée. */
+  const places = (steps: Flow["steps"]) =>
+    Object.fromEntries(
+      layoutFlow({ onFailure: "stop", steps }).nodes.map((n) => [n.id, [n.x, n.y] as const]),
+    );
+
+  it("met une étape où deux branches se rejoignent sous les deux", () => {
+    const at = places([
+      condition("c", "non"),
+      request("oui", "suite"),
+      request("suite", "end"),
+      request("non", "suite"),
+    ]);
+    expect(at["non"]?.[1]).toBe(at["oui"]?.[1]);
+    expect(at["suite"]?.[1]).toBeGreaterThan(at["non"]?.[1] ?? 0);
+    expect(at["suite"]?.[0]).toBe(at["oui"]?.[0]);
+  });
+
+  /** Nœuds et liens d'un schéma, par identifiant d'étape et par libellé. */
+  const drawn = (steps: Flow["steps"]) => {
+    const layout = layoutFlow({ onFailure: "stop", steps });
+    return {
+      width: layout.width,
+      node: (id: string) => {
+        const found = layout.nodes.find((n) => n.id === id);
+        if (!found) throw new Error(`nœud ${id} absent`);
+        return found;
+      },
+      edge: (from: string, label: string) => {
+        const found = layout.edges.find((e) => e.from === from && e.label === label);
+        if (!found) throw new Error(`lien « ${label} » de ${from} absent`);
+        return found;
+      },
+    };
+  };
+
+  it("fait passer à droite de sa colonne un « non » qui y redescend, sans couvrir d'étape ni le « oui »", () => {
+    // Une condition qu'on vient d'insérer : ses deux branches mènent à l'étape suivante.
+    const { node, edge, width } = drawn([
+      condition("c", "s"),
+      condition("d", "end"),
+      request("s", "end"),
+    ]);
+    const right = node("c").x + node("c").w;
+    for (const from of ["c", "d"]) {
+      const no = edge(from, "non");
+      // Ni le trait, ni son libellé, ni son « + » ne passent sur une étape ou sur le « oui ».
+      for (const [x] of [...no.points.slice(1, -1), no.tag, no.mid])
+        expect(x).toBeGreaterThan(right);
+      expect(edge(from, "oui").mid[0]).toBeLessThan(right);
+      expect(no.tag[0] + 16).toBeLessThanOrEqual(width);
+    }
+    // Deux traits qui se croisent ne se confondent pas.
+    expect(edge("c", "non").mid[0]).not.toBe(edge("d", "non").mid[0]);
+    expect(edge("c", "non").points.at(-1)?.[1]).toBe(node("s").y + node("s").h / 2);
+  });
+
+  it("garde l'ordre des étapes quand une branche revient à la première", () => {
+    // Redemander tant que la réponse n'est pas bonne.
+    const at = places([
+      request("demander"),
+      condition("prête ?", "patienter"),
+      request("lire", "end"),
+      request("patienter", "demander"),
+    ]);
+    const row = (id: string) => at[id]?.[1] ?? 0;
+    expect(row("demander")).toBeLessThan(row("prête ?"));
+    expect(row("prête ?")).toBeLessThan(row("lire"));
+    expect(row("patienter")).toBe(row("lire"));
+  });
+
+  it("fait partir un « non » du côté où il mène, et arriver sous une étape d'avant", () => {
+    // « d » est la branche de droite ; son « non » revient à « m », dans la colonne principale.
+    const back = drawn([
+      condition("c", "d"),
+      request("m", "end"),
+      condition("d", "m"),
+      request("x", "fail"),
+    ]);
+    expect(back.edge("c", "non").points[0]?.[0]).toBe(back.node("c").x + back.node("c").w);
+    expect(back.edge("d", "non").points[0]?.[0]).toBe(back.node("d").x);
+    // Ici il remonte à « c », qui l'a précédée : il arrive par-dessous, sans traverser son nœud.
+    const up = drawn([condition("c", "d"), request("m", "end"), condition("d", "c")]);
+    expect(up.edge("d", "non").points.at(-1)?.[1]).toBe(up.node("c").y + up.node("c").h);
+  });
+
+  it("ne superpose jamais deux nœuds, même si l'enchaînement tourne en rond ou laisse une étape libre", () => {
+    const at = places([
+      condition("c1", "x"),
+      condition("c2", "x"),
+      request("a", "c1"),
+      request("x", "y"),
+      request("libre"),
+      request("y", "fail"),
+    ]);
+    const cells = Object.values(at).map(([x, y]) => `${String(x)}:${String(y)}`);
+    expect(new Set(cells).size).toBe(cells.length);
+    expect(Object.keys(at)).toEqual(["start", "c1", "c2", "a", "x", "libre", "y", "fail"]);
   });
 });

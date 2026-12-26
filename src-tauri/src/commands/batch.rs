@@ -30,6 +30,14 @@ pub struct BatchResult {
 /// Actions récentes, à annuler : projet et fichiers d'avant.
 static PENDING: Mutex<UndoBook<(Uuid, Undo)>> = Mutex::new(UndoBook::new());
 
+/// Garde de quoi défaire une action de l'arborescence ; rend le jeton de `tree_batch_undo`.
+pub(super) fn remember(project: Uuid, undo: Undo) -> Uuid {
+    PENDING
+        .lock()
+        .map(|mut book| book.push((project, undo)))
+        .unwrap_or_else(|_| Uuid::new_v4())
+}
+
 fn changed(window: &WebviewWindow, project: Uuid) {
     windows::project_changed(
         window.app_handle(),
@@ -85,13 +93,9 @@ pub fn tree_batch(
         renamed,
         removed,
     );
-    let undo_token = PENDING
-        .lock()
-        .map(|mut book| book.push((project, undo)))
-        .unwrap_or_else(|_| Uuid::new_v4());
     Ok(BatchResult {
         items: done.items,
-        undo_token,
+        undo_token: remember(project, undo),
     })
 }
 

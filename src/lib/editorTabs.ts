@@ -16,6 +16,7 @@ export type EditorTab =
   | "auth"
   | "assertions"
   | "variables"
+  | "flow"
   | "docs"
   | "settings"
   | "data"
@@ -34,6 +35,7 @@ export const TAB_LABELS: Record<EditorTab, string> = {
   auth: "Auth",
   assertions: "Assertions",
   variables: "Variables",
+  flow: "Enchaînement",
   docs: "Documentation",
   settings: "Réglages",
   data: "Données",
@@ -49,10 +51,11 @@ const SENT: Record<Protocol, EditorTab[]> = {
 };
 
 /**
- * Onglets montrés et sections rangées sous « ⋯ » d'une requête de nature `nature`. « Données »
- * ne concerne qu'une requête HTTP et n'est jamais proposé sur l'étape d'un test (T11) ; « Équipe »
- * seulement pour un projet relié (`team`). `alone` : la réponse est dans sa propre fenêtre, ses
- * assertions et ses variables se règlent alors ici (RA12).
+ * Onglets montrés et sections rangées sous « ⋯ » d'une requête de nature `nature`. « Enchaînement »
+ * n'existe que pour l'étape d'un test (docs/plan-test-une-page.md, PT6) ; « Données » ne concerne
+ * qu'une requête HTTP et n'est jamais proposé sur une étape (T11) ; « Équipe » seulement pour un
+ * projet relié (`team`). `alone` : la réponse est dans sa propre fenêtre, ses assertions et ses
+ * variables se règlent alors ici (RA12).
  */
 export function editorTabs(
   nature: EditorNature,
@@ -61,7 +64,7 @@ export function editorTabs(
   const protocol = options.protocol ?? "http";
   const shown = [...SENT[protocol]];
   if (options.alone === true) shown.push("assertions", "variables");
-  const more: EditorTab[] = ["settings"];
+  const more: EditorTab[] = nature === "step" ? ["flow", "settings"] : ["settings"];
   if (protocol === "http" && nature !== "step") more.push("data");
   more.push("docs");
   if (options.team) more.push("team");

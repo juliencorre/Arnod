@@ -11,7 +11,7 @@ import { newWindow, tab, zonesIn } from "../fakeWindows";
 import { newRequest } from "../fakeWorkbench";
 import { BOUTIQUE_TESTS, boutiqueSnapshot } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openProject, plainClients } from "../workbench/helpers";
 import { switcherNames } from "../switcher";
 
 let app: AppWrapper | undefined;
@@ -29,6 +29,7 @@ const lister = { kind: "request", projectId: BOUTIQUE_TESTS, path: "Clients/list
 function setup(kind: "content" | "sidebar"): FakeCore {
   const core = installFakeCore(boutiqueSnapshot());
   core.workbench.folders.add("Clients");
+  plainClients(core);
   core.workbench.requests.set(
     "Clients/lister.yml",
     newRequest("Lister", { url: "{{baseUrl}}/clients" }),

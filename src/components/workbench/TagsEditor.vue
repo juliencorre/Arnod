@@ -8,6 +8,9 @@
  *
  * `compact` (étude des parcours, X1) : dans la ligne de titre de l'éditeur, des pastilles
  * réduites et un « + » compact au lieu de « + Étiquette ».
+ *
+ * `quiet` (docs/plan-test-une-page.md, PT1, PT3) : les pastilles seules, rien sans étiquette. « Retirer »
+ * paraît au survol et au focus ; « Étiquettes… » du « ⋯ » voisin ouvre le champ d'ajout (`start`).
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
@@ -22,8 +25,9 @@ const props = withDefaults(
     labelledby?: string;
     label?: string;
     compact?: boolean;
+    quiet?: boolean;
   }>(),
-  { labelledby: undefined, label: "Étiquettes", compact: false },
+  { labelledby: undefined, label: "Étiquettes", compact: false, quiet: false },
 );
 const tags = defineModel<string[]>({ required: true });
 
@@ -62,6 +66,8 @@ async function start(): Promise<void> {
   await nextTick();
   input.value?.focus();
 }
+
+defineExpose({ start });
 
 function add(tag: string): void {
   const value = tag.trim();
@@ -134,8 +140,9 @@ function style(): Record<string, string> {
 
 <template>
   <ul
+    v-show="!quiet || adding || tags.length > 0"
     class="tags"
-    :class="{ 'tags--compact': compact }"
+    :class="{ 'tags--compact': compact || quiet, 'tags--quiet': quiet }"
     :aria-labelledby="labelledby"
     :aria-label="labelledby === undefined ? label : undefined"
   >
@@ -150,7 +157,7 @@ function style(): Record<string, string> {
         ×
       </button>
     </li>
-    <li>
+    <li v-if="adding || !quiet">
       <input
         v-if="adding"
         ref="input"
@@ -270,6 +277,26 @@ function style(): Record<string, string> {
   padding: 0 0 0 0.5rem;
   font-size: var(--text-small);
   white-space: nowrap;
+}
+
+/* Pastilles seules : × recouvre la fin du nom au survol ou au focus, sans élargir la pastille. */
+.tags--quiet .tag {
+  position: relative;
+  min-height: 1.5rem;
+  padding: 0 0.625rem;
+  color: var(--color-muted);
+}
+
+.tags--quiet .tag__remove {
+  position: absolute;
+  inset: 0 0 0 auto;
+  border-radius: var(--radius-pill);
+  background: var(--color-chip);
+  opacity: 0;
+}
+
+.tags--quiet .tag:is(:hover, :focus-within) .tag__remove {
+  opacity: 1;
 }
 
 .tag__add--compact {

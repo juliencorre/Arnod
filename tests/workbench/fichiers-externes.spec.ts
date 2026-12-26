@@ -13,7 +13,7 @@ import type { ProjectChange } from "@/types/ipc";
 import { filesChangeLotI } from "../fakeFiles";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "./helpers";
+import { click, openProject, plainClients } from "./helpers";
 
 let app: AppWrapper | undefined;
 
@@ -54,7 +54,7 @@ describe("Fichiers modifiés hors d'Arnod (lot I)", () => {
 
   it("ferme l'onglet d'une requête supprimée, avec une notification", async () => {
     let core;
-    ({ app, core } = await openProject());
+    ({ app, core } = await openProject(plainClients));
     await click(app, '[role="treeitem"]', "Lister");
     core.workbench.requests.delete("Clients/lister.yml");
 
@@ -81,6 +81,10 @@ describe("Fichiers modifiés hors d'Arnod (lot I)", () => {
     );
     await flushPromises();
     expect(app.get(".conflict__title").text()).toContain("supprimée hors d'Arnod");
+    // Étape d'un test : « Exécuter » reste le seul bouton plein (docs/plan-test-une-page.md, R3).
+    expect(app.findAll("main .button--primary").map((b) => b.text())).toEqual([
+      "▶ Exécuter le test",
+    ]);
 
     await click(app, ".conflict__actions button", "Restaurer");
     expect(core.workbench.requests.get("Clients/lister.yml")?.url).toBe("{{baseUrl}}/brouillon");
@@ -185,6 +189,9 @@ describe("Fichiers modifiés hors d'Arnod (lot I)", () => {
     await core.emit(EVENTS.project, fromDisk("Clients/lister.yml"));
     await flushPromises();
     expect(app.get(".conflict__count").text()).toContain("2 différences");
+    expect(app.findAll("main .button--primary").map((b) => b.text())).toEqual([
+      "▶ Exécuter le test",
+    ]);
 
     await click(app, ".conflict__actions button", "Tout prendre du disque");
     await click(app, ".conflict__actions button", "Appliquer et enregistrer");

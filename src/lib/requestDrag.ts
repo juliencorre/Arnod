@@ -265,7 +265,7 @@ export function startSelectionDrag(event: DragEvent, chosen: DraggedSelection): 
   event.dataTransfer.setData(SELECTION_DRAG, JSON.stringify(chosen));
   event.dataTransfer.setData("text/plain", selectionLabel(chosen.paths.length));
   event.dataTransfer.effectAllowed = "move";
-  showBadge(event.dataTransfer, chosen.paths.length);
+  showBadge(event.dataTransfer, selectionLabel(chosen.paths.length));
   track(null, { projectId: chosen.projectId, paths: [...chosen.paths] });
 }
 
@@ -274,12 +274,12 @@ export function selectionLabel(count: number): string {
   return `${String(count)} élément${count > 1 ? "s" : ""}`;
 }
 
-/** Image du glisser : une pastille qui compte les éléments (G8), retirée juste après. */
-function showBadge(transfer: DataTransfer, count: number): void {
+/** Image du glisser : une pastille qui dit ce qui est glissé (G8), retirée juste après. */
+export function showBadge(transfer: DataTransfer, text: string): void {
   if (typeof transfer.setDragImage !== "function") return;
   const badge = document.createElement("div");
   badge.className = "drag-badge";
-  badge.textContent = selectionLabel(count);
+  badge.textContent = text;
   document.body.append(badge);
   transfer.setDragImage(badge, -8, -8);
   setTimeout(() => {

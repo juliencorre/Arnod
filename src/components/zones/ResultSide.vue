@@ -11,6 +11,8 @@
  * - L'onglet choisi est gardé pour la requête (X9, store `editorView`) et une réponse ne le change
  *   pas (R6) : un échec d'assertion se lit sur l'onglet « Assertions » et en bandes dans
  *   « Réponse », une erreur d'envoi passe devant jusqu'au prochain envoi.
+ * - Une valeur de cette réponse, glissée sur « Assertions » ou « Variables », y devient une assertion
+ *   d'égalité ou une variable (docs/plan-test-une-page.md, PT9).
  */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 
@@ -37,6 +39,7 @@ import {
 } from "@/lib/resultTabs";
 import { formatCombo } from "@/lib/shortcuts";
 import { onTablistKeydown } from "@/lib/tablist";
+import { draggedValue, type DraggedValue } from "@/lib/valueDrag";
 import { useCatalogStore } from "@/stores/catalog";
 import { useEditorViewStore } from "@/stores/editorView";
 import { useHistoryStore } from "@/stores/history";
@@ -190,6 +193,46 @@ function tabElementId(id: ResultTab): string {
 }
 const panelId = `${uid}-panel`;
 
+// --- Valeur glissée sur un onglet (PT9) --------------------------------------------------
+
+/** Onglet visé. */
+const aimed = ref<ResultTab | null>(null);
+
+/** La valeur glissée, si l'onglet `id` la prend : elle vient de cette réponse. */
+function valueFor(id: ResultTab): DraggedValue | null {
+  const value = draggedValue();
+  const takes = id === "assertions" || id === "variables";
+  return takes && value?.editorKey === props.editorKey ? value : null;
+}
+
+function onTabDragOver(event: DragEvent, id: ResultTab): void {
+  if (valueFor(id) === null) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+  aimed.value = id;
+}
+
+function onTabDragLeave(event: DragEvent): void {
+  const next = event.relatedTarget;
+  if (next instanceof Node && (event.currentTarget as Node | null)?.contains(next)) return;
+  aimed.value = null;
+}
+
+function onTabDrop(event: DragEvent, id: ResultTab): void {
+  const value = valueFor(id);
+  aimed.value = null;
+  if (value === null) return;
+  event.preventDefault();
+  guard(async () => {
+    if (id === "variables") {
+      response.addExtraction(value.editorKey, value.source, value.name);
+      return;
+    }
+    const match = await value.match();
+    if (match) response.addAssertion(value.editorKey, match);
+  });
+}
+
 // --- « ⋯ » (R4) ------------------------------------------------------------------------
 
 /**
@@ -335,11 +378,17 @@ const factsTitle = computed(() => {
           type="button"
           role="tab"
           class="result__tab"
-          :class="{ 'result__tab--empty': tab !== t && isEmpty(t) }"
+          :class="{
+            'result__tab--empty': tab !== t && isEmpty(t),
+            'result__tab--aimed': aimed === t,
+          }"
           :aria-selected="tab === t"
           :aria-controls="panelId"
           :tabindex="tab === t ? 0 : -1"
           @click="tab = t"
+          @dragover="onTabDragOver($event, t)"
+          @dragleave="onTabDragLeave"
+          @drop="onTabDrop($event, t)"
         >
           {{ resultTabLabel(t) }}
           <template v-if="t === 'assertions' && checks">
@@ -502,6 +551,12 @@ const factsTitle = computed(() => {
 
 .result__tab--empty {
   color: var(--color-subtle);
+}
+
+/* La valeur glissée y deviendra une assertion ou une variable. */
+.result__tab--aimed {
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
 .result__tab[aria-selected="true"] {

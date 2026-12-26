@@ -12,6 +12,7 @@ use crate::opencollection::ROOT_FILE;
 use crate::request::assertions::ResponseData;
 use crate::request::model::{Operator, Scalar};
 use crate::script::ScriptOutcome;
+use crate::tree;
 
 fn files(names: &[&str]) -> Vec<String> {
     names.iter().map(|n| (*n).to_owned()).collect()
@@ -739,6 +740,59 @@ fn r3_retirer_une_etape_inseree_remet_le_lien() {
     assert_eq!(flow.following(1), END);
     remove(&mut flow, &id);
     assert_eq!(flow, before);
+}
+
+/// ER1 : « Annuler » après « Supprimer l'étape » remet sa requête, son rang et ses renvois ; une
+/// requête modifiée entre-temps garde sa modification.
+#[test]
+fn er1_supprimer_une_etape_se_defait() {
+    use super::edit::remove_step_with;
+    let dir = project();
+    let root = dir.path();
+    fs::create_dir(root.join("parcours")).unwrap();
+    for (n, name) in ["a", "b", "c"].iter().enumerate() {
+        fs::write(
+            root.join(format!("parcours/{name}.yml")),
+            format!(
+                "info:\n  name: {name}\n  type: http\n  seq: {}\nhttp:\n  method: GET\n  url: https://exemple.test/{name}\n",
+                n + 1
+            ),
+        )
+        .unwrap();
+    }
+    // Un test sans schéma écrit : l'étape 2 part, l'étape 3 prend son rang.
+    let linear = tree::test_view(root, "parcours").unwrap().flow;
+    let second = linear.steps[1].id.clone();
+    let (removed, undo) = remove_step_with(root, "parcours", &second, true).unwrap();
+    assert_eq!(removed.as_deref(), Some("parcours/b.yml"));
+    assert!(!root.join("parcours/b.yml").exists());
+    let left = tree::test_view(root, "parcours").unwrap().flow;
+    assert_eq!(left.steps.len(), 2);
+    let third = root.join("parcours/c.yml");
+    let text = fs::read_to_string(&third).unwrap();
+    fs::write(&third, text.replace("exemple.test/c", "exemple.test/neuve")).unwrap();
+    undo.apply().unwrap();
+    assert_eq!(tree::test_view(root, "parcours").unwrap().flow, linear);
+    assert!(
+        fs::read_to_string(&third)
+            .unwrap()
+            .contains("exemple.test/neuve")
+    );
+
+    // Un schéma écrit : les renvois vers l'étape retirée reviennent avec elle.
+    store::save_flow(root, "parcours", Some(&branching())).unwrap();
+    let written = tree::test_view(root, "parcours").unwrap().flow;
+    let (removed, undo) = remove_step_with(root, "parcours", "s2", true).unwrap();
+    assert_eq!(removed.as_deref(), Some("parcours/b.yml"));
+    assert_ne!(tree::test_view(root, "parcours").unwrap().flow, written);
+    undo.apply().unwrap();
+    assert_eq!(tree::test_view(root, "parcours").unwrap().flow, written);
+
+    // Une étape sans requête ne retire aucun fichier.
+    let (removed, undo) = remove_step_with(root, "parcours", "c", true).unwrap();
+    assert_eq!(removed, None);
+    undo.apply().unwrap();
+    assert_eq!(tree::test_view(root, "parcours").unwrap().flow, written);
 }
 
 /// La dernière étape répétée d'une boucle retirée : la boucle s'arrête à celle d'avant, sans

@@ -59,10 +59,11 @@ describe("onglets de l'envoi, fixes par nature (R3, RA3)", () => {
       shown: ["params", "headers", "body", "auth"],
       more: ["settings", "data", "docs"],
     });
-    // Une étape ne lit jamais de jeu de données (T11) ; « Équipe » pour un projet relié.
+    // Une étape a son enchaînement (PT6) et ne lit jamais de jeu de données (T11) ; « Équipe » pour
+    // un projet relié.
     expect(editorTabs("step", { team: true })).toEqual({
       shown: ["params", "headers", "body", "auth"],
-      more: ["settings", "docs", "team"],
+      more: ["flow", "settings", "docs", "team"],
     });
     expect(editorTabs("endpoint", { team: false })).toEqual(editorTabs("request", { team: false }));
     // RA12 : la réponse dans sa fenêtre, ce qui la lit se règle ici.
@@ -262,29 +263,40 @@ describe("ligne de titre (X1, RA1, RA2)", () => {
     ]);
   });
 
-  it("une étape : « Ajouter une étape » au menu ⋯ ; « Renommer » met le curseur dans le titre", async () => {
+  it("une étape : sa place dans le test au menu ⋯ (PT6) ; « Renommer » met le curseur dans le titre", async () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Lister");
     await app.get(".editor__menu").trigger("click");
     await flushPromises();
-    const labels = app.findAll('[role="menuitem"]').map((i) => i.text());
-    expect(labels.slice(0, 4)).toEqual([
-      "Copier en cURLCtrl+Maj+C",
+    const labels = app
+      .findAll('.menu__list > [role="menuitem"]')
+      .map((i) => i.get(".menu__label").text());
+    expect(labels).toEqual([
+      "Copier en cURL",
       "Ajouter une description",
-      "Ajouter une étape",
+      "Étiquettes…",
       "Renommer",
+      "Dupliquer",
+      "Copier ou déplacer…",
+      "Monter",
+      "Descendre",
+      "Déplacer vers",
+      "Supprimer l'étape",
     ]);
     await click(app, '[role="menuitem"]', "Renommer");
-    const title = app.get('input[aria-label="Nom de la requête"]');
+    const title = app.get('input[aria-label="Nom de l\'étape"]');
     expect(document.activeElement).toBe(title.element);
+    // « Supprimer l'étape » passe par le schéma du test, qui reconnecte ses voisines.
     await app.get(".editor__menu").trigger("click");
     await flushPromises();
-    await click(app, '[role="menuitem"]', "Ajouter une étape");
-    expect(core.calls.find((c) => c.cmd === "tree_add_step")?.args).toMatchObject({
+    await click(app, '[role="menuitem"]', "Supprimer l'étape");
+    expect(core.calls.find((c) => c.cmd === "flow_remove_step")?.args).toMatchObject({
       project: BOUTIQUE_TESTS,
-      test: "Clients",
+      path: "Clients",
     });
+    expect(core.workbench.requests.has("Clients/lister.yml")).toBe(false);
+    expect(app.get(".toast").text()).toContain("Annuler");
   });
 
   it("une description existante est sous le titre ; Échap rend le texte d'avant", async () => {

@@ -129,7 +129,7 @@ describe("onglet « Données » (4.7-a)", () => {
     await app.get(".editor__more").trigger("click");
     await flushPromises();
     const more = app.findAll('[role="menuitem"]').map((i) => i.text());
-    expect(more).toEqual(["Réglages", "Documentation"]);
+    expect(more).toEqual(["Enchaînement", "Réglages", "Documentation"]);
   });
 
   it("« Envoyer » joue chaque cas ; la réponse montrée est celle du cas choisi (4.7-b)", async () => {

@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 
 import { events, ipc } from "@/lib/ipc";
 import { byUse } from "@/lib/tabs";
+import { movedPath } from "@/lib/tree";
 import { useToastStore } from "@/stores/toasts";
 import type {
   ActiveRequest,
@@ -12,6 +13,7 @@ import type {
   LayoutNode,
   LayoutPreset,
   Placement,
+  ShownStep,
   Side,
   WindowBounds,
   WindowView,
@@ -295,7 +297,55 @@ export const useWindowsStore = defineStore("windows", () => {
     () => snapshot.value?.windows.filter((w) => w.label !== label.value && w.layout) ?? [],
   );
 
+  /** Prévenus, avant l'affichage, qu'un onglet de requête ou de test a changé de chemin. */
+  const moveListeners: ((projectId: string, from: string, to: string) => void)[] = [];
+
+  /** Contenu de chaque onglet de requête ou de test de cette fenêtre, par identifiant. */
+  function tabPaths(
+    from: WindowsSnapshot | null,
+  ): Map<string, Extract<ContentRef, { kind: "request" | "test" }>> {
+    const layout = from?.windows.find((w) => w.label === label.value)?.layout;
+    const tabs = layout ? zonesOf(layout.root).flatMap((zone) => zone.tabs) : [];
+    return new Map(
+      tabs.flatMap(({ id, content }) =>
+        content.kind === "request" || content.kind === "test" ? [[id, content] as const] : [],
+      ),
+    );
+  }
+
+  /**
+   * Un contenu ouvert, renommé ou déplacé, garde son onglet : ce qu'il montre change de chemin avec
+   * lui, avant le prochain affichage. Sans cela, l'éditeur serait relu depuis le disque. L'onglet
+   * d'une requête qui devient celui de son test n'a pas déplacé la requête : elle garde le sien.
+   */
+  function announceMoves(next: WindowsSnapshot): void {
+    const before = tabPaths(snapshot.value);
+    for (const [id, now] of tabPaths(next)) {
+      const old = before.get(id);
+      if (old === undefined || old.kind !== now.kind || old.path === now.path) continue;
+      for (const listener of moveListeners) listener(now.projectId, old.path, now.path);
+    }
+  }
+
+  function onTabMoved(listener: (projectId: string, from: string, to: string) => void): void {
+    moveListeners.push(listener);
+  }
+
+  /**
+   * La réponse d'un renommage peut arriver avant l'état des fenêtres qu'il change : ses onglets en
+   * prennent déjà le chemin.
+   */
+  function followMove(projectId: string, from: string, to: string): void {
+    for (const { content, step } of zones.value.flatMap((zone) => zone.tabs)) {
+      if (content.kind !== "request" && content.kind !== "test") continue;
+      if (content.projectId !== projectId) continue;
+      content.path = movedPath(content.path, from, to) ?? content.path;
+      if (step?.kind === "request") step.path = movedPath(step.path, from, to) ?? step.path;
+    }
+  }
+
   function apply(next: WindowsSnapshot): void {
+    announceMoves(next);
     snapshot.value = next;
     if (maximizedZone.value !== null && !zones.value.some((z) => z.id === maximizedZone.value)) {
       maximizedZone.value = null;
@@ -318,13 +368,13 @@ export const useWindowsStore = defineStore("windows", () => {
     }
   }
 
-  /** Relaie une opération du cœur ; ses erreurs sont notifiées. */
-  async function run(operation: () => Promise<WindowsSnapshot>): Promise<boolean> {
+  /** Relaie une opération du cœur ; ses erreurs sont notifiées, sauf `quiet`. */
+  async function run(operation: () => Promise<WindowsSnapshot>, quiet = false): Promise<boolean> {
     try {
       apply(await operation());
       return true;
     } catch (error) {
-      toasts.showError(error);
+      if (!quiet) toasts.showError(error);
       return false;
     }
   }
@@ -437,13 +487,22 @@ export const useWindowsStore = defineStore("windows", () => {
     others,
     apply,
     load,
+    onTabMoved,
+    followMove,
     tabFor,
     zoneOf,
     splitAround: splitNear,
-    open: (content: ContentRef, zone: string | null = null) =>
-      run(() => ipc.layoutOpen(content, zone)),
-    openSelection: (content: ContentRef, preview = false) =>
-      run(() => ipc.layoutOpenSelection(content, preview)),
+    open: (content: ContentRef, zone: string | null = null, step?: ShownStep) =>
+      run(() => ipc.layoutOpen(content, zone, step)),
+    openSelection: (content: ContentRef, preview = false, step?: ShownStep) =>
+      run(() => ipc.layoutOpenSelection(content, preview, step)),
+    // Test sur une page (docs/plan-test-une-page.md, R1, R2). L'étape montrée suit la page : un
+    // onglet fermé entre-temps n'a rien à dire.
+    showStep: (tab: string, step: ShownStep | null) =>
+      run(() => ipc.layoutShowStep(tab, step), true),
+    becomeTest: (tab: string, test: string, step: ShownStep) =>
+      run(() => ipc.layoutBecomeTest(tab, test, step)),
+    becomeRequest: (tab: string) => run(() => ipc.layoutBecomeRequest(tab)),
     activate,
     close: (tab: string) => run(() => ipc.layoutClose(tab)),
     move: (tab: string, toWindow: string, zone: string | null, index: number | null = null) =>
