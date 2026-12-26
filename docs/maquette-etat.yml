@@ -84,12 +84,13 @@ pages:
     nom: "Modèle et vocabulaire"
     version: Cadre
     etat: référence
-    developpement: "CLAUDE.md (vocabulaire) ; pas encore de plan « tests et étapes »."
+    developpement: "CLAUDE.md (section « Vocabulaire et finitions ») ; docs/plan-mvp-e-tests-etapes.md."
     liees: ["4.2", "6.3"]
     journal:
       - "2026-11 : Décision : plus de suites de tests ; un test est un dossier d'étapes, une campagne joue une sélection de tests."
       - "2026-11-12 : Encart repris de « Tests et étapes » pour servir à toutes les pages."
       - "2026-11-13 : Le dossier devient un test dans l'application : verdict, arrêt sur échec, valeurs extraites passées aux étapes suivantes, étapes numérotées (plan-mvp-e-tests-etapes, PR #51)."
+      - "2026-12-26 : Textes relus sur l'application livrée : natures d'étape, lien au contrat perdu hors de son opération, copier et déplacer, test joué par un autre test, commande cURL collée sur l'accueil."
     ecrans: {}
   "0.3":
     nom: "Démarrage et erreurs"

@@ -311,6 +311,7 @@ src-tauri/              Application Tauri (espace de travail Cargo : l'applicati
                         index.rs : index signé du catalogue (V6), cache, épinglage ; run.rs :
                         modules embarqués, essai d'une nature du catalogue
     src/wasm.rs         Moteur WebAssembly (wasmi) : carburant, mémoire, réseau filtré (V6)
+    src/text.rs         Accord d'un nom avec son nombre dans les textes du cœur (pur)
     src/ui/             Étape IHM (V6) : navigateur du poste piloté par DevTools, actions, captures
     src/trial.rs        Essai sans projet : contrat déduit et « Essai N » dans « Non classés »
     src/opencollection/ Format OpenCollection 1.0.0 : schéma embarqué, YAML, requêtes, racine
@@ -421,7 +422,9 @@ Linux : installer d'abord les dépendances système
   avec `import type`. Alias `@/` pour `src/`.
 - Rust : `cargo fmt` et `cargo clippy -D warnings` sans avertissement. Pas de `unwrap()`
   hors tests ; erreurs de commande renvoyées en `Result<T, CommandError>`.
-- Commentaires, messages et textes d'interface en français.
+- Commentaires, messages et textes d'interface en français. Un nombre s'accorde avec ce qu'il compte,
+  au singulier jusqu'à 1 : `countLabel` (`src/lib/format.ts`), `text::count` dans le cœur ;
+  `tests/formes.spec.ts` refuse « {{ n }} tests » dans un gabarit.
 - Commits en [Conventional Commits](https://www.conventionalcommits.org/fr/) :
   `feat:`, `fix:`, `chore:`, `docs:`, `test:`, `ci:`, `refactor:`... Le titre d'une pull request
   suit la même forme (vérifié par `.github/workflows/pr-title.yml`) et sa description reprend les
@@ -1396,7 +1399,8 @@ Référence : écran 4.1-a quater.
   requête et l'utilisation d'un template compris).
 - Interface : store `selection` (propre à la fenêtre, un seul projet), `TreeRow` (Ctrl+clic,
   Maj+clic dans l'ordre affiché, Ctrl+Espace ou Maj+Espace au clavier), `SelectionBar.vue` (monté
-  par `SharedDialogs`, Échap vide la sélection).
+  par `SharedDialogs`, Échap vide la sélection) ; une notification se pose au-dessus d'elle
+  (`ToastHost`, `raised`).
 
 ## Gestes
 
