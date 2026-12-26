@@ -13,12 +13,12 @@ use super::anomalies::{
     self, Anomaly, AnomalyDraft, AnomalyStatus, FORMAT, ID_PREFIX, Origin, Severity,
 };
 use super::products::Products;
-use super::{RECETTE_DIR, REQUIREMENT_TAG, versions};
+use super::{RECETTE_DIR, REQUIREMENT_TAG, store, versions};
 use crate::error::{CommandError, CommandErrorKind};
 use crate::opencollection::yaml;
 use crate::request::model::{Operator, Request, Scalar};
 use crate::results::RequestResult;
-use crate::tree;
+use crate::tree::{self, undo::Undo};
 
 /// Dossier des anomalies, dans `recette/`.
 pub const ANOMALIES_DIR: &str = "anomalies";
@@ -362,6 +362,18 @@ pub struct OpenAnomaly {
     pub title: String,
 }
 
+/// Où ranger l'anomalie d'un projet sans version (6.4-a) : le produit et la version à créer avec
+/// elle, saisis dans la fenêtre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct NewAnomalyPlace {
+    /// Nom du produit ; vide quand le projet n'en a pas à proposer.
+    pub product: String,
+    /// Numéro ou libellé de la version : « v1 ».
+    pub version: String,
+}
+
 /// Le brouillon prérempli d'une anomalie depuis un résultat en échec (6.4-a).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -369,6 +381,8 @@ pub struct OpenAnomaly {
 pub struct AnomalyProposal {
     pub draft: AnomalyDraft,
     pub versions: Vec<AnomalyVersionChoice>,
+    /// Aucune version où la ranger : le produit et la version proposés à la place de la liste.
+    pub new_place: Option<NewAnomalyPlace>,
     /// Pièces jointes qui seront rangées avec l'anomalie.
     pub attachments: Vec<String>,
     /// Déjà signalé : « Ajouter à ANO-… » remplace la création (6.4-a bis).
@@ -501,6 +515,22 @@ fn version_choices(
     (versions, product, version)
 }
 
+/// Le produit et la version proposés à un projet qui n'a aucune version : son premier produit,
+/// s'il en a un, et « v1 ».
+fn new_place(products: &Products) -> Option<NewAnomalyPlace> {
+    if products.products.iter().any(|p| !p.versions.is_empty()) {
+        return None;
+    }
+    Some(NewAnomalyPlace {
+        product: products
+            .products
+            .first()
+            .map(|p| p.name.clone())
+            .unwrap_or_default(),
+        version: "v1".to_owned(),
+    })
+}
+
 /// V9 lot C (3.6-b) : brouillon d'une anomalie tirée d'un constat de sécurité ; elle n'a pas de
 /// requête d'origine, son endpoint et son contrat la situent.
 pub fn propose_finding(
@@ -534,6 +564,7 @@ pub fn propose_finding(
             obtained: vec![finding.detail.clone()],
         },
         versions,
+        new_place: new_place(products),
         attachments: Vec::new(),
         existing: None,
     }
@@ -650,6 +681,7 @@ pub fn propose(
             obtained,
         },
         versions,
+        new_place: new_place(products),
         attachments: attachment_names(request.is_some()),
         existing,
     })
@@ -749,6 +781,38 @@ pub fn create(
     }
     write_yaml(&dir.join(format!("{id}.yml")), &a)?;
     Ok(id)
+}
+
+/// Crée l'anomalie d'un projet sans version avec le produit et la version saisis (6.4-a). Tout ou
+/// rien : un refus laisse `recette/produits.yml` comme il était.
+pub fn create_in_new_place(
+    root: &Path,
+    place: &NewAnomalyPlace,
+    draft: AnomalyDraft,
+    result: Option<&RequestResult>,
+    by: &str,
+    at: &str,
+) -> Result<String, CommandError> {
+    let file = store::path(root);
+    let mut undo = Undo::default();
+    match fs::read_to_string(&file) {
+        Ok(text) => undo.restored(file, text),
+        Err(_) => undo.created(file),
+    }
+    let contracts = store::project_contracts(root);
+    let ((product, version), _) = store::update(root, |p| {
+        p.ensure_version(&place.product, &place.version, &contracts)
+    })?;
+    let draft = AnomalyDraft {
+        product,
+        version,
+        ..draft
+    };
+    let id = store::read(root).and_then(|p| create(root, &p, draft, result, by, at));
+    if id.is_err() {
+        undo.apply()?;
+    }
+    id
 }
 
 /// Une pièce jointe, en texte (« 📎 réponse complète »).

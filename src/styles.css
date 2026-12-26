@@ -345,6 +345,21 @@ h2 {
 }
 
 /*
+ * Champ de texte : le gabarit commun (docs/design-system/components/Field), pour qu'aucun ne garde
+ * le style du navigateur. `:where` n'a aucune priorité : un composant qui style son champ l'emporte.
+ */
+:where(input:not([type="checkbox"], [type="radio"]), textarea) {
+  box-sizing: border-box;
+  min-height: var(--control-md);
+  padding: 0.3125rem 0.625rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font: inherit;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+}
+
+/*
  * Liste déroulante : le style des champs, flèche dessinée en CSS (la CSP interdit les images
  * distantes). Un composant qui change son fond utilise `background-color`, pas `background`.
  */

@@ -26,9 +26,10 @@ afterEach(() => {
 const FILE = "contracts/api-boutique-dev.yaml";
 const PATH = "api.boutique.dev/essai-3.yml";
 
-/** Ouvre l'essai 3 (`GET /orders/42/tracking`) d'un projet tenu pour « Non classés ». */
-/** `inbox` : le projet tient lieu de « Non classés » (2.2-b), sinon la requête est celle d'un
- * contrat du projet (3.2-c) ; `assertions` : nombre d'assertions actives de la requête. */
+/**
+ * Ouvre l'essai 3 (`GET /orders/42/tracking`) d'un projet tenu pour « Non classés » ; `inbox`
+ * faux : la requête d'un contrat déduit d'un projet ; `assertions` : nombre d'assertions actives.
+ */
 async function openTrial(
   options: { inbox?: boolean; assertions?: number } = {},
 ): Promise<{ app: AppWrapper; core: FakeCore }> {
@@ -271,27 +272,16 @@ describe("transfert au référentiel de tests (2.2-b)", () => {
   });
 });
 
-describe("transfert d'un endpoint au référentiel de tests (3.2-c)", () => {
-  it("part du menu ⋯ ; accord au pluriel et sans assertion", async () => {
-    ({ app } = await openTrial({ inbox: false, assertions: 2 }));
-    await click(app, ".editor__menu");
-    expect(app.findAll('[role="menuitem"]').map((i) => i.text())).toEqual(
-      expect.arrayContaining([
-        "Transférer au référentiel de tests…",
-        "Transférer vers les templates…",
-      ]),
-    );
-    await click(app, '[role="menuitem"]', "Transférer au référentiel de tests…");
-    expect(app.get("dialog[open] .dialog__description").text()).toBe(
-      "La requête « Essai 3 » devient l'étape 1 d'un nouveau test.",
-    );
+describe("essai rangé dans un test : ce qui part, où (2.2-b)", () => {
+  it("accord au pluriel et sans assertion", async () => {
+    ({ app } = await openTrial({ assertions: 2 }));
+    await ranger(app, "Comme test du référentiel…");
     expect(app.get(".transfer__summary").text()).toContain(
       "Repris tels quels : la requête et ses 2 assertions deviennent la première étape du test.",
     );
     app.unmount();
-    ({ app } = await openTrial({ inbox: false, assertions: 0 }));
-    await click(app, ".editor__menu");
-    await click(app, '[role="menuitem"]', "Transférer au référentiel de tests…");
+    ({ app } = await openTrial({ assertions: 0 }));
+    await ranger(app, "Comme test du référentiel…");
     expect(app.get(".transfer__summary").text()).toContain(
       "Repris tels quels : la requête, sans assertion, devient la première étape du test.",
     );
@@ -299,7 +289,7 @@ describe("transfert d'un endpoint au référentiel de tests (3.2-c)", () => {
 
   it("propose le dossier des autres tests de l'opération et les tests qui l'appellent", async () => {
     let core: FakeCore;
-    ({ app, core } = await openTrial({ inbox: false }));
+    ({ app, core } = await openTrial());
     // Deux tests de « commandes/v2 » appellent déjà GET /orders/{id}/tracking.
     for (const test of ["Suivre", "Relancer"]) {
       core.workbench.requests.set(
@@ -311,37 +301,36 @@ describe("transfert d'un endpoint au référentiel de tests (3.2-c)", () => {
       "commandes/autre/Lister/etape.yml",
       newRequest("Lister", { url: "{{baseUrl}}/orders", seq: 1 }),
     );
-    await click(app, ".editor__menu");
-    await click(app, '[role="menuitem"]', "Transférer au référentiel de tests…");
+    await ranger(app, "Comme test du référentiel…");
     const list = app.get('.transfer [role="listbox"]');
     const options = list.findAll('[role="option"]').map(option);
     const groups = list.findAll('[role="group"]').map((g) => g.attributes("aria-label"));
-    const description = app.get("dialog[open] .dialog__description").text();
     // Le test existant : le nom est celui du test, l'étape va à la fin.
     const relancer = list.findAll('[role="option"]').find((o) => o.text().includes("Relancer"));
     await relancer?.trigger("click");
     const disabled = (app.get(".transfer input").element as HTMLInputElement).disabled;
     await app.get(".transfer").trigger("submit");
     await flushPromises();
+    const call = core.calls.find((c) => c.cmd === "transfer_apply")?.args;
     expect({
       first: options[0],
       groups,
-      steps: options.filter((o) => o.includes("devient l'étape")),
-      description,
+      steps: options.filter((o) => o.includes("devient l'étape")).slice(0, 2),
       disabled,
-      call: core.calls.find((c) => c.cmd === "transfer_apply")?.args.destination,
+      destination: call?.destination,
+      mode: call?.mode,
       toast: app.get(".toast__message").text(),
     }).toEqual({
       first: "commandes /|v2|proposé",
-      groups: ["Un nouveau test dans", "Comme étape d'un test existant"],
+      groups: ["boutique-tests", "auth-sso", "Comme étape d'un test existant"],
       steps: [
-        "commandes / v2 /|Relancer|1 étape · devient l'étape 2",
-        "commandes / v2 /|Suivre|1 étape · devient l'étape 2",
+        "boutique-tests › commandes / v2 /|Relancer|1 étape · devient l'étape 2",
+        "boutique-tests › commandes / v2 /|Suivre|1 étape · devient l'étape 2",
       ],
-      description:
-        "La requête « Essai 3 » devient une étape d'un nouveau test ou d'un test existant.",
       disabled: true,
-      call: { kind: "step", test: "commandes/v2/Relancer", position: 1 },
+      destination: { kind: "step", test: "commandes/v2/Relancer", position: 1 },
+      // Un essai quitte la boîte (Q3 du plan « Créer en glissant »).
+      mode: "move",
       toast: "« Essai 3 » rejoint le test « Relancer ».",
     });
   });

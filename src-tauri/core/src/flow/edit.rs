@@ -15,6 +15,7 @@ use crate::request::file;
 use crate::request::model::Protocol;
 use crate::request::resolve::variable_names;
 use crate::template::used_names;
+use crate::tree::undo::Undo;
 use crate::tree::{self, TreeNode};
 
 /// Lien sur lequel une étape est insérée (4.3-b bis, 4.3-b ter).
@@ -96,6 +97,13 @@ pub fn test_flow(root: &Path, ext: &Extensions, path: &str, children: &[TreeNode
         }
     }
     reconcile(stored.as_ref(), &files, &ext.hook_files(path))
+}
+
+/// Schéma du test `path` tel que son onglet le montre : ce qui est écrit, accordé au dossier (R2).
+pub fn read_flow(root: &Path, path: &str) -> Result<Flow, CommandError> {
+    let ext = Extensions::read(root);
+    let (_, children) = folder_files(root, &ext, path)?;
+    Ok(test_flow(root, &ext, path, &children))
 }
 
 /// Étape neuve d'une nature, à configurer (4.3-b quater) ; `file` pour une requête ou une
@@ -190,9 +198,7 @@ pub fn add_nature(
 ) -> Result<StepAdded, CommandError> {
     let definition = crate::steps::project_nature(root, nature)
         .map_err(|message| CommandError::new(CommandErrorKind::InvalidRequest, message))?;
-    let ext = Extensions::read(root);
-    let (_, children) = folder_files(root, &ext, path)?;
-    let mut flow = test_flow(root, &ext, path, &children);
+    let mut flow = read_flow(root, path)?;
     let ui = matches!(&definition.engine, crate::steps::definition::Engine::Builtin { id, .. } if id == "ui");
     let mut step = new_step(
         &flow,
@@ -337,10 +343,18 @@ pub fn insert(flow: &mut Flow, mut step: Step, placement: &Placement) {
     normalize(flow);
 }
 
-/// Retire l'étape `id` : ses renvois passent à sa suite (R2, R3).
+/// Retire l'étape `id` : ce qui y menait mène à sa suite (R2, R3), qu'un renvoi soit écrit ou que
+/// l'étape d'avant y passe d'elle-même. Dernière étape répétée d'une boucle : celle d'avant le
+/// devient.
 pub fn remove(flow: &mut Flow, id: &str) {
     let Some(at) = flow.position(id) else { return };
     let following = flow.following(at);
+    if let Some(before) = at.checked_sub(1)
+        && flow.steps[before].next.is_none()
+    {
+        flow.steps[before].next = Some(following.clone());
+    }
+    let previous = at.checked_sub(1).map(|p| flow.steps[p].id.clone());
     flow.steps.remove(at);
     for step in &mut flow.steps {
         if step.next.as_deref() == Some(id) {
@@ -351,16 +365,65 @@ pub fn remove(flow: &mut Flow, id: &str) {
                 otherwise: Some(target),
                 ..
             } if target == id => *target = following.clone(),
-            Action::Loop {
-                until: Some(target),
-                ..
-            } if target == id => {
-                *target = following.clone();
+            Action::Loop { until, .. } if until.as_deref() == Some(id) => {
+                // La boucle ne répétait que cette étape : elle répète celle qui la suit.
+                *until = previous.clone().filter(|p| *p != step.id);
             }
             _ => {}
         }
     }
     normalize(flow);
+}
+
+/// Place n° `position` du schéma (0 : avant la première étape, `n` : après la n-ième), comme la
+/// montre la liste : toutes natures comprises (`docs/plan-creer-en-glissant.md`, R2).
+pub fn placement_at(flow: &Flow, position: usize) -> Placement {
+    let after = position
+        .min(flow.steps.len())
+        .checked_sub(1)
+        .and_then(|index| flow.steps.get(index));
+    after.map_or(Placement::Start, |step| Placement::Link {
+        after: step.id.clone(),
+        otherwise: false,
+    })
+}
+
+/// L'étape `id` est déjà à `placement`.
+fn is_at(flow: &Flow, id: &str, placement: &Placement) -> bool {
+    let Some(at) = flow.position(id) else {
+        return false;
+    };
+    match placement {
+        Placement::Start => at == 0,
+        Placement::End => at + 1 == flow.steps.len(),
+        Placement::Free => false,
+        Placement::Link { after, .. } if after == id => true,
+        Placement::Link { after, otherwise } => {
+            flow.position(after)
+                .is_some_and(|before| match &flow.steps[before].action {
+                    Action::Condition {
+                        otherwise: Some(target),
+                        ..
+                    } if *otherwise => target == id,
+                    _ => flow.following(before) == id,
+                })
+        }
+    }
+}
+
+/// Déplace l'étape `id` à `placement` : elle garde son identifiant, son nom et son réglage « Si
+/// cette étape échoue » (`docs/plan-creer-en-glissant.md`, R4), sa suite est celle de sa nouvelle
+/// place. Déjà à cette place, rien ne change.
+pub fn move_step(flow: &mut Flow, id: &str, placement: &Placement) {
+    if is_at(flow, id, placement) {
+        return;
+    }
+    let Some(mut step) = flow.steps.iter().find(|s| s.id == id).cloned() else {
+        return;
+    };
+    remove(flow, id);
+    step.next = None;
+    insert(flow, step, placement);
 }
 
 /// Ce que chaque étape lit et extrait, dans l'ordre du schéma (4.3-a, 4.3-c).
@@ -495,6 +558,16 @@ fn folder_files(
 /// Enregistre le schéma du test `path` (R1) : vérifié, ses requêtes rangées dans son ordre
 /// (`info.seq`), écrit dans `extensions.arnod` s'il n'est pas linéaire.
 pub fn save(root: &Path, path: &str, flow: &Flow) -> Result<(), CommandError> {
+    save_with(root, path, flow, &mut Undo::default())
+}
+
+/// [`save`], qui retient dans `undo` le rang d'avant de chaque requête (« Annuler »).
+pub fn save_with(
+    root: &Path,
+    path: &str,
+    flow: &Flow,
+    undo: &mut Undo,
+) -> Result<(), CommandError> {
     let ext = Extensions::read(root);
     let (files, _) = folder_files(root, &ext, path)?;
     let mut flow = flow.clone();
@@ -504,7 +577,7 @@ pub fn save(root: &Path, path: &str, flow: &Flow) -> Result<(), CommandError> {
         .into_iter()
         .map(|file| format!("{path}/{file}"))
         .collect();
-    tree::reorder(root, path, &order)?;
+    tree::reorder_with(root, path, &order, undo)?;
     let requests: Vec<String> = flow
         .steps
         .iter()
@@ -578,9 +651,7 @@ pub fn add_as(
     name: Option<&str>,
     protocol: Protocol,
 ) -> Result<StepAdded, CommandError> {
-    let ext = Extensions::read(root);
-    let (_, children) = folder_files(root, &ext, path)?;
-    let mut flow = test_flow(root, &ext, path, &children);
+    let mut flow = read_flow(root, path)?;
     let request = match kind {
         StepKind::Request | StepKind::Wait => {
             let protocol = if kind == StepKind::Request {
@@ -624,10 +695,7 @@ pub fn from_operation(
     operation: &str,
     environment: Option<&str>,
 ) -> Result<(), CommandError> {
-    let ext = Extensions::read(root);
-    let (_, children) = folder_files(root, &ext, path)?;
-    let flow = test_flow(root, &ext, path, &children);
-    let file_name = flow
+    let file_name = read_flow(root, path)?
         .steps
         .iter()
         .find(|s| s.id == id)
@@ -674,9 +742,7 @@ pub fn from_operation(
 /// Retire l'étape `id` du test `path` (« Supprimer l'étape », « Annuler l'insertion », 4.3-b
 /// quater) : ses renvois passent à sa suite (R3) ; sa requête va à la corbeille.
 pub fn remove_step(root: &Path, path: &str, id: &str) -> Result<(), CommandError> {
-    let ext = Extensions::read(root);
-    let (_, children) = folder_files(root, &ext, path)?;
-    let mut flow = test_flow(root, &ext, path, &children);
+    let mut flow = read_flow(root, path)?;
     let Some(step) = flow.steps.iter().find(|s| s.id == id).cloned() else {
         return Err(CommandError::new(
             CommandErrorKind::NotFound,

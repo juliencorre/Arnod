@@ -116,6 +116,7 @@ defineExpose({ focus, reset });
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  min-height: 0;
   /* Sans largeur propre : le calque du texte seul donne la taille (pas de blanc après « v2 »). */
   contain: inline-size;
   border: 1px solid transparent;

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use super::RECETTE_DIR;
-use super::products::{FORMAT, Products};
+use super::products::{ContractPin, FORMAT, Products};
 use crate::error::{CommandError, CommandErrorKind};
 use crate::opencollection::yaml;
 
@@ -92,4 +92,17 @@ pub fn update<T>(
     products.format = FORMAT;
     write(root, &products)?;
     Ok((out, before))
+}
+
+/// Versions actuelles des contrats du projet (« Contrats » de 6.1-c) ; un contrat déduit ou
+/// illisible n'en a pas.
+pub fn project_contracts(root: &Path) -> Vec<ContractPin> {
+    crate::contract::file::list(root)
+        .into_iter()
+        .filter(|c| c.error.is_none() && !c.deduced)
+        .map(|c| ContractPin {
+            file: c.path,
+            version: c.version,
+        })
+        .collect()
 }

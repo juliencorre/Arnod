@@ -348,6 +348,7 @@ function syncGutter(): void {
   min-width: 0;
   padding: 0.5rem 0.625rem;
   border: 0;
+  border-radius: 0;
   font: var(--text-body) / 1.6 var(--font-mono);
   color: var(--color-text);
   background: none;

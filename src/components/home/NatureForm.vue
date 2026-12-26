@@ -229,15 +229,8 @@ const origin = computed(() => {
 }
 
 .nature-form__input {
-  box-sizing: border-box;
   width: 100%;
-  padding: 0.4375rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
   font-family: var(--font-mono);
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .nature-form__input--multiline {

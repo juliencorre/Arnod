@@ -3,7 +3,8 @@
  * Fenêtres des anomalies (V7 lot E1) :
  * - « Nouvelle anomalie » (6.4-a) : tout est prérempli par le cœur depuis le résultat en échec
  *   (contexte d'exécution, attendu et obtenu, pièces jointes) ; on retouche le titre, la version,
- *   la gravité et à qui elle est attribuée. Une anomalie ouverte sur le même échec propose
+ *   la gravité et à qui elle est attribuée. Dans un projet sans version, le produit et sa version
+ *   se saisissent là et naissent avec elle. Une anomalie ouverte sur le même échec propose
  *   « Ajouter à ANO-… » (6.4-a bis) ;
  * - une pièce jointe, en lecture ;
  * - le rejeu sur un environnement protégé, à confirmer ;
@@ -17,10 +18,11 @@ import TrackerDialog from "@/components/anomalies/TrackerDialog.vue";
 import { attachmentLabel, longDate, SEVERITY_LABELS, STATUS_LABELS } from "@/lib/anomalies";
 import { IpcError } from "@/lib/ipc";
 import { useAnomaliesStore } from "@/stores/anomalies";
-import type { AnomalySeverity } from "@/types/ipc";
+import type { AnomalySeverity, NewAnomalyPlace } from "@/types/ipc";
 
 const anomalies = useAnomaliesStore();
 const titleId = useId();
+const productId = useId();
 const versionId = useId();
 const severityId = useId();
 const assigneeId = useId();
@@ -29,7 +31,10 @@ const ticketId = useId();
 const dialog = computed(() => anomalies.dialog);
 const proposal = computed(() => dialog.value?.proposal ?? null);
 const title = ref("");
+/** Version choisie dans la liste. */
 const version = ref("");
+/** Produit et version à créer, dans un projet sans version ; sinon `null` : la liste. */
+const place = ref<NewAnomalyPlace | null>(null);
 const severity = ref<AnomalySeverity>("major");
 const assignee = ref("");
 const withTicket = ref(true);
@@ -53,6 +58,7 @@ watch(
     if (!p) return;
     title.value = p.draft.title;
     version.value = p.draft.version;
+    place.value = p.newPlace === null ? null : { ...p.newPlace };
     severity.value = p.draft.severity;
     assignee.value = p.draft.assignee;
     withTicket.value = true;
@@ -62,6 +68,12 @@ watch(
 
 const origin = computed(() => proposal.value?.draft.origin ?? null);
 const chosen = computed(() => proposal.value?.versions.find((v) => v.version === version.value));
+/** « Boutique v3 » : où l'anomalie sera rangée ; vide tant que le produit n'a pas de nom. */
+const placeLabel = computed(() => {
+  if (place.value === null) return chosen.value?.label;
+  const { product, version: number } = place.value;
+  return product.trim() === "" ? "" : `${product} ${number}`.trim();
+});
 
 async function run(action: () => Promise<unknown>): Promise<void> {
   busy.value = true;
@@ -89,6 +101,7 @@ function submit(): void {
         version: version.value,
       },
       tracker.value !== null && withTicket.value,
+      place.value,
     ),
   );
 }
@@ -128,12 +141,27 @@ function addTo(id: string): void {
       <div class="adlg__grid">
         <label :for="titleId">Titre</label>
         <input :id="titleId" v-model="title" type="text" autocomplete="off" />
+        <template v-if="place">
+          <label :for="productId">Produit</label>
+          <input
+            :id="productId"
+            v-model="place.product"
+            type="text"
+            autocomplete="off"
+            :autofocus="proposal.newPlace?.product === ''"
+          />
+        </template>
         <label :for="versionId">Version</label>
         <span class="adlg__inline">
-          <select :id="versionId" v-model="version">
-            <option v-if="proposal.versions.length === 0" value="" disabled>
-              Aucun produit : créez-en un dans « Produits et versions »
-            </option>
+          <input
+            v-if="place"
+            :id="versionId"
+            v-model="place.version"
+            class="adlg__version"
+            type="text"
+            autocomplete="off"
+          />
+          <select v-else :id="versionId" v-model="version">
             <option v-for="v in proposal.versions" :key="v.version" :value="v.version">
               {{ v.label }}
             </option>
@@ -169,7 +197,7 @@ function addTo(id: string): void {
         <dt>Environnement</dt>
         <dd>{{ proposal.draft.environment }}</dd>
         <dt>Produit</dt>
-        <dd>{{ chosen?.label ?? "—" }}</dd>
+        <dd>{{ placeLabel || "—" }}</dd>
         <template v-if="origin.endpoint">
           <dt>Endpoint</dt>
           <dd>
@@ -207,7 +235,7 @@ function addTo(id: string): void {
         variant="primary"
         type="submit"
         form="anomaly-dialog"
-        :disabled="busy || version === ''"
+        :disabled="busy || (place === null && version === '')"
       >
         Créer l'anomalie
       </BaseButton>
@@ -299,6 +327,10 @@ function addTo(id: string): void {
   gap: 0.5rem;
 }
 
+.adlg__version {
+  width: 9rem;
+}
+
 .adlg__context {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -363,21 +395,5 @@ function addTo(id: string): void {
   font-family: var(--editor-font, var(--font-mono));
   font-size: var(--text-small);
   white-space: pre-wrap;
-}
-
-.adlg__grid input {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
-}
-
-.adlg__grid input:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 </style>

@@ -42,7 +42,12 @@ async function startCreate(): Promise<void> {
   input.value?.focus();
 }
 
+/**
+ * Entrée, ou sortie du champ. Entrée et Échap retirent le champ, et le navigateur lui envoie alors
+ * `blur` : la création est déjà décidée, il n'y a plus rien à faire (CG8).
+ */
 function commit(): void {
+  if (!creating.value) return;
   const value = name.value.trim();
   creating.value = false;
   if (value === "") return;

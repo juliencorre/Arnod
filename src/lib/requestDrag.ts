@@ -1,12 +1,23 @@
 /**
  * Requête glissée dans la barre latérale (lot J, 4.1-f) : type de donnée propre à Arnod, pour que
- * seul un dépôt de requête soit accepté. Glisser déplace, Ctrl+glisser copie.
+ * seul un dépôt de requête soit accepté. Glisser déplace, Ctrl+glisser copie ; un endpoint déposé
+ * dans le référentiel est toujours copié (docs/plan-creer-en-glissant.md, R1).
  */
 
 import { isMac } from "@/lib/platform";
+import type { FlowStep } from "@/types/ipc";
 
 /** Type de la donnée glissée. */
 export const REQUEST_DRAG = "application/x-arnod-request";
+
+/**
+ * Marque d'un endpoint glissé, une requête liée à un contrat : lisible pendant le survol, elle fait
+ * annoncer une copie par la cible (le contenu ne se lit qu'au dépôt).
+ */
+export const ENDPOINT_DRAG = "application/x-arnod-endpoint";
+
+/** Opération d'un contrat qui n'a pas encore de requête (CG5) : elle est créée au dépôt. */
+export const OPERATION_DRAG = "application/x-arnod-operation";
 
 /**
  * Élément glissé depuis cette fenêtre, lisible pendant le survol (le contenu du glisser ne l'est
@@ -50,10 +61,15 @@ export interface DraggedRequest {
   name: string;
 }
 
-/** Commence à glisser la requête `request`. */
-export function startRequestDrag(event: DragEvent, request: DraggedRequest): void {
+/** Commence à glisser la requête `request` ; `endpoint` : elle est liée à un contrat. */
+export function startRequestDrag(
+  event: DragEvent,
+  request: DraggedRequest,
+  endpoint = false,
+): void {
   if (!event.dataTransfer) return;
   event.dataTransfer.setData(REQUEST_DRAG, JSON.stringify(request));
+  if (endpoint) event.dataTransfer.setData(ENDPOINT_DRAG, request.path);
   track(request);
   event.dataTransfer.setData("text/plain", request.name);
   event.dataTransfer.effectAllowed = "copyMove";
@@ -73,6 +89,69 @@ export function dragged(event: DragEvent): DraggedRequest | null {
   } catch {
     return null;
   }
+}
+
+/** Opération sans requête glissée : son projet, son contrat, sa clé et son nom. */
+export interface DraggedOperation {
+  projectId: string;
+  contract: string;
+  operation: string;
+  name: string;
+}
+
+/** Commence à glisser l'opération sans requête `operation`. */
+export function startOperationDrag(event: DragEvent, operation: DraggedOperation): void {
+  if (!event.dataTransfer) return;
+  event.dataTransfer.setData(OPERATION_DRAG, JSON.stringify(operation));
+  event.dataTransfer.setData("text/plain", operation.name);
+  event.dataTransfer.effectAllowed = "copy";
+  track(null);
+}
+
+/** Opération déposée, ou `null` si la donnée n'en est pas une. */
+function draggedOperation(event: DragEvent): DraggedOperation | null {
+  const raw = event.dataTransfer?.getData(OPERATION_DRAG);
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<DraggedOperation>;
+    return typeof value.projectId === "string" &&
+      typeof value.contract === "string" &&
+      typeof value.operation === "string" &&
+      typeof value.name === "string"
+      ? {
+          projectId: value.projectId,
+          contract: value.contract,
+          operation: value.operation,
+          name: value.name,
+        }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function hasType(event: DragEvent, type: string): boolean {
+  return Array.from(event.dataTransfer?.types ?? []).includes(type);
+}
+
+/** Une requête, ou une opération qui n'en a pas : ce qui peut devenir une étape (R7). */
+export function isStepDrag(event: DragEvent): boolean {
+  return hasType(event, REQUEST_DRAG) || hasType(event, OPERATION_DRAG);
+}
+
+/** Ce qui entre dans le référentiel de tests par un dépôt, ou par « Ajouter à un test ». */
+export type StepSource =
+  /** Requête copiée ou déplacée. */
+  | (DraggedRequest & { kind: "request"; mode: "copy" | "move" })
+  /** Opération sans requête : sa requête est créée dans le contrat, puis copiée (CG5). */
+  | (DraggedOperation & { kind: "operation" });
+
+/** Requête ou opération déposée, ou `null`. */
+export function droppedStep(event: DragEvent): StepSource | null {
+  const request = dragged(event);
+  if (request) return { ...request, kind: "request", mode: stepDropMode(event) };
+  const operation = draggedOperation(event);
+  return operation && { ...operation, kind: "operation" };
 }
 
 /**
@@ -101,12 +180,12 @@ export function startFolderDrag(event: DragEvent, folder: DraggedFolder): void {
 
 /** Un dossier est glissé (lisible pendant le survol, sans son contenu). */
 export function isFolderDrag(event: DragEvent): boolean {
-  return Array.from(event.dataTransfer?.types ?? []).includes(FOLDER_DRAG);
+  return hasType(event, FOLDER_DRAG);
 }
 
 /** Un template est glissé. */
 export function isTemplateDrag(event: DragEvent): boolean {
-  return Array.from(event.dataTransfer?.types ?? []).includes(TEMPLATE_DRAG);
+  return hasType(event, TEMPLATE_DRAG);
 }
 
 /** Dossier déposé, ou `null` si la donnée n'en est pas un. */
@@ -141,6 +220,30 @@ export function dropMode(
 ): "copy" | "move" {
   const copy = mac ? event.altKey : event.ctrlKey || event.metaKey;
   return copy ? "copy" : "move";
+}
+
+/**
+ * Ce que fait un dépôt dans le référentiel de tests (R1) : un endpoint et une opération sont
+ * copiés et restent dans leur contrat ; une requête du référentiel suit `dropMode`.
+ */
+export function stepDropMode(event: DragEvent): "copy" | "move" {
+  return hasType(event, ENDPOINT_DRAG) || hasType(event, OPERATION_DRAG) ? "copy" : dropMode(event);
+}
+
+/**
+ * Rang de l'étape du test `test` que ce glisser déplacerait, saisie dans la barre latérale ; -1 si
+ * ce n'est pas une étape de ce test, ou si elle est copiée. La déposer où elle est déjà ne
+ * changerait rien : la cible le refuse au survol (R7).
+ */
+export function movedStep(
+  event: DragEvent,
+  projectId: string,
+  test: string,
+  steps: FlowStep[],
+): number {
+  const path = current?.projectId === projectId ? current.path : null;
+  if (path === null || stepDropMode(event) === "copy") return -1;
+  return steps.findIndex((step) => step.kind === "request" && `${test}/${step.file}` === path);
 }
 
 /** Le dossier `path` est `folder` ou le contient : on n'y dépose pas `path`. */
@@ -186,7 +289,7 @@ function showBadge(transfer: DataTransfer, count: number): void {
 
 /** Une sélection est glissée (lisible pendant le survol). */
 export function isSelectionDrag(event: DragEvent): boolean {
-  return Array.from(event.dataTransfer?.types ?? []).includes(SELECTION_DRAG);
+  return hasType(event, SELECTION_DRAG);
 }
 
 /** Sélection glissée depuis cette fenêtre, ou `null`. */

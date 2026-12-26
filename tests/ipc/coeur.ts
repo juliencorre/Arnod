@@ -51,7 +51,7 @@ export type AnomalyOrigin = { request: string, test: string | null, name: string
 
 export type AnomalyProduct = { id: string, name: string, versions: Array<AnomalyVersionCount>, };
 
-export type AnomalyProposal = { draft: AnomalyDraft, versions: Array<AnomalyVersionChoice>, attachments: Array<string>, existing: OpenAnomaly | null, };
+export type AnomalyProposal = { draft: AnomalyDraft, versions: Array<AnomalyVersionChoice>, newPlace: NewAnomalyPlace | null, attachments: Array<string>, existing: OpenAnomaly | null, };
 
 export type AnomalyReplay = { at: string, passed: boolean, checks: Array<string>, };
 
@@ -563,6 +563,8 @@ export type NetworkPrefsInput = { proxy: ProxyPrefs, proxyPassword: string | nul
 
 export type NetworkView = { proxy: ProxyPrefs, hasProxyPassword: boolean, system: SystemProxy, connectTimeoutMs: number, systemAuthorities: number, authorities: Array<AuthorityView>, };
 
+export type NewAnomalyPlace = { product: string, version: string, };
+
 export type NewCampaign = { name: string, source: NewCampaignSource, };
 
 export type NewCampaignSource = { "kind": "plan", id: string, } | { "kind": "tags", tags: Array<string>, } | { "kind": "campaign", id: string, } | { "kind": "tests", paths: Array<string>, };
@@ -979,7 +981,7 @@ export type TransferDone = { projectId: string, path: string, name: string, undo
 
 export type TransferMode = "copy" | "move";
 
-export type TransferTarget = { "kind": "folder", folder: string, } | { "kind": "step", test: string, position: number, } | { "kind": "operation", contract: string, operation: string, } | { "kind": "newTest", folder: string, name: string, };
+export type TransferTarget = { "kind": "folder", folder: string, } | { "kind": "step", test: string, position: number, } | { "kind": "place", test: string, placement: StepPlacement, } | { "kind": "operation", contract: string, operation: string, } | { "kind": "newTest", folder: string, name: string, };
 
 export type TransferTargets = { method: string, testName: string, proposed: string | null, operations: Array<OperationTarget>, folders: Array<FolderTarget>, tests: Array<TestTarget>, };
 
@@ -1529,6 +1531,7 @@ export type CheckTrackerView = Check<Same<Ipc.TrackerView, TrackerView>>;
 export type CheckAnomalyDraft = Check<Same<Ipc.AnomalyDraft, AnomalyDraft>>;
 export type CheckAnomalyVersionChoice = Check<Same<Ipc.AnomalyVersionChoice, AnomalyVersionChoice>>;
 export type CheckOpenAnomaly = Check<Same<Ipc.OpenAnomaly, OpenAnomaly>>;
+export type CheckNewAnomalyPlace = Check<Same<Ipc.NewAnomalyPlace, NewAnomalyPlace>>;
 export type CheckAnomalyProposal = Check<Same<Ipc.AnomalyProposal, AnomalyProposal>>;
 export type CheckAnomalySummary = Check<Same<Ipc.AnomalySummary, AnomalySummary>>;
 export type CheckAnomalyEnvCount = Check<Same<Ipc.AnomalyEnvCount, AnomalyEnvCount>>;

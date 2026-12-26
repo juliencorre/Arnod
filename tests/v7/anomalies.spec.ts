@@ -55,8 +55,9 @@ async function open(seed: boolean, extra?: (core: FakeCore) => void): Promise<Fa
 }
 
 /** « Créer » de « Clients » échoue sur `headers.Location` (6.4-a). */
-async function sendFailing(seed = false): Promise<FakeCore> {
+async function sendFailing(seed = false, products = [boutique()]): Promise<FakeCore> {
   const core = await open(seed, (c) => {
+    c.recette.products[BOUTIQUE_TESTS] = products;
     const base = newRequest("Créer", { method: "POST" });
     c.workbench.requests.set(
       "Clients/creer.yml",
@@ -181,6 +182,88 @@ describe("créer une anomalie (6.4-a, a bis, AN1)", () => {
     expect(document.querySelector("#anomaly-dialog [role=alert]")?.textContent).toContain(
       "Donnez un titre",
     );
+  });
+});
+
+describe("signaler sans produit (6.4-a, docs/plan-creer-en-glissant.md, CG9)", () => {
+  /** Champ de la fenêtre, par son libellé. */
+  function field(label: string): HTMLInputElement {
+    const form = document.querySelector("#anomaly-dialog");
+    const found = [...(form?.querySelectorAll("label") ?? [])].find(
+      (l) => l.textContent.trim() === label,
+    );
+    const input = found ? document.getElementById(found.htmlFor) : null;
+    if (!(input instanceof HTMLInputElement)) throw new Error(`champ « ${label} » absent`);
+    return input;
+  }
+
+  async function type(label: string, value: string): Promise<void> {
+    const input = field(label);
+    input.value = value;
+    input.dispatchEvent(new Event("input"));
+    await flushPromises();
+  }
+
+  it("la fenêtre demande le produit et sa version, et les crée avec l'anomalie", async () => {
+    const core = await sendFailing(false, []);
+    expect(page().find("section.products").exists()).toBe(false);
+    await click(page(), ".check__link", "Créer une anomalie");
+    expect(document.querySelector("#anomaly-dialog")?.textContent).not.toContain("Aucun produit");
+    expect(field("Produit").value).toBe("");
+    expect(field("Version").value).toBe("v1");
+    await type("Produit", "Boutique");
+    dialogButton("Créer l'anomalie").click();
+    await flushPromises();
+
+    expect(core.recette.products[BOUTIQUE_TESTS]).toMatchObject([
+      { name: "Boutique", versions: [{ number: "v1" }] },
+    ]);
+    expect(core.anomalies.projects[BOUTIQUE_TESTS]?.get("ANO-0001")).toMatchObject({
+      product: "boutique",
+      version: "boutique-v1",
+    });
+    expect(document.body.textContent).toContain("Anomalie ANO-0001 créée");
+    // La barre latérale les montre aussitôt.
+    expect(page().get("section.products").text()).toContain("Boutique");
+    expect(page().get("section.anoms").text()).toContain("Boutique v1");
+  });
+
+  it("sans nom de produit, la fenêtre dit quoi donner, garde la saisie et ne crée rien", async () => {
+    const core = await sendFailing(false, []);
+    await click(page(), ".check__link", "Créer une anomalie");
+    await type("Version", "v3");
+    dialogButton("Créer l'anomalie").click();
+    await flushPromises();
+    expect(document.querySelector("#anomaly-dialog [role=alert]")?.textContent).toContain(
+      "Donnez un nom de produit.",
+    );
+    expect(field("Version").value).toBe("v3");
+    expect(core.recette.products[BOUTIQUE_TESTS]).toEqual([]);
+    expect(core.anomalies.projects[BOUTIQUE_TESTS]?.size ?? 0).toBe(0);
+  });
+
+  it("un produit sans version est proposé ; sa première version s'y ajoute", async () => {
+    const core = await sendFailing(false, [{ id: "boutique", name: "Boutique", versions: [] }]);
+    await click(page(), ".check__link", "Créer une anomalie");
+    expect(field("Produit").value).toBe("Boutique");
+    dialogButton("Créer l'anomalie").click();
+    await flushPromises();
+    expect(core.recette.products[BOUTIQUE_TESTS]).toMatchObject([
+      { id: "boutique", versions: [{ id: "boutique-v1", number: "v1" }] },
+    ]);
+    expect(core.anomalies.projects[BOUTIQUE_TESTS]?.get("ANO-0001")?.version).toBe("boutique-v1");
+  });
+
+  it("une version existe : la liste reste, rien n'est à saisir", async () => {
+    const core = await sendFailing();
+    await click(page(), ".check__link", "Créer une anomalie");
+    expect(() => field("Produit")).toThrow();
+    expect(document.querySelector("#anomaly-dialog select")).not.toBeNull();
+    dialogButton("Créer l'anomalie").click();
+    await flushPromises();
+    expect(core.calls.find((c) => c.cmd === "recette_anomaly_create")?.args).toMatchObject({
+      place: null,
+    });
   });
 });
 

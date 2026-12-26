@@ -56,12 +56,30 @@ export const useFlowsStore = defineStore("flows", () => {
 
   /** Projet et chemin du test de chaque brouillon (la clé de contenu ne se relit pas). */
   const owners = new Map<string, { projectId: string; path: string }>();
+  /**
+   * Schéma du cœur dont chaque brouillon est tiré, sérialisé : ce qui en diffère est à enregistrer.
+   * `workbench.tests` ne le dit pas : la barre d'une étape ouverte peut l'avoir relu depuis.
+   */
+  const bases = new Map<string, string>();
+
+  /** Le brouillon part du schéma `flow` du cœur. */
+  function start(projectId: string, path: string, flow: Flow): void {
+    const k = key(projectId, path);
+    owners.set(k, { projectId, path });
+    bases.set(k, JSON.stringify(flow));
+    drafts.value[k] = clone(flow);
+  }
+
+  /** Le brouillon a une modification que le cœur n'a pas. */
+  function isModified(k: string): boolean {
+    const flow = drafts.value[k];
+    return flow !== undefined && JSON.stringify(flow) !== bases.get(k);
+  }
 
   /** Reprend le schéma du cœur (lecture, enregistrement, ajout). */
   function adopt(projectId: string, path: string, view: TestView): void {
-    owners.set(key(projectId, path), { projectId, path });
     workbench.tests[key(projectId, path)] = view;
-    drafts.value[key(projectId, path)] = clone(view.flow);
+    start(projectId, path, view.flow);
   }
 
   /**
@@ -74,8 +92,7 @@ export const useFlowsStore = defineStore("flows", () => {
     const before = JSON.stringify(drafts.value[k] ?? null);
     const view = await workbench.loadTest(projectId, path);
     if (JSON.stringify(drafts.value[k] ?? null) !== before) return false;
-    owners.set(k, { projectId, path });
-    drafts.value[k] = clone(view.flow);
+    start(projectId, path, view.flow);
     return true;
   }
 
@@ -107,10 +124,13 @@ export const useFlowsStore = defineStore("flows", () => {
     });
   }
 
-  /** Enregistre le brouillon (R1) ; le cœur rend le schéma vérifié. */
+  /**
+   * Enregistre le brouillon (R1) ; le cœur rend le schéma vérifié. Un brouillon sans modification
+   * n'est pas réécrit : il pourrait être plus ancien que le schéma du projet.
+   */
   async function save(projectId: string, path: string): Promise<void> {
     const flow = drafts.value[key(projectId, path)];
-    if (!flow) return;
+    if (!flow || !isModified(key(projectId, path))) return;
     const view = await ipc.flowSave(projectId, path, clone(flow));
     adopt(projectId, path, view);
     // La barre latérale de cette fenêtre suit (4.2-a) : l'événement du cœur n'y revient pas.
@@ -132,9 +152,7 @@ export const useFlowsStore = defineStore("flows", () => {
             (path) => path === "" || owner.path === path || owner.path.startsWith(`${path}/`),
           ),
       );
-      const flow = drafts.value[k];
-      if (!touched || !flow) continue;
-      if (JSON.stringify(flow) === JSON.stringify(workbench.tests[k]?.flow ?? null)) continue;
+      if (!touched || !isModified(k)) continue;
       try {
         await save(owner.projectId, owner.path);
       } catch {
@@ -213,6 +231,18 @@ export const useFlowsStore = defineStore("flows", () => {
   async function copyVariable(name: string): Promise<void> {
     await navigator.clipboard.writeText(`{{${name}}}`);
     useToastStore().show(`{{${name}}} copiée : collez-la dans la requête.`);
+  }
+
+  /**
+   * La requête `file` vient d'entrer dans le test (dépôt, « Ajouter à un test ») : le test est relu
+   * et son étape choisie. Ctrl+Z annule désormais ce dépôt, et non la dernière insertion.
+   */
+  async function receive(projectId: string, path: string, file: string): Promise<void> {
+    await load(projectId, path);
+    const k = key(projectId, path);
+    const step = drafts.value[k]?.steps.find((s) => s.kind === "request" && s.file === file);
+    selected.value[k] = step?.id ?? null;
+    inserted.value[k] = null;
   }
 
   /** Annule la dernière insertion (Ctrl+Z dans l'onglet du test). */
@@ -320,6 +350,7 @@ export const useFlowsStore = defineStore("flows", () => {
     saveTouching,
     add,
     remove,
+    receive,
     undoInsert,
     fromOperation,
     copyVariable,

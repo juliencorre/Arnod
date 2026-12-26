@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { componentPaths, cssRules, cssValue } from "./css";
+import { componentPaths, cssRules, cssValue, rawSource } from "./css";
 
 describe("formes et dispositions (lot B)", () => {
   it("AM16 (1.1-e, 2.2-f) : recherche et boutons à droite du titre de « Tous les projets »", () => {
@@ -73,6 +73,51 @@ describe("formes et dispositions (lot B)", () => {
     expect(cssValue("src/components/ui/BaseMenu.vue", ".menu__item--link", "color")).toBe(
       "var(--color-link)",
     );
+  });
+});
+
+describe("champs de texte (docs/plan-creer-en-glissant.md, CG11)", () => {
+  /** Règle de base des champs, dans la feuille globale. */
+  const base = cssRules("src/styles.css").find((r) => r.selectors[0]?.startsWith(":where(input"));
+
+  it("un champ que son composant ne style pas prend le style du design system", () => {
+    // docs/design-system/components/Field : sans cette règle, il gardait celui du navigateur.
+    expect(Object.fromEntries(base?.declarations ?? [])).toMatchObject({
+      "box-sizing": "border-box",
+      "min-height": "var(--control-md)",
+      border: "1px solid var(--color-border-strong)",
+      "border-radius": "var(--radius-md)",
+      font: "inherit",
+      color: "var(--color-text)",
+      "background-color": "var(--color-surface)",
+    });
+  });
+
+  it("la règle vaut pour chaque champ de texte des écrans, et cède au style d'un composant", () => {
+    // `:where` n'a aucune priorité : la règle d'un composant l'emporte toujours.
+    expect(base?.selectors).toHaveLength(1);
+    const inner = /^:where\((.*)\)$/.exec(base?.selectors[0] ?? "")?.[1] ?? "";
+    expect(inner).not.toBe("");
+    const covered = (tag: string, type: string | undefined): boolean => {
+      const field = document.createElement(tag);
+      if (type !== undefined) field.setAttribute("type", type);
+      return field.matches(inner);
+    };
+    const fields = componentPaths().flatMap((path) => {
+      const template = rawSource(path).split("<style")[0] ?? "";
+      const tags = template.matchAll(/<(input|textarea)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g);
+      return [...tags].map(([, tag = "", attributes = ""]) => ({
+        path,
+        tag,
+        type: /(?:^|\s)type="([^"]*)"/.exec(attributes)?.[1],
+      }));
+    });
+    expect(fields.length).toBeGreaterThan(200);
+    // La case et le bouton radio ont chacun leur règle.
+    const wrong = fields.filter(
+      (f) => covered(f.tag, f.type) === (f.type === "checkbox" || f.type === "radio"),
+    );
+    expect(wrong).toEqual([]);
   });
 });
 

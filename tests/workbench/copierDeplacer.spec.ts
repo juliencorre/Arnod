@@ -216,7 +216,7 @@ describe("copier, couper, coller et glisser dans la barre latérale (4.1-f)", ()
   });
 });
 
-describe("transfert d'un endpoint vers un test (3.2-c)", () => {
+describe("ajout d'un endpoint à un test (3.2-c)", () => {
   it("part du menu ⋯ de la requête liée ; plus de carte « Requête au point ? »", async () => {
     ({ app } = await openProject((core) => {
       core.contracts.files.set("contracts/commandes.yaml", {
@@ -243,9 +243,9 @@ describe("transfert d'un endpoint vers un test (3.2-c)", () => {
     expect({
       card: app.text().includes("Requête au point ?"),
       ranger: app.find(".trial-filing").exists(),
-      transfer: items.includes("Transférer au référentiel de tests…"),
+      test: items[0],
       template: items.includes("Transférer vers les templates…"),
-    }).toEqual({ card: false, ranger: false, transfer: true, template: true });
+    }).toEqual({ card: false, ranger: false, test: "Ajouter à un test▸", template: true });
   });
 });
 

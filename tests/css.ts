@@ -23,6 +23,22 @@ export function componentPaths(): string[] {
     .map((path) => path.slice(1));
 }
 
+/** Sélecteurs d'une règle : coupés aux virgules, sauf celles d'un `:where(…)` ou d'un `:not(…)`. */
+function splitSelectors(text: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  let depth = 0;
+  for (const c of text) {
+    if (c === "(") depth += 1;
+    else if (c === ")") depth -= 1;
+    if (c === "," && depth === 0) {
+      out.push(current);
+      current = "";
+    } else current += c;
+  }
+  return [...out, current];
+}
+
 /** Règles du fichier `path` (relatif au dépôt) : `<style>` d'un `.vue`, ou le fichier `.css`. */
 export function cssRules(path: string): CssRule[] {
   const text = SOURCES[`/${path}`];
@@ -33,8 +49,7 @@ export function cssRules(path: string): CssRule[] {
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const rules: CssRule[] = [];
   for (const match of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectors = (match[1] ?? "")
-      .split(",")
+    const selectors = splitSelectors(match[1] ?? "")
       .map((s) => s.trim().replace(/\s+/g, " "))
       .filter((s) => s !== "" && !s.startsWith("@"));
     const declarations = new Map<string, string>();

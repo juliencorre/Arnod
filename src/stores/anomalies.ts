@@ -9,6 +9,7 @@ import { ref } from "vue";
 
 import { events, IpcError, ipc } from "@/lib/ipc";
 import { isOpen } from "@/lib/anomalies";
+import { useRecetteStore } from "@/stores/recette";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -21,6 +22,7 @@ import type {
   AnomalySummary,
   AnomalyView,
   ContentRef,
+  NewAnomalyPlace,
   ProjectChange,
   TrackerConfig,
   TrackerView,
@@ -284,12 +286,17 @@ export const useAnomaliesStore = defineStore("anomalies", () => {
     dialog.value = { projectId, path: "", proposal };
   }
 
-  async function create(draft: AnomalyDraft, withTicket = false): Promise<string> {
+  /** `place` : le produit et la version à créer avec l'anomalie, dans un projet sans version. */
+  async function create(
+    draft: AnomalyDraft,
+    withTicket = false,
+    place: NewAnomalyPlace | null = null,
+  ): Promise<string> {
     const d = dialog.value;
     if (!d) return "";
-    const id = await ipc.recetteAnomalyCreate(d.projectId, draft);
+    const id = await ipc.recetteAnomalyCreate(d.projectId, draft, place);
     dialog.value = null;
-    await load(d.projectId);
+    await Promise.all([load(d.projectId), place ? useRecetteStore().load(d.projectId) : null]);
     const open = { label: "Ouvrir", run: () => openAnomaly(d.projectId, id) };
     if (withTicket) {
       try {

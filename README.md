@@ -203,6 +203,18 @@ Cas SC1 à SC10, JS1 à JS3, JD1 à JD7, AV1 à AV4, PR1, PR2, TP1 à TP6, PL1 e
 | TP1 à TP6  | Templates : créés depuis un dossier ou une requête au point, paramètres, contenu et utilisations ; une utilisation ne règle que les valeurs.                    |
 | PL1, PL2   | « Plus » : les sections masquées du projet ; une section s'affiche seule à sa première utilisation.                                                             |
 
+### Créer en glissant
+
+Cas CG1 à CG7 de [`docs/plan-creer-en-glissant.md`](docs/plan-creer-en-glissant.md) (écrans 3.2-c,
+4.1-f, 4.2-a bis et 4.3-b ter).
+
+| ID        | Comportement                                                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CG1 à CG3 | Un endpoint ou une requête de la barre latérale se glisse dans le test ouvert, en liste (un trait montre la place) ou en schéma ; un test vide dit quoi y glisser. |
+| CG4, CG5  | Il se dépose aussi sur un test ou une étape de la barre latérale ; une opération sans requête en reçoit une. L'endpoint est copié et reste dans son contrat.       |
+| CG6       | Sans glisser : « Ajouter à un test ▸ » du menu ⋯, vers un nouveau test ou un test du projet.                                                                       |
+| CG7       | « Annuler » ou Ctrl+Z retire l'étape ; ce qui a été modifié depuis reste.                                                                                          |
+
 ### Barre latérale du projet
 
 Cas B1 à B6 de [`docs/plan-barre-laterale-projet.md`](docs/plan-barre-laterale-projet.md).

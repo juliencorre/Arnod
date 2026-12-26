@@ -4,13 +4,17 @@
  * Les règles sont testées côté Rust (`core/src/recette/req_links_tests.rs`).
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { flushPromises } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia } from "pinia";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { FakeCore } from "../fakeCore";
+import CoversField from "@/components/recette/CoversField.vue";
+import { useWorkbenchStore } from "@/stores/workbench";
+
+import { installFakeCore, type FakeCore } from "../fakeCore";
 import { boutique } from "../fakeRecette";
 import { boutiqueRequirements, boutiqueRequirementTests } from "../fakeRequirements";
-import { BOUTIQUE_TESTS } from "../fixtures";
+import { BOUTIQUE_TESTS, boutiqueSnapshot } from "../fixtures";
 import { type AppWrapper } from "../mountApp";
 import { openProject } from "../workbench/helpers";
 
@@ -175,6 +179,62 @@ describe("exigences : « Couvre » d'un test (6.2-c, EX3)", () => {
     await flushPromises();
     expect(core.requirements.projects[BOUTIQUE_TESTS]?.entries.has(id)).toBe(true);
     expect(links(core, test)).toContain(`exig:${id}`);
+  });
+});
+
+describe("« Couvre » dans un projet sans exigence (docs/plan-creer-en-glissant.md, CG10)", () => {
+  async function openClients(setup?: (core: FakeCore) => void): Promise<AppWrapper> {
+    const { app } = await openProject(setup);
+    wrapper = app;
+    await flushPromises();
+    await click(app, '[role="treeitem"]', "Clients");
+    expect(app.find("main .test").exists()).toBe(true);
+    return app;
+  }
+
+  it("ni « Couvre » ni « + Exigence » dans le test, ni dans son étape", async () => {
+    const app = await openClients();
+    expect(app.find(".covers").exists()).toBe(false);
+    await app
+      .findAll('[role="treeitem"]')
+      .find((r) => r.text().includes("Créer"))
+      ?.trigger("click");
+    await flushPromises();
+    expect(app.find(".editor").exists()).toBe(true);
+    expect(app.find(".covers").exists()).toBe(false);
+    expect(app.text()).not.toContain("+ Exigence");
+  });
+
+  it("« Afficher » de « Plus » les fait paraître", async () => {
+    const app = await openClients();
+    await click(app, ".more__toggle", "Plus");
+    await app.get('[aria-label="Afficher Exigences"]').trigger("click");
+    await flushPromises();
+    expect(app.get(".covers").text()).toContain("Couvre");
+    expect(app.get(".covers__add").text()).toBe("+ Exigence");
+  });
+
+  it("un lien déjà écrit reste montré, pour l'ouvrir ou le retirer", async () => {
+    const app = await openClients((core) => {
+      (core.requirements.links[BOUTIQUE_TESTS] ??= new Map()).set("Clients", ["exig:EX-CMD-001"]);
+    });
+    expect(app.get(".covers").text()).toContain("EX-CMD-001");
+  });
+
+  it("sans la barre latérale (fenêtre détachée), les exigences sont lues", async () => {
+    const core = installFakeCore(boutiqueSnapshot());
+    core.recette.products[BOUTIQUE_TESTS] = [boutique()];
+    boutiqueRequirements(core.requirements, BOUTIQUE_TESTS);
+    boutiqueRequirementTests(core.workbench);
+    const pinia = createPinia();
+    const field = mount(CoversField, {
+      props: { projectId: BOUTIQUE_TESTS, test: "commandes/Créer une commande" },
+      global: { plugins: [pinia] },
+    });
+    await useWorkbenchStore(pinia).loadProject(BOUTIQUE_TESTS);
+    await flushPromises();
+    expect(field.text()).toContain("+ Exigence");
+    field.unmount();
   });
 });
 

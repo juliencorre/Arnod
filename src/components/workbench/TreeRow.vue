@@ -22,6 +22,9 @@
  * template ▸ » quand le projet en a) et « Créer un template… » ; une ligne créée ou renommée se
  * nomme sur place (`TREE_NAMING`) ; Ctrl+N sur un test ajoute une étape ; le premier Ctrl+clic ne
  * prend que l'élément cliqué.
+ *
+ * Créer en glissant (CG4) : un endpoint déposé sur un test y est copié à la fin, sur une étape (de
+ * toute nature) juste après elle ; un dépôt qui ne changerait rien est refusé au survol (R7).
  */
 import { isToggleClick } from "@/lib/platform";
 import { openContextMenu } from "@/lib/contextMenu";
@@ -35,19 +38,20 @@ import { countStatuses, requestPaths } from "@/lib/status";
 import { initial } from "@/lib/sync";
 import { highlight, matchedByUrl, type TreeFilter } from "@/lib/treeFilter";
 import {
-  REQUEST_DRAG,
   containsPath,
   currentDrag,
   currentSelectionDrag,
-  dragged,
   draggedFolder,
+  droppedStep,
   dropMode,
   isFolderDrag,
   isSelectionDrag,
+  isStepDrag,
   selectionFits,
   startFolderDrag,
   startRequestDrag,
   startSelectionDrag,
+  stepDropMode,
 } from "@/lib/requestDrag";
 import { firstChildItem, parentItem, STEP_KEY, TREE_TAB_STOP } from "@/lib/treeKeyboard";
 import { TREE_NAMING } from "@/lib/treeNaming";
@@ -62,7 +66,7 @@ import { useReviewStore } from "@/stores/review";
 import { useSyncStore } from "@/stores/sync";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { FolderNode } from "@/lib/tree";
-import type { TreeNode, TreeStep } from "@/types/ipc";
+import type { TransferTarget, TreeNode, TreeStep } from "@/types/ipc";
 import { useFlowsStore } from "@/stores/flows";
 
 const props = defineProps<{
@@ -70,20 +74,16 @@ const props = defineProps<{
   depth: number;
   folders: { path: string; name: string }[];
   projectId: string;
-  /**
-   * Place de la requête parmi celles de son test (lot E, R1), pour coller « juste après » ; le
-   * numéro affiché est celui de son étape dans le schéma (`TreeNode.step`, 4.2-a).
-   */
-  step?: number;
   /** Filtre actif du référentiel (lot D), ou `null`. */
   filter?: TreeFilter | null;
 }>();
 
-/** Une seule numérotation (4.2-a) : le numéro de l'étape dans le schéma, toutes natures. */
+/**
+ * Une seule numérotation (4.2-a) : le numéro de l'étape dans le schéma, toutes natures, calculé par
+ * le cœur ; il ne se montre pas pendant un filtre, qui ne garde que des requêtes.
+ */
 const stepNumber = computed(() =>
-  props.step === undefined || props.node.kind !== "request"
-    ? props.step
-    : (props.node.step ?? props.step),
+  props.node.kind === "request" && (props.filter ?? null) === null ? props.node.step : null,
 );
 
 /** Fiole d'un test (lot E) : l'icône de la section « Référentiel de tests ». */
@@ -99,20 +99,14 @@ const toReview = computed(() => isTest.value && review.isMarked(props.projectId,
  * Lignes sous un dossier ouvert. Un test montre toutes ses étapes dans l'ordre du schéma (4.2-a),
  * templates, conditions ou scripts compris, pas seulement ses requêtes ; puis les requêtes qui ne
  * sont pas des étapes (liées à un contrat, illisibles). Pendant un filtre, les requêtes seules.
- * `step` reste la place de la requête parmi celles du dossier (coller « juste après »).
  */
 type ChildEntry =
-  | { key: string; node: TreeNode; step: number | undefined }
-  | { key: string; flowStep: TreeStep; number: number };
+  { key: string; node: TreeNode } | { key: string; flowStep: TreeStep; number: number };
 const childEntries = computed((): ChildEntry[] => {
   if (props.node.kind !== "folder") return [];
   const { children, test, flowSteps } = props.node;
   const filtered = (props.filter ?? null) !== null;
-  const requests = children.map((child, index): ChildEntry => ({
-    key: child.path,
-    node: child,
-    step: test && child.kind === "request" && !filtered ? index + 1 : undefined,
-  }));
+  const requests = children.map((child): ChildEntry => ({ key: child.path, node: child }));
   if (!test || filtered || flowSteps.length === 0) return requests;
   const fileOf = (path: string): string => path.split("/").at(-1) ?? path;
   const shown = new Set<string>();
@@ -385,17 +379,26 @@ function parentOf(path: string): string {
   return index < 0 ? "" : path.slice(0, index);
 }
 
-/** Colle ici : dans le dossier ou le test, ou après cette requête dans son dossier. */
-async function pasteHere(mode?: "copy" | "move"): Promise<void> {
-  const node = props.node;
+/**
+ * Où va ce qui est collé ou déposé ici : à la fin d'un test, juste après une étape (numérotée dans
+ * tout le schéma, R2), dans un dossier ; à côté d'une requête libre.
+ */
+function destinationHere(): TransferTarget {
+  const { node } = props;
+  if (node.kind === "request") {
+    const parent = parentOf(node.path);
+    return node.step === null
+      ? { kind: "folder", folder: parent }
+      : { kind: "step", test: parent, position: node.step };
+  }
+  return node.test
+    ? { kind: "step", test: node.path, position: Number.MAX_SAFE_INTEGER }
+    : { kind: "folder", folder: node.path };
+}
+
+async function pasteHere(): Promise<void> {
   try {
-    if (node.kind === "folder") {
-      await transfer.paste(props.projectId, node.path, node.test, mode);
-    } else if (props.step !== undefined) {
-      await transfer.paste(props.projectId, parentOf(node.path), true, mode, props.step);
-    } else {
-      await transfer.paste(props.projectId, parentOf(node.path), false, mode);
-    }
+    await transfer.paste(props.projectId, destinationHere());
   } catch (caught) {
     toasts.showError(caught);
   }
@@ -503,8 +506,25 @@ function fitsSelection(): boolean {
   return chosen !== null && selectionFits(chosen, props.projectId, props.node.path);
 }
 
-/** Une requête glissée se dépose sur un dossier, un test, ou une étape (après elle). */
-const dropTarget = computed(() => props.node.kind === "folder" || props.step !== undefined);
+/**
+ * Une requête glissée se dépose dans un dossier ou un test, ou sur une étape (après elle) ; jamais
+ * dans une utilisation de template, qui ne joue que son template (R6).
+ */
+const dropTarget = computed(() =>
+  props.node.kind === "folder" ? props.node.template === null : props.node.step !== null,
+);
+
+/** Déplacée ici, la requête glissée resterait où elle est : sa ligne, ou son dossier (R7). */
+function staysHere(event: DragEvent): boolean {
+  const source = currentDrag();
+  if (source?.projectId !== props.projectId || stepDropMode(event) === "copy") return false;
+  const { node } = props;
+  return (
+    source.path === node.path ||
+    (node.kind === "folder" && !node.test && parentOf(source.path) === node.path)
+  );
+}
+
 /**
  * Un dossier, un test ou un template glissé se dépose sur un dossier : ni dans un test, ni dans
  * une utilisation de template (elle ne joue que son template, le cœur le refuse).
@@ -532,7 +552,7 @@ function refusesFolder(event: DragEvent): boolean {
 function onDragOver(event: DragEvent): void {
   if (!event.dataTransfer) return;
   const accepted =
-    (dropTarget.value && event.dataTransfer.types.includes(REQUEST_DRAG)) ||
+    (dropTarget.value && isStepDrag(event) && !staysHere(event)) ||
     (folderTarget.value && isFolderDrag(event) && !refusesFolder(event)) ||
     (selectionTarget.value && isSelectionDrag(event) && fitsSelection());
   if (!accepted) {
@@ -540,7 +560,7 @@ function onDragOver(event: DragEvent): void {
     return;
   }
   event.preventDefault();
-  event.dataTransfer.dropEffect = isSelectionDrag(event) ? "move" : dropMode(event);
+  event.dataTransfer.dropEffect = isSelectionDrag(event) ? "move" : stepDropMode(event);
   dropping.value = true;
 }
 
@@ -573,12 +593,34 @@ async function onDrop(event: DragEvent): Promise<void> {
     }
     return;
   }
-  const source = dragged(event);
-  if (!dropTarget.value || !source || source.path === props.node.path) return;
+  if (dropTarget.value && !staysHere(event)) await dropRequest(event, destinationHere());
+}
+
+/** Dépose la requête, ou l'opération, à sa place ; tout autre glisser est ignoré. */
+async function dropRequest(event: DragEvent, destination: TransferTarget): Promise<void> {
+  const source = droppedStep(event);
+  if (!source) return;
   event.preventDefault();
-  const mode = dropMode(event);
-  transfer.clipboard = { ...source, mode };
-  await pasteHere(mode);
+  try {
+    await transfer.drop(source, props.projectId, destination);
+  } catch (caught) {
+    toasts.showError(caught);
+  }
+}
+
+/** Étape qui n'est pas une requête, survolée par une requête glissée : elle se range après elle. */
+const stepOver = ref<string | null>(null);
+
+function onStepDragOver(event: DragEvent, flowStep: TreeStep): void {
+  if (!event.dataTransfer || !isStepDrag(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = stepDropMode(event);
+  stepOver.value = flowStep.id;
+}
+
+async function onStepDrop(event: DragEvent, number: number): Promise<void> {
+  stepOver.value = null;
+  await dropRequest(event, { kind: "step", test: props.node.path, position: number });
 }
 
 /**
@@ -742,7 +784,8 @@ function toggleFromChevron(): void {
       class="row"
       :class="{
         'row--selected': isSelected,
-        'row--drop': dropping,
+        'row--drop': dropping && node.kind === 'folder',
+        'row--drop-after': dropping && node.kind === 'request',
         'row--picked': picked,
         'row--folder': node.kind === 'folder' && !isTest,
       }"
@@ -891,7 +934,6 @@ function toggleFromChevron(): void {
         <TreeRow
           v-if="'node' in entry"
           :node="entry.node"
-          :step="entry.step"
           :depth="depth + 1"
           :folders="folders"
           :project-id="projectId"
@@ -900,7 +942,14 @@ function toggleFromChevron(): void {
         />
         <!-- 4.2-a : une étape template, condition, script… a sa ligne, à son numéro. -->
         <li v-else role="presentation" class="item">
-          <div class="row" :style="{ '--depth': depth + 3 }">
+          <div
+            class="row"
+            :class="{ 'row--drop-after': stepOver === entry.flowStep.id }"
+            :style="{ '--depth': depth + 3 }"
+            @dragover="onStepDragOver($event, entry.flowStep)"
+            @dragleave="stepOver = null"
+            @drop="onStepDrop($event, entry.number)"
+          >
             <button
               type="button"
               class="row__main"
@@ -966,9 +1015,14 @@ function toggleFromChevron(): void {
   background: var(--color-accent-soft);
 }
 
-/* Lot J : une requête glissée sera déposée ici. */
+/* Lot J : une requête glissée sera déposée dans ce dossier ou ce test. */
 .row--drop {
   box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+/* CG4 : elle se rangera juste après cette étape. */
+.row--drop-after {
+  box-shadow: 0 2px 0 var(--color-accent);
 }
 
 .row__main {
@@ -1147,7 +1201,7 @@ function toggleFromChevron(): void {
 .row__input {
   flex: 1;
   min-width: 0;
-  height: var(--control-sm);
+  min-height: var(--control-sm);
   padding: 0 0.375rem;
   border: 1px solid var(--color-focus);
   border-radius: var(--radius-md);

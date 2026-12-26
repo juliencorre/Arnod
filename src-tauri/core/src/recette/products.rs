@@ -322,6 +322,38 @@ impl Products {
         Ok(id)
     }
 
+    /// Le produit nommé `name` et sa version `number`, créés s'ils manquent (anomalie signalée
+    /// dans un projet sans version, 6.4-a) ; la version se place à la fin, avec les contrats
+    /// actuels du projet. Rend leurs identifiants.
+    pub fn ensure_version(
+        &mut self,
+        name: &str,
+        number: &str,
+        project: &[ContractPin],
+    ) -> Result<(String, String), CommandError> {
+        let name = clean_name(name, "nom de produit")?;
+        let number = clean_name(number, "numéro ou libellé de version")?;
+        let known = self.products.iter().find(|p| same(&p.name, &name));
+        let version = known.and_then(|p| p.versions.iter().find(|v| same(&v.number, &number)));
+        if let (Some(product), Some(version)) = (known, version) {
+            return Ok((product.id.clone(), version.id.clone()));
+        }
+        let after = known.and_then(|p| p.versions.last()).map(|v| v.id.clone());
+        let product = match known {
+            Some(product) => product.id.clone(),
+            None => self.create_product(&name)?,
+        };
+        let new = NewVersion {
+            number,
+            label: String::new(),
+            after,
+            due: String::new(),
+            contracts: ContractsFrom::Project,
+        };
+        let version = self.add_version(&product, &new, project)?;
+        Ok((product, version))
+    }
+
     fn version_mut(&mut self, product: &str, id: &str) -> Result<&mut Version, CommandError> {
         self.product_mut(product)?
             .versions

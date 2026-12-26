@@ -18,6 +18,7 @@
 import { openContextMenu } from "@/lib/contextMenu";
 import { computed, onMounted, ref, watch } from "vue";
 
+import { useAddToTest } from "@/composables/useAddToTest";
 import { useContractAdd } from "@/composables/useContractAdd";
 import ContractDialog from "@/components/contracts/ContractDialog.vue";
 import LinkedRequestRow from "@/components/contracts/LinkedRequestRow.vue";
@@ -35,8 +36,16 @@ import { useCatalogStore } from "@/stores/catalog";
 import { type ContractNode, useContractsStore } from "@/stores/contracts";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useToastStore } from "@/stores/toasts";
-import { useTransferStore } from "@/stores/transfer";
-import { REQUEST_DRAG, dragged, dropMode, startRequestDrag } from "@/lib/requestDrag";
+import { type TransferSource, useTransferStore } from "@/stores/transfer";
+import {
+  REQUEST_DRAG,
+  currentDrag,
+  dragged,
+  dropMode,
+  startOperationDrag,
+  startRequestDrag,
+  type DraggedOperation,
+} from "@/lib/requestDrag";
 import { useWindowsStore } from "@/stores/windows";
 import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type {
@@ -309,22 +318,60 @@ function operationLabel(contract: ContractSummary, operation: OperationNode): st
   return parts.join(", ");
 }
 
+/** « Ajouter à un test ▸ », première entrée de chaque ligne (docs/plan-creer-en-glissant.md, R8). */
+const { entry: addToTest, select: selectTest } = useAddToTest(() => props.projectId);
+
 /** Actions de l'endpoint, sur la ligne de son opération (RC5, Q4 du lot D). */
-const ENDPOINT_ITEMS: MenuItem[] = [
-  { id: "rename", label: "Renommer" },
+const endpointItems = computed<MenuItem[]>(() => [
+  ...(addToTest.value ? [addToTest.value] : []),
+  { id: "rename", label: "Renommer", separatorBefore: addToTest.value !== null },
   { id: "duplicate", label: "Dupliquer" },
   // Lot J (4.1-g).
   { id: "copy-move", label: "Copier ou déplacer…" },
   { id: "delete", label: "Mettre à la corbeille", tone: "danger", separatorBefore: true },
-];
+]);
 
-async function onEndpoint(id: string, operation: OperationNode): Promise<void> {
-  const endpoint = operation.requests[0];
-  if (endpoint) await onRequest(id, endpoint);
+/** Actions d'une opération qui n'a pas encore de requête (CG5). */
+const operationItems = computed<MenuItem[]>(() => [
+  ...(addToTest.value ? [addToTest.value] : []),
+  { id: "create", label: "Créer la requête", separatorBefore: addToTest.value !== null },
+]);
+
+/** Nom de l'opération : son résumé, sinon « POST /orders ». */
+function operationName(operation: OperationNode): string {
+  return operation.summary ?? `${operation.method} ${operation.path}`;
 }
 
-/** Actions d'une requête liée (RC5) : celles de l'arborescence. */
+/** Opération sans requête, glissée ou ajoutée à un test : sa requête est créée d'abord (CG5). */
+function draggedOperation(contract: ContractSummary, operation: OperationNode): DraggedOperation {
+  return {
+    projectId: props.projectId,
+    contract: contract.path,
+    operation: operation.key,
+    name: operationName(operation),
+  };
+}
+
+function menuLabel(operation: OperationNode): string {
+  return `Actions pour ${operation.requests[0]?.name ?? operationName(operation)}`;
+}
+
+async function onOperationMenu(
+  id: string,
+  contract: ContractSummary,
+  operation: OperationNode,
+): Promise<void> {
+  const endpoint = operation.requests[0];
+  if (endpoint) await onRequest(id, endpoint);
+  else if (!selectTest(id, { ...draggedOperation(contract, operation), kind: "operation" }))
+    await onOperation(contract, operation);
+}
+
+/** Actions d'une requête liée (RC5) : l'ajouter à un test, puis celles de l'arborescence. */
 async function onRequest(id: string, request: LinkedView): Promise<void> {
+  const { projectId } = props;
+  const { path, name } = request;
+  if (selectTest(id, { kind: "request", projectId, path, name, mode: "copy" })) return;
   try {
     if (id === "rename") {
       renameError.value = null;
@@ -354,7 +401,7 @@ function onOperationKeydown(
       event.code === "KeyC" ? "copy" : "move",
     );
   } else if (event.code === "KeyV" && transfer.clipboard) {
-    void pasteOnOperation(contract, operation, transfer.clipboard.mode);
+    void bringTo(contract, operation, transfer.clipboard, transfer.clipboard.mode);
   } else if (event.code === "KeyZ" && transfer.last) {
     void transfer.undo().catch(toasts.showError);
   } else return;
@@ -362,13 +409,13 @@ function onOperationKeydown(
   event.stopPropagation();
 }
 
-async function pasteOnOperation(
+/** Copie ou déplace la requête `source` sous l'opération, dont elle prend le lien. */
+async function bringTo(
   contract: ContractSummary,
   operation: OperationNode,
+  source: TransferSource,
   mode: "copy" | "move",
 ): Promise<void> {
-  const source = transfer.clipboard;
-  if (!source) return;
   try {
     await transfer.apply(
       source,
@@ -381,24 +428,40 @@ async function pasteOnOperation(
   }
 }
 
-function onOperationDragStart(event: DragEvent, operation: OperationNode): void {
+/** Glisser l'endpoint, ou l'opération qui n'en a pas encore (CG5) : l'étape en est une copie. */
+function onOperationDragStart(
+  event: DragEvent,
+  contract: ContractSummary,
+  operation: OperationNode,
+): void {
+  const { projectId } = props;
   const endpoint = operation.requests[0];
   if (endpoint)
-    startRequestDrag(event, {
-      projectId: props.projectId,
-      path: endpoint.path,
-      name: endpoint.name,
-    });
+    startRequestDrag(event, { projectId, path: endpoint.path, name: endpoint.name }, true);
+  else startOperationDrag(event, draggedOperation(contract, operation));
 }
 
 const dropOn = ref<string | null>(null);
+
+/** Une requête de cette opération y est déjà : la déposer ici ne changerait rien (R7). */
+function staysOn(event: DragEvent, operation: OperationNode): boolean {
+  const source = currentDrag();
+  return (
+    source?.projectId === props.projectId &&
+    dropMode(event) === "move" &&
+    operation.requests.some((r) => r.path === source.path)
+  );
+}
 
 function onOperationDragOver(
   event: DragEvent,
   contract: ContractSummary,
   operation: OperationNode,
-) {
-  if (!event.dataTransfer?.types.includes(REQUEST_DRAG)) return;
+): void {
+  if (!event.dataTransfer?.types.includes(REQUEST_DRAG) || staysOn(event, operation)) {
+    dropOn.value = null;
+    return;
+  }
   event.preventDefault();
   event.dataTransfer.dropEffect = dropMode(event);
   dropOn.value = `${contract.path}#${operation.key}`;
@@ -411,11 +474,9 @@ async function onOperationDrop(
 ): Promise<void> {
   dropOn.value = null;
   const source = dragged(event);
-  if (!source) return;
+  if (!source || staysOn(event, operation)) return;
   event.preventDefault();
-  const mode = dropMode(event);
-  transfer.clipboard = { ...source, mode };
-  await pasteOnOperation(contract, operation, mode);
+  await bringTo(contract, operation, source, dropMode(event));
 }
 
 async function rename(name: string): Promise<void> {
@@ -609,8 +670,8 @@ async function rename(name: string): Promise<void> {
                           : `${operation.method} ${operation.path}`
                       "
                       :disabled="operation.requests.length === 0 && !creatable(contract, operation)"
-                      :draggable="operation.requests.length > 0"
-                      @dragstart="onOperationDragStart($event, operation)"
+                      :draggable="operation.requests.length > 0 || creatable(contract, operation)"
+                      @dragstart="onOperationDragStart($event, contract, operation)"
                       @keydown="onOperationKeydown($event, contract, operation)"
                       @click="onOperation(contract, operation)"
                       @dblclick="
@@ -641,11 +702,11 @@ async function rename(name: string): Promise<void> {
                       </template>
                     </button>
                     <BaseMenu
-                      v-if="operation.requests[0]"
-                      :items="ENDPOINT_ITEMS"
-                      :label="`Actions pour ${operation.requests[0].name}`"
+                      v-if="operation.requests[0] || creatable(contract, operation)"
+                      :items="operation.requests[0] ? endpointItems : operationItems"
+                      :label="menuLabel(operation)"
                       align="end"
-                      @select="(id) => onEndpoint(id, operation)"
+                      @select="(id) => onOperationMenu(id, contract, operation)"
                     >
                       <template #trigger="{ attrs }">
                         <button
@@ -653,7 +714,7 @@ async function rename(name: string): Promise<void> {
                           class="crow__more"
                           v-bind="attrs"
                           data-context-menu
-                          :aria-label="`Actions pour ${operation.requests[0].name}`"
+                          :aria-label="menuLabel(operation)"
                         >
                           ⋯
                         </button>
@@ -696,6 +757,7 @@ async function rename(name: string): Promise<void> {
                       :request="request"
                       :project-id="projectId"
                       :depth="5"
+                      :add-to-test="addToTest"
                       @action="onRequest"
                     />
                   </ul>
@@ -750,6 +812,7 @@ async function rename(name: string): Promise<void> {
                   :request="request"
                   :project-id="projectId"
                   :depth="4"
+                  :add-to-test="addToTest"
                   show-method
                   @action="onRequest"
                 />

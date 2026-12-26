@@ -4,23 +4,31 @@
 //! d'un test existant, avec le nom et le dossier proposés d'après l'opération.
 //!
 //! Tout le contenu du fichier suit (corps et variantes, en-têtes, vérifications, étiquettes,
-//! docs, champs conservés) ; seuls le lien au contrat et le rang d'étape changent selon la
-//! destination. Une requête liée à un contrat n'est jamais une étape ni une requête du
-//! référentiel : hors d'une opération, le lien est retiré. Les secrets sont au coffre, jamais
-//! dans le fichier : ils ne sont jamais copiés. Chaque fichier touché est gardé pour « Annuler ».
+//! docs, champs conservés), comme ses options SOAP et son attente WebSocket, gardées dans la
+//! racine du projet ; seuls le lien au contrat et le rang d'étape changent selon la destination.
+//! Une requête liée à un contrat n'est jamais une étape ni une requête du référentiel : hors d'une
+//! opération, le lien est retiré. Les secrets sont au coffre, jamais dans le fichier : ils ne sont
+//! jamais copiés. Chaque fichier touché est gardé pour « Annuler ».
+//!
+//! Dans un test, la place est celle du schéma, toutes natures d'étape comprises, et les liens sont
+//! reconnectés (`docs/plan-creer-en-glissant.md`, R2) ; une utilisation de template n'accepte rien
+//! (R6).
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use super::undo::Undo;
 use super::{
-    TreeNode, free_file_name, read, relative_path, request_name_taken, resolve, slug, test_view,
+    TreeNode, folder_template, free_file_name, read, relative_path, request_name_taken, resolve,
+    slug, test_view,
 };
 use crate::contract::file as contract_file;
 use crate::environment;
 use crate::error::{CommandError, CommandErrorKind};
+use crate::flow::edit::{self, Placement};
+use crate::flow::{Flow, StepKind, store as flows};
 use crate::input;
 use crate::request::file;
 use crate::request::inherit;
@@ -44,8 +52,11 @@ pub enum Mode {
 pub enum Target {
     /// Dossier du référentiel (`""` : racine du projet).
     Folder { folder: String },
-    /// Test, à la place `position` (0 : avant la première étape) ; les suivantes reculent.
+    /// Test, à la place `position` de son schéma (0 : avant la première étape, `n` : après la
+    /// n-ième) ; les suivantes reculent.
     Step { test: String, position: usize },
+    /// Test, à la place montrée par le trait de la liste ou sur un lien du schéma.
+    Place { test: String, placement: Placement },
     /// Opération d'un contrat du projet (`contract` : `contracts/…`, `operation` : `POST /orders`).
     Operation { contract: String, operation: String },
     /// Nouveau test `name` créé dans le dossier `folder` (`""` : racine) : la requête en est
@@ -83,7 +94,7 @@ pub struct FolderTarget {
 pub struct TestTarget {
     pub path: String,
     pub name: String,
-    /// Noms des étapes, dans l'ordre.
+    /// Noms des étapes du schéma, toutes natures comprises, dans l'ordre.
     pub steps: Vec<String>,
     /// Place actuelle de la requête dans ce test.
     pub current: Option<usize>,
@@ -145,6 +156,17 @@ fn read_text(path: &Path) -> Result<String, CommandError> {
     fs::read_to_string(path).map_err(|e| CommandError::io("Lecture impossible", path, &e))
 }
 
+/// Une utilisation de template joue son template : elle n'accepte ni requête ni étape
+/// (`docs/plan-creer-en-glissant.md`, R6).
+fn refuse_template_use(root: &Path, folder: &str) -> Result<(), CommandError> {
+    if folder_template(&resolve(root, folder)?).is_some() {
+        return Err(invalid(
+            "Une utilisation de template ne joue que son template : rangez la requête à côté.",
+        ));
+    }
+    Ok(())
+}
+
 /// Dossier parent d'un chemin relatif (`""` à la racine).
 fn parent_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(parent, _)| parent)
@@ -191,18 +213,53 @@ pub fn targets(
             });
         }
     }
+    let here = (same && request.contract.is_none()).then(|| parent_of(path));
+    referential(
+        target_root,
+        operation.as_deref(),
+        here,
+        same.then_some(path),
+        &mut out,
+    )?;
+    Ok(out)
+}
+
+/// Destinations d'une opération de contrat qui n'a pas encore de requête (« Ajouter à un test »,
+/// CG5) : dossiers et tests du référentiel, avec le nom et le dossier que recevrait la requête
+/// d'un endpoint. Une opération WSDL (sans méthode dans sa clé) s'envoie en POST.
+pub fn operation_targets(target_root: &Path, key: &str) -> Result<Targets, CommandError> {
+    let mut out = Targets {
+        method: key
+            .split_once(' ')
+            .map_or("POST", |(method, _)| method)
+            .to_owned(),
+        test_name: test_name_from(key),
+        ..Targets::default()
+    };
+    referential(target_root, Some(key), None, None, &mut out)?;
+    Ok(out)
+}
+
+/// Dossiers et tests du référentiel de `target_root`, avec le dossier proposé pour un nouveau test
+/// de l'opération `key`. `here`, `source` : voir `collect`.
+fn referential(
+    target_root: &Path,
+    key: Option<&str>,
+    here: Option<&str>,
+    source: Option<&str>,
+    out: &mut Targets,
+) -> Result<(), CommandError> {
     let linked_dirs = contract_file::paths(target_root);
     let tests = super::tests_view(&read(target_root)?, &linked_dirs);
-    let here = (same && request.contract.is_none()).then(|| parent_of(path));
     out.folders.push(FolderTarget {
         path: String::new(),
         current: here == Some(""),
     });
-    collect(&tests, here, path, &mut out);
-    if let Some(key) = operation.as_deref() {
+    collect(&tests, here, source, out);
+    if let Some(key) = key {
         out.proposed = propose(&tests, key, &mut out.tests);
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Nom de test tiré de l'opération `key` (« POST /orders ») : sa méthode et son chemin, sans les
@@ -317,39 +374,50 @@ fn walk_tests(nodes: &[TreeNode], visit: &mut impl FnMut(&str, &[(Option<String>
     }
 }
 
-fn collect(nodes: &[TreeNode], here: Option<&str>, path: &str, out: &mut Targets) {
+/// Dossiers et tests qui peuvent recevoir la requête. `here` : son dossier dans le référentiel,
+/// `source` : son chemin, l'un et l'autre seulement dans son propre projet.
+fn collect(nodes: &[TreeNode], here: Option<&str>, source: Option<&str>, out: &mut Targets) {
     for node in nodes {
+        // Une utilisation de template n'est jamais proposée (R6).
         let TreeNode::Folder {
             path: folder,
             name,
             children,
             test,
+            template: None,
+            flow_steps,
             ..
         } = node
         else {
             continue;
         };
-        let has_folders = children
-            .iter()
-            .any(|c| matches!(c, TreeNode::Folder { .. }));
-        if *test || (!has_folders && children.is_empty()) {
-            let steps: Vec<&TreeNode> = children
+        if *test || children.is_empty() {
+            let played = |file: &str| {
+                children.iter().find_map(|c| match c {
+                    TreeNode::Request { name, path, .. }
+                        if path.rsplit('/').next() == Some(file) =>
+                    {
+                        Some((name, path))
+                    }
+                    _ => None,
+                })
+            };
+            let requests: Vec<Option<(&String, &String)>> = flow_steps
                 .iter()
-                .filter(|c| matches!(c, TreeNode::Request { .. }))
+                .map(|step| step.file.as_deref().and_then(played))
                 .collect();
             out.tests.push(TestTarget {
                 path: folder.clone(),
                 name: name.clone(),
-                steps: steps
+                steps: flow_steps
                     .iter()
-                    .filter_map(|c| match c {
-                        TreeNode::Request { name, .. } => Some(name.clone()),
-                        TreeNode::Folder { .. } => None,
-                    })
+                    .zip(&requests)
+                    .map(|(step, request)| request.map_or(&step.name, |(name, _)| name).clone())
                     .collect(),
-                current: steps.iter().position(|c| match c {
-                    TreeNode::Request { path: p, .. } => p == path,
-                    TreeNode::Folder { .. } => false,
+                current: source.and_then(|source| {
+                    requests
+                        .iter()
+                        .position(|r| r.is_some_and(|(_, path)| path == source))
                 }),
                 uses: false,
             });
@@ -360,7 +428,7 @@ fn collect(nodes: &[TreeNode], here: Option<&str>, path: &str, out: &mut Targets
                 current: here == Some(folder.as_str()),
             });
         }
-        collect(children, here, path, out);
+        collect(children, here, source, out);
     }
 }
 
@@ -371,7 +439,7 @@ fn place(
 ) -> Result<(String, Option<ContractLink>), CommandError> {
     match target {
         Target::Folder { folder } => Ok((folder.clone(), None)),
-        Target::Step { test, .. } => {
+        Target::Step { test, .. } | Target::Place { test, .. } => {
             if test.is_empty() {
                 return Err(invalid("La racine du projet n'est pas un test."));
             }
@@ -437,7 +505,10 @@ pub fn transfer(
 ) -> Result<(Transferred, Undo), CommandError> {
     let mut undo = Undo::default();
     match write(source_root, path, target_root, target, mode, &mut undo) {
-        Ok(done) => Ok((done, undo)),
+        Ok(done) => {
+            undo.seal();
+            Ok((done, undo))
+        }
         Err(error) => {
             let _ = undo.apply();
             Err(error)
@@ -462,6 +533,7 @@ fn write(
     let (folder, link) = match target {
         // Le test est créé d'abord : un nom refusé ou déjà pris ne déplace rien.
         Target::NewTest { folder, name } => {
+            refuse_template_use(target_root, folder)?;
             let created = super::create_folder(target_root, folder, name)?;
             undo.created_dir(resolve(target_root, &created)?);
             (created, None)
@@ -469,20 +541,28 @@ fn write(
         _ => place(target_root, target)?,
     };
     let dir = resolve(target_root, &folder)?;
-    if !matches!(target, Target::Operation { .. }) && !dir.is_dir() {
-        return Err(not_found("Ce dossier n'existe plus."));
-    }
-    if let Target::Step { .. } = target {
-        let has_folder = fs::read_dir(&dir)
-            .map_err(|e| CommandError::io("Lecture du dossier impossible", &dir, &e))?
-            .flatten()
-            .any(|e| e.path().is_dir() && !e.file_name().to_string_lossy().starts_with('.'));
-        if has_folder {
-            return Err(invalid(
-                "Ce dossier range d'autres dossiers : ce n'est pas un test.",
-            ));
+    if !matches!(target, Target::Operation { .. }) {
+        if !dir.is_dir() {
+            return Err(not_found("Ce dossier n'existe plus."));
         }
+        refuse_template_use(target_root, &folder)?;
     }
+    // Le schéma du test, lu avant d'y ajouter la requête.
+    let test = match target {
+        Target::Step { test, .. } | Target::Place { test, .. } => {
+            let has_folder = fs::read_dir(&dir)
+                .map_err(|e| CommandError::io("Lecture du dossier impossible", &dir, &e))?
+                .flatten()
+                .any(|e| e.path().is_dir() && !e.file_name().to_string_lossy().starts_with('.'));
+            if has_folder {
+                return Err(invalid(
+                    "Ce dossier range d'autres dossiers : ce n'est pas un test.",
+                ));
+            }
+            Some((test, edit::read_flow(target_root, test)?))
+        }
+        _ => None,
+    };
     fs::create_dir_all(&dir)
         .map_err(|e| CommandError::io("Création du dossier impossible", &dir, &e))?;
 
@@ -499,59 +579,101 @@ fn write(
         undo.created(to.clone());
         (to, name)
     };
+    let to = relative_path(target_root, &written);
+    undo.flows(target_root, &[test.as_ref().map_or(&to, |(test, _)| test)]);
+    if !in_place {
+        flows::copy_into(source_root, path, target_root, &to)?;
+    }
 
     let mut moved = file::read(&written)?;
     moved.contract = link;
-    // L'étape 1 d'un nouveau test ; ailleurs, le rang est posé par la renumérotation.
-    moved.seq = matches!(target, Target::NewTest { .. }).then_some(1.0);
+    // L'étape 1 d'un nouveau test ; dans un test, le rang est posé avec le schéma.
+    moved.seq = match &test {
+        Some(_) => moved.seq,
+        None => matches!(target, Target::NewTest { .. }).then_some(1.0),
+    };
     file::write(&written, &moved)?;
 
-    if let Target::Step { test, position } = target {
-        renumber(target_root, test, &written, *position, undo)?;
+    if let Some((test, flow)) = test {
+        let (flow, _) = settle_step(flow, target, &written);
+        edit::save_with(target_root, test, &flow, undo)?;
     }
 
     if mode == Mode::Move && !in_place {
         fs::remove_file(&source)
             .map_err(|e| CommandError::io("Déplacement impossible", &source, &e))?;
         crate::watch::settle(&source);
-        undo.restored(source, original);
+        undo.restored(source.clone(), original);
+        undo.relocated(source, written);
+        flows::forget(source_root, path)?;
+        undo.flows_sent(source_root, path, target_root, &to);
     }
-    Ok(Transferred {
-        path: relative_path(target_root, &written),
-        name,
-    })
+    Ok(Transferred { path: to, name })
 }
 
-/// Range `step` à la place `position` du test et renumérote `seq` de 1 à n (les fichiers
-/// modifiés sont gardés pour « Annuler »).
-fn renumber(
-    root: &Path,
-    test: &str,
-    step: &Path,
-    position: usize,
-    undo: &mut Undo,
-) -> Result<(), CommandError> {
-    let view = test_view(root, test)?;
-    let step_rel = relative_path(root, step);
-    let mut order: Vec<PathBuf> = view
-        .steps
-        .iter()
-        .filter(|s| s.path != step_rel && !s.invalid)
-        .map(|s| resolve(root, &s.path))
-        .collect::<Result<_, _>>()?;
-    order.insert(position.min(order.len()), step.to_path_buf());
-    for (index, path) in order.iter().enumerate() {
-        let seq = (index + 1) as f64;
-        let text = read_text(path)?;
-        let mut request = file::read(path)?;
-        if request.seq == Some(seq) {
-            continue;
+/// Schéma `flow` du test, la requête `written` rangée à la place de `target`, et son étape : la
+/// sienne si elle y est déjà (R4), une nouvelle sinon.
+fn settle_step(mut flow: Flow, target: &Target, written: &Path) -> (Flow, String) {
+    let file = written
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let placement = match target {
+        Target::Step { position, .. } => edit::placement_at(&flow, *position),
+        Target::Place { placement, .. } => placement.clone(),
+        _ => Placement::End,
+    };
+    let known = flow.steps.iter().find(|step| {
+        matches!(&step.action, crate::flow::Action::Request { file: played } if *played == file)
+    });
+    let id = match known.map(|step| step.id.clone()) {
+        Some(id) => {
+            edit::move_step(&mut flow, &id, &placement);
+            id
         }
-        undo.restored(path.clone(), text);
-        request.seq = Some(seq);
-        file::write(path, &request)?;
+        None => {
+            let step = edit::new_step(&flow, StepKind::Request, Some(file));
+            let id = step.id.clone();
+            edit::insert(&mut flow, step, &placement);
+            id
+        }
+    };
+    (flow, id)
+}
+
+/// « Devient l'étape 3 de « Parcours » » : le rang de l'étape `id` dans `flow`, d'après son test
+/// `before`.
+fn rank_change(
+    test: &str,
+    elsewhere: &str,
+    before: &Flow,
+    flow: &Flow,
+    id: &str,
+    target: &Target,
+) -> Change {
+    let rank = flow.position(id).unwrap_or(0) + 1;
+    let detail = match before.position(id) {
+        Some(old) if old + 1 == rank => "Elle y est déjà.".to_owned(),
+        Some(old) => format!("C'était l'étape {}.", old + 1),
+        None if matches!(
+            target,
+            Target::Place {
+                placement: Placement::Free,
+                ..
+            }
+        ) =>
+        {
+            "Étape libre, à relier dans le schéma.".to_owned()
+        }
+        None if before.steps.is_empty() => "Première étape du test.".to_owned(),
+        None if rank > before.steps.len() => "Dernière étape du test.".to_owned(),
+        None => format!("L'actuelle étape {rank} devient la {}.", rank + 1),
+    };
+    Change {
+        title: format!("Devient l'étape {rank} de « {test} »{elsewhere}"),
+        detail,
+        warning: false,
     }
-    Ok(())
 }
 
 pub(super) fn auth_label(kind: AuthKind) -> &'static str {
@@ -630,6 +752,28 @@ pub fn preview(
     let source = resolve(source_root, path)?;
     let request = file::read(&source)?;
     let (folder, link) = place(target_root, target)?;
+    match target {
+        Target::Operation { .. } => {}
+        Target::NewTest { folder: parent, .. } => refuse_template_use(target_root, parent)?,
+        _ => refuse_template_use(target_root, &folder)?,
+    }
+    // Le test tel qu'il sera : la requête à sa place, avec ce que les étapes d'avant lui donnent.
+    let step = match target {
+        Target::Step { test, .. } | Target::Place { test, .. } => {
+            let view = test_view(target_root, test)?;
+            let own = project.is_none() && parent_of(path) == test.as_str();
+            let written = if mode == Mode::Move && own {
+                source.clone()
+            } else {
+                // Une copie, au nom de fichier que rien ne porte encore.
+                Path::new("").to_path_buf()
+            };
+            let before = view.flow.clone();
+            let (flow, id) = settle_step(view.flow, target, &written);
+            Some((test, view.name, before, flow, id))
+        }
+        _ => None,
+    };
     let mut changes = Vec::new();
     let elsewhere = project
         .map(|p| format!(" du projet « {p} »"))
@@ -637,27 +781,10 @@ pub fn preview(
 
     // Destination.
     match target {
-        Target::Step { test, position } => {
-            let view = test_view(target_root, test)?;
-            let others: Vec<&str> = view
-                .steps
-                .iter()
-                .filter(|s| s.path != path || project.is_some())
-                .map(|s| s.name.as_str())
-                .collect();
-            let rank = position.min(&others.len()) + 1;
-            let detail = if rank <= others.len() {
-                format!("L'actuelle étape {rank} devient la {}.", rank + 1)
-            } else if others.is_empty() {
-                "Première étape du test.".to_owned()
-            } else {
-                "Dernière étape du test.".to_owned()
-            };
-            changes.push(Change {
-                title: format!("Devient l'étape {rank} de « {} »{elsewhere}", view.name),
-                detail,
-                warning: false,
-            });
+        Target::Step { .. } | Target::Place { .. } => {
+            if let Some((_, test, before, flow, id)) = &step {
+                changes.push(rank_change(test, &elsewhere, before, flow, id, target));
+            }
         }
         Target::Folder { folder } => {
             let place = if folder.is_empty() {
@@ -768,17 +895,15 @@ pub fn preview(
             known.extend(env.locals);
         }
         known.extend(inherit::variable_names(target_root, &at));
-        if let Target::Step { test, position } = target
-            && let Ok(view) = test_view(target_root, test)
-        {
-            for step in view
-                .steps
-                .iter()
-                .filter(|s| s.path != path || project.is_some())
-                .take(*position)
-            {
-                known.extend(step.extractions.iter().cloned());
-            }
+        if let Some((test, _, _, flow, id)) = &step {
+            let given = edit::info(target_root, test, flow);
+            known.extend(
+                given
+                    .into_iter()
+                    .filter(|info| info.id == *id)
+                    .flat_map(|info| info.available)
+                    .map(|input| input.name),
+            );
         }
         let unknown: Vec<String> = used
             .iter()

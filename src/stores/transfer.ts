@@ -3,9 +3,12 @@ import { ref } from "vue";
 
 import { useDrafts } from "@/composables/useDrafts";
 import { ipc } from "@/lib/ipc";
+import type { StepSource } from "@/lib/requestDrag";
 import { useCatalogStore } from "@/stores/catalog";
 import { useContractsStore } from "@/stores/contracts";
+import { useFlowsStore } from "@/stores/flows";
 import { useToastStore } from "@/stores/toasts";
+import { sameContent, useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type {
   FolderTransferDone,
@@ -32,6 +35,17 @@ export interface Clipboard extends TransferSource {
 interface LastTransfer {
   token: string;
   projects: string[];
+  /** Test où une requête vient d'entrer : Ctrl+Z vaut aussi dans son onglet (CG7). */
+  test: { projectId: string; path: string } | null;
+}
+
+/**
+ * Fenêtre d'« Ajouter à un test ▸ » (3.2-c) : l'étape à ajouter, à un nouveau test (`new`) ou à un
+ * test cherché par son nom (`existing`).
+ */
+export interface StepDialog {
+  source: StepSource;
+  mode: "new" | "existing";
 }
 
 /** Dossier, test ou template glissé dans la barre latérale. */
@@ -74,6 +88,46 @@ function parentOf(path: string): string {
   return index < 0 ? "" : path.slice(0, index);
 }
 
+/** Dernier segment d'un chemin. */
+function lastSegment(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+/** Dossier ou test que `destination` modifie ; aucun pour une opération d'un contrat. */
+function folderOf(destination: TransferTarget): string | null {
+  switch (destination.kind) {
+    case "folder":
+    case "newTest":
+      return destination.folder;
+    case "step":
+    case "place":
+      return destination.test;
+    case "operation":
+      return null;
+  }
+}
+
+/** Test qui reçoit la requête, s'il existe déjà. */
+function testOf(destination: TransferTarget): string | null {
+  return destination.kind === "step" || destination.kind === "place" ? destination.test : null;
+}
+
+/** Notification d'une requête déposée : ce qui a été fait, et où. */
+function dropMessage(
+  done: TransferDone,
+  from: TransferSource,
+  destination: TransferTarget,
+  mode: TransferMode,
+): string {
+  if (destination.kind === "newTest") return `Test « ${lastSegment(parentOf(done.path))} » créé.`;
+  const test = testOf(destination);
+  if (test !== null && mode === "copy")
+    return `« ${done.name} » ajoutée à « ${lastSegment(test)} ».`;
+  if (test !== null && (from.projectId !== done.projectId || parentOf(from.path) !== test))
+    return `« ${done.name} » déplacée dans « ${lastSegment(test)} ».`;
+  return mode === "copy" ? `« ${done.name} » copiée.` : `« ${done.name} » déplacée.`;
+}
+
 /**
  * Copier ou déplacer une requête (lot J, écrans 4.1-f et 4.1-g) : le cœur décide de tout
  * (destinations, « Ce qui change », écriture et annulation) ; ce store garde le dialogue ouvert,
@@ -84,6 +138,7 @@ export const useTransferStore = defineStore("transfer", () => {
   const dialog = ref<TransferSource | null>(null);
   /** Dossier, test ou template à copier ou déplacer au clavier (équivalent du glisser). */
   const folderDialog = ref<FolderSource | null>(null);
+  const stepDialog = ref<StepDialog | null>(null);
   const clipboard = ref<Clipboard | null>(null);
   const last = ref<LastTransfer | null>(null);
 
@@ -103,9 +158,25 @@ export const useTransferStore = defineStore("transfer", () => {
     folderDialog.value = null;
   }
 
-  /** Destinations de `source` dans le projet `target` (dossiers, tests, proposition : 3.2-c). */
+  function openStepDialog(asked: StepDialog): void {
+    stepDialog.value = asked;
+  }
+
+  function closeStepDialog(): void {
+    stepDialog.value = null;
+  }
+
+  /** Destinations de `source` dans le projet `target` (dossiers, tests, proposition : 2.2-b). */
   function targets(source: TransferSource, target: string): Promise<TransferTargets> {
     return ipc.transferTargets(source.projectId, source.path, target);
+  }
+
+  /** Destinations d'une étape dans son projet (3.2-c) ; une opération n'a pas encore de chemin. */
+  function stepTargets(source: StepSource): Promise<TransferTargets> {
+    const { projectId } = source;
+    return source.kind === "operation"
+      ? ipc.transferTargets(projectId, "", projectId, source.operation)
+      : ipc.transferTargets(projectId, source.path, projectId);
   }
 
   function copy(source: TransferSource, mode: TransferMode): void {
@@ -137,12 +208,7 @@ export const useTransferStore = defineStore("transfer", () => {
     const workbench = useWorkbenchStore();
     // Les requêtes ouvertes sont enregistrées : rien ne réécrit un rang d'étape renuméroté. Un
     // brouillon non enregistré de la requête ou de sa destination arrête l'action (R6).
-    const into =
-      destination.kind === "folder" || destination.kind === "newTest"
-        ? destination.folder
-        : destination.kind === "step"
-          ? destination.test
-          : null;
+    const into = folderOf(destination);
     const refused = await useDrafts().saveTouching([
       { projectId: source.projectId, paths: [source.path] },
       ...(into === null || into === "" ? [] : [{ projectId: target, paths: [into] }]),
@@ -156,7 +222,12 @@ export const useTransferStore = defineStore("transfer", () => {
         target === source.projectId ? done.path : null,
       );
     const projects = [source.projectId, target];
-    last.value = { token: done.undoToken, projects };
+    const test = testOf(destination);
+    last.value = {
+      token: done.undoToken,
+      projects,
+      test: test === null ? null : { projectId: target, path: test },
+    };
     if (clipboard.value?.mode === "move" && clipboard.value.path === source.path)
       clipboard.value = null;
     await refresh(projects, { projectId: target, path: parentOf(done.path) });
@@ -186,10 +257,24 @@ export const useTransferStore = defineStore("transfer", () => {
     return done;
   }
 
+  /** « Ouvrir le test » d'une notification. */
+  function openAction(projectId: string, test: string) {
+    return {
+      label: "Ouvrir le test",
+      run: () => useWorkbenchStore().openTest(projectId, test),
+    };
+  }
+
+  /** L'onglet de ce test est devant : la notification n'a pas à proposer de l'ouvrir. */
+  function isShown(projectId: string, path: string): boolean {
+    const tab = useWindowsStore().activeTab;
+    return tab !== null && sameContent(tab.content, { kind: "test", projectId, path });
+  }
+
   /**
-   * « Transférer au référentiel de tests » (2.2-b, 3.2-c) : `source` devient l'étape 1 d'un
-   * nouveau test ou une étape de plus d'un test existant du projet `target` ; la notification
-   * propose « Ouvrir le test » puis « Annuler » (X5).
+   * « Transférer au référentiel de tests » d'un essai de « Non classés » (2.2-b) : `source` quitte
+   * la boîte et devient l'étape 1 d'un nouveau test ou une étape de plus d'un test existant du
+   * projet `target` ; la notification propose « Ouvrir le test » puis « Annuler » (X5).
    */
   async function toTest(
     source: TransferSource,
@@ -198,40 +283,52 @@ export const useTransferStore = defineStore("transfer", () => {
   ): Promise<TransferDone> {
     const done = await run(source, target, destination, "move");
     const test = parentOf(done.path);
-    const name = test.slice(test.lastIndexOf("/") + 1);
     useToastStore().show(
       destination.kind === "newTest"
-        ? `« ${name} » rejoint le référentiel de tests.`
-        : `« ${done.name} » rejoint le test « ${name} ».`,
-      {
-        action: {
-          label: "Ouvrir le test",
-          run: () => useWorkbenchStore().openTest(done.projectId, test),
-        },
-        secondary: undoAction,
-      },
+        ? `« ${lastSegment(test)} » rejoint le référentiel de tests.`
+        : `« ${done.name} » rejoint le test « ${lastSegment(test)} ».`,
+      { action: openAction(done.projectId, test), secondary: undoAction },
     );
     return done;
   }
 
   /**
-   * Colle le presse-papiers dans le dossier ou le test `folder` du projet `projectId` : à la
-   * place `position` d'un test (à la fin par défaut). `mode` remplace celui du presse-papiers
-   * (Ctrl+glisser copie).
+   * Dépôt dans le référentiel de tests, ou « Ajouter à un test » (plan « Créer en glissant », CG1 à
+   * CG6) : `source` devient une étape, la première d'un nouveau test ou une requête d'un dossier du
+   * projet `target`. Un endpoint est copié et reste dans son contrat (R1) ; l'opération qui n'en a
+   * pas en reçoit un d'abord. L'étape ajoutée est choisie ; le presse-papiers n'est pas touché.
    */
-  async function paste(
-    projectId: string,
-    folder: string,
-    test: boolean,
-    mode?: TransferMode,
-    position?: number,
-  ): Promise<void> {
+  async function drop(
+    source: StepSource,
+    target: string,
+    destination: TransferTarget,
+  ): Promise<TransferDone> {
+    const mode = source.kind === "operation" ? "copy" : source.mode;
+    const path =
+      source.kind === "operation"
+        ? await useContractsStore().createRequest(
+            source.projectId,
+            source.contract,
+            source.operation,
+          )
+        : source.path;
+    const from = { projectId: source.projectId, path, name: source.name };
+    const done = await run(from, target, destination, mode);
+    const test = destination.kind === "newTest" ? parentOf(done.path) : testOf(destination);
+    if (test !== null) await useFlowsStore().receive(target, test, lastSegment(done.path));
+    useToastStore().show(
+      dropMessage(done, from, destination, mode),
+      test === null || isShown(target, test)
+        ? { action: undoAction }
+        : { action: openAction(target, test), secondary: undoAction },
+    );
+    return done;
+  }
+
+  /** Colle le presse-papiers (Ctrl+V) dans `destination` du projet `projectId`. */
+  async function paste(projectId: string, destination: TransferTarget): Promise<void> {
     const source = clipboard.value;
-    if (!source) return;
-    const destination: TransferTarget = test
-      ? { kind: "step", test: folder, position: position ?? Number.MAX_SAFE_INTEGER }
-      : { kind: "folder", folder };
-    await apply(source, projectId, destination, mode ?? source.mode);
+    if (source) await apply(source, projectId, destination, source.mode);
   }
 
   /**
@@ -274,7 +371,7 @@ export const useTransferStore = defineStore("transfer", () => {
         target === source.projectId && kind === "folder" ? done.path : null,
       );
     const projects = [source.projectId, target];
-    last.value = { token: done.undoToken, projects };
+    last.value = { token: done.undoToken, projects, test: null };
     await refresh(projects);
     await Promise.all(
       [...new Set(projects)]
@@ -312,16 +409,21 @@ export const useTransferStore = defineStore("transfer", () => {
   return {
     dialog,
     folderDialog,
+    stepDialog,
     clipboard,
     last,
     openDialog,
     closeDialog,
     openFolderDialog,
     closeFolderDialog,
+    openStepDialog,
+    closeStepDialog,
     targets,
+    stepTargets,
     copy,
     apply,
     toTest,
+    drop,
     paste,
     moveFolder,
     undo,

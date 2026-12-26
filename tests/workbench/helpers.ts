@@ -63,3 +63,37 @@ export async function openEditorTab(app: AppWrapper, label: string): Promise<voi
   await item.trigger("click");
   await flushPromises();
 }
+
+/**
+ * Donnée d'un glisser : happy-dom n'en fournit pas aux évènements. Ses types se lisent au survol,
+ * comme dans un navigateur ; `dropEffect` dit ce que la cible annonce (copier, déplacer).
+ */
+export function dragData() {
+  const data = new Map<string, string>();
+  return {
+    setData: (type: string, value: string) => data.set(type, value),
+    getData: (type: string) => data.get(type) ?? "",
+    get types() {
+      return [...data.keys()];
+    },
+    effectAllowed: "",
+    dropEffect: "none",
+  };
+}
+
+/** Un glisser arrive sur `element` : `true` si la cible l'accepte (`preventDefault`). */
+export async function drag(
+  element: Element | undefined,
+  type: "dragstart" | "dragover" | "dragleave" | "drop" | "dragend",
+  dataTransfer: ReturnType<typeof dragData>,
+  init: { clientY?: number; ctrlKey?: boolean } = {},
+): Promise<boolean> {
+  if (!element) throw new Error(`cible introuvable pour ${type}`);
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.assign(event, { clientY: 0, ctrlKey: false, metaKey: false, altKey: false }, init, {
+    dataTransfer,
+  });
+  element.dispatchEvent(event);
+  await flushPromises();
+  return event.defaultPrevented;
+}

@@ -3,8 +3,9 @@
 Champ de saisie, liste déroulante, case à cocher et bouton radio : quatre contrôles natifs,
 habillés par les règles de base de `src/styles.css`.
 
-Source : `src/styles.css` (règles `select`, `input[type="checkbox"]` et `input[type="radio"]`) ; les champs de texte
-sont stylés par chaque écran sur le même gabarit (aperçu statique).
+Source : `src/styles.css` (règles `:where(input…, textarea)`, `select`, `input[type="checkbox"]` et
+`input[type="radio"]`). Un champ prend son style sans classe ; un écran n'écrit que ce qui change :
+sa largeur, `font-family: var(--font-mono)` ou `min-height: var(--control-sm)`.
 
 ## Règles
 
@@ -26,6 +27,6 @@ sont stylés par chaque écran sur le même gabarit (aperçu statique).
 
 ## À éviter
 
-Une case, un bouton radio ou une liste au style du système : ils sortent de la palette (bleu,
-gris) dans les deux thèmes. Un bord de case plus pâle que `color-border-control` : sous 3:1, le
+Un champ, une case, un bouton radio ou une liste au style du système : ils sortent de la palette
+(bleu, gris) dans les deux thèmes. Recopier le gabarit d'un champ dans un écran. Un bord de case plus pâle que `color-border-control` : sous 3:1, le
 contrôle ne se voit plus.

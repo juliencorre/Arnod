@@ -161,7 +161,31 @@ export function insertStep(flow: Flow, step: FlowStep, placement: StepPlacement)
     }
     flow.steps.splice(at + 1, 0, step);
   }
-  // Un renvoi vers l'étape suivante ne s'écrit pas (R1).
+  normalize(flow);
+}
+
+/**
+ * Retire l'étape `id` : ce qui y menait mène à sa suite, qu'un renvoi soit écrit ou que l'étape
+ * d'avant y passe d'elle-même, comme `flow::edit::remove`.
+ */
+export function detachStep(flow: Flow, id: string): FlowStep | null {
+  const at = flow.steps.findIndex((s) => s.id === id);
+  const step = flow.steps[at];
+  if (!step) return null;
+  const after = following(flow, at);
+  const before = flow.steps[at - 1];
+  if (before && before.next === undefined) before.next = after;
+  flow.steps.splice(at, 1);
+  for (const s of flow.steps) {
+    if (s.next === id) s.next = after;
+    if (s.kind === "condition" && s.otherwise === id) s.otherwise = after;
+  }
+  normalize(flow);
+  return step;
+}
+
+/** Un renvoi vers l'étape suivante ne s'écrit pas (R1). */
+function normalize(flow: Flow): void {
   flow.steps.forEach((s, i) => {
     if (s.next !== undefined && s.next === (flow.steps[i + 1]?.id ?? "end")) delete s.next;
   });
@@ -364,14 +388,8 @@ export function handleV4(wb: FakeWorkbench, cmd: string, args: Record<string, un
     }
     case "flow_remove_step": {
       const flow = clone(testView(wb, path).flow);
-      const at = flow.steps.findIndex((s) => s.id === args.step);
-      const step = flow.steps[at] ?? fail("notFound", "Cette étape n'existe plus.");
-      const after = following(flow, at);
-      flow.steps.splice(at, 1);
-      for (const s of flow.steps) {
-        if (s.next === step.id) s.next = after;
-        if (s.kind === "condition" && s.otherwise === step.id) s.otherwise = after;
-      }
+      const step =
+        detachStep(flow, String(args.step)) ?? fail("notFound", "Cette étape n'existe plus.");
       if ((step.kind === "request" || step.kind === "wait") && step.file)
         wb.requests.delete(`${path}/${step.file}`);
       wb.flows.set(path, flow);

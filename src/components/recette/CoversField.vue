@@ -4,15 +4,21 @@
  * par critère ; « + Exigence » cherche par identifiant ou intitulé parmi les exigences en vigueur
  * dans la version métier du test (le cœur les choisit), « + Créer une exigence « … » » ouvre la
  * fiche, le lien suit la création. Motif combobox : ↑ ↓, Entrée, Échap.
+ *
+ * Un projet qui n'a pas d'exigence n'en montre rien : le champ paraît avec la section
+ * « Exigences » (première exigence, ou « Plus ▸ Afficher »), ou si le test porte déjà un lien
+ * (docs/plan-creer-en-glissant.md, CG10).
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 import { useGuard } from "@/composables/useGuard";
 import { useRequirementsStore } from "@/stores/requirements";
+import { useTemplatesStore } from "@/stores/templates";
 
 const props = defineProps<{ projectId: string; test: string }>();
 
 const requirements = useRequirementsStore();
+const templates = useTemplatesStore();
 const guard = useGuard();
 const uid = useId();
 
@@ -20,11 +26,17 @@ watch(
   () => [props.projectId, props.test] as const,
   ([projectId, test]) => {
     guard(() => requirements.loadCover(projectId, test));
+    // La barre latérale les lit d'ordinaire ; une fenêtre détachée n'en a pas.
+    if (!(projectId in requirements.lists)) guard(() => requirements.load(projectId));
   },
   { immediate: true },
 );
 
 const cover = computed(() => requirements.cover(props.projectId, props.test));
+const shown = computed(
+  () =>
+    templates.sectionShown(props.projectId, "requirements") || (cover.value?.links.length ?? 0) > 0,
+);
 const searching = ref(false);
 const text = ref("");
 const active = ref(0);
@@ -142,7 +154,7 @@ function chip(criteria: string[]): string {
 </script>
 
 <template>
-  <div class="covers">
+  <div v-if="shown" class="covers">
     <span :id="`${uid}-label`" class="covers__label">Couvre</span>
     <ul class="covers__chips" :aria-labelledby="`${uid}-label`">
       <li

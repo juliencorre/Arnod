@@ -4,7 +4,9 @@
  * (`tree/transfer_tests.rs`) ; ici, le faux établi est commun aux projets.
  */
 import type {
+  Flow,
   RequestDoc,
+  StepPlacement,
   TransferChange,
   TransferDone,
   TransferTarget,
@@ -12,12 +14,17 @@ import type {
 } from "@/types/ipc";
 
 import type { FakeContracts } from "./fakeContracts";
-import type { FakeWorkbench } from "./fakeWorkbench";
+import { detachStep, insertStep, newStep } from "./fakeV4";
+import { type FakeWorkbench, flowOf, stepViewOf } from "./fakeWorkbench";
 
 /** Fichiers à remettre (« Annuler »), par jeton : chemin et requête d'avant (`null` : créée). */
 const undoBy = new Map<string, [string, RequestDoc | null][]>();
+/** Schéma écrit du test avant le transfert (`undefined` : aucun), par jeton. */
+const flowBy = new Map<string, { test: string; flow: Flow | undefined }>();
 /** Nouveau test créé par un transfert, à retirer (« Annuler »), par jeton. */
 const createdBy = new Map<string, string>();
+/** Numéro du dernier transfert : un jeton ne sert qu'une fois. */
+let count = 0;
 
 function parentOf(path: string): string {
   const i = path.lastIndexOf("/");
@@ -47,6 +54,92 @@ function steps(wb: FakeWorkbench, test: string): string[] {
     .filter(([p, r]) => parentOf(p) === test && !r.contract)
     .sort(([a, ra], [b, rb]) => (ra.seq ?? 0) - (rb.seq ?? 0) || a.localeCompare(b))
     .map(([p]) => p);
+}
+
+/** Schéma d'un test, tel que son onglet le montre (`flow::edit::read_flow`). */
+function schemaOf(wb: FakeWorkbench, test: string): Flow {
+  const views = steps(wb, test).map((p) => stepViewOf(p, wb.requests.get(p) as RequestDoc));
+  return structuredClone(flowOf(wb, test, views));
+}
+
+/** Place n° `position` du schéma, toutes étapes comprises (`flow::edit::placement_at`). */
+function placementAt(flow: Flow, position: number): StepPlacement {
+  const after = position <= 0 ? undefined : flow.steps[Math.min(position, flow.steps.length) - 1];
+  return after ? { kind: "link", after: after.id, otherwise: false } : { kind: "start" };
+}
+
+/** L'étape `id` est déjà à cette place (`flow::edit::is_at`). */
+function isAt(flow: Flow, id: string, placement: StepPlacement): boolean {
+  const at = flow.steps.findIndex((s) => s.id === id);
+  if (placement.kind === "start") return at === 0;
+  if (placement.kind === "end") return at === flow.steps.length - 1;
+  if (placement.kind === "free") return false;
+  if (placement.after === id) return true;
+  const before = flow.steps.findIndex((s) => s.id === placement.after);
+  const source = flow.steps[before];
+  if (placement.otherwise && source?.kind === "condition" && source.otherwise !== undefined)
+    return source.otherwise === id;
+  return (source?.next ?? flow.steps[before + 1]?.id) === id;
+}
+
+/** Schéma du test, la requête `file` à la place demandée, et son étape (`settle_step`). */
+function settle(
+  flow: Flow,
+  destination: Extract<TransferTarget, { kind: "step" | "place" }>,
+  file: string,
+): { flow: Flow; id: string } {
+  const placement =
+    destination.kind === "place" ? destination.placement : placementAt(flow, destination.position);
+  const known = flow.steps.find((s) => s.kind === "request" && s.file === file);
+  if (!known) {
+    const step = newStep(`r:${file}`, "request", file);
+    insertStep(flow, step, placement);
+    return { flow, id: step.id };
+  }
+  if (!isAt(flow, known.id, placement)) {
+    const step = detachStep(flow, known.id);
+    if (step) {
+      delete step.next;
+      insertStep(flow, step, placement);
+    }
+  }
+  return { flow, id: known.id };
+}
+
+/** Nom libre parmi les requêtes du dossier, comme `transfer::free_name` : « Santé 2 ». */
+function freeName(wb: FakeWorkbench, folder: string, base: string): string {
+  const taken = new Set(
+    [...wb.requests]
+      .filter(([path]) => parentOf(path) === folder)
+      .map(([, r]) => r.name.toLowerCase()),
+  );
+  let name = base;
+  for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${base} ${String(n)}`;
+  return name;
+}
+
+/** Un schéma joué comme la liste de ses requêtes n'est pas écrit (R1 de la V4). */
+function linear(flow: Flow): boolean {
+  return (
+    flow.onFailure === "stop" &&
+    flow.steps.every(
+      (s) =>
+        s.kind === "request" &&
+        s.id === `r:${s.file}` &&
+        s.name === "" &&
+        s.next === undefined &&
+        s.onFailure === undefined,
+    )
+  );
+}
+
+/** Une utilisation de template joue son template : elle n'accepte rien (R6 du plan). */
+function refuseTemplateUse(wb: FakeWorkbench, folder: string): void {
+  if (wb.instances.has(folder))
+    throw {
+      kind: "invalidRequest",
+      message: "Une utilisation de template ne joue que son template : rangez la requête à côté.",
+    };
 }
 
 /** Nom de test tiré de l'opération (`test_name_from`) : sans les caractères interdits. */
@@ -95,10 +188,11 @@ function targets(
   contracts: FakeContracts,
   path: string,
   same: boolean,
+  operation: string | null = null,
 ): TransferTargets {
   const request = wb.requests.get(path);
   const link = same ? request?.contract : undefined;
-  const method = request?.method ?? "GET";
+  const method = request?.method ?? operation?.split(" ")[0] ?? "GET";
   const operations = [...contracts.files.entries()].flatMap(([file, c]) =>
     c.operations
       .filter((o) => o.method === method)
@@ -109,15 +203,18 @@ function targets(
         current: link?.file === file && link.operation === o.key,
       })),
   );
-  const here = same && !request?.contract ? parentOf(path) : null;
+  const here = same && request && !request.contract ? parentOf(path) : null;
   // Comme `tree::tests_view` : un dossier dont toutes les requêtes sont liées à un contrat n'est
   // pas dans le référentiel (un dossier vide y reste).
   const inTests = (f: string): boolean => {
     const under = [...wb.requests.entries()].filter(([p]) => p.startsWith(`${f}/`));
     return under.length === 0 || under.some(([, r]) => !r.contract);
   };
-  const all = folders(wb).filter((f) => !f.startsWith("contracts") && inTests(f));
-  const key = request?.contract?.operation;
+  const all = folders(wb).filter(
+    (f) => !f.startsWith("contracts") && !wb.instances.has(f) && inTests(f),
+  );
+  // Une opération sans requête a les destinations de celle qui lui serait liée (CG5).
+  const key = operation ?? request?.contract?.operation;
   const using = (f: string, rule: (key: string, r: RequestDoc) => boolean): boolean =>
     key !== undefined &&
     steps(wb, f).some((p) => {
@@ -142,12 +239,15 @@ function targets(
       ...all.filter((f) => !isTest(wb, f)).map((f) => ({ path: f, current: here === f })),
     ],
     tests: tests.map((f) => {
-      const list = steps(wb, f);
-      const index = list.indexOf(path);
+      // Toutes les étapes du schéma, conditions et scripts compris (R2).
+      const files = schemaOf(wb, f).steps.map((s) => (s.kind === "request" ? s.file : null));
+      const index = same ? files.findIndex((file) => `${f}/${file ?? ""}` === path) : -1;
       return {
         path: f,
         name: fileOf(f),
-        steps: list.map((p) => wb.requests.get(p)?.name ?? p),
+        steps: schemaOf(wb, f).steps.map((s) =>
+          s.kind === "request" ? (wb.requests.get(`${f}/${s.file}`)?.name ?? s.file) : s.name,
+        ),
         current: index < 0 ? null : index,
         uses: using(f, calls),
       };
@@ -163,15 +263,27 @@ function preview(
 ): TransferChange[] {
   const request = wb.requests.get(path);
   const out: TransferChange[] = [];
-  if (destination.kind === "step") {
-    const count = steps(wb, destination.test).filter((p) => p !== path).length;
-    const rank = Math.min(destination.position, count) + 1;
+  if (destination.kind === "step" || destination.kind === "place") {
+    refuseTemplateUse(wb, destination.test);
+    const before = schemaOf(wb, destination.test);
+    const own = parentOf(path) === destination.test && mode === "move";
+    const { flow, id } = settle(
+      structuredClone(before),
+      destination,
+      own ? fileOf(path) : "nouvelle",
+    );
+    const rank = flow.steps.findIndex((s) => s.id === id) + 1;
+    const old = before.steps.findIndex((s) => s.id === id) + 1;
     out.push({
       title: `Devient l'étape ${String(rank)} de « ${fileOf(destination.test)} »`,
       detail:
-        rank <= count
-          ? `L'actuelle étape ${String(rank)} devient la ${String(rank + 1)}.`
-          : "Dernière étape du test.",
+        old > 0
+          ? old === rank
+            ? "Elle y est déjà."
+            : `C'était l'étape ${String(old)}.`
+          : rank <= before.steps.length
+            ? `L'actuelle étape ${String(rank)} devient la ${String(rank + 1)}.`
+            : "Dernière étape du test.",
       warning: false,
     });
   } else if (destination.kind === "newTest") {
@@ -230,17 +342,23 @@ function apply(
   const folder =
     destination.kind === "folder"
       ? destination.folder
-      : destination.kind === "step"
+      : destination.kind === "step" || destination.kind === "place"
         ? destination.test
         : destination.kind === "newTest"
           ? (created ?? "")
           : (contracts.files.get(destination.contract)?.name ?? "Contrat");
+  if (destination.kind !== "operation") refuseTemplateUse(wb, folder);
+  // Le schéma du test, lu avant d'y ajouter la requête.
+  const flow =
+    destination.kind === "step" || destination.kind === "place"
+      ? schemaOf(wb, destination.test)
+      : null;
   const beside = parentOf(path) === folder;
   const inPlace = mode === "move" && beside;
   let name = request.name;
   let to = path;
   if (!inPlace) {
-    name = beside ? `${request.name} (copie)` : request.name;
+    name = freeName(wb, folder, beside ? `${request.name} (copie)` : request.name);
     const base = fileOf(path).replace(/\.yml$/, "");
     to = `${folder === "" ? "" : `${folder}/`}${beside ? `${base}-copie` : base}.yml`;
     let n = 2;
@@ -255,21 +373,26 @@ function apply(
   else delete moved.seq;
   touched.push([to, inPlace ? structuredClone(request) : null]);
   wb.requests.set(to, moved);
-  if (destination.kind === "step") {
-    const order = steps(wb, destination.test).filter((p) => p !== to);
-    order.splice(Math.min(destination.position, order.length), 0, to);
-    order.forEach((p, i) => {
-      const step = wb.requests.get(p);
-      if (!step) return;
-      if (p !== to) touched.push([p, structuredClone(step)]);
-      step.seq = i + 1;
-    });
+  const token = `transfert-${String((count += 1))}`;
+  if (flow !== null && (destination.kind === "step" || destination.kind === "place")) {
+    const { test } = destination;
+    settle(flow, destination, fileOf(to));
+    flowBy.set(token, { test, flow: structuredClone(wb.flows.get(test)) });
+    if (linear(flow)) wb.flows.delete(test);
+    else wb.flows.set(test, flow);
+    flow.steps
+      .flatMap((s) => (s.kind === "request" ? [`${test}/${s.file}`] : []))
+      .forEach((p, i) => {
+        const step = wb.requests.get(p);
+        if (!step) return;
+        if (p !== to) touched.push([p, structuredClone(step)]);
+        step.seq = i + 1;
+      });
   }
   if (mode === "move" && !inPlace) {
     touched.push([path, structuredClone(request)]);
     wb.requests.delete(path);
   }
-  const token = `transfert-${String(undoBy.size + 1)}`;
   undoBy.set(token, touched);
   if (created !== null) createdBy.set(token, created);
   return { projectId: "", path: to, name, undoToken: token };
@@ -310,7 +433,7 @@ function moveFolder(wb: FakeWorkbench, args: Record<string, unknown>): Record<st
     }
   }
   if (mode === "move" && kind !== "fromTemplate") wb.folders.delete(path);
-  const token = `transfert-${String(undoBy.size + 1)}`;
+  const token = `transfert-${String((count += 1))}`;
   undoBy.set(token, touched);
   createdBy.set(token, to);
   return {
@@ -332,7 +455,13 @@ export function handleTransfer(
   const path = String(args.path);
   switch (cmd) {
     case "transfer_targets":
-      return targets(wb, contracts, path, args.project === args.target);
+      return targets(
+        wb,
+        contracts,
+        path,
+        args.project === args.target,
+        args.operation as string | null,
+      );
     case "transfer_preview":
       return preview(wb, path, args.destination as TransferTarget, String(args.mode));
     case "transfer_apply":
@@ -352,6 +481,9 @@ export function handleTransfer(
       }
       const created = createdBy.get(String(args.undoToken));
       if (created !== undefined) wb.folders.delete(created);
+      const before = flowBy.get(String(args.undoToken));
+      if (before?.flow) wb.flows.set(before.test, before.flow);
+      else if (before) wb.flows.delete(before.test);
       return null;
     }
     default:

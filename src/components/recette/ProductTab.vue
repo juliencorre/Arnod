@@ -64,7 +64,9 @@ async function startRename(): Promise<void> {
   renameInput.value?.select();
 }
 
+/** Entrée, ou sortie du champ ; le `blur` d'un champ déjà retiré (Entrée, Échap) ne compte pas. */
 function commitRename(): void {
+  if (!renaming.value) return;
   const name = newName.value.trim();
   renaming.value = false;
   if (name === "" || name === current.value?.name) return;

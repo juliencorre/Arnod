@@ -157,12 +157,14 @@ pages:
     etat: référence
     plans:
       - "plan-qualite-interface"
+      - "plan-creer-en-glissant (CG11, CG12)"
     developpement: "docs/design-system/ (README, guides, aperçus) · scripts/design-system.mjs (jetons, styles, icônes tirés du code) · design system « Arnod » sur claude.ai"
     liees: ["0.4", "0.1"]
     journal:
       - "2026-11-12 : Design system « Arnod » tiré du code ; couleurs du code, échelles de texte et de rayons de la maquette ; page générée depuis docs/design-system/."
       - "2026-11-12 : Échelles appliquées au code (texte à 13 px, hauteurs 28, 32 et 40 px, rayons 2, 6 et 10 px, cases et listes aux couleurs du design system) ; bouton principal et teintes proches alignés dans les écrans (plan-qualite-interface)."
       - "2026-11-26 : Bord de contrôle --color-border-control à 3:1 (cases, radios, interrupteur, focus de la séparation) et couleurs de texte alignés ; compteurs en pastille, sélection en fond accent doux (plan-qualite-mvp, lot I : DE2, DE4, DE7, AC5, AC6)."
+      - "2026-12-23 : Champs : tout champ de texte prend le bord, le rayon, la hauteur et la police du design system, même sans classe (33 champs de 12 écrans gardaient le style du navigateur) ; Dialog : une fenêtre s'ouvre une fois son contenu affiché, le curseur va au premier champ et plus à « Annuler » (plan-creer-en-glissant, CG11, CG12, PR #186)."
     ecrans:
       a: { etat: référence }
       b: { etat: référence }
@@ -763,6 +765,7 @@ pages:
       - "plan-mvp-d-barre-laterale (E1–E3)"
       - "plan-v4 (TP6, lot F)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
+      - "plan-creer-en-glissant (CG5, CG6)"
     liees: ["3.1", "4.2", "4.8"]
     reste: "test sur un endpoint (b)."
     journal:
@@ -780,6 +783,7 @@ pages:
       - "2026-12-02 : a : contrat et opération dans la ligne de titre, « Délier du contrat » dans le ⋯ avec « Annuler », six onglets et « Plus ▾ », pastille d'environnement (code aligné selon etude-parcours-utilisateurs, lot A1)."
       - "2026-12-02 : a : résultat sur une rangée avec « Réponses attendues (n) », « Garder comme réponse attendue » sur la ligne d'état, environnement écrit seulement s'il diffère de l'actif (code aligné selon etude-parcours-utilisateurs, lot A2)."
       - "2026-12-02 : a, c : plus de carte « Requête au point ? » ; « Transférer au référentiel de tests… » du menu ⋯ : nom tiré de l'opération, dossier proposé d'après les autres tests de l'opération, tests existants qui l'appellent, notification « Ouvrir le test » et « Annuler » (code aligné selon etude-parcours-utilisateurs, lot S)."
+      - "2026-12-23 : c redessiné, c bis et c ter ajoutés : « Ajouter à un test ▸ » remplace « Transférer au référentiel de tests… » dans le menu ⋯ d'un endpoint, d'une opération ou d'une requête liée ; l'endpoint est copié et reste dans son contrat ; « Nouveau test… » (c bis), les tests ouverts puis les autres, « Autre test… » (c ter) ; notification « Ouvrir le test » et « Annuler » (plan-creer-en-glissant, CG5, CG6, PR #186)."
     ecrans:
       a:
         etat: livré
@@ -811,13 +815,18 @@ pages:
           aligner: maquette
       c:
         etat: livré
-        pr: [62]
-        captures: [30-transferer-un-endpoint]
-        ecart:
-          - texte: "Une étape n'est jamais liée à un contrat (lot E, R1) : le test quitte l'endpoint au lieu d'y rester lié ; pas de « Version métier du test » ; « Transférer vers les templates » est à côté (3.2-d)."
-            aligner: à décider
-          - texte: "Le nom proposé s'écrit sans « / », interdit dans un nom de dossier (« POST orders » au lieu de « POST /orders »)."
-            aligner: maquette
+        pr: [62, 186]
+        captures: [30-ajouter-a-un-test]
+      "c bis":
+        etat: livré
+        version: MVP
+        pr: [186]
+        captures: [30b-ajouter-a-un-nouveau-test]
+      "c ter":
+        etat: livré
+        version: MVP
+        pr: [186]
+        captures: [30c-ajouter-a-un-autre-test]
       d:
         etat: livré
         pr: [97]
@@ -992,6 +1001,7 @@ pages:
       - "plan-mvp-e-tests-etapes (NT1, NT2)"
       - "plan-mvp-i-fichiers-externes (FE1–FE7)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
+      - "plan-creer-en-glissant (CG4)"
     liees: ["4.2", "3.1"]
     journal:
       - "2026-11-09 : Arborescence livrée avec le premier usage."
@@ -1012,6 +1022,7 @@ pages:
       - "2026-12-02 : a, a bis, a quater, b : ▶ sur un test, menu ⋯ d'un dossier avec « Nouveau ▸ », en-tête commun des vues de dossier (titre sur place, pastille, « ▶ Exécuter le dossier », ⋯, onglets et « Filtrer ▾ »), sélection dans la vue du dossier, création nommée sur place et Ctrl+N dans le dossier courant (code aligné selon etude-parcours-utilisateurs, lot T1)."
       - "2026-12-08 : f : un dossier ou un test se glisse aussi, vers un dossier ou l'en-tête « Référentiel de tests » d'un autre projet ouvert (glisser déplace, Ctrl+glisser copie, « Annuler ») ; la notification dit ce qui manque dans la destination (variables, test appelé, template, contrat) et le jeu de données lié est copié ; un test déposé sur « Templates » en devient un, un template déposé dans le référentiel en devient une utilisation (même projet) ou une copie."
       - "2026-12-09 : a, f : « Copier ou déplacer vers… » du menu ⋯ d'un dossier ou d'un test, « Copier vers… » d'un template (équivalent au clavier du glisser) ; « Annuler » remet aussi les fichiers non texte, les dossiers vides et le nom du dossier, sans réécrire le reste du manifeste ; une utilisation de template n'est jamais une destination."
+      - "2026-12-23 : f redessiné selon le code : un endpoint déposé sur un test y est copié à la fin, sur une étape juste après elle, et reste dans son contrat ; une requête du référentiel se déplace (Ctrl copie) ; un trait montre la place du dépôt, dans la barre latérale comme dans le test ouvert ; « Ouvrir le test » et « Annuler » ; un test qui utilise un template refuse le dépôt au survol (plan-creer-en-glissant, CG4, PR #186)."
     ecrans:
       a:
         etat: livré
@@ -1045,17 +1056,10 @@ pages:
           - texte: "Bandeau de conflit en rouge (icône, bord et fond danger) ; la maquette le dessine en ton d'attention (#9a5a0c, bord #f0d9b8), sans jeton d'avertissement dans le design system ; la notification « Rechargé depuis le disque : … » n'a pas d'action « Voir » (FE2 ne la prévoit pas)."
             aligner: à décider
       f:
-        {
-          etat: livré,
-          version: MVP,
-          pr: [62],
-          captures: [31-copier-deplacer],
-          ecart:
-            {
-              texte: "Le dépôt se fait sur une ligne de la barre latérale (dossier, test, étape : juste après elle, opération) ; pas de poignée ⋮⋮ ni de ligne d'insertion entre les étapes de l'onglet du test, ni de panneau « En lâchant ici » pendant le glisser : « Ce qui change » est dans le dialogue (g).",
-              aligner: à décider,
-            },
-        }
+        etat: livré
+        version: MVP
+        pr: [62, 186]
+        captures: [31-copier-deplacer]
       g:
         etat: livré
         version: MVP
@@ -1074,6 +1078,7 @@ pages:
       - "plan-fin-premier-usage (VT1–VT4)"
       - "plan-mvp-e-tests-etapes (TE1–TE5, EX1–EX5, MV1, MV2)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
+      - "plan-creer-en-glissant (CG1, CG3, CG7, CG10)"
     liees: ["0.2", "4.1", "4.3"]
     reste: "campagnes sous la liste (V7)."
     journal:
@@ -1091,6 +1096,7 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : « 3 étapes », réglages et campagnes retirés, dernière exécution en un seul lien, onglets Étapes · Propriétés, ⋯ ; b bis : un seul état (menu d'une valeur ouvert), barre des étapes fondue dans la ligne de titre, onglet Assertions au résultat."
       - "2026-12-02 : b bis : la barre des étapes devient la ligne de titre, focus dans la ligne ajoutée, « Utilisée par » en pastille, aides permanentes retirées (code aligné selon etude-parcours-utilisateurs, lot A1)."
       - "2026-12-02 : a, b bis : en-tête du test commun aux vues de dossier (titre sur place, étiquettes, pastille, « ▶ Exécuter le test », ⋯ avec « Dernier run »), onglets Étapes / Propriétés, un seul « + Étape ▾ » et « + » entre deux étapes, marque avec code et durée, toutes les étapes numérotées, « Si une étape échoue » en choix segmenté ; menu d'une valeur avec « + Assertion » et « Extraire » (nom modifiable), résultat sur une rangée (code aligné selon etude-parcours-utilisateurs, lots T2 et A2)."
+      - "2026-12-23 : a bis ajouté : un test encore vide montre une zone de dépôt ; a : un endpoint ou une requête se dépose entre deux étapes, à la place montrée par un trait, Ctrl+Z l'annule ; « Couvre » et « + Exigence » n'y paraissent que dans un projet qui a des exigences (plan-creer-en-glissant, CG1, CG3, CG7, CG10, PR #186)."
     ecrans:
       a:
         etat: livré
@@ -1099,6 +1105,11 @@ pages:
         ecart:
           texte: "« Si une étape échoue » est une liste déroulante dans l'application (Arrêter le test, Continuer), deux boutons radio dans la maquette ; pas de campagnes sous la liste (V7)."
           aligner: maquette
+      "a bis":
+        etat: livré
+        version: MVP
+        pr: [186]
+        captures: [21c-test-vide]
       b:
         etat: livré
         pr: [27, 42, 51, 65]
@@ -1122,6 +1133,7 @@ pages:
     version: [V4, V5, V6]
     plans:
       - "plan-v4 (SC1–SC10, JS1–JS3, lots A à C)"
+      - "plan-creer-en-glissant (CG1, CG2, CG7)"
     liees: ["4.2", "4.4"]
     reste: "trace Playwright de l'étape IHM (i) ; enregistrer depuis une adresse qui garde des variables (h)."
     journal:
@@ -1129,6 +1141,7 @@ pages:
       - "2026-12-08 : Étape exécutée choisie (4.3-d) : verdict et onglets Résultat, Envoyé, Réponse et Définition dans le panneau de l'étape (PR #124)."
       - "2026-12-09 : Enregistreur IHM (plan-v6, lot D1) : « ● Enregistrer dans le navigateur » ouvre le navigateur du poste, chaque clic et chaque saisie deviennent une action, un mot de passe une variable secrète jamais lue ; « Arrêter » ou la fenêtre fermée les ajoute à l'étape (PR #141)."
       - "2026-12-09 : Étape IHM (plan-v6, lot C1) : actions dans le navigateur du poste (h), capture après chaque action, console et réseau dans le panneau de l'étape exécutée (i) ; ce qu'elle lit passe aux étapes suivantes (PR #140)."
+      - "2026-12-23 : a, b ter : un endpoint ou une requête de la barre latérale se dépose dans le test ouvert, en liste (trait à la place du dépôt) comme en schéma (« Insérer ici » sur chaque lien, celui sous le pointeur mis en avant ; dans le vide, l'étape est libre) ; Ctrl+Z annule (plan-creer-en-glissant, CG1, CG2, CG7, PR #186)."
     ecrans:
       a:
         etat: livré
@@ -1156,10 +1169,10 @@ pages:
           aligner: maquette
       "b ter":
         etat: livré
-        pr: [97]
+        pr: [97, 186]
         version: V4
         ecart:
-          texte: "Sans capture (le glisser-déposer HTML ne se pilote pas par WebDriver ; couvert par Vitest). L'exemple glisse SOAP (V5) : seules les natures livrées se glissent."
+          texte: "Sans capture (le glisser-déposer HTML ne se pilote pas par WebDriver ; couvert par Vitest). Pendant le glisser, chaque lien montre « Insérer ici » en pointillé et celui sous le pointeur est mis en avant ; la maquette n'en montre qu'un."
           aligner: maquette
       "b quater":
         etat: livré
@@ -1671,8 +1684,10 @@ pages:
     liees: ["6.2", "6.3"]
     plans:
       - "plan-v7 (lot A : PV1 à PV3, R1, R2)"
+      - "plan-creer-en-glissant (CG8)"
     journal:
       - "2026-12-09 : Produits et versions livrés : section « Produits et versions » de la barre latérale, onglet d'un produit (versions dans l'ordre de la liste, ⋮⋮, Renommer), « Nouvelle version », onglet d'une version (position, contrats, « Marquer livrée », version retenue de chaque test) ; tout est écrit dans recette/produits.yml (a à c, plan-v7 lot A, PR #145)."
+      - "2026-12-23 : a : Entrée crée un produit sans annoncer qu'il « existe déjà » ; Échap n'en crée aucun, et garde l'ancien nom d'un produit renommé (plan-creer-en-glissant, CG8, PR #186)."
     ecrans:
       a:
         etat: livré
@@ -1709,9 +1724,11 @@ pages:
     plans:
       - "plan-v7 (lot B1 : EX1, EX2, R3 à R5)"
       - "plan-v7 (lot B2 : EX1, EX3, EX4)"
+      - "plan-creer-en-glissant (CG10)"
     journal:
       - "2026-12-09 : Exigences livrées : section « Exigences » de la barre latérale (dossiers à profondeur libre, glisser une exigence ou un dossier), référentiel filtrable, dossier ouvert, nouvelle exigence (identifiant proposé d'après le dossier), fiche, modifier (correction ou changement de sens : fin et remplaçante), terminer, dupliquer, déplacer, supprimer (un identifiant n'est jamais repris) ; fichiers recette/exigences/<dossiers>/<ID>.yml (a à b quater, plan-v7 lot B1, PR #146)."
       - "2026-12-09 : Liens et couverture livrés : « + Créer un test » et « + Test » depuis une exigence ou un critère, « + Lier un test », « Couvre » d'un test ou d'une étape, dernier résultat des tests, onglet « Couverture » d'une version (chiffres, par type, priorités, export CSV), « Importer (CSV) » avec aperçu (b quinquies à d, plan-v7 lot B2, PR #147)."
+      - "2026-12-23 : c : « Couvre » et « + Exigence » ne paraissent dans un test ou l'éditeur d'une étape que si le projet a des exigences, ou si un lien y est déjà posé (plan-creer-en-glissant, CG10, PR #186)."
     ecrans:
       a:
         etat: livré
@@ -1857,9 +1874,11 @@ pages:
     liees: ["6.3", "6.7"]
     plans:
       - "plan-v7 (lots E1 : AN1, AN2 ; E2 : AN3)"
+      - "plan-creer-en-glissant (CG9)"
     journal:
       - "2026-12-09 : Outil du fabricant livré : GitHub, GitLab ou Jira relié au projet (recette/outil.yml, jeton au coffre), « Créer aussi dans … » à la création, ticket et « Synchroniser » dans l'en-tête de l'anomalie ; statuts et commentaires échangés dans les deux sens, la clôture reste dans Arnod (f, plan-v7 lot E2, PR #151)."
       - "2026-12-09 : Anomalies livrées : « Créer une anomalie » sur une assertion en échec, préremplie par le cœur (test, date, environnement, produit et version, endpoint, contrat, exigence, attendu et obtenu, pièces jointes) ; « Ajouter à ANO-… » quand une anomalie ouverte signale déjà l'échec ; rangement par produit, version et environnement ; suivi daté et signé ; clôture seulement après un rejeu réussi dans le même environnement (a à e, plan-v7 lot E1, PR #150)."
+      - "2026-12-23 : a ter ajouté : dans un projet sans version, « Créer une anomalie » demande un produit et une version et les crée avec elle, ou reprend ceux du même nom ; un refus ne crée rien (plan-creer-en-glissant, CG9, PR #186)."
     ecrans:
       a:
         etat: livré
@@ -1880,6 +1899,11 @@ pages:
         ecart:
           texte: "Sans capture e2e : « Déjà signalé : ANO-… · Ajouter à ANO-… » est vérifié par l'e2e (texte) et l'aperçu Playwright (scénario 6.4-a-bis) ; « Ajouter à » ajoute une ligne « Constatée à nouveau » au suivi."
           aligner: maquette
+      "a ter":
+        etat: livré
+        version: V7
+        pr: [186]
+        captures: [v7-anomalie-sans-produit]
       b:
         etat: livré
         version: V7
@@ -2170,6 +2194,9 @@ feuille_de_route:
         - nom: "Copier et déplacer une requête"
           texte: "Vers un dossier, une place dans un test, une opération ou un autre projet : « Copier ou déplacer… », glisser-déposer, Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+Z. Ce qui change s'affiche avant de valider. Sélection multiple : déplacer, dupliquer, exécuter ou supprimer d'un coup."
           ecrans: ["4.1-f", "4.1-g", "4.1-a quater"]
+        - nom: "Ajouter un endpoint à un test"
+          texte: "Glissé d'un contrat dans un test ouvert, en liste ou en schéma, ou sur un test de la barre latérale, un endpoint y est copié et reste dans son contrat. Sans glisser : « Ajouter à un test » dans son menu."
+          ecrans: ["3.2-c", "3.2-c bis", "3.2-c ter", "4.2-a bis"]
     - code: V1
       titre: "Garder l'historique, régler son poste"
       fonctions:

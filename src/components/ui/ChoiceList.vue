@@ -4,7 +4,8 @@
  * motif WAI-ARIA « listbox », un seul arrêt de tabulation, la sélection suit ↑ ↓ (Début, Fin) ;
  * l'option choisie est sur fond accent doux, marquée ✓. Les options se rangent par groupe titré ;
  * une note à droite (« proposé », « dernier ouvert ») ; le pied (`footer`) reçoit une action hors
- * de la liste (« Créer un projet… »).
+ * de la liste (« Créer un projet… »). Un champ de recherche au-dessus la commande sans perdre le
+ * curseur (motif « combobox ») par `listId`, `activeId` et `onKeydown`.
  */
 import { computed, nextTick, useId } from "vue";
 
@@ -68,16 +69,22 @@ function onKeydown(event: KeyboardEvent): void {
   const item = list[next];
   if (item) choose(item.id);
 }
+
+/** Option choisie, pour `aria-activedescendant`. */
+const activeId = computed(() => (selected.value === null ? undefined : optionId(selected.value)));
+
+defineExpose({ listId: `${uid}-liste`, activeId, onKeydown });
 </script>
 
 <template>
   <div class="choices">
     <div
+      :id="`${uid}-liste`"
       role="listbox"
       class="choices__list"
       tabindex="0"
       :aria-label="label"
-      :aria-activedescendant="selected === null ? undefined : optionId(selected)"
+      :aria-activedescendant="activeId"
       @keydown="onKeydown"
     >
       <div
