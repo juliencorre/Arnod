@@ -111,7 +111,7 @@
   /* Hauteur des contrôles */
   --control-sm: 1.75rem; /* Compact : barres d'outils, lignes de tableau, pastilles d'action. */
   --control-md: 2rem; /* Courant : boutons, champs et listes d'un formulaire. */
-  --control-lg: 2.5rem; /* Barre d'adresse d'une requête et son bouton « Envoyer ». */
+  --control-lg: 2.5rem; /* Champ seul en tête d'une vue (essai, recherche), rangée aérée d'une liste. */
 
   /* Retour tactile des commandes. Le changement de valeur reste immédiat. */
   --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);

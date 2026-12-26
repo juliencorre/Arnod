@@ -243,7 +243,7 @@ describe("scripts Bruno remplacés ou acceptés (AM42, 2.3-f)", () => {
     expect(opened.core.calls.filter((c) => c.cmd === "layout_open_selection").at(-1)?.args).toEqual(
       { content: { kind: "request", projectId: BOUTIQUE_TESTS, path: CREATE } },
     );
-    const selected = app.get(".editor__tab[aria-selected='true']");
+    const selected = app.get(".result__tab[aria-selected='true']");
     expect(selected.text()).toContain("Assertions");
     // La requête avait déjà une assertion : la nouvelle s'ajoute après, sa cible prend le focus.
     expect(app.findAll(".assertions .assertion")).toHaveLength(2);

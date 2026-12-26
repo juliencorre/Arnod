@@ -89,7 +89,9 @@ describe("fenêtre détachée : brouillon perdu", () => {
     await app.get(".auth select").setValue("bearer");
     await app.get('.auth input[type="text"]').setValue("eyJhbGciOi.xyz");
     await wait(750);
-    expect(app.get(".editor__saved").text()).toBe("Non enregistré : choisissez où va le jeton");
+    expect(app.get(".editor__notice--held").text()).toBe(
+      "Non enregistré : choisissez où va le jeton",
+    );
     await app.get(".editor__url").setValue("{{baseUrl}}/clients?actifs=1");
 
     await core.emit(EVENTS.close, null);

@@ -126,6 +126,11 @@ pub fn added_headers(request: &Request, values: &BTreeMap<String, String>) -> Ve
         _ if request.protocol == crate::request::model::Protocol::Graphql => {
             Some("application/json")
         }
+        _ if request.body.is_blank()
+            && request.protocol != crate::request::model::Protocol::Soap =>
+        {
+            None
+        }
         BodyKind::Json => Some("application/json"),
         BodyKind::Xml => Some("application/xml"),
         BodyKind::Text => Some("text/plain; charset=utf-8"),

@@ -1,9 +1,10 @@
 /**
- * Vérifications en échec dans l'onglet Assertions du résultat (`docs/plan-fin-premier-usage.md`,
- * VT1 à VT4 ; étude des parcours, E6 ; règles R7 et R8 testées dans le cœur).
+ * Assertions en échec (`docs/plan-fin-premier-usage.md`, VT1 à VT4 ; `docs/plan-requete-allegee.md`,
+ * R6, RA7, RA8) : en bandes dans la réponse, et sur leur ligne dans l'onglet « Assertions » (règles
+ * R7 et R8 testées dans le cœur).
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { flushPromises } from "@vue/test-utils";
+import { type DOMWrapper, flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AUTOSAVE_MS } from "@/stores/workbench";
@@ -11,7 +12,7 @@ import type { RequestDoc } from "@/types/ipc";
 
 import { newRequest, okOutcome } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "./helpers";
+import { click, openProject, openResponseTab } from "./helpers";
 
 let app: AppWrapper | undefined;
 
@@ -65,55 +66,119 @@ async function sendFailing() {
   return opened;
 }
 
-describe("assertions en échec (VT1 à VT4 ; étude des parcours, E6)", () => {
-  it("E6 : sur un échec, l'onglet Assertions du résultat s'ouvre et détaille l'échec (VT1)", async () => {
+/** L'assertion en échec de la liste (✕), sous l'onglet « Assertions » de la réponse. */
+function failed(): Omit<DOMWrapper<Element>, "exists"> {
+  if (!app) throw new Error("application non montée");
+  return app.get(".assertion--ko");
+}
+
+describe("assertions en échec (VT1 à VT4 ; docs/plan-requete-allegee.md, R6, RA7, RA8)", () => {
+  it("R6 : la réponse reste ouverte ; une bande dit l'échec, l'onglet le compte (VT1)", async () => {
     await sendFailing();
-    const selected = app
-      ?.findAll(".result__tab")
-      .find((t) => t.attributes("aria-selected") === "true");
-    expect(selected?.text()).toBe("Assertions 1/2");
-    const failure = app?.get(".check--ko");
-    expect(failure?.get(".check__mark").text()).toBe("✕");
-    expect(failure?.get(".check__target").text()).toBe("headers.Location");
-    expect(failure?.get(".check__operator").text()).toBe("existe");
-    expect(failure?.get(".check__message").text()).toBe("en-tête absent de la réponse");
-    expect(app?.get(".check--ok .check__mark").text()).toBe("✓");
-    // Ligne d'état : le verdict mène à l'onglet Assertions.
-    expect(app?.get(".result__verdict").text()).toBe("✕ 1 assertion en échec");
+    const page = app as AppWrapper;
+    expect(page.get('.result__tab[aria-selected="true"]').text()).toBe("Réponse");
+    const tab = page.findAll(".result__tab")[1];
+    expect(tab?.get(".result__badge--ko").text()).toBe("✕ 1/2");
+    // Le compteur se lit en mots pour un lecteur d'écran.
+    expect(tab?.get(".visually-hidden").text()).toBe("1 en échec sur 2");
+    // La bande : l'attendu à gauche, ce que la réponse a donné à droite, avant le corps.
+    const bands = page.findAll(".received__failure");
+    expect(bands).toHaveLength(1);
+    expect(bands[0]?.element.tagName).toBe("BUTTON");
+    expect(bands[0]?.get(".received__expected").text()).toBe("headers.Location existe");
+    expect(bands[0]?.get(".received__got").text()).toBe("en-tête absent de la réponse");
+    expect(page.find(".response .code").exists()).toBe(true);
+    // Elle mène à la liste, où la ligne en échec porte son message.
+    await click(page, ".received__failure");
+    expect(page.get('.result__tab[aria-selected="true"]').text()).toContain("Assertions");
+    expect(failed().get(".assertion__mark").text()).toBe("✕");
+    const target = failed().get<HTMLInputElement>(".assertion__target");
+    expect(target.element.value).toBe("headers.Location");
+    expect(failed().get(".check__message").text()).toBe("en-tête absent de la réponse");
+    expect(page.get(".assertion--ok .assertion__mark").text()).toBe("✓");
   });
 
-  it("DE10, E6 : l'échec s'affiche une fois, plus de panneau sous le corps", async () => {
+  it("DE10 : une seule liste d'assertions, dans la réponse ; l'échec y est une fois", async () => {
     await sendFailing();
-    await click(app as AppWrapper, ".result__tab", "Corps");
-    expect(app?.find("details.failures").exists()).toBe(false);
-    expect(app?.find(".check--ko").exists()).toBe(false);
-    // Le verdict rouvre l'onglet Assertions.
-    await click(app as AppWrapper, ".result__verdict");
-    expect(app?.findAll(".check--ko")).toHaveLength(1);
+    const page = app as AppWrapper;
+    expect(page.find("details.failures").exists()).toBe(false);
+    expect(page.find(".assertion--ko").exists()).toBe(false);
+    expect(page.findAll(".editor__tab").map((t) => t.text())).not.toContain("Assertions");
+    await openResponseTab(page, "Assertions");
+    expect(page.findAll(".assertion--ko")).toHaveLength(1);
+    expect(page.find(".received__failure").exists()).toBe(false);
+  });
+
+  it("au-delà de trois échecs, une ligne dit combien il en reste", async () => {
+    const targets = ["body.id", "body.status", "body.total", "body.currency", "headers.Location"];
+    const opened = await openProject((c) => {
+      c.workbench.requests.set(
+        "Clients/creer.yml",
+        newRequest("Créer", {
+          method: "POST",
+          assertions: targets.map((target, index) => ({
+            id: `x${String(index)}`,
+            target,
+            operator: "exists",
+            value: null,
+            origin: "manual",
+            enabled: true,
+          })),
+        }),
+      );
+      c.workbench.nextSend = okOutcome({
+        passed: false,
+        assertions: targets.map((target, index) => ({
+          id: `x${String(index)}`,
+          target,
+          passed: false,
+          message: "valeur absente de la réponse",
+          actual: null,
+          ignored: false,
+        })),
+      });
+    });
+    app = opened.app;
+    await click(app, '[role="treeitem"]', "Créer");
+    await app.get(".editor__line").trigger("submit");
+    await flushPromises();
+    expect(app.findAll(".received__failure")).toHaveLength(3);
+    expect(app.get(".received__others").text()).toBe("Voir 2 autres échecs");
+    await click(app, ".received__others");
+    expect(app.findAll(".assertion--ko")).toHaveLength(5);
   });
 
   it("ER3 : ignore l'échec pour ce résultat, sans toucher à la requête (VT2)", async () => {
     const { core } = await sendFailing();
-    await click(app as AppWrapper, ".check__link", "Ignorer pour ce résultat");
+    const page = app as AppWrapper;
+    await openResponseTab(page, "Assertions");
+    await click(page, ".check__link", "Ignorer pour ce résultat");
     expect(core.calls.find((c) => c.cmd === "result_ignore_check")?.args).toMatchObject({
       path: "Clients/creer.yml",
       check: "location",
     });
-    expect(app?.find(".check--ko").exists()).toBe(false);
-    expect(app?.get(".check--ignored").text()).toContain("ignorée pour ce résultat");
-    expect(app?.get(".result__verdict").text()).toBe("✓ 2 assertions");
+    expect(page.find(".assertion--ko").exists()).toBe(false);
+    expect(page.get(".assertion--ignored").text()).toContain("ignorée pour ce résultat");
+    expect(page.get(".result__badge--ok").text()).toBe("✓ 1");
     const saved = core.workbench.requests.get("Clients/creer.yml");
     expect(saved?.assertions.some((a) => a.target === "headers.Location")).toBe(true);
     // Le statut de la requête suit dans la barre latérale.
-    const row = app?.findAll('[role="treeitem"]').find((r) => r.text().includes("Créer"));
+    const row = page.findAll('[role="treeitem"]').find((r) => r.text().includes("Créer"));
     expect(row?.get(".row__status").text()).toContain("✓");
+    // Plus rien n'est en échec : la bande a quitté la réponse.
+    await openResponseTab(page, "Réponse");
+    expect(page.find(".received__failure").exists()).toBe(false);
   });
 
-  it("retire l'assertion de la requête, et « Annuler » la remet à sa place (VT3, X11)", async () => {
+  it("× retire l'assertion de la requête, et « Annuler » la remet à sa place (VT3, X11)", async () => {
     const { core } = await sendFailing();
-    await click(app as AppWrapper, ".check__link", "Retirer");
-    expect(app?.find(".check--ko").exists()).toBe(false);
-    expect(app?.get(".toast__message").text()).toBe(
+    const page = app as AppWrapper;
+    await openResponseTab(page, "Assertions");
+    await click(page, `[aria-label="Supprimer l'assertion 2"]`);
+    expect(page.find(".assertion--ko").exists()).toBe(false);
+    // Le focus reste dans la liste, sur la ligne voisine.
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Cible de l'assertion 1");
+    expect(page.get(".toast__message").text()).toBe(
       "Assertion headers.Location retirée de la requête.",
     );
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));
@@ -121,7 +186,7 @@ describe("assertions en échec (VT1 à VT4 ; étude des parcours, E6)", () => {
     const saves = () => core.calls.filter((c) => c.cmd === "request_save");
     let last = saves().at(-1)?.args.request as RequestDoc | undefined;
     expect(last?.assertions.map((a) => a.target)).toEqual(["responseTime"]);
-    await click(app as AppWrapper, ".toast__action", "Annuler");
+    await click(page, ".toast__action", "Annuler");
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));
     await flushPromises();
     last = saves().at(-1)?.args.request as RequestDoc | undefined;
@@ -131,8 +196,9 @@ describe("assertions en échec (VT1 à VT4 ; étude des parcours, E6)", () => {
       path: "Clients/creer.yml",
       check: "location",
     });
-    expect(app?.get(".check--ko .check__target").text()).toBe("headers.Location");
-    expect(app?.get(".result__verdict").text()).toBe("✕ 1 assertion en échec");
+    const target = failed().get<HTMLInputElement>(".assertion__target");
+    expect(target.element.value).toBe("headers.Location");
+    expect(page.get(".result__badge--ko").text()).toBe("✕ 1/2");
   });
 
   it("la conformité au contrat et les tests d'un script s'ignorent sans se retirer", async () => {
@@ -163,29 +229,34 @@ describe("assertions en échec (VT1 à VT4 ; étude des parcours, E6)", () => {
     await click(app, '[role="treeitem"]', "Créer");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    const rows = app.findAll(".check--ko");
-    expect(rows.map((r) => r.get(".check__target").text())).toEqual([
+    await openResponseTab(app, "Assertions");
+    const rows = app.findAll(".assertion--ko");
+    expect(rows.map((r) => r.get(".assertion__text").text().replace(/\s+/g, " "))).toEqual([
       "Conformité au contrat",
-      "total positif",
+      "total positif test du script",
     ]);
     for (const row of rows) {
-      // Ni « Retirer » : elles ne sont pas écrites dans la requête (R8).
-      expect(row.findAll(".check__link").map((b) => b.text())).toEqual([
+      // Ni champ ni × : elles ne sont pas écrites dans la requête (R8).
+      expect(row.find("input").exists()).toBe(false);
+      expect(row.findAll("button").map((b) => b.text())).toEqual([
         "Ignorer pour ce résultat",
         "Créer une anomalie",
       ]);
     }
   });
 
-  it("le bouton se déclenche au clavier et l'origine s'affiche (VT4)", async () => {
+  it("le bouton se déclenche au clavier et l'origine se lit au survol de la cible (VT4)", async () => {
     await sendFailing();
-    const ignore = app
-      ?.findAll(".check__link")
+    const page = app as AppWrapper;
+    await openResponseTab(page, "Assertions");
+    const ignore = page
+      .findAll(".check__link")
       .find((b) => b.text() === "Ignorer pour ce résultat");
     expect(ignore?.element.tagName).toBe("BUTTON");
     expect(ignore?.attributes("aria-label")).toBe("Ignorer headers.Location pour ce résultat");
-    await click(app as AppWrapper, '.editor [role="tab"]', "Assertions");
-    const origins = app?.findAll(".assertion__origin").map((o) => o.text());
-    expect(origins).toEqual(["par défaut", "manuelle"]);
+    expect(page.findAll(".assertion__target").map((t) => t.attributes("title"))).toEqual([
+      "Assertion par défaut",
+      "Assertion manuelle",
+    ]);
   });
 });

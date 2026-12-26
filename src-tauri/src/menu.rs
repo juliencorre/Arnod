@@ -4,7 +4,7 @@
 //! accélérateurs (Ctrl+Maj+O, Ctrl+Maj+D) valent dans toutes les fenêtres et
 //! agissent sur la dernière fenêtre à zones utilisée.
 //!
-//! « Résultat dessous ou à côté » (Ctrl+J) et « Masquer la barre latérale »
+//! « Réponse dessous ou à côté » (Ctrl+J) et « Masquer la barre latérale »
 //! (Ctrl+\) (lot F, 1.4-j) ne portent pas d'accélérateur : l'interface lit ces
 //! touches par leur code (AZERTY compris), et un accélérateur natif les
 //! traiterait une seconde fois. Le menu émet `arnod://raccourci` vers la
@@ -28,7 +28,7 @@ pub const DETACH_SIDEBAR_ID: &str = "barre-detacher";
 pub const REATTACH_ALL_ID: &str = "rattacher-tout";
 /// Préfixe des dispositions (F7).
 pub const PRESET_PREFIX: &str = "disposition-";
-/// « Résultat dessous ou à côté » (Ctrl+J, 1.4-j).
+/// « Réponse dessous ou à côté » (Ctrl+J, 1.4-j).
 pub const PLACEMENT_ID: &str = "resultat-place";
 /// « Masquer ou afficher la barre latérale » (Ctrl+\, 1.4-j).
 pub const SIDEBAR_ID: &str = "barre-masquer";
@@ -39,7 +39,7 @@ pub const SIDEBAR_ID: &str = "barre-masquer";
 #[cfg_attr(test, ts(rename = "MenuShortcut"))]
 #[serde(rename_all = "camelCase")]
 pub enum Shortcut {
-    /// Résultat sous la requête ou à côté (Ctrl+J).
+    /// Réponse sous la requête ou à côté (Ctrl+J).
     Placement,
     /// Barre latérale masquée ou affichée (Ctrl+\).
     Sidebar,
@@ -97,7 +97,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .text(
             PLACEMENT_ID,
-            with_hint("Résultat dessous ou à &côté", "Ctrl+J"),
+            with_hint("Réponse dessous ou à &côté", "Ctrl+J"),
         )
         .text(
             SIDEBAR_ID,
@@ -125,7 +125,7 @@ pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
         .state::<WindowsState>()
         .read(Windows::last_with_layout)
         .unwrap_or_else(|_| MAIN.to_owned());
-    // La fenêtre visée agit comme au clavier (R7) : la place du résultat dépend de
+    // La fenêtre visée agit comme au clavier (R7) : la place de la réponse dépend de
     // la largeur de sa zone, que seule l'interface connaît.
     if id == PLACEMENT_ID {
         let _ = app.emit_to(target.as_str(), events::SHORTCUT, Shortcut::Placement);
@@ -184,8 +184,8 @@ mod tests {
 
     #[test]
     fn libelle_avec_son_raccourci() {
-        let text = with_hint("Résultat dessous ou à côté", "Ctrl+J");
-        assert!(text.starts_with("Résultat dessous ou à côté"));
+        let text = with_hint("Réponse dessous ou à côté", "Ctrl+J");
+        assert!(text.starts_with("Réponse dessous ou à côté"));
         assert!(text.ends_with("Ctrl+J") || text.ends_with("(Ctrl+J)"));
     }
 

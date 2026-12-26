@@ -1,5 +1,5 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { flushPromises } from "@vue/test-utils";
+import { type DOMWrapper, flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AUTOSAVE_MS } from "@/stores/workbench";
@@ -9,7 +9,7 @@ import { BOUTIQUE_TESTS } from "../fixtures";
 import { newRequest, okOutcome } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
 import type { RequestDoc } from "@/types/ipc";
-import { click, openEditorTab, openProject } from "./helpers";
+import { click, openEditorTab, openProject, openResponseTab } from "./helpers";
 
 let app: AppWrapper | undefined;
 
@@ -42,8 +42,9 @@ describe("éditer et envoyer une requête", () => {
     expect(core.commands().indexOf("request_save")).toBeLessThan(
       core.commands().indexOf("request_send"),
     );
-    expect(app.get(".result__status").text()).toContain("200 OK");
-    expect(app.get(".result__verdict").text()).toBe("✓ 1 assertion");
+    expect(app.get(".result__facts").text()).toContain("200 OK");
+    const verdict = app.get(".result__tab .result__badge--ok");
+    expect(verdict.text()).toBe("✓ 1");
     expect(app.get(".response .code").text()).toContain('"name": "Alice"');
   });
 
@@ -74,7 +75,7 @@ describe("éditer et envoyer une requête", () => {
     await click(app, "dialog[open] button", "Envoyer vers Local");
     const sends = core.calls.filter((c) => c.cmd === "request_send");
     expect(sends.map((s) => s.args.confirmed)).toEqual([false, true]);
-    expect(app.get(".result__status").text()).toContain("200 OK");
+    expect(app.get(".result__facts").text()).toContain("200 OK");
   });
 
   it("propose des assertions d'après la réponse", async () => {
@@ -82,13 +83,13 @@ describe("éditer et envoyer une requête", () => {
     await click(app, '[role="treeitem"]', "Santé");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    await click(app, ".result__tab", "Assertions");
-    await click(app, ".response button", "Proposer des assertions");
-    await click(app, ".editor__tab", "Assertions");
+    await openResponseTab(app, "Assertions");
+    expect(app.findAll(".assertion")).toHaveLength(1);
+    await click(app, ".assertions button", "Proposer des assertions");
     expect(app.findAll(".assertion")).toHaveLength(2);
 
     // Une vérification déjà présente n'est pas proposée deux fois.
-    await click(app, ".response button", "Proposer des assertions");
+    await click(app, ".assertions button", "Proposer des assertions");
     expect(app.findAll(".assertion")).toHaveLength(2);
   });
 
@@ -96,22 +97,26 @@ describe("éditer et envoyer une requête", () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Santé");
-    await click(app, ".editor__tab", "Paramètres");
+    await openEditorTab(app, "Paramètres");
     // X3 : « Paramètres de chemin » n'est montré que si l'adresse en contient.
     expect(app.get(".editor__panel").text()).not.toContain("Paramètres de chemin");
-    await click(app, ".pairs__add", "+ Paramètre");
-    // X4 : le curseur est dans le nom de la ligne ajoutée.
-    expect(document.activeElement).toBe(app.get('[aria-label="Nom, ligne 1"]').element);
-    await app.get('[aria-label="Nom, ligne 1"]').setValue("notify");
+    // R5 : la ligne prête reçoit le nom ; une autre attend dessous.
+    await app.get('[aria-label="Nom, nouvelle ligne"]').setValue("notify");
     await app.get('[aria-label="Valeur, ligne 1"]').setValue("true");
-    await app.get('[aria-label="Description, ligne 1"]').setValue("Envoie l'e-mail");
+    expect(app.find('[aria-label="Nom, nouvelle ligne"]').exists()).toBe(true);
+    // La description n'a sa ligne qu'une fois demandée, le curseur dedans.
+    expect(app.find(".pairs__description").exists()).toBe(false);
+    await click(app, '[aria-label="Décrire notify"]');
+    const description = app.get('[aria-label="Description, ligne 1"]');
+    expect(document.activeElement).toBe(description.element);
+    await description.setValue("Envoie l'e-mail");
 
     await app.get(".editor__url").setValue("{{baseUrl}}/orders/:id");
     expect(app.get(".editor__panel").text()).toContain("Paramètres de chemin");
     expect(app.get(".path-param__name").text()).toContain("id");
     await app.get('[aria-label="Valeur de id"]').setValue("ord_1042");
 
-    await click(app, ".editor__tab", "Assertions");
+    await openResponseTab(app, "Assertions");
     await app.get(`[aria-label="Activer l'assertion 1"]`).setValue(false);
     expect(app.get(".assertion").classes()).toContain("assertion--off");
 
@@ -133,7 +138,7 @@ describe("éditer et envoyer une requête", () => {
   it("propose les opérateurs d'OpenCollection et masque la valeur inutile", async () => {
     ({ app } = await openProject());
     await click(app, '[role="treeitem"]', "Santé");
-    await click(app, ".editor__tab", "Assertions");
+    await openResponseTab(app, "Assertions");
     const select = app.get(`[aria-label="Opérateur de l'assertion 1"]`);
     expect(select.findAll("option")).toHaveLength(28);
     await select.setValue("isArray");
@@ -151,9 +156,9 @@ describe("éditer et envoyer une requête", () => {
     }));
     await click(app, '[role="treeitem"]', "Jeton");
     expect(app.get(".editor__preserved").text()).toContain("scripts, variables de requête");
-    await click(app, ".editor__tab", "Auth");
+    await openEditorTab(app, "Auth");
     expect(app.get(".editor__panel").text()).toContain("« oauth2 » conservée");
-    await click(app, ".editor__tab", "Corps");
+    await openEditorTab(app, "Corps");
     expect(app.get(".editor__panel").text()).toContain("« multipart-form » conservé");
     expect(app.find(".body__content").exists()).toBe(false);
   });
@@ -162,10 +167,13 @@ describe("éditer et envoyer une requête", () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Santé");
-    expect(app.get(".editor__saved").text()).toBe("✓ Enregistré");
+    // Q4 : tout s'enregistre seul, sans mot ; seul un échec s'écrit.
+    const state = app.get(".editor__state");
+    expect(state.attributes("data-save")).toBe("saved");
     await app.get(".editor__method").setValue("DELETE");
     await app.get(".editor__url").setValue("{{baseUrl}}/sante");
-    expect(app.get(".editor__saved").text()).toBe("Modifications en attente…");
+    expect(state.attributes("data-save")).toBe("pending");
+    expect(state.text()).toBe("");
     const saves = () =>
       core.calls.filter(
         (c) =>
@@ -176,8 +184,26 @@ describe("éditer et envoyer une requête", () => {
     const saved = core.workbench.requests.get("sante.yml");
     expect(saved?.method).toBe("DELETE");
     expect(saved?.url).toBe("{{baseUrl}}/sante");
-    expect(app.get(".editor__saved").text()).toBe("✓ Enregistré");
+    expect(state.attributes("data-save")).toBe("saved");
+    expect(state.text()).toBe("");
     expect(saves()).toHaveLength(1);
+  });
+
+  it("Q4 : un enregistrement en échec s'écrit, avec « Réessayer »", async () => {
+    let core: FakeCore;
+    ({ app, core } = await openProject());
+    await click(app, '[role="treeitem"]', "Santé");
+    core.failNext("request_save", { kind: "io", message: "Disque plein." });
+    await app.get(".editor__url").setValue("{{baseUrl}}/sante");
+    await waitAutosave();
+    const state = app.get(".editor__state");
+    expect(state.attributes("data-save")).toBe("error");
+    expect(state.text().replace(/\s+/g, " ")).toBe("Non enregistré Réessayer");
+    expect(state.get(".editor__notice--error").attributes("title")).toBe("Disque plein.");
+    await click(app, ".editor__state .link", "Réessayer");
+    expect(state.attributes("data-save")).toBe("saved");
+    expect(state.text()).toBe("");
+    expect(core.workbench.requests.get("sante.yml")?.url).toBe("{{baseUrl}}/sante");
   });
 
   it("X1 : le nom est le titre, renommé par « Renommer » à Entrée, jamais pendant la frappe", async () => {
@@ -234,6 +260,7 @@ describe("éditer et envoyer une requête", () => {
     await flushPromises();
     const items = app.findAll('[role="menuitem"]').map((i) => i.text());
     expect(items).toEqual([
+      "Copier en cURLCtrl+Maj+C",
       "Ajouter une description",
       "Renommer",
       "Dupliquer",
@@ -274,19 +301,34 @@ describe("éditer et envoyer une requête", () => {
     expect(app.find(".editor__description").exists()).toBe(true);
   });
 
-  it("corps à variantes : la sélectionnée part à l'envoi (EP3)", async () => {
+  it("corps à variantes : la sélectionnée part à l'envoi (EP3, RA4)", async () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Créer");
-    await click(app, ".editor__tab", "Corps");
-    expect(app.get(".editor__panel").text()).toContain("Cette requête part sans corps.");
+    await openEditorTab(app, "Corps");
+    // « Aucun » : le type seul, sans phrase ni variante.
+    expect((app.get(".body__type").element as HTMLSelectElement).value).toBe("none");
+    expect(app.find(".body__add").exists()).toBe(false);
     await app.get(".body__type").setValue("json");
     await app.get(".body__content").setValue('{ "qty": 2 }');
-    await click(app, ".body__action", "+ Variante");
-    const chips = app.findAll(".body__variant");
-    expect(chips.map((c) => c.text())).toEqual(["Variante 1", "Variante 2"]);
-    expect(chips[1]?.attributes("aria-pressed")).toBe("true");
-    await app.get(".body__name input").setValue("Vide");
+    // Un seul corps : pas de pastille ; « + Variante » en ajoute un second, et les nomme.
+    expect(app.find(".body__variants").exists()).toBe(false);
+    await click(app, ".body__add", "+ Variante");
+    // X4 : le curseur est dans le nom de la nouvelle ; Échap garde celui proposé.
+    const name = () => app?.get(".body__variant-name") as DOMWrapper<HTMLInputElement>;
+    expect(document.activeElement).toBe(name().element);
+    expect(name().element.value).toBe("Variante 2");
+    await name().trigger("keydown", { key: "Escape" });
+    const chips = () => app?.findAll(".body__variant") ?? [];
+    expect(chips().map((c) => c.text())).toEqual(["Variante 1", "Variante 2 ▾"]);
+    expect(chips()[1]?.attributes("aria-pressed")).toBe("true");
+    // La pastille choisie a son menu : « Renommer » y remet le curseur, Entrée valide.
+    await click(app, '.body__variant[aria-pressed="true"]');
+    await click(app, '[role="menuitem"]', "Renommer");
+    expect(document.activeElement).toBe(name().element);
+    await name().setValue("Vide");
+    await name().trigger("keydown", { key: "Enter" });
+    expect(chips()[1]?.text()).toBe("Vide ▾");
     await app.get(".body__content").setValue("{}");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
@@ -302,11 +344,47 @@ describe("éditer et envoyer une requête", () => {
     ]);
   });
 
+  it("une variante se supprime par son menu, « Annuler » la remet à sa place (RA4)", async () => {
+    ({ app } = await openProject((core) => {
+      const request = newRequest("Payer", { method: "POST" });
+      request.body = {
+        ...request.body,
+        kind: "json",
+        selected: 0,
+        variants: ["Nominal", "Montant nul"].map((title, index) => ({
+          title,
+          content: `{ "amount": ${String(index)} }`,
+          form: [],
+          parts: [],
+          file: "",
+          contentType: "",
+        })),
+      };
+      core.workbench.requests.set("payer.yml", request);
+    }));
+    await click(app, '[role="treeitem"]', "Payer");
+    const chips = () => app?.findAll(".body__variant").map((c) => c.text()) ?? [];
+    expect(chips()).toEqual(["Nominal ▾", "Montant nul"]);
+    await click(app, '.body__variant[aria-pressed="true"]');
+    await click(app, '[role="menuitem"]', "Supprimer la variante");
+    // Une variante reste, nommée : elle garde sa pastille et son contenu.
+    expect(chips()).toEqual(["Montant nul ▾"]);
+    expect((app.get(".body__content").element as HTMLTextAreaElement).value).toBe(
+      '{ "amount": 1 }',
+    );
+    expect(app.get(".toast__message").text()).toBe("Variante « Nominal » supprimée.");
+    await click(app, ".toast__action", "Annuler");
+    expect(chips()).toEqual(["Nominal ▾", "Montant nul"]);
+    expect((app.get(".body__content").element as HTMLTextAreaElement).value).toBe(
+      '{ "amount": 0 }',
+    );
+  });
+
   it("réglages hérités ou propres (EP7)", async () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Santé");
-    // X1 : « Réglages » est rangé dans « Plus ▾ ».
+    // R3 : « Réglages » est rangé dans ⋯.
     await openEditorTab(app, "Réglages");
     const timeout = app.get('[aria-labelledby="setting-timeoutMs"]');
     const choices = timeout.findAll("button");
@@ -335,11 +413,11 @@ describe("éditer et envoyer une requête", () => {
       core.workbench.requests.set("payer.yml", request);
     }));
     await click(app, '[role="treeitem"]', "Payer");
-    await click(app, ".editor__tab", "Auth");
+    await openEditorTab(app, "Auth");
     // AM35 (3.4-b) : une carte dit la nature, la source, où elle part et les valeurs lues.
     const card = app.get(".inherited");
-    expect(card.get(".inherited__kind").text()).toBe("Bearer");
-    expect(card.get(".inherited__source").text()).toBe("réglée sur le dossier « Paiements »");
+    expect(card.get(".inherited__kind strong").text()).toBe("Bearer");
+    expect(card.get(".inherited__source").text()).toBe("du dossier « Paiements »");
     expect(card.findAll(".inherited__facts dd").map((d) => d.text())).toEqual([
       "Authorization: Bearer ••••••••",
       "token",
@@ -358,10 +436,8 @@ describe("éditer et envoyer une requête", () => {
       core.workbench.requests.set("payer.yml", request);
     }));
     await click(app, '[role="treeitem"]', "Payer");
-    await click(app, ".editor__tab", "Auth");
-    expect(app.get(".inherited__source").text()).toContain(
-      "réglée sur le projet « boutique-tests »",
-    );
+    await openEditorTab(app, "Auth");
+    expect(app.get(".inherited__source").text()).toBe("du projet « boutique-tests »");
     expect(app.get(".inherited__open").text()).toBe("Ouvrir");
   });
 });
@@ -377,26 +453,43 @@ describe("réponses attendues (EP8, EP9 ; étude des parcours, X2, S6)", () => {
     body: "",
   };
 
-  it("X2 : l'onglet n'est dans la rangée que pour une requête liée ou qui en a déjà", async () => {
+  /** Entrées du « ⋯ » de la réponse, menu refermé ensuite. */
+  async function moreOf(wrapper: AppWrapper): Promise<string[]> {
+    await click(wrapper, ".result__more");
+    const items = wrapper.findAll('[role="menuitem"]').map((i) => i.text());
+    await click(wrapper, ".result__more");
+    return items;
+  }
+
+  function linkedOrder(examples: RequestDoc["examples"] = []): RequestDoc {
+    return newRequest("Créer une commande", {
+      method: "POST",
+      contract: { file: "contracts/commandes.yaml", operation: "POST /orders" },
+      examples,
+    });
+  }
+
+  it("R6 : elles sont dans ⋯ d'une requête liée ou qui en a ; un endpoint documenté s'ouvre dessus", async () => {
     ({ app } = await openProject((core) => {
-      core.workbench.requests.set(
-        "commande.yml",
-        newRequest("Créer une commande", {
-          method: "POST",
-          contract: { file: "contracts/commandes.yaml", operation: "POST /orders" },
-        }),
-      );
+      core.workbench.requests.set("commande.yml", linkedOrder([OK_EXAMPLE]));
+      core.workbench.requests.set("annuler.yml", { ...linkedOrder(), name: "Annuler" });
     }));
+    const tabs = () => app?.findAll(".result__tab").map((t) => t.text()) ?? [];
+    const selected = () => app?.get('.result__tab[aria-selected="true"]').text();
+    // Ni contrat ni réponse attendue : elles n'existent pas pour cette requête.
     await click(app, '[role="treeitem"]', "Santé");
-    const labels = () => app?.findAll(".result__tab").map((t) => t.text()) ?? [];
-    expect(labels()).not.toContain("Réponses attendues");
-    // Un endpoint pas encore envoyé s'ouvre sur ses réponses attendues.
+    expect(await moreOf(app)).not.toContain("Réponses attendues");
+    expect(tabs()).toEqual(["Réponse", "Assertions 11", "Variables"]);
+    // Un endpoint jamais envoyé qui en a s'ouvre dessus : sa section rejoint la rangée.
     await click(app, '[role="treeitem"]', "Créer une commande");
-    expect(labels()).toContain("Réponses attendues");
-    const selected = app
-      .findAll(".result__tab")
-      .find((t) => t.attributes("aria-selected") === "true");
-    expect(selected?.text()).toBe("Réponses attendues");
+    expect(tabs().at(-1)).toBe("Attendues 1");
+    expect(selected()).toBe("Attendues 1");
+    expect(app.findAll(".expected__row")).toHaveLength(1);
+    // Sans réponse attendue écrite, « Réponse » reste l'onglet ouvert ; ⋯ les propose.
+    await click(app, '[role="treeitem"]', "Annuler");
+    expect(selected()).toBe("Réponse");
+    expect(await moreOf(app)).toContain("Réponses attendues");
+    await openResponseTab(app, "Réponses attendues");
     expect(app.get(".expected").text()).toContain("Aucune réponse attendue.");
   });
 
@@ -406,17 +499,18 @@ describe("réponses attendues (EP8, EP9 ; étude des parcours, X2, S6)", () => {
       c.workbench.requests.set("sante.yml", newRequest("Santé", { examples: [OK_EXAMPLE] }));
     }));
     await click(app, '[role="treeitem"]', "Santé");
-    await click(app, ".result__tab", "Réponses attendues");
+    await openResponseTab(app, "Réponses attendues");
     expect(app.findAll(".expected__row")).toHaveLength(1);
     // X3 : plus d'aide permanente sous la liste.
-    expect(app.find(".expected > .hint").exists()).toBe(false);
-    await click(app, "button", "+ Réponse");
-    await app.get(".grid input[type=number]").setValue("201");
-    await app.findAll(".grid input")[1]?.setValue("Created");
-    await app.findAll(".grid input")[2]?.setValue("Commande créée");
-    await click(app, ".action", "← Réponses attendues");
+    expect(app.find(".expected__empty").exists()).toBe(false);
+    await click(app, ".expected__add", "+ Réponse");
+    const fields = app.findAll(".expected__fields input");
+    await fields[0]?.setValue("201");
+    await fields[1]?.setValue("Created");
+    await fields[2]?.setValue("Commande créée");
+    await click(app, ".expected__back", "← Réponses attendues");
     expect(app.findAll(".expected__row")[1]?.text()).toContain("Commande créée");
-    expect(app.get(".result__tab .result__badge").text()).toBe("2");
+    expect(app.get('.result__tab[aria-selected="true"]').text()).toBe("Attendues 2");
 
     await click(app, '[aria-label="Dupliquer la réponse 201 Commande créée"]');
     expect(app.findAll(".expected__name").map((n) => n.text())).toEqual([
@@ -439,43 +533,40 @@ describe("réponses attendues (EP8, EP9 ; étude des parcours, X2, S6)", () => {
     ]);
   });
 
-  it("S6 : « Garder comme réponse attendue », dans « Plus ▾ » hors contrat ; « Voir » l'ouvre", async () => {
+  it("S6 : « Garder comme réponse attendue », dans ⋯ de la réponse ; « Voir » l'ouvre", async () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Santé");
+    // Rien à garder avant un envoi.
+    expect(await moreOf(app)).not.toContain("Garder comme réponse attendue");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    // Hors contrat : pas dans la ligne d'état.
-    expect(app.find(".result__keep").exists()).toBe(false);
     await click(app, ".result__more");
     await click(app, '[role="menuitem"]', "Garder comme réponse attendue");
     expect(core.commands()).toContain("request_example_from_response");
     expect(app.get(".toast__message").text()).toBe("✓ Réponse 200 gardée comme réponse attendue.");
-    // Le résultat reste sur l'onglet choisi ; « Voir » ouvre la réponse gardée.
+    // La réponse reste sur l'onglet choisi ; « Voir » ouvre la réponse gardée.
     expect(app.find(".expected").exists()).toBe(false);
     await click(app, ".toast__action", "Voir");
     await flushPromises();
-    expect((app.get(".grid input[type=number]").element as HTMLInputElement).value).toBe("200");
+    const code = app.get(".expected__fields input[type=number]");
+    expect((code.element as HTMLInputElement).value).toBe("200");
   });
 
-  it("S6 : une requête liée à un contrat garde sa réponse depuis la ligne d'état", async () => {
+  it("S6 : une requête liée à un contrat garde sa réponse par la même entrée", async () => {
     let core;
     ({ app, core } = await openProject((c) => {
-      c.workbench.requests.set(
-        "commande.yml",
-        newRequest("Créer une commande", {
-          method: "POST",
-          contract: { file: "contracts/commandes.yaml", operation: "POST /orders" },
-        }),
-      );
+      c.workbench.requests.set("commande.yml", linkedOrder());
     }));
     await click(app, '[role="treeitem"]', "Créer une commande");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    // 3.2-a : « Depuis la dernière réponse reçue » a quitté la liste des réponses attendues.
-    await click(app, ".result__tab", "Réponses attendues");
-    expect(app.findAll(".expected button").some((b) => b.text().startsWith("Depuis"))).toBe(false);
-    await click(app, ".result__keep", "Garder comme réponse attendue");
+    await openResponseTab(app, "Réponses attendues");
+    // La liste vide dit où se trouve la commande, sans la doubler d'un bouton.
+    expect(app.get(".expected__empty").text()).toContain("Garder comme réponse attendue");
+    expect(app.findAll(".expected button").map((b) => b.text())).toEqual(["+ Réponse"]);
+    await click(app, ".result__more");
+    await click(app, '[role="menuitem"]', "Garder comme réponse attendue");
     expect(core.commands()).toContain("request_example_from_response");
     expect(app.findAll(".expected__row")).toHaveLength(1);
   });

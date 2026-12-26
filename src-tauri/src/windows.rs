@@ -49,7 +49,7 @@ pub mod events {
     /// Demande de sortie d'Arnod : chaque fenêtre enregistre ses brouillons puis répond par
     /// `window_quit_ready` (plan qualité, R6, IN3).
     pub const QUIT: &str = "arnod://quitter";
-    /// Requête active, que montre la fenêtre de résultat (`ActiveRequest` ou `null`).
+    /// Requête active, que montre la fenêtre de la réponse (`ActiveRequest` ou `null`).
     pub const ACTIVE_REQUEST: &str = "arnod://requete-active";
     /// Début ou fin d'un envoi (`ResultChange`).
     pub const RESULT: &str = "arnod://resultat";
@@ -400,7 +400,7 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>, window: WindowState) {
         });
         let (title, width, height, min_width) = match window.kind {
             WindowKind::Sidebar => ("Arnod — Barre latérale", 320.0, 760.0, 240.0),
-            _ if result_only => ("Arnod — Résultat", 620.0, 720.0, 360.0),
+            _ if result_only => ("Arnod — Réponse", 620.0, 720.0, 360.0),
             _ => ("Arnod", 980.0, 720.0, 480.0),
         };
         let mut builder =
@@ -529,7 +529,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     let label = window.label().to_owned();
     match event {
         WindowEvent::Focused(true) => {
-            // Le focus change la requête active que suit la fenêtre de résultat (D2).
+            // Le focus change la requête active que suit la fenêtre de la réponse (D2).
             let before = state.read(Windows::active_request).ok().flatten();
             state.quietly(|windows| windows.focus(&label));
             emit_active_if_changed(app, before);

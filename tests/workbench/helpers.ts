@@ -45,23 +45,46 @@ export async function click(app: AppWrapper, selector: string, text?: string): P
   await flushPromises();
 }
 
-/**
- * Ouvre l'onglet `label` de l'éditeur de requête : dans la rangée, sinon par « Plus ▾ » (étude
- * des parcours, X1 : les onglets rares y sont rangés).
- */
-export async function openEditorTab(app: AppWrapper, label: string): Promise<void> {
-  const shown = app.findAll(".editor__tab").find((t) => t.text().startsWith(label));
+/** Clique l'onglet `label` d'une rangée ; à défaut, l'entrée de même nom de son « ⋯ ». */
+async function openTab(app: AppWrapper, block: string, label: string): Promise<void> {
+  const shown = app.findAll(`.${block}__tab`).find((t) => t.text().startsWith(label));
   if (shown) {
     await shown.trigger("click");
     await flushPromises();
     return;
   }
-  await app.get(".editor__more").trigger("click");
+  await app.get(`.${block}__more`).trigger("click");
   await flushPromises();
   const item = app.findAll('[role="menuitem"]').find((i) => i.text().startsWith(label));
   if (!item) throw new Error(`onglet introuvable : ${label}`);
   await item.trigger("click");
   await flushPromises();
+}
+
+/** Ouvre l'onglet `label` de l'envoi : dans la rangée, sinon par son « ⋯ » (R3, RA3). */
+export function openEditorTab(app: AppWrapper, label: string): Promise<void> {
+  return openTab(app, "editor", label);
+}
+
+/** Ouvre l'onglet `label` de la réponse : dans la rangée, sinon par son « ⋯ » (R3, RA6). */
+export function openResponseTab(app: AppWrapper, label: string): Promise<void> {
+  return openTab(app, "result", label);
+}
+
+/** Montre une partie de la réponse reçue : « Corps », « En-têtes », « Aperçu », « Messages ». */
+export async function showResponsePart(app: AppWrapper, label: string): Promise<void> {
+  const part = app
+    .findAll(".received__bar .segments__item")
+    .find((i) => i.text().startsWith(label));
+  if (!part) throw new Error(`partie de la réponse introuvable : ${label}`);
+  await part.get("input").setValue(true);
+  await flushPromises();
+}
+
+/** Joue une entrée du « ⋯ » de la réponse reçue : format, retour à la ligne, enregistrer, effacer. */
+export async function responseAction(app: AppWrapper, label: string): Promise<void> {
+  await click(app, ".received__more");
+  await click(app, '.received [role^="menuitem"]', label);
 }
 
 /**

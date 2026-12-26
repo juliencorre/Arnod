@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { connect } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { remote } from "webdriverio";
 
@@ -59,9 +60,18 @@ export function createSandbox(): Sandbox {
   return { root, home, dataDir };
 }
 
-export function removeSandbox(sandbox: Sandbox): void {
-  // L'application peut encore écrire son cache graphique en se fermant : on réessaie.
-  rmSync(sandbox.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+export async function removeSandbox(sandbox: Sandbox): Promise<void> {
+  // La WebView peut encore écrire son cache et son stockage en se fermant : on retire de nouveau tout
+  // le dossier. `maxRetries` ne revide pas un sous-dossier où un fichier vient d'arriver (ENOTEMPTY).
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      rmSync(sandbox.root, { recursive: true, force: true });
+      return;
+    } catch (cause) {
+      if (attempt === 20) throw cause;
+      await delay(300);
+    }
+  }
 }
 
 /** État enregistré par l'application (`arnod.json`). */

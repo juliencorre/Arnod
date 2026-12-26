@@ -80,7 +80,7 @@ afterAll(async () => {
   } finally {
     await stopDriver(driver);
     await claude?.close();
-    removeSandbox(sandbox);
+    await removeSandbox(sandbox);
   }
 });
 
@@ -307,6 +307,45 @@ async function choose(selector: string): Promise<void> {
       return radio.isSelected();
     },
     { timeout: 10_000, timeoutMsg: `bouton radio à choisir : ${selector}` },
+  );
+}
+
+/** Rangées de la page d'une requête : leurs onglets et leur « ⋯ ». */
+const ROWS = {
+  title: { tabs: ".editor__menu", more: ".editor__menu" },
+  send: { tabs: ".editor__tab", more: ".editor__more" },
+  response: { tabs: ".result__tab", more: ".result__more" },
+};
+
+/**
+ * Choisit `label` dans la page d'une requête : un onglet de la rangée, sinon une entrée de son
+ * « ⋯ ». `owner` désigne la requête par son nom ou par l'opération de son contrat, quand d'autres
+ * zones en montrent d'autres.
+ */
+async function chooseInRow(row: keyof typeof ROWS, label: string, owner = ""): Promise<void> {
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        ({ tabs, more }, text, name) => {
+          const page = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find(
+            (tab) =>
+              tab
+                .querySelector<HTMLInputElement>('input[aria-label="Nom de la requête"]')
+                ?.value.includes(name) === true ||
+              tab.querySelector(".editor__contract")?.textContent.includes(name) === true,
+          );
+          const target = Array.from(
+            page?.querySelectorAll<HTMLElement>(`${tabs}, [role^="menuitem"]`) ?? [],
+          ).find((element) => element.textContent.trim().startsWith(text));
+          if (target) target.click();
+          else page?.querySelector<HTMLElement>(`${more}[aria-expanded="false"]`)?.click();
+          return target !== undefined;
+        },
+        ROWS[row],
+        label,
+        owner,
+      ),
+    { timeout: 10_000, timeoutMsg: `« ${label} » introuvable dans la page de la requête` },
   );
 }
 
@@ -1123,25 +1162,28 @@ describe("Contrats de services", () => {
   it("une requête liée est vérifiée contre le contrat à l'envoi (R8, S3)", async () => {
     await clickText(".zone__tab-button", "Animalerie");
     await browser.$('[aria-label="Ouvrir la requête de GET /pets/{petId}"]').click();
-    // Éditeur de la requête liée (d'autres zones peuvent en afficher d'autres).
-    const inEditor = (action: "verifications" | "send" | "state") =>
+    const linked = "GET /pets/{petId}";
+    await chooseInRow("response", "Assertions", linked);
+    // Page de la requête liée (d'autres zones peuvent en afficher d'autres).
+    const inEditor = (action: "send" | "state") =>
       browser.execute((step) => {
         const editor = Array.from(document.querySelectorAll<HTMLElement>(".editor")).find((e) =>
           e.querySelector(".editor__contract")?.textContent.includes("GET /pets/{petId}"),
         );
-        if (!editor) throw new Error("éditeur de la requête liée introuvable");
+        if (!editor) throw new Error("page de la requête liée introuvable");
         const buttons = Array.from(editor.querySelectorAll<HTMLButtonElement>("button"));
-        if (step === "verifications")
-          buttons.find((b) => b.textContent.includes("Assertions"))?.click();
         if (step === "send") buttons.find((b) => b.textContent.trim() === "Envoyer")?.click();
-        const contract = editor.querySelector(".assertion--contract");
+        // Annoncée avant l'envoi, la conformité porte son résultat ensuite.
+        const contract = Array.from(editor.querySelectorAll(".assertion--read")).find((row) =>
+          row.textContent.includes("Conformité au contrat"),
+        );
         return {
           contract: contract?.className ?? null,
           operators: editor.querySelectorAll(`[aria-label="Opérateur de l'assertion 1"] option`)
             .length,
         };
       }, action);
-    await browser.waitUntil(async () => (await inEditor("verifications")).contract !== null, {
+    await browser.waitUntil(async () => (await inEditor("state")).contract !== null, {
       timeout: 10_000,
       timeoutMsg: "conformité au contrat absente des assertions",
     });
@@ -1155,26 +1197,15 @@ describe("Contrats de services", () => {
   });
 
   it("configure l'endpoint : réglages et réponses attendues (EP7 à EP9)", async () => {
-    // Onglet de la requête liée, dans sa zone (d'autres zones peuvent en afficher d'autres).
-    const inTab = (step: "expected" | "keep" | "back" | "more" | "settings" | "ten" | "state") =>
+    const linked = "GET /pets/{petId}";
+    // Page de la requête liée, dans sa zone (d'autres zones peuvent en afficher d'autres).
+    const inTab = (step: "back" | "ten" | "state") =>
       browser.execute((action) => {
         const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find((t) =>
           t.querySelector(".editor__contract")?.textContent.includes("GET /pets/{petId}"),
         );
         if (!tab) throw new Error("onglet de la requête liée introuvable");
-        const buttons = Array.from(tab.querySelectorAll<HTMLButtonElement>("button"));
-        const find = (text: string) => buttons.find((b) => b.textContent.trim().startsWith(text));
-        if (action === "expected") find("Réponses attendues")?.click();
-        // S6 (3.2-a) : la dernière réponse se garde depuis la ligne d'état d'une requête liée.
-        if (action === "keep") find("Garder comme réponse attendue")?.click();
-        if (action === "back") find("← Réponses attendues")?.click();
-        // X1 : « Réglages » est rangé dans « Plus ▾ ».
-        if (action === "more") tab.querySelector<HTMLButtonElement>(".editor__more")?.click();
-        if (action === "settings") {
-          Array.from(tab.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-            .find((item) => item.textContent.trim().startsWith("Réglages"))
-            ?.click();
-        }
+        if (action === "back") tab.querySelector<HTMLElement>(".expected__back")?.click();
         if (action === "ten") {
           tab
             .querySelector<HTMLButtonElement>(
@@ -1184,25 +1215,23 @@ describe("Contrats de services", () => {
         }
         return {
           rows: Array.from(tab.querySelectorAll(".expected__name")).map((n) => n.textContent),
-          // « Modifié depuis l'envoi » prend la place de « ✓ Enregistré » (X1) : l'état est lu
-          // sur `data-save`.
+          // Rien n'est montré quand tout est enregistré : l'état est lu sur `data-save`.
           saved: tab.querySelector(".editor__state")?.getAttribute("data-save") ?? "",
-          keep: find("Garder comme réponse attendue") !== undefined,
         };
       }, step);
-    await browser.waitUntil(async () => (await inTab("expected")).rows.length === 1, {
+    await chooseInRow("response", "Réponses attendues", linked);
+    await browser.waitUntil(async () => (await inTab("state")).rows.length === 1, {
       timeout: 10_000,
       timeoutMsg: "réponse attendue du contrat absente",
     });
     expect((await inTab("state")).rows).toEqual(["Un animal"]);
-    expect((await inTab("state")).keep).toBe(true);
-    await inTab("keep");
+    // S6 (3.2-a) : la dernière réponse se garde depuis le « ⋯ » de la réponse.
+    await chooseInRow("response", "Garder comme réponse attendue", linked);
     await browser.waitUntil(async () => (await inTab("back")).rows.length === 2, {
       timeout: 10_000,
       timeoutMsg: "réponse reçue non reprise",
     });
-    await inTab("more");
-    await inTab("settings");
+    await chooseInRow("send", "Réglages", linked);
     await inTab("ten");
     await browser.waitUntil(async () => (await inTab("state")).saved === "saved", {
       timeout: 10_000,
@@ -1219,31 +1248,24 @@ describe("Contrats de services", () => {
     await screenshot(browser, "12-endpoint");
   });
 
-  it("trois fenêtres : barre latérale, requête et résultat qui suit la requête active (D1 à D6)", async () => {
+  it("trois fenêtres : barre latérale, requête et réponse qui suit la requête active (D1 à D6)", async () => {
     const mainWindow = await browser.getWindowHandle();
-    // Dans la requête liée : éditeur, envoi, ⧉ du résultat.
-    const linked = (action: "detach" | "send" | "state") =>
+    // Dans la page de la requête liée : l'envoi, et le volet de la réponse.
+    const linked = (action: "send" | "state") =>
       browser.execute((step) => {
         const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-tab")).find((t) =>
           t.querySelector(".editor__contract")?.textContent.includes("GET /pets/{petId}"),
         );
         if (!tab) throw new Error("onglet de la requête liée introuvable");
-        if (step === "detach") {
-          tab
-            .querySelector<HTMLButtonElement>(
-              'button[aria-label="Ouvrir le résultat dans une fenêtre"]',
-            )
-            ?.click();
-        }
         if (step === "send") {
           Array.from(tab.querySelectorAll<HTMLButtonElement>("button"))
             .find((b) => b.textContent.trim() === "Envoyer")
             ?.click();
         }
-        return { response: tab.querySelector(".request-tab__response") !== null };
+        return { response: tab.querySelector(".editor__receive") !== null };
       }, action);
 
-    await linked("detach");
+    await chooseInRow("response", "Ouvrir la réponse dans une fenêtre", "GET /pets/{petId}");
     let handles = await waitForWindows(2);
     const result = handles.find((h) => h !== mainWindow) ?? "";
     expect(readWindows(sandbox).windows.map((w) => [w.kind, w.follow])).toEqual([
@@ -1251,14 +1273,14 @@ describe("Contrats de services", () => {
       ["content", false],
     ]);
     await browser.waitUntil(async () => !(await linked("state")).response, {
-      timeoutMsg: "le résultat reste dans l'onglet de la requête",
+      timeoutMsg: "la réponse reste dans l'onglet de la requête",
     });
 
     await clickHidden('button[aria-label="Détacher la barre latérale dans une fenêtre"]');
     handles = await waitForWindows(3);
     const sidebar = handles.find((h) => h !== mainWindow && h !== result) ?? "";
 
-    // Envoi depuis la fenêtre principale : la réponse arrive dans la fenêtre de résultat.
+    // Envoi depuis la fenêtre principale : la réponse arrive dans sa fenêtre.
     await browser.switchToWindow(mainWindow);
     await linked("send");
     await browser.switchToWindow(result);
@@ -1268,7 +1290,7 @@ describe("Contrats de services", () => {
     expect(await browser.$(".content-window__follow").getText()).toBe("⇆ Suit la requête active");
     await browser.waitUntil(async () => (await browser.$(".result").getText()).includes("200"), {
       timeout: 15_000,
-      timeoutMsg: "réponse absente de la fenêtre de résultat",
+      timeoutMsg: "réponse absente de sa fenêtre",
     });
     await screenshot(browser, "14-fenetre-resultat");
     await browser.switchToWindow(sidebar);
@@ -1277,7 +1299,7 @@ describe("Contrats de services", () => {
     await browser.switchToWindow(mainWindow);
     await screenshot(browser, "13-fenetre-requete");
 
-    // Rattacher : le résultat revient dans l'onglet de la requête (R4).
+    // Rattacher : la réponse revient dans l'onglet de la requête (R4).
     await browser.switchToWindow(result);
     await clickClosing(".content-window__bar button", "Rattacher");
     await waitForWindows(2);
@@ -1286,7 +1308,7 @@ describe("Contrats de services", () => {
     await waitForWindows(1);
     await browser.switchToWindow(mainWindow);
     await browser.waitUntil(async () => (await linked("state")).response, {
-      timeoutMsg: "le résultat n'est pas revenu dans l'onglet",
+      timeoutMsg: "la réponse n'est pas revenue dans l'onglet",
     });
     expect(readWindows(sandbox).windows.map((w) => w.kind)).toEqual(["main"]);
   });
@@ -1630,14 +1652,13 @@ describe("Premier usage : assertions, run et statuts", () => {
     | { kind: "url"; value: string }
     | { kind: "method"; value: string }
     | { kind: "click"; value: string }
-    | { kind: "responseTab"; value: string }
     | { kind: "addCheck"; target: string; operator: string }
-    | { kind: "editorChecks" }
+    | { kind: "checks" }
     | { kind: "state" };
 
   /**
    * Agit dans l'onglet de la requête `name` (d'autres zones en montrent d'autres) et renvoie son
-   * état : statut de la réponse, verdict, encadrés d'échec, vérifications de l'éditeur.
+   * état : statut de la réponse, compteur des assertions, assertions et celles en échec.
    */
   function inRequest(name: string, step: Step) {
     return browser.execute(
@@ -1664,23 +1685,16 @@ describe("Premier usage : assertions, run et statuts", () => {
           if (!found) throw new Error(`bouton « ${action.value} » introuvable`);
           found.click();
         }
-        // Onglet du résultat (ses compteurs sont en pastille, comme ceux de l'éditeur).
-        if (action.kind === "responseTab") {
-          const found = Array.from(tab.querySelectorAll<HTMLElement>(".result__tab")).find((b) =>
-            b.textContent.trim().startsWith(action.value),
-          );
-          if (!found) throw new Error(`onglet du résultat « ${action.value} » introuvable`);
-          found.click();
-        }
-        // Onglet « Vérifications » de l'éditeur (celui de la réponse a son propre onglet).
-        const editorChecks = (): void => {
-          Array.from(tab.querySelectorAll<HTMLButtonElement>('.editor [role="tab"]'))
-            .find((b) => b.textContent.includes("Assertions"))
+        // Onglet « Assertions » : les assertions de la requête et leur résultat, à côté de la
+        // réponse (RA6).
+        const openChecks = (): void => {
+          Array.from(tab.querySelectorAll<HTMLElement>(".result__tab"))
+            .find((b) => b.textContent.trim().startsWith("Assertions"))
             ?.click();
         };
-        if (action.kind === "editorChecks") editorChecks();
+        if (action.kind === "checks") openChecks();
         if (action.kind === "addCheck") {
-          editorChecks();
+          openChecks();
           const rows = tab.querySelectorAll(".assertions .assertion").length;
           button("+ Assertion")?.click();
           const n = String(rows + 1);
@@ -1694,16 +1708,15 @@ describe("Premier usage : assertions, run et statuts", () => {
         }
         return {
           status: tab.querySelector(".result__code")?.textContent.trim() ?? "",
-          verdict: tab.querySelector(".result__verdict")?.textContent.trim() ?? "",
-          // E6 : les échecs se lisent dans l'onglet Assertions du résultat, ouvert de lui-même.
-          failures: Array.from(tab.querySelectorAll(".check--ko .check__target")).map((f) =>
-            f.textContent.trim(),
-          ),
+          verdict:
+            tab.querySelector(".result__badge--ok, .result__badge--ko")?.textContent.trim() ?? "",
+          failures: Array.from(
+            tab.querySelectorAll<HTMLInputElement>(".assertion--ko .assertion__target"),
+          ).map((f) => f.value),
           checks: Array.from(
             tab.querySelectorAll<HTMLInputElement>('.assertion input[aria-label^="Cible"]'),
           ).map((i) => i.value),
-          // « Modifié depuis l'envoi » prend la place de « ✓ Enregistré » (X1) : l'état est lu
-          // sur `data-save`.
+          // Rien n'est montré quand tout est enregistré : l'état est lu sur `data-save`.
           saved: tab.querySelector(".editor__state")?.getAttribute("data-save") ?? "",
         };
       },
@@ -1763,9 +1776,8 @@ describe("Premier usage : assertions, run et statuts", () => {
     await createRequest("Lister les commandes");
     await inRequest("Lister les commandes", { kind: "url", value: `${url}/commandes` });
     await sendAndWait("Lister les commandes", "200");
-    await inRequest("Lister les commandes", { kind: "responseTab", value: "Assertions" });
+    await inRequest("Lister les commandes", { kind: "checks" });
     await inRequest("Lister les commandes", { kind: "click", value: "Proposer des assertions" });
-    await inRequest("Lister les commandes", { kind: "editorChecks" });
     await browser.waitUntil(
       async () =>
         (await inRequest("Lister les commandes", { kind: "state" })).checks.includes("status"),
@@ -1793,7 +1805,7 @@ describe("Premier usage : assertions, run et statuts", () => {
     await sendAndWait("Créer une commande", "201");
     const failed = await inRequest("Créer une commande", { kind: "state" });
     expect(failed.failures).toEqual(["headers.Location"]);
-    expect(failed.verdict).toBe("✕ 1 assertion en échec");
+    expect(failed.verdict).toBe("✕ 1/2");
     expect((await treeRow("Créer une commande"))?.status).toBe("✕, en échec");
     await screenshot(browser, "19-verification-en-echec");
 
@@ -1801,7 +1813,7 @@ describe("Premier usage : assertions, run et statuts", () => {
     await browser.waitUntil(
       async () =>
         (await inRequest("Créer une commande", { kind: "state" })).verdict.startsWith("✓"),
-      { timeoutMsg: "verdict recalculé attendu" },
+      { timeoutMsg: "compteur recalculé attendu" },
     );
     expect((await treeRow("Créer une commande"))?.status).toBe("✓, réussie");
     // La vérification reste dans le fichier : elle sera de nouveau évaluée (R7).
@@ -1933,20 +1945,33 @@ describe("Lot A - Réponse : format, aperçu, filtre JSONPath (5.1-b bis)", () =
     );
   }
 
+  /** Format du corps affiché, coché dans le « ⋯ » de la réponse ; le menu est refermé. */
+  async function shownFormat(): Promise<string> {
+    await browser.$(".received__more").click();
+    const checked = browser.$('.received [role="menuitemradio"][aria-checked="true"]');
+    await checked.waitForDisplayed({ timeout: 5_000 });
+    const label = await checked.getText();
+    await browser.keys("Escape");
+    await checked.waitForExist({ reverse: true, timeout: 5_000 });
+    return label;
+  }
+
   it("met en forme le JSON, filtre en JSONPath et ajoute une assertion (F1 à F4)", async () => {
     await openRequest();
+    await chooseInRow("response", "Réponse");
     await sendTo(`${url}/commande`, "200");
-    expect(await browser.$('select[aria-label="Format du corps"]').getValue()).toBe("json");
     await browser.waitUntil(async () => (await browser.$(".code").getText()).includes("MUG-NOIR"));
+    expect(await shownFormat()).toContain("JSON");
 
-    // E3 : le filtre s'ouvre par l'entonnoir de la barre du corps.
-    await browser.$('.body__tool[aria-label="Filtrer en JSONPath"]').click();
+    // E3 : le filtre s'ouvre par l'entonnoir, à droite du corps.
+    await browser.$('.received__tool[aria-label="Filtrer en JSONPath"]').click();
     await browser.$(".filter__input").setValue("$.items[*].sku");
     // « $.items[*] », tapé en chemin, donne aussi deux résultats : on attend ceux de « .sku ».
     const marks = async () => browser.$$(".tok--match").map((m) => m.getText());
     await browser.waitUntil(
       async () =>
-        (await browser.$(".filter__count").getText()) === "2 résultats" &&
+        (await browser.$(".filter__position").isExisting()) &&
+        (await browser.$(".filter__position").getText()) === "1/2" &&
         (await marks()).join() === '"TSH-BLU-M","MUG-NOIR"',
       { timeoutMsg: "deux résultats attendus" },
     );
@@ -1972,11 +1997,8 @@ describe("Lot A - Réponse : format, aperçu, filtre JSONPath (5.1-b bis)", () =
 
   it("montre un HTML en aperçu sans script ni image distante, puis efface la réponse (R4, R9)", async () => {
     await sendTo(`${url}/page`, "502");
-    // E6 : une réponse en échec ouvre l'onglet Assertions ; le corps est à côté.
-    await clickText(".result__tab", "Corps");
-    await browser.$('select[aria-label="Format du corps"]').waitForExist({ timeout: 10_000 });
-    expect(await browser.$('select[aria-label="Format du corps"]').getValue()).toBe("html");
-    await browser.$(".body__bar [role='switch']").click();
+    // « Aperçu » rejoint « Corps » et « En-têtes » pour une page HTML.
+    await clickText(".received__bar .segments__item", "Aperçu");
     const preview = browser.$(".preview");
     await preview.waitForExist({ timeout: 10_000 });
     expect(await preview.$("h1").getText()).toBe("Panne");
@@ -1986,7 +2008,8 @@ describe("Lot A - Réponse : format, aperçu, filtre JSONPath (5.1-b bis)", () =
     expect(await browser.getTitle()).not.toBe("piégé");
     await screenshot(browser, "a2-reponse-apercu-html");
 
-    await browser.$('button[aria-label="Effacer la réponse"]').click();
+    await browser.$(".received__more").click();
+    await clickText('.received [role="menuitem"]', "Effacer la réponse");
     await browser.waitUntil(async () =>
       (await browser.$(".response").getText()).includes("Envoyez la requête pour voir la réponse."),
     );
@@ -2179,11 +2202,12 @@ describe("Lot B : saisie, texte et cURL", () => {
           tabs: Array.from(tab.querySelectorAll('[role="tab"]')).map((t) =>
             t.textContent.replace(/\s+/g, " ").trim(),
           ),
-          added: Array.from(tab.querySelectorAll(".sent--added .sent__name")).map((n) =>
+          added: Array.from(tab.querySelectorAll(".added .added__name")).map((n) =>
             n.textContent.trim(),
           ),
           text: tab.querySelector<HTMLTextAreaElement>(".pairs__textarea")?.value ?? null,
-          rows: tab.querySelectorAll(".pairs__row").length,
+          // La dernière ligne, prête à remplir, n'est pas un en-tête (R5).
+          rows: tab.querySelectorAll(".pairs__row:not(.pairs__row--ready)").length,
           curl: document.querySelector(".curl__command")?.textContent ?? "",
         };
       },
@@ -2286,7 +2310,7 @@ describe("Lot B : saisie, texte et cURL", () => {
     await screenshot(browser, "22-variable-inconnue");
   });
 
-  it("les en-têtes s'éditent en texte ; </> copie la requête en cURL (5.1-b quater)", async () => {
+  it("les en-têtes s'éditent en texte ; « ⋯ » copie la requête en cURL (5.1-b quater)", async () => {
     await inEditor(essai, { kind: "click", value: "Éditer en texte" });
     await browser.waitUntil(async () => (await inEditor(essai, { kind: "state" })).text !== null, {
       timeoutMsg: "zone de texte attendue",
@@ -2300,13 +2324,14 @@ describe("Lot B : saisie, texte et cURL", () => {
         "Content-Type: application/json\nX-Client: arnod-tests\n# X-Debug: true\nAccept-Language: fr-FR",
     });
     await screenshot(browser, "23-en-tetes-en-texte");
-    await inEditor(essai, { kind: "click", value: "Revenir au tableau" });
+    // Le même bouton revient au tableau.
+    await inEditor(essai, { kind: "click", value: "Éditer en texte" });
     await browser.waitUntil(async () => (await inEditor(essai, { kind: "state" })).rows === 4, {
       timeoutMsg: "quatre lignes attendues",
     });
 
     await inEditor(essai, { kind: "url", value: `${url}/orders` });
-    await inEditor(essai, { kind: "click", value: "Copier la requête en cURL" });
+    await chooseInRow("title", "Copier en cURL", essai);
     await browser.waitUntil(async () => (await inEditor(essai, { kind: "state" })).curl !== "", {
       timeoutMsg: "commande cURL attendue",
     });
@@ -2645,7 +2670,7 @@ describe("Lot E - tests et étapes", () => {
       async () => (await browser.$(".result__code").getText()).startsWith("201"),
       { timeout: 15_000, timeoutMsg: "réponse 201 attendue" },
     );
-    await clickText(".request-tab .editor__tab", "Variables");
+    await chooseInRow("response", "Variables");
     const row = await browser.execute(() => ({
       name: document.querySelector<HTMLInputElement>(".vars__name")?.value ?? "",
       value: document.querySelector(".vars__value")?.textContent.trim() ?? "",
@@ -2832,13 +2857,10 @@ describe("Lot H - Réseau et authentification", () => {
       timeout: 15_000,
       timeoutMsg: "le cookie gardé doit repartir",
     });
-    // HttpOnly : sa valeur reste masquée dans la réponse affichée. Les assertions de la requête
-    // échouent sur cette adresse : le résultat s'ouvre sur Assertions (E6), le corps est à côté.
-    // Le résultat de cet envoi peut arriver après le cookie reçu par le serveur et rouvrir
-    // Assertions : « Corps » est recliqué jusqu'à ce que le corps soit montré.
+    // HttpOnly : sa valeur reste masquée dans la réponse affichée.
+    await chooseInRow("response", "Réponse");
     await browser.waitUntil(
       async () => {
-        await clickText(".result__tab", "Corps");
         const code = browser.$(".code");
         return (await code.isExisting()) && (await code.getText()).includes("session=••••");
       },
@@ -3037,14 +3059,14 @@ describe("Lot F - onglets et clavier", () => {
     expect(await textOf('.zone__tab-button[aria-selected="true"]')).toContain(first ?? "");
   });
 
-  it("Ctrl+J met le résultat dessous, Ctrl+\\ masque la barre latérale (1.4-j)", async () => {
+  it("Ctrl+J met la réponse dessous, Ctrl+\\ masque la barre latérale (1.4-j)", async () => {
     await dblclickRow("Lire le client");
     await browser.$(".request-tab").waitForDisplayed();
-    const below = () => browser.$(".request-tab--below").isExisting();
+    const below = () => browser.$(".editor--stacked").isExisting();
     const before = await below();
     await shortcut("KeyJ");
     await browser.waitUntil(async () => (await below()) !== before, {
-      timeoutMsg: "place du résultat changée attendue",
+      timeoutMsg: "place de la réponse changée attendue",
     });
 
     await shortcut("Backslash");
@@ -3862,9 +3884,8 @@ describe("Lot K - Vocabulaire et finitions (4.2-c, 5.1-c)", () => {
         ),
       { timeout: 15_000, timeoutMsg: "réponse attendue" },
     );
-    // X2 : la Chronologie est dans « Plus ▾ » de la rangée du résultat.
-    await clickText(".request-tab .result__more", "Plus");
-    await clickText('[role="menuitemradio"]', "Chronologie");
+    // La Chronologie est rangée dans le « ⋯ » de la réponse (RA6).
+    await chooseInRow("response", "Chronologie");
     await browser.$(".timeline").waitForDisplayed({ timeout: 15_000 });
     const labels = await browser.execute(() =>
       Array.from(document.querySelectorAll(".timeline__label")).map((l) => l.textContent.trim()),
@@ -3876,12 +3897,11 @@ describe("Lot K - Vocabulaire et finitions (4.2-c, 5.1-c)", () => {
 
   it("chaque envoi rejoint l'historique de la requête, comparé au précédent (5.1-c bis)", async () => {
     await clickText(".request-tab button", "Envoyer");
-    // X2 : l'onglet Historique est toujours dans la rangée, sans compteur.
     await browser.waitUntil(
       () => browser.execute(() => document.querySelector(".result__sending") === null),
       { timeout: 15_000, timeoutMsg: "réponse attendue" },
     );
-    await clickText(".result__tab", "Historique");
+    await chooseInRow("response", "Historique");
     await browser.waitUntil(
       () => browser.execute(() => document.querySelectorAll(".history__row").length >= 2),
       { timeout: 15_000, timeoutMsg: "deux envois attendus dans l'historique" },
@@ -3891,7 +3911,7 @@ describe("Lot K - Vocabulaire et finitions (4.2-c, 5.1-c)", () => {
     );
     expect(compare).toContain("Comparé à");
     await screenshot(browser, "v1-historique");
-    await clickText(".result__tab", "Corps");
+    await chooseInRow("response", "Réponse");
   });
 
   it("un jeton saisi en clair est proposé en variable locale, rien n'est écrit avant (4.2-c)", async () => {
@@ -4116,6 +4136,38 @@ describe("Version 3, lot B - Envoi de fichiers (4.5-b)", () => {
     expect(received[0]?.body).toContain('name="orderId"\r\n\r\nord_8F2kQ');
     expect(received[0]?.body).toContain('filename="facture-test.pdf"');
     expect(received[0]?.body).toContain("%PDF-1.4 facture");
+  });
+
+  it("un champ texte devient un fichier, puis redevient un texte, sur sa ligne (4.5-b)", async () => {
+    const setKind = (kind: "file" | "text") =>
+      browser.execute((value) => {
+        const select = document.querySelector<HTMLSelectElement>(".request-tab .multipart__kind");
+        if (!select) throw new Error("type du premier champ introuvable");
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }, kind);
+    /** Ce que montre la première ligne : son champ de texte, ou le choix d'un fichier. */
+    const firstRow = () =>
+      browser.execute(() => {
+        const row = document.querySelector(".request-tab .multipart__row");
+        return {
+          text: row?.querySelector(".multipart__value > .multipart__input") !== null,
+          file: row?.querySelector(".multipart__value .file") !== null,
+          rows: document.querySelectorAll(".request-tab .multipart__row").length,
+        };
+      });
+    const before = await firstRow();
+    expect(before).toEqual({ text: true, file: false, rows: 3 });
+    await setKind("file");
+    await browser.waitUntil(async () => (await firstRow()).file, {
+      timeoutMsg: "choix d'un fichier attendu sur la première ligne",
+    });
+    expect((await firstRow()).rows).toBe(3);
+    await setKind("text");
+    await browser.waitUntil(async () => (await firstRow()).text, {
+      timeoutMsg: "champ de texte attendu sur la première ligne",
+    });
+    expect(await firstRow()).toEqual(before);
   });
 });
 
@@ -5392,6 +5444,10 @@ describe("Version 5, lot A - Étape SOAP (4.3-f)", () => {
     await fields[0]?.setValue("agence");
     await fields[1]?.setValue("pa55-agence");
     const file = path.join(folder(), soapFile() ?? "");
+    // Un mot de passe en clair n'est écrit qu'une fois le choix fait (4.2-c).
+    await browser.$(".request-tab .secret").waitForDisplayed({ timeout: 10_000 });
+    expect(readFileSync(file, "utf8")).not.toContain("pa55-agence");
+    await clickText(".request-tab .secret button", "Laisser dans");
     await browser.waitUntil(() => readFileSync(file, "utf8").includes("type: wsse"), {
       timeout: 10_000,
       timeoutMsg: "authentification wsse enregistrée attendue",
@@ -5606,9 +5662,8 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
 
   it("un jeu de données joue la requête une fois par cas, avec le résultat de chaque cas (4.7-a, 4.7-b)", async () => {
     await openTreeRequest("Lire un pays");
-    // X1 : « Données » est rangé dans « Plus ▾ ».
-    await clickText(".request-tab .editor__more", "Plus");
-    await clickText('.request-tab [role="menuitem"]', "Données");
+    // « Données » est rangé dans le « ⋯ » de l'envoi (RA3).
+    await chooseInRow("send", "Données");
     await browser.$(".data__table").waitForExist({ timeout: 10_000 });
     expect(await browser.$$(".data__table tbody tr").length).toBe(3);
     // Les colonnes du tableau sont les variables de la requête : aucune n'est inconnue.
@@ -5623,10 +5678,10 @@ describe("Version 4 - Tests en schéma, données, Avant / Après et templates", 
     await clickText(".request-tab .editor__line button", "Envoyer");
     await browser.$(".cases").waitForExist({ timeout: 15_000 });
     await browser.waitUntil(
-      async () => (await browser.$(".cases__head").getText()).includes("1 ✕"),
+      async () => (await browser.$(".cases__head").getText()).includes("✕ 1"),
       { timeout: 15_000, timeoutMsg: "un cas en échec attendu" },
     );
-    expect(await browser.$(".cases__ok").getText()).toBe("2 ✓");
+    expect(await browser.$(".cases__ok").getText()).toBe("✓ 2");
     await screenshot(browser, "v4-cas");
   });
 
@@ -6780,8 +6835,10 @@ describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
     await clickHidden('aside [role="treeitem"][data-path="Anomalie Location/creer.yml"]');
     await browser.$(".editor__line button[type='submit']").waitForDisplayed({ timeout: 10_000 });
     await browser.$(".editor__line button[type='submit']").click();
-    await browser.$(".check--ko").waitForDisplayed({ timeout: 15_000 });
-    await clickText(".check--ko .check__link", "Créer une anomalie");
+    // La bande de l'échec, au-dessus du corps, mène à l'assertion et à ses actions (RA7).
+    await browser.$(".received__failure").waitForDisplayed({ timeout: 15_000 });
+    await browser.$(".received__failure").click();
+    await clickText(".assertion--ko .check__link", "Créer une anomalie");
     await browser.$("dialog[open] #anomaly-dialog").waitForDisplayed({ timeout: 10_000 });
     const form = await browser.$("dialog[open] #anomaly-dialog").getText();
     expect(form.toLowerCase()).toContain("headers.location existe");
@@ -6793,7 +6850,7 @@ describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
       timeoutMsg: "fichier ANO-NNNN.yml attendu dans recette/anomalies",
     });
     await browser.waitUntil(
-      async () => (await browser.$(".check--ko").getText()).includes("Déjà signalé"),
+      async () => (await browser.$(".assertion--ko").getText()).includes("Déjà signalé"),
       { timeout: 10_000, timeoutMsg: "« Déjà signalé » attendu sur l'assertion en échec" },
     );
   });
@@ -6871,8 +6928,10 @@ describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
     });
     await browser.$(".editor__line button[type='submit']").waitForDisplayed({ timeout: 10_000 });
     await browser.$(".editor__line button[type='submit']").click();
-    await browser.$(".check--ko").waitForDisplayed({ timeout: 15_000 });
-    await clickText(".check--ko .check__link", "Créer une anomalie");
+    // La bande de l'échec, au-dessus du corps, mène à l'assertion et à ses actions (RA7).
+    await browser.$(".received__failure").waitForDisplayed({ timeout: 15_000 });
+    await browser.$(".received__failure").click();
+    await clickText(".assertion--ko .check__link", "Créer une anomalie");
     await browser.$("dialog[open] #anomaly-dialog").waitForDisplayed({ timeout: 10_000 });
     // Le curseur est dans « Produit », vide ; « Version » propose « v1 ».
     expect(

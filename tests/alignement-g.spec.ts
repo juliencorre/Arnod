@@ -12,7 +12,7 @@ import { AUTOSAVE_MS } from "@/stores/workbench";
 import { newRequest, runOf } from "./fakeWorkbench";
 import { AUTH_SSO, BOUTIQUE_TESTS } from "./fixtures";
 import type { AppWrapper } from "./mountApp";
-import { click, openProject } from "./workbench/helpers";
+import { click, openProject, openResponseTab } from "./workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -41,7 +41,7 @@ describe("portée d'une extraction (AM44, 4.2-b bis)", () => {
     });
     app = opened.app;
     await click(app, '[role="treeitem"]', "Créer");
-    await click(app, ".editor__tab", "Variables");
+    await openResponseTab(app, "Variables");
 
     const scope = app.get<HTMLSelectElement>("select[aria-label='Portée de client.id']");
     expect(scope.element.value).toBe("runtime");
@@ -67,7 +67,7 @@ describe("portée d'une extraction (AM44, 4.2-b bis)", () => {
     });
     app = opened.app;
     await click(app, '[role="treeitem"]', "Créer");
-    await click(app, ".editor__tab", "Variables");
+    await openResponseTab(app, "Variables");
     const scope = app.get<HTMLSelectElement>("select[aria-label='Portée de lieu']");
     expect(scope.element.value).toBe("collection");
     expect(scope.findAll("option").map((o) => o.text())).toEqual([

@@ -1,17 +1,17 @@
 <script setup lang="ts">
 /**
- * Réponses attendues d'un endpoint (EP8, EP9) : exemples complets (code, texte, nom,
- * description, en-têtes, corps) enregistrés dans le fichier OpenCollection. Ajouter,
+ * Réponses attendues d'un endpoint (EP8, EP9 ; écrans 3.2-a2 et 3.2-a3) : exemples complets (code,
+ * texte, nom, description, en-têtes, corps) enregistrés dans le fichier OpenCollection. Ajouter,
  * dupliquer, supprimer avec « Annuler », modifier.
  *
- * Étude des parcours (S6, X3 ; 3.2-a) : la dernière réponse reçue se garde par « Garder comme
- * réponse attendue » de la ligne d'état (ou de « Plus ▾ »), plus depuis cette liste ; l'aide
- * n'est plus que celle de la liste vide.
+ * Étude des parcours (S6, X3) : la dernière réponse reçue se garde par « Garder comme réponse
+ * attendue », dans le « ⋯ » de la réponse ; l'aide n'est plus que celle de la liste vide.
  */
 import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
+import { useReadyRow, type TableRow } from "@/composables/useReadyRow";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -50,7 +50,7 @@ const BODY_KINDS: { id: ExampleBodyKind; label: string }[] = [
   { id: "text", label: "Texte" },
   { id: "html", label: "HTML" },
 ];
-const ids = { code: useId(), text: useId(), name: useId(), desc: useId(), body: useId() };
+const bodyId = useId();
 
 /** Famille d'un code, pour sa pastille. */
 function family(status: number | null): string {
@@ -103,6 +103,30 @@ function remove(index: number): void {
   });
 }
 
+// --- En-têtes : une ligne prête au bout (docs/plan-requete-allegee.md, R5) -------------------
+
+type Header = Example["headers"][number];
+
+const headers = computed<Header[]>({
+  get: () => current.value?.headers ?? [],
+  set: (next) => {
+    if (current.value) current.value.headers = next;
+  },
+});
+const { rows, edit, onFocusout, onMousedown } = useReadyRow(headers, {
+  blank: () => ({ name: "", value: "" }),
+  isBlank: (header) => header.name === "" && header.value === "",
+});
+
+/** « de l'en-tête 2 », ou « d'un nouvel en-tête » pour la ligne prête. */
+function headerOf(row: TableRow<Header>): string {
+  return row.ready ? "d'un nouvel en-tête" : `de l'en-tête ${String(row.index + 1)}`;
+}
+
+function textOf(event: Event): string {
+  return (event.target as HTMLInputElement).value;
+}
+
 function setStatus(text: string): void {
   const example = current.value;
   if (!example) return;
@@ -114,13 +138,13 @@ function setStatus(text: string): void {
 <template>
   <section class="expected" aria-label="Réponses attendues">
     <template v-if="current === null">
-      <p v-if="examples.length === 0" class="hint">
-        Aucune réponse attendue. « + Réponse » en écrit une ; après un envoi, « Garder comme réponse
-        attendue » reprend la réponse reçue (code, en-têtes et corps).
+      <p v-if="examples.length === 0" class="expected__empty">
+        Aucune réponse attendue. «&nbsp;+ Réponse&nbsp;» en écrit une ; après un envoi,
+        «&nbsp;Garder comme réponse attendue&nbsp;», dans «&nbsp;⋯&nbsp;», reprend la réponse reçue.
       </p>
       <ul v-else class="expected__list">
         <li v-for="(example, index) in examples" :key="index" class="expected__row">
-          <span class="code" :class="`code--${family(example.status)}`">{{
+          <span class="expected__code" :class="`expected__code--${family(example.status)}`">{{
             example.status ?? "—"
           }}</span>
           <button
@@ -131,15 +155,19 @@ function setStatus(text: string): void {
           >
             <span class="expected__name">{{ example.name || "Sans nom" }}</span>
             <span class="expected__text">{{ example.statusText }}</span>
-            <span class="expected__desc">{{ example.description || "Sans description" }}</span>
+            <span v-if="example.description" class="expected__desc">{{ example.description }}</span>
           </button>
           <button
             type="button"
-            class="icon"
+            class="expected__copy"
+            title="Dupliquer"
             :aria-label="`Dupliquer la réponse ${label(example)}`"
             @click="duplicate(index)"
           >
-            ⧉
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M5.5 5.5h7v8h-7z" />
+              <path d="M3.5 10.5v-8h7" />
+            </svg>
           </button>
           <RowRemoveButton
             :label="`Supprimer la réponse ${label(example)}`"
@@ -148,88 +176,105 @@ function setStatus(text: string): void {
           <span class="expected__chevron" aria-hidden="true">›</span>
         </li>
       </ul>
-      <div class="expected__actions">
-        <BaseButton @click="add">+ Réponse</BaseButton>
-      </div>
+      <BaseButton class="expected__add" @click="add">+ Réponse</BaseButton>
     </template>
 
     <template v-else>
       <div class="expected__bar">
-        <button type="button" class="action" @click="selected = null">← Réponses attendues</button>
-        <span class="expected__spacer" />
-        <button type="button" class="action" @click="duplicate(selected ?? 0)">⧉ Dupliquer</button>
-        <button type="button" class="action action--danger" @click="remove(selected ?? 0)">
-          ✕ Supprimer
+        <button type="button" class="expected__back" @click="selected = null">
+          ← Réponses attendues
         </button>
+        <BaseButton @click="duplicate(selected ?? 0)">Dupliquer</BaseButton>
+        <BaseButton variant="danger" @click="remove(selected ?? 0)">Supprimer</BaseButton>
       </div>
-      <div class="grid">
-        <div class="field">
-          <label :for="ids.code">Code</label>
+      <div class="expected__fields">
+        <label class="expected__field">
+          <span>Code</span>
           <input
-            :id="ids.code"
-            class="input input--mono"
-            :class="`code--${family(current.status)}`"
+            class="expected__input expected__input--mono"
+            :class="`expected__code--${family(current.status)}`"
             type="number"
             min="100"
             max="599"
             :value="current.status ?? ''"
-            @input="setStatus(($event.target as HTMLInputElement).value)"
+            @input="setStatus(textOf($event))"
           />
-        </div>
-        <div class="field">
-          <label :for="ids.text">Texte du statut</label>
+        </label>
+        <label class="expected__field">
+          <span>Texte du statut</span>
           <input
-            :id="ids.text"
             v-model="current.statusText"
-            class="input input--mono"
+            class="expected__input expected__input--mono"
             type="text"
           />
+        </label>
+        <label class="expected__field">
+          <span>Nom</span>
+          <input v-model="current.name" class="expected__input" type="text" />
+        </label>
+      </div>
+      <label class="expected__field">
+        <span>Description</span>
+        <input v-model="current.description" class="expected__input" type="text" />
+      </label>
+      <div
+        class="expected__headers"
+        role="group"
+        aria-label="En-têtes de la réponse"
+        @focusout="onFocusout"
+        @mousedown="onMousedown"
+      >
+        <h3 class="expected__title">
+          En-têtes de la réponse
+          <span v-if="headers.length > 0" class="expected__count">{{ headers.length }}</span>
+        </h3>
+        <div class="expected__header expected__title" aria-hidden="true">
+          <span>Nom</span>
+          <span>Valeur</span>
         </div>
-        <div class="field field--wide">
-          <label :for="ids.name">Nom</label>
-          <input :id="ids.name" v-model="current.name" class="input" type="text" />
+        <!-- La clé est la place : la ligne prête garde son champ en entrant dans la liste. -->
+        <div v-for="row in rows" :key="row.index" class="expected__header">
+          <input
+            :value="row.item.name"
+            class="expected__input expected__input--mono"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Nom"
+            :aria-label="`Nom ${headerOf(row)}`"
+            @input="edit(row, 'name', textOf($event))"
+          />
+          <input
+            :value="row.item.value"
+            class="expected__input expected__input--mono"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Valeur"
+            :aria-label="`Valeur ${headerOf(row)}`"
+            @input="edit(row, 'value', textOf($event))"
+          />
+          <RowRemoveButton
+            v-if="!row.ready"
+            :label="`Supprimer l'en-tête ${row.item.name || String(row.index + 1)}`"
+            @click="headers = headers.filter((_, i) => i !== row.index)"
+          />
         </div>
       </div>
-      <div class="field">
-        <label :for="ids.desc">Description</label>
-        <input :id="ids.desc" v-model="current.description" class="input" type="text" />
-      </div>
-      <div class="expected__section">
-        <h3 class="section">En-têtes de la réponse</h3>
-        <BaseButton @click="current.headers.push({ name: '', value: '' })">+ En-tête</BaseButton>
-      </div>
-      <div v-for="(header, index) in current.headers" :key="index" class="header-row">
-        <input
-          v-model="header.name"
-          class="input input--mono"
-          type="text"
-          placeholder="Nom"
-          :aria-label="`Nom de l'en-tête ${String(index + 1)}`"
-        />
-        <input
-          v-model="header.value"
-          class="input input--mono"
-          type="text"
-          placeholder="Valeur"
-          :aria-label="`Valeur de l'en-tête ${String(index + 1)}`"
-        />
-        <RowRemoveButton
-          :label="`Supprimer l'en-tête ${header.name || String(index + 1)}`"
-          @click="current.headers.splice(index, 1)"
-        />
-      </div>
-      <div class="expected__section">
-        <label class="section" :for="ids.body">Corps de la réponse</label>
-        <select v-model="current.bodyKind" class="input" aria-label="Type du corps de la réponse">
+      <div class="expected__bar">
+        <label class="expected__title expected__body-title" :for="bodyId"
+          >Corps de la réponse</label
+        >
+        <select v-model="current.bodyKind" aria-label="Type du corps de la réponse">
           <option v-for="k in BODY_KINDS" :key="k.id" :value="k.id">{{ k.label }}</option>
           <option v-if="current.bodyKind === 'binary'" value="binary">Binaire</option>
         </select>
       </div>
       <textarea
         v-if="current.bodyKind !== 'none'"
-        :id="ids.body"
+        :id="bodyId"
         v-model="current.body"
-        class="input expected__body"
+        class="expected__body"
         spellcheck="false"
       />
     </template>
@@ -239,14 +284,18 @@ function setStatus(text: string): void {
 <style scoped>
 .expected {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 0.625rem;
   min-width: 0;
 }
 
+.expected__empty {
+  margin: 0;
+  color: var(--color-muted);
+}
+
 .expected__list {
-  display: flex;
-  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -254,10 +303,10 @@ function setStatus(text: string): void {
 
 .expected__row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
-  gap: 0.5rem;
-  align-items: start;
-  padding: 0.625rem 0.25rem;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto auto auto;
+  gap: 0.375rem;
+  align-items: center;
+  min-height: 3rem;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -265,14 +314,19 @@ function setStatus(text: string): void {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.125rem 0.5rem;
-  padding: 0;
+  gap: 0 0.5rem;
+  padding: 0.25rem 0;
   border: 0;
+  border-radius: var(--radius-sm);
   font: inherit;
   text-align: left;
   color: var(--color-text);
   background: none;
   cursor: pointer;
+}
+
+.expected__open:hover .expected__name {
+  text-decoration: underline;
 }
 
 .expected__name {
@@ -286,7 +340,7 @@ function setStatus(text: string): void {
 
 .expected__desc {
   flex-basis: 100%;
-  font-size: var(--text-body);
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
@@ -294,142 +348,162 @@ function setStatus(text: string): void {
   color: var(--color-muted);
 }
 
-.code {
-  padding: 0.0625rem 0.375rem;
-  border-radius: var(--radius-sm);
-  font: 600 var(--text-body) var(--font-mono);
+.expected__code {
+  justify-self: start;
+  padding: 0 0.4375rem;
+  border-radius: var(--radius-md);
+  font: 600 var(--text-small) / 1.375rem var(--font-mono);
   color: var(--color-text);
-  background: var(--color-chip);
+  background-color: var(--color-chip);
 }
 
-.code--2xx {
+.expected__code--2xx {
   color: var(--color-success);
-  background: var(--color-success-soft);
+  background-color: var(--color-success-soft);
 }
 
-.code--4xx {
+.expected__code--4xx {
   color: var(--color-link);
-  background: var(--color-accent-soft);
+  background-color: var(--color-accent-soft);
 }
 
-.code--5xx {
+.expected__code--5xx {
   color: var(--color-danger);
-  background: var(--color-danger-soft);
+  background-color: var(--color-danger-soft);
 }
 
-.expected__actions,
-.expected__bar,
-.expected__section {
+.expected__copy {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-muted);
+  background: none;
+  cursor: pointer;
+}
+
+.expected__copy svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.expected__copy:hover {
+  color: var(--color-text);
+  background-color: var(--color-chip);
+}
+
+.expected__add {
+  align-self: flex-start;
+}
+
+/* --- Une réponse attendue ouverte (3.2-a2) --- */
+.expected__bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
 
-.expected__section {
-  justify-content: space-between;
-  margin-top: 0.25rem;
-}
-
-.expected__spacer {
-  flex: 1;
-}
-
-.action {
+.expected__back {
   min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background: var(--color-surface);
-  cursor: pointer;
-}
-
-.action:disabled {
-  color: var(--color-subtle);
-  cursor: default;
-}
-
-.action--danger {
-  color: var(--color-danger);
-}
-
-.icon {
-  padding: 0 0.25rem;
+  margin-right: auto;
+  padding: 0;
   border: 0;
   font: inherit;
-  color: var(--color-muted);
+  font-weight: 600;
+  color: var(--color-link);
   background: none;
   cursor: pointer;
 }
 
-.grid {
+.expected__back:hover {
+  text-decoration: underline;
+}
+
+.expected__fields {
   display: grid;
-  grid-template-columns: minmax(5rem, 0.6fr) minmax(7rem, 1fr) minmax(8rem, 1.4fr);
+  grid-template-columns: 4.5rem minmax(6rem, 0.6fr) minmax(8rem, 1fr);
   gap: 0.5rem;
 }
 
-.field {
+.expected__field {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
   min-width: 0;
-  font-size: var(--text-body);
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
-.input {
-  box-sizing: border-box;
+.expected__input {
   min-width: 0;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
+  min-height: var(--control-sm);
+  padding: 0.1875rem 0.5rem;
+  border-color: var(--color-border);
   font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
-.input--mono {
+.expected__input--mono {
   font-family: var(--font-mono);
 }
 
-.header-row {
+/* Le code garde la couleur de sa famille dans son champ. */
+.expected__input[type="number"] {
+  font-weight: 600;
+}
+
+.expected__count {
+  margin-left: 0.25rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-caption);
+  background: var(--color-chip);
+}
+
+.expected__headers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.expected__header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 1.5rem;
   gap: 0.5rem;
   align-items: center;
 }
 
-.section {
+.expected__title {
   margin: 0;
-  font-size: var(--text-body);
+  font-size: var(--text-small);
   font-weight: 600;
-  color: var(--color-text);
-}
-
-.expected__body {
-  min-height: 9rem;
-  font: var(--text-body) var(--font-mono);
-  resize: vertical;
-}
-
-.hint {
-  margin: 0;
-  font-size: var(--text-body);
   color: var(--color-muted);
 }
 
-:is(.expected__open, .icon, .action, .input):focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
+.expected__body-title {
+  margin-right: auto;
 }
 
-/* La flèche de la liste déroulante garde sa place (styles.css). */
-select.input {
-  padding-right: 1.75rem;
+.expected__body {
+  flex: 1 0 auto;
+  min-height: 9rem;
+  font: var(--editor-font-size) / 1.55 var(--editor-font);
+  resize: none;
+}
+
+:is(
+  .expected__open,
+  .expected__copy,
+  .expected__back,
+  .expected__input,
+  .expected__body
+):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 </style>

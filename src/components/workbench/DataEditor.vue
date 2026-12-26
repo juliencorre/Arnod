@@ -8,8 +8,8 @@
  * Étude des parcours (T11, X3, X4) : « Tableau | Fichier » est un choix ; « + Cas » met le
  * curseur dans la ligne ajoutée ; Tab et Entrée vont de cellule en cellule comme dans un tableur
  * (Entrée sur la dernière ligne remplie en ajoute une) ; l'aide est derrière « ? ». Le cas choisi
- * s'affiche dans la zone du résultat (`CaseView`, monté par l'onglet de la requête), ici
- * seulement quand le résultat a sa fenêtre. Jamais proposé sur l'étape d'un test.
+ * s'affiche à la place de la réponse (`CaseView`, monté par l'onglet de la requête), ici seulement
+ * quand la réponse a sa fenêtre. Jamais proposé sur l'étape d'un test.
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
@@ -299,8 +299,9 @@ async function openFile(): Promise<void> {
       </button>
       <span class="data__spacer" />
       <template v-if="table">
+        <!-- Q4 : tout s'enregistre seul ; seul ce qui attend ou échoue se montre. -->
         <SaveState
-          v-if="editable"
+          v-if="editable && autosave.state.value !== 'saved'"
           :state="autosave.state.value"
           :error="autosave.error.value"
           @retry="autosave.flush()"
@@ -395,7 +396,7 @@ async function openFile(): Promise<void> {
       <p class="data__foot">
         <BaseButton variant="link" @click="guard(removeSet)">Retirer le jeu de données</BaseButton>
       </p>
-      <!-- Le résultat a sa fenêtre : le cas choisi reste visible ici (4.7-a). -->
+      <!-- La réponse a sa fenêtre : le cas choisi reste visible ici (4.7-a). -->
       <CaseView v-if="windows.resultDetached" class="data__case-view" :editor-key="editorKey" />
       <p v-if="outcome" class="data__muted">
         {{ outcome.cases.filter((c) => c.outcome?.passed).length }} cas réussis sur
@@ -514,9 +515,24 @@ async function openFile(): Promise<void> {
 }
 
 .data__head {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+}
+
+/* × d'une colonne ou d'un cas : au survol de sa colonne ou de sa ligne, ou au focus. Celui d'une
+   colonne se pose sur la fin de son nom, qui garde sinon toute la largeur. */
+.data__table :is(thead th, tbody tr):not(:hover, :focus-within) :deep(.row-remove) {
+  color: transparent;
+}
+
+.data__head :deep(.row-remove) {
+  position: absolute;
+  right: 0;
+}
+
+.data__table th:is(:hover, :focus-within) .data__input--head {
+  padding-right: 1.5rem;
 }
 
 .data__row--current {

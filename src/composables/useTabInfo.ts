@@ -35,7 +35,7 @@ export function useTabInfo(): (tab: ContentTab) => TabInfo {
   /** Libellé, méthode et état d'un onglet. */
   return function info(tab: ContentTab): { name: string; badge: string; dirty: boolean } {
     const content = tab.content;
-    if (content.kind === "result") return { name: "Résultat", badge: "RES", dirty: false };
+    if (content.kind === "result") return { name: "Réponse", badge: "RÉP", dirty: false };
     if (content.kind === "run") {
       return {
         name: `Run · ${catalog.projectById(content.projectId)?.name ?? "projet"}`,

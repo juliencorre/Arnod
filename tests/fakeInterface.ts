@@ -31,7 +31,7 @@ const ACTIONS: Record<string, [string, ShortcutGroup, ShortcutScope, boolean]> =
   newFolder: ["Nouveau dossier", "request", "global", true],
   filterTree: ["Filtrer le référentiel", "request", "sidebar", true],
   saveContract: ["Enregistrer le contrat", "request", "contract", true],
-  togglePlacement: ["Résultat dessous ou à côté", "window", "global", true],
+  togglePlacement: ["Réponse dessous ou à côté", "window", "global", true],
   toggleSidebar: ["Afficher ou masquer la barre latérale", "window", "global", true],
   search: ["Rechercher", "window", "global", true],
   nextTab: ["Onglet suivant, précédent", "window", "global", false],

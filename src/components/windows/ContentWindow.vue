@@ -38,7 +38,7 @@ const security = useSecurityStore();
 const crumbs = computed<string[]>(() => {
   const content = windows.activeTab?.content;
   if (!content) return [];
-  if (content.kind === "result") return ["Résultat"];
+  if (content.kind === "result") return ["Réponse"];
   const project = catalog.projectById(content.projectId)?.name ?? "projet";
   if (content.kind === "run") return [project, "Run"];
   if (content.kind === "importReport") return [project, "Rapport d'import"];
@@ -103,7 +103,7 @@ watch(
       <span
         v-if="windows.resultOnly"
         class="content-window__follow content-window__follow--static"
-        title="Montre le résultat de la requête active, dans la dernière fenêtre utilisée."
+        title="Montre la réponse de la requête active, dans la dernière fenêtre utilisée."
       >
         ⇆ Suit la requête active
       </span>

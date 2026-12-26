@@ -243,17 +243,17 @@ describe("Ctrl+Tab (1.3-c)", () => {
 });
 
 describe("au clavier (1.4-j)", () => {
-  it("Ctrl+J met le résultat dessous puis à côté, par le code de la touche", async () => {
+  it("Ctrl+J met la réponse dessous puis à côté, par le code de la touche", async () => {
     let core;
     ({ app, core } = await openProject());
     await clickRow(app, "Lister", true);
     // AZERTY : la touche J donne toujours le code KeyJ.
     key("KeyJ", { ctrlKey: true });
     await flushPromises();
-    expect(app.find(".request-tab--below").exists()).toBe(true);
+    expect(app.find(".editor--stacked").exists()).toBe(true);
     key("KeyJ", { ctrlKey: true });
     await flushPromises();
-    expect(app.find(".request-tab--below").exists()).toBe(false);
+    expect(app.find(".editor--stacked").exists()).toBe(false);
     expect(
       core.calls.filter((c) => c.cmd === "layout_set_placement").map((c) => c.args.placement),
     ).toEqual(["below", "auto"]);
@@ -280,7 +280,7 @@ describe("au clavier (1.4-j)", () => {
     await clickRow(app, "Lister", true);
     await core.emit("arnod://raccourci", "placement");
     await flushPromises();
-    expect(app.find(".request-tab--below").exists()).toBe(true);
+    expect(app.find(".editor--stacked").exists()).toBe(true);
     await core.emit("arnod://raccourci", "sidebar");
     await flushPromises();
     expect(app.find(".shell__sidebar").exists()).toBe(false);

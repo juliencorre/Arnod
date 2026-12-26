@@ -231,7 +231,7 @@ function clearSecrets(request: RequestDoc, known: string[]): ClearSecret[] {
   const found: [string, string, string, string] | null =
     auth.type === "bearer"
       ? ["token", "jeton", auth.token, "token"]
-      : auth.type === "basic"
+      : auth.type === "basic" || auth.type === "ntlm" || auth.type === "wsse"
         ? ["password", "mot de passe", auth.password, "password"]
         : auth.type === "apiKey"
           ? ["value", "clé d'API", auth.value, "apiKey"]

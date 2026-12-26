@@ -64,26 +64,31 @@ async function act(action: "generalize" | "keep"): Promise<void> {
       >, et l'endpoint servirait pour toutes les valeurs.
     </p>
     <div class="generalize__actions">
-      <BaseButton :disabled="busy" @click="act('keep')">Garder tel quel</BaseButton>
-      <BaseButton :disabled="busy" @click="act('generalize')">Généraliser</BaseButton>
+      <BaseButton class="generalize__action" :disabled="busy" @click="act('keep')"
+        >Garder tel quel</BaseButton
+      >
+      <BaseButton class="generalize__action" :disabled="busy" @click="act('generalize')"
+        >Généraliser</BaseButton
+      >
     </div>
   </section>
 </template>
 
 <style scoped>
+/* Une ligne sous l'adresse : la proposition, puis ses deux réponses (2.2-c). */
 .generalize {
   display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  padding: 0.5rem 0.625rem 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
   background: var(--color-accent-soft);
 }
 
 .generalize__text {
+  flex: 1 1 20rem;
   margin: 0;
-  line-height: 1.6;
   color: var(--color-text);
 }
 
@@ -98,6 +103,11 @@ async function act(action: "generalize" | "keep"): Promise<void> {
 
 .generalize__actions {
   display: flex;
+  flex: none;
   gap: 0.5rem;
+}
+
+.generalize__action {
+  min-height: var(--control-sm);
 }
 </style>

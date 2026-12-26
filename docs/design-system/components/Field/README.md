@@ -9,8 +9,9 @@ sa largeur, `font-family: var(--font-mono)` ou `min-height: var(--control-sm)`.
 
 ## Règles
 
-- **Hauteur.** `control-md` (32 px) dans un formulaire, `control-sm` (28 px) dans une ligne de
-  tableau ou une barre d'outils, `control-lg` (40 px) pour la seule barre d'adresse d'une requête.
+- **Hauteur.** `control-md` (32 px) dans un formulaire et pour l'adresse d'une requête,
+  `control-sm` (28 px) dans une ligne de tableau ou une barre d'outils, `control-lg` (40 px) pour un
+  champ seul en tête d'une vue (« Essayer une étape », la recherche).
 - **Champ.** Fond `color-surface`, bord `color-border-strong`, rayon `radius-md`, texte
   `text-body`. Texte indicatif en `color-subtle`.
 - **Libellé.** Au-dessus du champ, en `text-small` et `color-muted` : le libellé ne doit jamais

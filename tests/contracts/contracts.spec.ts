@@ -10,7 +10,7 @@ import type { FakeCore } from "../fakeCore";
 import { PETSTORE_OPERATIONS, PETSTORE_SOURCE } from "../fakeContracts";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openProject, openResponseTab } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -208,13 +208,15 @@ describe("onglet du contrat (C5, C6, C10)", () => {
     expect(chip?.text()).toBe("Petstore · GET /pets");
 
     // La conformité est déduite du lien : aucune vérification écrite pour elle (R8).
-    await click(app as AppWrapper, ".editor__tab", "Assertions");
+    await openResponseTab(app as AppWrapper, "Assertions");
     const selects = app?.findAll(".assertion select") ?? [];
     expect(selects.map((s) => (s.element as HTMLSelectElement).value)).toEqual([
       "lessThan",
       "equals",
     ]);
-    expect(app?.get(".assertion--contract").text()).toContain("conforme au contrat");
+    expect(app?.get(".assertion--read .assertion__text").text()).toBe(
+      "Conformité au contrat vérifiée à chaque envoi",
+    );
 
     await chip?.trigger("click");
     await flushPromises();
@@ -236,7 +238,7 @@ describe("onglet du contrat (C5, C6, C10)", () => {
     await flushPromises();
     await click(app as AppWrapper, '[role="menuitem"]', "Délier du contrat");
     expect(app?.find(".editor__contract").exists()).toBe(false);
-    expect(app?.get(".editor__saved").text()).toContain("Modifications en attente");
+    expect(app?.get(".editor__state").attributes("data-save")).toBe("pending");
     expect(document.body.textContent).toContain("n'est plus liée au contrat.");
 
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));

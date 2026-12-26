@@ -1,14 +1,19 @@
 <script setup lang="ts">
 /**
- * Corps d'un endpoint (EP3) : type commun, variantes nommées. La variante sélectionnée part à
- * l'envoi (R2) ; « + Variante » copie la sélectionnée.
+ * Corps d'une requête (EP3 ; docs/plan-requete-allegee.md, RA4 ; écrans 5.1-b et 3.2-a3) : son type,
+ * ses variantes nommées, puis son contenu, qui prend la place du volet. La variante choisie part à
+ * l'envoi (R2) : « + Variante » la copie, un clic dessus propose de la renommer ou de la supprimer.
  */
-import { computed, useId } from "vue";
+import { computed, nextTick, ref, useId } from "vue";
 
+import BaseMenu from "@/components/ui/BaseMenu.vue";
+import type { MenuItem } from "@/components/ui/menu";
 import BodyFileCell from "@/components/workbench/BodyFileCell.vue";
 import MultipartEditor from "@/components/workbench/MultipartEditor.vue";
 import PairsEditor from "@/components/workbench/PairsEditor.vue";
+import { emptyVariant } from "@/lib/body";
 import { useKnownVariables, vVariables } from "@/lib/variables";
+import { useToastStore } from "@/stores/toasts";
 import type { Body, BodyKind, BodyVariant } from "@/types/ipc";
 
 /** Projet de la requête : les fichiers d'un corps sont rangés dans son dossier (V3, lot B). */
@@ -25,13 +30,9 @@ const KINDS: { id: BodyKind; label: string }[] = [
   { id: "file", label: "Fichier" },
 ];
 
-function emptyVariant(): BodyVariant {
-  return { title: "", content: "", form: [], parts: [], file: "", contentType: "" };
-}
-
 const known = useKnownVariables();
+const toasts = useToastStore();
 const typeId = useId();
-const nameId = useId();
 
 const current = computed<BodyVariant | null>(
   () => body.value.variants[body.value.selected] ?? body.value.variants[0] ?? null,
@@ -51,6 +52,13 @@ function setKind(kind: BodyKind): void {
   if (value.selected >= value.variants.length) value.selected = 0;
 }
 
+// --- Variantes ------------------------------------------------------------------------
+
+function titleOf(variant: BodyVariant, index: number): string {
+  return variant.title || `Variante ${String(index + 1)}`;
+}
+
+/** « + Variante » : copie la variante choisie, le curseur dans son nom (X4). */
 function addVariant(): void {
   const value = body.value;
   const base = current.value ?? emptyVariant();
@@ -65,24 +73,69 @@ function addVariant(): void {
     contentType: base.contentType,
   });
   value.selected = value.variants.length - 1;
+  void startRename();
 }
 
+const RENAME = "rename";
+const REMOVE = "remove";
+const variantItems = computed<MenuItem[]>(() => [
+  { id: RENAME, label: "Renommer" },
+  {
+    id: REMOVE,
+    label: "Supprimer la variante",
+    tone: "danger",
+    disabled: body.value.variants.length < 2,
+  },
+]);
+
+function onVariant(id: string): void {
+  if (id === RENAME) void startRename();
+  else if (id === REMOVE) removeVariant();
+}
+
+/** Supprime sans confirmation : la notification propose « Annuler », dans le même corps. */
 function removeVariant(): void {
   const value = body.value;
-  if (value.variants.length < 2) return;
-  value.variants.splice(value.selected, 1);
-  value.selected = Math.max(0, value.selected - 1);
+  const index = value.selected;
+  const [removed] = value.variants.splice(index, 1);
+  value.selected = Math.max(0, index - 1);
+  if (!removed) return;
+  toasts.show(`Variante « ${titleOf(removed, index)} » supprimée.`, {
+    action: {
+      label: "Annuler",
+      run: () => {
+        const back = Math.min(index, value.variants.length);
+        value.variants.splice(back, 0, removed);
+        value.selected = back;
+      },
+    },
+  });
 }
 
-function select(index: number): void {
-  body.value.selected = index;
+/** Nom en cours de saisie de la variante choisie ; `null` : pas de renommage. */
+const renaming = ref<string | null>(null);
+const nameField = ref<HTMLInputElement[]>([]);
+
+async function startRename(): Promise<void> {
+  const variant = current.value;
+  if (!variant) return;
+  renaming.value = titleOf(variant, body.value.selected);
+  await nextTick();
+  nameField.value[0]?.focus();
+  nameField.value[0]?.select();
+}
+
+function endRename(keep: boolean): void {
+  const name = renaming.value?.trim() ?? "";
+  renaming.value = null;
+  if (keep && name !== "" && current.value) current.value.title = name;
 }
 </script>
 
 <template>
   <div class="body">
     <div class="body__bar">
-      <label :for="typeId" class="sr-only">Type de corps</label>
+      <label :for="typeId" class="visually-hidden">Type de corps</label>
       <select
         :id="typeId"
         class="body__type"
@@ -94,142 +147,187 @@ function select(index: number): void {
       </select>
       <template v-if="editable">
         <div v-if="named" class="body__variants" role="group" aria-label="Variantes du corps">
-          <button
-            v-for="(variant, index) in body.variants"
-            :key="index"
-            type="button"
-            class="body__variant"
-            :aria-pressed="index === body.selected"
-            @click="select(index)"
-          >
-            {{ variant.title || `Variante ${String(index + 1)}` }}
-          </button>
-        </div>
-        <button type="button" class="body__action" @click="addVariant">+ Variante</button>
-      </template>
-    </div>
-
-    <p v-if="body.kind === 'none'" class="hint">Cette requête part sans corps.</p>
-    <p v-else-if="body.kind === 'other'" class="hint">
-      Corps « {{ body.other }} » conservé dans le fichier ; Arnod ne l'envoie pas.
-    </p>
-    <template v-else-if="current">
-      <div v-if="named" class="body__name">
-        <label :for="nameId">Nom de la variante</label>
-        <input :id="nameId" v-model="current.title" type="text" autocomplete="off" />
-        <button
-          v-if="body.variants.length > 1"
-          type="button"
-          class="body__action"
-          @click="removeVariant"
-        >
-          Supprimer la variante
-        </button>
-      </div>
-      <!-- Une clé par type et par variante : le calque des variables d'une zone de texte ne gêne pas
-           le changement, et un dépôt en cours ne se pose jamais sur une autre variante. -->
-      <div :key="`${body.kind}-${String(body.selected)}`" class="body__editor">
-        <MultipartEditor
-          v-if="body.kind === 'multipart' && props.projectId"
-          v-model="current.parts"
-          :project-id="props.projectId"
-        />
-        <div v-else-if="body.kind === 'file' && props.projectId" class="body__file">
-          <BodyFileCell v-model="current.file" :project-id="props.projectId" label="corps" />
-          <label class="body__file-type">
-            <span>Type</span>
+          <template v-for="(variant, index) in body.variants" :key="index">
+            <button
+              v-if="index !== body.selected"
+              type="button"
+              class="body__variant"
+              aria-pressed="false"
+              @click="body.selected = index"
+            >
+              {{ titleOf(variant, index) }}
+            </button>
             <input
-              v-model="current.contentType"
+              v-else-if="renaming !== null"
+              ref="nameField"
+              v-model="renaming"
+              class="body__variant-name"
               type="text"
               autocomplete="off"
               spellcheck="false"
-              placeholder="déduit du nom"
+              aria-label="Nom de la variante"
+              @keydown.enter.prevent="endRename(true)"
+              @keydown.esc.stop.prevent="endRename(false)"
+              @blur="endRename(true)"
             />
-          </label>
+            <BaseMenu
+              v-else
+              :items="variantItems"
+              :label="`Variante « ${titleOf(variant, index)} »`"
+              @select="onVariant"
+            >
+              <template #trigger="{ attrs }">
+                <button v-bind="attrs" type="button" class="body__variant" aria-pressed="true">
+                  {{ titleOf(variant, index) }}
+                  <span class="body__variant-arrow" aria-hidden="true">▾</span>
+                </button>
+              </template>
+            </BaseMenu>
+          </template>
         </div>
-        <PairsEditor
-          v-else-if="body.kind === 'form'"
-          v-model="current.form"
-          label="Champs du formulaire"
-          add-label="+ Champ"
-        />
-        <textarea
-          v-else
-          v-model="current.content"
-          v-variables="known"
-          class="body__content"
-          spellcheck="false"
-          aria-label="Contenu du corps"
-        />
+        <button type="button" class="body__add" @click="addVariant">+ Variante</button>
+      </template>
+    </div>
+
+    <p v-if="body.kind === 'other'" class="body__kept">
+      Corps « {{ body.other }} » conservé dans le fichier ; Arnod ne l'envoie pas.
+    </p>
+    <!-- Une clé par type et par variante : le calque des variables d'une zone de texte ne gêne pas
+         le changement, et un dépôt en cours ne se pose jamais sur une autre variante. -->
+    <div
+      v-else-if="editable && current"
+      :key="`${body.kind}-${String(body.selected)}`"
+      class="body__editor"
+    >
+      <MultipartEditor
+        v-if="body.kind === 'multipart' && props.projectId"
+        v-model="current.parts"
+        :project-id="props.projectId"
+      />
+      <div v-else-if="body.kind === 'file' && props.projectId" class="body__file">
+        <BodyFileCell v-model="current.file" :project-id="props.projectId" label="corps" />
+        <label class="body__file-type">
+          <span>Type</span>
+          <input
+            v-model="current.contentType"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="déduit du nom"
+          />
+        </label>
       </div>
-      <p v-if="named" class="hint">La variante sélectionnée part à l'envoi.</p>
-    </template>
+      <PairsEditor
+        v-else-if="body.kind === 'form'"
+        v-model="current.form"
+        label="Champs du formulaire"
+      />
+      <textarea
+        v-else
+        v-model="current.content"
+        v-variables="known"
+        class="body__content"
+        spellcheck="false"
+        aria-label="Contenu du corps"
+      />
+    </div>
   </div>
 </template>
 
 <style scoped>
+/* Le contenu prend la hauteur du volet, qui défile s'il manque de place. */
 .body {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 0.625rem;
+  min-width: 0;
 }
 
 .body__bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.375rem 0.5rem;
 }
 
-.body__type,
-.body__name input,
-.body__content {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: var(--color-surface);
+.body__type {
+  min-width: 7rem;
 }
 
 .body__variants {
   display: flex;
+  flex: 1 1 0;
   flex-wrap: wrap;
   gap: 0.375rem;
-  padding-left: 0.5rem;
-  border-left: 1px solid var(--color-border);
 }
 
-.body__variant,
-.body__action {
+.body__variant {
   min-height: var(--control-sm);
-  padding: 0 0.75rem;
+  padding: 0 0.625rem;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-pill);
   font: inherit;
-  font-size: var(--text-body);
+  font-size: var(--text-small);
+  white-space: nowrap;
   color: var(--color-text);
   background: var(--color-surface);
   cursor: pointer;
 }
 
-.body__action {
-  border-radius: var(--radius-md);
+.body__variant:hover {
+  background: var(--color-chip);
 }
 
 .body__variant[aria-pressed="true"] {
   border-color: var(--color-text);
-  background: var(--color-chip);
   font-weight: 600;
+  background: var(--color-chip);
+}
+
+.body__variant-arrow {
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.body__variant-name {
+  width: 10rem;
+  min-height: var(--control-sm);
+  padding: 0 0.625rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+}
+
+.body__add {
+  min-height: var(--control-sm);
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: var(--text-body);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-link);
+  background: none;
+  cursor: pointer;
+}
+
+.body__add:hover {
+  text-decoration: underline;
 }
 
 .body__editor {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   min-width: 0;
+}
+
+.body__content {
+  flex: 1 0 auto;
+  min-height: 11rem;
+  font: var(--editor-font-size) / 1.55 var(--editor-font);
+  resize: none;
 }
 
 .body__file {
@@ -248,61 +346,19 @@ function select(index: number): void {
 }
 
 .body__file-type input {
-  box-sizing: border-box;
   width: 12rem;
   min-height: var(--control-sm);
-  padding: 0.1875rem 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
   font-family: var(--font-mono);
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
-.body__name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-}
-
-.body__name input {
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-
-.body__content {
-  min-height: 11rem;
-  font: var(--editor-font-size) var(--editor-font);
-  resize: vertical;
-}
-
-.hint {
+.body__kept {
   margin: 0;
   font-size: var(--text-body);
   color: var(--color-muted);
 }
 
-:is(.body__type, .body__name input, .body__content, .body__variant, .body__action):focus-visible {
+:is(.body__type, .body__content, .body__variant, .body__variant-name, .body__add):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-/* La flèche de la liste déroulante garde sa place (styles.css). */
-.body__type {
-  padding-right: 1.75rem;
 }
 </style>

@@ -1,15 +1,15 @@
 <script setup lang="ts">
 /**
- * Formulaire multipart (docs/plan-v3.md, lot B, 4.5-b) : Champ, Type (texte ou fichier),
- * Valeur ; « + Champ » met le curseur dans le nom de la ligne ajoutée (X4). Un fichier glissé
- * sur le formulaire ajoute une partie fichier ; il est copié dans `fichiers/` du projet (R2).
+ * Formulaire multipart (docs/plan-v3.md, lot B, 4.5-b) : Champ, Type (texte ou fichier), Valeur,
+ * et une ligne prête à la saisie au bout (docs/plan-requete-allegee.md, R5). Un fichier glissé sur
+ * le formulaire ajoute une partie fichier ; il est copié dans `fichiers/` du projet (R2).
  */
-import { nextTick, onBeforeUnmount, ref, toRaw, useTemplateRef } from "vue";
+import { onBeforeUnmount, ref, toRaw } from "vue";
 
-import BaseButton from "@/components/ui/BaseButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import BodyFileCell from "@/components/workbench/BodyFileCell.vue";
 import { useGuard } from "@/composables/useGuard";
+import { useReadyRow, type TableRow } from "@/composables/useReadyRow";
 import { useKnownVariables, vVariables } from "@/lib/variables";
 import { useUploadsStore } from "@/stores/uploads";
 import type { FormPart } from "@/types/ipc";
@@ -20,7 +20,6 @@ const parts = defineModel<FormPart[]>({ required: true });
 const known = useKnownVariables();
 const uploads = useUploadsStore();
 const guard = useGuard();
-const root = useTemplateRef<HTMLElement>("root");
 const over = ref(false);
 /** Un dépôt fini après la disparition du formulaire n'est posé nulle part. */
 let alive = true;
@@ -47,12 +46,10 @@ function part(file: boolean, name = "", value = ""): FormPart {
   return { name, value, file, contentType: "", enabled: true, description: "" };
 }
 
-async function add(): Promise<void> {
-  parts.value = [...parts.value, part(false)];
-  await nextTick();
-  const names = root.value?.querySelectorAll<HTMLInputElement>(".multipart__name");
-  names?.[names.length - 1]?.focus();
-}
+const { rows, edit, onFocusout, onMousedown } = useReadyRow(parts, {
+  blank: () => part(false),
+  isBlank: (row) => row.name === "" && row.value === "",
+});
 
 function remove(index: number): void {
   parts.value = parts.value.filter((_, i) => i !== index);
@@ -66,8 +63,13 @@ function setKind(row: FormPart, kind: string): void {
   row.contentType = "";
 }
 
-function labelOf(row: FormPart, index: number): string {
-  return row.name.trim() === "" ? `ligne ${String(index + 1)}` : `champ ${row.name}`;
+function labelOf(row: TableRow<FormPart>): string {
+  if (row.item.name.trim() !== "") return `champ ${row.item.name}`;
+  return row.ready ? "nouvelle ligne" : `ligne ${String(row.index + 1)}`;
+}
+
+function textOf(event: Event): string {
+  return (event.target as HTMLInputElement).value;
 }
 
 function onDragOver(event: DragEvent): void {
@@ -95,76 +97,85 @@ function onDrop(event: DragEvent): void {
 
 <template>
   <div
-    ref="root"
     class="multipart"
     :class="{ 'multipart--over': over }"
     role="group"
     aria-label="Champs du formulaire multipart"
+    @focusout="onFocusout"
+    @mousedown="onMousedown"
     @dragover="onDragOver"
     @dragleave.self="over = false"
     @drop="onDrop"
   >
-    <div v-if="parts.length > 0" class="multipart__head" aria-hidden="true">
-      <span />
-      <span>Champ</span>
+    <div class="multipart__head" aria-hidden="true">
+      <span class="multipart__title">Champ</span>
       <span>Type</span>
       <span>Valeur</span>
-      <span />
     </div>
+    <!-- La clé est l'objet de la ligne : la ligne prête garde son champ en entrant dans la liste. -->
     <div
-      v-for="(row, index) in parts"
-      :key="keyOf(row)"
+      v-for="row in rows"
+      :key="keyOf(row.item)"
       class="multipart__row"
-      :class="{ 'multipart__row--off': !row.enabled }"
+      :class="{ 'multipart__row--off': !row.item.enabled }"
     >
       <input
-        v-model="row.enabled"
+        v-if="!row.ready"
+        v-model="row.item.enabled"
         type="checkbox"
         class="multipart__check"
-        :aria-label="`${row.enabled ? 'Désactiver' : 'Activer'} ${labelOf(row, index)}`"
+        :aria-label="`${row.item.enabled ? 'Désactiver' : 'Activer'} ${labelOf(row)}`"
       />
       <input
-        v-model="row.name"
         v-variables="known"
+        :value="row.item.name"
         class="multipart__input multipart__name"
         type="text"
         autocomplete="off"
         spellcheck="false"
-        placeholder="Nom"
-        :aria-label="`Nom, ligne ${String(index + 1)}`"
+        placeholder="Champ"
+        :aria-label="row.ready ? 'Nom, nouvelle ligne' : `Nom, ligne ${String(row.index + 1)}`"
+        @input="edit(row, 'name', textOf($event))"
       />
       <select
+        v-if="!row.ready"
         class="multipart__kind"
-        :value="row.file ? 'file' : 'text'"
-        :aria-label="`Type, ${labelOf(row, index)}`"
-        @change="setKind(row, ($event.target as HTMLSelectElement).value)"
+        :value="row.item.file ? 'file' : 'text'"
+        :aria-label="`Type, ${labelOf(row)}`"
+        @change="setKind(row.item, ($event.target as HTMLSelectElement).value)"
       >
         <option value="text">texte</option>
         <option value="file">fichier</option>
       </select>
-      <div v-if="row.file" class="multipart__value">
-        <BodyFileCell v-model="row.value" :project-id="projectId" :label="labelOf(row, index)" />
-      </div>
-      <div v-else class="multipart__value">
+      <div class="multipart__value">
+        <BodyFileCell
+          v-if="row.item.file"
+          v-model="row.item.value"
+          :project-id="projectId"
+          :label="labelOf(row)"
+        />
         <input
-          v-model="row.value"
+          v-else
           v-variables="known"
+          :value="row.item.value"
           class="multipart__input"
           type="text"
           autocomplete="off"
           spellcheck="false"
-          placeholder="Valeur"
-          :aria-label="`Valeur, ${labelOf(row, index)}`"
+          :placeholder="row.ready ? 'Valeur, ou un fichier glissé' : 'Valeur'"
+          :aria-label="`Valeur, ${labelOf(row)}`"
+          @input="edit(row, 'value', textOf($event))"
         />
       </div>
-      <RowRemoveButton :label="`Supprimer le ${labelOf(row, index)}`" @click="remove(index)" />
-    </div>
-    <div class="multipart__foot">
-      <BaseButton @click="add">+ Champ</BaseButton>
+      <RowRemoveButton
+        v-if="!row.ready"
+        class="multipart__remove"
+        :label="`Supprimer le ${labelOf(row)}`"
+        @click="remove(row.index)"
+      />
     </div>
     <p class="multipart__hint">
-      Glisser un fichier depuis l'explorateur l'ajoute. Il est copié dans le dossier « fichiers » du
-      projet et partagé avec l'équipe, comme les tests ; un fichier hors du projet est signalé.
+      Un fichier glissé ici est copié dans le dossier « fichiers » du projet, partagé avec l'équipe.
     </p>
   </div>
 </template>
@@ -173,7 +184,7 @@ function onDrop(event: DragEvent): void {
 .multipart {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.375rem;
   border-radius: var(--radius-md);
 }
 
@@ -182,58 +193,57 @@ function onDrop(event: DragEvent): void {
   outline-offset: 4px;
 }
 
+/* Case, champ, type, valeur, retrait : les mêmes bords que `PairsEditor`. */
 .multipart__head,
 .multipart__row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 6.5rem minmax(0, 1.6fr) auto;
+  grid-template-columns: 1rem minmax(0, 1fr) 5.5rem minmax(0, 1.6fr) 1.5rem;
   gap: 0.25rem 0.5rem;
   align-items: center;
 }
 
 .multipart__head {
+  min-height: 1.5rem;
   font-size: var(--text-small);
   font-weight: 600;
   color: var(--color-muted);
 }
 
-.multipart__row {
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--color-border);
+.multipart__title,
+.multipart__name {
+  grid-column: 2;
+}
+
+.multipart__value {
+  display: grid;
+  grid-column: 4;
+  min-width: 0;
+}
+
+.multipart__remove {
+  grid-column: 5;
 }
 
 .multipart__row--off .multipart__input {
   color: var(--color-muted);
 }
 
-.multipart__input,
-.multipart__kind {
+.multipart__input {
   min-width: 0;
-  box-sizing: border-box;
   min-height: var(--control-sm);
   padding: 0.1875rem 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: var(--color-surface);
-}
-
-.multipart__value {
-  display: grid;
-  min-width: 0;
-}
-
-.multipart__name {
+  border-color: var(--color-border);
   font-family: var(--font-mono);
 }
 
-.multipart__foot {
-  display: flex;
+.multipart__kind {
+  min-width: 0;
+  min-height: var(--control-sm);
+  padding-left: 0.5rem;
 }
 
 .multipart__hint {
-  margin: 0;
+  margin: 0.25rem 0 0;
   font-size: var(--text-small);
   color: var(--color-muted);
 }

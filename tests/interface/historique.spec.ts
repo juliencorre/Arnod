@@ -1,9 +1,8 @@
 /**
  * Version 1 (`docs/plan-v1.md`) : historique des envois (5.1-c bis). Chaque réponse reçue
- * rejoint l'historique de la requête, gardé sur le poste ; l'onglet « Historique » de la réponse
+ * rejoint l'historique de la requête, gardé sur le poste ; « Historique », dans le ⋯ de la réponse,
  * le liste, chaque envoi se déplie (corps, en-têtes, envoyé, assertions) et se compare au
- * précédent ; « Effacer » se rattrape par « Annuler ». Étude des parcours (X2) : plus d'horloge,
- * l'onglet Historique suffit.
+ * précédent ; « Effacer » se rattrape par « Annuler ». Étude des parcours (X2) : plus d'horloge.
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
@@ -14,7 +13,7 @@ import { formatSentAt } from "@/lib/format";
 import type { FakeCore } from "../fakeCore";
 import { okOutcome } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openProject, openResponseTab } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -44,8 +43,8 @@ async function sendTwice(): Promise<{ app: AppWrapper; core: FakeCore }> {
   return opened;
 }
 
-async function openHistory(wrapper: AppWrapper): Promise<void> {
-  await click(wrapper, ".result__tab", "Historique");
+function openHistory(wrapper: AppWrapper): Promise<void> {
+  return openResponseTab(wrapper, "Historique");
 }
 
 describe("historique des envois (5.1-c bis)", () => {
@@ -56,18 +55,24 @@ describe("historique des envois (5.1-c bis)", () => {
     expect(formatSentAt(new Date(2026, 10, 4, 11, 40).getTime(), now)).toBe("4 nov. 11:40");
   });
 
-  it("chaque envoi rejoint l'onglet Historique, le plus récent déplié et comparé", async () => {
+  it("chaque envoi rejoint l'Historique, compté dans ⋯, le plus récent déplié et comparé", async () => {
     let core: FakeCore;
     ({ app, core } = await sendTwice());
     expect(core.commands().filter((c) => c === "request_send")).toHaveLength(2);
-    await openHistory(app);
+    await click(app, ".result__more");
+    const entry = app.findAll('[role="menuitem"]').find((i) => i.text().startsWith("Historique"));
+    expect(entry?.text()).toBe("Historique2");
+    await entry?.trigger("click");
+    await flushPromises();
+    // La liste dit elle-même combien elle en garde : pas de compteur dans la rangée.
+    expect(app.get('.result__tab[aria-selected="true"]').text()).toBe("Historique");
 
     expect(app.get(".history__count").text()).toBe("2 envois sur ce poste, hors Git");
     const rows = app.findAll(".history__row");
     expect(rows.map((r) => r.attributes("aria-expanded"))).toEqual(["true", "false"]);
     expect(rows[0]?.text()).toContain("200");
     expect(rows[0]?.text()).toContain("45 ms");
-    expect(rows[0]?.text()).toContain("1/1");
+    expect(rows[0]?.get(".history__checks").text()).toBe("✓ 1/1");
     const compare = app.get(".history__compare").text();
     expect(compare).toMatch(
       /^Comparé à auj\. \d\d:\d\d : l'en-tête Location a disparu ; 7 ms de plus\./,
@@ -81,7 +86,9 @@ describe("historique des envois (5.1-c bis)", () => {
 
     // Les parties de l'envoi déplié.
     await click(app, ".history__part", "En-têtes");
-    expect(app.get(".history__pairs").text()).toContain("content-type");
+    expect(app.findAll(".history__pairs .facts__row").map((r) => r.text())).toContain(
+      "content-typeapplication/json",
+    );
     await click(app, ".history__part", "Assertions");
     expect(app.get(".history__assertions").text()).toContain("responseTime");
   });
@@ -100,16 +107,13 @@ describe("historique des envois (5.1-c bis)", () => {
     expect(app.find(".history__compare").exists()).toBe(false);
   });
 
-  it("X2 : plus d'horloge sur la ligne d'état ; l'onglet Historique, gardé au retour (X9)", async () => {
+  it("X2 : plus d'horloge près des faits ; l'Historique est gardé au retour (X9)", async () => {
     ({ app } = await sendTwice());
     expect(app.find(".history").exists()).toBe(false);
     expect(app.find('[aria-label="Historique des envois"]').exists()).toBe(false);
     await openHistory(app);
     expect(app.find(".history").exists()).toBe(true);
-    const selected = app
-      .findAll('.result [role="tab"]')
-      .find((t) => t.attributes("aria-selected") === "true");
-    expect(selected?.text()).toBe("Historique");
+    expect(app.get('.result__tab[aria-selected="true"]').text()).toBe("Historique");
     // Une autre requête, puis retour : le résultat rouvre sur l'Historique.
     await click(app, '[role="treeitem"]', "Lister");
     await click(app, '[role="treeitem"]', "Santé");

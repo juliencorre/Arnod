@@ -2,7 +2,8 @@
 /**
  * Fil d'une connexion WebSocket (docs/plan-v3.md, lot C, écran 4.5-c, WS3) : ↑ envoyés et ↓ reçus,
  * horodatés, le message attendu marqué, puis la fin : « ✓ order.paid reçu en 4,1 s · connexion
- * fermée ». Le cœur tient le fil (`WsTranscript`) ; ce composant ne fait qu'afficher.
+ * fermée », ou « ✕ order.paid non reçu », dont le bandeau de la réponse donne la raison. Le cœur
+ * tient le fil (`WsTranscript`) ; ce composant ne fait qu'afficher.
  */
 import { computed } from "vue";
 
@@ -71,7 +72,9 @@ const matchedAfter = computed(() => {
         <span aria-hidden="true">✓</span> {{ expected }} reçu en
         {{ formatDuration(matchedAfter) }}
       </template>
-      <template v-else-if="wait"> <span aria-hidden="true">✕</span> {{ wait.message }} </template>
+      <template v-else-if="wait"
+        ><span aria-hidden="true">✕</span> {{ expected }} non reçu</template
+      >
       <template v-else>{{ transcript.messages.filter((m) => !m.outgoing).length }} reçus</template>
       <span class="wsm__closed"> · {{ ending }}</span>
     </p>
@@ -94,17 +97,19 @@ const matchedAfter = computed(() => {
   list-style: none;
 }
 
+/* La ligne déborde de 8 px, pour que le fond du message attendu ne décale pas ses colonnes. */
 .wsm__row {
   display: grid;
   grid-template-columns: 1rem auto minmax(0, 1fr);
   align-items: baseline;
   gap: 0.625rem;
-  padding: 0.25rem 0.5rem;
+  margin-inline: -0.5rem;
+  padding: 0.375rem 0.5rem;
   border-radius: var(--radius-md);
 }
 
 .wsm__row--matched {
-  background-color: var(--color-success-soft);
+  background-color: var(--color-accent-soft);
 }
 
 .wsm__way {

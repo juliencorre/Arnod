@@ -1,14 +1,16 @@
 <script setup lang="ts">
 /**
  * Variables inconnues de l'environnement actif, sous l'adresse d'une requête (5.1-b ter ; étude
- * des parcours, S9). Chacune dit où elle est définie, puis sa valeur et sa portée se saisissent
- * sur place : partagée (écrite dans le projet) ou locale (au coffre de ce poste, valeur masquée).
- * Le cœur propose la portée d'après le nom (`variable_scope` : locale pour un nom de secret) ;
- * rien n'est écrit avant « Ajouter ». « Environnements… » ouvre la page pour aller plus loin.
+ * des parcours, S9 ; docs/plan-requete-allegee.md, RA10) : une ligne chacune. Elle dit où la variable
+ * est définie, puis sa valeur et sa portée se saisissent sur place : partagée (écrite dans le
+ * projet) ou locale (au coffre de ce poste, valeur masquée). Le cœur propose la portée d'après le
+ * nom (`variable_scope` : locale pour un nom de secret) ; rien n'est écrit avant « Ajouter ».
+ * « Environnements… » ouvre la page pour aller plus loin.
  */
-import { computed, reactive, useId, watch } from "vue";
+import { computed, reactive, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import { useInputStore } from "@/stores/input";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -26,7 +28,6 @@ const props = defineProps<{
 const workbench = useWorkbenchStore();
 const inputs = useInputStore();
 const toasts = useToastStore();
-const groupId = useId();
 
 /** Les deux portées, dans l'ordre de l'écran. */
 const SCOPES: readonly { id: VariableScope; label: string }[] = [
@@ -116,51 +117,41 @@ function manage(): void {
 
 <template>
   <div :id="id" class="unknown" role="status">
-    <span class="unknown__icon" aria-hidden="true">!</span>
     <ul class="unknown__list">
-      <li v-for="({ variable, entry }, index) in rows" :key="variable.name" class="unknown__item">
-        <div class="unknown__head">
+      <li v-for="({ variable, entry }, index) in rows" :key="variable.name">
+        <form class="unknown__form" @submit.prevent="add(variable, entry)">
+          <span class="unknown__icon" aria-hidden="true">!</span>
           <span class="unknown__text">
             <code class="unknown__name">{{ variable.name }}</code> est inconnue dans {{ environment
-            }}{{ definedIn(variable) }}.
+            }}{{ definedIn(variable) }}
           </span>
-          <!-- « Environnements… » au bout de la première ligne : la saisie garde toute la largeur. -->
-          <button v-if="index === 0" type="button" class="unknown__manage" @click="manage">
-            Environnements…
-          </button>
-        </div>
-        <form class="unknown__form" @submit.prevent="add(variable, entry)">
           <input
             v-model="entry.value"
             class="unknown__value"
             :type="entry.scope === 'local' ? 'password' : 'text'"
             autocomplete="off"
             spellcheck="false"
-            :placeholder="`Valeur dans ${environment}`"
+            placeholder="Valeur"
             :aria-label="`Valeur de ${variable.name} dans ${environment}`"
           />
-          <fieldset class="unknown__scopes">
-            <legend class="visually-hidden">Portée de {{ variable.name }}</legend>
-            <label
-              v-for="option in SCOPES"
-              :key="option.id"
-              class="unknown__scope"
-              :class="{ 'unknown__scope--on': entry.scope === option.id }"
-            >
-              <input
-                class="visually-hidden"
-                type="radio"
-                :name="`${groupId}-${variable.name}`"
-                :value="option.id"
-                :checked="entry.scope === option.id"
-                @change="choose(entry, option.id)"
-              />
-              {{ option.label }}
-            </label>
-          </fieldset>
-          <BaseButton type="submit" :disabled="entry.busy">
+          <SegmentedControl
+            :model-value="entry.scope"
+            :label="`Portée de ${variable.name}`"
+            :options="SCOPES"
+            @update:model-value="choose(entry, $event)"
+          />
+          <BaseButton type="submit" class="unknown__add" :disabled="entry.busy">
             Ajouter<span class="visually-hidden"> {{ variable.name }} à {{ environment }}</span>
           </BaseButton>
+          <!-- Une seule fois, au bout de la première ligne ; les autres gardent sa place. -->
+          <button
+            type="button"
+            class="unknown__manage"
+            :class="{ 'unknown__manage--spare': index > 0 }"
+            @click="manage"
+          >
+            Environnements…
+          </button>
         </form>
       </li>
     </ul>
@@ -168,16 +159,27 @@ function manage(): void {
 </template>
 
 <style scoped>
-/* Variables inconnues de l'environnement actif (5.1-b ter). */
+/* Variables inconnues de l'environnement actif (5.1-b ter) : une ligne chacune. */
 .unknown {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-danger);
+  padding: 0.5rem 0.625rem;
   border-radius: var(--radius-md);
-  font-size: var(--text-body);
   background-color: var(--color-danger-soft);
+}
+
+.unknown__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unknown__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.625rem;
+  align-items: center;
 }
 
 .unknown__icon {
@@ -187,7 +189,6 @@ function manage(): void {
   justify-content: center;
   width: 1.125rem;
   height: 1.125rem;
-  margin-top: 0.0625rem;
   border-radius: var(--radius-pill);
   font-size: var(--text-small);
   font-weight: 600;
@@ -195,29 +196,8 @@ function manage(): void {
   background-color: var(--color-danger);
 }
 
-.unknown__list {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.unknown__item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  min-width: 0;
-}
-
-.unknown__head {
-  display: flex;
-  gap: 0.75rem;
-  align-items: baseline;
-  justify-content: space-between;
+.unknown__text {
+  flex: 1 1 12rem;
   min-width: 0;
 }
 
@@ -227,82 +207,40 @@ function manage(): void {
   color: var(--color-danger);
 }
 
-.unknown__form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  align-items: center;
-}
-
+/* Le champ se resserre avec la page, pour laisser sa place à la phrase. */
 .unknown__value {
-  box-sizing: border-box;
-  flex: 1 1 8rem;
-  min-width: 0;
-  min-height: var(--control-md);
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  flex: 0 1 clamp(9rem, 22%, 14rem);
+  min-width: 8rem;
+  min-height: var(--control-sm);
+  padding: 0.1875rem 0.5rem;
+  border-color: var(--color-border);
   font-family: var(--font-mono);
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: var(--color-surface);
+  text-overflow: ellipsis;
 }
 
-.unknown__value:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-/* Partagée | Locale : deux choix d'un même groupe, le choisi en fond accent doux. */
-.unknown__scopes {
-  display: inline-flex;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-}
-
-.unknown__scope {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-height: calc(var(--control-md) - 2px);
-  padding: 0 0.625rem;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-
-/* Séparation entre les deux choix ; les coins viennent du groupe (overflow). */
-.unknown__scope + .unknown__scope {
-  border-left: 1px solid var(--color-border-strong);
-}
-
-.unknown__scope--on {
-  font-weight: 600;
-  color: var(--color-text);
-  background-color: var(--color-accent-soft);
-}
-
-.unknown__scope:has(:focus-visible) {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
+.unknown__add {
+  min-height: var(--control-sm);
 }
 
 .unknown__manage {
   flex: none;
+  min-height: 1.5rem;
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
-  font-size: var(--text-body);
-  font-weight: 600;
+  font-size: var(--text-small);
+  text-decoration: underline;
+  text-underline-offset: 2px;
   color: var(--color-link);
   cursor: pointer;
 }
 
-.unknown__manage:focus-visible {
+.unknown__manage--spare {
+  visibility: hidden;
+}
+
+:is(.unknown__value, .unknown__manage):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }

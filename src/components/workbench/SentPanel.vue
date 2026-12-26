@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Onglet « Envoyé » de la réponse (maquette 5.1-h, docs/plan-mvp-e-tests-etapes.md, VD2, VD3) :
+ * « Envoyé », dans le « ⋯ » de la réponse (écran 5.1-h, docs/plan-mvp-e-tests-etapes.md, VD2, VD3) :
  * la requête telle qu'elle est partie (secrets masqués par le cœur), les valeurs dynamiques tirées
  * à cet envoi, les variables lues et les valeurs extraites. « Garder » range une valeur tirée dans
  * une variable du test : une extraction de la valeur envoyée, ajoutée à la requête.
@@ -10,6 +10,7 @@
  */
 import { computed } from "vue";
 
+import FactsList from "@/components/ui/FactsList.vue";
 import { tokenLine } from "@/lib/auth";
 import { drawnParts, sourceLabel } from "@/lib/sent";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -50,20 +51,15 @@ function keep(drawn: DrawnValue): void {
 </script>
 
 <template>
-  <div v-if="sent" class="sent" role="tabpanel" aria-label="Requête envoyée" tabindex="0">
+  <div v-if="sent" class="sent" role="region" aria-label="Requête envoyée" tabindex="0">
     <h3 class="sent__title">URL résolue</h3>
     <p class="sent__line">
-      <span class="sent__method">{{ sent.method }}</span>
-      <code class="sent__url">{{ sent.url }}</code>
+      <span class="sent__method">{{ sent.method }}</span>{{ " "
+      }}<code class="sent__url">{{ sent.url }}</code>
     </p>
 
-    <h3 class="sent__title">En-têtes · {{ sent.headers.length }}</h3>
-    <dl class="sent__headers">
-      <template v-for="([name, value], index) in sent.headers" :key="index">
-        <dt>{{ name }}</dt>
-        <dd>{{ value }}</dd>
-      </template>
-    </dl>
+    <h3 class="sent__title">En-têtes</h3>
+    <FactsList class="sent__headers" :facts="sent.headers" />
 
     <!-- AM35 (3.4-b) : le jeton OAuth 2 ajouté à l'envoi, jamais sa valeur. -->
     <template v-if="sent.oauth2">
@@ -83,7 +79,7 @@ function keep(drawn: DrawnValue): void {
     </template>
 
     <template v-if="sent.drawn.length > 0">
-      <h3 class="sent__title">Valeurs tirées à cet envoi · {{ sent.drawn.length }}</h3>
+      <h3 class="sent__title">Valeurs tirées à cet envoi</h3>
       <ul class="sent__table" aria-label="Valeurs tirées">
         <li v-for="(drawn, index) in sent.drawn" :key="index" class="sent__row">
           <code class="sent__name">{{ drawn.name }}</code>
@@ -94,24 +90,17 @@ function keep(drawn: DrawnValue): void {
             type="button"
             class="sent__keep"
             :aria-label="`Garder ${drawn.name} dans une variable`"
-            :title="`Extraire ${drawn.source} après chaque envoi`"
+            :title="`Ranger la valeur dans une variable du test, que les étapes suivantes réutilisent (${drawn.source})`"
             @click="keep(drawn)"
           >
             Garder
           </button>
-          <span v-else class="sent__none" title="La valeur ne forme pas seule une valeur envoyée"
-            >—</span
-          >
         </li>
       </ul>
-      <p class="sent__note">
-        Chaque occurrence est tirée à l'envoi, une valeur par occurrence. «&nbsp;Garder&nbsp;» la
-        range dans une variable du test : les étapes suivantes la réutilisent, sans script.
-      </p>
     </template>
 
     <template v-if="sent.used.length > 0">
-      <h3 class="sent__title">Variables utilisées · {{ sent.used.length }}</h3>
+      <h3 class="sent__title">Variables utilisées</h3>
       <ul class="sent__table" aria-label="Variables utilisées">
         <li v-for="used in sent.used" :key="used.name" class="sent__row">
           <code class="sent__name">{{ used.name }}</code>
@@ -124,7 +113,7 @@ function keep(drawn: DrawnValue): void {
     </template>
 
     <template v-if="sent.extracted.length > 0">
-      <h3 class="sent__title">Valeurs extraites · {{ sent.extracted.length }}</h3>
+      <h3 class="sent__title">Valeurs extraites</h3>
       <ul class="sent__table" aria-label="Valeurs extraites">
         <li v-for="value in sent.extracted" :key="value.name" class="sent__row">
           <code class="sent__name">{{ value.name }}</code>
@@ -138,11 +127,6 @@ function keep(drawn: DrawnValue): void {
         </li>
       </ul>
     </template>
-
-    <p class="sent__note">
-      Exactement ce qui est parti sur le réseau, variables remplacées. Les secrets restent masqués ;
-      «&nbsp;Copier en cURL&nbsp;» les remplace par <code>$TOKEN</code>.
-    </p>
   </div>
   <p v-else class="sent__empty">Envoyez la requête pour voir ce qui part.</p>
 </template>
@@ -151,26 +135,8 @@ function keep(drawn: DrawnValue): void {
 .sent {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.25rem;
   min-width: 0;
-  font-size: var(--text-body);
-}
-
-.sent__line {
-  display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
-  margin: 0;
-}
-
-.sent__method {
-  font: 700 var(--text-caption) var(--font-mono);
-  color: var(--color-link);
-}
-
-.sent__url {
-  font: var(--text-body) var(--font-mono);
-  overflow-wrap: anywhere;
 }
 
 .sent__title {
@@ -180,62 +146,91 @@ function keep(drawn: DrawnValue): void {
   color: var(--color-muted);
 }
 
+.sent__title:first-child {
+  margin-top: 0;
+}
+
+.sent__line,
 .sent__body {
-  max-height: 16rem;
   margin: 0;
-  padding: 0.75rem;
-  overflow: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: var(--editor-font-size) var(--editor-font);
+  font: var(--text-small) / 1.6 var(--font-mono);
+}
+
+.sent__line {
+  overflow-wrap: anywhere;
+}
+
+.sent__method {
+  font-weight: 700;
+}
+
+.sent__url {
+  font: inherit;
+}
+
+/* Le corps se lit en entier, sans cadre ni défilement propre : le panneau défile. */
+.sent__body {
   white-space: pre-wrap;
-  word-break: break-word;
-  background: var(--color-sidebar);
+  overflow-wrap: anywhere;
+}
+
+/* Valeur tirée à cet envoi, dans le corps envoyé (AM29). */
+.sent__drawn {
+  padding: 0 0.125rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-link);
+  background: var(--color-accent-soft);
 }
 
 .sent__table {
   margin: 0;
   padding: 0;
+  font-size: var(--text-small);
   list-style: none;
 }
 
 .sent__row {
   display: grid;
   grid-template-columns: 8.5rem minmax(0, 1fr) auto;
-  gap: 0.75rem;
+  gap: 0.625rem;
   align-items: center;
   min-height: var(--control-sm);
   border-bottom: 1px solid var(--color-border);
 }
 
-.sent__name {
+.sent__name,
+.sent__value {
   overflow: hidden;
-  font: 600 var(--text-body) var(--font-mono);
+  font-family: var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sent__value {
-  overflow: hidden;
-  font: var(--text-body) var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-link);
+.sent__name {
+  color: var(--color-muted);
 }
 
 .sent__value--missing {
   color: var(--color-danger);
 }
 
+.sent__origin,
 .sent__kept {
-  padding: 0 0.5rem;
+  padding: 0 0.375rem;
   border-radius: var(--radius-pill);
-  font-size: var(--text-small);
+  color: var(--color-muted);
+  background: var(--color-chip);
+}
+
+/* Variable locale : sa valeur reste sur le poste (5.1-h). */
+.sent__origin--local,
+.sent__kept {
   color: var(--color-link);
   background: var(--color-accent-soft);
 }
 
 .sent__keep {
+  min-height: 1.5rem;
   padding: 0;
   border: 0;
   background: none;
@@ -245,60 +240,21 @@ function keep(drawn: DrawnValue): void {
   cursor: pointer;
 }
 
+.sent__keep:hover {
+  text-decoration: underline;
+}
+
 .sent__keep:focus-visible,
 .sent:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
 
-.sent__none,
-.sent__origin,
-.sent__note,
+.sent__token,
 .sent__empty {
+  margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.sent__note {
-  margin: 0;
-}
-
-.sent__headers {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.25rem 1rem;
-  margin: 0;
-  font: var(--text-body) var(--font-mono);
-}
-
-.sent__headers dt {
-  font-weight: 600;
-}
-
-.sent__headers dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-/* Variable locale : sa valeur reste sur le poste (5.1-h). */
-.sent__origin--local {
-  padding: 0 0.3125rem;
-  border-radius: var(--radius-md);
-  color: var(--color-link);
-  background: var(--color-accent-soft);
-}
-
-/* Valeur tirée à cet envoi, dans le corps envoyé (AM29). */
-.sent__drawn {
-  padding: 0 0.125rem;
-  border-radius: var(--radius-sm);
-  color: inherit;
-  background: var(--color-accent-soft);
-}
-
-.sent__token {
-  margin: 0;
-  overflow-wrap: anywhere;
   color: var(--color-muted);
 }
 </style>

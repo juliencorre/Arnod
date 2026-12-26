@@ -115,8 +115,8 @@ async function toggle(domain: string, enabled: boolean): Promise<void> {
       </label>
     </section>
     <p class="cookies__note">
-      Les cookies sont gardés par environnement, sur ce poste : jamais dans Git. Les cookies
-      HttpOnly restent masqués, comme les secrets.
+      Gardés par environnement, sur ce poste, jamais dans Git. Les cookies HttpOnly restent masqués,
+      comme les secrets.
     </p>
   </template>
 </template>
@@ -144,48 +144,30 @@ async function toggle(domain: string, enabled: boolean): Promise<void> {
 
 .cookies__table {
   width: 100%;
-  border-collapse: separate;
-  border-spacing: 0 0.25rem;
-  font-size: var(--text-body);
+  border-collapse: collapse;
+  font-size: var(--text-small);
+}
+
+.cookies__table :is(th, td) {
+  height: var(--control-sm);
+  padding: 0 0.625rem 0 0;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
 }
 
 .cookies__table th {
-  padding: 0 0.75rem;
-  font-size: var(--text-small);
   font-weight: 600;
-  line-height: 1.4;
-  text-align: left;
   color: var(--color-muted);
 }
 
-.cookies__table td {
-  padding: 0.5rem 0.75rem;
-  border-top: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-}
-
-.cookies__table td:first-child {
-  border-left: 1px solid var(--color-border);
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
-}
-
-.cookies__table td:last-child {
-  border-right: 1px solid var(--color-border);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-}
-
-.cookies__name {
-  font-weight: 600;
-}
-
+.cookies__name,
 .cookies__value,
 .cookies__origin {
   font-family: var(--font-mono);
 }
 
 .cookies__origin {
-  font-size: var(--text-small);
+  color: var(--color-muted);
 }
 
 .cookies__send {
@@ -196,10 +178,7 @@ async function toggle(domain: string, enabled: boolean): Promise<void> {
 
 .cookies__note {
   margin: 0;
-  padding: 0.625rem 0.75rem;
-  border-radius: var(--radius-md);
   font-size: var(--text-small);
   color: var(--color-muted);
-  background: var(--color-chip);
 }
 </style>

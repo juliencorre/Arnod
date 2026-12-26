@@ -139,13 +139,13 @@ et zones »).
 | F1       | Une requête choisie dans la barre latérale s'ouvre en onglet, une seule fois par fenêtre ; ×, Suppr ou `Ctrl+W` la ferme, enregistrée. |
 | F2, F3   | Diviser : glisser un onglet sur le bord droit ou bas d'une zone, ◫, ou le menu de l'onglet (clic droit, Maj+F10) ; au plus 4 zones.    |
 | F4, F5   | Séparations et barre latérale redimensionnables : taille affichée, double-clic pour des parts égales, flèches ou `Alt+Maj+flèches`.    |
-| F6       | Résultat d'une requête à droite ou dessous ; en automatique, il passe dessous quand la zone est étroite.                               |
+| F6       | Réponse d'une requête à droite ou dessous (`Ctrl+J`) ; en automatique, elle passe dessous quand la zone est étroite.                   |
 | F7       | Menu **Fenêtre › Dispositions** : 1 zone, 2 colonnes, 2 lignes, 3 ou 4 zones, onglets conservés.                                       |
 | F8, F12  | ⧉ ou `Ctrl+Maj+O` ouvre la zone dans sa fenêtre ; un onglet glissé hors de la fenêtre s'ouvre là ; « Rattacher » le ramène.            |
 | F9, F10  | Barre latérale détachable (`Ctrl+Maj+D`) : elle pilote les fenêtres qui suivent la sélection ; une fenêtre peut être épinglée.         |
 | F11      | Catalogue, arborescences, requêtes enregistrées et environnements se mettent à jour dans toutes les fenêtres.                          |
 | F13, F14 | Zones, tailles et fenêtres détachées rouvertes au démarrage (`windows.json`) ; ⤢ agrandit une zone.                                    |
-| D1 à D7  | ⧉ dans le résultat d'une requête : le résultat a sa fenêtre et suit la requête active ; l'onglet de la requête garde l'éditeur seul.   |
+| D1 à D7  | « Ouvrir la réponse dans une fenêtre » : elle suit la requête active ; l'onglet garde l'envoi, les assertions et les variables.        |
 
 ### Contrats de services
 
@@ -185,7 +185,7 @@ Cas RU1 à RU6, ST1 à ST4 et VT1 à VT4 de
 | RU2, RU3  | Onglets « Échecs », « Tous », « Lents » ; chaque échec donne l'assertion, l'attendu et le reçu, et s'ignore pour ce run.                              |
 | RU4       | « Résultat par dossier » : barre et « 15/16 » par dossier ; un clic filtre la liste ; « Grouper par dossier » ou « À plat ».                          |
 | ST1 à ST4 | Dans la barre latérale, ✓ ou ✕ par requête et « réussies / exécutées » par dossier ou ressource de contrat, gardés d'une session à l'autre.           |
-| VT1 à VT3 | Sous la réponse, chaque assertion en échec : « Ignorer pour ce run » (la requête n'est pas modifiée) ou « Retirer l'assertion ».                      |
+| VT1 à VT3 | En tête de la réponse, chaque assertion en échec : attendu et reçu, « Ignorer pour ce résultat » (requête non modifiée), modifier ou retirer.         |
 
 ### Tests en schéma, données et templates (version 4)
 
@@ -197,7 +197,7 @@ Cas SC1 à SC10, JS1 à JS3, JD1 à JD7, AV1 à AV4, PR1, PR2, TP1 à TP6, PL1 e
 | SC1 à SC5  | Un test en liste : étapes numérotées (requête, condition, boucle, attente, variable, script, test existant, template), chacune dit où l'on va ensuite.          |
 | SC6 à SC10 | Le même test en schéma : palette, « + » sur un lien ou dépôt pour insérer une étape « à configurer », annulable ; après exécution, chemin suivi et valeurs.     |
 | JS1 à JS3  | Étape script : JavaScript isolé (QuickJS, 2 s, sans disque ni réseau) avec `vars`, `response` et `assert()` ; les scripts Bruno importés s'exécutent à l'envoi. |
-| JD1 à JD7  | Onglet « Données » : un tableau ou un fichier CSV du projet, la requête jouée une fois par cas, le résultat de chaque cas sous la réponse et dans le run.       |
+| JD1 à JD7  | « Données » (« ⋯ » de l'envoi) : un tableau ou un CSV du projet, la requête jouée une fois par cas, le résultat de chaque cas avec la réponse et dans le run.   |
 | AV1 à AV4  | Avant / Après d'un dossier : préparer une fois ou avant chaque test, nettoyer après, même en cas d'échec.                                                       |
 | PR1, PR2   | Propriétés d'un dossier, héritées par ses sous-dossiers, avec leur origine ; le plus proche l'emporte.                                                          |
 | TP1 à TP6  | Templates : créés depuis un dossier ou une requête au point, paramètres, contenu et utilisations ; une utilisation ne règle que les valeurs.                    |
@@ -214,6 +214,22 @@ Cas CG1 à CG7 de [`docs/plan-creer-en-glissant.md`](docs/plan-creer-en-glissant
 | CG4, CG5  | Il se dépose aussi sur un test ou une étape de la barre latérale ; une opération sans requête en reçoit une. L'endpoint est copié et reste dans son contrat.       |
 | CG6       | Sans glisser : « Ajouter à un test ▸ » du menu ⋯, vers un nouveau test ou un test du projet.                                                                       |
 | CG7       | « Annuler » ou Ctrl+Z retire l'étape ; ce qui a été modifié depuis reste.                                                                                          |
+
+### Page d'une requête
+
+Cas RA1 à RA12 de [`docs/plan-requete-allegee.md`](docs/plan-requete-allegee.md) (écrans 5.1, 3.2-a,
+4.2-b et 4.5).
+
+| ID         | Comportement                                                                                                                                                                        |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RA1, RA2   | L'adresse prend toute la largeur, « Envoyer » au bout de la ligne ; « Copier en cURL » (`Ctrl+Maj+C`) et les autres commandes sont dans « ⋯ ».                                      |
+| RA3, RA6   | L'envoi d'un côté (Paramètres, En-têtes, Corps, Auth), la réponse de l'autre (Réponse, Assertions, Variables) : les onglets ne changent pas selon le contenu, « ⋯ » garde le reste. |
+| RA4        | Choisir POST, PUT ou PATCH ouvre un corps JSON prêt à remplir ; un corps laissé vide n'est pas envoyé.                                                                              |
+| RA5        | Un tableau se termine par une ligne prête à la saisie, sans bouton d'ajout.                                                                                                         |
+| RA7, RA8   | Corps ou en-têtes reçus, filtre et copie en icônes ; l'envoi en cours et un échec réseau se lisent au même endroit.                                                                 |
+| RA9        | Une seule liste d'assertions, à côté de la réponse : chacune se modifie et porte son résultat.                                                                                      |
+| RA10, RA11 | Variable inconnue ajoutée sur une ligne ; attente d'un message WebSocket écrite en une phrase.                                                                                      |
+| RA12       | « Mettre la réponse dessous » ou « à côté », ou l'ouvrir dans sa fenêtre.                                                                                                           |
 
 ### Barre latérale du projet
 
@@ -234,7 +250,7 @@ Cas EP1 à EP10 de [`docs/plan-configuration-endpoint.md`](docs/plan-configurati
 
 | ID       | Comportement                                                                                                                                                     |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| EP1      | Méthode, adresse, nom, description et étiquettes modifiés sur place ; enregistrement automatique (« ✓ Enregistré »).                                             |
+| EP1      | Méthode, adresse, nom, description et étiquettes modifiés sur place ; enregistrement automatique, seul un échec se montre (« Non enregistré »).                  |
 | EP2      | Paramètres de requête décrits ; paramètres de chemin tirés de l'adresse (`/orders/:id`).                                                                         |
 | EP3      | Corps JSON, XML, texte ou formulaire, en variantes nommées : la sélectionnée part à l'envoi.                                                                     |
 | EP4, EP5 | En-têtes décrits et en-têtes hérités ; authentification héritée du dossier ou de la collection, aucune, Basic, Bearer ou clé d'API, avec une note.               |

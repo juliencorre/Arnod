@@ -149,8 +149,8 @@ components:
     padding: "0 12px"
     height: "32px"
   address-bar:
-    typography: "{typography.text-body-large}"
-    height: "40px"
+    typography: "{typography.text-body}"
+    height: "32px"
   chip:
     backgroundColor: "{colors.chip}"
     textColor: "{colors.muted}"
@@ -265,7 +265,7 @@ Texte courant à 13 px, graisses 400 et 600 seulement.
 
 ## Layout
 
-Barre latérale de projets, zones d'onglets redimensionnables (éditeur et résultat côte à côte
+Barre latérale de projets, zones d'onglets redimensionnables (envoi et réponse côte à côte
 dès 1280 × 775), fenêtres détachées. Toute ligne de la barre latérale suit la grille
 `--tree-*` : une colonne de tête de largeur fixe, le libellé après.
 
@@ -305,7 +305,7 @@ dès 1280 × 775), fenêtres détachées. Toute ligne de la barre latérale suit
 | `--radius-pill` | 999px | Formes rondes : interrupteur, pastilles de nature et d'état. |
 | `--control-sm` | 28px | Compact : barres d'outils, lignes de tableau, pastilles d'action. |
 | `--control-md` | 32px | Courant : boutons, champs et listes d'un formulaire. |
-| `--control-lg` | 40px | Barre d'adresse d'une requête et son bouton « Envoyer ». |
+| `--control-lg` | 40px | Champ seul en tête d'une vue (essai, recherche), rangée aérée d'une liste. |
 
 ## Components
 
@@ -314,6 +314,7 @@ Réutiliser les composants de base plutôt que d'en écrire de nouveaux :
 - Button : `src/components/ui/BaseButton.vue`
 - Toggle : `src/components/ui/ToggleSwitch.vue`
 - SearchInput : `src/components/ui/SearchInput.vue`
+- SegmentedControl : `src/components/ui/SegmentedControl.vue`
 - Menu : `src/components/ui/BaseMenu.vue`
 - Dialog : `src/components/ui/BaseDialog.vue`
 - Toast : `src/components/ui/ToastHost.vue`
@@ -322,6 +323,7 @@ Réutiliser les composants de base plutôt que d'en écrire de nouveaux :
 - ColorDot : `src/components/ui/ColorDot.vue`
 - StatusMark : `src/components/workbench/StatusMark.vue`
 - NaturePill : `src/components/steps/NaturePill.vue`
+- FactsList : `src/components/ui/FactsList.vue`
 
 ## Do's and Don'ts
 

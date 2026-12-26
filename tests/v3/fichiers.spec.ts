@@ -10,7 +10,10 @@ import { newRequest } from "../fakeWorkbench";
 import { type AppWrapper } from "../mountApp";
 import { click, openEditorTab, openProject } from "../workbench/helpers";
 
-/** V3 lot B : envoi de fichiers (docs/plan-v3.md, FI1 à FI4, écran 4.5-b). */
+/**
+ * V3 lot B : envoi de fichiers (docs/plan-v3.md, FI1 à FI4, écran 4.5-b), et la ligne prête au bout
+ * du formulaire (docs/plan-requete-allegee.md, R5).
+ */
 let app: AppWrapper | undefined;
 
 afterEach(() => {
@@ -81,9 +84,11 @@ describe("formulaire multipart (4.5-b)", () => {
     let core;
     ({ app, core } = await openInvoice());
     expect(app.get(".body__type").element).toHaveProperty("value", "multipart");
+    // Deux champs et la ligne prête : elle n'a ni case, ni type, ni × tant qu'elle est vide.
     const rows = app.findAll(".multipart__row");
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(rows[1]?.get(".multipart__kind").element).toHaveProperty("value", "file");
+    expect(rows[2]?.findAll("input, select, button")).toHaveLength(2);
     const cell = app.get(".file");
     expect(cell.get(".file__badge").text()).toBe("PDF");
     expect(cell.get(".file__name").text()).toBe("facture-test.pdf");
@@ -91,14 +96,17 @@ describe("formulaire multipart (4.5-b)", () => {
     expect(core.calls.some((c) => c.cmd === "body_files")).toBe(true);
   });
 
-  it("« + Champ » ajoute une ligne et y met le curseur ; type fichier puis « Choisir… »", async () => {
+  it("la ligne prête devient un champ dès la première lettre ; type fichier puis « Choisir… »", async () => {
     let core;
     ({ app, core } = await openInvoice());
-    await click(app, "button", "+ Champ");
-    const names = app.findAll(".multipart__name");
-    expect(names).toHaveLength(3);
-    expect(document.activeElement).toBe(names[2]?.element);
-    await names[2]?.setValue("annexe");
+    const ready = app.get<HTMLInputElement>('[aria-label="Nom, nouvelle ligne"]');
+    ready.element.focus();
+    await ready.setValue("a");
+    // Le champ saisi est gardé, curseur compris ; une nouvelle ligne prête l'attend dessous.
+    expect(document.activeElement).toBe(ready.element);
+    expect(app.findAll(".multipart__name")).toHaveLength(4);
+    await ready.setValue("annexe");
+    expect(app.findAll(".multipart__name")).toHaveLength(4);
     await app.findAll(".multipart__kind")[2]?.setValue("file");
     core.uploads.nextPick = { name: "annexe.png", size: 2048 };
     const choose = app.findAll(".file__choose")[1];
@@ -251,7 +259,8 @@ describe("changer de type de corps", () => {
     await app.get(".body__type").setValue("multipart");
     await flushPromises();
     expect(app.find(".body__content").exists()).toBe(false);
-    await click(app, "button", "+ Champ");
+    // Rien à demander : la première ligne est prête.
     expect(app.findAll(".multipart__row")).toHaveLength(1);
+    expect(app.find('[aria-label="Nom, nouvelle ligne"]').exists()).toBe(true);
   });
 });

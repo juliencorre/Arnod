@@ -10,7 +10,7 @@ import { installFakeCore } from "../fakeCore";
 import { newRequest } from "../fakeWorkbench";
 import { firstRunSnapshot } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
-import { click, openProject } from "../workbench/helpers";
+import { click, openEditorTab, openProject } from "../workbench/helpers";
 
 /** Saisie, texte et cURL (docs/plan-mvp-b-saisie-curl.md, 5.1-b ter, 5.1-b quater, 2.1-a sexies). */
 let app: AppWrapper | undefined;
@@ -108,8 +108,10 @@ describe("variables inconnues soulignées (5.1-b ter)", () => {
     expect(url.attributes("data-unknown-variables")).toBe("{{apiVersion}}");
     expect(app.get(".variable-marks mark").text()).toBe("{{apiVersion}}");
     const banner = app.get(".unknown");
-    expect(banner.text()).toContain(
-      "apiVersion est inconnue dans Local ; définie dans Recette (v2).",
+    // RA10 : une ligne, la variable, où elle manque, où elle est définie.
+    expect(banner.findAll("li")).toHaveLength(1);
+    expect(banner.get(".unknown__text").text()).toBe(
+      "apiVersion est inconnue dans Local ; définie dans Recette (v2)",
     );
     expect(url.attributes("aria-describedby")).toBe(banner.attributes("id"));
     // Le corps n'a qu'une valeur dynamique : rien n'y est souligné.
@@ -123,7 +125,7 @@ describe("variables inconnues soulignées (5.1-b ter)", () => {
     const value = app.get(".unknown__value");
     expect(value.attributes("aria-label")).toBe("Valeur de apiVersion dans Local");
     expect(value.attributes("type")).toBe("text");
-    const scopes = app.findAll<HTMLInputElement>('.unknown__scopes input[type="radio"]');
+    const scopes = app.findAll<HTMLInputElement>(".unknown .segments__input");
     expect(scopes.map((s) => s.element.checked)).toEqual([true, false]);
 
     // Saisir la valeur et changer de portée n'écrit rien.
@@ -161,7 +163,7 @@ describe("variables inconnues soulignées (5.1-b ter)", () => {
     expect(core.calls.find((c) => c.cmd === "variable_scope")?.args).toEqual({
       name: "apiToken",
     });
-    const scopes = app.findAll<HTMLInputElement>('.unknown__scopes input[type="radio"]');
+    const scopes = app.findAll<HTMLInputElement>(".unknown .segments__input");
     expect(scopes.map((s) => s.element.checked)).toEqual([false, true]);
     const value = app.get(".unknown__value");
     expect(value.attributes("type")).toBe("password");
@@ -204,14 +206,48 @@ describe("variables inconnues soulignées (5.1-b ter)", () => {
     expect(app.find(".editor__dot").exists()).toBe(false);
   });
 
-  it("liste, grisés, les en-têtes ajoutés par Arnod à l'envoi", async () => {
+  it("liste, grisés, les en-têtes ajoutés à l'envoi", async () => {
     ({ app } = await openOrder());
     await click(app, '[role="tab"]', "En-têtes");
-    const added = app.get('[aria-label="En-têtes ajoutés par Arnod à l\'envoi"]');
-    const names = added.findAll(".sent__name").map((n) => n.text());
+    const added = app.get('[aria-label="En-têtes ajoutés à l\'envoi"]');
+    const names = added.findAll(".added__name").map((n) => n.text());
     // Content-Type est saisi dans la requête : il remplace celui d'Arnod.
     expect(names).toEqual(["User-Agent", "Accept", "Content-Length", "Host"]);
-    expect(app.get(".stack").text()).toContain("Ajoutés à l'envoi · 4");
+    expect(app.get(".stack .caption").text().replace(/\s+/g, " ")).toBe("Ajoutés à l'envoi 4");
+  });
+
+  it("une seule liste avec ceux du projet ; redéfini par la requête, un en-tête n'y est plus", async () => {
+    ({ app } = await openProject((core) => {
+      const request = newRequest("Lister", {
+        headers: [{ name: "x-canal", value: "web", enabled: true, kind: "query", description: "" }],
+      });
+      request.inherited.headers = [
+        { name: "X-Canal", value: "api", source: "projet" },
+        { name: "X-Agence", value: "{{agence}}", source: "dossier Clients" },
+      ];
+      core.workbench.requests.set("Clients/lister.yml", request);
+    }));
+    await click(app, '[role="treeitem"]', "Lister");
+    await openEditorTab(app, "En-têtes");
+    await waitInput();
+    /** Ce que le projet et ses dossiers ajoutent : nom, valeur, origine. */
+    const inherited = () =>
+      app
+        ?.findAll(".added__row")
+        .filter((r) => r.get(".added__name").text().startsWith("X-"))
+        .map((r) => [
+          r.get(".added__name").text(),
+          r.get(".added__value code").text(),
+          r.get(".added__source").text(),
+        ]);
+    expect(inherited()).toEqual([["X-Agence", "{{agence}}", "dossier Clients"]]);
+    // Mis de côté, l'en-tête de la requête ne remplace plus celui du projet.
+    await app.get('[aria-label="Désactiver x-canal"]').setValue(false);
+    await flushPromises();
+    expect(inherited()).toEqual([
+      ["X-Canal", "api", "projet"],
+      ["X-Agence", "{{agence}}", "dossier Clients"],
+    ]);
   });
 });
 
@@ -220,7 +256,7 @@ describe("la requête en texte (5.1-b quater)", () => {
     let core;
     ({ app, core } = await openOrder());
     await click(app, '[role="tab"]', "En-têtes");
-    await click(app, ".pairs__mode", "Éditer en texte");
+    await click(app, ".pairs__mode");
 
     const area = app.get<HTMLTextAreaElement>(".pairs__textarea");
     expect(area.element.value).toBe("Content-Type: application/json\nX-Client: arnod-tests");
@@ -228,9 +264,14 @@ describe("la requête en texte (5.1-b quater)", () => {
     const lines = Array.from({ length: 10 }, (_, i) => `X-H${String(i)}: ${String(i)}`);
     await area.setValue(lines.join("\n"));
     await flushPromises();
-    await click(app, ".pairs__mode", "Revenir au tableau");
+    // Le même bouton revient au tableau : il porte son état (`aria-pressed`).
+    const mode = app.get(".pairs__mode");
+    expect(mode.attributes("aria-pressed")).toBe("true");
+    expect(mode.attributes("title")).toBe("Revenir au tableau");
+    await mode.trigger("click");
+    await flushPromises();
 
-    expect(app.findAll(".pairs__row")).toHaveLength(10);
+    expect(app.findAll(".pairs__row:not(.pairs__row--ready)")).toHaveLength(10);
     expect(core.calls.some((c) => c.cmd === "pairs_from_text")).toBe(true);
     const tab = app.findAll('[role="tab"]').find((t) => t.text().startsWith("En-têtes"));
     expect(tab?.get(".editor__badge").text()).toBe("10");
@@ -239,7 +280,7 @@ describe("la requête en texte (5.1-b quater)", () => {
   it("une ligne illisible est signalée et garde le texte", async () => {
     ({ app } = await openOrder());
     await click(app, '[role="tab"]', "En-têtes");
-    await click(app, ".pairs__mode", "Éditer en texte");
+    await click(app, ".pairs__mode");
     const area = app.get<HTMLTextAreaElement>(".pairs__textarea");
     await area.setValue("Accept: */*\n# X-Debug: true\nCache-Control no-cache");
     await flushPromises();
@@ -249,13 +290,13 @@ describe("la requête en texte (5.1-b quater)", () => {
     );
     expect(area.attributes("aria-invalid")).toBe("true");
     expect(app.get(".pairs__gutter-line--error").text()).toBe("3");
-    await click(app, ".pairs__mode", "Revenir au tableau");
+    await click(app, ".pairs__mode");
     // Toujours en texte : rien n'est perdu.
     expect(app.find(".pairs__textarea").exists()).toBe(true);
     await area.setValue("Accept: */*\n# X-Debug: true\nCache-Control: no-cache");
     await flushPromises();
-    await click(app, ".pairs__mode", "Revenir au tableau");
-    const rows = app.findAll(".pairs__row");
+    await click(app, ".pairs__mode");
+    const rows = app.findAll(".pairs__row:not(.pairs__row--ready)");
     expect(rows).toHaveLength(3);
     expect(rows[1]?.classes()).toContain("pairs__row--off");
   });
@@ -275,12 +316,12 @@ describe("la requête en texte (5.1-b quater)", () => {
       );
     }));
     await click(app, '[role="treeitem"]', "Lire");
-    await click(app, ".pairs__mode", "Éditer en texte");
+    await click(app, ".pairs__mode");
     const area = app.get<HTMLTextAreaElement>(".pairs__textarea");
     expect(area.element.value).toBe("page=1");
     await area.setValue("page=2\ntri=nom");
     await flushPromises();
-    await click(app, ".pairs__mode", "Revenir au tableau");
+    await click(app, ".pairs__mode");
     await new Promise((resolve) => setTimeout(resolve, 700));
     await flushPromises();
 
@@ -293,32 +334,35 @@ describe("la requête en texte (5.1-b quater)", () => {
     ]);
   });
 
-  it("</> et Ctrl+Maj+C copient la requête en cURL, jeton remplacé par $TOKEN", async () => {
+  it("RA2 : « Copier en cURL » du menu ⋯ et Ctrl+Maj+C copient aussitôt la commande, et la montrent", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     let core;
     ({ app, core } = await openOrder());
 
-    const button = app.get(".editor__curl-button");
-    expect(button.attributes("aria-label")).toBe("Copier la requête en cURL");
-    await button.trigger("click");
+    await click(app, ".editor__menu");
+    const entry = app.findAll('[role="menuitem"]').find((i) => i.text().includes("cURL"));
+    expect(entry?.text()).toBe("Copier en cURLCtrl+Maj+C");
+    await entry?.trigger("click");
     await flushPromises();
     const box = app.get('.curl[role="dialog"]');
     expect(box.text()).toContain("variables de Local");
     expect(box.get(".curl__command").text()).toContain("curl -X POST");
-    expect(writeText).not.toHaveBeenCalled();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("curl -X POST"));
+    expect(app.get(".toast__message").text()).toBe("✓ Requête copiée en cURL.");
     await box.trigger("keydown", { key: "Escape" });
     await flushPromises();
     expect(app.find(".curl").exists()).toBe(false);
-    // Échap rend le focus à « </> ».
-    expect(document.activeElement).toBe(button.element);
+    // Échap rend le focus à ⋯.
+    expect(document.activeElement).toBe(app.get(".editor__menu").element);
 
     await app
       .get(".editor__url")
       .trigger("keydown", { key: "C", code: "KeyC", ctrlKey: true, shiftKey: true });
     await flushPromises();
     expect(core.calls.filter((c) => c.cmd === "request_curl")).toHaveLength(2);
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("curl -X POST"));
+    expect(writeText).toHaveBeenCalledTimes(2);
     expect(app.find(".curl").exists()).toBe(true);
   });
 
@@ -344,7 +388,8 @@ describe("la requête en texte (5.1-b quater)", () => {
       );
     }));
     await click(app, '[role="treeitem"]', "Moi");
-    await click(app, ".editor__curl-button");
+    await click(app, ".editor__menu");
+    await click(app, '[role="menuitem"]', "Copier en cURL");
     expect(app.get(".curl__variable").text()).toBe("$TOKEN");
     expect(app.get(".curl__note").text()).toBe(
       "Le jeton est remplacé par $TOKEN : aucun secret ne quitte Arnod.",

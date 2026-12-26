@@ -14,7 +14,7 @@ import type { RequestDoc, Sent } from "@/types/ipc";
 import { cssValue } from "./css";
 import { newRequest, okOutcome } from "./fakeWorkbench";
 import type { AppWrapper } from "./mountApp";
-import { click, openProject } from "./workbench/helpers";
+import { click, openProject, openResponseTab } from "./workbench/helpers";
 
 let app: AppWrapper | undefined;
 
@@ -57,18 +57,18 @@ async function sent(): Promise<AppWrapper> {
   return opened.app;
 }
 
-describe("ligne d'état de la réponse (AM28, 5.1-b ; étude des parcours, X2)", () => {
-  it("statut en pastille, durée, taille, verdict, et l'environnement de l'envoi s'il diffère", async () => {
+describe("faits de l'envoi (AM28, 5.1-b ; étude des parcours, X2)", () => {
+  it("code en pastille, durée, taille, et l'environnement de l'envoi s'il diffère", async () => {
     app = await sent();
-    const status = app.get(".result__code");
-    expect(status.classes()).toContain("result__code--ok");
+    const code = app.get(".result__code");
+    expect(code.classes()).toContain("result__code--ok");
+    expect(code.text()).toBe("200 OK");
     // L'envoi est parti dans « Recette », l'environnement actif est « Local » : il est écrit.
-    expect(app.get(".result__env").text()).toBe("Recette");
+    expect(app.get(".received__sent").text()).toBe("Envoyée dans Recette");
     const file = "src/components/zones/ResultSide.vue";
     expect(cssValue(file, ".result__code", "border-radius")).toBe("var(--radius-md)");
     expect(cssValue(file, ".result__code--ok", "background")).toBe("var(--color-success-soft)");
     expect(cssValue(file, ".result__code--ko", "background")).toBe("var(--color-danger-soft)");
-    expect(cssValue(file, ".result__status", "flex-wrap")).toBe("wrap");
   });
 
   it("X2 : l'environnement de l'envoi n'est pas écrit quand c'est l'environnement actif", async () => {
@@ -80,17 +80,22 @@ describe("ligne d'état de la réponse (AM28, 5.1-b ; étude des parcours, X2)",
     await click(app, '[role="treeitem"]', "Lister");
     await click(app, "button", "Envoyer");
     await flushPromises();
-    expect(app.get(".result__status").text()).toContain("200 OK");
-    expect(app.find(".result__env").exists()).toBe(false);
+    expect(app.get(".result__facts").text()).toContain("200 OK");
+    expect(app.find(".received__sent").exists()).toBe(false);
   });
 });
 
 describe("onglet Envoyé (AM29, 5.1-h)", () => {
-  it("URL résolue, en-têtes, corps, puis variables avec leur source, et la note", async () => {
+  it("URL résolue, en-têtes, corps, puis variables avec leur source, sans aide permanente", async () => {
     app = await sent();
-    await click(app, '[role="tab"]', "Envoyé");
-    const titles = app.findAll(".sent__title").map((t) => t.text());
-    expect(titles.map((t) => t.split(" · ")[0])).toEqual([
+    await openResponseTab(app, "Envoyé");
+    expect(app.get(".sent__line").text()).toBe("POST https://recette.test/orders");
+    expect(app.findAll(".sent__headers .facts__row").map((r) => r.text())).toEqual([
+      "Content-Typeapplication/json",
+      "AuthorizationBearer ••••••••",
+    ]);
+    // Chaque section dit ce qu'elle liste ; une section sans rien n'est pas montrée.
+    expect(app.findAll(".sent__title").map((t) => t.text())).toEqual([
       "URL résolue",
       "En-têtes",
       "Corps envoyé",
@@ -104,7 +109,6 @@ describe("onglet Envoyé (AM29, 5.1-h)", () => {
       "7c1e2b04",
       "lea@example.com",
     ]);
-    expect(app.get(".sent").text()).toContain("Exactement ce qui est parti sur le réseau");
   });
 
   it("le découpage retrouve chaque valeur tirée, la plus longue d'abord", () => {
@@ -207,7 +211,7 @@ describe("assertion ou extraction depuis une valeur du corps (AM32, E4, 4.2-b bi
     // « + Assertion » d'abord, qui reçoit le focus, avec l'égalité tirée par le cœur.
     const assertion = pick.get(".body__pick-item");
     expect(document.activeElement).toBe(assertion.element);
-    expect(assertion.text().replace(/\s+/g, " ")).toBe("+ Assertion · égal à « cus_7 »");
+    expect(assertion.text().replace(/\s+/g, " ")).toBe("+ Assertion égal à « cus_7 »");
     // Le nom proposé vient de la place de la valeur ; il se modifie avant « Extraire ».
     const name = pick.get<HTMLInputElement>(".body__pick-name");
     expect(name.element.value).toBe("id");

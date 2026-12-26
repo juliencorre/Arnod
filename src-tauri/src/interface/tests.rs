@@ -113,7 +113,7 @@ fn r6_un_conflit_est_signale_avant_d_etre_remplace() {
         ShortcutConflict {
             keys: "Ctrl+J".into(),
             action: "togglePlacement".into(),
-            label: "Résultat dessous ou à côté".into(),
+            label: "Réponse dessous ou à côté".into(),
         }
     );
     // Rien n'a changé tant que « Remplacer » n'est pas choisi.

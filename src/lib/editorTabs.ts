@@ -1,7 +1,8 @@
 /**
- * Onglets de l'éditeur d'une requête (étude des parcours, X1, X9, révisé au § 12) : un ensemble
- * fixe par nature, dans un ordre fixe, puis « Plus ▾ » pour les onglets rares. Un onglet ne paraît
- * ni ne disparaît selon son contenu : vide, il est estompé. Affichage seulement (pur).
+ * Onglets de l'envoi d'une requête (docs/plan-requete-allegee.md, R3, RA3) : une rangée courte et
+ * fixe, puis « ⋯ » pour les sections qui servent moins souvent. Ce que lit la réponse (assertions,
+ * variables) est à côté d'elle ; quand la réponse a sa fenêtre, l'éditeur les garde. Un onglet ne
+ * paraît ni ne disparaît selon son contenu : vide, il est estompé. Affichage seulement (pur).
  */
 import type { HttpMethod, Protocol } from "@/types/ipc";
 
@@ -33,57 +34,47 @@ export const TAB_LABELS: Record<EditorTab, string> = {
   auth: "Auth",
   assertions: "Assertions",
   variables: "Variables",
-  docs: "Docs",
+  docs: "Documentation",
   settings: "Réglages",
   data: "Données",
   team: "Équipe",
 };
 
-const COMMON: EditorTab[] = ["params", "body", "headers", "auth", "assertions"];
+/** Ce que l'on envoie, selon le protocole (RA3) : le contenu d'abord, puis en-têtes et accès. */
+const SENT: Record<Protocol, EditorTab[]> = {
+  http: ["params", "headers", "body", "auth"],
+  graphql: ["query", "headers", "auth"],
+  websocket: ["connection", "headers", "auth"],
+  soap: ["envelope", "headers", "auth"],
+};
 
 /**
- * Onglets montrés et onglets de « Plus ▾ » d'une requête de nature `nature`. « Données » n'est
- * jamais proposé sur l'étape d'un test (T11) ; « Équipe » seulement pour un projet relié (`team`).
- * Une requête GraphQL (V3 lot A, GQ1) : Requête, En-têtes, Auth, Variables, Assertions ; une
- * connexion WebSocket (V3 lot C, 4.5-c) : Connexion, En-têtes, Auth, Variables, Assertions ;
- * une requête SOAP (V5, 4.3-f) : Enveloppe, En-têtes, Auth, Variables, Assertions.
+ * Onglets montrés et sections rangées sous « ⋯ » d'une requête de nature `nature`. « Données »
+ * ne concerne qu'une requête HTTP et n'est jamais proposé sur l'étape d'un test (T11) ; « Équipe »
+ * seulement pour un projet relié (`team`). `alone` : la réponse est dans sa propre fenêtre, ses
+ * assertions et ses variables se règlent alors ici (RA12).
  */
 export function editorTabs(
   nature: EditorNature,
-  team: boolean,
-  protocol: Protocol = "http",
+  options: { team: boolean; protocol?: Protocol; alone?: boolean },
 ): { shown: EditorTab[]; more: EditorTab[] } {
-  const last: EditorTab[] = team ? ["team"] : [];
-  if (protocol === "websocket") {
-    return {
-      shown: ["connection", "headers", "auth", "variables", "assertions"],
-      more: ["settings", "docs", ...last],
-    };
-  }
-  if (protocol === "soap") {
-    return {
-      shown: ["envelope", "headers", "auth", "variables", "assertions"],
-      more: ["settings", "docs", ...last],
-    };
-  }
-  if (protocol === "graphql") {
-    return {
-      shown: ["query", "headers", "auth", "variables", "assertions"],
-      more: ["settings", "docs", ...last],
-    };
-  }
-  switch (nature) {
-    case "endpoint":
-      return { shown: [...COMMON, "docs"], more: ["settings", "data", "variables", ...last] };
-    case "step":
-      return { shown: [...COMMON, "variables"], more: ["settings", "docs", ...last] };
-    case "request":
-      return { shown: [...COMMON, "variables"], more: ["settings", "data", "docs", ...last] };
-  }
+  const protocol = options.protocol ?? "http";
+  const shown = [...SENT[protocol]];
+  if (options.alone === true) shown.push("assertions", "variables");
+  const more: EditorTab[] = ["settings"];
+  if (protocol === "http" && nature !== "step") more.push("data");
+  more.push("docs");
+  if (options.team) more.push("team");
+  return { shown, more };
 }
 
 /** Méthodes qui portent un corps : l'éditeur s'ouvre sur « Corps ». */
 const WITH_BODY: HttpMethod[] = ["POST", "PUT", "PATCH"];
+
+/** La méthode porte un corps (RA4). */
+export function carriesBody(method: HttpMethod): boolean {
+  return WITH_BODY.includes(method);
+}
 
 /**
  * Onglet ouvert à défaut d'un choix gardé (X9) : Corps pour une méthode qui porte un corps,
@@ -94,5 +85,5 @@ export function defaultTab(method: HttpMethod, protocol: Protocol = "http"): Edi
   if (protocol === "graphql") return "query";
   if (protocol === "websocket") return "connection";
   if (protocol === "soap") return "envelope";
-  return WITH_BODY.includes(method) ? "body" : "params";
+  return carriesBody(method) ? "body" : "params";
 }

@@ -61,8 +61,8 @@ export const useSidebarStore = defineStore("sidebar", () => {
   }
 
   /**
-   * Ouvre la requête sur l'onglet « Assertions », une assertion ajoutée à compléter (2.3-f,
-   * AM42) ; servie par l'éditeur de la requête.
+   * Ouvre la requête sur les assertions de sa réponse, une assertion ajoutée à compléter (2.3-f,
+   * AM42) ; servie par `AssertionsEditor`.
    */
   async function openNewAssertion(projectId: string, path: string): Promise<void> {
     assertionFocus.value = requestKey(projectId, path);

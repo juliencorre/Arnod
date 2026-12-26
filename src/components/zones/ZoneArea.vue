@@ -7,7 +7,7 @@
  *
  * Lot F (docs/plan-mvp-f-onglets-clavier.md) : Ctrl+Tab et Ctrl+Maj+Tab parcourent
  * les onglets de la zone active dans l'ordre d'utilisation, liste affichée tant que
- * Ctrl est tenu (1.3-c) ; Ctrl+J met le résultat dessous ou à côté (1.4-j). Les
+ * Ctrl est tenu (1.3-c) ; Ctrl+J met la réponse dessous ou à côté (1.4-j). Les
  * touches sont lues par leur code (`event.code`), pour l'AZERTY.
  */
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";

@@ -12,7 +12,7 @@ import type { RequestDoc } from "@/types/ipc";
 import { cssValue } from "../css";
 import { newRequest, okOutcome } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "./helpers";
+import { click, openProject, openResponseTab } from "./helpers";
 
 let app: AppWrapper | undefined;
 
@@ -149,7 +149,7 @@ describe("extractions (4.2-b bis)", () => {
       );
     }));
     await click(app, '[role="treeitem"]', "Créer");
-    await click(app, ".editor__tab", "Variables");
+    await openResponseTab(app, "Variables");
     await click(app, "button", "+ Variable");
     await app.get(".vars__name").setValue("client.id");
     await app.findAll(".vars__input")[1]?.setValue("body.id");
@@ -158,7 +158,9 @@ describe("extractions (4.2-b bis)", () => {
     expect(saved?.extractions).toEqual([
       { name: "client.id", source: "body.id", enabled: true, scope: "runtime" },
     ]);
-    expect(app.get(".editor__tab[aria-selected='true']").text()).toBe("Variables 1");
+    // R6 : l'onglet « Variables » ne porte pas de compteur : la liste se lit dessous.
+    expect(app.get(".result__tab[aria-selected='true']").text()).toBe("Variables");
+    expect(app.findAll(".vars__row")).toHaveLength(1);
     // « Utilisée par » liste les requêtes qui lisent la variable.
     await flushPromises();
     expect(app.get(".vars__users").text()).toContain("Lire");
@@ -195,20 +197,20 @@ describe("extractions (4.2-b bis)", () => {
     await click(app, '[role="treeitem"]', "Créer");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    await click(app, ".editor__tab", "Variables");
+    await openResponseTab(app, "Variables");
     expect(app.get(".vars__value").text()).toBe("cus_7");
 
-    await click(app, ".result__tab", "Envoyé");
+    await openResponseTab(app, "Envoyé");
     const sent = app.get(".sent");
     expect(sent.get(".sent__url").text()).toBe("https://api.test/clients");
     expect(sent.get(".sent__body").text()).toContain('"ref": "7c1e2b04');
-    expect(sent.text()).toContain("Valeurs tirées à cet envoi · 2");
-    expect(sent.text()).toContain("Variables utilisées · 1");
+    expect(sent.findAll('[aria-label="Valeurs tirées"] li')).toHaveLength(2);
+    expect(sent.findAll('[aria-label="Variables utilisées"] li')).toHaveLength(1);
     // « Garder » : une extraction de la valeur envoyée, nommée d'après sa place (VD3).
     await click(app, ".sent__keep");
     expect(app.get(".sent__kept").text()).toBe("gardée : ref");
     expect(app.findAll(".sent__keep")).toHaveLength(0);
-    await click(app, ".editor__tab", "Variables");
+    await openResponseTab(app, "Variables");
     expect(app.findAll(".vars__name").map((i) => (i.element as HTMLInputElement).value)).toEqual([
       "client.id",
       "ref",
@@ -221,18 +223,19 @@ describe("modifié, pas encore envoyé (écart 4.2-b)", () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Lister");
-    expect(app.find(".editor__unsent").exists()).toBe(false);
+    expect(app.find(".editor__notice").exists()).toBe(false);
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    expect(app.find(".editor__unsent").exists()).toBe(false);
+    expect(app.find(".editor__notice").exists()).toBe(false);
 
     await app.get(".editor__url").setValue("{{baseUrl}}/autre");
-    // X1 : dans la ligne de titre, à la place de « ✓ Enregistré ».
-    expect(app.get(".editor__title .editor__unsent").text()).toContain("Modifié depuis l'envoi");
-    expect(app.find(".editor__saved").exists()).toBe(false);
-    await click(app, ".editor__unsent button", "Revenir à la version envoyée");
+    // R7 : dans la ligne de titre, seulement quand c'est le cas.
+    const notice = app.get(".editor__title .editor__notice--unsent");
+    expect(notice.findAll("span:not([aria-hidden])")[0]?.text()).toBe("Modifié depuis l'envoi");
+    expect(notice.get("button").text()).toBe("Revenir à la version envoyée");
+    await click(app, ".editor__notice button", "Revenir");
     expect((app.get(".editor__url").element as HTMLInputElement).value).toBe("{{baseUrl}}/clients");
-    expect(app.find(".editor__unsent").exists()).toBe(false);
+    expect(app.find(".editor__notice").exists()).toBe(false);
     await waitAutosave();
     expect((core.workbench.requests.get("Clients/lister.yml") as RequestDoc).url).toBe(
       "{{baseUrl}}/clients",

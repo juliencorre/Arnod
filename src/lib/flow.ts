@@ -189,7 +189,7 @@ export function seconds(ms: number): string {
 }
 
 /** Adresse d'une requête sans `{{baseUrl}}` en tête : « /customers/{{client.id}} ». */
-export function requestPath(request: StepView): string {
+export function requestPath(request: Pick<StepView, "url">): string {
   return request.url.replace(/^\{\{\s*baseUrl\s*\}\}/, "") || request.url;
 }
 

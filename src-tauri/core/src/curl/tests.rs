@@ -425,6 +425,19 @@ fn r10_requete_de_la_maquette() {
     assert!(!text.contains("s3cret"));
 }
 
+/// `docs/plan-requete-allegee.md`, R1.
+#[test]
+fn ra4_un_corps_vide_se_copie_sans_donnees() {
+    let mut request = Request::new("t");
+    request.method = Method::Post;
+    request.url = "https://api.test/orders".to_owned();
+    request.body = Body::raw(BodyKind::Json, "");
+    assert_eq!(
+        render::command(&request, &vars(&[], &[])).unwrap(),
+        "curl -X POST 'https://api.test/orders'"
+    );
+}
+
 #[test]
 fn r10_secrets_basic_cle_et_variables_inconnues() {
     let mut request = Request::new("t");

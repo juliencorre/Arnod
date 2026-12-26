@@ -49,7 +49,7 @@ describe("Fichiers modifiés hors d'Arnod (lot I)", () => {
     await flushPromises();
 
     expect(app.get<HTMLInputElement>(".editor__url").element.value).toBe("{{baseUrl}}/v2/clients");
-    expect(app.get(".editor__saved").text()).toContain("Rechargé depuis le disque");
+    expect(app.get(".editor__notice--reloaded").text()).toBe("⟳ Rechargé depuis le disque");
   });
 
   it("ferme l'onglet d'une requête supprimée, avec une notification", async () => {

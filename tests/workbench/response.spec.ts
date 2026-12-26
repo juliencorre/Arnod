@@ -1,6 +1,8 @@
 /**
- * Corps de la réponse (`docs/plan-mvp-a-reponse.md`, écran 5.1-b bis) : format, aperçu, copier,
- * enregistrer, effacer, filtre JSONPath et vérification tirée d'un résultat, clavier compris.
+ * Réponse reçue (`docs/plan-mvp-a-reponse.md`, `docs/plan-requete-allegee.md` RA6, RA7 ; écran
+ * 5.1-b bis) : corps, en-têtes, aperçu ; filtrer et copier dans la barre, le reste sous ⋯ (format,
+ * retour à la ligne, enregistrer, effacer) ; filtre JSONPath et assertion tirée d'un résultat,
+ * clavier compris ; onglets de la réponse, envoi en cours.
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
@@ -15,7 +17,7 @@ import type { FakeCore } from "../fakeCore";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import { okOutcome } from "../fakeWorkbench";
 import type { AppWrapper } from "../mountApp";
-import { click, openProject } from "./helpers";
+import { click, openProject, openResponseTab, responseAction, showResponsePart } from "./helpers";
 
 const ORDER =
   '{"id":"ord_8F2kQ","items":[{"sku":"TSH-BLU-M","qty":2},{"sku":"MUG-NOIR","qty":1}],"total":47.82}';
@@ -70,31 +72,53 @@ async function sent(
 
 async function filter(expression: string): Promise<void> {
   if (!app) throw new Error("application non montée");
-  // Étude des parcours (E3) : le filtre s'ouvre par l'entonnoir de la barre du corps.
+  // Étude des parcours (E3) : le filtre s'ouvre par l'entonnoir de la barre de la réponse.
   if (!app.find(".filter__input").exists()) {
-    await click(app, '.body__tool[aria-label="Filtrer en JSONPath"]');
+    await click(app, '.received__tool[aria-label="Filtrer en JSONPath"]');
   }
   await app.get(".filter__input").setValue(expression);
   await new Promise((resolve) => setTimeout(resolve, FILTER_DEBOUNCE_MS + 30));
   await flushPromises();
 }
 
+/** Formats du ⋯ de la réponse, tels qu'écrits ; le choisi entre crochets. */
+async function formats(): Promise<string[]> {
+  if (!app) throw new Error("application non montée");
+  await click(app, ".received__more");
+  const items = app.findAll('.received [role="menuitemradio"]').map((i) => {
+    const text = i.text().replace(/^✓\s*/, "");
+    return i.attributes("aria-checked") === "true" ? `[${text}]` : text;
+  });
+  await click(app, ".received__more");
+  return items;
+}
+
+/** Libellés des parties de la réponse, et la choisie. */
+function parts(): { all: string[]; chosen: string | undefined } {
+  const items = app?.findAll(".received__bar .segments__item") ?? [];
+  const text = (item: (typeof items)[number]) => item.text().replace(/\s+/g, " ");
+  return {
+    all: items.map(text),
+    chosen: items.filter((i) => (i.get("input").element as HTMLInputElement).checked).map(text)[0],
+  };
+}
+
 describe("corps de la réponse (5.1-b bis)", () => {
-  it("met en forme le JSON détecté, numéroté, et change de format (R1, R2)", async () => {
+  it("met en forme le JSON détecté, numéroté, et change de format par ⋯ (R1, R2)", async () => {
     let core;
     ({ app, core } = await sent());
-    const select = app.get<HTMLSelectElement>('select[aria-label="Format du corps"]');
-    expect(select.element.value).toBe("json");
+    expect(parts()).toEqual({ all: ["Corps", "En-têtes 1"], chosen: "Corps" });
+    expect(await formats()).toEqual(["[JSONdétecté]", "XML", "HTML", "Texte brut"]);
     expect(app.findAll(".code__line").length).toBeGreaterThan(3);
     expect(app.get(".code").text()).toContain('"sku": "TSH-BLU-M"');
 
-    await select.setValue("text");
-    await flushPromises();
+    await responseAction(app, "Texte brut");
     const render = core.calls.filter((c) => c.cmd === "response_render").at(-1);
     expect(render?.args.format).toBe("text");
     expect(app.findAll(".code__line")).toHaveLength(1);
-    // L'aperçu ne rend qu'un corps HTML.
-    expect(app.get(".body__bar [role='switch']").attributes("disabled")).toBeDefined();
+    expect(await formats()).toEqual(["JSONdétecté", "XML", "HTML", "[Texte brut]"]);
+    // L'aperçu ne rend qu'un corps HTML : la partie n'existe pas pour les autres.
+    expect(parts().all).toEqual(["Corps", "En-têtes 1"]);
   });
 
   it("montre un HTML en aperçu, sans script (R4)", async () => {
@@ -102,15 +126,34 @@ describe("corps de la réponse (5.1-b bis)", () => {
       "<html><head><script>alert(1)</script></head><body><h1>Panne</h1><p>Réessayez.</p></body></html>",
       "text/html",
     ));
-    expect(app.get<HTMLSelectElement>('select[aria-label="Format du corps"]').element.value).toBe(
-      "html",
-    );
-    await app.get(".body__bar [role='switch']").trigger("click");
-    await flushPromises();
+    expect(await formats()).toContain("[HTMLdétecté]");
+    expect(parts().all).toEqual(["Corps", "En-têtes 1", "Aperçu"]);
+    await showResponsePart(app, "Aperçu");
     const preview = app.get(".preview");
     expect(preview.get("h1").text()).toBe("Panne");
     expect(preview.find("script").exists()).toBe(false);
     expect(preview.text()).not.toContain("alert");
+    // Le filtre lit du JSON : pas d'entonnoir ici.
+    expect(app.find('[aria-label="Filtrer en JSONPath"]').exists()).toBe(false);
+    await showResponsePart(app, "Corps");
+    expect(app.find(".preview").exists()).toBe(false);
+    expect(app.get(".response .code").text()).toContain("<h1>");
+  });
+
+  it("un filtre gardé d'un corps JSON ne passe pas devant l'aperçu d'une page (R4)", async () => {
+    let core;
+    ({ app, core } = await sent());
+    await filter("$.items[*].sku");
+    // Le même envoi rend une page d'erreur : « Corps » garde le filtre, l'aperçu n'en a pas.
+    respond(core, "<h1>Panne</h1>", "text/html");
+    await app.get(".editor__line").trigger("submit");
+    await flushPromises();
+    expect(app.find(".response .filter").exists()).toBe(true);
+    await showResponsePart(app, "Aperçu");
+    expect(app.get(".preview").text()).toBe("Panne");
+    expect(app.find(".response .filter").exists()).toBe(false);
+    await showResponsePart(app, "Corps");
+    expect((app.get(".filter__input").element as HTMLInputElement).value).toBe("$.items[*].sku");
   });
 
   it("filtre en JSONPath et surligne les valeurs ; Entrée passe au suivant (R5)", async () => {
@@ -124,7 +167,7 @@ describe("corps de la réponse (5.1-b bis)", () => {
     const marks = app.findAll(".tok--match");
     expect(marks.map((m) => m.text())).toEqual(['"TSH-BLU-M"', '"MUG-NOIR"']);
     expect(app.get(".tok--current").text()).toBe('"TSH-BLU-M"');
-    expect(app.get(".filter__target").text()).toBe("sur body.items[0].sku");
+    expect(app.get(".filter__target").text()).toBe("body.items[0].sku");
 
     await app.get(".filter__input").trigger("keydown", { key: "Enter" });
     expect(app.get(".tok--current").text()).toBe('"MUG-NOIR"');
@@ -141,7 +184,7 @@ describe("corps de la réponse (5.1-b bis)", () => {
     await app.get(".filter__input").trigger("keydown", { key: "Escape" });
     await flushPromises();
     expect(app.find(".filter").exists()).toBe(false);
-    const funnel = app.get('.body__tool[aria-label="Filtrer en JSONPath"]');
+    const funnel = app.get('.received__tool[aria-label="Filtrer en JSONPath"]');
     expect(document.activeElement).toBe(funnel.element);
     expect(funnel.attributes("aria-pressed")).toBe("false");
   });
@@ -149,7 +192,7 @@ describe("corps de la réponse (5.1-b bis)", () => {
   it("E3, X3 : le filtre est derrière l'entonnoir, sans ligne d'aide permanente", async () => {
     ({ app } = await sent());
     expect(app.find(".filter").exists()).toBe(false);
-    const funnel = app.get('.body__tool[aria-label="Filtrer en JSONPath"]');
+    const funnel = app.get('.received__tool[aria-label="Filtrer en JSONPath"]');
     expect(funnel.attributes("title")).toBe("Filtrer en JSONPath (Ctrl+F)");
     await funnel.trigger("click");
     await flushPromises();
@@ -239,7 +282,7 @@ describe("corps de la réponse (5.1-b bis)", () => {
   it("enregistre le corps dans un fichier choisi par le cœur (R8)", async () => {
     let core;
     ({ app, core } = await sent());
-    await click(app, 'button[aria-label="Enregistrer le corps dans un fichier…"]');
+    await responseAction(app, "Enregistrer le corps dans un fichier…");
     expect(core.calls.find((c) => c.cmd === "response_save")?.args).toEqual({
       body: ORDER,
       name: "Créer",
@@ -250,14 +293,14 @@ describe("corps de la réponse (5.1-b bis)", () => {
 
     // Annulé dans le sélecteur : rien n'est signalé.
     core.response.savePath = null;
-    await click(app, 'button[aria-label="Enregistrer le corps dans un fichier…"]');
+    await responseAction(app, "Enregistrer le corps dans un fichier…");
     expect(core.calls.filter((c) => c.cmd === "response_save")).toHaveLength(2);
   });
 
   it("efface la réponse affichée (R9)", async () => {
     let core;
     ({ app, core } = await sent());
-    await click(app, 'button[aria-label="Effacer la réponse"]');
+    await responseAction(app, "Effacer la réponse");
     expect(core.calls.find((c) => c.cmd === "response_clear")?.args).toMatchObject({
       path: "Clients/creer.yml",
     });
@@ -277,61 +320,105 @@ describe("corps de la réponse (5.1-b bis)", () => {
   it("le retour à la ligne ne change ni les données ni les numéros de ligne", async () => {
     ({ app } = await sent());
     const code = app.get(".code");
-    const toggle = app.get('[aria-label="Retour à la ligne automatique"]');
     const before = code.text();
-    expect(toggle.attributes("aria-pressed")).toBe("true");
+    const checked = async (): Promise<string | undefined> => {
+      if (!app) return undefined;
+      await click(app, ".received__more");
+      const item = app.findAll('.received [role="menuitemcheckbox"]')[0];
+      const state = item?.attributes("aria-checked");
+      await click(app, ".received__more");
+      return state;
+    };
+    expect(await checked()).toBe("true");
     expect(code.classes()).toContain("code--wrap");
-    await toggle.trigger("click");
-    expect(toggle.attributes("aria-pressed")).toBe("false");
+    await responseAction(app, "Retour à la ligne");
+    expect(await checked()).toBe("false");
     expect(code.classes()).not.toContain("code--wrap");
     expect(code.text()).toBe(before);
   });
 
-  it("les actions du corps se jouent au clavier", async () => {
+  it("R4 : filtrer et copier dans la barre, le reste sous ⋯ ; tout se joue au clavier", async () => {
     ({ app } = await sent());
-    const tools = app.findAll(".body__tool");
+    const tools = app.findAll(".received__tool");
     expect(tools.map((t) => t.attributes("aria-label"))).toEqual([
-      "Retour à la ligne automatique",
       "Filtrer en JSONPath",
       "Copier le corps",
-      "Enregistrer le corps dans un fichier…",
-      "Effacer la réponse",
+      "Plus d'actions sur la réponse",
     ]);
     for (const tool of tools) expect(tool.element.tagName).toBe("BUTTON");
     expect(app.get(".code").attributes("tabindex")).toBe("0");
-  });
-});
-
-describe("onglets du résultat (5.1-b ; étude des parcours, X2)", () => {
-  it("X2 : une rangée, Corps … Historique puis « Plus ▾ » et les icônes ; compteurs en pastille (DE7)", async () => {
-    ({ app } = await sent());
-    const tabs = app.findAll(".result__tab").map((t) => t.text().replace(/\s+/g, " "));
-    expect(tabs).toEqual(["Corps", "En-têtes", "Assertions 1", "Envoyé", "Historique"]);
-    expect(app.findAll(".result__badge").map((b) => b.text())).toEqual(["1"]);
-    // Une seule rangée : plus de « Réponse | Réponses attendues » ni d'horloge.
-    expect(app.findAll('[role="tablist"][aria-label="Résultat"]')).toHaveLength(1);
-    expect(app.find(".side__tab").exists()).toBe(false);
-    expect(app.find('[aria-label="Historique des envois"]').exists()).toBe(false);
-    // « Plus ▾ » puis les icônes de l'onglet, au bout de la même rangée.
-    const bar = app.get(".result__bar");
-    expect(bar.find(".result__more").exists()).toBe(true);
-    expect(bar.find('[aria-label="Ouvrir le résultat dans une fenêtre"]').exists()).toBe(true);
-    await click(app, ".result__more");
-    expect(app.findAll('[role="menu"] [role^="menuitem"]').map((i) => i.text())).toEqual([
-      "Chronologie",
-      "Garder comme réponse attendue",
+    await click(app, ".received__more");
+    expect(app.findAll('.received [role^="menuitem"]').map((i) => i.text())).toEqual([
+      "✓JSONdétecté",
+      "XML",
+      "HTML",
+      "Texte brut",
+      "✓Retour à la ligne",
+      "Enregistrer le corps dans un fichier…",
+      "Effacer la réponse",
     ]);
   });
 
-  it("X9 : l'onglet du résultat est gardé pour la requête au retour sur son onglet", async () => {
+  it("sous « En-têtes », ⋯ ne garde que ce qui y vaut", async () => {
     ({ app } = await sent());
-    await click(app, ".result__tab", "En-têtes");
+    await showResponsePart(app, "En-têtes");
+    expect(app.findAll(".received__headers .facts__row").map((r) => r.text())).toEqual([
+      "content-typeapplication/json",
+    ]);
+    expect(app.findAll(".received__tool").map((t) => t.attributes("aria-label"))).toEqual([
+      "Plus d'actions sur la réponse",
+    ]);
+    await click(app, ".received__more");
+    expect(app.findAll('.received [role^="menuitem"]').map((i) => i.text())).toEqual([
+      "Enregistrer le corps dans un fichier…",
+      "Effacer la réponse",
+    ]);
+  });
+});
+
+describe("onglets de la réponse (5.1-b ; RA6)", () => {
+  it("R3 : Réponse, Assertions, Variables, puis ⋯ ; code, durée et taille au bout de la rangée", async () => {
+    ({ app } = await sent());
+    const tabs = app.findAll(".result__tab").map((t) => t.text().replace(/\s+/g, " "));
+    expect(tabs).toEqual(["Réponse", "Assertions ✓ 11 réussie", "Variables"]);
+    // Compteur en pastille (DE7), sa phrase pour un lecteur d'écran.
+    expect(app.findAll(".result__badge").map((b) => b.text())).toEqual(["✓ 1"]);
+    expect(app.findAll('[role="tablist"][aria-label="Réponse"]')).toHaveLength(1);
+    const bar = app.get(".result__bar");
+    const facts = bar.get(".result__facts");
+    expect(facts.text().replace(/\s+/g, " ")).toBe("201 Created32 ms97 o");
+    expect(facts.attributes("title")).toBe("201 Created · 32 ms · 97 o");
+    // R4 : les vues moins lues, garder la réponse, puis sa place.
+    await click(app, ".result__more");
+    expect(app.findAll('[role="menu"] [role^="menuitem"]').map((i) => i.text())).toEqual([
+      "Envoyé",
+      "Chronologie",
+      "Historique1",
+      "Garder comme réponse attendue",
+      "Mettre la réponse dessousCtrl+J",
+      "Ouvrir la réponse dans une fenêtre",
+    ]);
+  });
+
+  it("une vue choisie dans ⋯ rejoint la rangée, le focus dessus, et la quitte avec un autre onglet", async () => {
+    ({ app } = await sent());
+    await openResponseTab(app, "Envoyé");
+    const labels = () => app?.findAll(".result__tab").map((t) => t.text().split(" ")[0]);
+    expect(labels()).toEqual(["Réponse", "Assertions", "Variables", "Envoyé"]);
+    const chosen = app.get('.result__tab[aria-selected="true"]');
+    expect(chosen.text()).toBe("Envoyé");
+    expect(document.activeElement).toBe(chosen.element);
+    await openResponseTab(app, "Réponse");
+    expect(labels()).toEqual(["Réponse", "Assertions", "Variables"]);
+  });
+
+  it("X9 : l'onglet de la réponse est gardé pour la requête au retour sur son onglet", async () => {
+    ({ app } = await sent());
+    await openResponseTab(app, "Chronologie");
     await click(app, '[role="treeitem"]', "Santé");
+    expect(app.get('.result__tab[aria-selected="true"]').text()).toBe("Réponse");
     await click(app, '[role="treeitem"]', "Créer");
-    const selected = app
-      .findAll(".result__tab")
-      .find((t) => t.attributes("aria-selected") === "true");
-    expect(selected?.text()).toBe("En-têtes");
+    expect(app.get('.result__tab[aria-selected="true"]').text()).toBe("Chronologie");
   });
 
   it("5.1-a : pendant l'envoi, le temps écoulé sur la ligne d'état, la rangée reste", async () => {
@@ -351,8 +438,13 @@ describe("onglets du résultat (5.1-b ; étude des parcours, X2)", () => {
       vi.advanceTimersByTime(800);
       await flushPromises();
       expect(app.get(".result__elapsed").text()).toBe("0,8 s");
-      expect(app.findAll(".result__tab").length).toBeGreaterThan(3);
-      expect(app.get(".response").text()).toContain("Envoi en cours…");
+      // R6 : la rangée ne change pas pendant l'envoi ; « Réponse » montre où en est l'envoi.
+      expect(app.findAll(".result__tab").map((t) => t.text().split(" ")[0])).toEqual([
+        "Réponse",
+        "Assertions",
+        "Variables",
+      ]);
+      expect(app.get(".response .timeline__total").text()).toBe("Écoulé0,8 s");
       editor.sending = false;
       await flushPromises();
       expect(app.find(".result__elapsed").exists()).toBe(false);
@@ -374,8 +466,7 @@ describe("onglets du résultat (5.1-b ; étude des parcours, X2)", () => {
       if (!editor) throw new Error("éditeur absent");
       editor.sending = true;
       await flushPromises();
-      await click(app, ".result__more");
-      await click(app, '[role="menuitemradio"]', "Chronologie");
+      await openResponseTab(app, "Chronologie");
       const rows = () =>
         app
           ?.findAll(".timeline__row")
@@ -427,13 +518,13 @@ describe("onglets du résultat (5.1-b ; étude des parcours, X2)", () => {
 
   it("la liste des assertions ne s'affiche que sous son onglet", async () => {
     ({ app } = await sent());
-    expect(app.find(".checks__list").exists()).toBe(false);
-    await click(app, ".result__tab", "En-têtes");
-    expect(app.find(".checks__list").exists()).toBe(false);
-    await click(app, ".result__tab", "Envoyé");
-    expect(app.find(".checks__list").exists()).toBe(false);
-    await click(app, ".result__tab", "Assertions");
-    expect(app.find(".checks__list").exists()).toBe(true);
+    expect(app.find(".assertions__list").exists()).toBe(false);
+    await showResponsePart(app, "En-têtes");
+    expect(app.find(".assertions__list").exists()).toBe(false);
+    await openResponseTab(app, "Envoyé");
+    expect(app.find(".assertions__list").exists()).toBe(false);
+    await openResponseTab(app, "Assertions");
+    expect(app.find(".assertions__list").exists()).toBe(true);
   });
 
   it("un cookie reçu ajoute sa note sous les en-têtes, sans la liste des assertions", async () => {
@@ -446,8 +537,9 @@ describe("onglets du résultat (5.1-b ; étude des parcours, X2)", () => {
     await click(app, '[role="treeitem"]', "Créer");
     await app.get(".editor__line").trigger("submit");
     await flushPromises();
-    await click(app, ".result__tab", "En-têtes");
+    await showResponsePart(app, "En-têtes");
     expect(app.get(".response").text()).toContain("Les cookies reçus rejoignent");
-    expect(app.find(".checks__list").exists()).toBe(false);
+    expect(app.get(".received__kept").text()).toBe("gardé");
+    expect(app.find(".assertions__list").exists()).toBe(false);
   });
 });

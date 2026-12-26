@@ -62,8 +62,8 @@ function Tree(): (VNode | string)[] {
 </script>
 
 <template>
-  <div class="preview" role="tabpanel" aria-label="Aperçu du corps HTML" tabindex="0">
-    <!-- Contenu de l'onglet « Corps » (ResponsePanel), focalisable pour défiler au clavier. -->
+  <div class="preview" role="region" aria-label="Aperçu du corps HTML" tabindex="0">
+    <!-- Focalisable pour défiler au clavier. -->
     <Tree />
   </div>
 </template>
@@ -71,7 +71,6 @@ function Tree(): (VNode | string)[] {
 <style scoped>
 .preview {
   min-height: 6rem;
-  padding: 0.75rem 1rem;
   overflow: auto;
   overflow-wrap: anywhere;
   color: var(--color-text);

@@ -182,7 +182,7 @@ describe("Préférences → Raccourcis (1.6-f bis)", () => {
     await openSection(app, "Raccourcis");
     await capture(app, "Copier en cURL", "KeyJ", { ctrlKey: true });
     const alert = row(app, "Copier en cURL").get(".shortcuts__conflict");
-    expect(alert.text()).toContain("Ctrl+J est déjà pris par « Résultat dessous ou à côté ».");
+    expect(alert.text()).toContain("Ctrl+J est déjà pris par « Réponse dessous ou à côté ».");
     expect(core.interface.overrides.size).toBe(0);
     await click(app, ".shortcuts__conflict button", "Annuler");
     expect(app.find(".shortcuts__conflict").exists()).toBe(false);
@@ -191,11 +191,11 @@ describe("Préférences → Raccourcis (1.6-f bis)", () => {
     await capture(app, "Copier en cURL", "KeyJ", { ctrlKey: true });
     await click(app, ".shortcuts__conflict button", "Remplacer");
     expect(row(app, "Copier en cURL").get(".shortcuts__keys").text()).toBe("Ctrl+J");
-    expect(row(app, "Résultat dessous ou à côté").get(".shortcuts__keys").text()).toBe("Aucun");
+    expect(row(app, "Réponse dessous ou à côté").get(".shortcuts__keys").text()).toBe("Aucun");
 
     await click(app, ".shortcuts button", "Rétablir les raccourcis par défaut");
     expect(row(app, "Copier en cURL").get(".shortcuts__keys").text()).toBe("Ctrl+Maj+C");
-    expect(row(app, "Résultat dessous ou à côté").get(".shortcuts__keys").text()).toBe("Ctrl+J");
+    expect(row(app, "Réponse dessous ou à côté").get(".shortcuts__keys").text()).toBe("Ctrl+J");
   });
 
   it("Échap annule l'attente ; une combinaison réservée est refusée et expliquée", async () => {

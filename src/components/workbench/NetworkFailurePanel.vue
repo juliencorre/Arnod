@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Échec réseau expliqué (5.1-i), sous l'onglet « Erreur » du résultat : la cause en clair, ce qui
+ * Échec réseau expliqué (5.1-i), à la place de la réponse : la cause en clair, ce qui
  * n'est pas parti, les faits utiles (serveur, autorité, validité, empreinte, proxy, délai) et ce
  * qu'on peut faire (lot H, docs/plan-mvp-h-reseau-auth.md, R5 à R7).
  *
