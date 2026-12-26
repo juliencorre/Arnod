@@ -7,8 +7,8 @@
  */
 import { computed, ref } from "vue";
 
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MenuButton from "@/components/ui/MenuButton.vue";
 import TestTransferDialog from "@/components/workbench/TestTransferDialog.vue";
 import TrialFilingDialog from "@/components/workbench/TrialFilingDialog.vue";
 import { useContractsStore } from "@/stores/contracts";
@@ -55,19 +55,15 @@ async function onSelect(id: string): Promise<void> {
 </script>
 
 <template>
-  <BaseMenu
+  <MenuButton
     v-if="link"
+    class="trial-filing"
+    label="Ranger"
+    :spoken="`Ranger l'essai ${editor?.draft?.name ?? ''}`"
     :items="items"
-    :label="`Ranger l'essai ${editor?.draft?.name ?? ''}`"
-    align="end"
+    small
     @select="onSelect"
-  >
-    <template #trigger="{ attrs }">
-      <button v-bind="attrs" type="button" class="trial-filing">
-        Ranger <span class="trial-filing__caret" aria-hidden="true">▾</span>
-      </button>
-    </template>
-  </BaseMenu>
+  />
   <TestTransferDialog v-if="open === 'test'" open :editor-key="editorKey" @close="open = null" />
   <TrialFilingDialog
     v-if="open === 'project' && editor && contract"
@@ -77,36 +73,3 @@ async function onSelect(id: string): Promise<void> {
     @close="open = null"
   />
 </template>
-
-<style scoped>
-/* Bouton secondaire de la ligne de titre (2.2-a), à la hauteur de la pastille d'environnement. */
-.trial-filing {
-  display: inline-flex;
-  flex: none;
-  gap: 0.375rem;
-  align-items: center;
-  min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-text);
-  background-color: var(--color-surface);
-  cursor: pointer;
-}
-
-.trial-filing:hover {
-  background-color: var(--color-chip);
-}
-
-.trial-filing:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.trial-filing__caret {
-  font-size: var(--text-caption);
-  color: var(--color-muted);
-}
-</style>

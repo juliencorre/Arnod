@@ -77,6 +77,36 @@ export function isVisible(
   return target !== undefined && condition.in.includes(fieldValue(target, values));
 }
 
+/** D'où vient une nature, pour l'aide de l'essai. */
+export function originNote(nature: StepNature): string {
+  const { engine, name, version } = nature;
+  if (nature.origin === "catalog") {
+    const isolated = engine.kind === "wasm" ? ", moteur WASM isolé" : "";
+    return `${name} vient du catalogue des étapes (${nature.publisher}, ${version}${isolated}).`;
+  }
+  const motor = engine.kind === "wasm" ? "WASM" : engine.id;
+  return `${name} est intégrée à Arnod (moteur ${motor}, version ${version}).`;
+}
+
+/** L'essai passe par un serveur SSH : SFTP, ou un traitement lancé sur un serveur. */
+function usesSsh(nature: StepNature, values: Record<string, string>): boolean {
+  if (nature.engine.kind === "wasm") return false;
+  if (nature.engine.id === "ssh") return true;
+  const where = nature.form.find((field) => field.key === "where");
+  return nature.engine.id === "batch" && where !== undefined
+    ? fieldValue(where, values) === "Un serveur SSH"
+    : false;
+}
+
+/** Ce que l'essai d'une nature du catalogue laisse derrière lui ; rien à dire des autres. */
+export function trialNote(nature: StepNature, values: Record<string, string>): string | null {
+  if (nature.origin !== "catalog") return null;
+  const kept = "L'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.";
+  return usesSsh(nature, values)
+    ? `La clé du serveur est vérifiée, et retenue à la première connexion. ${kept}`
+    : kept;
+}
+
 /** Règle de reconnaissance, en clair. */
 export function ruleLabel(rule: StepRule): string {
   switch (rule.kind) {

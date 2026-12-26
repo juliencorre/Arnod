@@ -10,8 +10,8 @@
  */
 import { computed } from "vue";
 
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import FactsList from "@/components/ui/FactsList.vue";
+import MoreMenu from "@/components/ui/MoreMenu.vue";
 import { operatorLabel, scalarText } from "@/lib/assertions";
 import { DETACH, PLACE, placementItems } from "@/lib/resultTabs";
 import { formatCombo } from "@/lib/shortcuts";
@@ -80,37 +80,25 @@ function onMore(id: string): void {
           ›
         </button>
       </p>
-      <BaseMenu
+      <MoreMenu
         v-if="items.length > 0"
+        edge
         :items="items"
         label="Place de la réponse"
-        align="end"
         @select="onMore"
-      >
-        <template #trigger="{ attrs }">
-          <button
-            v-bind="attrs"
-            type="button"
-            class="case__more"
-            aria-label="Place de la réponse"
-            title="Place de la réponse"
-          >
-            ⋯
-          </button>
-        </template>
-      </BaseMenu>
+      />
     </div>
     <div class="case__panel">
       <template v-if="preview">
-        <h3 class="case__label">Requête du cas</h3>
+        <h3 class="caption case__label">Requête du cas</h3>
         <code class="case__url"
           ><b>{{ preview.method }}</b> {{ preview.url }}</code
         >
-        <h3 class="case__label">Valeurs du cas</h3>
+        <h3 class="caption case__label">Valeurs du cas</h3>
         <FactsList class="case__values" :facts="preview.values" />
       </template>
       <template v-if="assertions.length > 0">
-        <h3 class="case__label">Assertions</h3>
+        <h3 class="caption case__label">Assertions</h3>
         <ul class="case__assertions">
           <li v-for="assertion in assertions" :key="assertion.id">
             <code>{{ assertion.target }}</code>
@@ -159,12 +147,11 @@ function onMore(id: string): void {
   color: var(--color-text);
 }
 
-.case__arrow,
-.case__more {
+.case__arrow {
   display: inline-grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-md);
@@ -176,13 +163,7 @@ function onMore(id: string): void {
   cursor: pointer;
 }
 
-.case__more {
-  width: var(--control-sm);
-  height: var(--control-sm);
-  color: var(--color-muted);
-}
-
-:is(.case__arrow:not(:disabled), .case__more):is(:hover, [aria-expanded="true"]) {
+.case__arrow:not(:disabled):is(:hover, [aria-expanded="true"]) {
   color: var(--color-text);
   background-color: var(--color-chip);
 }
@@ -192,7 +173,7 @@ function onMore(id: string): void {
   cursor: default;
 }
 
-:is(.case__arrow, .case__more):focus-visible {
+.case__arrow:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
@@ -209,10 +190,6 @@ function onMore(id: string): void {
 
 .case__label {
   margin: 0.5rem 0 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
 }
 
 .case__label:first-child {

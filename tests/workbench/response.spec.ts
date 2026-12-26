@@ -339,7 +339,7 @@ describe("corps de la réponse (5.1-b bis)", () => {
 
   it("R4 : filtrer et copier dans la barre, le reste sous ⋯ ; tout se joue au clavier", async () => {
     ({ app } = await sent());
-    const tools = app.findAll(".received__tool");
+    const tools = app.findAll(".received__tools button");
     expect(tools.map((t) => t.attributes("aria-label"))).toEqual([
       "Filtrer en JSONPath",
       "Copier le corps",
@@ -365,7 +365,7 @@ describe("corps de la réponse (5.1-b bis)", () => {
     expect(app.findAll(".received__headers .facts__row").map((r) => r.text())).toEqual([
       "content-typeapplication/json",
     ]);
-    expect(app.findAll(".received__tool").map((t) => t.attributes("aria-label"))).toEqual([
+    expect(app.findAll(".received__tools button").map((t) => t.attributes("aria-label"))).toEqual([
       "Plus d'actions sur la réponse",
     ]);
     await click(app, ".received__more");
@@ -382,7 +382,7 @@ describe("onglets de la réponse (5.1-b ; RA6)", () => {
     const tabs = app.findAll(".result__tab").map((t) => t.text().replace(/\s+/g, " "));
     expect(tabs).toEqual(["Réponse", "Assertions ✓ 11 réussie", "Variables"]);
     // Compteur en pastille (DE7), sa phrase pour un lecteur d'écran.
-    expect(app.findAll(".result__badge").map((b) => b.text())).toEqual(["✓ 1"]);
+    expect(app.findAll(".result__tab .tab-row__count").map((b) => b.text())).toEqual(["✓ 1"]);
     expect(app.findAll('[role="tablist"][aria-label="Réponse"]')).toHaveLength(1);
     const bar = app.get(".result__bar");
     const facts = bar.get(".result__facts");

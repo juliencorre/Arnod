@@ -1,16 +1,17 @@
 <script setup lang="ts">
 /**
- * Page d'un workspace (docs/plan-accueil-du-projet.md, PA9 ; 1.1-a à a ter) : sa couleur, son nom et
- * le nombre de ses projets, puis « ⋯ » et le seul bouton plein, « + Nouveau projet » (R5) ; les
- * cartes de ses projets dessous. « Renommer » (« ⋯ » ou F2) se fait sur place (W7).
+ * Page d'un workspace (docs/plan-accueil-du-projet.md, PA9 ; 1.1-a à a ter) : sa couleur, son nom,
+ * modifiable sur place comme celui de toute page (W7), et le nombre de ses projets, puis « ⋯ » et le
+ * seul bouton plein, « + Nouveau projet » (R5) ; les cartes de ses projets dessous.
  */
-import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
+import { computed, nextTick, useId, useTemplateRef } from "vue";
 
 import ProjectCard from "@/components/projects/ProjectCard.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import ColorDot from "@/components/ui/ColorDot.vue";
+import EditableTitle from "@/components/ui/EditableTitle.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MoreMenu from "@/components/ui/MoreMenu.vue";
 import { useGuard } from "@/composables/useGuard";
 import { useProjectActions } from "@/composables/useProjectActions";
 import { countLabel } from "@/lib/format";
@@ -27,10 +28,7 @@ const imports = useImportStore();
 const guard = useGuard();
 const { addExistingProject } = useProjectActions();
 const titleId = useId();
-const renameId = useId();
-const renameErrorId = useId();
-const renameInput = useTemplateRef<HTMLInputElement>("renameInput");
-const more = useTemplateRef<HTMLButtonElement>("more");
+const name = useTemplateRef<InstanceType<typeof EditableTitle>>("name");
 
 const workspace = computed(() => catalog.workspaceById(props.workspaceId));
 const projects = computed(() => catalog.projectsOf(props.workspaceId));
@@ -54,97 +52,53 @@ function onMenu(id: string): void {
   else if (id === "import") imports.open(null, props.workspaceId);
 }
 
+// --- Renommer (« ⋯ », F2 ou un clic sur le nom) ------------------------------------------------
+
+async function startRename(): Promise<void> {
+  // Le menu rend d'abord le focus à « ⋯ ».
+  await nextTick();
+  name.value?.focus();
+}
+
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key !== "F2" || renaming.value) return;
+  if (event.key !== "F2") return;
   event.preventDefault();
   void startRename();
 }
 
-const renaming = ref(false);
-const newName = ref("");
-const renameError = ref<string | null>(null);
-
-async function startRename(): Promise<void> {
-  newName.value = workspace.value?.name ?? "";
-  renameError.value = null;
-  renaming.value = true;
-  await nextTick();
-  renameInput.value?.focus();
-  renameInput.value?.select();
-}
-
-/** Le champ disparaît avec le focus, qui revient à « ⋯ », d'où il est venu. */
-function endRename(): void {
-  renaming.value = false;
-  more.value?.focus();
-}
-
-async function saveRename(): Promise<void> {
-  try {
-    await catalog.renameWorkspace(props.workspaceId, newName.value);
-    endRename();
-  } catch (error) {
-    renameError.value = error instanceof Error ? error.message : String(error);
-    renameInput.value?.focus();
-  }
+function rename(to: string): void {
+  guard(async () => {
+    try {
+      await catalog.renameWorkspace(props.workspaceId, to);
+    } catch (error) {
+      name.value?.reset();
+      throw error;
+    }
+  });
 }
 </script>
 
 <template>
   <section v-if="workspace" class="workspace-home" :aria-labelledby="titleId" @keydown="onKeydown">
     <header class="workspace-home__header">
-      <form
-        v-if="renaming"
-        class="rename"
-        novalidate
-        @submit.prevent="saveRename"
-        @keydown.esc.prevent="endRename"
-      >
-        <label :for="renameId" class="visually-hidden">Nouveau nom du workspace</label>
-        <input
-          :id="renameId"
-          ref="renameInput"
-          v-model="newName"
-          class="rename__input"
-          type="text"
-          autocomplete="off"
-          :aria-invalid="renameError !== null"
-          :aria-describedby="renameError ? renameErrorId : undefined"
-        />
-        <BaseButton type="submit" variant="primary">Enregistrer</BaseButton>
-        <BaseButton @click="endRename">Annuler</BaseButton>
-        <p v-if="renameError" :id="renameErrorId" class="rename__error" role="alert">
-          {{ renameError }}
-        </p>
-      </form>
-      <div v-show="!renaming" class="workspace-home__heading">
+      <div class="workspace-home__heading">
         <h1 :id="titleId" class="workspace-home__title">
           <ColorDot :color="workspace.color" />
-          {{ workspace.name }}
+          <EditableTitle
+            ref="name"
+            class="workspace-home__name"
+            :name="workspace.name"
+            label="Nom du workspace"
+            @commit="rename"
+          />
         </h1>
         <p v-if="projects.length > 0" class="workspace-home__summary">
           {{ countLabel(projects.length, "projet", "projets") }}
         </p>
       </div>
       <div class="workspace-home__actions">
-        <BaseMenu :items="menu" :label="menuLabel" align="end" @select="onMenu">
-          <template #trigger="{ attrs }">
-            <button
-              v-bind="attrs"
-              ref="more"
-              type="button"
-              class="workspace-home__more"
-              :aria-label="menuLabel"
-              :title="menuLabel"
-            >
-              ⋯
-            </button>
-          </template>
-        </BaseMenu>
-        <BaseButton
-          :variant="renaming ? 'secondary' : 'primary'"
-          @click="dialogs.openNewProject(workspace.id)"
-        >
+        <MoreMenu class="workspace-home__more" :items="menu" :label="menuLabel" @select="onMenu" />
+        <BaseButton variant="primary" @click="dialogs.openNewProject(workspace.id)">
           + Nouveau projet
         </BaseButton>
       </div>
@@ -199,13 +153,16 @@ async function saveRename(): Promise<void> {
 .workspace-home__title {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.375rem;
   min-width: 0;
   margin: 0;
-  overflow-wrap: anywhere;
   font-size: var(--text-display);
   font-weight: 600;
   line-height: 1.25;
+}
+
+.workspace-home__title .workspace-home__name {
+  font-size: inherit;
 }
 
 .workspace-home__summary {
@@ -220,60 +177,6 @@ async function saveRename(): Promise<void> {
   align-self: flex-start;
   gap: 0.5rem;
   margin-left: auto;
-}
-
-.workspace-home__more {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--control-sm);
-  min-height: var(--control-sm);
-  padding: 0 0.25rem;
-  border: 0;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body-large);
-  line-height: 1;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.workspace-home__more:is(:hover, [aria-expanded="true"]) {
-  color: var(--color-text);
-  background-color: var(--color-chip);
-}
-
-.rename {
-  display: flex;
-  flex: 1 1 12rem;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.rename__input {
-  min-width: 0;
-  padding: 0.375rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-display);
-  font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-surface);
-}
-
-.rename__input[aria-invalid="true"] {
-  border-color: var(--color-danger);
-}
-
-.rename__error {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: var(--text-body);
-  color: var(--color-danger);
 }
 
 .workspace-home__grid {

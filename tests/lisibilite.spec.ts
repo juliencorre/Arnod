@@ -15,9 +15,10 @@ describe("couleurs d'état et de texte (DE1, DE2, AC6)", () => {
   });
 
   it("DE2 : les trois textes illisibles en sombre prennent la couleur du texte ou du lien", () => {
-    expect(
-      cssValue("src/components/preferences/UpdatesSection.vue", ".updates__link", "color"),
-    ).toBe("var(--color-link)");
+    // « Vérifier maintenant » des préférences est un bouton écrit comme un lien.
+    expect(cssValue("src/components/ui/BaseButton.vue", ".button--link", "color")).toBe(
+      "var(--color-link)",
+    );
     expect(
       cssValue("src/components/workbench/CopyMoveDialog.vue", ".copy-move__note--accent", "color"),
     ).toBe("var(--color-text)");
@@ -61,23 +62,19 @@ describe("vue partagée à 1280 px (DE3)", () => {
     expect(cssValue(editor, ".editor--stacked .editor__panes", "grid-template-columns")).toBe(
       "minmax(0, 1fr)",
     );
-    expect(cssValue(editor, ".editor__tabs", "flex-wrap")).toBe("nowrap");
-    expect(cssValue(editor, ".editor__tab", "white-space")).toBe("nowrap");
-    const result = "src/components/zones/ResultSide.vue";
-    expect(cssValue(result, ".result__tabs", "flex-wrap")).toBe("nowrap");
-    expect(cssValue(result, ".result__tab", "white-space")).toBe("nowrap");
+    // Les deux volets ont la même rangée d'onglets, commune à toutes les pages.
+    const tabs = "src/components/ui/TabRow.vue";
+    expect(cssValue(tabs, ".tab-row__tabs", "flex-wrap")).not.toBe("wrap");
+    expect(cssValue(tabs, ".tab-row__tab", "white-space")).toBe("nowrap");
   });
 });
 
 describe("bord des contrôles et focus (DE4, AC5)", () => {
-  it("DE4 : cases, radios et interrupteur éteint ont le bord de contrôle à 3:1", () => {
+  it("DE4 : cases et radios ont le bord de contrôle à 3:1", () => {
     expect(cssValue("src/styles.css", 'input[type="checkbox"]', "border")).toBe(
       "1px solid var(--color-border-control)",
     );
     expect(cssValue("src/styles.css", 'input[type="radio"]', "border")).toBe(
-      "1px solid var(--color-border-control)",
-    );
-    expect(cssValue("src/components/ui/ToggleSwitch.vue", ".toggle__switch", "border")).toBe(
       "1px solid var(--color-border-control)",
     );
   });

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * Zone (F1 à F3, F8, F14) : ses onglets de contenu, ses outils (◫ diviser,
- * ⧉ ouvrir dans une fenêtre, ⤢ agrandir) et l'onglet actif.
+ * Zone (F1 à F3, F8, F14) : ses onglets de contenu et l'onglet actif. Diviser et ouvrir dans une
+ * fenêtre sont dans le menu de l'onglet (docs/plan-meme-barre.md, MB6) ; ⤢ agrandit la zone, quand
+ * il y en a plusieurs.
  *
  * Un onglet glissé sur la zone l'ouvre à droite (bord droit), en dessous
  * (bord bas) ou dans la zone (centre) ; glissé hors de la fenêtre, il devient
@@ -80,6 +81,7 @@ const activeTab = computed(
 );
 const full = computed(() => windows.zones.length >= 4);
 const single = computed(() => windows.zones.length === 1);
+const maximized = computed(() => windows.maximizedZone === props.zone.id);
 
 const info = useTabInfo();
 
@@ -513,10 +515,12 @@ const welcome = computed(
               >
               <span v-if="info(tab).dirty" class="zone__dirty" aria-label="modifiée">●</span>
             </button>
+            <!-- À la souris : au clavier, Suppr, le menu de l'onglet ou Ctrl+W ferment. -->
             <button
               type="button"
               class="zone__close"
               tabindex="-1"
+              aria-hidden="true"
               :aria-label="`Fermer ${info(tab).name}`"
               @click="actions.close(tab.id)"
             >
@@ -546,38 +550,17 @@ const welcome = computed(
           </template>
         </BaseMenu>
       </div>
-      <div class="zone__tools">
-        <button
-          type="button"
-          class="zone__tool"
-          aria-label="Diviser à droite"
-          title="Diviser à droite"
-          :disabled="full || zone.tabs.length < 2 || activeTab === null"
-          @click="activeTab && actions.split(zone.id, activeTab.id, 'right')"
-        >
-          ◫
-        </button>
-        <button
-          type="button"
-          class="zone__tool"
-          aria-label="Ouvrir la zone dans une fenêtre"
-          title="Ouvrir la zone dans une fenêtre (Ctrl+Maj+O)"
-          @click="actions.detachZone(zone.id)"
-        >
-          ⧉
-        </button>
-        <button
-          v-if="!single || windows.maximizedZone === zone.id"
-          type="button"
-          class="zone__tool"
-          :aria-label="windows.maximizedZone === zone.id ? 'Rétablir la zone' : 'Agrandir la zone'"
-          :aria-pressed="windows.maximizedZone === zone.id"
-          :title="windows.maximizedZone === zone.id ? 'Rétablir la zone' : 'Agrandir la zone'"
-          @click="windows.toggleMaximize(zone.id)"
-        >
-          ⤢
-        </button>
-      </div>
+      <button
+        v-if="!single || maximized"
+        type="button"
+        class="zone__tool"
+        :aria-label="maximized ? 'Rétablir la zone' : 'Agrandir la zone'"
+        :aria-pressed="maximized"
+        :title="maximized ? 'Rétablir la zone' : 'Agrandir la zone'"
+        @click="windows.toggleMaximize(zone.id)"
+      >
+        ⤢
+      </button>
     </header>
 
     <div
@@ -733,9 +716,7 @@ const welcome = computed(
           tab
           :project-id="activeTab.content.projectId"
         />
-        <div v-else class="zone__run">
-          <RunPanel :project-id="activeTab.content.projectId" />
-        </div>
+        <RunPanel v-else :key="activeTab.id" :project-id="activeTab.content.projectId" />
       </template>
       <ProjectHome v-else-if="welcome && projectId" :key="projectId" :project-id="projectId" />
       <p v-else class="zone__empty">
@@ -854,7 +835,7 @@ const welcome = computed(
   display: flex;
   flex: none;
   align-items: center;
-  max-width: 14rem;
+  max-width: 18rem;
   margin-block: 0.375rem;
   /* La gouttière fait partie de la largeur mesurée par fitTabs. */
   border-left: 0.375rem solid transparent;
@@ -1059,7 +1040,7 @@ const welcome = computed(
 }
 
 .zone__badge {
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
   color: var(--color-muted);
 }
 
@@ -1093,22 +1074,20 @@ const welcome = computed(
 }
 
 .zone__dirty {
-  font-size: 0.625rem; /* impeccable-disable-line design-system-font-size: glyphe ● de modification (exception R1 à R8) */
-  color: var(--color-accent);
+  font-size: var(--text-caption);
 }
 
 /* × sur l'onglet actif ; sur un autre, au survol ou au focus seulement (1.3-a, Q1). */
 .zone__close {
   flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   margin-right: 0.25rem;
   border-radius: var(--radius-md);
   border: none;
   font: inherit;
-  font-size: 1rem; /* impeccable-disable-line design-system-font-size: glyphe × de fermeture (exception R1 à R8) */
-  color: var(--color-subtle);
+  font-size: var(--text-body-large);
   background: none;
   cursor: pointer;
   opacity: 0;
@@ -1125,19 +1104,13 @@ const welcome = computed(
   background: var(--color-chip);
 }
 
-.zone__tools {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.125rem;
-  padding: 0 0.375rem;
-}
-
 .zone__tool {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 1.625rem;
-  height: 1.625rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  margin: 0 0.375rem;
   border: none;
   border-radius: var(--radius-md);
   font: inherit;
@@ -1147,14 +1120,9 @@ const welcome = computed(
   cursor: pointer;
 }
 
-.zone__tool:hover:not(:disabled) {
+.zone__tool:hover {
   color: var(--color-text);
   background: var(--color-chip);
-}
-
-.zone__tool:disabled {
-  cursor: default;
-  color: var(--color-subtle);
 }
 
 .zone__tool[aria-pressed="true"] {
@@ -1168,11 +1136,6 @@ const welcome = computed(
   flex: 1;
   min-height: 0;
   overflow: auto;
-}
-
-.zone__run {
-  flex: 1;
-  padding: 1rem 1.25rem;
 }
 
 .zone__empty {

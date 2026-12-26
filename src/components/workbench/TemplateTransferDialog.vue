@@ -96,9 +96,9 @@ async function submit(): Promise<void> {
     @close="emit('close')"
   >
     <form class="transfer-template" novalidate @submit.prevent="submit">
-      <label :for="ids.name" class="transfer-template__label">Nom du template</label>
+      <label :for="ids.name">Nom du template</label>
       <input :id="ids.name" v-model="name" class="transfer-template__input" autocomplete="off" />
-      <label :for="ids.place" class="transfer-template__label">Ranger dans</label>
+      <label :for="ids.place">Ranger dans</label>
       <input
         :id="ids.place"
         v-model="place"
@@ -142,23 +142,6 @@ async function submit(): Promise<void> {
   flex-direction: column;
   gap: 0.5rem;
   width: min(32rem, 80vw);
-}
-
-/* Libellé d'un champ : texte secondaire, petite taille (composant Field). */
-.transfer-template__label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.transfer-template__input {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 .transfer-template__input:focus-visible {

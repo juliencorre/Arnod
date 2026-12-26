@@ -39,7 +39,12 @@ describe("Authentification Windows (AU3)", () => {
     const user = fields.find((f) => f.element.labels?.[0]?.textContent === "Identifiant");
     const password = fields.find((f) => f.element.labels?.[0]?.textContent === "Mot de passe");
     await user?.setValue("jdupont");
+    // En clair, le mot de passe partirait dans le fichier de l'équipe : la fenêtre le dit alors.
+    expect(dialog.find(".note").exists()).toBe(false);
+    await password?.setValue("Secret-42");
+    expect(dialog.get(".note").text()).toContain("En clair, ce secret part dans le fichier");
     await password?.setValue("{{motDePasse}}");
+    expect(dialog.find(".note").exists()).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));
     await flushPromises();
     const saved = core.calls.filter((c) => c.cmd === "project_auth_save").at(-1);

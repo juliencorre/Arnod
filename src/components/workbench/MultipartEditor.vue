@@ -2,7 +2,8 @@
 /**
  * Formulaire multipart (docs/plan-v3.md, lot B, 4.5-b) : Champ, Type (texte ou fichier), Valeur,
  * et une ligne prête à la saisie au bout (docs/plan-requete-allegee.md, R5). Un fichier glissé sur
- * le formulaire ajoute une partie fichier ; il est copié dans `fichiers/` du projet (R2).
+ * le formulaire ajoute une partie fichier ; il est copié dans `fichiers/` du projet (R2), et une
+ * notification le dit.
  */
 import { onBeforeUnmount, ref, toRaw } from "vue";
 
@@ -85,12 +86,15 @@ function onDrop(event: DragEvent): void {
   if (dropped.length === 0) return;
   event.preventDefault();
   guard(async () => {
+    const copied: string[] = [];
     for (const file of dropped) {
       const stored = await uploads.drop(props.projectId, file);
-      if (!alive) return;
+      copied.push(stored.name);
+      if (!alive) break;
       const base = file.name.replace(/\.[^.]*$/, "");
       parts.value = [...parts.value, part(true, base, stored.path)];
     }
+    uploads.announce(copied);
   });
 }
 </script>
@@ -174,9 +178,6 @@ function onDrop(event: DragEvent): void {
         @click="remove(row.index)"
       />
     </div>
-    <p class="multipart__hint">
-      Un fichier glissé ici est copié dans le dossier « fichiers » du projet, partagé avec l'équipe.
-    </p>
   </div>
 </template>
 
@@ -232,7 +233,6 @@ function onDrop(event: DragEvent): void {
   min-width: 0;
   min-height: var(--control-sm);
   padding: 0.1875rem 0.5rem;
-  border-color: var(--color-border);
   font-family: var(--font-mono);
 }
 
@@ -240,11 +240,5 @@ function onDrop(event: DragEvent): void {
   min-width: 0;
   min-height: var(--control-sm);
   padding-left: 0.5rem;
-}
-
-.multipart__hint {
-  margin: 0.25rem 0 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 </style>

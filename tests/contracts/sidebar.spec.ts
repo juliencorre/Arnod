@@ -256,7 +256,7 @@ describe("agir sur une requête liée (RC5, R6)", () => {
       "Renommer",
       "Dupliquer",
       "Copier ou déplacer…",
-      "Mettre à la corbeille",
+      "Supprimer",
     ]);
     // Flèche vers le bas jusqu'à l'entrée, puis Entrée.
     const index = labels.indexOf(item);
@@ -294,7 +294,7 @@ describe("agir sur une requête liée (RC5, R6)", () => {
     const opened = lastOpened(core) as { content: { path: string } };
     expect(opened.content.path).not.toBe("Petstore/animaux/a-lister.yml");
 
-    await action("Deuxième page", "Mettre à la corbeille");
+    await action("Deuxième page", "Supprimer");
     expect(core.calls.find((c) => c.cmd === "tree_batch")?.args).toMatchObject({
       paths: ["Petstore/animaux/b-page-2.yml"],
       action: { kind: "delete", permanent: false },
@@ -306,7 +306,7 @@ describe("agir sur une requête liée (RC5, R6)", () => {
   it("un contrat mis à la corbeille rend ses requêtes au référentiel (R6)", async () => {
     await setup();
     await press('[aria-label="Actions pour le contrat Petstore"]');
-    await click(wrapper(), '[role="menuitem"]', "Mettre à la corbeille");
+    await click(wrapper(), '[role="menuitem"]', "Supprimer");
     expect(wrapper().find(".contract-row").exists()).toBe(false);
     expect(testItems().some((t) => t.includes("Petstore"))).toBe(true);
   });

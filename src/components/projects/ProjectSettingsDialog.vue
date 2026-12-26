@@ -5,21 +5,24 @@
  * au coffre de l'environnement, le fichier n'en garde que la référence ; le jeton de
  * l'environnement est obtenu et renouvelé seul (lot H, docs/plan-mvp-h-reseau-auth.md).
  * L'environnement du secret et du jeton se choisit dans la fenêtre (carte « Jeton », S14),
- * l'actif d'abord ; l'explication est derrière le « ? » de cette carte (X3).
+ * l'actif d'abord ; l'explication est derrière le « ? » de cette carte (X3). « Critères de sortie »
+ * (6.5-a) est l'autre onglet, son aide au bout de la rangée.
  * Les réglages s'enregistrent seuls, comme une requête (ER2) : fermer enregistre d'abord ce qui
  * attend, et un échec garde la fenêtre ouverte.
  */
 import { computed, ref, useId, watch } from "vue";
 
+import ExitCriteriaSettings from "@/components/campaigns/ExitCriteriaSettings.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
 import SaveState from "@/components/ui/SaveState.vue";
-import ExitCriteriaSettings from "@/components/campaigns/ExitCriteriaSettings.vue";
+import TabRow from "@/components/ui/TabRow.vue";
+import type { RowTab } from "@/components/ui/tabs";
 import AuthEditor from "@/components/workbench/AuthEditor.vue";
 import { useAutosave } from "@/composables/useAutosave";
 import { authLabel, formatClock } from "@/lib/auth";
 import { envSwatch } from "@/lib/environments";
-import { onTablistKeydown } from "@/lib/tablist";
 import { countLabel } from "@/lib/format";
 import { useCatalogStore } from "@/stores/catalog";
 import { useNetworkStore } from "@/stores/network";
@@ -33,14 +36,22 @@ const workbench = useWorkbenchStore();
 const toasts = useToastStore();
 const secretId = useId();
 const environmentId = useId();
-const helpId = useId();
 
 const projectId = computed(() => network.projectSettings?.projectId ?? null);
 /** Onglet affiché (6.5-a : « Critères de sortie »). */
-const tab = computed(() => network.projectSettings?.tab ?? "auth");
+type SettingsTab = "auth" | "criteria";
+const TABS: readonly RowTab<SettingsTab>[] = [
+  { id: "auth", label: "Authentification" },
+  { id: "criteria", label: "Critères de sortie" },
+];
+const tab = computed<SettingsTab>({
+  get: () => network.projectSettings?.tab ?? "auth",
+  set: (next) => void showTab(next),
+});
 const criteriaPanel = ref<{ flush: () => Promise<boolean> } | null>(null);
 
-async function showTab(next: "auth" | "criteria"): Promise<void> {
+/** Ce qui attend dans l'onglet quitté est enregistré d'abord ; un échec y reste. */
+async function showTab(next: SettingsTab): Promise<void> {
   const settings = network.projectSettings;
   if (!settings || settings.tab === next) return;
   if (settings.tab === "criteria" && criteriaPanel.value && !(await criteriaPanel.value.flush()))
@@ -72,8 +83,6 @@ const environmentColor = computed(() => {
   const env = workbench.environments[id]?.environments.find((e) => e.name === environment.value);
   return env ? envSwatch(env.color) : null;
 });
-/** Aide de la carte « Jeton », derrière son « ? » (X3). */
-const helpOpen = ref(false);
 const view = computed(() => network.projectAuth);
 
 /** Brouillon de l'authentification, repris de la vue renvoyée par le cœur. */
@@ -194,33 +203,23 @@ async function chooseEnvironment(event: Event): Promise<void> {
     @close="close"
   >
     <div class="settings">
-      <div
-        role="tablist"
-        aria-label="Réglages du projet"
-        class="settings__tabs"
-        @keydown="onTablistKeydown"
-      >
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'auth'"
-          :tabindex="tab === 'auth' ? 0 : -1"
-          class="settings__tab"
-          @click="showTab('auth')"
+      <TabRow v-model="tab" label="Réglages du projet" :tabs="TABS" tab-class="settings__tab">
+        <HelpButton
+          v-if="tab === 'criteria'"
+          class="settings__help"
+          label="Aide sur les critères de sortie"
         >
-          Authentification
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'criteria'"
-          :tabindex="tab === 'criteria' ? 0 : -1"
-          class="settings__tab"
-          @click="showTab('criteria')"
-        >
-          Critères de sortie
-        </button>
-      </div>
+          <p>
+            Le modèle du projet : chaque nouvelle validation le reprend et peut l'ajuster pour elle.
+            Les critères se calculent sur la dernière exécution de campagne de l'environnement de
+            décision.
+          </p>
+          <p>
+            Quand un critère n'est pas atteint, « Validée » n'est pas proposée : la décision est «
+            avec réserves » ou « refusée », et les écarts deviennent des réserves.
+          </p>
+        </HelpButton>
+      </TabRow>
       <div v-if="tab === 'criteria' && projectId" role="tabpanel" class="settings__criteria">
         <ExitCriteriaSettings ref="criteriaPanel" :project-id="projectId" />
       </div>
@@ -253,23 +252,24 @@ async function chooseEnvironment(event: Event): Promise<void> {
           >
             <div class="settings__card-head">
               <h3 id="token-title" class="settings__card-title">Jeton</h3>
-              <!-- X3 : l'explication derrière un « ? », à droite du titre, ouverte au clavier. -->
-              <button
-                type="button"
-                class="settings__help"
-                aria-label="Aide sur le jeton et le secret client"
-                :aria-expanded="helpOpen"
-                :aria-controls="helpId"
-                @click="helpOpen = !helpOpen"
-              >
-                ?
-              </button>
+              <HelpButton label="Aide sur le jeton et le secret client">
+                <p>
+                  Les valeurs viennent de l'environnement choisi : chaque environnement a son URL,
+                  son identifiant, son secret et son jeton.
+                </p>
+                <p v-if="draft.oauth2.flow === 'authorizationCode'">
+                  Connexion dans votre navigateur, par « Se connecter… » ; le jeton se renouvelle
+                  ensuite par son jeton de rafraîchissement.
+                </p>
+                <p v-else>
+                  Le jeton est demandé au premier envoi, puis renouvelé avant son expiration.
+                </p>
+                <p>
+                  Le secret saisi va au coffre de ce poste, jamais dans le projet ; le jeton reste
+                  en mémoire sur ce poste et n'apparaît que masqué.
+                </p>
+              </HelpButton>
             </div>
-            <p v-show="helpOpen" :id="helpId" class="settings__muted settings__small">
-              Les valeurs viennent de l'environnement choisi : chaque environnement a son URL, son
-              identifiant, son secret et son jeton. Le secret saisi va au coffre de ce poste, jamais
-              dans le projet ; le jeton reste sur ce poste et n'apparaît que masqué.
-            </p>
             <div class="settings__env-field">
               <label :for="environmentId">Environnement :</label>
               <!-- La pastille et la liste passent ensemble à la ligne si le nom ne tient pas. -->
@@ -369,35 +369,12 @@ async function chooseEnvironment(event: Event): Promise<void> {
   gap: 1rem;
 }
 
-.settings__tabs {
-  display: flex;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.settings__tab {
-  min-height: var(--control-md);
-  padding: 0.375rem 0.75rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  font: inherit;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.settings__tab[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
-  font-weight: 600;
-  color: var(--color-text);
+.settings__help {
+  margin-left: auto;
 }
 
 .settings__criteria {
   max-width: 44rem;
-}
-
-.settings__tab:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 
 .settings__body {
@@ -420,28 +397,9 @@ async function chooseEnvironment(event: Event): Promise<void> {
   min-width: 0;
 }
 
-.settings__secret label {
-  color: var(--color-muted);
-}
-
-.settings__secret input {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
-}
-
 .settings__muted {
   margin: 0;
   color: var(--color-muted);
-}
-
-.settings__small {
-  font-size: var(--text-small);
 }
 
 .settings__side {
@@ -465,34 +423,6 @@ async function chooseEnvironment(event: Event): Promise<void> {
   align-items: center;
 }
 
-/* « ? » à droite d'un titre (X3) : cible de 24 px, ouvert au clavier. */
-.settings__help {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
-  background-color: var(--color-surface);
-  cursor: pointer;
-}
-
-.settings__help[aria-expanded="true"] {
-  border-color: var(--color-border-control);
-  color: var(--color-text);
-}
-
-.settings__help:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
 .settings__env-field {
   display: flex;
   flex-wrap: wrap;
@@ -511,8 +441,6 @@ async function chooseEnvironment(event: Event): Promise<void> {
 
 .settings__env-field label {
   flex: none;
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .settings__swatch {

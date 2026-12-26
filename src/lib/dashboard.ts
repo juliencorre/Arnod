@@ -2,6 +2,7 @@
  * Affichage du tableau de bord de la recette (docs/plan-v8.md, lot B). Pur : le cœur calcule
  * réussites, couvertures, catégories et instables ; ici on ne fait qu'écrire et filtrer.
  */
+import type { StateTone } from "@/components/ui/stateTag";
 import type {
   DashboardVersionState,
   EnvOutcome,
@@ -15,6 +16,13 @@ export const STATE_LABELS: Record<DashboardVersionState, string> = {
   inProgress: "en cours",
   validated: "validée",
   delivered: "livrée",
+};
+
+export const STATE_TONES: Record<DashboardVersionState, StateTone> = {
+  planned: "neutral",
+  inProgress: "current",
+  validated: "ok",
+  delivered: "ok",
 };
 
 export const CATEGORY_LABELS: Record<FailureCategory, string> = {

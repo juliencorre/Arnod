@@ -1,7 +1,7 @@
 /**
  * V6 lot B2 : nature Batch sur ce poste (docs/plan-v6.md, NA2 ; écran 2.1-a quinquies), sur le
  * faux cœur : Batch choisi dans « Auto ▾ » ouvre son formulaire (Où, Dossier de travail, Délai,
- * code de sortie attendu), « Lancer » montre le code de sortie et la sortie, ou l'échec et son
+ * code de sortie attendu), « Essayer » montre le code de sortie et la sortie, ou l'échec et son
  * code. Le lancement réel (interpréteur, délai, dossier) est testé côté Rust
  * (`core/src/steps/run_tests.rs`).
  */
@@ -68,10 +68,10 @@ describe("nature Batch (NA2, 2.1-a quinquies)", () => {
     expect(batch?.runnable).toBe(true);
   });
 
-  it("choisie, elle ouvre son formulaire ; « Lancer » montre le code et la sortie", async () => {
+  it("choisie, elle ouvre son formulaire ; « Essayer » montre le code et la sortie", async () => {
     await chooseBatch();
     expect(page().get(".try__nature").attributes("aria-label")).toBe("Nature de l'étape : Batch");
-    expect(page().get(".try__form .button--primary").text()).toBe("Lancer");
+    expect(page().get(".try__form .button--primary").text()).toBe("Essayer");
     const labels = page()
       .findAll(".nature-form label")
       .map((l) => l.text());
@@ -80,8 +80,8 @@ describe("nature Batch (NA2, 2.1-a quinquies)", () => {
     );
     // « Un serveur SSH » seulement : serveur, utilisateur et clé restent cachés sur ce poste.
     expect(labels.some((l) => l.startsWith("Serveur"))).toBe(false);
-    expect(page().get(".nature-form__origin").text()).toContain(
-      "La commande est lancée sur ce poste",
+    expect(page().get(".try__note").text()).toBe(
+      "L'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.",
     );
     await launch("echo facturation terminée");
     expect(page().get(".run__head").text()).toContain("Réussie");

@@ -151,8 +151,8 @@ describe("environnements et secrets à l'import (AM41, 2.3-b)", () => {
     const opened = await openImport([]);
     app = opened.app;
     const dialog = app.get("dialog[open]");
-    const choices = dialog.findAll(".import__choice-title").map((t) => t.text());
-    const change = dialog.get(".import__change-button");
+    const choices = dialog.findAll(".choice-group__label").map((t) => t.text());
+    const change = dialog.get(".import__change");
     (change.element as HTMLButtonElement).focus();
     await change.trigger("keydown", { key: "ArrowDown" });
     await flushPromises();

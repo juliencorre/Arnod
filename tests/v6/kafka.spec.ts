@@ -51,11 +51,7 @@ function labels(): string[] {
 }
 
 async function choose(option: string): Promise<void> {
-  const button = page()
-    .findAll(".segmented__option")
-    .find((b) => b.text() === option);
-  if (!button) throw new Error(`option « ${option} » introuvable`);
-  await button.trigger("click");
+  await page().get(`.nature-form input[type="radio"][value="${option}"]`).setValue(true);
   await flushPromises();
 }
 

@@ -13,7 +13,8 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from "vue";
 
-import ColorDot from "@/components/ui/ColorDot.vue";
+import type { Segment } from "@/components/ui/choice";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import { useProjectActions } from "@/composables/useProjectActions";
 import { countLabel } from "@/lib/format";
 import type { CommandAction, PaletteCommand } from "@/lib/paletteCommands";
@@ -52,6 +53,16 @@ const workspace = computed(() =>
 const allCount = computed(() =>
   countLabel(catalog.snapshot?.projects.length ?? 0, "projet", "projets"),
 );
+/** Portées proposées ; aucune quand « Tous les projets » est déjà affiché. */
+const scopes = computed<Segment<"workspace" | "all">[] | null>(() => {
+  const ws = workspace.value;
+  if (!ws) return null;
+  const count = countLabel(ws.projectIds.length, "projet", "projets");
+  return [
+    { id: "workspace", label: ws.name, color: ws.color, title: `Workspace ${ws.name} · ${count}` },
+    { id: "all", label: "Tous les projets", title: `Tous les projets · ${allCount.value}` },
+  ];
+});
 /** Portée lue par un lecteur d'écran, avec la touche qui la change. */
 const scopeHint = computed(() => {
   const ws = workspace.value;
@@ -68,6 +79,7 @@ const COMMAND_MARKS: Record<CommandAction["kind"], string> = {
   environments: "ENV.",
   newProject: "+",
   import: "+",
+  steps: ">",
 };
 
 const KIND_LABELS: Partial<Record<SearchKind, string>> = {
@@ -177,6 +189,9 @@ async function runCommand(command: PaletteCommand): Promise<void> {
       case "import":
         imports.open(action.projectId, action.workspaceId);
         break;
+      case "steps":
+        navigation.showSteps(action.projectId);
+        break;
     }
   } catch (caught) {
     toasts.showError(caught);
@@ -233,9 +248,10 @@ function onInputKeydown(event: KeyboardEvent): void {
       close();
       break;
     case "Tab":
-      // Le champ garde le focus tant que la palette est ouverte ; Tab change la portée (X10).
+      // Le champ garde le focus tant que la palette est ouverte ; Tab change la portée (X10), que
+      // les commandes n'ont pas.
       event.preventDefault();
-      search.setAllProjects(!search.allProjects);
+      if (!search.commandMode) search.setAllProjects(!search.allProjects);
       break;
   }
 }
@@ -275,7 +291,7 @@ onBeforeUnmount(() => {
         </svg>
         <input
           ref="input"
-          class="palette__input"
+          class="palette__input field--bare"
           type="text"
           role="combobox"
           spellcheck="false"
@@ -296,37 +312,21 @@ onBeforeUnmount(() => {
         <span :id="scopeHintId" class="visually-hidden">{{ scopeHint }}</span>
         <!-- X10 : la portée se change ici (Tab), sans changer de workspace. -->
         <div class="palette__scope">
-          <template v-if="workspace">
+          <template v-if="scopes && !search.commandMode">
             <kbd class="palette__key" aria-hidden="true">Tab</kbd>
-            <div class="palette__scopes" role="radiogroup" aria-label="Portée de la recherche">
-              <button
-                type="button"
-                role="radio"
-                tabindex="-1"
-                class="palette__scope-option"
-                :aria-checked="!search.allProjects"
-                :title="`Workspace ${workspace.name} · ${countLabel(workspace.projectIds.length, 'projet', 'projets')}`"
-                @pointerdown.prevent
-                @click="search.setAllProjects(false)"
-              >
-                <ColorDot :color="workspace.color" size="sm" />
-                {{ workspace.name }}
-              </button>
-              <button
-                type="button"
-                role="radio"
-                tabindex="-1"
-                class="palette__scope-option"
-                :aria-checked="search.allProjects"
-                :title="`Tous les projets · ${allCount}`"
-                @pointerdown.prevent
-                @click="search.setAllProjects(true)"
-              >
-                Tous les projets
-              </button>
-            </div>
+            <!-- Le champ garde le focus : un clic ne le prend pas. -->
+            <SegmentedControl
+              buttons
+              label="Portée de la recherche"
+              :options="scopes"
+              :model-value="search.allProjects ? 'all' : 'workspace'"
+              @mousedown.prevent
+              @update:model-value="search.setAllProjects($event === 'all')"
+            />
           </template>
-          <span v-else class="palette__scope-all" :title="allCount">Tous les projets</span>
+          <span v-else-if="!search.commandMode" class="palette__scope-all" :title="allCount"
+            >Tous les projets</span
+          >
         </div>
       </div>
 
@@ -459,6 +459,7 @@ onBeforeUnmount(() => {
   gap: 0.75rem;
   padding: 0 0.75rem;
   border-bottom: 1px solid var(--color-border);
+  min-height: var(--control-lg);
 }
 
 .palette__icon {
@@ -472,17 +473,8 @@ onBeforeUnmount(() => {
 .palette__input {
   flex: 1;
   min-width: 0;
-  min-height: var(--control-lg);
   padding: 0;
-  border: 0;
-  font: inherit;
   font-size: var(--text-body-large);
-  color: var(--color-text);
-  background-color: transparent;
-}
-
-.palette__input:focus-visible {
-  outline: none;
 }
 
 .palette__scope {
@@ -504,36 +496,6 @@ onBeforeUnmount(() => {
   padding: 0.0625rem 0.3125rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-}
-
-/* Portée (X10) : deux choix accolés, le choisi en surface. */
-.palette__scopes {
-  display: flex;
-  padding: 0.125rem;
-  border-radius: var(--radius-md);
-  background-color: var(--color-chip);
-}
-
-.palette__scope-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 1.5rem;
-  padding: 0 0.625rem;
-  border: none;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.palette__scope-option[aria-checked="true"] {
-  font-weight: 600;
-  color: var(--color-text);
-  background-color: var(--color-surface);
-  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 .palette__scope-all {
@@ -574,7 +536,7 @@ onBeforeUnmount(() => {
 .palette__kind {
   flex: none;
   min-width: 3.5rem;
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
   color: var(--color-muted);
 }
 

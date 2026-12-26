@@ -119,11 +119,11 @@ async function submit(mode: TransferMode): Promise<void> {
     @close="transfer.closeFolderDialog()"
   >
     <form class="folder-transfer" novalidate @submit.prevent="submit(canMove ? 'move' : 'copy')">
-      <label :for="ids.project" class="folder-transfer__label">Projet</label>
+      <label :for="ids.project">Projet</label>
       <select :id="ids.project" v-model="project" class="folder-transfer__select">
         <option v-for="item in projects" :key="item.id" :value="item.id">{{ item.name }}</option>
       </select>
-      <label :for="ids.place" class="folder-transfer__label">Vers</label>
+      <label :for="ids.place">Vers</label>
       <select :id="ids.place" v-model="place" class="folder-transfer__select">
         <option v-for="item in places" :key="item.value" :value="item.value">
           {{ item.label }}
@@ -152,12 +152,6 @@ async function submit(mode: TransferMode): Promise<void> {
   flex-direction: column;
   gap: 0.5rem;
   width: min(28rem, 80vw);
-}
-
-/* Libellé d'un champ : texte secondaire, petite taille (composant Field). */
-.folder-transfer__label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .folder-transfer__select {

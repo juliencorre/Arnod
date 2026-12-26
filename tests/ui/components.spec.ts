@@ -10,7 +10,6 @@ import FactsList from "@/components/ui/FactsList.vue";
 import SearchInput from "@/components/ui/SearchInput.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import ToastHost from "@/components/ui/ToastHost.vue";
-import ToggleSwitch from "@/components/ui/ToggleSwitch.vue";
 import { TOAST_DURATION_MS, useToastStore } from "@/stores/toasts";
 
 describe("BaseButton", () => {
@@ -91,6 +90,21 @@ describe("BaseDialog", () => {
     wrapper.unmount();
   });
 
+  it("contenu qui défile : le curseur va quand même au premier champ", async () => {
+    // Chromium donne le focus au conteneur qui défile, avant les champs qu'il contient.
+    vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (
+      this: HTMLDialogElement,
+    ) {
+      this.open = true;
+      this.querySelector<HTMLElement>(".dialog__body")?.focus();
+    });
+    const wrapper = mountDialog(false);
+    await wrapper.setProps({ open: true });
+    expect(document.activeElement).toBe(wrapper.get("input").element);
+    vi.restoreAllMocks();
+    wrapper.unmount();
+  });
+
   it("Échap demande la fermeture sans fermer d'elle-même", async () => {
     const wrapper = mountDialog(true);
     const dialog = wrapper.get<HTMLDialogElement>("dialog");
@@ -127,47 +141,6 @@ describe("BaseDialog", () => {
 
     expect(dialog.element.open).toBe(true);
     wrapper.unmount();
-  });
-});
-
-describe("ToggleSwitch", () => {
-  it("expose l'état par role=switch et bascule au clic", async () => {
-    const wrapper = mount(ToggleSwitch, {
-      props: { modelValue: false },
-      slots: { default: "Workspace par défaut" },
-    });
-    const toggle = wrapper.get('[role="switch"]');
-    expect(toggle.attributes("aria-checked")).toBe("false");
-    expect(wrapper.text()).toContain("Workspace par défaut");
-
-    await toggle.trigger("click");
-
-    expect(wrapper.emitted("update:modelValue")).toEqual([[true]]);
-  });
-
-  it("associe explicitement le libellé : nom accessible et clic sur le texte", async () => {
-    const wrapper = mount(ToggleSwitch, {
-      props: { modelValue: false },
-      slots: { default: "Workspace par défaut" },
-      attachTo: document.body,
-    });
-    const toggle = wrapper.get('[role="switch"]');
-    const labelId = toggle.attributes("aria-labelledby") ?? "";
-    expect(document.getElementById(labelId)?.textContent).toBe("Workspace par défaut");
-    expect(wrapper.get("label").attributes("for")).toBe(toggle.attributes("id"));
-
-    await wrapper.get(".toggle__label").trigger("click");
-
-    expect(wrapper.emitted("update:modelValue")).toEqual([[true]]);
-    wrapper.unmount();
-  });
-
-  it("ne bascule pas désactivé", async () => {
-    const wrapper = mount(ToggleSwitch, { props: { modelValue: true, disabled: true } });
-
-    await wrapper.get('[role="switch"]').trigger("click");
-
-    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
   });
 });
 

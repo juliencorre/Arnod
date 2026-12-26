@@ -13,6 +13,7 @@ import type { ProjectChange } from "@/types/ipc";
 import { filesChangeLotI } from "../fakeFiles";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
+import { stubWidth } from "../width";
 import { click, openProject, plainClients } from "./helpers";
 
 let app: AppWrapper | undefined;
@@ -22,6 +23,7 @@ afterEach(() => {
   app = undefined;
   clearMocks();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
 
@@ -176,6 +178,48 @@ describe("Fichiers modifiés hors d'Arnod (lot I)", () => {
     expect(written?.url).toBe("{{baseUrl}}/mien");
     expect(written?.headers).toEqual([]);
     expect(app.find(".conflict").exists()).toBe(false);
+  });
+
+  it("à l'étroit, chaque élément se lit de haut en bas, son choix à côté de son nom", async () => {
+    stubWidth(320);
+    let core;
+    ({ app, core } = await openProject());
+    await click(app, '[role="treeitem"]', "Lister");
+    await app.get(".editor__url").setValue("{{baseUrl}}/mien");
+    const stored = core.workbench.requests.get("Clients/lister.yml");
+    if (stored) stored.url = "{{baseUrl}}/disque";
+    await core.emit(EVENTS.project, fromDisk("Clients/lister.yml"));
+    await flushPromises();
+
+    expect(app.find(".conflict__table").exists()).toBe(false);
+    const item = app.get(".conflict__item");
+    expect(item.get(".conflict__label").text()).toBe("Adresse");
+    expect(item.findAll("dt").map((dt) => dt.text().split(" · ")[0])).toEqual([
+      "Sur le disque",
+      "Votre brouillon",
+    ]);
+    expect(item.findAll("dd").map((dd) => dd.text())).toEqual([
+      "{{baseUrl}}/disque",
+      "{{baseUrl}}/mien",
+    ]);
+    await item.get('input[value="draft"]').setValue(true);
+    await click(app, ".conflict__actions button", "Appliquer et enregistrer");
+    expect(core.workbench.requests.get("Clients/lister.yml")?.url).toBe("{{baseUrl}}/mien");
+    expect(app.find(".conflict").exists()).toBe(false);
+  });
+
+  it("à l'étroit, l'avis d'une requête se résume : son nom reste lisible", async () => {
+    stubWidth(320);
+    let core;
+    ({ app, core } = await openProject());
+    await click(app, '[role="treeitem"]', "Lister");
+    const stored = core.workbench.requests.get("Clients/lister.yml");
+    if (stored) stored.url = "{{baseUrl}}/v2/clients";
+    await core.emit(EVENTS.project, fromDisk("Clients/lister.yml"));
+    await flushPromises();
+    const notice = app.get(".editor__notice--reloaded");
+    expect(notice.text()).toBe("⟳ Rechargé");
+    expect(notice.attributes("title")).toBe("⟳ Rechargé depuis le disque");
   });
 
   it("Tout prendre du disque puis appliquer reprend la version du disque", async () => {

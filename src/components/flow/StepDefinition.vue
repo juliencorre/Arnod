@@ -28,8 +28,6 @@ const props = defineProps<{
   view: TestView;
   flow: Flow;
   step: FlowStep;
-  /** Une exécution de l'étape est montrée à côté : la définition n'a plus à l'annoncer. */
-  played: boolean;
 }>();
 
 const flows = useFlowsStore();
@@ -39,9 +37,6 @@ const templates = useTemplatesStore();
 const workbench = useWorkbenchStore();
 const guard = useGuard();
 const uid = useId();
-
-/** Marque d'une variable, écrite dans l'aide (une interpolation ne peut pas la contenir). */
-const VARIABLE_MARK = "{{variables}}";
 
 /** Change l'étape de cette nature dans le brouillon. */
 function update<K extends StepKind>(
@@ -202,7 +197,7 @@ watch(
     <!-- Condition (4.3-a) et attente : ce qui est comparé sur la dernière réponse. -->
     <template v-if="step.kind === 'condition' || step.kind === 'wait'">
       <section class="def__block">
-        <h3 class="def__title">{{ step.kind === "wait" ? "Jusqu'à ce que" : "Si" }}</h3>
+        <h3 class="caption">{{ step.kind === "wait" ? "Jusqu'à ce que" : "Si" }}</h3>
         <div class="def__check">
           <input
             class="def__target"
@@ -240,19 +235,11 @@ watch(
             "
           />
         </div>
-        <p class="def__help">
-          {{
-            step.kind === "wait"
-              ? "Lu sur la réponse à chaque essai."
-              : "Lue sur la dernière réponse."
-          }}
-          <code>vars.nom</code> lit une variable du test.
-        </p>
       </section>
       <template v-if="step.kind === 'wait'">
         <section class="def__block">
           <div class="def__row">
-            <label :for="`${uid}-interval`" class="def__label">Toutes les (s)</label>
+            <label :for="`${uid}-interval`">Toutes les (s)</label>
             <input
               :id="`${uid}-interval`"
               class="def__number"
@@ -269,7 +256,7 @@ watch(
             />
           </div>
           <div class="def__row">
-            <label :for="`${uid}-attempts`" class="def__label">Essais au plus</label>
+            <label :for="`${uid}-attempts`">Essais au plus</label>
             <input
               :id="`${uid}-attempts`"
               class="def__number"
@@ -285,7 +272,7 @@ watch(
             />
           </div>
           <div v-if="resent" class="def__row">
-            <span class="def__label">Renvoie</span>
+            <span class="field-label">Renvoie</span>
             <span class="def__resent">
               <code class="def__url"
                 ><b>{{ resent.method }}</b> {{ resent.url }}</code
@@ -300,11 +287,11 @@ watch(
     <!-- Boucle -->
     <section v-else-if="step.kind === 'loop'" class="def__block">
       <div class="def__row">
-        <span class="def__label">Répéter</span>
+        <span class="field-label">Répéter</span>
         <SegmentedControl v-model="repeat" label="Répéter" :options="REPEATS" />
       </div>
       <div v-if="step.list === undefined" class="def__row">
-        <label :for="`${uid}-count`" class="def__label">Nombre de tours</label>
+        <label :for="`${uid}-count`">Nombre de tours</label>
         <input
           :id="`${uid}-count`"
           class="def__number"
@@ -320,7 +307,7 @@ watch(
         />
       </div>
       <div v-else class="def__row">
-        <label :for="`${uid}-list`" class="def__label">Liste</label>
+        <label :for="`${uid}-list`">Liste</label>
         <input
           :id="`${uid}-list`"
           class="def__mono"
@@ -335,7 +322,7 @@ watch(
         />
       </div>
       <div class="def__row">
-        <label :for="`${uid}-item`" class="def__label">Élément rangé dans</label>
+        <label :for="`${uid}-item`">Élément rangé dans</label>
         <input
           :id="`${uid}-item`"
           class="def__mono"
@@ -349,7 +336,7 @@ watch(
         />
       </div>
       <div class="def__row">
-        <label :for="`${uid}-until`" class="def__label">Jusqu'à l'étape</label>
+        <label :for="`${uid}-until`">Jusqu'à l'étape</label>
         <select
           :id="`${uid}-until`"
           :value="step.until ?? flow.steps[index + 1]?.id ?? ''"
@@ -367,7 +354,7 @@ watch(
     <!-- Variable -->
     <section v-else-if="step.kind === 'variable'" class="def__block">
       <div class="def__row">
-        <label :for="`${uid}-variable`" class="def__label">Variable</label>
+        <label :for="`${uid}-variable`">Variable</label>
         <input
           :id="`${uid}-variable`"
           class="def__mono"
@@ -381,7 +368,7 @@ watch(
         />
       </div>
       <div class="def__row">
-        <label :for="`${uid}-value`" class="def__label">Valeur</label>
+        <label :for="`${uid}-value`">Valeur</label>
         <input
           :id="`${uid}-value`"
           class="def__mono"
@@ -405,17 +392,17 @@ watch(
         {{ step.rewrite.language === "groovy" ? "Groovy" : step.rewrite.language }}.
       </p>
       <section class="def__block">
-        <h3 class="def__title">Avant · Groovy</h3>
+        <h3 class="caption">Avant · Groovy</h3>
         <pre class="def__code def__code--shown">{{ step.rewrite.code }}</pre>
       </section>
       <section v-if="proposed && rewritten" class="def__block">
-        <h3 class="def__title">Proposition d'Arnod · sans code</h3>
+        <h3 class="caption">Proposition d'Arnod · sans code</h3>
         <p v-for="(row, i) in rewritten.rows" :key="i" class="def__line">
           <b>{{ row.kind }}</b> {{ row.cells.join(" · ") }}
-          <span v-if="row.note" class="def__help">{{ row.note }}</span>
+          <span v-if="row.note" class="def__note">{{ row.note }}</span>
         </p>
       </section>
-      <p v-else class="def__help">
+      <p v-else class="def__note">
         Pas de proposition sans code : {{ rewritten?.covered ?? 0 }} instruction(s) sur
         {{ rewritten?.total ?? 0 }} ont un équivalent.
       </p>
@@ -430,7 +417,7 @@ watch(
     <!-- Script (4.3-g) -->
     <template v-else-if="step.kind === 'script'">
       <section class="def__block">
-        <label :for="`${uid}-code`" class="def__title">JavaScript</label>
+        <label :for="`${uid}-code`" class="caption">JavaScript</label>
         <textarea
           :id="`${uid}-code`"
           class="def__code"
@@ -445,7 +432,7 @@ watch(
         />
       </section>
       <section class="def__block">
-        <h3 class="def__title">À disposition</h3>
+        <h3 class="caption">À disposition</h3>
         <dl class="def__given">
           <dt><code>vars</code></dt>
           <dd>variables du test ; <code>vars.set("nom", valeur)</code> en donne une</dd>
@@ -454,14 +441,13 @@ watch(
           <dt><code>assert()</code></dt>
           <dd>fait échouer l'étape si la condition est fausse</dd>
         </dl>
-        <p class="def__help">Isolé : ni disque ni réseau, 2 s au plus.</p>
       </section>
     </template>
 
     <!-- Étape manuelle (4.6-a) -->
     <template v-else-if="step.kind === 'manual'">
       <section class="def__block">
-        <label :for="`${uid}-action`" class="def__title">Ce que la personne fait</label>
+        <label :for="`${uid}-action`" class="caption">Ce que la personne fait</label>
         <textarea
           :id="`${uid}-action`"
           class="def__text"
@@ -477,7 +463,7 @@ watch(
         />
       </section>
       <section class="def__block">
-        <label :for="`${uid}-expected`" class="def__title">Résultat attendu</label>
+        <label :for="`${uid}-expected`" class="caption">Résultat attendu</label>
         <textarea
           :id="`${uid}-expected`"
           class="def__text"
@@ -491,9 +477,6 @@ watch(
             })
           "
         />
-        <p class="def__help">
-          À l'exécution, la personne répond Réussi, Échec ou Bloqué, avec un commentaire si besoin.
-        </p>
       </section>
     </template>
 
@@ -501,7 +484,7 @@ watch(
     <template v-else-if="step.kind === 'nature'">
       <template v-if="nature">
         <section class="def__block">
-          <label :for="`${uid}-subject`" class="def__title">{{ nature.subject.label }}</label>
+          <label :for="`${uid}-subject`" class="caption">{{ nature.subject.label }}</label>
           <textarea
             :id="`${uid}-subject`"
             class="def__code"
@@ -518,12 +501,8 @@ watch(
           />
         </section>
         <NatureForm v-model="natureValues" :nature="nature" in-step />
-        <p class="def__help">
-          Les <code>{{ VARIABLE_MARK }}</code> du test et de l'environnement sont remplacées avant
-          l'exécution.
-        </p>
       </template>
-      <p v-else class="def__help">
+      <p v-else class="def__note">
         La nature « {{ step.nature }} » n'est pas dans le catalogue de ce projet : ajoutez-la depuis
         le catalogue des étapes.
       </p>
@@ -533,14 +512,13 @@ watch(
     <UiStepEditor
       v-else-if="step.kind === 'ui'"
       :step="step"
-      :played="played"
       @change="(changed) => flows.setStep(projectId, path, changed)"
     />
 
     <!-- Test existant -->
     <section v-else-if="step.kind === 'test'" class="def__block">
       <div class="def__row">
-        <label :for="`${uid}-test`" class="def__label">Test du référentiel</label>
+        <label :for="`${uid}-test`">Test du référentiel</label>
         <select
           :id="`${uid}-test`"
           :value="step.test"
@@ -554,16 +532,13 @@ watch(
           <option v-for="test in tests" :key="test" :value="test">{{ test }}</option>
         </select>
       </div>
-      <p class="def__help">
-        Joué tel quel, avec les variables du test ; ce qu'il extrait passe à la suite.
-      </p>
     </section>
 
     <!-- Template -->
     <template v-else-if="step.kind === 'template'">
       <section class="def__block">
         <div class="def__row">
-          <label :for="`${uid}-template`" class="def__label">Template</label>
+          <label :for="`${uid}-template`">Template</label>
           <select
             :id="`${uid}-template`"
             :value="step.template"
@@ -578,14 +553,14 @@ watch(
             <option v-for="t in templateList" :key="t.path" :value="t.path">{{ t.name }}</option>
           </select>
         </div>
-        <p v-if="templateList.length === 0" class="def__help">
+        <p v-if="templateList.length === 0" class="def__note">
           Aucun template dans ce projet : créez-en un depuis la vue d'un dossier.
         </p>
       </section>
       <section v-if="template && template.parameters.length > 0" class="def__block">
-        <h3 class="def__title">Valeurs des paramètres</h3>
+        <h3 class="caption">Valeurs des paramètres</h3>
         <div v-for="(param, i) in template.parameters" :key="param.name" class="def__row">
-          <label :for="`${uid}-param-${i}`" class="def__label"
+          <label :for="`${uid}-param-${i}`"
             ><code>{{ param.name }}</code></label
           >
           <input
@@ -624,24 +599,12 @@ watch(
   min-width: 0;
 }
 
-.def__title {
-  margin: 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
-}
-
 /* La grille d'une ligne de réglage, celle de l'enchaînement (`StepLinks`). */
 .def__row {
   display: grid;
   grid-template-columns: 10rem minmax(0, 1fr);
   gap: 0.25rem 0.5rem;
   align-items: center;
-}
-
-.def__label {
-  color: var(--color-muted);
 }
 
 .def__check {
@@ -729,7 +692,7 @@ watch(
   margin: 0;
 }
 
-.def__help {
+.def__note {
   margin: 0;
   font-size: var(--text-small);
   color: var(--color-muted);

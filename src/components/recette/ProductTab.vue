@@ -1,18 +1,25 @@
 <script setup lang="ts">
 /**
- * Onglet d'un produit (V7 lot A, `docs/plan-v7.md`) :
+ * Page d'un produit (V7 lot A, `docs/plan-v7.md`), sous la barre commune :
  * - 6.1-a, sans version : ses versions métier dans l'ordre de la liste (numéro ou libellé, état,
- *   dates, contrats) ; ⋮⋮ réordonne (glisser, ou ↑ ↓ sur la poignée, R2), « Renommer »,
- *   « + Version » (6.1-c) ;
- * - 6.1-b, une version : position, échéance, contrats, état (« Marquer livrée ») et « Ce qui
- *   s'applique » : la version retenue de chaque test, calculée par le cœur.
+ *   dates, contrats) ; ⋮⋮ réordonne (glisser, ou ↑ ↓ sur la poignée, R2), son nom se modifie dans la
+ *   barre (F2), « + Version » (6.1-c) ;
+ * - 6.1-b, une version : position, échéance, contrats, état (« Démarrer », puis « Marquer livrée »)
+ *   et « Ce qui s'applique » : la version retenue de chaque test, calculée par le cœur.
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
+import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
+import type { MenuItem } from "@/components/ui/menu";
+import PageBar from "@/components/ui/PageBar.vue";
+import StateTag from "@/components/ui/StateTag.vue";
 import { useGuard } from "@/composables/useGuard";
+import { usePageCrumbs } from "@/composables/usePageCrumbs";
 import {
   STATE_LABELS,
+  STATE_TONES,
   contractLabel,
   productSummary,
   shortDate,
@@ -28,8 +35,8 @@ const props = defineProps<{ projectId: string; product: string; version: string 
 const recette = useRecetteStore();
 const windows = useWindowsStore();
 const guard = useGuard();
-const handleHint = useId();
-const renameId = useId();
+const pageCrumbs = usePageCrumbs();
+const ids = { title: useId(), handle: useId(), applied: useId() };
 
 const current = computed(() => recette.product(props.projectId, props.product));
 const selected = computed(() =>
@@ -51,26 +58,28 @@ watch(
   { immediate: true },
 );
 
-// --- Renommer (6.1-a) -----------------------------------------------------------------
+// --- Barre d'un produit (6.1-a) ---------------------------------------------------------
 
-const renaming = ref(false);
-const newName = ref("");
-const renameInput = useTemplateRef<HTMLInputElement>("renameInput");
+const bar = useTemplateRef<InstanceType<typeof PageBar>>("bar");
+const productMenu: MenuItem[] = [
+  { id: "rename", label: "Renommer", shortcut: "F2" },
+  { id: "remove", label: "Supprimer", tone: "danger", separatorBefore: true },
+];
 
-async function startRename(): Promise<void> {
-  newName.value = current.value?.name ?? "";
-  renaming.value = true;
-  await nextTick();
-  renameInput.value?.select();
+function onProductMenu(id: string): void {
+  if (id === "rename") bar.value?.rename();
+  else guard(() => recette.removeProduct(props.projectId, props.product));
 }
 
-/** Entrée, ou sortie du champ ; le `blur` d'un champ déjà retiré (Entrée, Échap) ne compte pas. */
-function commitRename(): void {
-  if (!renaming.value) return;
-  const name = newName.value.trim();
-  renaming.value = false;
-  if (name === "" || name === current.value?.name) return;
-  guard(() => recette.renameProduct(props.projectId, props.product, name));
+function rename(name: string): void {
+  guard(async () => {
+    try {
+      await recette.renameProduct(props.projectId, props.product, name);
+    } catch (error) {
+      bar.value?.reset();
+      throw error;
+    }
+  });
 }
 
 // --- Réordonner (⋮⋮, R2) ---------------------------------------------------------------
@@ -144,26 +153,32 @@ const position = computed(() =>
   current.value && props.version ? versionPosition(current.value, props.version) : "",
 );
 
-function deliver(): void {
-  if (!props.version) return;
-  const version = props.version;
-  guard(() => recette.setState(props.projectId, props.product, version, "delivered"));
+const versionMenu = computed<MenuItem[]>(() => [
+  // La barre montre l'étape suivante ; livrer sans démarrer et revenir en arrière restent ici.
+  ...(selected.value?.state === "planned" ? [{ id: "delivered", label: "Marquer livrée" }] : []),
+  ...(selected.value?.state === "delivered"
+    ? [{ id: "inProgress", label: "Remettre en cours" }]
+    : []),
+  {
+    id: "remove",
+    label: "Supprimer",
+    tone: "danger",
+    separatorBefore: selected.value?.state !== "inProgress",
+  },
+]);
+
+function onVersionMenu(id: string): void {
+  if (id === "delivered" || id === "inProgress") setState(id);
+  else if (props.version) {
+    const version = props.version;
+    guard(() => recette.removeVersion(props.projectId, props.product, version));
+  }
 }
 
-function reopen(): void {
+function setState(state: "inProgress" | "delivered"): void {
   if (!props.version) return;
   const version = props.version;
-  guard(() => recette.setState(props.projectId, props.product, version, "inProgress"));
-}
-
-function start(): void {
-  reopen();
-}
-
-function removeVersion(): void {
-  if (!props.version) return;
-  const version = props.version;
-  guard(() => recette.removeVersion(props.projectId, props.product, version));
+  guard(() => recette.setState(props.projectId, props.product, version, state));
 }
 
 function openTest(path: string): void {
@@ -172,133 +187,143 @@ function openTest(path: string): void {
 </script>
 
 <template>
-  <div class="product">
-    <p class="product__crumbs">
-      Produits et versions / {{ current?.name ?? product
-      }}<template v-if="selected"> / {{ selected.number }}</template>
-    </p>
-    <p v-if="missing" class="product__muted">
-      {{ version === null ? "Ce produit" : "Cette version" }} n'existe plus dans le projet.
-    </p>
+  <section v-if="missing" class="page product" aria-label="Produits et versions">
+    <div class="page__body">
+      <p class="page__muted">
+        {{ version === null ? "Ce produit" : "Cette version" }} n'existe plus dans le projet.
+      </p>
+    </div>
+  </section>
 
-    <!-- 6.1-a : un produit et ses versions métier dans l'ordre de la liste. -->
-    <template v-else-if="current && !selected">
-      <header class="product__head">
-        <label v-if="renaming" :for="renameId" class="visually-hidden">Nom du produit</label>
-        <input
-          v-if="renaming"
-          :id="renameId"
-          ref="renameInput"
-          v-model="newName"
-          class="product__rename"
-          type="text"
-          autocomplete="off"
-          @keydown.enter.prevent="commitRename"
-          @keydown.esc.prevent="renaming = false"
-          @blur="commitRename"
-        />
-        <h2 v-else class="product__title">{{ current.name }}</h2>
-        <span class="product__summary">{{ productSummary(current) }}</span>
-        <span class="product__spacer" />
-        <BaseButton @click="startRename">Renommer</BaseButton>
-        <BaseButton variant="primary" @click="recette.openDialog(projectId, product)">
-          + Version
-        </BaseButton>
-        <BaseButton variant="link" @click="guard(() => recette.removeProduct(projectId, product))">
-          Supprimer
-        </BaseButton>
-      </header>
-      <p :id="handleHint" class="visually-hidden">
+  <!-- 6.1-a : un produit et ses versions métier dans l'ordre de la liste. -->
+  <section v-else-if="current && !selected" class="page product" :aria-labelledby="ids.title">
+    <PageBar
+      ref="bar"
+      :title-id="ids.title"
+      :title="current.name"
+      editable="Nom du produit"
+      :crumbs="[{ label: 'Produits et versions' }]"
+      :menu="productMenu"
+      :menu-label="`Actions sur le produit ${current.name}`"
+      help-label="Aide sur les versions métier"
+      @rename="rename"
+      @menu="onProductMenu"
+    >
+      <template #facts><BarFact :text="productSummary(current)" /></template>
+      <template #help>
+        <p>
+          L'ordre de la liste fait foi : glissez ⋮⋮ pour le changer. Une version peut porter un
+          numéro (v3.1) ou un libellé (« Lot remboursement ») et se placer où vous voulez.
+        </p>
+      </template>
+      <template #main>
+        <BaseButton variant="primary" @click="recette.openDialog(projectId, product)"
+          >+ Version</BaseButton
+        >
+      </template>
+    </PageBar>
+    <div class="page__body">
+      <p :id="ids.handle" class="visually-hidden">
         Flèches haut et bas pour déplacer la version ; glisser pour réordonner.
       </p>
-      <table
-        v-if="current.versions.length > 0"
-        ref="table"
-        class="product__table"
-        :aria-label="`Versions métier de ${current.name}`"
-      >
-        <thead>
-          <tr>
-            <th scope="col" class="product__grip"><span class="visually-hidden">Ordre</span></th>
-            <th scope="col">Version</th>
-            <th scope="col">Libellé</th>
-            <th scope="col">État</th>
-            <th scope="col">Dates</th>
-            <th scope="col">Contrats</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(v, index) in current.versions"
-            :key="v.id"
-            class="product__row"
-            :class="dropping?.id === v.id && `product__row--${dropping.where}`"
-            @dragover="onDragOver($event, v)"
-            @dragleave="dropping = null"
-            @drop="onDrop($event, v, index)"
-          >
-            <td class="product__grip">
-              <button
-                type="button"
-                class="product__handle"
-                draggable="true"
-                :data-id="v.id"
-                :aria-label="`Déplacer ${v.number}`"
-                :aria-describedby="handleHint"
-                @dragstart="onDragStart($event, v)"
-                @dragend="onDragEnd"
-                @keydown="onHandleKey($event, v, index)"
-              >
-                ⋮⋮
-              </button>
-            </td>
-            <td>
-              <button type="button" class="product__number" @click="openVersion(v.id)">
-                {{ v.number }}
-              </button>
-            </td>
-            <td>{{ v.label }}</td>
-            <td>
-              <span class="product__state" :class="`product__state--${v.state}`">
-                {{ STATE_LABELS[v.state] }}
-              </span>
-            </td>
-            <td class="product__muted-cell">{{ versionDates(v) }}</td>
-            <td class="product__contracts">
-              <template v-if="v.contracts.length > 0">
-                <span v-for="c in v.contracts" :key="c.file" class="product__contract">
-                  {{ contractLabel(c) }}
-                </span>
-              </template>
-              <span v-else class="product__muted-cell">—</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="product__muted">Aucune version métier : « + Version » ajoute la première.</p>
-      <p class="product__note">
-        L'ordre de la liste fait foi : glissez ⋮⋮ pour le changer. Une version peut porter un numéro
-        (v3.1) ou un libellé (« Lot remboursement ») et se placer où vous voulez.
-      </p>
-    </template>
+      <p v-if="current.versions.length === 0" class="page__muted">Aucune version métier.</p>
+      <div v-else class="page__card">
+        <table
+          ref="table"
+          class="page__table product__table"
+          :aria-label="`Versions métier de ${current.name}`"
+        >
+          <thead>
+            <tr>
+              <th scope="col" class="product__grip"><span class="visually-hidden">Ordre</span></th>
+              <th scope="col">Version</th>
+              <th scope="col">Libellé</th>
+              <th scope="col">État</th>
+              <th scope="col">Dates</th>
+              <th scope="col">Contrats</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(v, index) in current.versions"
+              :key="v.id"
+              class="product__row"
+              :class="dropping?.id === v.id && `product__row--${dropping.where}`"
+              @dragover="onDragOver($event, v)"
+              @dragleave="dropping = null"
+              @drop="onDrop($event, v, index)"
+            >
+              <td class="product__grip">
+                <button
+                  type="button"
+                  class="product__handle"
+                  draggable="true"
+                  :data-id="v.id"
+                  :aria-label="`Déplacer ${v.number}`"
+                  :aria-describedby="ids.handle"
+                  @dragstart="onDragStart($event, v)"
+                  @dragend="onDragEnd"
+                  @keydown="onHandleKey($event, v, index)"
+                >
+                  ⋮⋮
+                </button>
+              </td>
+              <td>
+                <button type="button" class="product__number" @click="openVersion(v.id)">
+                  {{ v.number }}
+                </button>
+              </td>
+              <td>{{ v.label }}</td>
+              <td><StateTag :label="STATE_LABELS[v.state]" :tone="STATE_TONES[v.state]" /></td>
+              <td class="product__quiet">{{ versionDates(v) }}</td>
+              <td>
+                <template v-if="v.contracts.length > 0">
+                  <span v-for="c in v.contracts" :key="c.file" class="page__chip">
+                    {{ contractLabel(c) }}
+                  </span>
+                </template>
+                <span v-else class="product__quiet">—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 
-    <!-- 6.1-b : une version, sa position et ce qui s'y applique. -->
-    <template v-else-if="current && selected">
-      <header class="product__head">
-        <h2 class="product__title">{{ current.name }} {{ selected.number }}</h2>
-        <span v-if="selected.label" class="product__summary">{{ selected.label }}</span>
-        <span class="product__state" :class="`product__state--${selected.state}`">
-          {{ STATE_LABELS[selected.state] }}
-        </span>
-        <span class="product__spacer" />
-        <BaseButton v-if="selected.state === 'planned'" @click="start">Démarrer</BaseButton>
-        <BaseButton v-if="selected.state !== 'delivered'" variant="primary" @click="deliver">
-          Marquer livrée
-        </BaseButton>
-        <BaseButton v-else @click="reopen">Remettre en cours</BaseButton>
-        <BaseButton variant="link" @click="removeVersion">Supprimer</BaseButton>
-      </header>
-      <dl class="product__facts">
+  <!-- 6.1-b : une version, sa position et ce qui s'y applique. -->
+  <section v-else-if="current && selected" class="page product" :aria-labelledby="ids.title">
+    <PageBar
+      :title-id="ids.title"
+      :title="selected.number"
+      :crumbs="[
+        pageCrumbs.ofPage(current.name, { kind: 'product', projectId, product, version: null }),
+      ]"
+      :menu="versionMenu"
+      :menu-label="`Actions sur la version ${selected.number}`"
+      @menu="onVersionMenu"
+    >
+      <template #facts="{ narrow }">
+        <BarFact v-if="selected.label && !narrow" :text="selected.label" />
+        <StateTag :label="STATE_LABELS[selected.state]" :tone="STATE_TONES[selected.state]" />
+      </template>
+      <template #main>
+        <BaseButton
+          v-if="selected.state === 'planned'"
+          variant="primary"
+          @click="setState('inProgress')"
+          >Démarrer</BaseButton
+        >
+        <BaseButton
+          v-else-if="selected.state === 'inProgress'"
+          variant="primary"
+          @click="setState('delivered')"
+          >Marquer livrée</BaseButton
+        >
+      </template>
+    </PageBar>
+    <div class="page__body">
+      <dl class="page__facts product__facts">
         <div>
           <dt>Position</dt>
           <dd>{{ position }}</dd>
@@ -315,7 +340,7 @@ function openTest(path: string): void {
           <dt>Contrats</dt>
           <dd>
             <template v-if="selected.contracts.length > 0">
-              <span v-for="c in selected.contracts" :key="c.file" class="product__contract">
+              <span v-for="c in selected.contracts" :key="c.file" class="page__chip">
                 {{ contractLabel(c) }}
               </span>
             </template>
@@ -323,23 +348,25 @@ function openTest(path: string): void {
           </dd>
         </div>
       </dl>
-      <section class="product__applied" aria-labelledby="applied-title">
-        <h3 id="applied-title" class="product__subtitle">
-          Ce qui s'applique en {{ selected.number }}
-          <span v-if="applied" class="product__summary">
-            {{ applied.tests.length }} test{{ applied.tests.length > 1 ? "s" : "" }} en plusieurs
-            versions
-          </span>
-        </h3>
-        <p class="product__note">
-          Pour chaque test, Arnod prend sa dernière version antérieure ou égale à
-          {{ selected.number }}, dans l'ordre de la liste des versions.
-        </p>
-        <table
-          v-if="applied && applied.tests.length > 0"
-          class="product__table"
-          :aria-label="`Version retenue de chaque test en ${selected.number}`"
+      <h3 :id="ids.applied" class="page__part">
+        Ce qui s'applique en {{ selected.number }}
+        <span v-if="applied" class="page__count"
+          >{{ applied.tests.length }} test{{ applied.tests.length > 1 ? "s" : "" }} en plusieurs
+          versions</span
         >
+        <HelpButton label="Aide sur ce qui s'applique">
+          <p>
+            Pour chaque test, Arnod prend sa dernière version antérieure ou égale à
+            {{ selected.number }}, dans l'ordre de la liste des versions.
+          </p>
+          <p>
+            « Version métier… », dans le « ⋯ » d'un test, pose sa version ou en crée une copie pour
+            celle-ci.
+          </p>
+        </HelpButton>
+      </h3>
+      <div v-if="applied && applied.tests.length > 0" class="page__card">
+        <table class="page__table product__applied" :aria-labelledby="ids.applied">
           <thead>
             <tr>
               <th scope="col">Test</th>
@@ -365,7 +392,7 @@ function openTest(path: string): void {
                 <span
                   v-for="tv in t.versions"
                   :key="tv.path"
-                  class="product__chip"
+                  class="page__chip"
                   :class="{ 'product__chip--on': tv.path === t.retained }"
                 >
                   {{ tv.version }}
@@ -375,105 +402,19 @@ function openTest(path: string): void {
                 <span v-if="t.retainedVersion" class="product__ok">
                   <span aria-hidden="true">✓</span> {{ t.retainedVersion }}
                 </span>
-                <span v-else class="product__muted-cell">— non retenu</span>
+                <span v-else class="product__quiet">— non retenu</span>
               </td>
-              <td class="product__muted-cell">{{ t.reason }}</td>
+              <td class="product__quiet">{{ t.reason }}</td>
             </tr>
           </tbody>
         </table>
-        <p v-else-if="applied" class="product__muted">
-          Aucun test n'a encore de version métier : « Version métier… » dans le menu ⋯ d'un test la
-          pose, ou en crée une copie pour cette version.
-        </p>
-      </section>
-    </template>
-  </div>
+      </div>
+      <p v-else-if="applied" class="page__muted">Aucun test n'a encore de version métier.</p>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-.product {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-  padding: 1rem 1.25rem;
-  overflow: auto;
-}
-
-.product__crumbs,
-.product__muted,
-.product__note {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.product__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.product__title {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
-.product__rename {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.1875rem 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-title);
-  font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-surface);
-}
-
-.product__summary {
-  font-size: var(--text-small);
-  font-weight: 400;
-  color: var(--color-muted);
-}
-
-.product__spacer {
-  flex: 1;
-}
-
-.product__subtitle {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-  margin: 0;
-  font-size: var(--text-body);
-  font-weight: 600;
-}
-
-.product__table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.product__table th {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  text-align: left;
-  color: var(--color-muted);
-}
-
-.product__table td {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
 .product__grip {
   width: 1.5rem;
 }
@@ -481,8 +422,8 @@ function openTest(path: string): void {
 .product__handle {
   display: inline-grid;
   place-items: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -507,7 +448,8 @@ function openTest(path: string): void {
 }
 
 .product__number {
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   background: none;
@@ -522,74 +464,17 @@ function openTest(path: string): void {
   text-decoration: underline;
 }
 
-.product__state {
-  display: inline-block;
-  padding: 0.0625rem 0.5rem;
-  border-radius: var(--radius-pill);
+.product__quiet {
   font-size: var(--text-small);
   color: var(--color-muted);
-  background-color: var(--color-chip);
-  white-space: nowrap;
-}
-
-.product__state--inProgress {
-  color: var(--color-text);
-  background-color: var(--color-accent-soft);
-}
-
-.product__state--delivered {
-  color: var(--color-success);
-  background-color: var(--color-success-soft);
-}
-
-.product__muted-cell {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.product__contract,
-.product__chip {
-  display: inline-block;
-  margin-right: 0.375rem;
-  padding: 0 0.375rem;
-  border-radius: var(--radius-sm);
-  font: var(--text-caption) var(--font-mono);
-  color: var(--color-text);
-  background-color: var(--color-chip);
 }
 
 .product__chip--on {
   font-weight: 600;
-  color: var(--color-text);
   background-color: var(--color-accent-soft);
 }
 
 .product__ok {
   color: var(--color-success);
-}
-
-.product__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.5rem;
-  margin: 0;
-}
-
-.product__facts dt {
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
-}
-
-.product__facts dd {
-  margin: 0.125rem 0 0;
-}
-
-.product__applied {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
 }
 </style>

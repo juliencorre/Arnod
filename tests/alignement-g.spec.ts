@@ -108,16 +108,14 @@ describe("page des environnements (AM43, 3.3-a)", () => {
     );
     expect(app?.find("dialog[open]").exists()).toBe(false);
     const page = app?.get(".envs");
-    expect(page?.findAll(".envs__crumbs span").map((c) => c.text())).toEqual([
-      "boutique-tests",
-      "/",
-      "environnements",
-    ]);
-    expect(page?.get("h1").text()).toBe("Environnements");
-    // Étude des parcours (S9, X3) : le nombre en pastille, un seul « + Nouvel environnement »
-    // (sous la liste), ni introduction ni aide permanente.
-    expect(page?.get(".envs__count").text()).toBe("2 dans ce projet");
-    expect(page?.findAll(".envs__head-actions button").map((b) => b.text())).toEqual([
+    expect(page?.get(".page-bar__crumbs").text()).toBe("boutique-tests ›");
+    expect(page?.get(".page-bar__title").text()).toBe("Environnements");
+    // Étude des parcours (S9, X3) : un seul « + Nouvel environnement » (sous la liste), ni
+    // introduction ni aide permanente. MB9 : « + Variable ▾ » est la seule action pleine.
+    expect(page?.get(".envs__count").text()).toBe("2 dans la chaîne");
+    expect(page?.findAll(".button--primary").map((b) => b.text())).toEqual(["+ Variable", "▾"]);
+    await click(app as AppWrapper, '[aria-label="Actions sur les environnements"]');
+    expect(app?.findAll('[role="menuitem"]').map((i) => i.text())).toEqual([
       "Copier depuis un autre projet…",
     ]);
     expect(
@@ -132,7 +130,7 @@ describe("page des environnements (AM43, 3.3-a)", () => {
     const opened = await openPage();
     await click(app as AppWrapper, ".envs .envs__item", "Recette");
     const page = app?.get(".envs");
-    expect(page?.get(".envs__title").text().replace(/\s+/g, " ")).toBe("Variables 3");
+    expect(page?.get(".envs__form .page__part h4").text().replace(/\s+/g, " ")).toBe("Variables 3");
     expect(page?.findAll(".envs__table th").map((h) => h.text())).toEqual([
       "Variable",
       "Valeur",
@@ -177,7 +175,8 @@ describe("page des environnements (AM43, 3.3-a)", () => {
 
   it("« Copier depuis un autre projet… » ajoute les environnements choisis, sans valeurs locales", async () => {
     const opened = await openPage();
-    await click(app as AppWrapper, ".envs button", "Copier depuis un autre projet…");
+    await click(app as AppWrapper, '[aria-label="Actions sur les environnements"]');
+    await click(app as AppWrapper, '[role="menuitem"]', "Copier depuis un autre projet…");
     const dialog = app?.get("dialog[open]");
     expect(dialog?.get("h2").text()).toBe("Copier depuis un autre projet");
     expect(dialog?.get("select").element.value).toBe(AUTH_SSO);

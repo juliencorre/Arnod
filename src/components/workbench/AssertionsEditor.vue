@@ -322,7 +322,7 @@ watch(
 }
 
 .assertion__mark {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-muted);
   pointer-events: none;
 }
@@ -348,15 +348,10 @@ watch(
 .assertion__target,
 .assertion__operator,
 .assertion__value {
-  box-sizing: border-box;
   min-width: 0;
   min-height: var(--control-sm);
   padding: 0.1875rem 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
   font: var(--text-body) var(--font-mono);
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 /* La flèche de la liste déroulante garde sa place (styles.css). */

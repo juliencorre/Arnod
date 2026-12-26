@@ -431,14 +431,73 @@ export const useFlowsStore = defineStore("flows", () => {
   const properties = ref<Record<string, FolderProperty[]>>({});
   const folderKey = (projectId: string, path: string): string => `${projectId}:${path}`;
 
-  async function loadHooks(projectId: string, path: string): Promise<HooksView> {
-    const view = await ipc.hooksRead(projectId, path);
-    hooks.value[folderKey(projectId, path)] = view;
-    return view;
+  type HookChange = (hooks: FolderHooks) => void;
+  /**
+   * Modifications que le cœur n'a pas encore confirmées, par dossier : montrées aussitôt, puis
+   * remises sur toute réponse qui ne les connaît pas. Sans elles, la valeur saisie pendant que le
+   * nom s'enregistre partirait avec l'ancien nom et l'effacerait.
+   */
+  const hookChanges = new Map<string, HookChange[]>();
+  /** Dernier appel de chaque dossier : le suivant l'attend, réussi ou non. */
+  const hookTurns = new Map<string, Promise<unknown>>();
+
+  function showHooks(k: string, view: HooksView): void {
+    const shown = clone(view);
+    for (const change of hookChanges.get(k) ?? []) change(shown.hooks);
+    hooks.value[k] = shown;
   }
 
-  async function saveHooks(projectId: string, path: string, value: FolderHooks): Promise<void> {
-    hooks.value[folderKey(projectId, path)] = await ipc.hooksSave(projectId, path, clone(value));
+  /** Appelle le cœur au tour de ce dossier, puis montre sa réponse. */
+  async function callHooks(
+    projectId: string,
+    path: string,
+    call: () => Promise<HooksView>,
+  ): Promise<void> {
+    const k = folderKey(projectId, path);
+    const turn = (hookTurns.get(k) ?? Promise.resolve()).then(call, call);
+    hookTurns.set(k, turn);
+    showHooks(k, await turn);
+  }
+
+  function loadHooks(projectId: string, path: string): Promise<void> {
+    return callHooks(projectId, path, () => ipc.hooksRead(projectId, path));
+  }
+
+  /** Modifie une étape d'Avant / Après : montrée aussitôt, enregistrée à son tour. */
+  async function editHook(
+    projectId: string,
+    path: string,
+    phase: HookPhase,
+    id: string,
+    change: (step: FlowStep) => void,
+  ): Promise<void> {
+    const k = folderKey(projectId, path);
+    const view = hooks.value[k];
+    if (!view) return;
+    const mine: HookChange = (all) => {
+      const step = all[phase].find((s) => s.id === id);
+      if (step) change(step);
+    };
+    const settled = (): void => {
+      hookChanges.set(
+        k,
+        (hookChanges.get(k) ?? []).filter((c) => c !== mine),
+      );
+    };
+    hookChanges.set(k, [...(hookChanges.get(k) ?? []), mine]);
+    showHooks(k, view);
+    try {
+      await callHooks(projectId, path, async () => {
+        const saved = await ipc.hooksSave(projectId, path, clone((hooks.value[k] ?? view).hooks));
+        settled();
+        return saved;
+      });
+    } catch (error) {
+      // Refusée : l'écran revient à ce qui est écrit.
+      settled();
+      await loadHooks(projectId, path).catch(() => undefined);
+      throw error;
+    }
     await workbench.refreshTree(projectId);
   }
 
@@ -448,7 +507,7 @@ export const useFlowsStore = defineStore("flows", () => {
     phase: HookPhase,
     kind: StepKind,
   ): Promise<void> {
-    hooks.value[folderKey(projectId, path)] = await ipc.hooksAddStep(projectId, path, phase, kind);
+    await callHooks(projectId, path, () => ipc.hooksAddStep(projectId, path, phase, kind));
     await workbench.refreshTree(projectId);
   }
 
@@ -458,7 +517,7 @@ export const useFlowsStore = defineStore("flows", () => {
     phase: HookPhase,
     id: string,
   ): Promise<void> {
-    hooks.value[folderKey(projectId, path)] = await ipc.hooksRemoveStep(projectId, path, phase, id);
+    await callHooks(projectId, path, () => ipc.hooksRemoveStep(projectId, path, phase, id));
     await workbench.refreshTree(projectId);
   }
 
@@ -489,7 +548,7 @@ export const useFlowsStore = defineStore("flows", () => {
     properties,
     folderKey,
     loadHooks,
-    saveHooks,
+    editHook,
     addHook,
     removeHook,
     loadProperties,

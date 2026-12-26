@@ -64,11 +64,7 @@ async function fill(label: string, value: string): Promise<void> {
 }
 
 async function pick(option: string): Promise<void> {
-  const radio = page()
-    .findAll('.nature-form [role="radio"]')
-    .find((r) => r.text() === option);
-  if (!radio) throw new Error(`choix « ${option} » introuvable`);
-  await radio.trigger("click");
+  await page().get(`.nature-form input[type="radio"][value="${option}"]`).setValue(true);
   await flushPromises();
 }
 
@@ -94,8 +90,8 @@ describe("SSH : Batch sur un serveur et SFTP (NA2, NA5)", () => {
     expect(labels()).toEqual(
       expect.arrayContaining(["Serveur", "Utilisateur", "Clé ou mot de passe"]),
     );
-    expect(page().get(".nature-form__origin").text()).toContain(
-      "La commande part sur le serveur par SSH, la clé du serveur est vérifiée",
+    expect(page().get(".try__note").text()).toBe(
+      "La clé du serveur est vérifiée, et retenue à la première connexion. L'essai n'est pas gardé : ajoutez la nature à un projet pour en faire une étape.",
     );
     await page().get<HTMLInputElement>(".try__input").setValue("echo facturation terminée");
     await run();
@@ -120,9 +116,9 @@ describe("SSH : Batch sur un serveur et SFTP (NA2, NA5)", () => {
       .get<HTMLInputElement>(".try__input")
       .setValue("sftp://depot@sftp.recette.local/sortant/factures.csv");
     await flushPromises();
-    expect(page().get(".try__note").text()).toBe("Reconnu : déposer ou lire un fichier.");
+    expect(page().get(".try__status").text()).toBe("Reconnu : déposer ou lire un fichier.");
     expect(labels()).toEqual(["Action", "Serveur", "Utilisateur", "Clé ou mot de passe"]);
-    expect(page().get(".nature-form__origin").text()).toContain("lu ou déposé par SFTP");
+    expect(page().get(".try__note").text()).toContain("La clé du serveur est vérifiée");
     await fill("Clé ou mot de passe", "motdepasse-de-test");
     await run();
     expect(page().get(".run__summary").text()).toBe("Lu · 33 octets · 31 ms");

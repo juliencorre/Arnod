@@ -32,6 +32,7 @@ import {
   homeShortcuts,
   runState,
 } from "@/lib/home";
+import { runningText } from "@/lib/status";
 import { findNode } from "@/lib/tree";
 import { useCatalogStore } from "@/stores/catalog";
 import { useContractsStore } from "@/stores/contracts";
@@ -272,15 +273,15 @@ function onEnvironmentCreated(name: string): void {
             @run="(path) => guard(() => replay([path]))"
           >
             <template #actions>
-              <button
+              <BaseButton
                 v-if="replayed.length > 0"
-                type="button"
+                variant="link"
                 class="home__progress"
                 title="Voir le run"
                 @click="guard(() => runs.open(projectId))"
               >
-                ◐ En cours · {{ done }}/{{ replayed.length }}
-              </button>
+                {{ runningText(done, replayed.length) }}
+              </BaseButton>
               <BaseButton small :disabled="running && replayed.length === 0" @click="toggleReplay"
                 >{{ replayed.length > 0 ? "Arrêter" : "Relancer"
                 }}<span class="visually-hidden">{{
@@ -347,18 +348,6 @@ function onEnvironmentCreated(name: string): void {
 
 .home__progress {
   flex: none;
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
   font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.home__progress:hover {
-  text-decoration: underline;
 }
 </style>

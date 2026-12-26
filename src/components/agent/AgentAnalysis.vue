@@ -53,7 +53,7 @@ function label(s: AnalysisSuggestion): string {
     <p v-else-if="state.pending" class="ana__muted" role="status">L'agent analyse l'échec…</p>
     <section v-else class="ana__card" aria-labelledby="ana-title">
       <header class="ana__head">
-        <span id="ana-title" class="ana__label">Analyse de l'agent</span>
+        <span id="ana-title" class="caption">Analyse de l'agent</span>
         <span class="ana__spacer" />
         <BaseButton variant="link" @click="agent.dismiss(projectId, path)">Masquer</BaseButton>
       </header>
@@ -115,12 +115,6 @@ function label(s: AnalysisSuggestion): string {
   min-height: var(--control-md);
   padding: 0 0.875rem;
   border-bottom: 1px solid var(--color-border);
-}
-
-.ana__label {
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
 }
 
 .ana__spacer {

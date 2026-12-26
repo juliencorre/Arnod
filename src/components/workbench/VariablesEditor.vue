@@ -265,15 +265,10 @@ function open(user: VariableUser): void {
 }
 
 .vars__input {
-  box-sizing: border-box;
   min-width: 0;
   min-height: var(--control-sm);
   padding: 0.1875rem 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
   font: var(--text-body) var(--font-mono);
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 .vars__name {
@@ -359,7 +354,7 @@ function open(user: VariableUser): void {
 }
 
 .vars__method {
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
   color: var(--color-muted);
 }
 

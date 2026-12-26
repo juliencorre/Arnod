@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
- * Barre d'état de la fenêtre principale (`docs/plan-v2.md`, lot E, SY4) : l'état de la
- * synchronisation du projet courant (« Pas encore partagé », « À jour avec l'équipe »,
- * « 3 à récupérer · 2 à envoyer », « 1 conflit à résoudre ») ; un clic récupère quand rien
- * n'attend d'être envoyé (S17), sinon ouvre le panneau, le dialogue « Relier » ou le conflit ;
- * l'infobulle dit ce que fera le clic. À droite, « N mocks actifs » (V5 lot D, 3.5-d) et
- * « Catalogue · N nouveautés » (V6 lot A, 4.4-a), qui ouvre le catalogue des étapes.
+ * Barre d'état de la fenêtre principale (`docs/plan-v2.md`, lot E, SY4), montrée seulement quand elle
+ * a quelque chose à dire (docs/plan-meme-barre.md, MB7) : l'état d'un projet partagé (« À jour avec
+ * l'équipe », « 3 à récupérer · 2 à envoyer », « 1 conflit à résoudre »), les étapes manuelles en
+ * attente et « N mocks actifs » (V5 lot D, 3.5-d). Un clic sur l'état récupère quand rien n'attend
+ * d'être envoyé (S17), sinon ouvre le panneau ou le conflit ; l'infobulle dit ce que fera le clic.
  */
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 
@@ -15,29 +14,24 @@ import { useGuard } from "@/composables/useGuard";
 import { statusLabel, statusTitle } from "@/lib/sync";
 import { useManualStore } from "@/stores/manual";
 import { useMocksStore } from "@/stores/mocks";
-import { useNavigationStore } from "@/stores/navigation";
-import { useStepsStore } from "@/stores/steps";
 import { useSyncStore } from "@/stores/sync";
+import type { SyncView } from "@/types/ipc";
 
 const sync = useSyncStore();
 const manual = useManualStore();
 const mocks = useMocksStore();
-const steps = useStepsStore();
-const navigation = useNavigationStore();
 const guard = useGuard();
 
-const label = computed(() => statusLabel(sync.current));
-const tone = computed(() => {
-  const view = sync.current;
-  if (!view?.remote) return "idle";
+/** État du projet courant, s'il est partagé : sinon, il n'y a rien à en dire. */
+const shared = computed(() => (sync.current?.remote ? sync.current : null));
+
+function onClick(id: string): void {
+  guard(() => sync.statusClick(id));
+}
+
+function tone(view: SyncView): "conflict" | "changes" | "idle" {
   if (view.conflicts > 0) return "conflict";
   return view.incoming.length + view.outgoing.length > 0 ? "changes" : "idle";
-});
-const title = computed(() => statusTitle(sync.current));
-
-function onClick(): void {
-  const id = sync.projectId;
-  if (id) guard(() => sync.statusClick(id));
 }
 
 watch(
@@ -50,7 +44,6 @@ watch(
 
 onMounted(() => {
   void sync.start();
-  steps.load().catch(() => undefined);
 });
 onBeforeUnmount(() => {
   sync.stop();
@@ -58,35 +51,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <footer
-    v-if="sync.projectId || mocks.activeCount > 0 || steps.news > 0 || manual.pending.length > 0"
-    class="statusbar"
-  >
+  <footer v-if="shared || mocks.activeCount > 0 || manual.pending.length > 0" class="statusbar">
     <button
-      v-if="sync.projectId"
+      v-if="shared"
       type="button"
       class="statusbar__sync"
-      :class="`statusbar__sync--${tone}`"
-      :title="title"
-      aria-label="Synchronisation"
+      :class="`statusbar__sync--${tone(shared)}`"
+      :title="statusTitle(shared)"
       :aria-busy="sync.busy"
-      @click="onClick"
+      @click="onClick(shared.projectId)"
     >
       <span class="statusbar__icon" aria-hidden="true">⟳</span>
-      <span role="status" class="statusbar__label">{{ label }}</span>
+      <span class="visually-hidden">Synchronisation :</span>
+      <span role="status" class="statusbar__label">{{ statusLabel(shared) }}</span>
     </button>
     <span class="statusbar__spacer" />
     <ManualStatus />
     <MocksStatus />
-    <button
-      v-if="steps.news > 0"
-      type="button"
-      class="statusbar__sync statusbar__sync--changes"
-      title="Ouvrir le catalogue des étapes"
-      @click="navigation.showSteps(sync.projectId)"
-    >
-      Catalogue · {{ steps.news }} nouveauté{{ steps.news > 1 ? "s" : "" }}
-    </button>
   </footer>
 </template>
 
@@ -107,7 +88,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   gap: 0.375rem;
   align-items: center;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0 0.5rem;
   border: 0;
   border-radius: var(--radius-md);

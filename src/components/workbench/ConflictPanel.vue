@@ -8,12 +8,17 @@
  * ou de son contrat (`page`), qui reste ouverte : « Abandonner le brouillon ». Dans celle d'un test,
  * « Exécuter » reste le seul bouton plein (docs/plan-test-une-page.md, R3).
  */
-import { computed, useId } from "vue";
+import { computed, useId, useTemplateRef } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import type { Segment } from "@/components/ui/choice";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
+import { useNarrow } from "@/composables/useNarrow";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { ConflictItem, ConflictSide } from "@/types/ipc";
+
+import ConflictValue from "./ConflictValue.vue";
 
 const props = defineProps<{
   editorKey: string;
@@ -25,6 +30,9 @@ const emit = defineEmits<{ close: [] }>();
 const workbench = useWorkbenchStore();
 const toasts = useToastStore();
 const ids = { title: useId() };
+/** Largeur, en rem, sous laquelle deux versions ne se lisent plus côte à côte. */
+const root = useTemplateRef<HTMLElement>("root");
+const narrow = useNarrow(() => root.value, 36);
 const editor = computed(() => workbench.editors[props.editorKey] ?? null);
 const conflict = computed(() => editor.value?.conflict ?? null);
 const different = computed(() => conflict.value?.items.filter((i) => !i.identical) ?? []);
@@ -39,10 +47,19 @@ function time(value: Date | number | null | undefined): string {
 
 const diskTime = computed(() => time(conflict.value?.modifiedAt));
 const draftTime = computed(() => time(editor.value?.draftSince));
+const diskLabel = computed(() => `Sur le disque${diskTime.value ? ` · ${diskTime.value}` : ""}`);
+const draftLabel = computed(
+  () => `Votre brouillon${draftTime.value ? ` · ${draftTime.value}` : ""}`,
+);
 
 function plural(n: number, one: string, many: string): string {
   return `${String(n)} ${n === 1 ? one : many}`;
 }
+
+const SIDES: Segment<ConflictSide>[] = [
+  { id: "disk", label: "disque" },
+  { id: "draft", label: "brouillon" },
+];
 
 function chosen(item: ConflictItem): ConflictSide | null {
   return editor.value?.choices[item.key] ?? null;
@@ -71,7 +88,7 @@ async function restore(): Promise<void> {
 </script>
 
 <template>
-  <section v-if="editor" class="conflict" role="region" :aria-labelledby="ids.title">
+  <section v-if="editor" ref="root" class="conflict" role="region" :aria-labelledby="ids.title">
     <div class="conflict__alert" role="alert">
       <span class="conflict__mark" aria-hidden="true">!</span>
       <div>
@@ -103,72 +120,54 @@ async function restore(): Promise<void> {
           {{ plural(identical.length, "élément identique", "éléments identiques") }}
         </span>
       </p>
-      <table class="conflict__table">
+      <!-- À l'étroit, chaque élément se lit de haut en bas : son nom et le choix, puis ses versions. -->
+      <ul v-if="narrow" class="conflict__list" aria-label="Éléments de la requête">
+        <li v-for="item in [...different, ...identical]" :key="item.key" class="conflict__item">
+          <span class="conflict__label">{{ item.label }}</span>
+          <span v-if="item.identical" class="conflict__same">identique</span>
+          <SegmentedControl
+            v-else
+            :label="`Version gardée : ${item.label}`"
+            :options="SIDES"
+            :model-value="chosen(item)"
+            @update:model-value="choose(item, $event)"
+          />
+          <dl class="conflict__sides">
+            <dt>{{ diskLabel }}</dt>
+            <dd><ConflictValue :item="item" side="disk" /></dd>
+            <dt>{{ draftLabel }}</dt>
+            <dd><ConflictValue :item="item" side="draft" /></dd>
+          </dl>
+        </li>
+      </ul>
+      <table v-else class="conflict__table">
         <thead>
           <tr>
             <th scope="col">Élément</th>
-            <th scope="col">
-              Sur le disque<template v-if="diskTime"> · {{ diskTime }}</template>
-            </th>
-            <th scope="col">
-              Votre brouillon<template v-if="draftTime"> · {{ draftTime }}</template>
-            </th>
+            <th scope="col">{{ diskLabel }}</th>
+            <th scope="col">{{ draftLabel }}</th>
             <th scope="col">Garder</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="item in different" :key="item.key" class="conflict__row">
             <th scope="row" class="conflict__label">{{ item.label }}</th>
-            <td class="conflict__value">
-              <template v-if="item.disk !== null">
-                <code>{{ item.disk }}</code>
-                <span v-if="item.draft === null" class="conflict__added">ajouté</span>
-              </template>
-              <span v-else class="conflict__absent">retiré</span>
-            </td>
-            <td class="conflict__value">
-              <code v-if="item.draft !== null">{{ item.draft }}</code>
-              <span v-else class="conflict__absent">absent</span>
-            </td>
+            <td class="conflict__value"><ConflictValue :item="item" side="disk" /></td>
+            <td class="conflict__value"><ConflictValue :item="item" side="draft" /></td>
             <td>
-              <div
+              <SegmentedControl
                 class="conflict__choice"
-                role="radiogroup"
-                :aria-label="`Version gardée : ${item.label}`"
-              >
-                <label class="conflict__option">
-                  <input
-                    type="radio"
-                    :name="`${editorKey}-${item.key}`"
-                    value="disk"
-                    :checked="chosen(item) === 'disk'"
-                    @change="choose(item, 'disk')"
-                  />
-                  disque
-                </label>
-                <label class="conflict__option">
-                  <input
-                    type="radio"
-                    :name="`${editorKey}-${item.key}`"
-                    value="draft"
-                    :checked="chosen(item) === 'draft'"
-                    @change="choose(item, 'draft')"
-                  />
-                  brouillon
-                </label>
-              </div>
+                :label="`Version gardée : ${item.label}`"
+                :options="SIDES"
+                :model-value="chosen(item)"
+                @update:model-value="choose(item, $event)"
+              />
             </td>
           </tr>
           <tr v-for="item in identical" :key="item.key" class="conflict__row conflict__row--same">
             <th scope="row" class="conflict__label">{{ item.label }}</th>
-            <td class="conflict__value">
-              <code v-if="item.disk !== null">{{ item.disk }}</code>
-              <span v-else class="conflict__absent">absent</span>
-            </td>
-            <td class="conflict__value">
-              <code v-if="item.draft !== null">{{ item.draft }}</code>
-              <span v-else class="conflict__absent">absent</span>
-            </td>
+            <td class="conflict__value"><ConflictValue :item="item" side="disk" /></td>
+            <td class="conflict__value"><ConflictValue :item="item" side="draft" /></td>
             <td class="conflict__same">identique</td>
           </tr>
         </tbody>
@@ -253,8 +252,7 @@ async function restore(): Promise<void> {
   color: var(--color-muted);
 }
 
-.conflict__text code,
-.conflict__value code {
+.conflict__text code {
   font-family: var(--font-mono);
   font-size: var(--text-small);
   color: var(--color-text);
@@ -294,7 +292,7 @@ async function restore(): Promise<void> {
 }
 
 .conflict__table td,
-.conflict__label {
+.conflict__table .conflict__label {
   padding: 0.5rem 0.875rem;
   border-bottom: 1px solid var(--color-border);
   text-align: left;
@@ -310,19 +308,59 @@ async function restore(): Promise<void> {
   font-weight: 400;
 }
 
+.conflict__item .conflict__label {
+  overflow-wrap: anywhere;
+}
+
 .conflict__value {
   max-width: 14rem;
 }
 
-.conflict__absent {
-  font-style: italic;
+/* « disque | brouillon » tient sur une ligne : ce sont les valeurs qui se resserrent. */
+.conflict__choice {
+  min-width: max-content;
+}
+
+.conflict__list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  list-style: none;
+  background-color: var(--color-surface);
+}
+
+.conflict__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+  padding: 0.625rem 0.875rem;
+}
+
+.conflict__item + .conflict__item {
+  border-top: 1px solid var(--color-border);
+}
+
+.conflict__sides {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  margin: 0;
+}
+
+.conflict__sides dt {
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
-.conflict__added {
-  display: block;
-  font-size: var(--text-small);
-  color: var(--color-success);
+.conflict__sides dd {
+  margin: 0;
+}
+
+.conflict__sides dd + dt {
+  margin-top: 0.25rem;
 }
 
 .conflict__row--same {
@@ -331,19 +369,6 @@ async function restore(): Promise<void> {
 
 .conflict__same {
   color: var(--color-muted);
-}
-
-.conflict__choice {
-  display: flex;
-  gap: 1.25rem;
-  white-space: nowrap;
-}
-
-.conflict__option {
-  display: inline-flex;
-  gap: 0.375rem;
-  align-items: center;
-  cursor: pointer;
 }
 
 .conflict__actions {

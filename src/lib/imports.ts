@@ -19,6 +19,15 @@ export const FORMAT_LABELS: Record<ImportFormat, string> = {
   soapui: "projet SoapUI",
 };
 
+/** Outil d'où vient l'import, au-dessus du contenu d'origine (« Avant · Bruno »). */
+export const TOOL_NAMES: Record<ImportFormat, string> = {
+  bruno: "Bruno",
+  openCollection: "OpenCollection",
+  openApi: "OpenAPI",
+  postman: "Postman",
+  soapui: "SoapUI",
+};
+
 /** Repère court d'une nature, en tête de ligne (« TESTS », « PRÉ-REQ. »…). */
 export const KIND_TAGS: Record<ImportItemKind, string> = {
   tests: "TESTS",
@@ -92,9 +101,39 @@ export function isScript(item: ImportReportItem): boolean {
   return item.kind === "tests" || item.kind === "preRequest" || item.kind === "postResponse";
 }
 
-/** Une collection importée (Bruno, Postman), et non un projet ou un contrat. */
-export function isCollection(format: ImportFormat): boolean {
-  return format === "bruno" || format === "postman";
+/** D'où vient l'élément choisi : « bloc tests », « script de test », « étape Groovy ». */
+export function originLabel(item: ImportReportItem, format: ImportFormat): string {
+  if (item.kind === "groovy") return "étape Groovy";
+  if (item.block === null) return "";
+  if (format === "postman" && item.block === "test") return "script de test";
+  if (format === "postman" && item.block === "prerequest") return "script d'avant la requête";
+  return `bloc ${item.block}`;
+}
+
+/** « ? » du rapport : ce que devient chaque élément, et ce qui n'est pas touché. */
+export function reportHelp(format: ImportFormat): string[] {
+  switch (format) {
+    case "soapui":
+      return [
+        "Le fichier SoapUI d'origine n'est pas modifié : Arnod écrit le projet au format OpenCollection, les contrats WSDL dans contracts/.",
+        "Les scripts « Setup » et « TearDown » deviennent des étapes « Avant » et « Après » du dossier.",
+        "Le script d'origine d'une étape Groovy reste dans ce rapport.",
+      ];
+    case "postman":
+      return [
+        "Les fichiers Postman d'origine ne sont pas modifiés : Arnod écrit le projet au format OpenCollection.",
+        "L'authentification de la collection est reprise par chaque requête qui n'en a pas. Les dossiers restent des dossiers, dans le même ordre.",
+        "Les environnements trouvés à côté de la collection deviennent ceux du projet, leurs valeurs secrètes vont au coffre.",
+        "Un script gardé s'exécute déjà : « Marquer comme vérifié » retire seulement son repère.",
+      ];
+    default:
+      return [
+        "Les fichiers .bru d'origine ne sont pas modifiés : Arnod écrit le projet au format OpenCollection.",
+        "bruno.json devient le projet, collection.bru ses réglages (authentification, en-têtes), folder.bru ceux de chaque dossier ; l'ordre seq est gardé.",
+        "Les environnements Bruno deviennent ceux du projet ; vars:secret et .env vont en variables locales, au coffre du système, jamais dans Git.",
+        "Les assertions et extractions sont reprises sans code ; un script gardé s'exécute à chaque envoi, avant la requête ou après la réponse.",
+      ];
+  }
 }
 
 /**

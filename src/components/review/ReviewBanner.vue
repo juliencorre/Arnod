@@ -59,8 +59,10 @@ function compare(): void {
 </template>
 
 <style scoped>
+/* À l'étroit, les actions passent sous la raison. */
 .review-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   padding: 0.375rem 0.75rem;
@@ -70,7 +72,7 @@ function compare(): void {
 }
 
 .review-banner__text {
-  flex: 1;
+  flex: 1 1 18rem;
   min-width: 0;
   margin: 0;
 }

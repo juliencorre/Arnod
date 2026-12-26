@@ -6,11 +6,15 @@ Source : `src/components/ui/BaseButton.vue` (aperçu statique recopié à la mai
 
 ## Quand l'employer
 
-- `primary` : l'action principale d'une vue ou d'une fenêtre, une seule à la fois (« Envoyer »,
-  « Créer »). Fond `color-accent`, texte `color-accent-text`.
+- `primary` : l'action principale, une seule à la fois : au bout de la barre d'une page (« ▶ Exécuter »),
+  au bout du pied d'une fenêtre (« Créer »), à côté de l'adresse d'une requête (« Envoyer »). Fond
+  `color-accent`, texte `color-accent-text`.
 - `secondary` (par défaut) : les autres actions (« Annuler », « Importer »).
-- `danger` : une action destructrice ; texte `color-danger`, bord rouge au survol.
-- `link` : une action textuelle dans une liste ou une section (« + Ajouter un projet »).
+- `danger` : une action destructrice, dans la fenêtre qui la confirme ; texte `color-danger`, bord
+  rouge au survol. Dans une page, « Supprimer » est sous « ⋯ ».
+- `link` : une action textuelle dans une liste ou une section (« + Ajouter un projet »), 24 px de haut
+  (`control-xs`). Le nom d'un élément qui s'ouvre au clic prend la classe `.link` : même couleur, graisse
+  du texte qui l'entoure.
 
 Hauteur `control-md` (32 px), texte `text-body` en graisse 600, rayon `radius-md`, y compris
 « Envoyer », à côté de l'adresse d'une requête. `small` donne la hauteur `control-sm` (28 px), même

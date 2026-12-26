@@ -106,21 +106,26 @@ export function filterRows(rows: RequirementRow[], filter: RequirementFilter): R
   });
 }
 
-/** En-tête du référentiel : « 43 exigences dont 42 en vigueur · 35 couvertes · 3 critiques sans test ». */
+/** Barre du référentiel : « 43 exigences dont 42 en vigueur · 35 couvertes ». */
 export function summary(rows: RequirementRow[]): string {
   const live = rows.filter((r) => r.status !== "ended");
   const covered = live.filter((r) => r.status === "covered").length;
-  const critical = live.filter((r) => r.criticality === "critical" && r.tests === 0).length;
-  const parts = [
+  return [
     `${String(rows.length)} exigence${rows.length > 1 ? "s" : ""}` +
       (live.length !== rows.length ? ` dont ${String(live.length)} en vigueur` : ""),
     `${String(covered)} couverte${covered > 1 ? "s" : ""}`,
-  ];
-  if (critical > 0) parts.push(`${String(critical)} critique${critical > 1 ? "s" : ""} sans test`);
-  return parts.join(" · ");
+  ].join(" · ");
 }
 
-/** En-tête d'un dossier (6.2-a bis) : « 1 sous-dossier · 3 exigences dont 2 en vigueur ». */
+/** Ce qui manque le plus : « 3 critiques sans test » ; vide s'il n'y en a pas. */
+export function criticalUncovered(rows: RequirementRow[]): string {
+  const count = rows.filter(
+    (r) => r.status !== "ended" && r.criticality === "critical" && r.tests === 0,
+  ).length;
+  return count === 0 ? "" : `${String(count)} critique${count > 1 ? "s" : ""} sans test`;
+}
+
+/** Barre d'un dossier (6.2-a bis) : « 1 sous-dossier · 3 exigences dont 2 en vigueur ». */
 export function folderSummary(subfolders: number, rows: RequirementRow[]): string {
   const live = rows.filter((r) => r.status !== "ended").length;
   const parts: string[] = [];

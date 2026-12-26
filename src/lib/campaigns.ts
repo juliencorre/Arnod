@@ -2,12 +2,16 @@
  * Affichage des validations, campagnes et plans de test (V7 lot C1, 6.3) : libellés et
  * résumés, purs. Le cœur calcule les tests, les exécutions, l'évolution et le compte rendu.
  */
+import type { StateTone } from "@/components/ui/stateTag";
 import type {
   CampaignSource,
   CampaignSummary,
+  CampaignView,
   EnvResult,
   Evolution,
   MatrixCell,
+  RunItemStatus,
+  RunView,
   TestOutcome,
   Verdict,
 } from "@/types/ipc";
@@ -58,6 +62,11 @@ export function campaignLine(c: CampaignSummary): string {
 export function campaignState(c: { closed: boolean; launched: boolean }): string {
   if (c.closed) return "clôturée";
   return c.launched ? "en cours" : "jamais lancée";
+}
+
+/** Teinte de l'état d'une campagne : seule une campagne en cours se remarque. */
+export function campaignTone(c: { closed: boolean; launched: boolean }): StateTone {
+  return !c.closed && c.launched ? "current" : "neutral";
 }
 
 /** Évolution d'un test (6.3-c) : « Corrigé à E3 », « Régression à E3 »… */
@@ -113,10 +122,99 @@ export const VERDICT_LABELS: Record<Verdict, string> = {
   notValidated: "Non validée",
 };
 
+export const VERDICT_TONES: Record<Verdict, StateTone> = {
+  notRun: "neutral",
+  validated: "ok",
+  withReserves: "current",
+  notValidated: "ko",
+};
+
 /** « 15/11 » d'une date `AAAA-MM-JJ`, ou « — ». */
 export function dueLabel(date: string): string {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(date);
   return m ? `${m[2] ?? ""}/${m[1] ?? ""}` : "—";
+}
+
+// --- Exécution en cours (6.3-f, 4.6-c) ------------------------------------------------------
+
+/** Où en est un test de l'exécution en cours. */
+export type LiveStatus = TestOutcome | "running" | "pending" | "waiting";
+
+/** Un test de l'exécution en cours, comparé à l'exécution précédente. */
+export interface LiveRow {
+  path: string;
+  name: string;
+  version: string | null;
+  previous: TestOutcome | null;
+  now: LiveStatus;
+  /** « Corrigé », « Régression », « en cours… » ; vide tant que le test n'a pas commencé. */
+  evolution: string;
+  /** Étape manuelle qui attend sa réponse : sa ligne dans le run, son rang et son nom. */
+  waiting: { index: number; step: string } | null;
+}
+
+function liveStatus(status: RunItemStatus | undefined): LiveStatus {
+  switch (status) {
+    case "passed":
+      return "passed";
+    case "failed":
+    case "error":
+      return "failed";
+    case "running":
+      return "running";
+    case "cancelled":
+    case "skipped":
+      return "notRun";
+    default:
+      return "pending";
+  }
+}
+
+function liveEvolution(previous: TestOutcome | null, now: LiveStatus): string {
+  if (now === "running") return "en cours…";
+  if (now === "passed") return previous === "failed" ? "Corrigé" : "Stable";
+  if (now !== "failed") return "";
+  if (previous === "passed") return "Régression";
+  return previous === "failed" ? "Toujours en échec" : "En échec";
+}
+
+/**
+ * Tests de l'exécution en cours. Un test arrêté sur une étape manuelle passe devant : on ne le
+ * cherche pas dans une longue liste.
+ */
+export function liveRows(
+  view: Pick<CampaignView, "tests" | "rows">,
+  run: Pick<RunView, "items" | "tests">,
+  environment: string,
+): LiveRow[] {
+  const rows = view.tests
+    .filter((t) => !t.excluded.includes(environment))
+    .map((t): LiveRow => {
+      const row = {
+        path: t.path,
+        name: t.name,
+        version: t.version,
+        previous: view.rows.find((r) => r.path === t.path)?.results.at(-1) ?? null,
+      };
+      const index = run.items.findIndex((i) => i.test === t.path && i.manual?.waiting === true);
+      const item = run.items[index];
+      if (item) {
+        const step = `étape ${String(item.step ?? "")} · ${item.manual?.name ?? ""}`;
+        const evolution = "en attente d'intervention";
+        return { ...row, now: "waiting", evolution, waiting: { index, step } };
+      }
+      const now = liveStatus(run.tests.find((x) => x.path === t.path)?.status);
+      return { ...row, now, evolution: liveEvolution(row.previous, now), waiting: null };
+    });
+  return [...rows.filter((r) => r.waiting !== null), ...rows.filter((r) => r.waiting === null)];
+}
+
+/** Marque d'un test de l'exécution en cours. */
+export function liveMark(status: LiveStatus): { mark: string; text: string } {
+  if (status === "running") return { mark: "◐", text: "en cours" };
+  if (status === "waiting") return { mark: "◐", text: "en attente d'intervention" };
+  if (status === "pending") return { mark: "○", text: "en attente" };
+  return outcomeMark(status);
 }
 
 // --- Plan de test (6.3-e) -------------------------------------------------------------------

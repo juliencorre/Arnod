@@ -77,8 +77,8 @@ async function onSelect(id: string): Promise<void> {
 .menu-trigger {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: var(--control-md);
+  height: var(--control-md);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   font-size: var(--text-title);

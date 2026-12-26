@@ -13,16 +13,18 @@
  * D9 (2.3-b) : « Changer… ▾ » choisit un autre dossier ou un autre fichier ; un nouveau projet
  * est rangé dans le workspace courant, et la destination le dit.
  */
-import { computed, ref, useId, watch } from "vue";
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
+import type { ChoiceOption } from "@/components/ui/choice";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MenuButton from "@/components/ui/MenuButton.vue";
 import { ALL_PROJECTS, useProjectActions } from "@/composables/useProjectActions";
-import { IpcError } from "@/lib/ipc";
 import { envSwatch } from "@/lib/environments";
 import { countLabel } from "@/lib/format";
+import { IpcError } from "@/lib/ipc";
 import { useCatalogStore } from "@/stores/catalog";
 import { useContractsStore } from "@/stores/contracts";
 import { useImportStore } from "@/stores/imports";
@@ -40,7 +42,8 @@ const contracts = useContractsStore();
 const toasts = useToastStore();
 const windows = useWindowsStore();
 const { announceCreated } = useProjectActions();
-const ids = { destination: useId(), folder: useId(), environments: useId() };
+const ids = { folder: useId(), environments: useId() };
+const dialog = useTemplateRef<InstanceType<typeof BaseDialog>>("dialog");
 
 const source = ref<ImportSource | null>(null);
 const destination = ref<"newProject" | "project">("newProject");
@@ -215,11 +218,35 @@ const newProjectPlace = computed(() =>
   workspace.value ? `, rangé dans « ${workspace.value.name} »` : "",
 );
 
+/** Dans le projet ouvert, ou dans un nouveau. */
+const destinations = computed<ChoiceOption<"newProject" | "project">[]>(() => {
+  const from = source.value;
+  if (!from) return [];
+  return [
+    {
+      id: "project",
+      label: `Dans ${project.value?.name ?? ""}`,
+      hint:
+        from.format === "openApi"
+          ? "Un contrat de service de plus."
+          : `Un nouveau dossier « ${from.name} » dans Référentiel de tests.`,
+    },
+    { id: "newProject", label: `Nouveau projet « ${from.name} »${newProjectPlace.value}` },
+  ];
+});
+
 async function pick(file: boolean): Promise<void> {
   error.value = null;
   try {
     const picked = await imports.pick(file);
-    if (picked) source.value = picked;
+    if (!picked) return;
+    const first = source.value === null;
+    source.value = picked;
+    // Les boutons de choix laissent leur place à « Changer… » : le curseur reste dans la fenêtre.
+    if (first) {
+      await nextTick();
+      dialog.value?.focusFirst();
+    }
   } catch (cause) {
     error.value = cause instanceof IpcError ? cause.message : String(cause);
   }
@@ -286,7 +313,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <BaseDialog :open="state !== null" title="Importer" @close="close">
+  <BaseDialog ref="dialog" :open="state !== null" title="Importer" @close="close">
     <div class="import">
       <div v-if="source" class="import__source">
         <span class="import__badge" aria-hidden="true">{{ badge }}</span>
@@ -294,19 +321,14 @@ async function submit(): Promise<void> {
           <strong class="import__source-name">{{ sourceName }}</strong>
           <span class="import__summary">{{ summary }}</span>
         </span>
-        <BaseMenu
+        <MenuButton
           class="import__change"
+          variant="link"
+          label="Changer…"
+          spoken="Changer… la source de l'import"
           :items="changeItems"
-          label="Changer la source de l'import"
-          align="end"
           @select="(id) => pick(id === 'file')"
-        >
-          <template #trigger="{ attrs }">
-            <button v-bind="attrs" type="button" class="import__change-button">
-              Changer… <span aria-hidden="true">▾</span>
-            </button>
-          </template>
-        </BaseMenu>
+        />
       </div>
       <div v-else class="import__pick">
         <p class="import__text">
@@ -320,36 +342,15 @@ async function submit(): Promise<void> {
       </div>
 
       <dl v-if="source" class="import__rows">
-        <dt :id="ids.destination">Destination</dt>
+        <dt>Destination</dt>
         <dd>
-          <div
+          <ChoiceGroup
             v-if="canChoose"
-            role="radiogroup"
-            :aria-labelledby="ids.destination"
-            class="import__choices"
-          >
-            <label class="import__choice">
-              <input v-model="destination" type="radio" value="project" />
-              <span>
-                <span class="import__choice-title">Dans {{ project?.name }}</span>
-                <span class="import__hint">
-                  {{
-                    source.format === "openApi"
-                      ? "Un contrat de service de plus."
-                      : `Un nouveau dossier « ${source.name} » dans Référentiel de tests.`
-                  }}
-                </span>
-              </span>
-            </label>
-            <label class="import__choice">
-              <input v-model="destination" type="radio" value="newProject" />
-              <span>
-                <span class="import__choice-title"
-                  >Nouveau projet « {{ source.name }} »{{ newProjectPlace }}</span
-                >
-              </span>
-            </label>
-          </div>
+            v-model="destination"
+            label="Destination"
+            hide-label
+            :options="destinations"
+          />
           <span v-else-if="source.format === 'openCollection'">
             Ajouté à « {{ ALL_PROJECTS }} »{{ workspace ? ` et à « ${workspace.name} »` : "" }},
             sans conversion.
@@ -508,7 +509,7 @@ async function submit(): Promise<void> {
   width: 2.25rem;
   height: 2.25rem;
   border-radius: var(--radius-md);
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
   color: var(--color-muted);
   background: var(--color-chip);
 }
@@ -529,32 +530,6 @@ async function submit(): Promise<void> {
 .import__summary {
   font-size: var(--text-body);
   color: var(--color-success);
-}
-
-.import__change {
-  flex: none;
-}
-
-/* « Changer… ▾ » : un lien qui ouvre un menu (2.3-b). */
-.import__change-button {
-  min-height: 1.5rem;
-  padding: 0 0.25rem;
-  border: 0;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.import__change-button:hover {
-  text-decoration: underline;
-}
-
-.import__change-button:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 
 .import__pick {
@@ -590,28 +565,6 @@ async function submit(): Promise<void> {
   flex-direction: column;
   gap: 0.125rem;
   margin: 0;
-}
-
-.import__choices {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-}
-
-.import__choice {
-  display: flex;
-  gap: 0.5rem;
-  align-items: flex-start;
-  cursor: pointer;
-}
-
-.import__choice > span {
-  display: flex;
-  flex-direction: column;
-}
-
-.import__choice-title {
-  font-weight: 600;
 }
 
 .import__hint {

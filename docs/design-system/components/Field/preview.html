@@ -1,4 +1,4 @@
-<!-- @dsCard group="Saisie" height=270 subtitle="Champ, liste déroulante, case à cocher, bouton radio" -->
+<!-- @dsCard group="Saisie" height=330 subtitle="Champ, liste déroulante, case à cocher, bouton radio" -->
 <div class="demo">
   <style>
     .demo {
@@ -14,11 +14,6 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
-      font-size: var(--text-small);
-      color: var(--color-muted);
-    }
-    .demo__field input {
-      font-size: var(--text-body);
     }
     .demo__check {
       display: flex;
@@ -26,36 +21,45 @@
       gap: 8px;
     }
   </style>
-  <label class="demo__field" for="field-name">
-    Nom
+  <div class="demo__field">
+    <label for="field-name">Nom</label>
     <input id="field-name" type="text" value="Créer une commande" />
-  </label>
-  <label class="demo__field" for="field-color">
-    Couleur
-    <select id="field-color">
-      <option>Gris</option>
-      <option>Orange</option>
-      <option>Turquoise</option>
+  </div>
+  <div class="demo__field">
+    <label for="field-environment">Environnement</label>
+    <select id="field-environment">
+      <option>Local</option>
+      <option>Recette</option>
+      <option>Production</option>
     </select>
-  </label>
-  <label class="demo__check" for="field-on">
-    <input id="field-on" type="checkbox" checked />
+  </div>
+  <div class="demo__field">
+    <label for="field-refused">Nom déjà pris</label>
+    <input id="field-refused" type="text" value="Clients" aria-invalid="true" />
+  </div>
+  <div class="demo__field">
+    <label for="field-off">Désactivé</label>
+    <input id="field-off" type="text" value="https://localhost" disabled />
+  </div>
+  <div class="demo__field">
+    <label for="field-quiet">Discret</label>
+    <input id="field-quiet" class="field--quiet" type="text" value="Crée un client de test" />
+  </div>
+  <div class="demo__field">
+    <label for="field-group">Groupe</label>
+    <span class="field-group">
+      <select class="field--bare" aria-label="Méthode">
+        <option>POST</option>
+      </select>
+      <input id="field-group" class="field--bare" type="text" value="{{baseUrl}}/clients" />
+    </span>
+  </div>
+  <label class="demo__check">
+    <input type="checkbox" checked />
     Environnement protégé
   </label>
-  <label class="demo__check" for="field-off">
-    <input id="field-off" type="checkbox" />
-    Activer la vérification
-  </label>
-  <label class="demo__check" for="field-disabled">
-    <input id="field-disabled" type="checkbox" checked disabled />
-    Projet déjà dans ce workspace
-  </label>
-  <label class="demo__check" for="field-disk">
-    <input id="field-disk" type="radio" name="field-keep" checked />
-    Garder la version du disque
-  </label>
-  <label class="demo__check" for="field-draft">
-    <input id="field-draft" type="radio" name="field-keep" />
-    Garder mon brouillon
+  <label class="demo__check">
+    <input type="checkbox" />
+    Suivre les redirections
   </label>
 </div>

@@ -111,6 +111,7 @@ defineExpose({ startCreate });
             @dblclick="guard(() => recette.open(projectId, p.id))"
           >
             <span class="products__name">{{ p.name }}</span>
+            {{ " " }}
             <span class="products__count">{{ p.versions.length }}</span>
           </button>
         </li>
@@ -124,6 +125,7 @@ defineExpose({ startCreate });
               @dblclick="guard(() => recette.open(projectId, p.id, v.id))"
             >
               <span class="products__name">{{ v.number }}</span>
+              {{ " " }}
               <span class="products__state" :class="`products__state--${v.state}`">
                 {{ STATE_LABELS[v.state] }}
               </span>
@@ -156,8 +158,8 @@ defineExpose({ startCreate });
 .products__tool {
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
@@ -212,8 +214,8 @@ defineExpose({ startCreate });
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   margin-left: calc((var(--tree-lead) - 1.5rem) / 2);
   padding: 0;
   border: 0;
@@ -228,7 +230,7 @@ defineExpose({ startCreate });
   align-items: center;
   gap: var(--tree-gap);
   width: 100%;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0 var(--tree-pad) 0
     calc(var(--tree-pad) + var(--tree-indent) * 2 + var(--tree-lead) + var(--tree-gap));
   border: 0;
@@ -284,15 +286,9 @@ defineExpose({ startCreate });
 }
 
 .products__new input {
-  box-sizing: border-box;
   width: 100%;
   min-height: var(--control-sm);
   padding: 0.125rem 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .products__new input:focus-visible {

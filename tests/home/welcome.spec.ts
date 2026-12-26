@@ -28,6 +28,16 @@ async function type(wrapper: AppWrapper, text: string): Promise<void> {
   await flushPromises();
 }
 
+/** Choix de la méthode dans le formulaire REST, et la méthode choisie. */
+const METHOD = '.nature-form [role="radiogroup"][aria-label="Méthode"]';
+
+function chosenMethod(wrapper: AppWrapper): string | undefined {
+  return wrapper
+    .findAll<HTMLInputElement>(`${METHOD} input`)
+    .map((input) => input.element)
+    .find((input) => input.checked)?.value;
+}
+
 /** Ouvre « Auto ▾ » au clavier (↓ sur le bouton) ; rend les entrées du menu des natures. */
 async function openNatures(wrapper: AppWrapper) {
   const trigger = wrapper.get(".try__nature");
@@ -56,7 +66,7 @@ describe("accueil (A1 à A5)", () => {
     expect(app.get("main").text()).not.toContain("Un projet = un dossier");
     expect(app.get(".first-run__card").text()).not.toContain("Rangement");
     // X3 : l'aide « Sans projet… » est derrière « ? », ouverte au clavier comme à la souris.
-    const help = app.get(".try__help");
+    const help = app.get(".try .help__button");
     const about = app.get(`#${help.attributes("aria-controls") ?? ""}`);
     expect([
       help.attributes("aria-expanded"),
@@ -67,7 +77,7 @@ describe("accueil (A1 à A5)", () => {
       help.attributes("aria-expanded"),
       (about.element as HTMLElement).style.display,
     ]).toEqual(["true", ""]);
-    expect(about.text()).toContain("Sans projet, l'essai est gardé dans « Non classés ».");
+    expect(about.text()).toContain("Sans projet, l'essai est gardé dans « Non classés »");
     await help.trigger("click");
     expect(app.find(".first-run__card").exists()).toBe(true);
     expect(app.find(".first-run__import").exists()).toBe(true);
@@ -130,10 +140,9 @@ describe("accueil (A1 à A5)", () => {
       "Nature de l'étape : REST, reconnue",
     );
     expect(app.get('.try [aria-live="polite"]').text()).toBe("Reconnu : une requête HTTP.");
-    // AM4, AM5 (2.1-a ter) : la note dit la nature reconnue, le formulaire « REST · requête ».
-    expect(app.get(".try__note").text()).toBe("Reconnu : une requête HTTP.");
-    expect(app.get(".nature-form__noun").text()).toBe("· requête");
-    expect(app.get(".nature-form__title").text()).toBe("ce qu'il faut pour l'exécuter");
+    // La pastille dit la nature : ni note ni titre ne la répètent, l'origine est derrière « ? ».
+    expect(app.find(".try__note").exists()).toBe(false);
+    expect(app.get(".try .help__text").text()).toMatch(/REST est intégrée à Arnod \(moteur http, /);
     // Reconnue, pas choisie : « Auto » reste coché dans le menu des natures.
     expect((await openNatures(app)).map((i) => [i.text(), i.attributes("aria-checked")])).toEqual([
       ["✓AutoReconnue d'après la saisie", "true"],
@@ -151,13 +160,13 @@ describe("accueil (A1 à A5)", () => {
     await app.get('[role="menu"]').trigger("keydown", { key: "Escape" });
     await flushPromises();
     expect(app.get(".first-run__compact").text()).toContain("⇩ Importer l'existant…");
-    const method = app.get('[role="radiogroup"]');
-    expect(method.get('[aria-checked="true"]').text()).toBe("GET");
+    expect(chosenMethod(app)).toBe("GET");
     // Un GET n'a que ses en-têtes en plusieurs lignes, sans corps.
     expect(app.findAll("textarea")).toHaveLength(1);
     expect(app.find(".first-run__card").exists()).toBe(false);
     expect(app.get(".first-run__compact").text()).toContain("Pas encore de projet ?");
-    expect(app.get('.try__row button[type="submit"]').text()).toBe("Envoyer");
+    // MB8 : le même mot pour toutes les natures, avant comme après la reconnaissance.
+    expect(app.get('.try__row button[type="submit"]').text()).toBe("Essayer");
   });
 
   it("A2 : la méthode en tête passe dans le formulaire", async () => {
@@ -167,7 +176,7 @@ describe("accueil (A1 à A5)", () => {
     await type(app, `post ${URL_PRODUCTS}`);
 
     expect(tryInput(app).element.value).toBe(URL_PRODUCTS);
-    expect(app.get('[role="radio"][aria-checked="true"]').text()).toBe("POST");
+    expect(chosenMethod(app)).toBe("POST");
     expect(app.findAll(".nature-form__label").map((l) => l.text())).toEqual([
       "Méthode",
       "En-têtes",
@@ -176,7 +185,7 @@ describe("accueil (A1 à A5)", () => {
     ]);
   });
 
-  it("A3 : choisir la nature dans « Auto ▾ » ouvre le formulaire ; flèches dans la méthode", async () => {
+  it("A3 : choisir la nature dans « Auto ▾ » ouvre le formulaire ; la méthode montre le corps", async () => {
     installFakeCore(firstRunSnapshot());
     app = await mountApp();
     const rest = (await openNatures(app)).find((i) => i.text().startsWith("REST"));
@@ -190,16 +199,16 @@ describe("accueil (A1 à A5)", () => {
     expect(app.get('.try [aria-live="polite"]').text()).toBe(
       "Nature choisie : le formulaire s'ouvre en dessous.",
     );
-    expect(app.get(".try__note").text()).toBe("Nature choisie : le formulaire s'ouvre en dessous.");
-    const checked = app.get('[role="radio"][aria-checked="true"]');
-    expect(checked.attributes("tabindex")).toBe("0");
-    await checked.trigger("keydown", { key: "ArrowRight" });
-    await flushPromises();
-    expect(app.get('[role="radio"][aria-checked="true"]').text()).toBe("POST");
-    expect(app.find("textarea").exists()).toBe(true);
-    await app.get('[role="radio"][aria-checked="true"]').trigger("keydown", { key: "ArrowLeft" });
-    await flushPromises();
-    expect(app.get('[role="radio"][aria-checked="true"]').text()).toBe("GET");
+    // Des boutons radio natifs, un seul groupe : les flèches viennent du navigateur.
+    const names = app.findAll<HTMLInputElement>(`${METHOD} input`).map((i) => i.element.name);
+    expect(new Set(names).size).toBe(1);
+    expect(chosenMethod(app)).toBe("GET");
+    await app.get(`${METHOD} input[value="POST"]`).setValue(true);
+    expect(chosenMethod(app)).toBe("POST");
+    expect(app.findAll("textarea")).toHaveLength(2);
+    await app.get(`${METHOD} input[value="GET"]`).setValue(true);
+    expect(chosenMethod(app)).toBe("GET");
+    expect(app.findAll("textarea")).toHaveLength(1);
   });
 
   it("A4 : Échap vide l'entrée et rend les cartes", async () => {
@@ -307,7 +316,8 @@ describe("catalogue des étapes (K1, K2)", () => {
     expect(app.get("main h1").text()).toBe("Catalogue des étapes");
     expect(app.get(".catalog__source").text()).toBe("arnod-steps · 2026.11.07");
     const cells = app.findAll("tbody tr:first-child > *").map((cell) => cell.text());
-    expect(cells).toEqual(["REST Une requête HTTP", "Appels", "intégré", "Arnod", "1.0.0", ""]);
+    expect(cells).toEqual(["RESTUne requête HTTP", "Appels", "intégré", "Arnod", "1.0.0", ""]);
+    await app.get(".catalog__name").trigger("click");
     const detail = app.get(".detail");
     expect(detail.get("h2").text()).toBe("REST · Une requête HTTP");
     // AM11 (4.4-d) : les champs sont sous « Formulaire de l'étape ».
@@ -321,11 +331,9 @@ describe("catalogue des étapes (K1, K2)", () => {
     expect(detail.text()).toContain(
       "Une adresse http:// ou https://, éventuellement précédée de la méthode (POST https://…).",
     );
-    const name = app.get(".catalog__name");
-    expect(name.attributes("aria-pressed")).toBe("true");
-
-    const back = app.findAll("button").find((b) => b.text() === "← Retour");
-    await back?.trigger("click");
+    const back = app.get(".catalog .page-bar__crumb");
+    expect(back.text()).toBe("Accueil");
+    await back.trigger("click");
     await flushPromises();
     expect(app.get("main h1").text()).toBe("Bienvenue dans Arnod");
   });

@@ -10,8 +10,8 @@
  */
 import { computed, ref, watch } from "vue";
 
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MenuButton from "@/components/ui/MenuButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import { useGuard } from "@/composables/useGuard";
 import { KIND_LABELS, runMark, stepName, stepSummary, stepKindLabel } from "@/lib/flow";
@@ -147,18 +147,42 @@ function open(step: FlowStep): void {
 /** Étape en cours de modification sur place (script, variable, test, template). */
 const editing = ref<string | null>(null);
 
-function update(phase: HookPhase, step: FlowStep): void {
-  const current = view.value;
-  if (!current) return;
-  const hooks = JSON.parse(JSON.stringify(current.hooks)) as typeof current.hooks;
-  hooks[phase] = hooks[phase].map((s) => (s.id === step.id ? step : s));
-  guard(() => flows.saveHooks(props.projectId, props.path, hooks));
+function edited(phase: HookPhase, step: FlowStep, change: (s: FlowStep) => void): void {
+  guard(() => flows.editHook(props.projectId, props.path, phase, step.id, change));
 }
 
-function edited(phase: HookPhase, step: FlowStep, change: (s: FlowStep) => void): void {
-  const copy = JSON.parse(JSON.stringify(step)) as FlowStep;
-  change(copy);
-  update(phase, copy);
+/** Textes en cours de frappe, par étape et champ : une relecture du dossier ne les efface pas. */
+const typing = ref<Record<string, string>>({});
+
+/** Champ de texte d'une étape (`stored` : ce qui est écrit), enregistré quand on le quitte. */
+function textField(
+  phase: HookPhase,
+  step: FlowStep,
+  name: "code" | "variable" | "value",
+  stored: string,
+) {
+  const field = `${step.id}:${name}`;
+  const text = (event: Event): string =>
+    (event.target as HTMLInputElement | HTMLTextAreaElement).value;
+  /** Frappe finie : ce qui est écrit compte de nouveau. */
+  const done = (): void => {
+    Reflect.deleteProperty(typing.value, field);
+  };
+  return {
+    value: typing.value[field] ?? stored,
+    onInput: (event: Event) => {
+      typing.value[field] = text(event);
+    },
+    onChange: (event: Event) => {
+      const value = text(event);
+      edited(phase, step, (s) => {
+        if (s.kind === "script" && name === "code") s.code = value;
+        else if (s.kind === "variable" && name !== "code") s[name] = value;
+      });
+      done();
+    },
+    onBlur: done,
+  };
 }
 
 const tests = computed(() => {
@@ -200,7 +224,7 @@ const templateList = computed(() => templates.list(props.projectId));
               }}</span>
               <button
                 type="button"
-                class="hooks__name"
+                class="link hooks__name"
                 :aria-expanded="step.kind === 'request' ? undefined : editing === step.id"
                 @click="
                   step.kind === 'request'
@@ -226,36 +250,18 @@ const templateList = computed(() => templates.list(props.projectId));
                   v-if="step.kind === 'script'"
                   class="hooks__code"
                   :aria-label="`JavaScript de ${stepName(step, view.requests)}`"
-                  :value="step.code"
-                  @change="
-                    edited(phase, step, (s) => {
-                      if (s.kind === 'script')
-                        s.code = ($event.target as HTMLTextAreaElement).value;
-                    })
-                  "
+                  v-bind="textField(phase, step, 'code', step.code)"
                 />
                 <template v-else-if="step.kind === 'variable'">
                   <input
                     class="hooks__input"
                     aria-label="Variable"
-                    :value="step.variable"
-                    @change="
-                      edited(phase, step, (s) => {
-                        if (s.kind === 'variable')
-                          s.variable = ($event.target as HTMLInputElement).value;
-                      })
-                    "
+                    v-bind="textField(phase, step, 'variable', step.variable)"
                   />
                   <input
                     class="hooks__input"
                     aria-label="Valeur"
-                    :value="step.value"
-                    @change="
-                      edited(phase, step, (s) => {
-                        if (s.kind === 'variable')
-                          s.value = ($event.target as HTMLInputElement).value;
-                      })
-                    "
+                    v-bind="textField(phase, step, 'value', step.value)"
                   />
                 </template>
                 <select
@@ -298,30 +304,27 @@ const templateList = computed(() => templates.list(props.projectId));
               </div>
             </li>
           </ul>
-          <BaseMenu
+          <MenuButton
+            variant="link"
+            label="+ Étape"
+            :spoken="`+ Étape dans « ${TITLES[phase]} »`"
             :items="KIND_ITEMS"
-            :label="`Ajouter une étape à « ${TITLES[phase]} »`"
+            align="start"
             @select="(kind) => add(phase, kind)"
-          >
-            <template #trigger="{ attrs }">
-              <button type="button" class="hooks__add" v-bind="attrs">+ Étape</button>
-            </template>
-          </BaseMenu>
+          />
         </section>
       </template>
     </div>
     <div v-if="empty.length > 0" class="hooks__empty">
-      <BaseMenu
+      <MenuButton
         v-for="phase in empty"
         :key="phase"
+        class="hooks__new"
+        :label="`+ ${TITLES[phase]}`"
         :items="KIND_ITEMS"
-        :label="`Ajouter une étape à « ${TITLES[phase]} »`"
+        align="start"
         @select="(kind) => add(phase, kind)"
-      >
-        <template #trigger="{ attrs }">
-          <button type="button" class="hooks__new" v-bind="attrs">+ {{ TITLES[phase] }}</button>
-        </template>
-      </BaseMenu>
+      />
     </div>
   </div>
 </template>
@@ -416,24 +419,8 @@ const templateList = computed(() => templates.list(props.projectId));
 .hooks__kind {
   flex: none;
   min-width: 4rem;
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
   color: var(--color-muted);
-}
-
-.hooks__name {
-  padding: 0;
-  border: 0;
-  font: inherit;
-  color: var(--color-text);
-  background: none;
-  cursor: pointer;
-}
-
-.hooks__name:focus-visible,
-.hooks__add:focus-visible,
-.hooks__new:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 .hooks__content {
@@ -470,52 +457,17 @@ const templateList = computed(() => templates.list(props.projectId));
 .hooks__code,
 .hooks__input {
   flex: 1;
-  min-height: var(--control-md);
   padding: 0.25rem 0.5rem;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
   font: var(--text-small) var(--font-mono);
-  color: var(--color-text);
-  background-color: var(--color-bg);
 }
 
 .hooks__code {
   min-height: 5rem;
 }
 
-/* « + Étape » d'une phase : un lien, aligné sur les noms des étapes. */
-.hooks__add {
-  min-height: var(--control-sm);
-  margin-left: 4.5rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
 .hooks__empty {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-/* Une phase encore vide : un bouton en pointillés, qui ouvre le choix de la nature. */
-.hooks__new {
-  min-height: var(--control-md);
-  padding: 0 0.75rem;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: none;
-  cursor: pointer;
-}
-
-.hooks__new:hover,
-.hooks__new[aria-expanded="true"] {
-  background-color: var(--color-chip);
 }
 </style>

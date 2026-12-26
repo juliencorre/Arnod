@@ -111,8 +111,12 @@ describe("générer des tests depuis un contrat (AG1, 4.10-a, 4.10-b)", () => {
     });
     // 4.10-b : l'onglet des propositions.
     const tab = app.get(".agt");
-    expect(tab.get(".agt__title").text()).toBe("Propositions de l'agent");
-    expect(tab.text()).toContain("4 tests · 2 opérations");
+    expect(tab.get(".page-bar__crumbs").text()).toBe("API Commandes ›");
+    expect(tab.get(".page-bar__title").text()).toBe("Propositions de l'agent");
+    expect(tab.get(".page-bar").text()).toContain(
+      "4 tests · 2 opérations · rangés dans « Commandes »",
+    );
+    await tab.get('[aria-label="Aide sur les propositions de l\'agent"]').trigger("click");
     expect(tab.text()).toContain("Rien n'est écrit avant « Créer »");
     const rows = tab.findAll(".agt__row");
     expect(rows).toHaveLength(4);
@@ -197,9 +201,12 @@ describe("générer des tests depuis une exigence (AG2, 4.10-c)", () => {
     const { app, core } = await open();
     await click(app, ".reqs__row--all", "Toutes les exigences");
     await click(app, ".reqtab__id", "EX-PAI-012");
-    await click(app, ".req__head button", "Générer des tests");
+    await click(app, ".req .page-bar button", "⋯");
+    await click(app, "[role='menuitem']", "Générer des tests");
     const tab = app.get(".agt");
-    expect(tab.get(".agt__title").text()).toBe("EX-PAI-012 · Paiement en plusieurs fois");
+    expect(tab.get(".page-bar__crumbs").text()).toBe("EX-PAI-012 ›");
+    expect(tab.get(".page-bar__title").text()).toBe("Propositions de l'agent");
+    await tab.get('[aria-label="Aide sur les propositions de l\'agent"]').trigger("click");
     expect(tab.text()).toContain("Chaque test créé couvre son critère");
     const groups = tab.findAll(".agt__group");
     expect(groups[0]?.text()).toContain("C1");

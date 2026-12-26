@@ -81,12 +81,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    v-if="selection.count > 0"
-    class="selection"
-    role="toolbar"
-    aria-label="Éléments sélectionnés"
-  >
+  <section v-if="selection.count > 0" class="selection" aria-label="Éléments sélectionnés">
     <strong class="selection__count" aria-live="polite">
       {{ selection.count }} sélectionné{{ selection.count > 1 ? "s" : "" }}
     </strong>
@@ -120,7 +115,7 @@ onBeforeUnmount(() => {
     >
       ×
     </button>
-  </div>
+  </section>
   <BaseDialog
     :open="selection.moving"
     :title="`Déplacer ${String(selection.count)} élément${selection.count > 1 ? 's' : ''}`"
@@ -193,13 +188,11 @@ onBeforeUnmount(() => {
 
 .selection__close {
   padding: 0 0.5rem;
-  opacity: 0.7;
 }
 
 .selection__label {
   display: block;
   margin-bottom: 0.375rem;
-  font-weight: 600;
 }
 
 .selection__select {

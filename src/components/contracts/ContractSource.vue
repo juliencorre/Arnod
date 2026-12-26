@@ -36,9 +36,9 @@ function onKeydown(event: KeyboardEvent): void {
 <template>
   <section v-if="entry" class="source" aria-label="Source du contrat" @keydown="onKeydown">
     <div class="source__head">
-      <button type="button" class="source__back" @click="emit('back')">
+      <BaseButton variant="link" class="source__back" @click="emit('back')">
         <span aria-hidden="true">‹ </span>Endpoints
-      </button>
+      </BaseButton>
       <h3 class="source__title">Source</h3>
       <span v-title-if-cut class="source__facts">{{ facts }}</span>
       <span v-if="contracts.isDirty(key)" class="source__state">● Modifiée</span>
@@ -79,27 +79,6 @@ function onKeydown(event: KeyboardEvent): void {
   flex-wrap: wrap;
   gap: 0.375rem 0.75rem;
   align-items: center;
-}
-
-.source__back {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  cursor: pointer;
-}
-
-.source__back:hover {
-  text-decoration: underline;
-}
-
-.source__back:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 .source__title {

@@ -100,14 +100,14 @@ describe("exigence modifiée (6.6-a, IM1, IM4)", () => {
     vi.setSystemTime(new Date("2026-12-09T13:10Z"));
     const { app, core } = await open();
     await openRequirement(app, "EX-PAI-012");
-    await click(app, ".req__head button", "Modifier");
+    await click(app, ".req .page-bar button", "Modifier");
     await app.findAll(".reqform__criterion input")[1]?.setValue("Commande de 50 € minimum");
     await vi.advanceTimersByTimeAsync(300);
     await flushPromises();
     const meaning = app.find(".req__meaning");
     expect(meaning.text()).toContain("Oui, ses tests sont à revoir");
     await meaning.find("input[value='review']").setValue(true);
-    await click(app, ".req__head button", "Enregistrer");
+    await click(app, ".req .page-bar button", "Enregistrer");
     const edit = core.calls.filter((c) => c.cmd === "recette_requirement_edit").at(-1);
     expect(edit?.args.review).toBe(true);
     expect(edit?.args.until).toBeNull();
@@ -133,12 +133,12 @@ describe("exigence modifiée (6.6-a, IM1, IM4)", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { app, core } = await open();
     await openRequirement(app, "EX-PAI-012");
-    await click(app, ".req__head button", "Modifier");
+    await click(app, ".req .page-bar button", "Modifier");
     await app.findAll(".reqform__criterion input")[1]?.setValue("Commande de 100 € minimum.");
     await vi.advanceTimersByTimeAsync(300);
     await flushPromises();
     await app.find(".req__meaning input[value='correction']").setValue(true);
-    await click(app, ".req__head button", "Enregistrer");
+    await click(app, ".req .page-bar button", "Enregistrer");
     expect(core.calls.find((c) => c.cmd === "recette_requirement_edit")?.args.review).toBe(false);
     expect(app.find(".req__review").exists()).toBe(false);
     expect(app.find(".tree__review").exists()).toBe(false);
@@ -155,9 +155,10 @@ describe("exigence modifiée (6.6-a, IM1, IM4)", () => {
       ano.origin.name = "Refusé";
     });
     await openRequirement(app, "EX-PAI-012");
-    const section = app.find("[aria-labelledby='req-anomalies']");
-    expect(section.text()).toContain("Anomalies ouvertes");
-    expect(section.text()).toContain("liée à « Refusé »");
+    const section = app
+      .findAll(".req__section")
+      .find((s) => s.text().startsWith("Anomalies ouvertes"));
+    expect(section?.text()).toContain("liée à « Refusé »");
     await click(app, ".reqs__row--all", "Toutes les exigences");
     await click(app, "[role='tab']", "Couverture");
     const row = app.findAll(".cov__matrix tbody tr").find((r) => r.text().includes("EX-PAI-012"));
@@ -179,7 +180,11 @@ describe("tests à revoir (6.6-b, 6.6-e, IM3, R7)", () => {
     await entry.trigger("click");
     await flushPromises();
     const tab = app.find(".rev");
-    expect(tab.find(".rev__title").text()).toBe("À revoir · 4 tests");
+    expect(tab.find(".page-bar__crumbs").text()).toBe("boutique-tests ›");
+    expect(tab.find(".page-bar__title").text()).toBe("À revoir");
+    expect(tab.find(".fact").text()).toBe("4 tests · ils s'exécutent toujours");
+    // Rien de choisi : l'action de la sélection n'est pas là (R7).
+    expect(tab.find(".page-bar .button").exists()).toBe(false);
     const kinds = tab.findAll(".rev__kind").map((k) => k.text());
     expect(kinds).toEqual(["Exigence", "Contrat"]);
     expect(tab.text()).toContain("EX-PAI-012 Paiement en plusieurs fois");
@@ -189,16 +194,16 @@ describe("tests à revoir (6.6-b, 6.6-e, IM3, R7)", () => {
     const boxes = tab.findAll("input[type='checkbox']");
     await boxes[0]?.setValue(true);
     await boxes[1]?.setValue(true);
-    const valid = tab.find(".rev__head button");
+    const valid = tab.find(".page-bar .button--primary");
     expect(valid.text().replace(/\s+/g, " ")).toBe("Toujours valable · 2 sélectionnés");
     await valid.trigger("click");
     await flushPromises();
     expect(core.calls.find((c) => c.cmd === "recette_review_valid")?.args.tests).toHaveLength(2);
-    expect(app.find(".rev__title").text()).toBe("À revoir · 2 tests");
+    expect(app.find(".rev .fact").text()).toContain("2 tests");
     expect(document.body.textContent).toContain("2 tests toujours valables.");
     await click(app, ".toast__action", "Annuler");
     await flushPromises();
-    expect(app.find(".rev__title").text()).toBe("À revoir · 4 tests");
+    expect(app.find(".rev .fact").text()).toContain("4 tests");
   });
 
   it("l'onglet d'un test marqué porte le bandeau ; l'enregistrer lève le repère", async () => {
@@ -241,10 +246,10 @@ describe("tests à revoir (6.6-b, 6.6-e, IM3, R7)", () => {
     );
     expect(changes.findAll("button").map((b) => b.text())).toEqual([
       "⟲ 1 test à revoir",
-      "Détail ▾",
+      "▸ Détail",
     ]);
     expect(changes.find(".change").exists()).toBe(false);
-    await click(app, ".changes__link", "Détail");
+    await click(app, ".changes__link", "▸ Détail");
     const rows = app.findAll(".change");
     expect(rows).toHaveLength(3);
     expect(rows[0]?.text()).toContain("cassant");
@@ -255,6 +260,6 @@ describe("tests à revoir (6.6-b, 6.6-e, IM3, R7)", () => {
 
     // « ⟲ 1 test à revoir » ouvre la liste des tests à revoir.
     await click(app, ".changes__link", "⟲ 1 test à revoir");
-    expect(app.get(".rev__title").text()).toContain("À revoir");
+    expect(app.get(".rev .page-bar__title").text()).toBe("À revoir");
   });
 });

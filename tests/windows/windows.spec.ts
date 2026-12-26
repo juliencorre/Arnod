@@ -98,11 +98,7 @@ describe("fenêtre de contenu (F8, F10, F12)", () => {
     // AM22 (1.4-g) : « ● Épinglée » en pastille accent doux.
     expect([toggle.text(), toggle.attributes("aria-pressed")]).toEqual(["● Épinglée", "false"]);
     expect(
-      cssValue(
-        "src/components/windows/ContentWindow.vue",
-        '.content-window__follow[aria-pressed="false"]',
-        "background",
-      ),
+      cssValue("src/components/windows/ContentWindow.vue", ".content-window__follow", "background"),
     ).toBe("var(--color-accent-soft)");
 
     await toggle.trigger("click");
@@ -177,7 +173,7 @@ describe("barre latérale détachée (F9, Z5)", () => {
     app = await mountApp();
 
     // Sans vue projet ici, choisir le projet le déplie ; son accueil s'ouvre en aperçu là-bas (PA1).
-    await click(app, "aside .project__main", "boutique-tests");
+    await click(app, "main .project__main", "boutique-tests");
     expect(app.find('[aria-label="Replier boutique-tests"]').exists()).toBe(true);
     await click(app, '[role="treeitem"]', "Santé");
 

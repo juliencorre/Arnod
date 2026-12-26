@@ -76,7 +76,7 @@ typography:
   text-body-large:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, Ubuntu, Cantarell, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif"
     fontSize: "15px"
-    fontWeight: 400
+    fontWeight: 600
     lineHeight: 1.5
   text-body:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", Roboto, Ubuntu, Cantarell, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif"
@@ -96,7 +96,7 @@ typography:
   mono-caption:
     fontFamily: "ui-monospace, \"Cascadia Mono\", Consolas, \"DejaVu Sans Mono\", monospace"
     fontSize: "11px"
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.5
   mono-small:
     fontFamily: "ui-monospace, \"Cascadia Mono\", Consolas, \"DejaVu Sans Mono\", monospace"
@@ -146,7 +146,7 @@ components:
     textColor: "{colors.text}"
     typography: "{typography.text-body}"
     rounded: "{rounded.md}"
-    padding: "0 12px"
+    padding: "0 10px"
     height: "32px"
   address-bar:
     typography: "{typography.text-body}"
@@ -180,7 +180,7 @@ distante).
 
 ## Colors
 
-Une seule couleur d'action, `accent` (bouton principal, interrupteur allumé). Texte à 4,5:1,
+Une seule couleur d'action, `accent` (bouton principal, ce qui est choisi). Texte à 4,5:1,
 bords de contrôle et focus à 3:1 dans les deux thèmes, vérifiés par `tests/theme.spec.ts`. Un
 statut ne passe jamais par la couleur seule.
 
@@ -189,24 +189,24 @@ statut ne passe jamais par la couleur seule.
 | `--color-bg` | `#f8f9fb` | `#16181d` | Fond de la zone principale. Texte : color-text, color-muted. |
 | `--color-surface` | `#ffffff` | `#21242c` | Cartes, champs, menus, fenêtres modales, éléments posés sur color-bg. Texte : color-text, color-muted. |
 | `--color-sidebar` | `#edf0f4` | `#1c1f26` | Barre latérale et barres d'onglets. Texte : color-text, color-muted. |
-| `--color-chip` | `#e4e8ef` | `#2f343f` | Badges et pastilles neutres (« par défaut »), fond de l'interrupteur éteint. |
-| `--color-accent-soft` | `#ffe8c9` | `#493420` | Ligne sélectionnée ou mise en évidence, élément actif d'un menu. Texte : color-text. |
-| `--color-border` | `#dce1e8` | `#363b46` | Bordure des champs, cartes, menus et fenêtres ; séparateurs. |
-| `--color-border-strong` | `#c3cbd6` | `#4b5260` | Séparateurs marqués, bord d'un champ de recherche, survol d'un bouton. |
-| `--color-border-control` | `#828b99` | `#828c9d` | Bord des cases à cocher, des boutons radio et de l'interrupteur éteint : 3:1 au moins sur color-bg, color-surface et color-sidebar (WCAG 1.4.11, vérifié par tests/theme.spec.ts). |
+| `--color-chip` | `#e4e8ef` | `#2f343f` | Badges et pastilles neutres, têtes de tableau et de bloc, fond d'un choix segmenté, champ désactivé, survol d'une commande sans cadre. |
+| `--color-accent-soft` | `#ffe8c9` | `#493420` | Ligne sélectionnée ou mise en évidence, élément actif d'un menu, réponse choisie, état en cours, avis. Texte : color-text. |
+| `--color-border` | `#dce1e8` | `#363b46` | Bordure des boutons secondaires, cartes, menus et fenêtres ; séparateurs. |
+| `--color-border-strong` | `#c3cbd6` | `#4b5260` | Bord des champs et des listes, séparateurs marqués, survol d'un bouton secondaire. |
+| `--color-border-control` | `#828b99` | `#828c9d` | Bord des cases à cocher et des boutons radio : 3:1 au moins sur color-bg, color-surface et color-sidebar (WCAG 1.4.11, vérifié par tests/theme.spec.ts). |
 | `--color-text` | `#1c222c` | `#edf0f6` | Texte principal, 4,5:1 sur color-bg, color-surface, color-sidebar, color-chip et color-accent-soft (vérifié par tests/theme.spec.ts). |
 | `--color-muted` | `#525d6e` | `#b3bbca` | Texte secondaire (descriptions, compteurs, en-têtes de menu, icônes des sections), 4,5:1 sur les mêmes fonds que color-text. |
 | `--color-subtle` | `#606b7a` | `#9ea8b9` | Indications, textes désactivés, texte indicatif des champs : 4,5:1 au moins sur color-bg, color-surface et color-sidebar. |
 | `--color-link` | `#904d09` | `#ffbc73` | Liens et actions textuelles (« + Ajouter un projet »), méthodes POST, PUT et PATCH, mentions de menu : 4,5:1 sur color-bg, color-surface, color-sidebar. |
-| `--color-success` | `#196a48` | `#72d6a5` | Réussite : ✓ d'un statut, méthode GET, vérification réussie ; 4,5:1 sur color-bg, color-surface, color-sidebar et color-success-soft. |
-| `--color-success-soft` | `#def5e9` | `#193a30` | Fond d'une vérification ou d'une ligne de run réussie. |
+| `--color-success` | `#196a48` | `#72d6a5` | Réussite : ✓ d'un statut, méthode GET, assertion réussie ; 4,5:1 sur color-bg, color-surface, color-sidebar et color-success-soft. |
+| `--color-success-soft` | `#def5e9` | `#193a30` | Fond d'une assertion ou d'une ligne de run réussie, d'un état « réussi ». |
 | `--color-danger` | `#b42318` | `#ff8a80` | Échec, erreur, action destructrice, méthode DELETE ; 4,5:1 sur color-bg, color-surface, color-sidebar et color-danger-soft. |
-| `--color-danger-soft` | `#ffebe8` | `#43252a` | Fond d'une vérification ou d'une ligne de run en échec. |
+| `--color-danger-soft` | `#ffebe8` | `#43252a` | Fond d'une assertion ou d'une ligne de run en échec, d'un état « en échec ». |
 | `--color-danger-inverse` | `#ff9b8a` | `#b42318` | Action destructrice sur une barre inversée (fond color-text, comme la barre de sélection) : 4,5:1 sur color-text dans les deux thèmes (vérifié par tests/theme.spec.ts). |
-| `--color-accent` | `#e8962e` | `#eda24c` | Seule couleur d'action : fond du bouton principal, interrupteur allumé. Texte posé dessus : color-accent-text. |
+| `--color-accent` | `#e8962e` | `#eda24c` | Seule couleur d'action : fond du bouton principal, case cochée, trait de l'onglet montré, réponse choisie. Texte posé dessus : color-accent-text. |
 | `--color-accent-hover` | `#d9822a` | `#f3b46a` | Bouton principal survolé. |
 | `--color-accent-text` | `#1d1b18` | `#1d1b18` | Texte sur color-accent et color-accent-hover, 4,5:1 dans les deux thèmes. |
-| `--color-focus` | `#a45108` | `#ffbc73` | Contour de focus au clavier : 2 px plein, décalé de 2 px ; 3:1 sur color-bg, color-surface et color-sidebar. |
+| `--color-focus` | `#a45108` | `#ffbc73` | Contour de focus au clavier : 2 px plein, juste autour du contrôle, à l'intérieur dans une rangée d'onglets, un menu ou une liste ; 3:1 sur color-bg, color-surface et color-sidebar. |
 | `--color-toast-bg` | `#1c222c` | `#333842` | Fond des notifications (sombre en thème clair, relevé en thème sombre). |
 | `--color-toast-text` | `#f8f9fb` | `#edf0f6` | Texte des notifications, 4,5:1 sur color-toast-bg. |
 | `--color-toast-action` | `#f0a54a` | `#f0b46a` | Action d'une notification (« Annuler »), 4,5:1 sur color-toast-bg. |
@@ -254,13 +254,13 @@ Texte courant à 13 px, graisses 400 et 600 seulement.
 
 | Style | Taille | Graisse | Emploi |
 | --- | --- | --- | --- |
-| `text-display` | 26px | 600 | Titre d'une vue entière : Tous les projets, accueil, run. |
-| `text-title` | 18px | 600 | Titre d'un onglet (contrat, catalogue) ou d'une fenêtre modale. |
-| `text-body-large` | 15px | 400 | Champ principal (adresse d'une requête), titre d'un bloc. |
+| `text-display` | 26px | 600 | Titre d'un accueil : projet, workspace, Tous les projets, premier lancement. |
+| `text-title` | 18px | 600 | Titre d'une fenêtre modale ou de sa section, chiffre d'une carte. |
+| `text-body-large` | 15px | 600 | Titre d'une page, dans sa barre ; champ seul en tête d'une vue ; titre d'un bloc. |
 | `text-body` | 13px | 400 | Texte courant de l'interface : arborescence, champs, boutons, menus, panneaux. |
 | `text-small` | 12px | 400 | Texte secondaire : en-têtes, pastilles, statuts, détails, légendes. |
 | `text-caption` | 11px | 600 | Plus petite taille : compteurs, natures d'étape, méthodes HTTP. |
-| `mono-caption` | 11px | 700 | Méthodes HTTP de l'arborescence, compteurs, natures d'une étape. |
+| `mono-caption` | 11px | 600 | Méthodes HTTP, compteurs, natures d'une étape. |
 | `mono-small` | 12px | 400 | Raccourcis clavier et détails d'un menu, pastilles de nature, chemins et valeurs. |
 
 ## Layout
@@ -269,16 +269,21 @@ Barre latérale de projets, zones d'onglets redimensionnables (envoi et réponse
 dès 1280 × 775), fenêtres détachées. Toute ligne de la barre latérale suit la grille
 `--tree-*` : une colonne de tête de largeur fixe, le libellé après.
 
+Toute page ouverte dans un onglet a la même forme : une barre (`PageBar` : d'où l'on vient, le
+titre, ce qu'il faut savoir, puis « ⋯ » et l'action principale au bord droit), des onglets au
+besoin (`TabRow`), puis son contenu, qui défile dessous (`.page__body`) ou se partage entre une
+liste et un détail (`.page__split`).
+
 | Jeton | Valeur | Emploi |
 | --- | --- | --- |
 | `space-2` | 2px | Décalage du contour de focus ; marges fines. |
-| `space-4` | 4px | Petits écarts : bouton lien, marge au-dessus d'un en-tête de section. |
+| `space-4` | 4px | Petits écarts : fil d'Ariane et son titre, lignes d'une barre repliée. |
 | `space-6` | 6px | Écart icône-libellé d'un bouton, rembourrage des menus et de leurs lignes. |
-| `space-8` | 8px | Rembourrage vertical des boutons et des champs ; écart le plus employé. |
-| `space-10` | 10px | Écart icône-libellé des menus et des interrupteurs ; rembourrage horizontal d'une ligne de menu. |
-| `space-12` | 12px | Rembourrage horizontal des champs ; écart des boutons d'un pied de fenêtre modale. |
-| `space-16` | 16px | Rembourrage horizontal des boutons ; écart entre les blocs d'une fenêtre modale. |
-| `space-20` | 20px | Écart entre le message et l'action d'une notification. |
+| `space-8` | 8px | Écart entre deux commandes ou deux réponses ; le plus employé. |
+| `space-10` | 10px | Rembourrage horizontal d'un champ, d'un petit bouton, d'une ligne de menu et d'un choix segmenté ; écart icône-libellé des menus. |
+| `space-12` | 12px | Rembourrage horizontal des boutons ; écart entre les blocs d'une page et entre les boutons d'un pied de fenêtre modale. |
+| `space-16` | 16px | Marge haute et basse du contenu d'une page ; marge intérieure d'une carte ; écart entre les blocs d'une fenêtre modale. |
+| `space-20` | 20px | Marge gauche et droite d'une page : sa barre, ses onglets, son contenu ; écart entre le message et l'action d'une notification. |
 | `space-24` | 24px | Rembourrage des fenêtres modales. |
 | `space-32` | 32px | Marges des vues entières (Tous les projets, accueil d'un workspace). |
 | `tree-pad` | 6px | Barre latérale : marge des lignes, à gauche et à droite. |
@@ -302,7 +307,8 @@ dès 1280 × 775), fenêtres détachées. Toute ligne de la barre latérale suit
 | `--radius-sm` | 2px | Petites marques : pastille de couleur, nuancier d'un menu. |
 | `--radius-md` | 8px | Boutons, champs, listes, lignes de menu et d'arborescence. |
 | `--radius-lg` | 14px | Menus, notifications, cartes et fenêtres modales. |
-| `--radius-pill` | 999px | Formes rondes : interrupteur, pastilles de nature et d'état. |
+| `--radius-pill` | 999px | Formes rondes : pastilles de nature et d'état, « ? », boutons radio. |
+| `--control-xs` | 24px | Cible minimale : commande sans libellé, lien, croix. |
 | `--control-sm` | 28px | Compact : barres d'outils, lignes de tableau, pastilles d'action. |
 | `--control-md` | 32px | Courant : boutons, champs et listes d'un formulaire. |
 | `--control-lg` | 40px | Champ seul en tête d'une vue (essai, recherche), rangée aérée d'une liste. |
@@ -311,10 +317,21 @@ dès 1280 × 775), fenêtres détachées. Toute ligne de la barre latérale suit
 
 Réutiliser les composants de base plutôt que d'en écrire de nouveaux :
 
+- PageBar : `src/components/ui/PageBar.vue`
+- EditableTitle : `src/components/ui/EditableTitle.vue`
+- BarFact : `src/components/ui/BarFact.vue`
+- StateTag : `src/components/ui/StateTag.vue`
+- OutcomeBar : `src/components/ui/OutcomeBar.vue`
+- TabRow : `src/components/ui/TabRow.vue`
 - Button : `src/components/ui/BaseButton.vue`
-- Toggle : `src/components/ui/ToggleSwitch.vue`
+- MenuButton : `src/components/ui/MenuButton.vue`
+- SplitButton : `src/components/ui/SplitButton.vue`
+- MoreMenu : `src/components/ui/MoreMenu.vue`
+- IconButton : `src/components/ui/IconButton.vue`
+- HelpButton : `src/components/ui/HelpButton.vue`
 - SearchInput : `src/components/ui/SearchInput.vue`
 - SegmentedControl : `src/components/ui/SegmentedControl.vue`
+- ChoiceGroup : `src/components/ui/ChoiceGroup.vue`
 - Menu : `src/components/ui/BaseMenu.vue`
 - Dialog : `src/components/ui/BaseDialog.vue`
 - Toast : `src/components/ui/ToastHost.vue`
@@ -334,10 +351,17 @@ Réutiliser les composants de base plutôt que d'en écrire de nouveaux :
   en `#rrggbb`, avec sa note d'usage dans `scripts/design-system.mjs`.
 - Écrire un même état d'une seule façon : compteur en pastille, sélection en fond `accent-soft`.
 - Donner à toute action glissée son équivalent au clavier ; focus visible en `--color-focus`.
+- Ouvrir une page sur `PageBar` ; ranger ce qui sert peu sous « ⋯ », avec son raccourci.
+- Laisser un champ à l'habillage de `styles.css` ; varier par `field--quiet`, `field-group` et
+  `field--bare`.
+- Mettre l'aide d'une page derrière un seul « ? » (`HelpButton`) ; une conséquence se lit toujours
+  sans l'ouvrir.
 
 ### Don't:
 
 - Plus d'un bouton plein par vue.
 - Une police, une image ou une ressource distante (CSP stricte).
 - `--color-accent-text` hors d'un fond `accent` ; `--color-subtle` pour un texte à lire.
-- Une couleur, une taille ou un rayon écrits en dur dans un composant (sauf les glyphes ▾ ● ×).
+- Une couleur, une taille ou un rayon écrits en dur dans un composant ; un écart voulu se déclare,
+  avec sa raison, dans `tests/design-system.spec.ts`.
+- « Supprimer » visible dans une barre : c'est la dernière entrée de « ⋯ ».

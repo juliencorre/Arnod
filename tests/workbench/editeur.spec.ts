@@ -93,8 +93,8 @@ describe("onglets de l'envoi, fixes par nature (R3, RA3)", () => {
     // Un onglet vide est estompé, jamais retiré ; l'onglet choisi ne l'est pas.
     const tab = (label: string) =>
       app?.findAll(".editor__tab").find((t) => t.text().startsWith(label));
-    expect(tab("Corps")?.classes()).toContain("editor__tab--empty");
-    expect(tab("Paramètres")?.classes()).not.toContain("editor__tab--empty");
+    expect(tab("Corps")?.classes()).toContain("tab-row__tab--empty");
+    expect(tab("Paramètres")?.classes()).not.toContain("tab-row__tab--empty");
   });
 
   it("un endpoint : ⋯ compte ses sections remplies ; la section choisie rejoint la rangée", async () => {
@@ -259,7 +259,7 @@ describe("ligne de titre (X1, RA1, RA2)", () => {
       "Copier ou déplacer…",
       "Transférer vers les templates…",
       "Délier du contrat",
-      "Mettre à la corbeille",
+      "Supprimer",
     ]);
   });
 
@@ -282,15 +282,15 @@ describe("ligne de titre (X1, RA1, RA2)", () => {
       "Monter",
       "Descendre",
       "Déplacer vers",
-      "Supprimer l'étape",
+      "Supprimer",
     ]);
     await click(app, '[role="menuitem"]', "Renommer");
     const title = app.get('input[aria-label="Nom de l\'étape"]');
     expect(document.activeElement).toBe(title.element);
-    // « Supprimer l'étape » passe par le schéma du test, qui reconnecte ses voisines.
+    // « Supprimer » passe par le schéma du test, qui reconnecte ses voisines.
     await app.get(".editor__menu").trigger("click");
     await flushPromises();
-    await click(app, '[role="menuitem"]', "Supprimer l'étape");
+    await click(app, '[role="menuitem"]', "Supprimer");
     expect(core.calls.find((c) => c.cmd === "flow_remove_step")?.args).toMatchObject({
       project: BOUTIQUE_TESTS,
       path: "Clients",

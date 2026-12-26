@@ -75,8 +75,9 @@ describe("importer (2.3-a)", () => {
       content: { kind: "importReport", projectId: "p-Boutique API" },
     });
     const report = wrapper.get(".report");
-    expect(report.get("h1").text()).toContain("Boutique API importée");
-    expect(report.get("h1").text()).toContain("collection Bruno · 12 fichiers .bru");
+    expect(report.get(".page-bar__title").text()).toBe("Rapport d'import");
+    expect(report.get(".page-bar__crumb").text()).toBe("Boutique API");
+    expect(report.get(".page-bar .fact").text()).toContain("collection Bruno · 12 fichiers .bru");
     expect(report.findAll(".report__stat").map((s) => s.text())).toEqual([
       "2dossiers",
       "6requêtes",
@@ -123,8 +124,15 @@ describe("importer (2.3-a)", () => {
     await chooseWorkspace(wrapper, "Tous les projets");
 
     await clickButton(wrapper, "main", "Importer…");
+    const choose = dialog(wrapper)
+      .findAll("button")
+      .find((b) => b.text() === "Choisir un dossier…");
+    choose?.element.focus();
     await clickButton(wrapper, "dialog[open]", "Choisir un dossier…");
     expect(dialog(wrapper).text()).toContain("Ajouté à « Tous les projets », sans conversion.");
+    // Le bouton choisi a laissé sa place à « Changer… » : le curseur reste dans la fenêtre.
+    expect(dialog(wrapper).element.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(dialog(wrapper).element);
     expect(dialog(wrapper).find(".import__folder").exists()).toBe(false);
     await clickButton(wrapper, "dialog[open]", "Importer");
 
@@ -202,7 +210,10 @@ describe("reprendre l'existant (2.3-b)", () => {
       options: OPTIONS,
     });
     expect(core.calls.filter((c) => c.cmd === "tree_load").length).toBeGreaterThan(1);
-    expect(app.get(".report h1").text()).toContain("dans boutique-tests, dossier « Boutique API »");
+    const bar = app.get(".report .page-bar");
+    expect(bar.get(".page-bar__crumb").text()).toBe("boutique-tests");
+    expect(bar.get(".report__collection").text()).toBe("Boutique API");
+    expect(bar.get(".fact").text()).toContain("dossier « Boutique API »");
   });
 
   it("« Nouveau projet » reste possible depuis un projet, dans son workspace", async () => {
@@ -253,6 +264,10 @@ describe("rapport d'import (2.3-f)", () => {
     );
     expect(app.findAll(".report__example")).toHaveLength(4);
     expect(app.get(".zone__name").text()).toBe("Rapport d'import · Boutique API");
+    // Ce que devient chaque élément est derrière « ? », et rien n'est à faire depuis la barre.
+    expect(app.get(".report .help__text").text()).toContain("bruno.json devient le projet");
+    expect(app.findAll(".report .button--primary")).toHaveLength(0);
+    expect(app.find(".report .page-bar__more").exists()).toBe(false);
 
     await clickButton(app, ".report__main", "… 1 autre");
     expect(app.findAll(".report__item")).toHaveLength(6);
@@ -270,7 +285,7 @@ describe("rapport d'import (2.3-f)", () => {
     const rows = app.findAll(".report__item");
     expect(rows[1]?.attributes("aria-pressed")).toBe("true");
     expect(document.activeElement).toBe(rows[1]?.element);
-    expect(app.get(".report__detail h2").text()).toBe("réglages du dossier · Commandes");
+    expect(app.get(".report__detail h3").text()).toBe("réglages du dossier · Commandes");
     expect(app.find(".report__open").exists()).toBe(false);
 
     await rows[1]?.trigger("keydown", { key: "End" });

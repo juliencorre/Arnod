@@ -9,7 +9,7 @@ import type { CatalogSnapshot, CommandError } from "@/types/ipc";
 import { STEP_CATALOG } from "./fakeSteps";
 import { createFakeWindows, handleWindows } from "./fakeWindows";
 import { boutiqueSnapshot, firstRunSnapshot } from "./fixtures";
-import { currentWorkspace, switcherNames } from "./switcher";
+import { currentWorkspace, switcherNames, workspaceTitle } from "./switcher";
 
 let titles: (string | null)[];
 
@@ -59,7 +59,7 @@ describe("App", () => {
     expect(currentWorkspace(wrapper)).toBe("Tous les projets");
     expect(await switcherNames(wrapper)).toEqual(["Tous les projets"]);
     // 2.1-a (D1) : la barre vide garde « + Ouvrir un projet ».
-    expect(wrapper.get("aside").text()).toBe("Aucun projet pour l'instant.+Ouvrir un projet");
+    expect(wrapper.get(".sidebar").text()).toBe("Aucun projet pour l'instant.+Ouvrir un projet");
     expect(wrapper.get(".first-run__import h2").text()).toBe("Importer un projet");
     expect(titles).toEqual([null]);
   });
@@ -80,7 +80,7 @@ describe("App", () => {
 
     const wrapper = await mountApp();
 
-    expect(wrapper.get("main h1").text()).toBe("Boutique");
+    expect(workspaceTitle(wrapper)).toBe("Boutique");
     expect(wrapper.get(".workspace-home__summary").text()).toBe("2 projets");
     expect(currentWorkspace(wrapper)).toBe("Boutique");
     expect(wrapper.get("aside").text()).toContain("boutique-tests");

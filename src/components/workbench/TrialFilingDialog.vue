@@ -134,7 +134,7 @@ async function submit(): Promise<void> {
     @close="emit('close')"
   >
     <form class="filing" novalidate @submit.prevent="submit">
-      <span class="filing__label">Projet</span>
+      <span class="field-label">Projet</span>
       <ChoiceList v-model="target" :items="items" label="Projet">
         <template #footer>
           <button type="button" class="filing__create" @click="createProject">
@@ -143,7 +143,7 @@ async function submit(): Promise<void> {
         </template>
       </ChoiceList>
       <template v-if="target !== null">
-        <label :for="ids.contract" class="filing__label">Contrat de service</label>
+        <label :for="ids.contract">Contrat de service</label>
         <select :id="ids.contract" v-model="into" class="filing__select">
           <option value="">Nouveau contrat : copie de « {{ contract.name }} »</option>
           <option v-for="c in targetContracts" :key="c.path" :value="c.path">
@@ -169,12 +169,6 @@ async function submit(): Promise<void> {
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
-}
-
-/* Libellé d'un champ : texte secondaire, petite taille (composant Field, 2.2-d). */
-.filing__label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .filing__select {

@@ -1,0 +1,38 @@
+<!-- @dsCard group="Page" height=170 subtitle="HelpButton" -->
+<div class="demo">
+  <style>
+    .demo {
+      padding: 16px;
+      min-height: 138px;
+      font: var(--text-body) / 1.5 var(--font-sans);
+      color: var(--color-text);
+      background: var(--color-bg);
+    }
+    .demo__title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .demo .help__text {
+      position: static;
+    }
+  </style>
+  <div class="demo__title">
+    Tests instables
+    <button
+      type="button"
+      class="help__button"
+      aria-label="Aide sur les tests instables"
+      aria-expanded="true"
+      aria-controls="demo-help"
+    >
+      ?
+    </button>
+  </div>
+  <div id="demo-help" class="help__text">
+    Un test est instable quand il a réussi et échoué dans la même campagne, sans que rien n'ait
+    changé.
+  </div>
+</div>

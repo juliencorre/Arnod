@@ -57,16 +57,22 @@ describe("import Postman (V4-P)", () => {
 
     await clickButton(app, "dialog[open]", "Importer");
     expect(core.calls.find((c) => c.cmd === "import_run")?.args).toMatchObject({ path: POSTMAN });
-    expect(app.get(".report__title").text()).toContain("Boutique importée");
-    expect(app.get(".report__subtitle").text()).toContain("collection Postman");
+    const bar = app.get(".report .page-bar");
+    expect(bar.get(".page-bar__title").text()).toBe("Rapport d'import");
+    // La collection a donné son nom au projet : il ne se lit qu'une fois.
+    expect(bar.get(".page-bar__crumb").text()).toBe("Boutique");
+    expect(bar.find(".report__collection").exists()).toBe(false);
+    expect(bar.get(".fact").text()).toContain("collection Postman");
   });
 
   it("rapport 2.3-d : « À vérifier · N », avant · Postman, « Marquer comme vérifié »", async () => {
     const { app } = await openReport();
     wrapper = app;
-    expect(app.get(".report__main h2").text()).toBe("À vérifier · 7");
-    expect(app.get(".report__note").text()).toContain("Les fichiers Postman d'origine");
+    expect(app.get(".report__main h3").text()).toBe("À vérifier 7");
+    expect(app.get(".help__text").text()).toContain("Les fichiers Postman d'origine");
+    expect(app.get(".report__detail .page__part").text()).toContain("script de test");
     expect(app.get(".report__detail").text()).toContain("Avant · Postman");
+    expect(app.get(".report__file").text()).toBe("boutique.postman_collection.json");
     // Le script tel qu'il s'exécute, sans enveloppe de bloc.
     expect(app.get(".report__code").text().startsWith('pm.test("total cohérent"')).toBe(true);
     expect(app.findAll(".report__detail button").map((b) => b.text())).not.toContain(
@@ -74,7 +80,7 @@ describe("import Postman (V4-P)", () => {
     );
 
     await clickButton(app, ".report__detail", "Marquer comme vérifié");
-    expect(app.get(".report__main h2").text()).toBe("À vérifier · 6");
+    expect(app.get(".report__main h3").text()).toBe("À vérifier 6");
     expect(app.get(".report__item").text()).toContain("vérifié");
     expect(app.get(".report__after-box").text()).toContain("Vérifié, exécuté à chaque envoi.");
     expect(app.find(".report__detail .report__actions").exists()).toBe(false);
@@ -82,7 +88,7 @@ describe("import Postman (V4-P)", () => {
 
     // « Annuler » remet le repère.
     await clickButton(app, ".toast", "Annuler");
-    expect(app.get(".report__main h2").text()).toBe("À vérifier · 7");
+    expect(app.get(".report__main h3").text()).toBe("À vérifier 7");
   });
 
   it("« Marquer comme vérifié » se fait au clavier", async () => {
@@ -91,7 +97,7 @@ describe("import Postman (V4-P)", () => {
     const first = app.get(".report__item");
     await first.trigger("keydown", { key: "ArrowDown" });
     await flushPromises();
-    expect(app.get(".report__detail h2").text()).toBe("Paiements · Payer une commande");
+    expect(app.get(".report__detail h3").text()).toBe("Paiements · Payer une commande");
     const button = app
       .findAll(".report__detail button")
       .find((b) => b.text() === "Marquer comme vérifié");

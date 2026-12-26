@@ -2,7 +2,7 @@
 /**
  * Étape choisie qui n'est pas une requête (docs/plan-test-une-page.md, PT5 ; 4.3-a, 4.3-g à 4.3-i,
  * 4.6-a, 4.6-b), à la même forme qu'elle : son numéro, son nom modifiable sur place, sa nature, son
- * dernier résultat et « ⋯ », puis ce que son exécution a donné et sa définition. Des onglets
+ * dernier résultat, « ? » et « ⋯ », puis ce que son exécution a donné et sa définition. Des onglets
  * seulement quand l'exécution se lit à part : une page web, une attente, une nature du catalogue.
  * Une étape manuelle qui attend montre la réponse à donner (PT12). Tout va au brouillon du schéma,
  * qui s'enregistre seul.
@@ -14,12 +14,13 @@ import StepExecution from "@/components/flow/StepExecution.vue";
 import StepLinks from "@/components/flow/StepLinks.vue";
 import UiExecution from "@/components/flow/UiExecution.vue";
 import ManualAnswerCard from "@/components/manual/ManualAnswerCard.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import EditableTitle from "@/components/ui/EditableTitle.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MoreMenu from "@/components/ui/MoreMenu.vue";
+import TabRow from "@/components/ui/TabRow.vue";
 import { useStepMenu } from "@/composables/useStepMenu";
-import { firstLine, formatMs, KIND_FAMILY, stepKindLabel, stepName } from "@/lib/flow";
-import { onTablistKeydown } from "@/lib/tablist";
+import { firstLine, formatMs, KIND_FAMILY, stepHelp, stepKindLabel, stepName } from "@/lib/flow";
 import { type StepPanelTab, useFlowsStore } from "@/stores/flows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { Flow, FlowStep, RunItem, TestView } from "@/types/ipc";
@@ -44,6 +45,7 @@ const workbench = useWorkbenchStore();
 const uid = useId();
 
 const name = computed(() => stepName(props.step, props.view.steps));
+const help = computed(() => stepHelp(props.step));
 
 function rename(to: string): void {
   flows.setStep(props.projectId, props.path, { ...props.step, name: to });
@@ -203,51 +205,35 @@ const part = computed(() =>
         >
       </p>
       <span class="panel__spacer" />
-      <BaseMenu :items="menuItems" :label="actionsLabel" align="end" @select="onMenu">
-        <template #trigger="{ attrs }">
-          <button
-            v-bind="attrs"
-            type="button"
-            class="panel__menu"
-            :aria-label="actionsLabel"
-            :title="actionsLabel"
-          >
-            ⋯
-          </button>
-        </template>
-      </BaseMenu>
+      <HelpButton v-if="help" label="Aide sur cette étape">
+        <p>{{ help }}</p>
+      </HelpButton>
+      <MoreMenu
+        class="panel__menu"
+        edge
+        :items="menuItems"
+        :label="actionsLabel"
+        @select="onMenu"
+      />
     </header>
 
     <!-- Une personne répond (4.6-b) : la question passe devant la définition. -->
     <div v-if="asked" class="panel__body">
       <ManualAnswerCard :run-id="asked.runId" :index="asked.index" :manual="asked.manual" />
-      <p class="panel__help">Le test attend ; les autres tests du run continuent.</p>
     </div>
 
     <template v-else>
-      <div
+      <TabRow
         v-if="tabs.length > 0"
         class="panel__tabs"
-        role="tablist"
-        aria-label="Exécution et définition de l'étape"
-        @keydown="onTablistKeydown"
-      >
-        <button
-          v-for="t in tabs"
-          :id="`${uid}-${t}`"
-          :key="t"
-          type="button"
-          role="tab"
-          class="panel__tab"
-          :aria-selected="tab === t"
-          :aria-controls="`${uid}-panel`"
-          :tabindex="tab === t ? 0 : -1"
-          @click="flows.panelTab = t"
-        >
-          {{ TAB_LABELS[t] }}
-          <span v-if="tabCount(t) > 0" class="panel__count">{{ tabCount(t) }}</span>
-        </button>
-      </div>
+        label="Exécution et définition de l'étape"
+        :model-value="tab"
+        :tabs="tabs.map((id) => ({ id, label: TAB_LABELS[id], count: tabCount(id) }))"
+        :panel="`${uid}-panel`"
+        :tab-id="(id) => `${uid}-${id}`"
+        tab-class="panel__tab"
+        @update:model-value="flows.panelTab = $event"
+      />
       <div
         v-if="item && tab !== 'definition'"
         :id="`${uid}-panel`"
@@ -294,7 +280,6 @@ const part = computed(() =>
           :view="view"
           :flow="flow"
           :step="step"
-          :played="item?.ui !== undefined"
         />
         <StepLinks :project-id="projectId" :path="path" :step="step.id" />
       </div>
@@ -408,82 +393,10 @@ const part = computed(() =>
   flex: 1 1 0;
 }
 
-.panel__menu {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--control-sm);
-  min-height: var(--control-sm);
-  margin-right: -0.375rem;
-  padding: 0 0.25rem;
-  border: 0;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body-large);
-  line-height: 1;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.panel__menu:is(:hover, [aria-expanded="true"]) {
-  color: var(--color-text);
-  background-color: var(--color-chip);
-}
-
-/* Les onglets de l'éditeur : soulignés, sans fond. */
 .panel__tabs {
-  display: flex;
-  gap: 0.8125rem;
   margin: 0 1.25rem;
-  padding-inline: 0.25rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-bottom: 1px solid var(--color-border);
 }
 
-.panel__tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.panel__tab {
-  flex: none;
-  min-height: 2.25rem;
-  margin-inline: -0.25rem;
-  padding: 0 0.25rem;
-  border: 0;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body);
-  white-space: nowrap;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.panel__tab:hover {
-  color: var(--color-text);
-}
-
-.panel__tab[aria-selected="true"] {
-  font-weight: 600;
-  color: var(--color-text);
-  background: linear-gradient(var(--color-accent), var(--color-accent)) content-box no-repeat
-    bottom / 100% 2px;
-}
-
-.panel__count {
-  margin-left: 0.25rem;
-  padding: 0 0.375rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-caption);
-  font-variant-numeric: tabular-nums;
-  background: var(--color-chip);
-}
-
-.panel__tab:focus-visible,
-.panel__menu:focus-visible,
 .panel__body:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
@@ -500,17 +413,7 @@ const part = computed(() =>
   padding: 0.5rem 1.25rem 1.25rem;
 }
 
-.panel__tabs + .panel__body {
-  padding-top: 0.75rem;
-}
-
 .panel__body--read {
   max-width: none;
-}
-
-.panel__help {
-  margin: -0.25rem 0 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 </style>

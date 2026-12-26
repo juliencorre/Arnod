@@ -148,6 +148,7 @@ async function cancelCreation(): Promise<void> {
 }
 
 .first-run__create {
+  min-height: var(--control-lg);
   width: 100%;
   border: 0;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;

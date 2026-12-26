@@ -77,7 +77,7 @@ function removeAttachment(index: number): void {
     />
 
     <fieldset class="soap__options">
-      <legend class="soap__label">Options SOAP</legend>
+      <legend class="caption soap__label">Options SOAP</legend>
       <div class="soap__row">
         <label :for="ids.version" class="soap__name">Version</label>
         <select :id="ids.version" v-model="spec.version" class="soap__select">
@@ -99,11 +99,11 @@ function removeAttachment(index: number): void {
       </div>
       <label class="soap__row soap__check">
         <input v-model="spec.addressing" type="checkbox" />
-        <span class="soap__name">WS-Addressing</span>
+        <span class="field-label soap__name">WS-Addressing</span>
         <span class="soap__muted">Action, MessageID et To ajoutés à l'en-tête</span>
       </label>
       <div class="soap__row soap__row--top">
-        <span class="soap__name">Pièces jointes</span>
+        <span class="field-label soap__name">Pièces jointes</span>
         <div class="soap__files">
           <span v-if="spec.attachments.length > 0" class="soap__muted"
             >MTOM · {{ spec.attachments.length }} fichier{{
@@ -122,7 +122,7 @@ function removeAttachment(index: number): void {
         </div>
       </div>
       <div class="soap__row">
-        <span class="soap__name">WS-Security</span>
+        <span class="field-label soap__name">WS-Security</span>
         <BaseButton variant="link" @click="emit('auth')">réglée dans Authentification</BaseButton>
       </div>
     </fieldset>
@@ -149,11 +149,6 @@ function removeAttachment(index: number): void {
 
 .soap__label {
   margin-bottom: 0.375rem;
-  padding: 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
 }
 
 .soap__file {

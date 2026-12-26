@@ -14,7 +14,7 @@ import type { FakeCore } from "../fakeCore";
 import { newRequest } from "../fakeWorkbench";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import type { AppWrapper } from "../mountApp";
-import { click, drag, dragData, openProject } from "../workbench/helpers";
+import { click, drag, dragData, openProject, stepTitle } from "../workbench/helpers";
 
 let app: AppWrapper | undefined;
 let core: FakeCore;
@@ -307,7 +307,7 @@ describe("annuler le dépôt (CG7)", () => {
     await openTest();
     layOut();
     await drag(main(), "drop", await grabEndpoint(), { clientY: 45 });
-    const focused = document.activeElement?.getAttribute("aria-label");
+    const focused = stepTitle(document.activeElement);
     document.activeElement?.dispatchEvent(
       Object.assign(new KeyboardEvent("keydown", { bubbles: true, ctrlKey: true }), {
         code: "KeyZ",
@@ -473,7 +473,7 @@ describe("test encore vide (CG3)", () => {
     await empty();
     const before = {
       hint: page().get(".test__empty").text(),
-      add: page().find(".test__start .add__request").exists(),
+      add: page().find(".test__start .split__main").exists(),
       wrong: page().text().includes("Ce dossier range des dossiers"),
       run: page()
         .findAll(".test__bar button")

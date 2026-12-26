@@ -130,7 +130,7 @@ describe("requête GraphQL (4.5-a)", () => {
     await flushPromises();
     const options = app.findAll('[role="option"]');
     expect(options.map((o) => o.get(".graphql__name").text())).toEqual(["status"]);
-    expect(field.attributes("aria-expanded")).toBe("true");
+    expect(field.attributes("aria-activedescendant")).toBe(options[0]?.element.id);
     await field.trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(element.value).toContain("    status\n  }");
@@ -154,6 +154,7 @@ describe("requête GraphQL (4.5-a)", () => {
     expect(option.text()).toContain("ID!");
     await field.trigger("keydown", { key: "Escape" });
     await flushPromises();
-    expect(field.attributes("aria-expanded")).toBe("false");
+    expect(field.attributes("aria-activedescendant")).toBeUndefined();
+    expect(field.attributes("aria-controls")).toBeUndefined();
   });
 });

@@ -205,6 +205,28 @@ describe("formulaire multipart (4.5-b)", () => {
     ]);
   });
 
+  it("des fichiers glissés sur le formulaire en font des champs, et leur copie s'annonce", async () => {
+    let core;
+    ({ app, core } = await openInvoice());
+    const files = [new File(["a"], "tva.pdf"), new File(["b"], "bon.png")];
+    await app.get(".multipart").trigger("drop", { dataTransfer: { files, types: ["Files"] } });
+    await waitSave();
+    expect(document.body.textContent).toContain(
+      "2 fichiers sont copiés dans le dossier « fichiers » du projet, partagé avec l'équipe.",
+    );
+    expect(saved(core)?.body.variants[0]?.parts.slice(-2)).toMatchObject([
+      { name: "tva", file: true, value: "fichiers/tva.pdf" },
+      { name: "bon", file: true, value: "fichiers/bon.png" },
+    ]);
+    // Sur la cellule d'un champ, le fichier remplace le sien.
+    await app.get(".file").trigger("drop", {
+      dataTransfer: { files: [new File(["c"], "avoir.pdf")], types: ["Files"] },
+    });
+    await waitSave();
+    expect(app.get(".file__name").text()).toBe("avoir.pdf");
+    expect(document.body.textContent).toContain("« avoir.pdf » est copié dans le dossier");
+  });
+
   it("un fichier glissé de plus de 50 Mo est refusé sans être lu", async () => {
     let core;
     ({ app, core } = await openInvoice());

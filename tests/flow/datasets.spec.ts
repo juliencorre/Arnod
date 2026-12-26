@@ -41,13 +41,13 @@ describe("onglet « Données » (4.7-a)", () => {
     await openEditorTab(app, "Données");
     expect(app.get(".editor__tab[aria-selected='true']").text()).toBe("Données");
     // T11 : « Tableau | Fichier » est un choix ; « Tableau » met le curseur dans le tableau.
-    const sources = app.findAll(".data__source");
+    const sources = app.findAll('[aria-label="Source des données"] button');
     expect(sources.map((b) => [b.text(), b.attributes("aria-pressed")])).toEqual([
       ["Tableau", "false"],
       ["Fichier", "false"],
     ]);
-    await click(app, ".data__source", "Tableau");
-    expect(app.get(".data__source").attributes("aria-pressed")).toBe("true");
+    await click(app, '[aria-label="Source des données"] button', "Tableau");
+    expect(sources[0]?.attributes("aria-pressed")).toBe("true");
     const heads = app
       .findAll(".data__input--head")
       .map((i) => (i.element as HTMLInputElement).value);

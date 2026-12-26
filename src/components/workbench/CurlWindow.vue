@@ -116,6 +116,9 @@ defineExpose({ open });
     <pre
       v-else
       class="curl__command"
+      role="region"
+      tabindex="0"
+      aria-label="Commande cURL"
     ><template v-for="(part, i) in parts" :key="i"><b v-if="part.variable" class="curl__variable">{{ part.text }}</b><template v-else>{{ part.text }}</template></template></pre>
     <div class="curl__foot">
       <p class="curl__note">

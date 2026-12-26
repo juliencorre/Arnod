@@ -188,14 +188,24 @@ export async function launchApp(): Promise<Browser> {
       "tauri:options": { application: APPLICATION },
     } as WebdriverIO.Capabilities,
   });
-  // `main` paraît avec la vue ; son titre peut n'être lu que par les lecteurs d'écran.
-  await browser.$("main").waitForDisplayed({ timeout: 30_000 });
+  // `main` paraît avec la vue ; son titre peut n'être lu que par les lecteurs d'écran. Le squelette
+  // du démarrage est aussi un `main`, occupé (`aria-busy`) tant que l'application n'est pas lue.
+  await browser.$("main:not([aria-busy])").waitForDisplayed({ timeout: 30_000 });
   return browser;
 }
 
-/** Texte du titre principal de la vue courante. */
+/**
+ * Texte du titre principal de la vue courante, lu dans le DOM : `getText` de WebKitWebDriver rend
+ * vide un titre qu'une barre étroite couperait.
+ */
 export async function heading(browser: Browser): Promise<string> {
-  return browser.$("main h1").getText();
+  await browser.$("main h1").waitForExist();
+  return browser.execute(() => {
+    const title = document.querySelector("main h1");
+    // Le nom d'un workspace se modifie sur place : son titre est un champ.
+    const field = title?.querySelector("input");
+    return field?.value ?? title?.textContent.replace(/\s+/g, " ").trim() ?? "";
+  });
 }
 
 /** Attend que le titre principal vaille `text`. */
@@ -227,6 +237,17 @@ export function themeEnv(): Record<string, string> {
 }
 
 /**
+ * De combien la fenêtre défile, en pixels : jamais, seuls ses volets défilent. Un élément en position
+ * absolue qui échappe à son volet lui donnerait une seconde barre de défilement.
+ */
+function windowOverflow(browser: Browser): Promise<number> {
+  return browser.execute(() => {
+    const page = document.documentElement;
+    return page.scrollHeight - page.clientHeight;
+  });
+}
+
+/**
  * Capture de la fenêtre dans `e2e/artifacts/`. WebKit renvoie la dernière image
  * peinte : on attend deux images d'animation pour capturer l'état courant.
  */
@@ -244,4 +265,8 @@ export async function screenshot(browser: Browser, name: string): Promise<void> 
   );
   await browser.pause(300);
   await browser.saveScreenshot(path.join(ARTIFACTS, `${name}-${THEME}.png`));
+  const overflow = await windowOverflow(browser);
+  if (overflow > 0) {
+    throw new Error(`capture « ${name} » : toute la fenêtre défile, de ${String(overflow)} px`);
+  }
 }

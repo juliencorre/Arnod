@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * Rapport d'import (2.3-f, docs/plan-mvp-c-import-bruno.md) : ce qui a été repris (comptes),
- * ce qui est signalé avec son fichier d'origine (« À reprendre »), des exemples convertis sans
- * code, et le détail de l'élément choisi : avant (Bruno), après (dans Arnod). Le rapport est
- * calculé par le cœur et gardé sur le poste.
+ * Rapport d'import (2.3-f, docs/plan-mvp-c-import-bruno.md), sous la barre commune : ce qui a été
+ * repris (comptes), ce qui est signalé avec son fichier d'origine (« À reprendre »), des exemples
+ * convertis sans code, et le détail de l'élément choisi : avant (Bruno), après (dans Arnod). Le
+ * rapport est calculé par le cœur et gardé sur le poste. La barre n'a pas d'action principale :
+ * celle de l'élément choisi est la seule pleine.
  *
  * AM42 : un script non repris se remplace par une assertion (retiré du fichier, la requête
  * s'ouvre sur une assertion ajoutée) ou s'accepte sans lui (retiré, marqué « repris ») ;
@@ -16,10 +17,14 @@
  * suivent), les correspondances SoapUI → Arnod, et pour l'étape choisie le script d'origine et
  * la proposition sans code d'Arnod : « Accepter la proposition » ou « Réécrire en JavaScript ».
  */
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
+import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import PageBar from "@/components/ui/PageBar.vue";
 import { useGuard } from "@/composables/useGuard";
+import { useNarrow } from "@/composables/useNarrow";
+import { usePageCrumbs } from "@/composables/usePageCrumbs";
 import { countLabel, formatDayTime } from "@/lib/format";
 import {
   FORMAT_LABELS,
@@ -27,12 +32,14 @@ import {
   SOAPUI_MAPPINGS,
   STATUS_HEADLINES,
   STATUS_LABELS,
-  isCollection,
+  TOOL_NAMES,
   isScript,
+  originLabel,
   originalBlock,
+  reportHelp,
   rewriteLabel,
 } from "@/lib/imports";
-import { useCatalogStore } from "@/stores/catalog";
+import { vTitleIfCut } from "@/lib/truncate";
 import { useImportStore } from "@/stores/imports";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useToastStore } from "@/stores/toasts";
@@ -45,11 +52,15 @@ const props = defineProps<{ projectId: string }>();
 const SHOWN = 5;
 
 const imports = useImportStore();
-const catalog = useCatalogStore();
 const workbench = useWorkbenchStore();
 const toasts = useToastStore();
 const sidebar = useSidebarStore();
 const guard = useGuard();
+const pageCrumbs = usePageCrumbs();
+const project = computed(() => pageCrumbs.ofProject(props.projectId));
+const titleId = useId();
+const root = useTemplateRef<HTMLElement>("root");
+const narrow = useNarrow(() => root.value, 44);
 const list = useTemplateRef<HTMLElement>("list");
 
 const report = computed(() => imports.reports[props.projectId] ?? null);
@@ -71,9 +82,6 @@ async function load(): Promise<void> {
 onMounted(load);
 watch(() => props.projectId, load);
 
-const projectName = computed(
-  () => catalog.projectById(props.projectId)?.name ?? report.value?.projectName ?? "projet",
-);
 const items = computed(() => report.value?.items ?? []);
 const soapui = computed(() => report.value?.format === "soapui");
 /** Ordre des lignes (indices dans le rapport) : pour SoapUI, les étapes Groovy d'abord. */
@@ -99,21 +107,13 @@ watch(
   { immediate: true },
 );
 
-const subtitle = computed(() => {
+/** « collection Bruno · 12 fichiers .bru · dossier « Boutique API » · 13 nov., 14:02 ». */
+const origin = computed(() => {
   const r = report.value;
   if (!r) return "";
   const parts = [FORMAT_LABELS[r.format]];
   if (r.format === "bruno") parts.push(countLabel(r.sourceFiles, "fichier .bru", "fichiers .bru"));
-  if (r.format === "soapui") {
-    parts.push(
-      r.folder ? `dans ${projectName.value}, dossier « ${r.folder} »` : `dans ${projectName.value}`,
-    );
-    parts.push(formatDayTime(r.importedAt));
-    return parts.join(" · ");
-  }
-  parts.push(
-    r.folder ? `dans ${projectName.value}, dossier « ${r.folder} »` : `dans ${projectName.value}`,
-  );
+  if (r.folder) parts.push(`dossier « ${r.folder} »`);
   parts.push(formatDayTime(r.importedAt));
   return parts.join(" · ");
 });
@@ -204,7 +204,26 @@ const testName = computed(() => {
   if (!step || step.phase !== undefined) return null;
   return step.path.split("/").pop() ?? step.path;
 });
-const proposalCount = computed(() => report.value?.counts.proposals ?? 0);
+/** Titre de la liste, et combien elle signale d'éléments. */
+const heading = computed(() => {
+  const counts = report.value?.counts;
+  if (soapui.value) {
+    const proposals = countLabel(
+      counts?.proposals ?? 0,
+      "proposition sans code",
+      "propositions sans code",
+    );
+    return { name: "À réécrire", count: `${String(counts?.rewrites ?? 0)} · ${proposals}` };
+  }
+  if (postman.value) return { name: "À vérifier", count: String(toCheckCount.value) };
+  return { name: "À reprendre", count: String(items.value.length) };
+});
+/** « 1 instruction sur 3 a un équivalent » : pourquoi rien n'est proposé. */
+const uncovered = computed(() => {
+  const covered = proposal.value?.covered ?? 0;
+  const count = countLabel(covered, "instruction", "instructions");
+  return `${count} sur ${String(proposal.value?.total ?? 0)} ${covered > 1 ? "ont" : "a"} un équivalent`;
+});
 
 function rewriteStep(choice: "proposal" | "javascript"): void {
   const index = selected.value;
@@ -259,33 +278,32 @@ function acceptScript(): void {
 </script>
 
 <template>
-  <section class="report" aria-labelledby="report-title">
-    <nav class="report__crumbs" aria-label="Emplacement">
-      <span>{{ projectName }}</span>
-      <span class="report__sep" aria-hidden="true">/</span>
-      <span class="report__crumb-current">Rapport d'import</span>
-    </nav>
+  <section ref="root" class="page report" :aria-labelledby="titleId">
+    <PageBar
+      :title-id="titleId"
+      title="Rapport d'import"
+      :crumbs="[project]"
+      help-label="Aide sur le rapport d'import"
+    >
+      <template v-if="report" #facts>
+        <strong
+          v-if="report.collection !== project.label"
+          v-title-if-cut
+          class="report__collection"
+          >{{ report.collection }}</strong
+        >
+        <BarFact :text="origin" />
+      </template>
+      <template v-if="report" #help>
+        <p v-for="line in reportHelp(report.format)" :key="line">{{ line }}</p>
+      </template>
+    </PageBar>
 
-    <p v-if="loaded && !report" class="report__empty">
+    <p v-if="loaded && !report" class="page__body page__muted report__empty">
       Aucun rapport d'import pour ce projet sur ce poste.
     </p>
 
-    <template v-if="report">
-      <header class="report__head">
-        <h1 id="report-title" class="report__title">
-          {{ report.collection }} {{ isCollection(report.format) ? "importée" : "importé" }}
-          <span class="report__subtitle">{{ subtitle }}</span>
-        </h1>
-        <p v-if="soapui" class="report__note">
-          Le fichier SoapUI d'origine n'est pas modifié : Arnod écrit le projet au format
-          OpenCollection, les contrats WSDL dans contracts/.
-        </p>
-        <p v-else class="report__note">
-          Les fichiers {{ postman ? "Postman" : ".bru" }} d'origine ne sont pas modifiés : Arnod
-          écrit le projet au format OpenCollection.
-        </p>
-      </header>
-
+    <div v-if="report" class="page__body">
       <ul class="report__stats" aria-label="Repris">
         <li v-for="stat in stats" :key="stat.label" class="report__stat">
           <strong class="report__stat-value">{{ stat.value }}</strong>
@@ -293,99 +311,79 @@ function acceptScript(): void {
         </li>
       </ul>
 
-      <div class="report__columns">
+      <div class="report__columns" :class="{ 'report__columns--stacked': narrow }">
         <div class="report__main">
-          <h2 v-if="soapui" class="report__heading report__heading--split">
-            <span>
-              À réécrire <span class="report__count">· {{ report.counts.rewrites }}</span>
-            </span>
-            <span class="report__heading-note">{{
-              countLabel(proposalCount, "proposition sans code", "propositions sans code")
-            }}</span>
-          </h2>
-          <h2 v-else-if="postman" class="report__heading">
-            À vérifier <span class="report__count">· {{ toCheckCount }}</span>
-          </h2>
-          <h2 v-else class="report__heading">
-            À reprendre <span class="report__count">· {{ items.length }}</span>
-          </h2>
-          <p v-if="items.length === 0" class="report__text">
+          <h3 class="page__part">
+            {{ heading.name }} <span class="page__count">{{ heading.count }}</span>
+          </h3>
+          <p v-if="items.length === 0" class="page__muted">
             Rien à reprendre : tout a été converti sans code.
           </p>
-          <ul v-else ref="list" class="report__items">
-            <li v-for="({ item, index }, position) in visible" :key="index">
-              <button
-                type="button"
-                data-row
-                class="report__item"
-                :aria-pressed="index === selected"
-                :tabindex="index === selected ? 0 : -1"
-                @click="select(index)"
-                @keydown="onKeydown($event, position)"
-              >
-                <span class="report__tag">{{ KIND_TAGS[item.kind] }}</span>
-                <span class="report__item-text">
-                  <span class="report__item-name">{{ item.name }}</span>
-                  <span class="report__item-place">{{ item.place || item.file }}</span>
-                </span>
-                <span class="report__status" :class="`report__status--${item.status}`">{{
-                  item.kind === "groovy" ? rewriteLabel(item) : STATUS_LABELS[item.status]
-                }}</span>
-              </button>
-            </li>
-          </ul>
-          <button
-            v-if="items.length > SHOWN"
-            type="button"
-            class="report__more"
-            :aria-expanded="expanded"
-            @click="expanded = !expanded"
-          >
-            {{
-              expanded
-                ? "Montrer moins"
-                : `… ${countLabel(items.length - SHOWN, "autre", "autres")}`
-            }}
-          </button>
+          <div v-else class="page__card report__list">
+            <ul ref="list" class="report__items">
+              <li v-for="({ item, index }, position) in visible" :key="index">
+                <button
+                  type="button"
+                  data-row
+                  class="report__item"
+                  :aria-pressed="index === selected"
+                  :tabindex="index === selected ? 0 : -1"
+                  @click="select(index)"
+                  @keydown="onKeydown($event, position)"
+                >
+                  <span class="report__tag">{{ KIND_TAGS[item.kind] }}</span>
+                  <span class="report__item-text">
+                    <span v-title-if-cut class="report__item-name">{{ item.name }}</span>
+                    <span v-title-if-cut class="report__item-place">{{
+                      item.place || item.file
+                    }}</span>
+                  </span>
+                  <span class="report__status" :class="`report__status--${item.status}`">{{
+                    item.kind === "groovy" ? rewriteLabel(item) : STATUS_LABELS[item.status]
+                  }}</span>
+                </button>
+              </li>
+            </ul>
+            <button
+              v-if="items.length > SHOWN"
+              type="button"
+              class="report__more"
+              :aria-expanded="expanded"
+              @click="expanded = !expanded"
+            >
+              {{
+                expanded
+                  ? "Montrer moins"
+                  : `… ${countLabel(items.length - SHOWN, "autre", "autres")}`
+              }}
+            </button>
+          </div>
 
           <template v-if="soapui">
-            <p class="report__hint">
-              Les scripts « Setup » et « TearDown » deviennent des étapes « Avant » et « Après » du
-              dossier.
-            </p>
-            <h3 class="report__label">Correspondances</h3>
-            <table class="report__mappings">
-              <thead class="visually-hidden">
-                <tr>
-                  <th scope="col">SoapUI</th>
-                  <th scope="col">Arnod</th>
-                  <th scope="col">Nombre</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in SOAPUI_MAPPINGS" :key="row.from">
-                  <th scope="row">{{ row.from }}</th>
-                  <td>{{ row.to }}</td>
-                  <td class="report__mapping-count">{{ report.counts[row.count] }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <h3 class="page__part">Correspondances</h3>
+            <div class="page__card">
+              <table class="page__table report__mappings">
+                <thead class="visually-hidden">
+                  <tr>
+                    <th scope="col">SoapUI</th>
+                    <th scope="col">Arnod</th>
+                    <th scope="col">Nombre</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in SOAPUI_MAPPINGS" :key="row.from">
+                    <th scope="row">{{ row.from }}</th>
+                    <td>{{ row.to }}</td>
+                    <td class="report__mapping-count">{{ report.counts[row.count] }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </template>
-          <p v-else-if="report.format === 'bruno'" class="report__text">
-            bruno.json devient le projet, collection.bru ses réglages (authentification, en-têtes),
-            folder.bru ceux de chaque dossier ; l'ordre seq est gardé. Les environnements Bruno
-            deviennent ceux du projet ; vars:secret et .env vont en variables locales, au coffre du
-            système, jamais dans Git.
-          </p>
-          <p v-else-if="postman" class="report__text">
-            L'authentification de la collection est reprise par chaque requête qui n'en a pas. Les
-            dossiers restent des dossiers, dans le même ordre ; les environnements trouvés à côté de
-            la collection deviennent ceux du projet, leurs valeurs secrètes vont au coffre.
-          </p>
 
           <template v-if="report.examples.length > 0">
-            <h3 class="report__label">Converti sans code · exemples</h3>
-            <ul class="report__examples">
+            <h3 class="page__part">Converti sans code <span class="page__count">exemples</span></h3>
+            <ul class="page__card report__examples">
               <li v-for="example in report.examples" :key="example.before" class="report__example">
                 <code class="report__before">{{ example.before }}</code>
                 <code class="report__after">→ {{ example.after }}</code>
@@ -395,56 +393,64 @@ function acceptScript(): void {
         </div>
 
         <aside v-if="current" class="report__detail" aria-label="Élément choisi">
-          <div class="report__detail-head">
-            <h2 class="report__heading">
-              {{ current.place ? `${current.place} · ${current.name}` : current.name }}
-            </h2>
-            <span v-if="current.block" class="report__block">bloc {{ current.block }}</span>
-            <BaseButton
+          <div class="page__part">
+            <h3>{{ current.place ? `${current.place} · ${current.name}` : current.name }}</h3>
+            <span v-if="originLabel(current, report.format)" class="page__count">{{
+              originLabel(current, report.format)
+            }}</span>
+            <button
               v-if="current.request"
-              variant="link"
-              class="report__open"
+              type="button"
+              class="link report__open"
               @click="openRequest(current.request)"
             >
               Ouvrir la requête
-            </BaseButton>
+            </button>
+            <button
+              v-else-if="rewrite?.step"
+              type="button"
+              class="link report__open"
+              @click="openStep"
+            >
+              Ouvrir l'étape
+            </button>
           </div>
-          <p v-if="rewrite" class="report__file">étape Groovy · {{ current.file }}</p>
-          <p v-else class="report__file">{{ current.file }}</p>
+
+          <h4 class="caption report__label">
+            Avant · {{ rewrite ? "Groovy" : TOOL_NAMES[report.format] }}
+            <code v-title-if-cut class="report__file">{{ current.file }}</code>
+          </h4>
+          <pre v-if="rewrite" class="report__code">{{ rewrite.code }}</pre>
+          <pre v-else-if="before" class="report__code">{{ before }}</pre>
+
           <template v-if="rewrite">
-            <h3 class="report__label">Avant · Groovy</h3>
-            <pre class="report__code">{{ rewrite.code }}</pre>
-            <h3 class="report__label">
+            <h4 class="caption report__label">
               {{ proposed ? "Proposition d'Arnod · sans code" : "Proposition d'Arnod" }}
-            </h3>
-            <div class="report__after-box">
-              <template v-if="rewrite.status !== 'toRewrite'">
-                <p class="report__text">
-                  <strong>{{ STATUS_HEADLINES[rewrite.status] }}</strong> {{ rewrite.detail }}
-                </p>
-              </template>
+            </h4>
+            <div class="page__card report__after-box">
+              <p v-if="rewrite.status !== 'toRewrite'" class="report__text">
+                <strong>{{ STATUS_HEADLINES[rewrite.status] }}</strong> {{ rewrite.detail }}
+              </p>
               <template v-else-if="proposed && proposal">
                 <ul class="report__proposal">
                   <li v-for="(row, i) in proposal.rows" :key="i" class="report__proposal-row">
-                    <span class="report__proposal-kind">{{ row.kind }}</span>
+                    <span class="report__tag">{{ row.kind }}</span>
                     <span class="report__proposal-cells">
                       <span v-for="(cell, j) in row.cells" :key="j" class="report__cell">{{
                         cell
                       }}</span>
-                      <span v-if="row.note" class="report__hint">{{ row.note }}</span>
                     </span>
+                    <span v-if="row.note" class="report__note">{{ row.note }}</span>
                   </li>
                 </ul>
-                <p class="report__hint">
+                <p class="report__note">
                   Tout le script est couvert :
                   {{ countLabel(proposal.covered, "instruction", "instructions") }} sur
-                  {{ proposal.total }}. Le script d'origine reste dans ce rapport.
+                  {{ proposal.total }}.
                 </p>
               </template>
               <p v-else class="report__text">
-                Pas de proposition sans code :
-                {{ proposal?.covered ?? 0 }} instruction(s) sur {{ proposal?.total ?? 0 }} ont un
-                équivalent. Réécrivez l'étape en JavaScript.
+                Pas de proposition sans code : {{ uncovered }}. Réécrivez l'étape en JavaScript.
               </p>
             </div>
             <div v-if="rewrite.status === 'toRewrite'" class="report__actions">
@@ -453,112 +459,56 @@ function acceptScript(): void {
               </BaseButton>
               <BaseButton @click="rewriteStep('javascript')">Réécrire en JavaScript</BaseButton>
             </div>
-            <p class="report__hint">
-              <template v-if="testName">
-                Le test « {{ testName }} » ne s'exécute pas tant qu'il reste une étape à réécrire :
-                il l'indique avant de partir, avec un lien vers l'étape.
-              </template>
-              <template v-else>
+            <p v-if="rewrite.status === 'toRewrite'" class="page__notice">
+              <span v-if="testName">
+                Le test « {{ testName }} » ne s'exécute pas tant qu'il reste une étape à réécrire.
+              </span>
+              <span v-else>
                 Le dossier ne s'exécute pas tant que son étape « {{ rewrite.name }} » reste à
                 réécrire.
-              </template>
-              <BaseButton v-if="rewrite.step" variant="link" @click="openStep">
-                Ouvrir l'étape
+              </span>
+            </p>
+          </template>
+
+          <template v-else>
+            <h4 class="caption report__label">Après · dans Arnod</h4>
+            <div class="page__card report__after-box">
+              <p class="report__text">
+                <strong>{{ STATUS_HEADLINES[current.status] }}</strong> {{ current.detail }}
+              </p>
+            </div>
+            <div v-if="toVerify" class="report__actions">
+              <BaseButton @click="verifyScript">Marquer comme vérifié</BaseButton>
+            </div>
+            <div v-if="pendingScript" class="report__actions">
+              <BaseButton v-if="current.request" @click="replaceScript">
+                Remplacer par une assertion…
               </BaseButton>
-            </p>
+              <BaseButton @click="acceptScript">Accepter sans ce script</BaseButton>
+            </div>
           </template>
-          <template v-else-if="before">
-            <h3 class="report__label">Avant · {{ postman ? "Postman" : "Bruno" }}</h3>
-            <pre class="report__code">{{ before }}</pre>
-          </template>
-          <h3 v-if="!rewrite" class="report__label">Après · dans Arnod</h3>
-          <div v-if="!rewrite" class="report__after-box">
-            <p class="report__text">
-              <strong>{{ STATUS_HEADLINES[current.status] }}</strong> {{ current.detail }}
-            </p>
-            <p v-if="current.status === 'notRun'" class="report__hint">
-              Les assertions et extractions de la requête sont reprises sans code ; le script
-              s'exécute à chaque envoi, avant la requête ou après la réponse.
-            </p>
-          </div>
-          <div v-if="toVerify" class="report__actions">
-            <BaseButton @click="verifyScript">Marquer comme vérifié</BaseButton>
-            <span class="report__hint">
-              Le script s'exécute déjà ; le repère disparaît une fois vérifié.
-            </span>
-          </div>
-          <div v-if="pendingScript" class="report__actions">
-            <BaseButton v-if="current.request" @click="replaceScript">
-              Remplacer par une assertion…
-            </BaseButton>
-            <BaseButton @click="acceptScript">Accepter sans ce script</BaseButton>
-          </div>
         </aside>
       </div>
-    </template>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.report {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  min-width: 0;
-  min-height: 100%;
-  padding: 1.25rem 2rem 2rem;
-  overflow-y: auto;
-}
-
-.report__crumbs {
-  display: flex;
-  gap: 0.5rem;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-}
-
-.report__crumb-current {
+.report__collection {
+  flex: 0 1 auto;
+  min-width: 1.5rem;
+  overflow: hidden;
+  font-size: var(--text-small);
   font-weight: 600;
-  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.report__empty {
-  margin: 2rem auto;
-  color: var(--color-muted);
-}
-
-.report__head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-
-.report__title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  margin: 0;
-  font-size: var(--text-display);
-  font-weight: 600;
-}
-
-.report__subtitle {
-  font-size: var(--text-body);
-  font-weight: 400;
-  color: var(--color-muted);
-}
-
-.report__note {
-  margin: 0;
-  font-size: var(--text-body);
-}
-
+/* Les comptes, sur une ligne : chacun suivi de ce qu'il compte. */
 .report__stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.625rem;
+  gap: 0.375rem 1.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -566,21 +516,17 @@ function acceptScript(): void {
 
 .report__stat {
   display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  gap: 0.375rem;
+  align-items: baseline;
 }
 
 .report__stat-value {
-  font-size: var(--text-title);
+  font-size: var(--text-body-large);
   font-weight: 600;
 }
 
 .report__stat-label {
-  font-size: var(--text-body);
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
@@ -591,70 +537,55 @@ function acceptScript(): void {
   align-items: start;
 }
 
-@media (width < 60rem) {
-  .report__columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.report__columns--stacked {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .report__main,
 .report__detail {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
+  gap: 0.5rem;
   min-width: 0;
-}
-
-.report__heading {
-  margin: 0;
-  font-size: var(--text-body-large);
-  font-weight: 600;
-}
-
-.report__count {
-  font-weight: 600;
 }
 
 .report__items {
   margin: 0;
   padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
   list-style: none;
-  background: var(--color-surface);
 }
 
-.report__items li + li {
+.report__items li + li,
+.report__more {
   border-top: 1px solid var(--color-border);
 }
 
 .report__item {
   display: grid;
-  grid-template-columns: 4.75rem minmax(0, 1fr) auto;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
   gap: 0.625rem;
   align-items: center;
   width: 100%;
-  padding: 0.375rem 0.75rem;
+  min-height: var(--control-lg);
+  padding: 0.25rem 0.75rem;
   border: 0;
-  border-left: 3px solid transparent;
-  font: inherit;
   text-align: left;
   color: var(--color-text);
-  background: transparent;
+  background-color: transparent;
   cursor: pointer;
 }
 
-.report__item:hover {
+.report__item:hover,
+.report__more:hover {
   background-color: var(--color-sidebar);
 }
 
 .report__item[aria-pressed="true"] {
-  border-left-color: var(--color-text);
   background-color: var(--color-accent-soft);
 }
 
-.report__item:focus-visible {
+.report__item:focus-visible,
+.report__more:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
@@ -683,7 +614,6 @@ function acceptScript(): void {
 }
 
 .report__status {
-  font-size: var(--text-body);
   color: var(--color-link);
 }
 
@@ -694,43 +624,23 @@ function acceptScript(): void {
   color: var(--color-success);
 }
 
+/* La suite de la liste, sur sa dernière ligne. */
 .report__more {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  font: inherit;
+  display: block;
+  width: 100%;
+  min-height: var(--control-md);
+  padding: 0 0.75rem;
+  border-width: 1px 0 0;
+  text-align: left;
   color: var(--color-muted);
-  background: none;
+  background-color: transparent;
   cursor: pointer;
-}
-
-.report__more:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-.report__text {
-  margin: 0;
-  font-size: var(--text-body);
-  line-height: 1.55;
-}
-
-.report__label {
-  margin: 0.25rem 0 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
 }
 
 .report__examples {
   margin: 0;
   padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
   list-style: none;
-  background: var(--color-surface);
 }
 
 .report__example {
@@ -745,36 +655,39 @@ function acceptScript(): void {
   border-top: 1px solid var(--color-border);
 }
 
+.report__before,
+.report__after {
+  overflow-wrap: anywhere;
+}
+
 .report__before {
   color: var(--color-muted);
-  overflow-wrap: anywhere;
 }
 
-.report__after {
-  color: var(--color-text);
-  overflow-wrap: anywhere;
-}
-
-.report__detail-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-}
-
-.report__block {
-  font-size: var(--text-body);
-  color: var(--color-muted);
+.report__mapping-count {
+  font-weight: 600;
+  text-align: right;
 }
 
 .report__open {
   margin-left: auto;
 }
 
+.report__label {
+  display: flex;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  margin: 0.25rem 0 0;
+}
+
+/* Le fichier d'origine, au bord du bloc qu'il a donné. */
 .report__file {
-  margin: -0.375rem 0 0;
-  font: var(--text-small) var(--font-mono);
-  color: var(--color-muted);
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  font: var(--text-caption) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .report__code {
@@ -782,9 +695,9 @@ function acceptScript(): void {
   padding: 0.75rem 0.875rem;
   overflow-x: auto;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: var(--text-body) / 1.5 var(--font-mono);
-  background: var(--color-sidebar);
+  border-radius: var(--radius-lg);
+  font: var(--text-small) / 1.5 var(--font-mono);
+  background-color: var(--color-sidebar);
 }
 
 .report__after-box {
@@ -792,59 +705,20 @@ function acceptScript(): void {
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.75rem 0.875rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
 }
 
-.report__hint {
+.report__text,
+.report__note {
   margin: 0;
+}
+
+.report__text {
+  max-width: 62ch; /* Lignes lisibles (DI6) : moins de 80 caractères. */
+}
+
+.report__note {
   font-size: var(--text-small);
   color: var(--color-muted);
-}
-
-.report__heading--split {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.report__heading-note {
-  font-size: var(--text-body);
-  font-weight: 400;
-  color: var(--color-muted);
-}
-
-.report__mappings {
-  width: 100%;
-  border-collapse: collapse;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font-size: var(--text-body);
-  background: var(--color-surface);
-}
-
-.report__mappings th,
-.report__mappings td {
-  padding: 0.375rem 0.75rem;
-  border-top: 1px solid var(--color-border);
-  text-align: left;
-}
-
-.report__mappings tbody tr:first-child th,
-.report__mappings tbody tr:first-child td {
-  border-top: 0;
-}
-
-.report__mappings th {
-  font-weight: 400;
-  color: var(--color-muted);
-}
-
-.report__mapping-count {
-  font-weight: 600;
-  text-align: right;
 }
 
 .report__proposal {
@@ -858,34 +732,35 @@ function acceptScript(): void {
 
 .report__proposal-row {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
 }
 
-.report__proposal-kind {
-  font: 600 var(--text-caption) var(--font-mono);
-  color: var(--color-muted);
+.report__proposal-row > .report__tag {
+  min-width: 6.5rem;
+}
+
+.report__proposal-row > .report__note {
+  margin-left: auto;
 }
 
 .report__proposal-cells {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 0.375rem;
 }
 
 .report__cell {
   padding: 0.125rem 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: var(--text-body) var(--font-mono);
-  background: var(--color-bg);
+  border-radius: var(--radius-sm);
+  font: var(--text-small) var(--font-mono);
+  background-color: var(--color-chip);
 }
 
 .report__actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 0.5rem;
 }
 </style>

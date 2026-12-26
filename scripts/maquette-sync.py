@@ -496,9 +496,10 @@ HELMET = (
     ".dv-next{margin:22px 0 0;font:12px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,Ubuntu,Cantarell,'Noto Sans',sans-serif;color:rgba(0,0,0,.5)}"
     ".ds-card{width:1280px;box-sizing:border-box}"
     ".ds-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}"
-    ".ds-panel{display:flex;flex-direction:column;gap:18px;padding:24px 28px;background:var(--color-bg);color:var(--color-text);font:13px/1.5 var(--font-sans);min-width:0}"
+    # Le fond d'un menu se calcule sur la racine : chaque panneau le reprend pour son propre thème.
+    ".ds-panel{--popover-bg:var(--color-surface);display:flex;flex-direction:column;gap:18px;padding:24px 28px;background:var(--color-bg);color:var(--color-text);font:13px/1.5 var(--font-sans);min-width:0}"
     ".ds-head{margin:0;font:600 15px/1.3 var(--font-sans);color:var(--color-text)}"
-    ".ds-label{margin:0 0 8px;font:600 11px var(--font-mono);letter-spacing:.05em;color:var(--color-muted)}"
+    ".ds-label{margin:0 0 8px;font:600 12px/1.4 var(--font-sans);color:var(--color-muted)}"
     ".ds-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px}"
     ".ds-tok{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:24px}"
     ".ds-sw{width:28px;height:18px;box-sizing:border-box;border-radius:var(--radius-sm);border:1px solid var(--color-border)}"
@@ -507,19 +508,19 @@ HELMET = (
     ".ds-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}"
     ".ds-note{margin:0;font-size:12px;color:var(--color-muted)}"
     ".ds-table{width:100%;border-collapse:collapse;font-size:12px}"
-    ".ds-table th{text-align:left;font:600 11px var(--font-mono);letter-spacing:.05em;color:var(--color-muted);padding:6px 10px;border-bottom:1px solid var(--color-border)}"
+    ".ds-table th{text-align:left;font:600 12px/1.4 var(--font-sans);color:var(--color-muted);padding:6px 10px;border-bottom:1px solid var(--color-border)}"
     ".ds-table td{padding:6px 10px;border-bottom:1px solid var(--color-border);vertical-align:middle}"
     "</style></helmet>"
 )
 
 COLOR_GROUPS = [
-    ("FONDS", ["color-bg", "color-surface", "color-sidebar", "color-chip", "color-accent-soft"]),
-    ("BORDURES", ["color-border", "color-border-strong"]),
-    ("TEXTES", ["color-text", "color-muted", "color-subtle", "color-link"]),
-    ("ÉTATS", ["color-success", "color-success-soft", "color-danger", "color-danger-soft"]),
-    ("ACTION ET FOCUS", ["color-accent", "color-accent-hover", "color-accent-text", "color-focus"]),
-    ("NOTIFICATIONS", ["color-toast-bg", "color-toast-text", "color-toast-action"]),
-    ("VOILE", ["backdrop"]),
+    ("Fonds", ["color-bg", "color-surface", "color-sidebar", "color-chip", "color-accent-soft"]),
+    ("Bordures", ["color-border", "color-border-strong", "color-border-control"]),
+    ("Textes", ["color-text", "color-muted", "color-subtle", "color-link"]),
+    ("États", ["color-success", "color-success-soft", "color-danger", "color-danger-soft"]),
+    ("Action et focus", ["color-accent", "color-accent-hover", "color-accent-text", "color-focus"]),
+    ("Notifications", ["color-toast-bg", "color-toast-text", "color-toast-action"]),
+    ("Voile", ["backdrop"]),
 ]
 FAMILY_LABELS = {"calls": "Appels", "data": "Données", "messages": "Messages", "jobs": "Traitements",
                  "interface": "Interface", "code": "Code", "files": "Fichiers"}
@@ -550,8 +551,8 @@ def ds_colors(tokens: dict) -> str:
                           key=lambda f: list(FAMILY_LABELS).index(f) if f in FAMILY_LABELS else 99)
         others = [n for n in colors if n not in placed and n not in ws and not n.startswith("color-family-")]
         if others:
-            groups.append(("AUTRES", others))
-        groups.append(("WORKSPACES", ws))
+            groups.append(("Autres", others))
+        groups.append(("Workspaces", ws))
         blocks = "".join(f'<div><p class="ds-label">{label}</p><div class="ds-grid">{"".join(row(n, theme) for n in names)}</div></div>'
                          for label, names in groups if names)
         fam_rows = "".join(
@@ -561,7 +562,7 @@ def ds_colors(tokens: dict) -> str:
                          for key, part in (("bg", "fond"), ("border", "bord"), ("text", "texte")))
             + "</span></div>" for f in families)
         return (f'<div class="ds-panel" data-theme="{theme}"><p class="ds-head">{title}</p>{blocks}'
-                f'<div><p class="ds-label">FAMILLES D\'ÉTAPES</p><div style="display:flex;flex-direction:column;gap:4px">{fam_rows}</div></div></div>')
+                f'<div><p class="ds-label">Familles d\'étapes</p><div style="display:flex;flex-direction:column;gap:4px">{fam_rows}</div></div></div>')
 
     n = len(colors)
     card = (f'<div class="dv-card ds-card"><div class="ds-cols">{panel("light", "Thème clair")}{panel("dark", "Thème sombre")}</div></div>')
@@ -582,11 +583,12 @@ def ds_type(tokens: dict) -> str:
                    f'<span class="ds-val" style="white-space:normal">{esc(v)}</span></div>'
                    for k, v in tokens["type"]["families"].items())
     card = (f'<div class="dv-card ds-card"><div class="ds-panel" data-theme="light">'
-            f'<table class="ds-table"><thead><tr><th scope="col">STYLE</th><th scope="col">TAILLE · GRAISSE</th>'
-            f'<th scope="col">EXEMPLE</th><th scope="col">USAGE</th></tr></thead><tbody>{"".join(rows)}</tbody></table>'
-            f'<div><p class="ds-label">POLICES</p>{fams}<p class="ds-note" style="margin-top:6px">Police système uniquement : '
+            f'<table class="ds-table"><thead><tr><th scope="col">Style</th><th scope="col">Taille · graisse</th>'
+            f'<th scope="col">Exemple</th><th scope="col">Usage</th></tr></thead><tbody>{"".join(rows)}</tbody></table>'
+            f'<div><p class="ds-label">Polices</p>{fams}<p class="ds-note" style="margin-top:6px">Police système uniquement : '
             f'la politique de sécurité de l\'application interdit les polices distantes. Hauteur de ligne 1,5.</p></div></div></div>')
-    return ds_option("ds-typo", "b", "Typographie — échelle de 11 à 24 px, police système et police à chasse fixe", card)
+    sizes = [float(s["fontSize"].removesuffix("px")) for g in tokens["type"]["groups"] for s in g["styles"]]
+    return ds_option("ds-typo", "b", f"Typographie — échelle de {min(sizes):g} à {max(sizes):g} px, police système et police à chasse fixe", card)
 
 
 def ds_space(tokens: dict) -> str:
@@ -612,13 +614,13 @@ def ds_space(tokens: dict) -> str:
         for t in tokens.get("hauteur", {}).get("tokens", []))
     focus = ('<div style="display:flex;flex-direction:column;gap:8px"><button type="button" class="button button--secondary" '
              'style="align-self:flex-start;outline:2px solid var(--color-focus);outline-offset:2px">Annuler</button><span class="ds-name">color-focus</span>'
-             '<span class="ds-note">Contour de focus : 2 px plein, décalé de 2 px.</span></div>')
+             '<span class="ds-note">Contour de focus : 2 px plein, juste autour du contrôle.</span></div>')
     card = (f'<div class="dv-card ds-card"><div class="ds-cols"><div class="ds-panel" data-theme="light">'
-            f'<div><p class="ds-label">ESPACEMENTS</p><div style="display:flex;flex-direction:column;gap:2px">{spacing}</div></div></div>'
-            f'<div class="ds-panel" data-theme="light"><div><p class="ds-label">HAUTEUR DES CONTRÔLES</p>'
+            f'<div><p class="ds-label">Espacements</p><div style="display:flex;flex-direction:column;gap:2px">{spacing}</div></div></div>'
+            f'<div class="ds-panel" data-theme="light"><div><p class="ds-label">Hauteur des contrôles</p>'
             f'<div class="ds-row" style="gap:24px;align-items:flex-start">{heights}</div></div>'
-            f'<div><p class="ds-label">RAYONS</p><div class="ds-row" style="gap:24px">{radius}</div></div>'
-            f'<div><p class="ds-label">OMBRES ET FOCUS</p><div class="ds-row" style="gap:32px;align-items:flex-start;padding:8px 0 16px">{shadows}{focus}</div></div>'
+            f'<div><p class="ds-label">Rayons</p><div class="ds-row" style="gap:24px">{radius}</div></div>'
+            f'<div><p class="ds-label">Ombres et focus</p><div class="ds-row" style="gap:32px;align-items:flex-start;padding:8px 0 16px">{shadows}{focus}</div></div>'
             f'</div></div></div>')
     return ds_option("ds-espaces", "c", "Espacements, grille de la barre latérale, hauteurs, rayons, ombres et focus", card)
 
@@ -633,33 +635,44 @@ def ds_components() -> str:
         t = theme[0]
         return (
             f'<div class="ds-panel" data-theme="{theme}"><p class="ds-head">{title}</p>'
-            f'<div><p class="ds-label">BOUTONS</p><div class="ds-row">'
+            f'<div><p class="ds-label">Barre et onglets d\'une page</p>'
+            f'<div style="border:1px solid var(--color-border);border-radius:var(--radius-lg);overflow:hidden">'
+            f'<div class="page-bar"><span class="page-bar__crumbs"><span class="page-bar__crumb">Exigences</span>'
+            f'<span class="page-bar__separator" aria-hidden="true"> ›</span></span>'
+            f'<h2 class="page-bar__title"><span class="page-bar__name">Paiement</span></h2>'
+            f'<span class="fact fact--muted">24 exigences</span>'
+            f'<div class="page-bar__end"><button type="button" class="help__button" aria-label="Aide">?</button>'
+            f'<button type="button" class="more" aria-label="Autres actions">⋯</button>'
+            f'<button type="button" class="button button--primary">+ Exigence</button></div></div>'
+            f'<div class="tab-row tab-row--page"><div role="tablist" class="tab-row__tabs" aria-label="Vues">'
+            f'<button type="button" role="tab" class="tab-row__tab" aria-selected="true">Exigences <span class="tab-row__count">24</span></button>'
+            f'<button type="button" role="tab" class="tab-row__tab" aria-selected="false">Couverture</button></div></div></div></div>'
+            f'<div><p class="ds-label">Boutons</p><div class="ds-row">'
             f'<button type="button" class="button button--primary">Envoyer</button>'
             f'<button type="button" class="button button--secondary">Annuler</button>'
             f'<button type="button" class="button button--danger">Supprimer</button>'
+            f'<button type="button" class="button button--secondary menu-button">Filtrer <span class="menu-button__caret" aria-hidden="true">▾</span></button>'
             f'<button type="button" class="button button--link">+ Ajouter un projet</button>'
             f'<button type="button" class="button button--primary" disabled="true">Envoyer</button></div></div>'
-            f'<div><p class="ds-label">SAISIE</p><div class="ds-row" style="align-items:center">'
-            f'<label class="toggle" for="ds-{t}-t1"><button id="ds-{t}-t1" type="button" role="switch" class="toggle__switch" '
-            f'aria-checked="true" aria-labelledby="ds-{t}-l1"><span class="toggle__thumb"></span></button>'
-            f'<span id="ds-{t}-l1" class="toggle__label">Suivre les redirections</span></label>'
-            f'<label class="toggle" for="ds-{t}-t2"><button id="ds-{t}-t2" type="button" role="switch" class="toggle__switch" '
-            f'aria-checked="false" aria-labelledby="ds-{t}-l2"><span class="toggle__thumb"></span></button>'
-            f'<span id="ds-{t}-l2" class="toggle__label">Vérifier le TLS</span></label></div>'
+            f'<div><p class="ds-label">Saisie</p><div class="ds-row" style="align-items:center">'
+            f'<div role="radiogroup" aria-label="Lignes" class="segments">'
+            f'<label class="segments__item"><input type="radio" class="visually-hidden" name="ds-{t}-s" checked="true"><span>Tous 28</span></label>'
+            f'<label class="segments__item"><input type="radio" class="visually-hidden" name="ds-{t}-s"><span>Échecs 3</span></label></div>'
+            f'<span class="state-tag state-tag--current">En correction</span><span class="state-tag state-tag--ok">Validée</span></div>'
             f'<div class="ds-row" style="margin-top:12px"><input type="search" class="search" style="max-width:220px" '
             f'aria-label="Filtrer les requêtes" placeholder="Filtrer les requêtes">'
             f'<select aria-label="Couleur"><option>Gris</option><option>Orange</option></select>'
             f'<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked="true">Environnement protégé</label>'
-            f'<label style="display:flex;align-items:center;gap:8px"><input type="checkbox">Activer</label></div></div>'
-            f'<div><p class="ds-label">BARRE LATÉRALE ET STATUTS</p>'
+            f'<label style="display:flex;align-items:center;gap:8px"><input type="checkbox">Suivre les redirections</label></div></div>'
+            f'<div><p class="ds-label">Barre latérale et statuts</p>'
             f'<div style="background:var(--color-sidebar);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:6px 0;max-width:340px">'
             f'<div class="section-head"><span class="section-head__lead" aria-hidden="true">{SECTION_ICON}</span>'
             f'<h3 class="section-head__title">Contrats de service</h3><span class="section-head__count">2</span></div>'
             f'<div style="display:flex;align-items:center;gap:8px;padding:2px 12px 2px 46px;font-size:13px">'
-            f'<span style="width:40px;font:700 11px var(--font-mono);color:var(--color-success)">GET</span><span>Lister les produits</span>'
+            f'<span style="width:40px;font:600 11px var(--font-mono);color:var(--color-muted)">GET</span><span>Lister les produits</span>'
             f'<span class="status-mark status-mark--ok"><span aria-hidden="true">✓</span><span class="visually-hidden">, réussie</span></span></div>'
             f'<div style="display:flex;align-items:center;gap:8px;padding:2px 12px 2px 46px;font-size:13px">'
-            f'<span style="width:40px;font:700 11px var(--font-mono);color:var(--color-link)">POST</span><span>Créer une commande</span>'
+            f'<span style="width:40px;font:600 11px var(--font-mono);color:var(--color-muted)">POST</span><span>Créer une commande</span>'
             f'<span class="status-mark status-mark--ko"><span aria-hidden="true">✕</span><span class="visually-hidden">, en échec</span></span></div></div>'
             f'<div class="ds-row" style="margin-top:12px;gap:8px">'
             + "".join(f'<span class="pill pill--sm pill--{f}">{esc(lab)}</span>' for f, lab in FAMILY_LABELS.items())
@@ -667,8 +680,8 @@ def ds_components() -> str:
             + "".join(f'<span class="dot dot--md" style="background:var(--color-ws-{c})" aria-hidden="true"></span>'
                       for c in ["gray", "orange", "blue", "green", "purple", "red", "yellow", "teal"])
             + '</div></div>'
-            f'<div><p class="ds-label">MENU ET NOTIFICATION</p><div class="ds-row" style="align-items:flex-start;gap:20px">'
-            f'<div class="menu__popover" style="position:static;min-width:220px"><p class="menu__heading">Environnement</p>'
+            f'<div><p class="ds-label">Menu et notification</p><div class="ds-row" style="align-items:flex-start;gap:20px">'
+            f'<div class="menu__popover" style="position:relative;inset:auto;max-width:234px;min-width:220px"><p class="menu__heading">Environnement</p>'
             f'<ul role="menu" aria-label="Environnement" class="menu__list">'
             f'<li role="menuitemradio" aria-checked="true" class="menu__item menu__item--active"><span class="menu__check" aria-hidden="true">✓</span>'
             f'<span class="menu__text"><span class="menu__label">Local</span></span></li>'
@@ -677,9 +690,9 @@ def ds_components() -> str:
             f'<li role="separator" class="menu__separator"></li>'
             f'<li role="menuitem" class="menu__item menu__item--danger"><span class="menu__text"><span class="menu__label">Supprimer</span></span>'
             f'<kbd class="menu__shortcut">Suppr</kbd></li></ul></div>'
-            f'<div class="toast"><span class="toast__message">Requête mise à la corbeille.</span>'
+            f'<div class="toast"><span class="toast__message">« Lister les produits » mis à la corbeille.</span>'
             f'<button type="button" class="toast__action">Annuler</button></div></div></div>'
-            f'<div><p class="ds-label">FENÊTRE MODALE</p><div style="padding:16px;background:var(--backdrop);border-radius:var(--radius-lg)">'
+            f'<div><p class="ds-label">Fenêtre modale</p><div style="padding:16px;background:var(--backdrop);border-radius:var(--radius-lg)">'
             f'<div class="dialog" role="dialog" aria-labelledby="ds-{t}-dlg" style="width:auto;margin:0 auto;max-width:420px">'
             f'<div class="dialog__panel"><h2 id="ds-{t}-dlg" class="dialog__title">Nouveau projet</h2>'
             f'<p class="dialog__description">Un projet est un dossier, à ranger dans Git.</p>'
@@ -725,14 +738,14 @@ def ds_gaps(tokens: dict, page_texts: list) -> str:
                          for t in trans)
     pct = round(100 * exact_uses / total) if total else 0
     card = (f'<div class="dv-card ds-card"><div class="ds-panel" data-theme="light">'
-            f'<div><p class="ds-label">ÉCARTS TRANSVERSES</p><ul style="margin:0;padding:0;list-style:none;display:flex;'
+            f'<div><p class="ds-label">Écarts transverses</p><ul style="margin:0;padding:0;list-style:none;display:flex;'
             f'flex-direction:column;gap:6px">{trans_html}</ul></div>'
-            f'<div><p class="ds-label">TEINTES ÉCRITES À LA MAIN DANS LA MAQUETTE</p>'
+            f'<div><p class="ds-label">Teintes écrites à la main dans la maquette</p>'
             f'<p class="ds-note" style="margin-bottom:10px">{len(counts)} teintes distinctes, {total} emplois dans les autres pages ; '
             f'{len(exact)} sont des jetons du thème clair ({pct} % des emplois). Les 24 plus employées, avec le jeton le plus proche '
             f'(écart RVB) : jusqu\'à 6, scripts/maquette-couleurs.py remplace la teinte par le jeton ; au-delà, elle est à revoir.</p>'
-            f'<table class="ds-table"><thead><tr><th scope="col">TEINTE</th><th scope="col">EMPLOIS</th>'
-            f'<th scope="col">JETON LE PLUS PROCHE</th><th scope="col">ÉCART</th><th scope="col">À FAIRE</th></tr></thead>'
+            f'<table class="ds-table"><thead><tr><th scope="col">Teinte</th><th scope="col">Emplois</th>'
+            f'<th scope="col">Jeton le plus proche</th><th scope="col">Écart</th><th scope="col">À faire</th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div></div></div>')
     return ds_option("ds-ecarts", "e", "Écarts — ce que la maquette et le code doivent reprendre du design system", card)
 

@@ -2,12 +2,14 @@
 /**
  * Corps d'une requête (EP3 ; docs/plan-requete-allegee.md, RA4 ; écrans 5.1-b et 3.2-a3) : son type,
  * ses variantes nommées, puis son contenu, qui prend la place du volet. La variante choisie part à
- * l'envoi (R2) : « + Variante » la copie, un clic dessus propose de la renommer ou de la supprimer.
+ * l'envoi (R2) : « + Variante » la copie, son « ⋯ » la renomme ou la supprime.
  */
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 
-import BaseMenu from "@/components/ui/BaseMenu.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MoreMenu from "@/components/ui/MoreMenu.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import BodyFileCell from "@/components/workbench/BodyFileCell.vue";
 import MultipartEditor from "@/components/workbench/MultipartEditor.vue";
 import PairsEditor from "@/components/workbench/PairsEditor.vue";
@@ -76,14 +78,28 @@ function addVariant(): void {
   void startRename();
 }
 
+const variants = computed(() =>
+  body.value.variants.map((variant, index) => ({
+    id: String(index),
+    label: titleOf(variant, index),
+  })),
+);
+const chosen = computed({
+  get: () => String(body.value.selected),
+  set: (index) => {
+    body.value.selected = Number(index);
+  },
+});
+
 const RENAME = "rename";
 const REMOVE = "remove";
 const variantItems = computed<MenuItem[]>(() => [
   { id: RENAME, label: "Renommer" },
   {
     id: REMOVE,
-    label: "Supprimer la variante",
+    label: "Supprimer",
     tone: "danger",
+    separatorBefore: true,
     disabled: body.value.variants.length < 2,
   },
 ]);
@@ -114,15 +130,15 @@ function removeVariant(): void {
 
 /** Nom en cours de saisie de la variante choisie ; `null` : pas de renommage. */
 const renaming = ref<string | null>(null);
-const nameField = ref<HTMLInputElement[]>([]);
+const nameField = useTemplateRef<HTMLInputElement>("nameField");
 
 async function startRename(): Promise<void> {
   const variant = current.value;
   if (!variant) return;
   renaming.value = titleOf(variant, body.value.selected);
   await nextTick();
-  nameField.value[0]?.focus();
-  nameField.value[0]?.select();
+  nameField.value?.focus();
+  nameField.value?.select();
 }
 
 function endRename(keep: boolean): void {
@@ -146,46 +162,36 @@ function endRename(keep: boolean): void {
         <option v-if="body.kind === 'other'" value="other">Autre ({{ body.other }})</option>
       </select>
       <template v-if="editable">
-        <div v-if="named" class="body__variants" role="group" aria-label="Variantes du corps">
-          <template v-for="(variant, index) in body.variants" :key="index">
-            <button
-              v-if="index !== body.selected"
-              type="button"
-              class="body__variant"
-              aria-pressed="false"
-              @click="body.selected = index"
-            >
-              {{ titleOf(variant, index) }}
-            </button>
-            <input
-              v-else-if="renaming !== null"
-              ref="nameField"
-              v-model="renaming"
-              class="body__variant-name"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              aria-label="Nom de la variante"
-              @keydown.enter.prevent="endRename(true)"
-              @keydown.esc.stop.prevent="endRename(false)"
-              @blur="endRename(true)"
-            />
-            <BaseMenu
-              v-else
-              :items="variantItems"
-              :label="`Variante « ${titleOf(variant, index)} »`"
-              @select="onVariant"
-            >
-              <template #trigger="{ attrs }">
-                <button v-bind="attrs" type="button" class="body__variant" aria-pressed="true">
-                  {{ titleOf(variant, index) }}
-                  <span class="body__variant-arrow" aria-hidden="true">▾</span>
-                </button>
-              </template>
-            </BaseMenu>
-          </template>
-        </div>
-        <button type="button" class="body__add" @click="addVariant">+ Variante</button>
+        <template v-if="named && current">
+          <SegmentedControl
+            v-model="chosen"
+            class="body__variants"
+            label="Variantes du corps"
+            :options="variants"
+          />
+          <input
+            v-if="renaming !== null"
+            ref="nameField"
+            v-model="renaming"
+            class="body__variant-name"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Nom de la variante"
+            @keydown.enter.prevent="endRename(true)"
+            @keydown.esc.stop.prevent="endRename(false)"
+            @blur="endRename(true)"
+          />
+          <MoreMenu
+            v-else
+            class="body__variant-more"
+            :items="variantItems"
+            :label="`Actions de la variante « ${titleOf(current, body.selected)} »`"
+            align="start"
+            @select="onVariant"
+          />
+        </template>
+        <BaseButton variant="link" class="body__add" @click="addVariant">+ Variante</BaseButton>
       </template>
     </div>
 
@@ -255,65 +261,13 @@ function endRename(keep: boolean): void {
   min-width: 7rem;
 }
 
-.body__variants {
-  display: flex;
-  flex: 1 1 0;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-
-.body__variant {
-  min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-size: var(--text-small);
-  white-space: nowrap;
-  color: var(--color-text);
-  background: var(--color-surface);
-  cursor: pointer;
-}
-
-.body__variant:hover {
-  background: var(--color-chip);
-}
-
-.body__variant[aria-pressed="true"] {
-  border-color: var(--color-text);
-  font-weight: 600;
-  background: var(--color-chip);
-}
-
-.body__variant-arrow {
-  font-weight: 400;
-  color: var(--color-muted);
-}
-
 .body__variant-name {
   width: 10rem;
   min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
 }
 
 .body__add {
-  min-height: var(--control-sm);
   margin-left: auto;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-size: var(--text-body);
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
-}
-
-.body__add:hover {
-  text-decoration: underline;
 }
 
 .body__editor {
@@ -357,7 +311,7 @@ function endRename(keep: boolean): void {
   color: var(--color-muted);
 }
 
-:is(.body__type, .body__content, .body__variant, .body__variant-name, .body__add):focus-visible {
+:is(.body__type, .body__content, .body__variant-name):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }

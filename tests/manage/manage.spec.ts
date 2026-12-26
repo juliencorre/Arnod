@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { useNavigationStore } from "@/stores/navigation";
 
-import { cssValue } from "../css";
 import { type FakeCore, installFakeCore } from "../fakeCore";
 import {
   AUTH_SSO,
@@ -15,7 +14,12 @@ import {
   workspace,
 } from "../fixtures";
 import { type AppWrapper, mountApp } from "../mountApp";
-import { chooseSwitcherAction, chooseWorkspace, currentWorkspace } from "../switcher";
+import {
+  chooseSwitcherAction,
+  chooseWorkspace,
+  currentWorkspace,
+  workspaceTitle,
+} from "../switcher";
 
 let wrapper: AppWrapper | undefined;
 
@@ -53,6 +57,31 @@ async function openManage(app: AppWrapper): Promise<void> {
   await chooseSwitcherAction(app, "Gérer les workspaces…");
 }
 
+/** Ligne du workspace choisi. */
+function chosen(app: AppWrapper): string {
+  return app.get("main nav [aria-current='true']").text();
+}
+
+/** Nom du workspace choisi, modifiable sur place. */
+function title(app: AppWrapper) {
+  return app.get<HTMLInputElement>('main [aria-label="Nom du workspace"]');
+}
+
+/** Ouvre le « ⋯ » du workspace choisi. */
+async function openActions(app: AppWrapper): Promise<void> {
+  await app.get('main button[aria-label^="Actions du workspace"]').trigger("click");
+  await flushPromises();
+}
+
+/** Supprime le workspace choisi, par son « ⋯ ». */
+async function remove(app: AppWrapper): Promise<void> {
+  await openActions(app);
+  const last = app.findAll('main .menu__list > [role="menuitem"]').at(-1);
+  expect(last?.text()).toBe("Supprimer");
+  await last?.trigger("click");
+  await flushPromises();
+}
+
 /** Ouvre « Tous les projets » par le sélecteur. */
 async function openAll(app: AppWrapper): Promise<void> {
   await chooseWorkspace(app, "Tous les projets");
@@ -71,59 +100,69 @@ describe("gérer les workspaces (2d, O11)", () => {
 
     expect(wrapper.find("aside").exists()).toBe(false);
     expect(wrapper.get("main h1").text()).toBe("Workspaces");
+    expect(wrapper.findAll("main nav li")).toHaveLength(3);
     // Le workspace d'où l'on vient reste affiché.
     expect(currentWorkspace(wrapper)).toBe("Boutique");
-    const list = wrapper.get("main nav");
-    expect(list.get("h2").text()).toBe("3 workspaces");
-    expect(list.get('[aria-current="true"]').text()).toContain("Boutique");
-    expect(wrapper.get<HTMLInputElement>("main form input").element.value).toBe("Boutique");
+    expect(chosen(wrapper)).toContain("Boutique");
+    expect(title(wrapper).element.value).toBe("Boutique");
     expect(useNavigationStore().titleSubject).toBe("Workspaces");
   });
 
-  it("AM15 (1.1-d) : ajout à gauche, pastille dans le champ du nom, explication à droite", async () => {
+  it("1.1-d : la barre commune, un seul bouton plein, « Supprimer » en dernier sous « ⋯ »", async () => {
     installFakeCore(richSnapshot());
     wrapper = await mountApp();
     await openManage(wrapper);
-    // La pastille et le nom partagent le même champ.
-    const field = wrapper.get("main .detail__field");
-    expect(field.find(".detail__input").exists()).toBe(true);
-    expect(field.find('[class*="dot"]').exists()).toBe(true);
-    const file = "src/components/manage/WorkspacesTab.vue";
-    expect(cssValue(file, ".list__add", "align-self")).toBe("flex-start");
-    expect(cssValue(file, ".detail__delete", "flex-wrap")).toBe("nowrap");
+
+    expect(wrapper.findAll("main .button--primary").map((b) => b.text())).toEqual([
+      "+ Ajouter un projet",
+    ]);
+    // La liste se lit seule : ni phrase d'aide, ni bouton de suppression dans la page.
+    expect(wrapper.find("main p").exists()).toBe(false);
+    await openActions(wrapper);
+    const entries = wrapper.findAll('main .menu__list > [role="menuitem"]').map((e) => e.text());
+    expect(entries.map((e) => e.replace(/F2|▸/, "").trim())).toEqual([
+      "Renommer",
+      "Changer la couleur",
+      "Supprimer",
+    ]);
   });
 
-  it("renomme et change la couleur ; plus de rôle « par défaut »", async () => {
+  it("renomme sur place et change la couleur ; un nom pris est refusé", async () => {
     const core = installFakeCore(richSnapshot());
     wrapper = await mountApp();
     await openManage(wrapper);
 
-    const name = wrapper.get("main form input");
-    await name.setValue("mes projets");
-    await wrapper.get("main form").trigger("submit");
+    // F2, où que soit le focus dans la page : le nom est prêt à être remplacé.
+    await wrapper.get("main nav button").trigger("keydown", { key: "F2" });
     await flushPromises();
-    expect(wrapper.get("main form [role='alert']").text()).toBe(
-      "Un workspace « Mes projets » existe déjà.",
-    );
-    await name.setValue("Boutique v2");
-    await wrapper.get("main form").trigger("submit");
+    expect(document.activeElement).toBe(title(wrapper).element);
+
+    await title(wrapper).setValue("mes projets");
+    await title(wrapper).trigger("blur");
+    await flushPromises();
+    expect(wrapper.get(".toast").text()).toContain("Un workspace « Mes projets » existe déjà.");
+    expect(title(wrapper).element.value).toBe("Boutique");
+    await title(wrapper).setValue("Boutique v2");
+    await title(wrapper).trigger("blur");
     await flushPromises();
     expect(lastArgs(core, "workspace_rename")).toEqual({
       workspaceId: BOUTIQUE,
       name: "Boutique v2",
     });
 
-    const color = button(wrapper.get("main"), "Couleur ▾");
-    (color.element as HTMLElement).focus();
-    await color.trigger("click");
+    // « Renommer » du menu mène au même champ, comme F2.
+    await openActions(wrapper);
+    await wrapper.get('main .menu__list > [role="menuitem"]').trigger("click");
     await flushPromises();
+    expect(document.activeElement).toBe(title(wrapper).element);
+
+    await openActions(wrapper);
+    await press("ArrowDown");
+    await press("ArrowRight");
     await press("End");
     expect(document.activeElement?.textContent).toContain("Turquoise");
     await press("Enter");
     expect(lastArgs(core, "workspace_set_color")).toEqual({ workspaceId: BOUTIQUE, color: "teal" });
-
-    expect(wrapper.find('[role="switch"]').exists()).toBe(false);
-    expect(wrapper.get("main").text()).not.toContain("par défaut");
   });
 
   it("tout workspace peut être supprimé, le dernier compris", async () => {
@@ -136,13 +175,16 @@ describe("gérer les workspaces (2d, O11)", () => {
         wrapper.get("main nav"),
         `${name}${name === "Recette sprint 42" ? "0 projet" : "2 projets"}`,
       ).trigger("click");
-      await button(wrapper.get("main"), "Supprimer ce workspace").trigger("click");
-      await flushPromises();
+      await remove(wrapper);
     }
 
     expect(core.snapshot().workspaces).toEqual([]);
     expect(core.snapshot().projects).toHaveLength(3);
     expect(wrapper.get("main").text()).toContain("Aucun workspace.");
+    // Il n'y a plus qu'à en créer un.
+    expect(wrapper.findAll("main .button--primary").map((b) => b.text())).toEqual([
+      "+ Nouveau workspace",
+    ]);
   });
 
   it("supprime sans confirmation, puis « Annuler » le rétablit (R5, R6)", async () => {
@@ -150,25 +192,24 @@ describe("gérer les workspaces (2d, O11)", () => {
     wrapper = await mountApp();
     await openManage(wrapper);
 
-    await button(wrapper.get("main"), "Supprimer ce workspace").trigger("click");
-    await flushPromises();
+    await remove(wrapper);
 
     expect(lastArgs(core, "workspace_delete")).toEqual({ workspaceId: BOUTIQUE });
     const toast = wrapper.get(".toast");
     expect(toast.text()).toContain(
       "Workspace « Boutique » supprimé · 2 projets conservés dans « Tous les projets ».",
     );
-    expect(wrapper.get("main nav h2").text()).toBe("2 workspaces");
-    expect(wrapper.get("main nav [aria-current='true']").text()).toContain("Mes projets");
+    expect(wrapper.findAll("main nav li")).toHaveLength(2);
+    expect(chosen(wrapper)).toContain("Mes projets");
     expect(core.snapshot().projects).toHaveLength(3);
 
     await button(toast, "Annuler").trigger("click");
     await flushPromises();
-    expect(wrapper.get("main nav h2").text()).toBe("3 workspaces");
-    expect(wrapper.get("main nav [aria-current='true']").text()).toContain("Boutique");
+    expect(wrapper.findAll("main nav li")).toHaveLength(3);
+    expect(chosen(wrapper)).toContain("Boutique");
   });
 
-  it("retire un projet du workspace détaillé, avec « Annuler »", async () => {
+  it("retire un projet du workspace choisi, avec « Annuler »", async () => {
     const core = installFakeCore(richSnapshot());
     wrapper = await mountApp();
     await openManage(wrapper);
@@ -180,10 +221,11 @@ describe("gérer les workspaces (2d, O11)", () => {
       workspaceId: BOUTIQUE,
       projectId: AUTH_SSO,
     });
-    expect(wrapper.get("main").text()).toContain("Projets · 1");
+    expect(wrapper.get("main h3").text()).toBe("Projets 1");
+    expect(wrapper.get(".toast").text()).toContain("Annuler");
   });
 
-  it("crée un workspace et le sélectionne sans quitter l'écran", async () => {
+  it("crée un workspace et le choisit sans quitter la page", async () => {
     installFakeCore(richSnapshot());
     wrapper = await mountApp();
     await openManage(wrapper);
@@ -196,19 +238,21 @@ describe("gérer les workspaces (2d, O11)", () => {
     await flushPromises();
 
     expect(wrapper.get("main h1").text()).toBe("Workspaces");
-    expect(wrapper.get("main nav [aria-current='true']").text()).toContain("Migration paiements");
+    expect(chosen(wrapper)).toContain("Migration paiements");
   });
 
-  it("« Retour au workspace » rouvre le dernier workspace", async () => {
+  it("le fil de la barre rouvre le workspace d'où l'on vient", async () => {
     installFakeCore(richSnapshot());
     wrapper = await mountApp();
     await openManage(wrapper);
 
-    await button(wrapper.get("main"), "Retour au workspace").trigger("click");
+    const crumb = wrapper.get("main .page-bar__crumb");
+    expect(crumb.text()).toBe("Boutique");
+    await crumb.trigger("click");
     await flushPromises();
 
     expect(wrapper.find("aside").exists()).toBe(true);
-    expect(wrapper.get("main h1").text()).toBe("Boutique");
+    expect(workspaceTitle(wrapper)).toBe("Boutique");
   });
 });
 
@@ -246,7 +290,8 @@ describe("Tous les projets (2e, O1, O12, P6, P8, P10)", () => {
     ]);
     expect(rows[0]?.findAll("td")[1]?.text()).toBe("—");
     expect(rows.every((row) => row.attributes("draggable") === "true")).toBe(true);
-    expect(wrapper.get("main").text()).toContain("Un projet sans workspace reste ici");
+    // La liste se lit seule : ni sous-titre, ni phrase d'aide sous elle (1.1-e).
+    expect(wrapper.findAll(".all > p, .all__header p")).toHaveLength(0);
   });
 
   it("1.1-e (O3, O4) : une ligne ouvre son projet au clic et par Entrée ; « Essayer » n'est pas plein", async () => {
@@ -255,11 +300,11 @@ describe("Tous les projets (2e, O1, O12, P6, P8, P10)", () => {
     await openAll(wrapper);
     // Un seul bouton plein : « Nouveau projet ».
     expect(wrapper.findAll("main .button--primary").map((b) => b.text())).toEqual([
-      "Nouveau projet",
+      "+ Nouveau projet",
     ]);
     // Une action de la ligne (« Ajouter à… ▾ ») n'ouvre pas le projet.
     await wrapper
-      .get('tbody tr [aria-label="Ajouter boutique-tests à un workspace"]')
+      .get('tbody tr [aria-label="Ajouter à… un workspace : boutique-tests"]')
       .trigger("click");
     await flushPromises();
     await wrapper.findAll('[role="menuitemcheckbox"]')[0]?.trigger("click");
@@ -300,7 +345,7 @@ describe("Tous les projets (2e, O1, O12, P6, P8, P10)", () => {
     wrapper = await mountApp();
     await openAll(wrapper);
 
-    const trigger = wrapper.get('button[aria-label="Ajouter notifications à un workspace"]');
+    const trigger = wrapper.get('button[aria-label="Ajouter à… un workspace : notifications"]');
     (trigger.element as HTMLElement).focus();
     await trigger.trigger("click");
     await flushPromises();
@@ -376,7 +421,7 @@ describe("Tous les projets (2e, O1, O12, P6, P8, P10)", () => {
     wrapper = await mountApp();
     await openAll(wrapper);
 
-    await button(wrapper.get("main"), "Nouveau projet").trigger("click");
+    await button(wrapper.get("main"), "+ Nouveau projet").trigger("click");
     await flushPromises();
 
     const dialog = wrapper.get("dialog[open]");

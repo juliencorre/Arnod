@@ -10,6 +10,7 @@ import { computed, ref, useId, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import ChoiceList, { type ChoiceItem } from "@/components/ui/ChoiceList.vue";
 import { IpcError } from "@/lib/ipc";
 import { folderLabel, folderName, parentFolder, versionNumber, within } from "@/lib/requirements";
@@ -145,6 +146,20 @@ const submitLabel = computed(() => {
   return "Supprimer définitivement";
 });
 
+/** Une exigence que des tests couvrent se termine ; la supprimer efface aussi son passé. */
+const answers = computed(() => [
+  {
+    id: "terminate" as const,
+    label: `Terminer en ${untilNumber.value} à la place`,
+    hint: `Recommandé. Elle reste dans l'historique et les comptes rendus ; après ${untilNumber.value}, elle ne compte plus dans la couverture.`,
+  },
+  {
+    id: "delete" as const,
+    label: "Supprimer définitivement",
+    hint: `Le fichier ${detail.value?.file ?? ""} et les liens des tests sont supprimés ; « Annuler » les remet.`,
+  },
+]);
+
 const usage = computed(() => {
   const n = detail.value?.tests.length ?? 0;
   return `couverte par ${String(n)} test${n > 1 ? "s" : ""}`;
@@ -169,29 +184,12 @@ const usage = computed(() => {
           « {{ detail?.requirement.title }} » est {{ usage }}. La supprimer retirerait ces liens et
           fausserait les comptes rendus déjà produits.
         </p>
-        <fieldset v-if="dialog.kind === 'delete'" class="reqdlg__choices">
-          <legend>Que faire de {{ dialog.id }}</legend>
-          <label class="reqdlg__option">
-            <input v-model="choice" type="radio" value="terminate" />
-            <span>
-              <strong>Terminer en {{ untilNumber }} à la place</strong>
-              <span class="reqdlg__hint">
-                Recommandé. Elle reste dans l'historique et les comptes rendus ; après
-                {{ untilNumber }}, elle ne compte plus dans la couverture.
-              </span>
-            </span>
-          </label>
-          <label class="reqdlg__option">
-            <input v-model="choice" type="radio" value="delete" />
-            <span>
-              <strong>Supprimer définitivement</strong>
-              <span class="reqdlg__hint">
-                Le fichier {{ detail?.file }} et les liens des tests sont supprimés ; « Annuler »
-                les remet.
-              </span>
-            </span>
-          </label>
-        </fieldset>
+        <ChoiceGroup
+          v-if="dialog.kind === 'delete'"
+          v-model="choice"
+          :label="`Que faire de ${dialog.id}`"
+          :options="answers"
+        />
         <div v-if="dialog.kind === 'terminate' || choice === 'terminate'" class="reqdlg__field">
           <label :for="untilId">Dernière version où elle s'applique</label>
           <select :id="untilId" v-model="until">
@@ -228,52 +226,10 @@ const usage = computed(() => {
   margin: 0;
 }
 
-.reqdlg__choices {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.reqdlg__choices legend {
-  margin-bottom: 0.25rem;
-  padding: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.reqdlg__option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
-.reqdlg__option > span {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.reqdlg__option strong {
-  font-weight: 600;
-}
-
-.reqdlg__hint {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
 .reqdlg__field {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-}
-
-.reqdlg__field label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .reqdlg__error {

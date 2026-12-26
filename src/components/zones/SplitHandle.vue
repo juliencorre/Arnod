@@ -25,8 +25,10 @@ const props = withDefaults(
     minSecond?: number;
     /** Noms des deux côtés dans la bulle de taille (« test », « mock »). */
     names?: [string, string] | null;
+    /** Élément partagé en deux, quand ce n'est pas celui qui contient la séparation. */
+    container?: HTMLElement | null;
   }>(),
-  { minFirst: 280, minSecond: 280, names: null },
+  { minFirst: 280, minSecond: 280, names: null, container: null },
 );
 const emit = defineEmits<{ preview: [ratio: number | null]; commit: [ratio: number] }>();
 
@@ -40,8 +42,13 @@ const STEP = 0.05;
 
 const valueNow = computed(() => Math.round((dragging.value ? current.value : props.ratio) * 100));
 
+/** Place, dans la fenêtre, de ce que la séparation partage en deux. */
+function sharedBox(): DOMRect | undefined {
+  return (props.container ?? root.value?.parentElement)?.getBoundingClientRect();
+}
+
 function containerSize(): number {
-  const rect = root.value?.parentElement?.getBoundingClientRect();
+  const rect = sharedBox();
   if (!rect) return 0;
   return props.axis === "row" ? rect.width : rect.height;
 }
@@ -76,7 +83,7 @@ function onPointerDown(event: PointerEvent): void {
 
 function onPointerMove(event: PointerEvent): void {
   if (!dragging.value) return;
-  const rect = root.value?.parentElement?.getBoundingClientRect();
+  const rect = sharedBox();
   if (!rect) return;
   const total = props.axis === "row" ? rect.width : rect.height;
   if (total <= 0) return;
@@ -293,7 +300,6 @@ const bubble = computed(() => {
   display: block;
   margin-top: 0.125rem;
   font-size: var(--text-caption);
-  opacity: 0.8;
 }
 
 .handle__bubble {

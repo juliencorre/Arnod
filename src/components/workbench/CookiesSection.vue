@@ -8,6 +8,7 @@
 import { computed, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
 import { useNetworkStore } from "@/stores/network";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -71,15 +72,22 @@ async function toggle(domain: string, enabled: boolean): Promise<void> {
 <template>
   <template v-if="jar && jar.domains.length > 0">
     <section
-      v-for="domain in jar.domains"
+      v-for="(domain, index) in jar.domains"
       :key="domain.domain"
       class="cookies"
       :aria-label="`Cookies gardés de ${domain.domain}`"
     >
       <header class="cookies__head">
         <h3 class="cookies__title">Cookies gardés · {{ domain.domain }}</h3>
+        <HelpButton v-if="index === 0" label="Aide sur les cookies gardés">
+          <p>
+            Gardés par environnement, sur ce poste, jamais dans Git. Les cookies HttpOnly restent
+            masqués, comme les secrets.
+          </p>
+        </HelpButton>
         <BaseButton
           v-if="domain.cookies.length > 0"
+          class="cookies__clear"
           variant="link"
           :aria-label="`Vider les cookies de ${domain.domain}`"
           @click="clear(domain.domain)"
@@ -114,10 +122,6 @@ async function toggle(domain: string, enabled: boolean): Promise<void> {
         Renvoyer les cookies reçus de ce domaine
       </label>
     </section>
-    <p class="cookies__note">
-      Gardés par environnement, sur ce poste, jamais dans Git. Les cookies HttpOnly restent masqués,
-      comme les secrets.
-    </p>
   </template>
 </template>
 
@@ -130,8 +134,12 @@ async function toggle(domain: string, enabled: boolean): Promise<void> {
 
 .cookies__head {
   display: flex;
+  gap: 0.375rem;
   align-items: center;
-  justify-content: space-between;
+}
+
+.cookies__clear {
+  margin-left: auto;
 }
 
 .cookies__title {
@@ -174,11 +182,5 @@ async function toggle(domain: string, enabled: boolean): Promise<void> {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-}
-
-.cookies__note {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 </style>

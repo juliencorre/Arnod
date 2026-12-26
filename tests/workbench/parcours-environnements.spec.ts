@@ -121,7 +121,8 @@ describe("page des environnements (3.3-a)", () => {
     let core;
     ({ app, core } = await openProject());
     await openEnvironments(app);
-    await click(app, ".envs button", "+ Variable locale");
+    await click(app, '[aria-label="Ajouter une autre variable"]');
+    await click(app, '[role="menuitem"]', "+ Variable locale");
     const row = app.get(".envs__pending");
     expect(row.get<HTMLSelectElement>("select").element.value).toBe("local");
     expect(row.get('input[aria-label="Valeur de la nouvelle variable"]').attributes("type")).toBe(
@@ -166,7 +167,7 @@ describe("page des environnements (3.3-a)", () => {
   it("X3 : l'aide des portées est derrière le « ? » du titre « Variables »", async () => {
     ({ app } = await openProject());
     await openEnvironments(app);
-    const help = app.get('.envs button[aria-label="Aide sur les variables et leur portée"]');
+    const help = app.get('.envs button[aria-label="À propos des variables et de leur portée"]');
     expect(help.attributes("type")).toBe("button");
     expect(help.attributes("aria-expanded")).toBe("false");
     const text = app.get(`#${help.attributes("aria-controls") ?? ""}`);
@@ -174,7 +175,7 @@ describe("page des environnements (3.3-a)", () => {
     await help.trigger("click");
     expect(help.attributes("aria-expanded")).toBe("true");
     expect((text.element as HTMLElement).style.display).toBe("");
-    expect(text.text()).toContain("un nom de secret");
+    expect(text.text()).toContain("Un nom de secret");
   });
 });
 

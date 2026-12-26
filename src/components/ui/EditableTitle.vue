@@ -8,6 +8,8 @@
  */
 import { ref, watch } from "vue";
 
+import { vTitleIfCut } from "@/lib/truncate";
+
 const props = withDefaults(
   defineProps<{
     /** Nom actuel. */
@@ -67,12 +69,15 @@ defineExpose({ focus, reset });
 </script>
 
 <template>
-  <span v-if="readonly" class="editable-title editable-title--readonly">{{ name }}</span>
+  <span v-if="readonly" v-title-if-cut class="editable-title editable-title--readonly">{{
+    name
+  }}</span>
   <span v-else class="editable-title" :data-value="draft || ' '">
     <input
       ref="input"
       v-model="draft"
-      class="editable-title__input"
+      v-title-if-cut
+      class="editable-title__input field--quiet"
       type="text"
       spellcheck="false"
       autocomplete="off"
@@ -88,7 +93,7 @@ defineExpose({ focus, reset });
 /* Le champ prend la largeur de son texte : un calque invisible (::after) donne la taille. */
 .editable-title {
   position: relative;
-  display: inline-grid;
+  display: inline-block;
   min-width: 2ch;
   max-width: 100%;
   font-size: var(--text-body-large);
@@ -98,7 +103,6 @@ defineExpose({ focus, reset });
 
 .editable-title::after,
 .editable-title__input {
-  grid-area: 1 / 1;
   padding: 0.125rem 0.25rem;
   font: inherit;
   letter-spacing: inherit;
@@ -107,34 +111,21 @@ defineExpose({ focus, reset });
 
 .editable-title::after {
   content: attr(data-value);
+  display: block;
   visibility: hidden;
   border: 1px solid transparent;
   overflow: hidden;
 }
 
+/* Posé sur le calque : sa largeur propre, celle de quelques lettres, laisserait un blanc après « v2 ». */
 .editable-title__input {
-  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
   width: 100%;
   min-width: 0;
   min-height: 0;
-  /* Sans largeur propre : le calque du texte seul donne la taille (pas de blanc après « v2 »). */
-  contain: inline-size;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background-color: transparent;
   color: inherit;
   text-overflow: ellipsis;
-}
-
-.editable-title__input:hover {
-  border-color: var(--color-border);
-}
-
-.editable-title__input:focus-visible,
-.editable-title__input:focus {
-  border-color: var(--color-focus);
-  outline: none;
-  background-color: var(--color-surface);
 }
 
 .editable-title--readonly {

@@ -1,21 +1,28 @@
 <script setup lang="ts">
 /**
- * Un template (4.8-c) : ses paramètres (valeur par défaut, obligatoire, description), son contenu
- * et toutes ses utilisations, avec leur dernière exécution. « ◇ Utiliser dans un dossier… » crée
- * une utilisation dans le référentiel (4.8-d). Le cœur range et écrit (R16, R17).
+ * Page d'un template (4.8-c) : ses paramètres (valeur par défaut, obligatoire, description), son
+ * contenu et toutes ses utilisations, avec leur dernière exécution. « Utiliser dans un dossier… »
+ * crée une utilisation dans le référentiel (4.8-d) ; « Copier vers… », sous « ⋯ », est l'équivalent
+ * au clavier du glisser vers un référentiel. Le cœur range et écrit (R16, R17).
  */
 import { computed, ref, useId, watch } from "vue";
 
+import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
+import type { MenuItem } from "@/components/ui/menu";
+import type { PageCrumb } from "@/components/ui/pageBar";
+import PageBar from "@/components/ui/PageBar.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
+import TabRow from "@/components/ui/TabRow.vue";
+import type { RowTab } from "@/components/ui/tabs";
 import { useGuard } from "@/composables/useGuard";
-import { onTablistKeydown } from "@/lib/tablist";
 import { countLabel } from "@/lib/format";
 import { useTemplatesStore } from "@/stores/templates";
 import { useTransferStore } from "@/stores/transfer";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { TemplateKind, TemplateParam, TreeNode } from "@/types/ipc";
+import type { TemplateParam, TreeNode } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string; path: string }>();
 
@@ -38,6 +45,27 @@ const guard = useGuard();
 const view = computed(() => templates.view(props.projectId, props.path));
 const error = ref<string | null>(null);
 const tab = ref<"params" | "content" | "uses">("params");
+const ids = { title: useId(), panel: useId(), folder: useId(), name: useId() };
+const menu: MenuItem[] = [{ id: "copy", label: "Copier vers…" }];
+
+/** Où il est rangé dans la section « Templates », qui n'a pas de page à elle. */
+const crumbs = computed<PageCrumb[]>(() => [
+  { label: "Templates" },
+  ...(view.value?.category ?? "")
+    .split("/")
+    .filter((name) => name !== "")
+    .map((label) => ({ label })),
+]);
+
+const summary = computed(() => {
+  const v = view.value;
+  if (!v) return "";
+  return [
+    ...(v.folders > 0 ? [countLabel(v.folders, "dossier", "dossiers")] : []),
+    countLabel(v.tests, "test", "tests"),
+    countLabel(v.assertions, "assertion", "assertions"),
+  ].join(" · ");
+});
 
 watch(
   () => [props.path, workbench.trees[props.projectId]] as const,
@@ -52,12 +80,6 @@ watch(
   { immediate: true },
 );
 
-const KINDS: Record<TemplateKind, string> = {
-  test: "test",
-  folder: "dossier",
-  tree: "arborescence",
-};
-
 /** Paramètres modifiés sur place. */
 const params = ref<TemplateParam[]>([]);
 watch(
@@ -67,6 +89,12 @@ watch(
   },
   { immediate: true },
 );
+
+const tabs = computed<RowTab<"params" | "content" | "uses">[]>(() => [
+  { id: "params", label: "Paramètres", count: params.value.length },
+  { id: "content", label: "Contenu" },
+  { id: "uses", label: "Utilisations", count: view.value?.uses.length ?? 0 },
+]);
 
 function save(): void {
   const clean = params.value.filter((p) => p.name.trim() !== "");
@@ -85,6 +113,11 @@ function addParam(): void {
 function removeParam(name: string): void {
   params.value = params.value.filter((p) => p.name !== name);
   save();
+}
+
+function valuesText(values: Record<string, string>): string {
+  const given = Object.entries(values).map(([name, value]) => `${name}=${value}`);
+  return given.join(" · ") || "valeurs par défaut";
 }
 
 /** Dernière exécution d'une utilisation : sa ligne dans le run montré. */
@@ -113,7 +146,6 @@ function flat(nodes: TreeNode[], depth = 0): { node: TreeNode; depth: number }[]
 // --- « Utiliser dans un dossier… » (4.8-d) -------------------------------------------------
 
 const using = ref(false);
-const ids = { folder: useId(), name: useId() };
 const folder = ref("");
 const useName = ref("");
 const useError = ref<string | null>(null);
@@ -148,169 +180,160 @@ async function submitUse(): Promise<void> {
 </script>
 
 <template>
-  <section v-if="view" class="template" :aria-label="`Template ${view.name}`">
-    <nav class="template__crumbs" aria-label="Fil d'Ariane">
-      {{ ["templates", ...(view.category === "" ? [] : view.category.split("/"))].join(" / ") }}
-    </nav>
-    <header class="template__head">
-      <span class="template__badge" aria-hidden="true">◇</span>
-      <h2 class="template__title">{{ view.name }}</h2>
-      <span class="template__kind">{{ KINDS[view.kind] }}</span>
-      <span class="template__muted">
-        {{ countLabel(view.folders, "dossier", "dossiers") }} ·
-        {{ countLabel(view.tests, "test", "tests") }} ·
-        {{ countLabel(view.assertions, "assertion", "assertions") }}
-      </span>
-      <span class="template__spacer" />
-      <BaseButton @click="copyTo">Copier vers…</BaseButton>
-      <BaseButton variant="primary" @click="startUse">◇ Utiliser dans un dossier…</BaseButton>
-    </header>
-    <div class="template__tabs" role="tablist" aria-label="Template" @keydown="onTablistKeydown">
-      <button
-        v-for="t in [
-          { id: 'params' as const, label: `Paramètres ${params.length}` },
-          { id: 'content' as const, label: 'Contenu' },
-          { id: 'uses' as const, label: `Utilisations ${view.uses.length}` },
-        ]"
-        :key="t.id"
-        type="button"
-        role="tab"
-        class="template__tab"
-        :aria-selected="tab === t.id"
-        :tabindex="tab === t.id ? 0 : -1"
-        @click="tab = t.id"
-      >
-        {{ t.label }}
-      </button>
+  <section v-if="view" class="page template" :aria-labelledby="ids.title">
+    <PageBar
+      :title-id="ids.title"
+      :title="view.name"
+      :crumbs="crumbs"
+      :menu="menu"
+      :menu-label="`Actions sur le template ${view.name}`"
+      @menu="copyTo"
+    >
+      <template #facts><BarFact :text="summary" /></template>
+      <template #main>
+        <BaseButton variant="primary" @click="startUse">Utiliser dans un dossier…</BaseButton>
+      </template>
+    </PageBar>
+    <TabRow v-model="tab" page label="Template" :tabs="tabs" :panel="ids.panel" />
+
+    <div :id="ids.panel" role="tabpanel" class="page__body">
+      <template v-if="tab === 'params'">
+        <div v-if="params.length > 0" class="page__card">
+          <table class="page__table template__params" aria-label="Paramètres du template">
+            <thead>
+              <tr>
+                <th scope="col">Paramètre</th>
+                <th scope="col">Défaut</th>
+                <th scope="col">Obligatoire</th>
+                <th scope="col">Description</th>
+                <th scope="col"><span class="visually-hidden">Retirer</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="param in params" :key="param.name">
+                <td>
+                  <input
+                    v-model="param.name"
+                    class="template__input template__input--code"
+                    :aria-label="`Nom du paramètre ${param.name}`"
+                    @change="save"
+                  />
+                </td>
+                <td>
+                  <input
+                    v-model="param.default"
+                    class="template__input template__input--code"
+                    :aria-label="`Valeur par défaut de ${param.name}`"
+                    @change="save"
+                  />
+                </td>
+                <td>{{ param.default.trim() === "" ? "oui" : "non" }}</td>
+                <td>
+                  <input
+                    v-model="param.description"
+                    class="template__input"
+                    :aria-label="`Description de ${param.name}`"
+                    @change="save"
+                  />
+                </td>
+                <td>
+                  <RowRemoveButton
+                    :label="`Retirer le paramètre ${param.name}`"
+                    @click="removeParam(param.name)"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="template__add">
+          <BaseButton @click="addParam">+ Paramètre</BaseButton>
+          <HelpButton label="Aide sur les paramètres">
+            <p>
+              Sans valeur par défaut, un paramètre est obligatoire : chaque utilisation lui donne
+              une valeur, ou la reprend d'une propriété de ses dossiers parents.
+            </p>
+          </HelpButton>
+        </div>
+      </template>
+
+      <template v-else-if="tab === 'content'">
+        <div class="page__card">
+          <table class="page__table" aria-label="Contenu du template">
+            <thead class="visually-hidden">
+              <tr>
+                <th scope="col">Requête ou dossier</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="{ node, depth } in flat(view.content)" :key="node.path">
+                <td :style="{ paddingLeft: `${1 + depth * 1.25}rem` }">
+                  <template v-if="node.kind === 'request'">
+                    <span class="template__method">{{ node.method }}</span>
+                    <button type="button" class="template__link" @click="openNode(node)">
+                      {{ node.name }}
+                    </button>
+                  </template>
+                  <span v-else class="template__folder">{{ node.name }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="view.uses.length > 0" class="page__muted">
+          Une modification vaut pour ses
+          {{ countLabel(view.uses.length, "utilisation", "utilisations") }}, dès la prochaine
+          exécution.
+        </p>
+      </template>
+
+      <template v-else>
+        <p v-if="view.uses.length === 0" class="page__muted">Pas encore utilisé.</p>
+        <div v-else class="page__card">
+          <table class="page__table" aria-label="Utilisations du template">
+            <thead>
+              <tr>
+                <th scope="col">Utilisé dans</th>
+                <th scope="col">Valeurs</th>
+                <th scope="col">Dernière exécution</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="use in view.uses" :key="use.path">
+                <td>
+                  <button
+                    type="button"
+                    class="template__link"
+                    @click="workbench.openFolder(projectId, use.path)"
+                  >
+                    {{ use.path }}
+                  </button>
+                </td>
+                <td>{{ valuesText(use.values) }}</td>
+                <td :class="`template__result--${lastRun(use.path).tone}`">
+                  {{ lastRun(use.path).text }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
     </div>
 
-    <div v-if="tab === 'params'" role="tabpanel" class="template__panel">
-      <table class="template__table" aria-label="Paramètres du template">
-        <thead>
-          <tr>
-            <th scope="col">Paramètre</th>
-            <th scope="col">Défaut</th>
-            <th scope="col">Obligatoire</th>
-            <th scope="col">Description</th>
-            <th scope="col"><span class="visually-hidden">Retirer</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="param in params" :key="param.name">
-            <td>
-              <input
-                v-model="param.name"
-                class="template__input"
-                :aria-label="`Nom du paramètre ${param.name}`"
-                @change="save"
-              />
-            </td>
-            <td>
-              <input
-                v-model="param.default"
-                class="template__input"
-                :aria-label="`Valeur par défaut de ${param.name}`"
-                @change="save"
-              />
-            </td>
-            <td class="template__muted">{{ param.default.trim() === "" ? "oui" : "non" }}</td>
-            <td>
-              <input
-                v-model="param.description"
-                class="template__input"
-                :aria-label="`Description de ${param.name}`"
-                @change="save"
-              />
-            </td>
-            <td>
-              <RowRemoveButton
-                :label="`Retirer le paramètre ${param.name}`"
-                @click="removeParam(param.name)"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <BaseButton @click="addParam">+ Paramètre</BaseButton>
-      <p class="template__muted">
-        Sans valeur par défaut, un paramètre est obligatoire : chaque utilisation lui donne une
-        valeur, ou la reprend d'une propriété de ses dossiers parents.
-      </p>
-    </div>
-
-    <div v-else-if="tab === 'content'" role="tabpanel" class="template__panel">
-      <ul class="template__content">
-        <li
-          v-for="{ node, depth } in flat(view.content)"
-          :key="node.path"
-          :style="{ paddingLeft: `${depth}rem` }"
-        >
-          <template v-if="node.kind === 'request'">
-            <b class="template__method">{{ node.method }}</b>
-            <button type="button" class="template__link" @click="openNode(node)">
-              {{ node.name }}
-            </button>
-          </template>
-          <span v-else class="template__folder">{{ node.name }}</span>
-        </li>
-      </ul>
-      <p class="template__muted">
-        Modifier le contenu du template change toutes ses utilisations à la prochaine exécution.
-      </p>
-    </div>
-
-    <div v-else role="tabpanel" class="template__panel">
-      <table class="template__table" aria-label="Utilisations du template">
-        <thead>
-          <tr>
-            <th scope="col">Utilisé dans</th>
-            <th scope="col">Valeurs</th>
-            <th scope="col">Dernière exécution</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="use in view.uses" :key="use.path">
-            <td>
-              <button
-                type="button"
-                class="template__link"
-                @click="workbench.openFolder(projectId, use.path)"
-              >
-                {{ use.path }}
-              </button>
-            </td>
-            <td class="template__muted">
-              {{
-                Object.entries(use.values)
-                  .map(([k, v]) => `${k}=${v}`)
-                  .join(" · ") || "valeurs par défaut"
-              }}
-            </td>
-            <td :class="`template__result--${lastRun(use.path).tone}`">
-              {{ lastRun(use.path).text }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-if="view.uses.length === 0" class="template__muted">
-        Pas encore utilisé : « ◇ Utiliser dans un dossier… » l'ajoute au référentiel de tests.
-      </p>
-    </div>
-
-    <BaseDialog :open="using" title="◇ Utiliser le template" @close="using = false">
+    <BaseDialog :open="using" title="Utiliser le template" @close="using = false">
       <form class="template__form" novalidate @submit.prevent="submitUse">
-        <label :for="ids.folder" class="template__label">Dans le dossier</label>
+        <label :for="ids.folder">Dans le dossier</label>
         <select :id="ids.folder" v-model="folder" class="template__input">
           <option v-for="f in folders" :key="f" :value="f">
             {{ f === "" ? "Référentiel de tests" : f }}
           </option>
         </select>
-        <label :for="ids.name" class="template__label">Nom de l'utilisation</label>
+        <label :for="ids.name">Nom de l'utilisation</label>
         <input :id="ids.name" v-model="useName" class="template__input" autocomplete="off" />
-        <p class="template__muted">
+        <p class="page__muted">
           On ne règle que les valeurs des paramètres ; le contenu reste celui du template.
         </p>
-        <p v-if="useError" class="template__error" role="alert">{{ useError }}</p>
+        <p v-if="useError" class="page__error" role="alert">{{ useError }}</p>
         <div class="template__actions">
           <BaseButton @click="using = false">Annuler</BaseButton>
           <BaseButton variant="primary" type="submit" :disabled="useName.trim() === ''"
@@ -320,133 +343,31 @@ async function submitUse(): Promise<void> {
       </form>
     </BaseDialog>
   </section>
-  <p v-else-if="error" class="template__error" role="alert">{{ error }}</p>
-  <p v-else class="template__muted">Chargement…</p>
+  <p v-else-if="error" class="page__error" role="alert">{{ error }}</p>
+  <p v-else class="page__muted">Chargement…</p>
 </template>
 
 <style scoped>
-.template {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-  padding: 1rem 1.25rem;
-}
-
-.template__crumbs,
-.template__muted {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.template__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.template__badge {
-  font-size: var(--text-title);
-  color: var(--color-family-files-text);
-}
-
-.template__title {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
-.template__kind {
-  padding: 0 0.375rem;
-  border-radius: var(--radius-sm);
-  font: 600 var(--text-caption) var(--font-mono);
-  color: var(--color-family-files-text);
-  background: var(--color-family-files-bg);
-}
-
-.template__spacer {
-  flex: 1;
-}
-
-.template__tabs {
-  display: flex;
-  gap: 0.25rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.template__tab {
-  min-height: var(--control-md);
-  padding: 0 0.75rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  font: inherit;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.template__tab[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.template__tab:focus-visible,
-.template__link:focus-visible,
-.template__input:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.template__panel {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
-.template__table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.template__table th,
-.template__table td {
-  padding: 0.25rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-}
-
-.template__table th {
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
-}
-
 .template__input {
   width: 100%;
-  min-height: var(--control-md);
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-bg);
 }
 
-.template__content {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.template__input--code {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+}
+
+.template__add {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
 }
 
 .template__method {
   margin-right: 0.5rem;
-  font: 700 var(--text-caption) var(--font-mono);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  font-weight: 600;
   color: var(--color-muted);
 }
 
@@ -455,20 +376,29 @@ async function submitUse(): Promise<void> {
 }
 
 .template__link {
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
-  font: inherit;
+  text-align: left;
   color: var(--color-link);
   background: none;
   cursor: pointer;
+}
+
+.template__link:hover {
+  text-decoration: underline;
+}
+
+.template__link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 .template__result--ok {
   color: var(--color-success);
 }
 
-.template__result--ko,
-.template__error {
+.template__result--ko {
   color: var(--color-danger);
 }
 
@@ -482,21 +412,9 @@ async function submitUse(): Promise<void> {
   gap: 0.5rem;
 }
 
-.template__label {
-  font-weight: 600;
-}
-
 .template__actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 </style>

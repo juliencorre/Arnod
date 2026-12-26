@@ -95,7 +95,7 @@ describe("barre latérale du projet", () => {
       "none",
     );
     // Pas de libellé « Projets · N » visible : il reste pour les lecteurs d'écran.
-    expect(app.get("aside h2").classes()).toContain("visually-hidden");
+    expect(app.get(".sidebar h2").classes()).toContain("visually-hidden");
   });
 
   it("⋯ d'un projet replié s'ouvre au clavier (O9)", async () => {
@@ -204,7 +204,7 @@ describe("barre latérale du projet", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "E", ctrlKey: true, shiftKey: true }));
     await flushPromises();
     // 3.3-a (AM43) : la page des environnements, dans un onglet.
-    expect(app.get(".envs h1").text()).toBe("Environnements");
+    expect(app.get(".envs .page-bar__title").text()).toBe("Environnements");
   });
 
   it("⋯ ouvre le projet ou ses environnements, et le retire du workspace (B5)", async () => {
@@ -214,11 +214,12 @@ describe("barre latérale du projet", () => {
       "Ouvrir le projet",
       "Gérer les environnements…Ctrl+Maj+E",
       "Réglages du projet…",
+      "Partager avec l'équipe…",
       "Afficher dans « Tous les projets »",
       "Retirer de « Boutique »Le projet reste dans « Tous les projets ».",
     ]);
     await click(app, '[role="menuitem"]', "Gérer les environnements…");
-    expect(app.get(".envs h1").text()).toBe("Environnements");
+    expect(app.get(".envs .page-bar__title").text()).toBe("Environnements");
   });
 
   it("menu ouvert, la pastille perd son infobulle ; la gestion s'ouvre dans un onglet", async () => {

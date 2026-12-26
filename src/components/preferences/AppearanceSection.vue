@@ -6,6 +6,8 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
 
+import type { ChoiceOption } from "@/components/ui/choice";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import { useInterfaceStore } from "@/stores/interface";
 import { useToastStore } from "@/stores/toasts";
 import type { Appearance, InterfaceTheme } from "@/types/ipc";
@@ -37,14 +39,14 @@ onBeforeUnmount(() => {
   media?.removeEventListener("change", follow);
 });
 
-const THEMES = computed<{ id: InterfaceTheme; label: string; detail: string }[]>(() => [
+const themes = computed<ChoiceOption<InterfaceTheme>[]>(() => [
   {
     id: "system",
     label: "Comme le système",
-    detail: systemDark.value ? "sombre en ce moment" : "clair en ce moment",
+    hint: systemDark.value ? "sombre en ce moment" : "clair en ce moment",
   },
-  { id: "light", label: "Clair", detail: "" },
-  { id: "dark", label: "Sombre", detail: "" },
+  { id: "light", label: "Clair" },
+  { id: "dark", label: "Sombre" },
 ]);
 
 function save(change: Partial<Appearance>): void {
@@ -72,30 +74,17 @@ function onSize(event: Event): void {
       <p class="appearance__hint">Réglages de ce poste.</p>
     </div>
 
-    <fieldset class="appearance__group">
-      <legend class="appearance__legend">Thème</legend>
-      <div class="appearance__themes">
-        <label
-          v-for="theme in THEMES"
-          :key="theme.id"
-          class="appearance__theme"
-          :class="{ 'appearance__theme--on': appearance.theme === theme.id }"
-        >
-          <input
-            type="radio"
-            name="appearance-theme"
-            class="appearance__radio"
-            :checked="appearance.theme === theme.id"
-            @change="save({ theme: theme.id })"
-          />
-          <span class="appearance__label">{{ theme.label }}</span>
-          <span v-if="theme.detail" class="appearance__detail">{{ theme.detail }}</span>
-        </label>
-      </div>
-    </fieldset>
+    <ChoiceGroup
+      title
+      label="Thème"
+      cards
+      :options="themes"
+      :model-value="appearance.theme"
+      @update:model-value="save({ theme: $event })"
+    />
 
     <div class="appearance__group">
-      <label :for="ids.zoom" class="appearance__legend">Zoom de l'interface</label>
+      <label :for="ids.zoom" class="field-label field-label--title">Zoom de l'interface</label>
       <div class="appearance__row">
         <select
           :id="ids.zoom"
@@ -113,7 +102,7 @@ function onSize(event: Event): void {
     </div>
 
     <div class="appearance__group">
-      <span class="appearance__legend">Police des éditeurs</span>
+      <span class="field-label field-label--title">Police des éditeurs</span>
       <div class="appearance__row">
         <label :for="ids.font" class="visually-hidden">Police des éditeurs</label>
         <select
@@ -169,46 +158,6 @@ function onSize(event: Event): void {
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-.appearance__legend {
-  padding: 0;
-  font-weight: 600;
-}
-
-.appearance__themes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.appearance__theme {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: var(--control-md);
-  padding: 0 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.appearance__theme--on {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent-soft);
-}
-
-.appearance__theme:has(:focus-visible) {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.appearance__radio {
-  margin: 0;
-}
-
-.appearance__label {
-  font-weight: 600;
 }
 
 .appearance__detail {

@@ -7,6 +7,8 @@
  */
 import { computed } from "vue";
 
+import OutcomeBar from "@/components/ui/OutcomeBar.vue";
+import StateTag from "@/components/ui/StateTag.vue";
 import { useGuard } from "@/composables/useGuard";
 import { SEVERITY_LABELS, STATUS_LABELS } from "@/lib/anomalies";
 import {
@@ -19,7 +21,6 @@ import {
   failuresText,
   outcomeMark,
   OUTCOME_LABELS,
-  STATE_LABELS,
 } from "@/lib/dashboard";
 import { CRITERION_LABELS, DECISION_LABELS, thresholdText, valueText } from "@/lib/decision";
 import { KIND_LABELS } from "@/lib/requirements";
@@ -93,13 +94,6 @@ const severities = computed(() => {
     .map((x) => `${String(x.n)} ${SEVERITY_LABELS[x.s].toLowerCase()}${x.n > 1 ? "s" : ""}`);
 });
 
-function chooseEnvironment(event: Event): void {
-  const level = dashboard.levelOf(props.projectId);
-  if (level.kind !== "version") return;
-  const environment = (event.target as HTMLSelectElement).value;
-  guard(() => dashboard.show(props.projectId, { ...level, environment }));
-}
-
 function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
   const level = dashboard.levelOf(props.projectId);
   if (level.kind !== "version") return;
@@ -111,29 +105,10 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
 <template>
   <template v-if="view">
-    <div class="ver__head">
-      <h2 class="ver__title">
-        {{ view.productName }} <span>{{ view.versionNumber }}</span>
-      </h2>
-      <span class="ver__state" :class="`ver__state--${view.state}`">
-        {{ STATE_LABELS[view.state] }}
-      </span>
-      <label class="visually-hidden" for="dashboard-env">Environnement</label>
-      <select
-        v-if="view.environments.length > 0"
-        id="dashboard-env"
-        class="ver__env"
-        :value="view.environment ?? ''"
-        @change="chooseEnvironment"
-      >
-        <option v-for="env in view.environments" :key="env" :value="env">{{ env }}</option>
-      </select>
-    </div>
-
     <div class="ver__grid">
       <!-- Statut -->
       <section class="ver__card" aria-labelledby="ver-status">
-        <h3 id="ver-status" class="ver__subtitle">Statut</h3>
+        <h3 id="ver-status" class="page__part">Statut</h3>
         <p v-if="!execution" class="ver__muted">Aucune exécution terminée sur cet environnement.</p>
         <div v-else class="ver__status">
           <div class="ver__donut">
@@ -191,7 +166,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
       <!-- Tendance -->
       <section class="ver__card" aria-labelledby="ver-trend">
-        <h3 id="ver-trend" class="ver__subtitle">
+        <h3 id="ver-trend" class="page__part">
           Tendance <span class="ver__muted">exécutions de la campagne</span>
         </h3>
         <p v-if="view.trend.length === 0" class="ver__muted">Pas encore d'exécution.</p>
@@ -208,7 +183,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
       <!-- Catégories d'échec -->
       <section class="ver__card" aria-labelledby="ver-categories">
-        <h3 id="ver-categories" class="ver__subtitle">
+        <h3 id="ver-categories" class="page__part">
           Catégories d'échec <span class="ver__muted">{{ failuresText(failedCount) }}</span>
         </h3>
         <ul class="ver__list">
@@ -226,7 +201,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
       <!-- Exigences -->
       <section class="ver__card" aria-labelledby="ver-requirements">
-        <h3 id="ver-requirements" class="ver__subtitle">
+        <h3 id="ver-requirements" class="page__part">
           Exigences <span class="ver__muted">{{ view.productName }} {{ view.versionNumber }}</span>
         </h3>
         <p v-if="!view.requirements" class="ver__muted">Aucune exigence en vigueur.</p>
@@ -234,12 +209,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
           <ul class="ver__list">
             <li v-for="k in view.requirements.byType" :key="k.type" class="ver__kind">
               <span>{{ KIND_LABELS[k.type] }}</span>
-              <span class="ver__meter" aria-hidden="true">
-                <span
-                  class="ver__meter-fill"
-                  :style="{ width: `${barHeight(k.covered, k.total)}%` }"
-                />
-              </span>
+              <OutcomeBar :passed="k.covered" :total="k.total" />
               <span class="ver__muted">{{ k.covered }}/{{ k.total }}</span>
             </li>
           </ul>
@@ -252,7 +222,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
       <!-- Instables et récurrents -->
       <section class="ver__card" aria-labelledby="ver-flaky">
-        <h3 id="ver-flaky" class="ver__subtitle">
+        <h3 id="ver-flaky" class="page__part">
           Instables et récurrents <span class="ver__muted">{{ trendRange }}</span>
         </h3>
         <p v-if="view.flaky.length === 0" class="ver__muted">Aucun test instable.</p>
@@ -260,6 +230,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
           <li v-for="f in view.flaky" :key="f.path" class="ver__flaky">
             <span
               class="ver__marks"
+              role="img"
               :aria-label="f.outcomes.map((o) => (o ? OUTCOME_LABELS[o] : 'non joué')).join(', ')"
             >
               <span
@@ -282,7 +253,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
       <!-- Critères de sortie -->
       <section v-if="view.exit" class="ver__card" aria-labelledby="ver-exit">
-        <h3 id="ver-exit" class="ver__subtitle">
+        <h3 id="ver-exit" class="page__part">
           Critères de sortie
           <span class="ver__muted">{{ metCount }} / {{ view.exit.results.length }}</span>
         </h3>
@@ -307,7 +278,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
       <!-- Contexte -->
       <section class="ver__card" aria-labelledby="ver-context">
-        <h3 id="ver-context" class="ver__subtitle">Contexte</h3>
+        <h3 id="ver-context" class="page__part">Contexte</h3>
         <dl class="ver__facts">
           <div>
             <dt>Produit</dt>
@@ -332,7 +303,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
       <!-- Anomalies ouvertes -->
       <section class="ver__card" aria-labelledby="ver-anomalies">
-        <h3 id="ver-anomalies" class="ver__subtitle">
+        <h3 id="ver-anomalies" class="page__part">
           Anomalies ouvertes
           <span class="ver__muted">
             {{ [String(view.anomalies.length), ...severities].join(" · ") }}
@@ -346,9 +317,10 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
               @click="guard(() => anomalies.openAnomaly(projectId, a.id))"
             >
               <span class="ver__id">{{ a.id }}</span>
-              <span class="ver__severity" :class="`ver__severity--${a.severity}`">
-                {{ SEVERITY_LABELS[a.severity] }}
-              </span>
+              <StateTag
+                :label="SEVERITY_LABELS[a.severity]"
+                :tone="a.severity === 'minor' ? 'neutral' : 'ko'"
+              />
               <span class="ver__muted">{{ STATUS_LABELS[a.status] }}</span>
               <span class="ver__anomaly-title">{{ a.title }}</span>
             </button>
@@ -363,51 +335,11 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
         </button>
       </section>
     </div>
-    <p v-for="p in view.problems" :key="p" class="ver__problem" role="alert">{{ p }}</p>
+    <p v-for="p in view.problems" :key="p" class="page__error" role="alert">{{ p }}</p>
   </template>
 </template>
 
 <style scoped>
-.ver__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.ver__title {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
-.ver__title span {
-  font-family: var(--font-mono);
-}
-
-.ver__state {
-  padding: 0.0625rem 0.5rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
-  color: var(--color-muted);
-  background-color: var(--color-chip);
-}
-
-.ver__state--inProgress {
-  color: var(--color-text);
-  background-color: var(--color-accent-soft);
-}
-
-.ver__state--validated,
-.ver__state--delivered {
-  color: var(--color-success);
-  background-color: var(--color-success-soft);
-}
-
-.ver__env {
-  min-height: var(--control-sm);
-}
-
 .ver__muted {
   margin: 0;
   font-size: var(--text-small);
@@ -417,7 +349,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
 .ver__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
   gap: 0.75rem;
   align-items: start;
 }
@@ -430,16 +362,6 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background-color: var(--color-surface);
-}
-
-.ver__subtitle {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: var(--text-body);
-  font-weight: 600;
 }
 
 .ver__status {
@@ -538,7 +460,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
 .ver__link {
   align-self: flex-start;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   font: inherit;
@@ -598,6 +520,7 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
 
 .ver__category,
 .ver__anomaly {
+  min-height: var(--control-sm);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -634,19 +557,6 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
   grid-template-columns: 7rem 1fr auto;
   align-items: center;
   gap: 0.5rem;
-}
-
-.ver__meter {
-  height: 0.5rem;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-chip);
-  overflow: hidden;
-}
-
-.ver__meter-fill {
-  display: block;
-  height: 100%;
-  background-color: var(--color-success);
 }
 
 .ver__flaky {
@@ -716,30 +626,12 @@ function showFailures(filter: "all" | FailureCategory | "flaky" = "all"): void {
   margin: 0;
 }
 
-.ver__severity {
-  padding: 0 0.375rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
-  color: var(--color-muted);
-  background-color: var(--color-chip);
-}
-
-.ver__severity--blocking,
-.ver__severity--major {
-  color: var(--color-danger);
-  background-color: var(--color-danger-soft);
+/* L'identifiant, la gravité et le statut, puis le titre entier dessous. */
+.ver__anomaly {
+  flex-wrap: wrap;
 }
 
 .ver__anomaly-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ver__problem {
-  margin: 0;
-  color: var(--color-danger);
+  flex: 1 0 100%;
 }
 </style>

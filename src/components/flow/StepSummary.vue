@@ -86,7 +86,7 @@ const parts = computed(() =>
 }
 
 .summary__method {
-  font: 700 var(--text-caption) var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
 }
 
 .summary__method--get {

@@ -195,13 +195,14 @@ describe("liste des valeurs dynamiques (5.1-h)", () => {
         first.get(".dynamic-values__example").text(),
       ],
       selected: first.attributes("aria-selected"),
-      expanded: app.get(".body__content").attributes("aria-expanded"),
+      // Le champ, qui garde le curseur, mène à la ligne choisie.
+      active: app.get(".body__content").attributes("aria-activedescendant") === first.element.id,
     }).toEqual({
       title: "Valeurs dynamiques",
       count: FAKE_DYNAMIC_VALUES.length,
       first: ["$isoTimestamp", "Date et heure, ISO 8601", "2026-11-12T15:02:11Z"],
       selected: "true",
-      expanded: "true",
+      active: true,
     });
   });
 

@@ -8,7 +8,7 @@
  * suivi est en vert, la branche non empruntée en pointillé, les valeurs passées sur les liens
  * (4.3-d). Le cœur insère et reconnecte (R3).
  */
-import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 
 import StepPicker from "@/components/flow/StepPicker.vue";
 import StepSummary from "@/components/flow/StepSummary.vue";
@@ -72,7 +72,6 @@ const flows = useFlowsStore();
 const navigation = useNavigationStore();
 const steps = useStepsStore();
 const guard = useGuard();
-const uid = useId();
 
 // --- Palette ---------------------------------------------------------------------------------
 
@@ -467,13 +466,16 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
               :class="[state, { 'node--aimed': aimed === node.id }]"
               :style="placeOf(node)"
               :data-step="node.id"
-              :aria-label="`Étape ${number} : ${name}`"
               :aria-current="selected === node.id ? 'true' : undefined"
-              :aria-describedby="`${uid}-${number}-head ${uid}-${number}-summary`"
               @click="emit('select', node.id)"
             >
-              <span :id="`${uid}-${number}-head`" class="node__head">
+              <!-- Lu avant sa nature et son résultat, montrés au-dessus. -->
+              <span class="visually-hidden">Étape {{ number }} : </span>
+              <span v-title-if-cut class="node__name">{{ name }}</span>
+              {{ " " }}
+              <span class="node__head">
                 <span class="node__kind" :style="{ color }">{{ nature }}</span>
+                {{ " " }}
                 <span v-if="mark" class="node__mark" :class="`node__mark--${mark.tone}`"
                   >{{ mark.text
                   }}<span v-if="markWords(mark)" class="visually-hidden"
@@ -481,13 +483,8 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
                   ></span
                 >
               </span>
-              <span v-title-if-cut class="node__name">{{ name }}</span>
-              <StepSummary
-                :id="`${uid}-${number}-summary`"
-                :step="step"
-                :requests="view.steps"
-                :services="services"
-              />
+              {{ " " }}
+              <StepSummary :step="step" :requests="view.steps" :services="services" />
             </button>
 
             <template v-for="edge in layout.edges" :key="`plus-${edge.key}`">
@@ -561,23 +558,25 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
         aria-label="Zoom du schéma"
         title="Ctrl+molette ou pincement sur le schéma"
       >
-        <button
-          type="button"
-          class="zoom__button"
-          aria-label="Réduire"
-          @click="setZoom(zoom - 0.1)"
-        >
-          −
-        </button>
-        <span class="zoom__value">{{ Math.round(zoom * 100) }} %</span>
-        <button
-          type="button"
-          class="zoom__button"
-          aria-label="Agrandir"
-          @click="setZoom(zoom + 0.1)"
-        >
-          +
-        </button>
+        <span class="zoom__steps">
+          <button
+            type="button"
+            class="zoom__button"
+            aria-label="Réduire"
+            @click="setZoom(zoom - 0.1)"
+          >
+            −
+          </button>
+          <span class="zoom__value">{{ Math.round(zoom * 100) }} %</span>
+          <button
+            type="button"
+            class="zoom__button"
+            aria-label="Agrandir"
+            @click="setZoom(zoom + 0.1)"
+          >
+            +
+          </button>
+        </span>
         <button type="button" class="zoom__button zoom__fit" @click="fit">Ajuster</button>
       </div>
     </div>
@@ -605,7 +604,7 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
   display: inline-flex;
   gap: 0.375rem;
   align-items: center;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0 0.5rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -814,6 +813,7 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
   align-items: baseline;
   justify-content: space-between;
   font-size: var(--text-small);
+  order: -1;
 }
 
 .node__kind {
@@ -894,7 +894,7 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
   display: grid;
   place-items: center;
   min-width: 1.5rem;
-  height: 1.5rem;
+  height: var(--control-xs);
   padding: 0 0.25rem;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-pill);
@@ -957,10 +957,14 @@ function onDrop(event: DragEvent, edge: LayoutEdge | null): void {
   background: var(--color-bg);
 }
 
+.zoom__steps {
+  display: flex;
+  align-items: center;
+  border-right: 1px solid var(--color-border);
+}
+
 .zoom__fit {
   padding: 0 0.625rem;
-  border-left: 1px solid var(--color-border);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
 }
 
 .zoom__value {

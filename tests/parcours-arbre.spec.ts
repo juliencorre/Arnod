@@ -7,8 +7,11 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { EVENTS } from "@/lib/ipc";
+
 import type { FakeCore } from "./fakeCore";
 import { newRequest } from "./fakeWorkbench";
+import { BOUTIQUE_TESTS } from "./fixtures";
 import type { AppWrapper } from "./mountApp";
 import { click, openProject } from "./workbench/helpers";
 
@@ -325,38 +328,33 @@ describe("en-tête commun d'une vue de dossier (4.1-a bis, 4.7-c, 5.2-d ; T5, T9
     return core;
   }
 
-  it("titre modifiable, pastille juste avant « ▶ Exécuter le dossier » en bouton plein, ⋯", async () => {
+  it("provenance, titre modifiable, dernière exécution, « ⋯ », puis « ▶ Exécuter le dossier » au bord", async () => {
     const core = await openView((c) => {
       c.workbench.statuses["commandes/annuler.yml"] = {
         passed: false,
         at: Date.now() - 5 * 60_000,
       };
     });
-    const head = page().get(".folder__title-row");
-    const children = head.findAll(":scope > *");
-    const chip = children.findIndex((el) => el.find(".chip").exists());
-    const runIndex = children.findIndex((el) => el.text().includes("Exécuter le dossier"));
-    expect(chip).toBeGreaterThan(0);
-    expect(runIndex).toBe(chip + 1);
-    const run = head.findAll("button").find((b) => b.text().includes("Exécuter le dossier"));
-    expect(run?.classes()).toContain("button--primary");
-    expect(page().get(".folder__summary").text()).toBe(
-      "2 tests · 1 requête libre · ✕ en échec, dernière exécution il y a 5 min",
+    const bar = page().get(".folder .page-bar");
+    // Un seul bouton plein, au bord ; la barre latérale montre déjà l'environnement.
+    expect(bar.findAll(".button--primary").map((b) => b.text())).toEqual(["▶ Exécuter le dossier"]);
+    expect(bar.findAll("button").at(-1)?.text()).toBe("▶ Exécuter le dossier");
+    expect(bar.find(".chip").exists()).toBe(false);
+    expect(bar.get(".folder__last").text()).toMatch(
+      /^✕ 0\/1En échec, 0 réussie sur 1 exécutée \(\d+ requêtes\) il y a 5 min$/,
     );
-    // L'ancien lien « ◇ Créer un template de ce dossier » est passé dans le menu ⋯.
-    expect(
-      page()
-        .findAll(".folder__head button")
-        .some((b) => b.text().includes("Créer un template")),
-    ).toBe(false);
-    await click(page(), '.folder [aria-label="Actions pour commandes"]');
-    expect(labels('[role="menu"][aria-label="Actions pour commandes"]')).toEqual([
+    expect(bar.get(".folder__summary").text()).toBe("2 tests · 1 requête libre");
+    // Tout ce qui sert moins souvent est dans le « ⋯ », sous son nom.
+    await click(page(), '.folder [aria-label="Actions du dossier commandes"]');
+    expect(labels('[role="menu"][aria-label="Actions du dossier commandes"]')).toEqual([
+      "Nouveau sous-dossier",
+      "Étiquettes…",
       "Créer un template de ce dossier",
       "Copier la commande",
     ]);
 
     // Le titre se valide par Entrée, par la même commande que « Renommer ».
-    const title = page().get<HTMLInputElement>(".folder__title input");
+    const title = page().get<HTMLInputElement>(".folder .page-bar__title input");
     expect(title.attributes("aria-label")).toBe("Nom du dossier");
     await title.setValue("ventes");
     await title.trigger("keydown", { key: "Enter" });
@@ -370,7 +368,7 @@ describe("en-tête commun d'une vue de dossier (4.1-a bis, 4.7-c, 5.2-d ; T5, T9
 
   it("un titre refusé par le cœur revient au nom du dossier, la notification dit pourquoi", async () => {
     await openView((c) => c.workbench.folders.add("Clients/autre"));
-    const title = page().get<HTMLInputElement>(".folder__title input");
+    const title = page().get<HTMLInputElement>(".folder .page-bar__title input");
     await title.setValue("Clients");
     await title.trigger("blur");
     await flushPromises();
@@ -378,9 +376,9 @@ describe("en-tête commun d'une vue de dossier (4.1-a bis, 4.7-c, 5.2-d ; T5, T9
     expect(title.element.value).toBe("commandes");
   });
 
-  it("onglets Contenu, Propriétés, Avant / Après, au clavier, « Filtrer ▾ » au bout", async () => {
+  it("onglets Contenu, Propriétés, Avant / Après et Qualité, au clavier", async () => {
     await openView();
-    const tabs = page().findAll('.folder__views [role="tab"]');
+    const tabs = page().findAll('[role="tablist"][aria-label="Vue du dossier"] [role="tab"]');
     expect(tabs.map((t) => t.text())).toEqual([
       "Contenu",
       "Propriétés",
@@ -391,8 +389,9 @@ describe("en-tête commun d'une vue de dossier (4.1-a bis, 4.7-c, 5.2-d ; T5, T9
     (tabs[0]?.element as HTMLElement).focus();
     await tabs[0]?.trigger("keydown", { key: "ArrowLeft" });
     await flushPromises();
-    expect(document.activeElement?.textContent.trim()).toBe("Qualité");
-    expect(page().find(".folder__bar .folder__filter-button").text()).toContain("Filtrer");
+    expect(document.activeElement?.textContent).toContain("Qualité");
+    // Aucune étiquette dans le dossier : rien à filtrer.
+    expect(page().find(".folder__filter-button").exists()).toBe(false);
     // Plus de rangées « Étiquettes du dossier » et « Filtrer par étiquettes », ni de note.
     expect(page().get(".folder").text()).not.toContain("Filtrer par étiquettes");
     expect(page().get(".folder").text()).not.toContain("L'ordre de la liste est l'ordre");
@@ -428,7 +427,79 @@ describe("Avant / Après dans son onglet (4.7-c, T12)", () => {
       page()
         .findAll(".hooks__new")
         .map((b) => b.text()),
-    ).toEqual(["+ Avant chaque test", "+ Après chaque test"]);
+    ).toEqual(["+ Avant chaque test ▾", "+ Après chaque test ▾"]);
+  });
+
+  /** L'étape « Variable » d'un « Avant le dossier », ouverte et encore vide. */
+  async function openVariable(): Promise<FakeCore> {
+    const core = await openHooks((c) => {
+      c.workbench.hooks.set("commandes", {
+        beforeAll: [{ id: "h1", name: "", kind: "variable", variable: "", value: "" }],
+        beforeEach: [],
+        afterEach: [],
+        afterAll: [],
+      });
+    });
+    await click(page(), ".hooks__name");
+    return core;
+  }
+  const field = (label: string) =>
+    page().get<HTMLInputElement>(`.hooks__edit input[aria-label="${label}"]`);
+
+  it("deux champs remplis à la suite sont gardés tous les deux, même si le cœur tarde", async () => {
+    const core = await openVariable();
+    const release = core.holdNext("hooks_save");
+    await field("Variable").setValue("jeton");
+    await field("Valeur").setValue("abc");
+    // L'écran montre ce qui est saisi, sans attendre l'écriture.
+    expect(page().get(".hooks__content").text()).toBe("jeton = abc");
+    release();
+    await flushPromises();
+    expect(core.workbench.hooks.get("commandes")?.beforeAll).toMatchObject([
+      { variable: "jeton", value: "abc" },
+    ]);
+    expect(page().get(".hooks__content").text()).toBe("jeton = abc");
+  });
+
+  it("la réponse du cœur n'efface pas une frappe en cours dans le champ suivant", async () => {
+    const core = await openVariable();
+    const release = core.holdNext("hooks_save");
+    await field("Variable").setValue("jeton");
+    // Une frappe, sans quitter le champ : rien n'est encore à enregistrer.
+    field("Valeur").element.value = "ab";
+    await field("Valeur").trigger("input");
+    release();
+    await flushPromises();
+    expect(core.workbench.hooks.get("commandes")?.beforeAll).toMatchObject([
+      { variable: "jeton", value: "" },
+    ]);
+    expect(field("Valeur").element.value).toBe("ab");
+    // Frappe effacée, champ quitté : une valeur écrite ailleurs y paraît.
+    field("Valeur").element.value = "";
+    await field("Valeur").trigger("input");
+    await field("Valeur").trigger("blur");
+    const [step] = core.workbench.hooks.get("commandes")?.beforeAll ?? [];
+    if (step?.kind === "variable") step.value = "écrite ailleurs";
+    await core.emit(EVENTS.project, {
+      projectId: BOUTIQUE_TESTS,
+      scope: "tree",
+      path: null,
+      origin: "autre",
+      renamed: [],
+      removed: [],
+    });
+    await flushPromises();
+    expect(field("Valeur").element.value).toBe("écrite ailleurs");
+  });
+
+  it("une modification refusée le dit, et l'écran revient à ce qui est écrit", async () => {
+    const core = await openVariable();
+    core.failNext("hooks_save", { kind: "io", message: "Disque plein." });
+    await field("Variable").setValue("jeton");
+    await flushPromises();
+    expect(page().get(".toast").text()).toContain("Disque plein.");
+    expect(page().get(".hooks__content").text()).toBe("à nommer");
+    expect(field("Variable").element.value).toBe("");
   });
 
   it("« + Étape » ne propose que les natures jouées avant ou après des tests", async () => {
@@ -437,9 +508,7 @@ describe("Avant / Après dans son onglet (4.7-c, T12)", () => {
       "Aucune étape avant ou après les tests de commandes.",
     );
     await click(page(), ".hooks__new", "+ Après chaque test");
-    const menu = page().get(
-      '[role="menu"][aria-label="Ajouter une étape à « Après chaque test »"]',
-    );
+    const menu = page().get('[role="menu"][aria-label="+ Après chaque test"]');
     expect(
       menu
         .findAll('[role="menuitem"]')

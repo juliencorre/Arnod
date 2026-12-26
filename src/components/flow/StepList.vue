@@ -10,7 +10,7 @@
  * place par le même trait (plan « Créer en glissant », CG1). Affichage seulement : le cœur insère et
  * reconnecte.
  */
-import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from "vue";
 
 import StepPicker from "@/components/flow/StepPicker.vue";
 import StepSummary from "@/components/flow/StepSummary.vue";
@@ -27,7 +27,6 @@ import {
   type PaletteEntry,
   type StepMark,
 } from "@/lib/flow";
-import { vTitleIfCut } from "@/lib/truncate";
 import { useFlowsStore } from "@/stores/flows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { Flow, FlowStep, RunItem, TestView } from "@/types/ipc";
@@ -53,7 +52,6 @@ const emit = defineEmits<{ choose: [id: string]; insert: [kind: PaletteEntry, af
 
 const flows = useFlowsStore();
 const workbench = useWorkbenchStore();
-const uid = useId();
 
 /** Ce qu'une ligne montre d'une étape. */
 interface Row {
@@ -253,27 +251,27 @@ onBeforeUnmount(onDragEnd);
         draggable="true"
         :data-step="row.id"
         :tabindex="stop === row.id ? 0 : -1"
-        :aria-label="`Étape ${index + 1} : ${row.name}`"
         :aria-current="shown === row.id ? 'true' : undefined"
-        :aria-describedby="`${uid}-${index}-mark ${uid}-${index}-detail`"
         @click="emit('choose', row.id)"
         @keydown="onKeydown($event, row.id)"
         @dragstart="onDragStart($event, row.id)"
         @dragend="onDragEnd"
       >
+        <span class="visually-hidden">Étape </span>
         <span class="step__number">{{ index + 1 }}</span>
+        <span class="visually-hidden"> : </span>
         <span class="step__line">
-          <span v-title-if-cut class="step__name">{{ row.name }}</span>
-          <span :id="`${uid}-${index}-mark`" class="step__result">
-            <span v-if="row.mark" class="step__mark" :class="`step__mark--${row.mark.tone}`"
-              >{{ row.mark.text
-              }}<span v-if="markWords(row.mark)" class="visually-hidden"
-                >, {{ markWords(row.mark) }}</span
-              ></span
-            >
-          </span>
+          <span class="step__name">{{ row.name }}</span>
+          {{ " " }}
+          <span v-if="row.mark" class="step__mark" :class="`step__mark--${row.mark.tone}`"
+            >{{ row.mark.text
+            }}<span v-if="markWords(row.mark)" class="visually-hidden"
+              >, {{ markWords(row.mark) }}</span
+            ></span
+          >
         </span>
-        <span :id="`${uid}-${index}-detail`" class="step__more">
+        {{ " " }}
+        <span class="step__more">
           <StepSummary :step="row.step" :requests="view.steps" :services="services" nature />
           <span v-if="row.gives.length > 0 || row.links.length > 0" class="step__pills">
             <span
@@ -339,7 +337,7 @@ onBeforeUnmount(onDragEnd);
       >
         <span class="step__number" />
         <span class="step__line">
-          <span v-title-if-cut class="step__name">{{ row.name }}</span>
+          <span class="step__name">{{ row.name }}</span>
         </span>
         <span class="step__more step__more--removed">Supprimée hors d'Arnod</span>
       </button>
@@ -363,6 +361,7 @@ onBeforeUnmount(onDragEnd);
 
 /* Grille d'une ligne : le numéro, puis le nom ; ce qui suit s'aligne sous le nom. */
 .step__row {
+  min-height: var(--control-md);
   display: grid;
   grid-template-columns: 1.125rem minmax(0, 1fr);
   gap: 0.125rem 0.625rem;
@@ -438,18 +437,13 @@ onBeforeUnmount(onDragEnd);
 .step__name {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.step__result {
-  flex: none;
+  overflow-wrap: anywhere;
 }
 
 .step__mark {
   font: 600 var(--text-small) var(--font-mono);
+  flex: none;
 }
 
 .step__mark--ok {
@@ -549,8 +543,8 @@ onBeforeUnmount(onDragEnd);
   left: 0.75rem;
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   margin-top: -0.75rem;
   padding: 0;
   border: 1px solid var(--color-accent);

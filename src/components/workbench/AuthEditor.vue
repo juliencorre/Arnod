@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Authentification d'un endpoint (EP5) : héritée du dossier ou de la collection (R4), aucune,
- * Basic, Bearer, clé d'API… Une note ne se montre que pour ce que les champs ne disent pas.
+ * Basic, Bearer, clé d'API… Ce que les champs ne disent pas est derrière le « ? » du type.
  *
  * AM35 (3.4-b) : « Type », dont « Hériter » ; héritée, une carte dit sa nature, d'où elle vient
  * (« Ouvrir » les réglages du projet), son jeton OAuth 2, où elle part et les valeurs lues.
@@ -11,6 +11,8 @@
  */
 import { computed, ref, useId, watch } from "vue";
 
+import BaseButton from "@/components/ui/BaseButton.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
 import OAuth2Fields from "@/components/workbench/OAuth2Fields.vue";
 import { authKindLabel, authSentIn, authVariables, tokenLine } from "@/lib/auth";
 import { useKnownVariables, vVariables } from "@/lib/variables";
@@ -109,38 +111,63 @@ function openSettings(): void {
   }
 }
 
-/** Ce que les champs ne disent pas ; `null` quand ils suffisent. */
+/** Ce que le type choisi entraîne : la requête part sans authentification, ou sans celle-ci. */
 const note = computed<string | null>(() => {
   const current = auth.value;
-  switch (current.type) {
-    case "inherit":
-      return props.inherited.auth
-        ? null
-        : "Aucune authentification à reprendre d'un dossier ou du projet : la requête part sans authentification.";
+  if (current.type === "inherit" && !props.inherited.auth) {
+    return "Aucune authentification à reprendre d'un dossier ou du projet : la requête part sans authentification.";
+  }
+  if (current.type === "other") {
+    return `Authentification « ${current.other} » conservée dans le fichier ; Arnod ne l'envoie pas.`;
+  }
+  return null;
+});
+
+/** Ce que les champs ne disent pas, derrière « ? » ; `null` quand ils suffisent. */
+const help = computed<string | null>(() => {
+  switch (auth.value.type) {
     case "wsse":
       return "Ajouté à l'enveloppe à chaque envoi, à la place de l'authentification du projet. «\u00a0Envoyé\u00a0» montre l'enveloppe complète, mot de passe masqué.";
     case "ntlm":
       return "Compte Windows : Arnod répond au défi NTLM du serveur (401), sur la même connexion. « DOMAINE\\utilisateur » dans l'identifiant remplace le domaine.";
     case "oauth2":
-      return current.oauth2.flow === "authorizationCode"
-        ? "Connexion dans votre navigateur : « Se connecter… » sur la carte du jeton. Le jeton reste en mémoire sur ce poste et se renouvelle par son jeton de rafraîchissement."
+      // Les réglages du projet l'expliquent sur la carte du jeton.
+      return props.project
+        ? null
         : "Le jeton est demandé au premier envoi, gardé en mémoire et renouvelé avant son expiration.";
-    case "other":
-      return `Authentification « ${current.other} » conservée dans le fichier ; Arnod ne l'envoie pas.`;
     default:
       return null;
   }
+});
+
+/**
+ * Le secret des réglages du projet est écrit en clair (ni vide, ni une variable) : il partirait dans
+ * le fichier de l'équipe. Dans une requête, `SecretNotice` propose de le ranger au coffre (4.2-c).
+ */
+const inClear = computed(() => {
+  if (!props.project) return false;
+  const { type, token: bearer, value, password } = auth.value;
+  let secret = "";
+  if (type === "bearer") secret = bearer;
+  else if (type === "apiKey") secret = value;
+  else if (type === "basic" || type === "ntlm") secret = password;
+  return secret.trim() !== "" && !secret.includes("{{");
 });
 </script>
 
 <template>
   <div class="auth">
-    <div class="field field--type">
+    <div class="field">
       <label :for="ids.mode">Type</label>
-      <select :id="ids.mode" v-model="mode">
-        <option v-for="m in modes" :key="m.id" :value="m.id">{{ m.label }}</option>
-        <option v-if="auth.type === 'other'" value="other">Autre ({{ auth.other }})</option>
-      </select>
+      <div class="field__row">
+        <select :id="ids.mode" v-model="mode">
+          <option v-for="m in modes" :key="m.id" :value="m.id">{{ m.label }}</option>
+          <option v-if="auth.type === 'other'" value="other">Autre ({{ auth.other }})</option>
+        </select>
+        <HelpButton v-if="help" label="Aide sur ce type d'authentification">
+          <p>{{ help }}</p>
+        </HelpButton>
+      </div>
     </div>
     <section v-if="source" class="inherited" aria-label="Authentification héritée">
       <div class="inherited__head">
@@ -148,15 +175,15 @@ const note = computed<string | null>(() => {
           <strong>{{ authKindLabel(source.auth) }}</strong>{{ " " }}
           <span class="inherited__source">du {{ source.source }}</span>
         </p>
-        <button
+        <BaseButton
           v-if="fromProject && projectId"
-          type="button"
+          variant="link"
           class="inherited__open"
           title="Ouvrir les réglages du projet"
           @click="openSettings"
         >
           Ouvrir
-        </button>
+        </BaseButton>
       </div>
       <dl class="inherited__facts">
         <template v-if="source.auth.type === 'oauth2'">
@@ -270,10 +297,9 @@ const note = computed<string | null>(() => {
     <OAuth2Fields v-else-if="auth.type === 'oauth2'" v-model="auth.oauth2" :with-secret="!project">
       <template #secret><slot name="secret" /></template>
     </OAuth2Fields>
-    <!-- Une requête signale un secret en clair (SecretNotice, 4.2-c) ; les réglages du projet, non. -->
-    <p v-if="project && ['basic', 'bearer', 'apiKey', 'ntlm'].includes(auth.type)" class="note">
-      Utilisez des variables, par exemple <code>{{ TOKEN_EXAMPLE }}</code>, plutôt que des valeurs
-      en clair : les secrets restent sur votre poste.
+    <p v-if="inClear" class="note" role="status">
+      En clair, ce secret part dans le fichier du projet, partagé avec l'équipe. Écrivez plutôt une
+      variable, par exemple <code>{{ TOKEN_EXAMPLE }}</code>.
     </p>
   </div>
 </template>
@@ -294,26 +320,19 @@ const note = computed<string | null>(() => {
   font-size: var(--text-body);
 }
 
-.field--type {
-  max-width: 13.75rem;
+.field__row {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
 }
 
-.field > label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
+.field__row > select {
+  flex: 0 1 13.75rem;
 }
 
 .field input,
 .field select {
   min-width: 0;
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 .field input {
@@ -352,8 +371,7 @@ const note = computed<string | null>(() => {
 }
 
 .wsse__legend {
-  padding: 0 0 0.25rem;
-  color: var(--color-muted);
+  margin-bottom: 0.25rem;
 }
 
 .wsse__check {
@@ -378,11 +396,6 @@ const note = computed<string | null>(() => {
   width: 5rem;
   min-height: var(--control-sm);
   padding: 0.125rem 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 .wsse__muted {
@@ -425,24 +438,6 @@ const note = computed<string | null>(() => {
 
 .inherited__open {
   flex: none;
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  cursor: pointer;
-}
-
-.inherited__open:hover {
-  text-decoration: underline;
-}
-
-.inherited__open:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 .inherited__facts {

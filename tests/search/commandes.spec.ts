@@ -43,6 +43,7 @@ const CONTEXT: CommandContext = {
     ],
   },
   workspaceId: "ws",
+  news: 3,
 };
 
 describe("commandes de la palette (pur)", () => {
@@ -62,6 +63,7 @@ describe("commandes de la palette (pur)", () => {
       ["Gérer les environnements…", "boutique-tests"],
       ["Nouveau projet…", ""],
       ["Importer…", "dans boutique-tests ou un nouveau projet"],
+      ["Catalogue des étapes", "3 nouveautés"],
     ]);
     expect(commands[0]?.action).toEqual({
       kind: "run",
@@ -69,7 +71,8 @@ describe("commandes de la palette (pur)", () => {
       path: "Clients",
       stay: true,
     });
-    expect(commands.at(-1)?.action).toEqual({ kind: "import", projectId: "p", workspaceId: "ws" });
+    expect(commands.at(-2)?.action).toEqual({ kind: "import", projectId: "p", workspaceId: "ws" });
+    expect(commands.at(-1)?.action).toEqual({ kind: "steps", projectId: "p" });
   });
 
   it("un dossier, ou le test d'une étape ouverte, s'exécute dans l'onglet du run", () => {
@@ -86,11 +89,12 @@ describe("commandes de la palette (pur)", () => {
     expect(step[0]?.action).toMatchObject({ stay: false });
   });
 
-  it("sans projet, seulement créer et importer", () => {
-    const commands = paletteCommands({ target: null, project: null, workspaceId: null });
+  it("sans projet, seulement créer, importer et voir le catalogue", () => {
+    const commands = paletteCommands({ target: null, project: null, workspaceId: null, news: 0 });
     expect(commands.map((c) => [c.label, c.detail])).toEqual([
       ["Nouveau projet…", ""],
       ["Importer…", "Bruno, OpenCollection, OpenAPI"],
+      ["Catalogue des étapes", ""],
     ]);
   });
 
@@ -140,8 +144,9 @@ describe("palette Ctrl+K (1.5-a)", () => {
     let core: FakeCore;
     ({ app, core } = await openProject());
     const input = await openPalette(app);
-    const radios = app.findAll('.palette__scopes [role="radio"]');
-    expect(radios.map((r) => [r.text(), r.attributes("aria-checked")])).toEqual([
+    const scopes = () =>
+      app?.findAll(".palette__scope button").map((r) => [r.text(), r.attributes("aria-pressed")]);
+    expect(scopes()).toEqual([
       ["Boutique", "true"],
       ["Tous les projets", "false"],
     ]);
@@ -155,24 +160,18 @@ describe("palette Ctrl+K (1.5-a)", () => {
     press("Tab", {}, input);
     await flushPromises();
     expect(document.activeElement).toBe(input);
-    expect(app.findAll('.palette__scopes [role="radio"]')[1]?.attributes("aria-checked")).toBe(
-      "true",
-    );
+    expect(scopes()?.[1]).toEqual(["Tous les projets", "true"]);
     expect(lastSearch(core)).toMatchObject({ workspace: null, text: "lister" });
 
-    await app.findAll('.palette__scopes [role="radio"]')[0]?.trigger("click");
+    await app.findAll(".palette__scope button")[0]?.trigger("click");
     await flushPromises();
     expect(lastSearch(core)).toMatchObject({ workspace: BOUTIQUE });
-    expect(app.findAll('.palette__scopes [role="radio"]')[0]?.attributes("aria-checked")).toBe(
-      "true",
-    );
+    expect(scopes()?.[0]).toEqual(["Boutique", "true"]);
     // Une nouvelle ouverture repart du workspace.
     press("Escape", {}, input);
     await flushPromises();
     await openPalette(app);
-    expect(app.findAll('.palette__scopes [role="radio"]')[0]?.attributes("aria-checked")).toBe(
-      "true",
-    );
+    expect(scopes()?.[0]).toEqual(["Boutique", "true"]);
   });
 
   it("« > » liste les commandes ; Entrée exécute le test de l'onglet actif (O13)", async () => {
@@ -190,6 +189,7 @@ describe("palette Ctrl+K (1.5-a)", () => {
       "Gérer les environnements…",
       "Nouveau projet…",
       "Importer…",
+      "Catalogue des étapes",
     ]);
     expect(app.get(".palette__keys").text()).toContain("Entrée exécuter");
     // Les éléments du projet ne se mêlent pas aux commandes.
@@ -244,7 +244,7 @@ describe("palette Ctrl+K (1.5-a)", () => {
   it("« Rechercher… » en tête de la barre latérale ouvre la palette ; Échap rend le focus", async () => {
     ({ app } = await openProject());
     const button = app.get(".sidebar__search");
-    expect(button.attributes("aria-label")).toBe("Rechercher (Ctrl+K)");
+    expect(button.attributes("aria-label")).toBe("Rechercher, Ctrl+K");
     expect(button.get("kbd").text()).toBe("Ctrl+K");
     (button.element as HTMLElement).focus();
     await button.trigger("click");

@@ -4,10 +4,14 @@
  * auto-hébergé) ou une autre adresse Git ; connexion par le navigateur (Q2) ou jeton personnel,
  * rangé au coffre (R9) ; choix ou création du dépôt, branche ; « Relier et envoyer ».
  */
-import { computed, ref, watch } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import type { ChoiceOption } from "@/components/ui/choice";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
+import ChoiceList, { type ChoiceItem } from "@/components/ui/ChoiceList.vue";
+import SearchInput from "@/components/ui/SearchInput.vue";
 import { useGuard } from "@/composables/useGuard";
 import { ipc } from "@/lib/ipc";
 import { initial } from "@/lib/sync";
@@ -19,22 +23,10 @@ const sync = useSyncStore();
 const catalog = useCatalogStore();
 const guard = useGuard();
 
-const FORGES: { id: SyncForge; badge: string; name: string; hint: string; host: string }[] = [
-  {
-    id: "github",
-    badge: "GH",
-    name: "GitHub",
-    hint: "github.com ou Enterprise",
-    host: "github.com",
-  },
-  {
-    id: "gitlab",
-    badge: "GL",
-    name: "GitLab",
-    hint: "gitlab.com ou auto-hébergé",
-    host: "gitlab.com",
-  },
-  { id: "other", badge: "git", name: "Autre URL Git", hint: "Gitea, Azure…", host: "" },
+const FORGES: (ChoiceOption<SyncForge> & { host: string })[] = [
+  { id: "github", label: "GitHub", hint: "github.com ou Enterprise", host: "github.com" },
+  { id: "gitlab", label: "GitLab", hint: "gitlab.com ou auto-hébergé", host: "gitlab.com" },
+  { id: "other", label: "Autre URL Git", hint: "Gitea, Azure…", host: "" },
 ];
 
 const projectName = computed(
@@ -57,9 +49,17 @@ const browser = computed(
     (forge.value === "github" && sync.loginOptions.githubBrowser) ||
     (forge.value === "gitlab" && sync.loginOptions.gitlabBrowser),
 );
-const shown = computed(() => {
+const shown = computed<ChoiceItem[]>(() => {
   const wanted = query.value.trim().toLowerCase();
-  return repositories.value.filter((r) => wanted === "" || r.name.toLowerCase().includes(wanted));
+  return repositories.value
+    .filter((r) => wanted === "" || r.name.toLowerCase().includes(wanted))
+    .map((r) => ({ id: r.url, label: r.name, note: r.empty ? "vide" : undefined }));
+});
+const list = useTemplateRef<InstanceType<typeof ChoiceList>>("list");
+/** Dépôt choisi dans la liste, par son adresse. */
+const repository = computed({
+  get: () => (url.value === "" ? null : url.value),
+  set: (chosen) => (url.value = chosen ?? ""),
 });
 const canLink = computed(() => url.value.trim() !== "" && !sync.busy);
 
@@ -91,6 +91,11 @@ function choose(next: SyncForge): void {
   repositories.value = [];
   url.value = "";
   device.value = null;
+}
+
+/** ↑ ↓ choisissent dans la liste sans quitter le champ. */
+function onSearchKeydown(event: KeyboardEvent): void {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") list.value?.onKeydown(event);
 }
 
 async function loadRepositories(): Promise<void> {
@@ -164,21 +169,15 @@ async function link(): Promise<void> {
     closable
     @close="close"
   >
-    <div class="link__forges" role="radiogroup" aria-label="Où partager le projet">
-      <button
-        v-for="item in FORGES"
-        :key="item.id"
-        type="button"
-        role="radio"
-        class="link__forge"
-        :aria-checked="forge === item.id"
-        @click="choose(item.id)"
-      >
-        <span class="link__badge" aria-hidden="true">{{ item.badge }}</span>
-        <span class="link__forge-name">{{ item.name }}</span>
-        <span class="link__hint">{{ item.hint }}</span>
-      </button>
-    </div>
+    <ChoiceGroup
+      class="link__forges"
+      :model-value="forge"
+      label="Où partager le projet"
+      hide-label
+      cards
+      :options="FORGES"
+      @update:model-value="choose"
+    />
 
     <div class="link__grid">
       <template v-if="forge !== 'other'">
@@ -186,7 +185,7 @@ async function link(): Promise<void> {
         <input id="link-host" v-model="host" class="link__input" type="text" />
       </template>
 
-      <span class="link__label">Compte</span>
+      <span class="field-label link__label">Compte</span>
       <div class="link__account">
         <p v-if="account" class="link__connected">
           <span class="link__avatar" aria-hidden="true">{{ initial(account.login) }}</span>
@@ -207,7 +206,7 @@ async function link(): Promise<void> {
             <input
               v-if="forge === 'other'"
               v-model="login"
-              class="link__input"
+              class="link__input link__login"
               type="text"
               aria-label="Nom d'utilisateur"
               placeholder="Nom d'utilisateur (facultatif)"
@@ -231,31 +230,27 @@ async function link(): Promise<void> {
         </p>
       </div>
 
-      <span class="link__label">Dépôt</span>
+      <span class="field-label link__label">Dépôt</span>
       <div class="link__repo">
         <template v-if="account && forge !== 'other'">
-          <input
+          <SearchInput
             v-model="query"
-            class="link__input"
-            type="search"
-            aria-label="Rechercher un dépôt"
+            label="Rechercher un dépôt"
             placeholder="Rechercher…"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="true"
+            :aria-controls="list?.listId"
+            :aria-activedescendant="list?.activeId"
+            @keydown="onSearchKeydown"
           />
-          <ul class="link__repos" role="radiogroup" aria-label="Dépôts du compte">
-            <li v-for="repo in shown" :key="repo.url">
-              <button
-                type="button"
-                role="radio"
-                class="link__repo-item"
-                :aria-checked="url === repo.url"
-                @click="url = repo.url"
-              >
-                <span>{{ repo.name }}</span>
-                <span class="link__hint">{{ repo.empty ? "vide" : "" }}</span>
-                <span v-if="url === repo.url" aria-hidden="true">✓</span>
-              </button>
-            </li>
-          </ul>
+          <ChoiceList
+            v-if="shown.length > 0"
+            ref="list"
+            v-model="repository"
+            :items="shown"
+            label="Dépôts du compte"
+          />
           <BaseButton variant="link" @click="guard(create)"
             >+ Créer un dépôt « {{ projectName }} »</BaseButton
           >
@@ -286,47 +281,11 @@ async function link(): Promise<void> {
 
 <style scoped>
 .link__forges {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
   margin-bottom: 1rem;
 }
 
-.link__forge {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 0.5rem;
-  align-items: center;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
-  text-align: left;
-  color: var(--color-text);
-  background: var(--color-surface);
-  cursor: pointer;
-}
-
-.link__forge[aria-checked="true"] {
-  border-color: var(--color-focus);
-  background: var(--color-accent-soft);
-}
-
-.link__badge {
-  grid-row: span 2;
-  padding: 0.125rem 0.375rem;
-  border-radius: var(--radius-md);
-  font-size: var(--text-small);
-  font-weight: 600;
-  background: var(--color-chip);
-}
-
-.link__forge-name {
-  font-weight: 600;
-}
-
-.link__hint,
 .link__note {
+  margin: 0;
   font-size: var(--text-small);
   color: var(--color-muted);
 }
@@ -339,20 +298,11 @@ async function link(): Promise<void> {
 }
 
 .link__label {
-  padding-top: 0.375rem;
-  font-weight: 600;
+  padding-top: 0.4375rem;
 }
 
 .link__input {
-  box-sizing: border-box;
   width: 100%;
-  height: var(--control-md);
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .link__branch {
@@ -360,12 +310,28 @@ async function link(): Promise<void> {
 }
 
 .link__account,
-.link__repo,
-.link__token {
+.link__repo {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   align-items: flex-start;
+}
+
+/* Le jeton et sa vérification sur une ligne ; le nom d'utilisateur, au-dessus, a la sienne. */
+.link__token {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.link__token .link__input {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.link__token .link__login {
+  flex-basis: 100%;
 }
 
 .link__connected {
@@ -392,39 +358,6 @@ async function link(): Promise<void> {
 
 .link__code {
   font-family: var(--editor-font);
-}
-
-.link__note {
-  margin: 0;
-}
-
-.link__repos {
-  width: 100%;
-  max-height: 10rem;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.link__repo-item {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: space-between;
-  width: 100%;
-  min-height: var(--control-sm);
-  padding: 0 0.5rem;
-  border: 0;
-  border-radius: var(--radius-md);
-  font: inherit;
-  text-align: left;
-  color: var(--color-text);
-  background: transparent;
-  cursor: pointer;
-}
-
-.link__repo-item[aria-checked="true"] {
-  background: var(--color-accent-soft);
 }
 
 .link__error {

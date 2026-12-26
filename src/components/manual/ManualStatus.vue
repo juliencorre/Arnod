@@ -24,7 +24,7 @@ const manual = useManualStore();
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0 0.5rem;
   border: 0;
   font: inherit;

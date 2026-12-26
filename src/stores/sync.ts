@@ -78,6 +78,26 @@ export const useSyncStore = defineStore("sync", () => {
     }
   }
 
+  /** Lit une fois l'état d'un projet dont on ne sait encore rien. */
+  async function know(id: string): Promise<void> {
+    if (!(id in views.value)) await refresh(id);
+  }
+
+  /**
+   * « Partager avec l'équipe… » vaut pour ce projet (docs/plan-meme-barre.md, MB7) : il n'est pas
+   * relié, ou on ne le sait pas encore. Relier se fait dans la fenêtre principale ; « Non classés »
+   * ne se partage pas.
+   */
+  function shareable(id: string): boolean {
+    return windows.kind === "main" && !catalog.isInbox(id) && !views.value[id]?.remote;
+  }
+
+  /** « Partager avec l'équipe… » : relie le projet ; s'il l'était déjà, son panneau s'ouvre. */
+  async function share(id: string): Promise<void> {
+    await know(id);
+    openPanel(id);
+  }
+
   /** Vérifie ce qui arrive (sans rien écrire) ; un projet non relié n'est que relu. */
   async function check(id: string): Promise<void> {
     const known = views.value[id] ?? (await refresh(id));
@@ -132,11 +152,12 @@ export const useSyncStore = defineStore("sync", () => {
 
   /**
    * Clic sur la barre d'état (S17) : des changements arrivent et rien n'attend d'être envoyé,
-   * un clic récupère ; sinon le conflit, « Relier » ou le panneau. Ignoré pendant une opération.
+   * un clic récupère ; sinon le conflit ou le panneau. Ignoré pendant une opération.
    */
   async function statusClick(id: string): Promise<void> {
-    if (busy.value) return;
-    if (statusAction(views.value[id] ?? null) === "pull") await pullPush(id, [], "", true, false);
+    const view = views.value[id];
+    if (busy.value || !view) return;
+    if (statusAction(view) === "pull") await pullPush(id, [], "", true, false);
     else openPanel(id);
   }
 
@@ -314,6 +335,9 @@ export const useSyncStore = defineStore("sync", () => {
     stop,
     openPanel,
     statusClick,
+    know,
+    shareable,
+    share,
     waiting,
     link,
     pullPush,

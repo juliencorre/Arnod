@@ -114,8 +114,6 @@ function choose(key: string): void {
 
 .operation__label {
   flex: none;
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .operation__select {

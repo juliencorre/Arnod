@@ -110,7 +110,7 @@ describe("Critères de sortie et PV (6.5)", () => {
     if (!input) throw new Error("seuil absent");
     input.value = "90";
     input.dispatchEvent(new Event("input"));
-    const select = document.querySelector<HTMLSelectElement>(".exs__card select");
+    const select = document.querySelector<HTMLSelectElement>(".exs__environment select");
     if (!select) throw new Error("liste absente");
     select.value = RECETTE;
     select.dispatchEvent(new Event("change"));
@@ -124,8 +124,7 @@ describe("Critères de sortie et PV (6.5)", () => {
     await openValidation(app);
     const box = app.get(".exit");
     // E3 de Complète sur Recette fonctionnelle, ANO-0042 et ANO-0040 majeures ouvertes.
-    expect(box.text()).toContain("sur Recette fonctionnelle");
-    expect(box.text()).toContain("exécution E3 du 06/11");
+    expect(box.text()).toContain("Recette fonctionnelle · exécution E3 du 06/11");
     expect(box.text()).toContain("Anomalies majeures ouvertes");
     expect(box.text()).toContain("ANO-0042");
     expect(box.text()).toContain("« Validée » n'est pas possible");
@@ -153,13 +152,17 @@ describe("Critères de sortie et PV (6.5)", () => {
     await select.setValue("Local");
     await flushPromises();
     expect(core.decisions.validations[`${BOUTIQUE_TESTS}::boutique-v3`]?.environment).toBe("Local");
-    expect(app.get(".exit").text()).toContain("sur Local");
+    expect(app.get(".exit h3").text()).toContain("Local · ");
   });
 
   it("6.5-c à e : décision avec réserves, PV produit, PV signé rattaché", async () => {
     const { app, core } = await open();
     await openValidation(app);
-    await click(app, ".exit button", "Prononcer la décision");
+    // Une exécution est terminée : la décision passe devant « + Campagne ».
+    expect(app.findAll(".val .button--primary").map((b) => b.text())).toEqual([
+      "Prononcer la décision…",
+    ]);
+    await click(app, ".page-bar button", "Prononcer la décision");
     const dialog = document.querySelector("#decision-dialog");
     expect(dialog?.textContent).toContain("Validée");
     const validated = dialog?.querySelector<HTMLInputElement>('input[value="validated"]');
@@ -185,23 +188,45 @@ describe("Critères de sortie et PV (6.5)", () => {
 
     // 6.5-d : l'onglet du PV s'ouvre.
     const pv = app.get(".pv");
-    expect(pv.text()).toContain("PV-BOUTIQUE-V3-01.pdf");
-    expect(pv.text()).toContain("AVEC RÉSERVES");
-    expect(pv.text()).toContain("en attente de signature");
-    await click(app, ".pv button", "Enregistrer sous");
+    const bar = pv.get(".page-bar");
+    expect(bar.get(".page-bar__crumb").text()).toBe("Validation de Boutique v3");
+    expect(bar.get(".page-bar__title").text()).toBe("PV-BOUTIQUE-V3-01");
+    expect(bar.get(".page-bar__name").attributes("title")).toBe("PV-BOUTIQUE-V3-01.pdf");
+    expect(bar.get(".state-tag").text()).toBe("Avec réserves");
+    expect(bar.text()).toContain("en attente de signature");
+    expect(pv.get(".pv__page").text()).toContain("AVEC RÉSERVES");
+    const choose = async (label: string): Promise<void> => {
+      await bar.get(".page-bar__more").trigger("click");
+      await flushPromises();
+      await click(app, '.pv [role="menuitem"]', label);
+    };
+    await choose("Enregistrer sous");
     expect(core.decisions.saved).toBe("pv/PV-BOUTIQUE-V3-01.pdf");
-    await click(app, ".pv button", "Ouvrir dans le lecteur PDF");
+    await choose("Ouvrir dans le lecteur PDF");
     expect(core.decisions.opened).toBe("pv/PV-BOUTIQUE-V3-01.pdf");
-    await click(app, ".pv button", "Rattacher le PV signé");
-    expect(app.get(".pv").text()).toContain("signé, rattaché le 07/11");
+    // La marche à suivre et l'action principale valent tant que le PV n'est pas signé.
+    expect(pv.get("aside").text()).toContain("Rattachez le PV signé à la validation.");
+    expect(pv.findAll(".button--primary").map((b) => b.text())).toEqual(["Rattacher le PV signé…"]);
+    await click(app, ".pv .button--primary", "Rattacher le PV signé");
+    expect(bar.text()).toContain("signé, rattaché le 07/11");
+    expect(pv.find("aside").exists()).toBe(false);
+    expect(pv.find(".button--primary").exists()).toBe(false);
+    await click(app, ".pv .page-bar button", "Ouvrir le PV signé");
+    expect(core.decisions.opened).toBe("pv/PV-BOUTIQUE-V3-01-signe.pdf");
 
     // 6.5-e : la validation passe « avec réserves », les réserves suivent leurs anomalies.
     await openValidation(app);
     const val = app.get(".val");
-    expect(val.get(".val__state").text()).toBe("avec réserves");
+    expect(val.get(".page-bar .state-tag").text()).toBe("avec réserves");
     expect(val.text()).toContain("PV de recette signé");
-    expect(val.text()).toContain("Réserves · 5");
+    expect(val.text()).toContain("Réserves 5");
     expect(val.text()).toContain("En correction");
+    // Décidée, elle peut l'être de nouveau : la commande est sous « ⋯ ».
+    expect(val.findAll(".button--primary").map((b) => b.text())).toEqual(["+ Campagne"]);
+    await val.get(".page-bar__more").trigger("click");
+    await flushPromises();
+    await click(app, '.val [role="menuitem"]', "Prononcer la décision…");
+    expect(document.querySelector("#decision-dialog")).not.toBeNull();
   });
 
   it("6.5-c : tous les critères atteints, « Validée » est proposée", async () => {
@@ -213,7 +238,7 @@ describe("Critères de sortie et PV (6.5)", () => {
     });
     await openValidation(app);
     expect(app.get(".exit").text()).not.toContain("n'est pas possible");
-    await click(app, ".exit button", "Prononcer la décision");
+    await click(app, ".page-bar button", "Prononcer la décision");
     const validated = document.querySelector<HTMLInputElement>(
       '#decision-dialog input[value="validated"]',
     );

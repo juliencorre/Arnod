@@ -58,7 +58,7 @@ const more = computed(() => {
     </div>
     <p v-if="more" class="run__more">{{ more }}</p>
     <template v-if="result.output !== undefined">
-      <h3 class="run__label">{{ outputLabel }}</h3>
+      <h3 class="caption run__label">{{ outputLabel }}</h3>
       <pre v-if="result.output" class="run__output" tabindex="0" :aria-label="outputLabel">{{
         result.output
       }}</pre>
@@ -70,9 +70,6 @@ const more = computed(() => {
 <style scoped>
 .run__label {
   margin: 0.25rem 0 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
 }
 
 .run__output {

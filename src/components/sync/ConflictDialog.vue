@@ -10,6 +10,8 @@ import { computed, ref, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
+import type { ChoiceOption } from "@/components/ui/choice";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import { useGuard } from "@/composables/useGuard";
 import { countLabel, formatAgo } from "@/lib/format";
 import { initial, kindLabel } from "@/lib/sync";
@@ -48,8 +50,16 @@ function pick(file: string, key: string, choice: SyncChoice): void {
   choices.value = { ...choices.value, [file]: { ...choices.value[file], [key]: choice } };
 }
 
-function chosenFor(file: string, key: string): SyncChoice | undefined {
-  return choices.value[file]?.[key];
+function chosenFor(file: string, key: string): SyncChoice | null {
+  return choices.value[file]?.[key] ?? null;
+}
+
+function sides(both: boolean): ChoiceOption<SyncChoice>[] {
+  const versions: ChoiceOption<SyncChoice>[] = [
+    { id: "ours", label: "Vous" },
+    { id: "theirs", label: "Votre collègue" },
+  ];
+  return both ? [...versions, { id: "both", label: "Ou combiner : garder les deux" }] : versions;
 }
 
 function shown(value: string | null): string {
@@ -72,43 +82,31 @@ function shown(value: string | null): string {
         {{ file.item.label }}
         <span v-if="file.item.place" class="conflict__muted">{{ file.item.place }}</span>
       </h3>
-      <fieldset v-for="element in file.elements" :key="element.key" class="conflict__element">
-        <legend class="conflict__legend">{{ element.label }}</legend>
-        <label class="conflict__side">
-          <input
-            type="radio"
-            :name="`${file.item.key}:${element.key}`"
-            :checked="chosenFor(file.item.key, element.key) === 'ours'"
-            @change="pick(file.item.key, element.key, 'ours')"
-          />
-          <span class="conflict__avatar" aria-hidden="true">V</span>
-          <span class="conflict__who">Vous</span>
-          <code class="conflict__value">{{ shown(element.ours) }}</code>
-        </label>
-        <label class="conflict__side">
-          <input
-            type="radio"
-            :name="`${file.item.key}:${element.key}`"
-            :checked="chosenFor(file.item.key, element.key) === 'theirs'"
-            @change="pick(file.item.key, element.key, 'theirs')"
-          />
-          <span class="conflict__avatar" aria-hidden="true">{{ initial(file.author) }}</span>
-          <span class="conflict__who"
-            >{{ file.author }}
-            <span class="conflict__muted">{{ file.at ? formatAgo(file.at) : "" }}</span></span
-          >
-          <code class="conflict__value">{{ shown(element.theirs) }}</code>
-        </label>
-        <label v-if="element.both" class="conflict__side conflict__side--both">
-          <input
-            type="radio"
-            :name="`${file.item.key}:${element.key}`"
-            :checked="chosenFor(file.item.key, element.key) === 'both'"
-            @change="pick(file.item.key, element.key, 'both')"
-          />
-          <span>Ou combiner : garder les deux</span>
-        </label>
-      </fieldset>
+      <div v-for="element in file.elements" :key="element.key" class="conflict__element">
+        <ChoiceGroup
+          :label="element.label"
+          :options="sides(element.both)"
+          :model-value="chosenFor(file.item.key, element.key)"
+          @update:model-value="pick(file.item.key, element.key, $event)"
+        >
+          <template #option="{ option }">
+            <span v-if="option.id === 'both'">{{ option.label }}</span>
+            <span v-else class="conflict__side">
+              <span class="conflict__avatar" aria-hidden="true">{{
+                option.id === "ours" ? "V" : initial(file.author)
+              }}</span>
+              <span v-if="option.id === 'ours'">Vous</span>
+              <span v-else
+                >{{ file.author }}
+                <span class="conflict__muted">{{ file.at ? formatAgo(file.at) : "" }}</span></span
+              >
+              <code class="conflict__value">{{
+                shown(option.id === "ours" ? element.ours : element.theirs)
+              }}</code>
+            </span>
+          </template>
+        </ChoiceGroup>
+      </div>
       <ul v-if="file.merged.length > 0" class="conflict__merged">
         <li v-for="merged in file.merged" :key="merged.label">
           <span class="conflict__ok" aria-hidden="true">✓</span> {{ merged.label }} : fusionné
@@ -195,22 +193,11 @@ function shown(value: string | null): string {
   border-radius: var(--radius-md);
 }
 
-.conflict__legend {
-  padding: 0 0.25rem;
-  font-weight: 600;
-}
-
 .conflict__side {
   display: grid;
-  grid-template-columns: auto auto 9rem 1fr;
+  grid-template-columns: auto 9rem 1fr;
   gap: 0.5rem;
   align-items: center;
-  min-height: var(--control-md);
-  cursor: pointer;
-}
-
-.conflict__side--both {
-  display: flex;
 }
 
 .conflict__avatar {

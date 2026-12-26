@@ -590,10 +590,8 @@ function launch(
   );
   if (tests.length === 0)
     fail("invalidRequest", `Aucun test de cette campagne n'est joué sur « ${environment} ».`);
-  const only = [...wb.requests.keys()].filter((k) =>
-    tests.some((t) => k.startsWith(`${t}/`) && !k.slice(t.length + 1).includes("/")),
-  );
-  const run = runOf(wb, "", only, project);
+  // Un test est pris en entier, ses étapes manuelles comprises, comme `launch_tests`.
+  const run = runOf(wb, "", tests, project);
   run.environment = environment;
   if (c.hold !== undefined) {
     // 6.3-f : le run reste en cours, les tests après `hold` attendent.

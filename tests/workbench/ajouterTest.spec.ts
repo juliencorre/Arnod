@@ -140,7 +140,7 @@ describe("menu « Ajouter à un test ▸ » (CG6)", () => {
       "Renommer",
       "Dupliquer",
       "Copier ou déplacer…",
-      "Mettre à la corbeille",
+      "Supprimer",
     ]);
   });
 
@@ -275,12 +275,7 @@ describe("menu « Ajouter à un test ▸ » (CG6)", () => {
     await openShop(undefined, { ...boutiqueSnapshot(), inboxProjectId: BOUTIQUE_TESTS });
     await operation("GET").get(".crow__more").trigger("click");
     await flushPromises();
-    expect(menu()).toEqual([
-      "Renommer",
-      "Dupliquer",
-      "Copier ou déplacer…",
-      "Mettre à la corbeille",
-    ]);
+    expect(menu()).toEqual(["Renommer", "Dupliquer", "Copier ou déplacer…", "Supprimer"]);
   });
 
   it("au clavier : Maj+F10 sur la ligne, → pour les tests, Entrée (R8)", async () => {

@@ -109,10 +109,23 @@ function dialogButton(label: string): HTMLButtonElement {
   return button;
 }
 
+/** Choisit une option de l'un des deux filtres du tableau, par sa valeur. */
+async function pick(label: string, value: string): Promise<void> {
+  await page().get(`.anl [aria-label="${label}"] input[value="${value}"]`).setValue(true);
+  await flushPromises();
+}
+
 async function openAnomalyTab(id: string): Promise<void> {
   await click(page(), ".anoms__row", "Toutes les anomalies");
-  await click(page(), ".anl__filter", "Toutes");
-  await click(page(), ".anl__open", id);
+  await pick("Statut des anomalies", "all");
+  await click(page(), ".anl__id", id);
+}
+
+/** Boutons pleins de la page montrée. */
+function filled(): string[] {
+  return page()
+    .findAll(".page .button--primary")
+    .map((b) => b.text());
 }
 
 describe("anomalies : affichage (pur)", () => {
@@ -275,9 +288,12 @@ describe("suivre les anomalies (6.4-b, AN2)", () => {
     expect(section.text()).toContain("Boutique v3");
     await click(page(), ".anoms__row", "Boutique v3");
     const tab = page().get(".anl");
-    expect(tab.get(".anl__crumbs").text()).toBe("Anomalies / Boutique / v3");
+    expect(tab.get(".page-bar h2").text()).toBe("Boutique v3");
+    expect(tab.get(".page-bar .fact").text()).toBe("3 ouvertes");
     expect(tab.text()).toContain("3 ouvertes · 1 clôturée");
-    const filters = tab.findAll(".anl__filter").map((f) => f.text().replace(/\s+/g, " "));
+    const filters = tab
+      .findAll('[aria-label="Statut des anomalies"] label')
+      .map((f) => f.text().replace(/\s+/g, " "));
     expect(filters).toEqual([
       "Ouvertes 3",
       "Créées 1",
@@ -286,32 +302,41 @@ describe("suivre les anomalies (6.4-b, AN2)", () => {
       "Clôturées 1",
       "Toutes",
     ]);
-    expect(tab.findAll("tbody tr").map((r) => r.get(".anl__open").text())).toEqual([
+    expect(tab.findAll("tbody tr").map((r) => r.get(".anl__id").text())).toEqual([
       "ANO-0042",
       "ANO-0040",
       "ANO-0038",
     ]);
-    await click(page(), ".anl__filter", "Clôturées");
+    await pick("Statut des anomalies", "closed");
     expect(page().findAll(".anl tbody tr")).toHaveLength(1);
     expect(page().get(".anl tbody").text()).toContain("Clôturée");
-    // Un environnement sans anomalie : le tableau le dit.
-    await click(page(), ".anl__env", "Local");
-    expect(page().get(".anl__crumbs").text()).toBe("Anomalies / Boutique / v3 / Local");
+    // Un environnement sans anomalie : le tableau le dit ; « Tous » les rend.
+    await pick("Environnement", "Local");
     expect(page().find(".anl tbody").exists()).toBe(false);
-    expect(page().get(".anl").text()).toContain("Cycle : Créée → Prise en compte");
+    expect(page().get(".anl .page__body").text()).toContain("Aucune anomalie ici.");
+    expect(page().get(".page-bar .fact").text()).toBe("aucune ouverte");
+    await pick("Environnement", "");
+    expect(page().findAll(".anl tbody tr")).toHaveLength(1);
+    // Le cycle est derrière « ? » ; « Anomalies › » ramène à toutes les versions.
+    expect(page().get(".page-bar .help__text").text()).toContain("Créée → Prise en compte");
+    await click(page(), ".page-bar__crumb", "Anomalies");
+    expect(page().get(".page-bar h2").text()).toBe("Anomalies");
   });
 
   it("change le statut avec le commentaire saisi, puis commente (6.4-c)", async () => {
     const core = await open(true);
     await openAnomalyTab("ANO-0042");
     const tab = page().get(".ano");
-    expect(tab.get(".ano__crumbs").text()).toBe(
-      `Anomalies / Boutique / v3 / ${RECETTE} / ANO-0042`,
-    );
+    expect(tab.get(".page-bar").text()).toContain("ANO-0042");
+    expect(tab.get(".page-bar .state-tag").text()).toBe("Créée");
+    expect(tab.get(".page__facts").text()).toContain(RECETTE);
+    expect(filled()).toEqual(["▶ Rejouer le test"]);
     expect(tab.get(".ano__step--now").text()).toBe("Créée");
     expect(tab.text()).toContain("POST /orders");
+    // « Commenter » n'est là que lorsqu'il y a de quoi.
+    expect(page().find(".ano__send").exists()).toBe(false);
     await tab.get(".ano__comment").setValue("Reproduit chez le fabricant.");
-    await click(page(), ".ano__actions button", "Changer le statut");
+    await click(page(), ".page-bar button", "Changer le statut");
     const items = page().findAll('[role="menuitem"]');
     expect(items.map((i) => i.text())).not.toContain("Clôturée");
     await click(page(), '[role="menuitem"]', "Prise en compte");
@@ -321,7 +346,7 @@ describe("suivre les anomalies (6.4-b, AN2)", () => {
     expect(page().get(".ano__step--now").text()).toBe("Prise en compte");
 
     await page().get(".ano__comment").setValue("Livraison prévue en 3.0.4.");
-    await click(page(), ".ano__actions button", "Commenter");
+    await click(page(), ".ano__send", "Commenter");
     expect(page().get(".ano__history").text()).toContain("« Livraison prévue en 3.0.4. »");
   });
 });
@@ -332,13 +357,26 @@ describe("clôturer par rejeu (6.4-d, 6.4-e, R7)", () => {
       c.anomalies.replayPasses = true;
     });
     await openAnomalyTab("ANO-0038");
-    expect(page().find(".ano__close").exists()).toBe(false);
-    await click(page(), ".ano__actions button", "▶ Rejouer le test");
+    expect(page().find(".closing").exists()).toBe(false);
+    await click(page(), ".page-bar button", "▶ Rejouer le test");
     expect(core.calls.find((c) => c.cmd === "recette_anomaly_replay")?.args).toMatchObject({
       id: "ANO-0038",
     });
-    const panel = page().get(".ano__close");
+    const panel = page().get("dialog[open] .closing");
     expect(panel.text()).toContain("✓ Rejeu réussi");
+    // Remise à plus tard, la clôture reste l'action principale ; le rejeu passe sous « ⋯ ».
+    dialogButton("Annuler").click();
+    await flushPromises();
+    expect(page().find("dialog[open]").exists()).toBe(false);
+    expect(filled()).toContain("Clôturer…");
+    await page().get(".page-bar__more").trigger("click");
+    await flushPromises();
+    expect(
+      page()
+        .findAll('.page-bar [role="menuitem"]')
+        .map((i) => i.text()),
+    ).toContain("Rejouer le test");
+    await click(page(), ".page-bar button", "Clôturer…");
     await panel.get("input[type=text]").setValue("3.0.4");
     await panel.get("textarea").setValue("Le contrôleur ajoute l'en-tête.");
     await panel.trigger("submit");
@@ -347,7 +385,8 @@ describe("clôturer par rejeu (6.4-d, 6.4-e, R7)", () => {
     expect(a?.status).toBe("closed");
     expect(a?.resolution).toMatchObject({ kind: "fixed", fixedIn: "3.0.4", cause: "code" });
     expect(page().get(".ano__step--now").text()).toBe("Clôturée");
-    expect(page().find(".ano__close").exists()).toBe(false);
+    expect(page().find(".closing").exists()).toBe(false);
+    expect(filled()).toEqual([]);
     expect(page().get(".ano__resolved").text()).toContain("Corrigée en 3.0.4");
   });
 
@@ -356,11 +395,11 @@ describe("clôturer par rejeu (6.4-d, 6.4-e, R7)", () => {
       c.anomalies.replayPasses = false;
     });
     await openAnomalyTab("ANO-0038");
-    await click(page(), ".ano__actions button", "▶ Rejouer le test");
+    await click(page(), ".page-bar button", "▶ Rejouer le test");
     const failed = page().get(".ano__failed");
     expect(failed.text()).toContain("✗ Rejeu en échec");
     expect(failed.text()).toContain("la clôture est refusée");
-    expect(page().find(".ano__close").exists()).toBe(false);
+    expect(page().find(".closing").exists()).toBe(false);
     await click(page(), ".ano__failed button", "Réouvrir en correction");
     expect(core.anomalies.projects[BOUTIQUE_TESTS]?.get("ANO-0038")?.status).toBe("inProgress");
     expect(page().find(".ano__failed").exists()).toBe(false);

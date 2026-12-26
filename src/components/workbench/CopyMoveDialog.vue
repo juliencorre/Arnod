@@ -276,9 +276,14 @@ async function submit(mode: TransferMode): Promise<void> {
   >
     <div class="copy-move">
       <div class="copy-move__pick">
-        <button v-if="!sameProject" type="button" class="copy-move__back" @click="backToSource">
+        <BaseButton
+          v-if="!sameProject"
+          variant="link"
+          class="copy-move__back"
+          @click="backToSource"
+        >
           ‹ {{ targetName }}
-        </button>
+        </BaseButton>
         <span class="copy-move__find">
           <svg
             class="copy-move__loupe"
@@ -402,18 +407,6 @@ async function submit(mode: TransferMode): Promise<void> {
 
 .copy-move__back {
   align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-link);
-  cursor: pointer;
-}
-
-.copy-move__back:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 .copy-move__find {
@@ -438,13 +431,7 @@ async function submit(mode: TransferMode): Promise<void> {
 
 .copy-move__search {
   flex: 1;
-  min-height: var(--control-md);
   padding: 0 0.625rem 0 1.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  font: inherit;
-  color: var(--color-text);
 }
 
 .copy-move__search:focus-visible {
@@ -471,7 +458,7 @@ async function submit(mode: TransferMode): Promise<void> {
   align-items: center;
   gap: 0.5rem;
   min-height: var(--control-md);
-  padding: 0 0.5rem;
+  padding: 0.25rem 0.5rem;
   border-radius: var(--radius-md);
   cursor: pointer;
 }
@@ -488,9 +475,7 @@ async function submit(mode: TransferMode): Promise<void> {
 .copy-move__label {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .copy-move__note {

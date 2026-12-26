@@ -1,15 +1,19 @@
 <script setup lang="ts">
 /**
- * Catalogue des étapes (K1, K2 ; V6 lot A, `docs/plan-v6.md`, 4.4-c et 4.4-d) : les natures
- * de l'index signé, vues depuis le projet courant (dans le projet, mises à jour, nouvelles), la
- * fiche de la nature choisie, « Ajouter au projet », « Mettre à jour » et « Vérifier
- * maintenant ». Le cœur vérifie, épingle et dit ce qui est nouveau ; cette vue filtre et compte.
+ * Catalogue des étapes (K1, K2 ; V6 lot A, `docs/plan-v6.md`, 4.4-c et 4.4-d), sous la barre
+ * commune : les natures de l'index signé, vues depuis le projet courant (dans le projet, mises à
+ * jour, nouvelles) ; la nature choisie montre sa fiche à droite, avec « Ajouter au projet » ou
+ * « Mettre à jour ». Le cœur vérifie, épingle et dit ce qui est nouveau ; cette vue filtre et compte.
  */
-import { computed, onMounted, ref, useId, watch } from "vue";
+import { computed, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
 import NaturePill from "@/components/steps/NaturePill.vue";
+import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import PageBar from "@/components/ui/PageBar.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import { useGuard } from "@/composables/useGuard";
+import { useNarrow } from "@/composables/useNarrow";
 import {
   CATALOG_FILTERS,
   FAMILY_LABELS,
@@ -21,7 +25,7 @@ import {
   versionLabel,
 } from "@/lib/steps";
 import type { CatalogFilter } from "@/lib/steps";
-import { onTablistKeydown } from "@/lib/tablist";
+import { vTitleIfCut } from "@/lib/truncate";
 import { useCatalogStore } from "@/stores/catalog";
 import { useNavigationStore } from "@/stores/navigation";
 import { useStepsStore } from "@/stores/steps";
@@ -35,7 +39,18 @@ const projects = useCatalogStore();
 const sync = useSyncStore();
 const toasts = useToastStore();
 const guard = useGuard();
-const ids = { title: useId(), detail: useId(), table: useId() };
+const ids = { title: useId(), detail: useId() };
+const root = useTemplateRef<HTMLElement>("root");
+const narrow = useNarrow(() => root.value, 44);
+
+/** D'où l'on vient : un clic y ramène. */
+const back = computed(() => ({
+  label: navigation.stepsOrigin,
+  title: "Retour",
+  open: () => {
+    navigation.closeSteps();
+  },
+}));
 
 /** Projet depuis lequel on regarde : celui qui a ouvert le catalogue, sinon le projet courant. */
 const projectId = computed(() => {
@@ -56,13 +71,19 @@ const counts = computed<Record<CatalogFilter, number>>(() => ({
   new: natures.value.filter((n) => n.new).length,
 }));
 const filters = computed(() =>
-  CATALOG_FILTERS.filter((f) => projectId.value !== null || f.id === "all" || f.id === "new"),
+  CATALOG_FILTERS.filter((f) => projectId.value !== null || f.id === "all" || f.id === "new").map(
+    (f) => ({ ...f, count: counts.value[f.id] }),
+  ),
 );
 
+/** Nature dont la fiche est montrée ; la choisir de nouveau la referme. */
 const selectedId = ref<string | null>(null);
-const selected = computed(
-  () => natures.value.find((n) => n.id === selectedId.value) ?? shown.value[0] ?? natures.value[0],
-);
+const selected = computed(() => shown.value.find((n) => n.id === selectedId.value) ?? null);
+
+function toggle(nature: StepNature): void {
+  selectedId.value = selected.value?.id === nature.id ? null : nature.id;
+}
+
 const checking = ref(false);
 const source = computed(() => view.value?.source ?? null);
 const checkedAt = computed(() => {
@@ -140,103 +161,130 @@ function check(): void {
 </script>
 
 <template>
-  <section class="catalog" :aria-labelledby="ids.title">
-    <header class="catalog__header">
-      <BaseButton variant="link" @click="navigation.closeSteps()">← Retour</BaseButton>
-      <div class="catalog__title-row">
-        <h1 :id="ids.title" class="catalog__title">Catalogue des étapes</h1>
-        <span v-if="source" class="catalog__source">{{ source.name }} · {{ source.updated }}</span>
-        <span v-if="source?.origin === 'downloaded'" class="catalog__signed">✓ signé</span>
-        <span v-else-if="source" class="catalog__muted">intégré à Arnod</span>
-        <span class="catalog__spacer" />
-        <span v-if="checkedAt" class="catalog__muted">Vérifié le {{ checkedAt }}</span>
+  <section ref="root" class="page catalog" :aria-labelledby="ids.title">
+    <PageBar
+      :title-id="ids.title"
+      title="Catalogue des étapes"
+      heading="h1"
+      :crumbs="[back]"
+      help-label="Aide sur le catalogue des étapes"
+    >
+      <template v-if="source" #facts="{ reduced }">
+        <BarFact class="catalog__source" :text="`${source.name} · ${source.updated}`" />
+        <BarFact v-if="source.origin === 'downloaded'" text="✓ signé" tone="ok" />
+        <BarFact v-else text="intégré à Arnod" />
+        <BarFact v-if="checkedAt && !reduced" :text="`vérifié le ${checkedAt}`" />
+      </template>
+      <template #help>
+        <p>
+          Les natures d'étape viennent d'un dépôt public, mis à jour comme des définitions
+          d'antivirus. Arnod vérifie la signature à chaque mise à jour.
+        </p>
+        <p>
+          Une nature n'entre dans un projet que si vous l'y ajoutez, à une version fixée : vos
+          collègues et la commande arnod utilisent exactement la même. Une nouvelle version est
+          proposée, jamais imposée.
+        </p>
+      </template>
+      <template #main>
         <BaseButton :disabled="checking" @click="check()">
           {{ checking ? "Vérification…" : "Vérifier maintenant" }}
         </BaseButton>
-      </div>
-      <p class="catalog__text">
-        Les natures d'étape viennent d'un dépôt public, mis à jour comme des définitions
-        d'antivirus. Arnod vérifie la signature à chaque mise à jour ; une nature n'entre dans un
-        projet que si vous l'y ajoutez, à une version fixée.
-      </p>
-    </header>
-    <div
-      class="catalog__tabs"
-      role="tablist"
-      aria-label="Natures affichées"
-      @keydown="onTablistKeydown"
-    >
-      <button
-        v-for="item in filters"
-        :key="item.id"
-        type="button"
-        role="tab"
-        class="catalog__tab"
-        :aria-selected="filter === item.id"
-        :aria-controls="ids.table"
-        :tabindex="filter === item.id ? 0 : -1"
-        @click="filter = item.id"
-      >
-        {{ item.label }} <span class="catalog__count">{{ counts[item.id] }}</span>
-      </button>
-    </div>
-    <div class="catalog__body">
-      <table :id="ids.table" class="catalog__table" :aria-labelledby="ids.title">
-        <thead>
-          <tr>
-            <th scope="col">Nature d'étape</th>
-            <th scope="col">Famille</th>
-            <th scope="col">Moteur</th>
-            <th scope="col">Éditeur</th>
-            <th scope="col">Version</th>
-            <th scope="col"><span class="visually-hidden">Dans le projet</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="nature in shown"
-            :key="nature.id"
-            :class="{ 'catalog__row--selected': selected?.id === nature.id }"
-          >
-            <th scope="row">
-              <button
-                type="button"
-                class="catalog__name"
-                :aria-pressed="selected?.id === nature.id"
-                :aria-controls="ids.detail"
-                @click="selectedId = nature.id"
-              >
-                <span class="catalog__name-line">
-                  {{ nature.name }}
-                  <span v-if="nature.update" class="catalog__tag">Mise à jour</span>
-                  <span v-else-if="nature.new" class="catalog__tag catalog__tag--new">Nouveau</span>
-                </span>
-                <span class="catalog__muted">{{ nature.title }}</span>
-              </button>
-            </th>
-            <td>
-              <NaturePill :name="FAMILY_LABELS[nature.family]" :family="nature.family" />
-            </td>
-            <td class="catalog__mono">{{ engineLabel(nature.engine) }}</td>
-            <td>{{ nature.publisher }}</td>
-            <td class="catalog__mono catalog__version">{{ versionLabel(nature) }}</td>
-            <td class="catalog__action">
-              <template v-if="projectId !== null">
-                <BaseButton v-if="nature.update" @click="pin(nature)">Mettre à jour</BaseButton>
-                <span v-else-if="nature.inProject" class="catalog__state">✓ Dans le projet</span>
-                <BaseButton v-else @click="pin(nature)">Ajouter au projet</BaseButton>
-              </template>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      </template>
+    </PageBar>
 
-      <aside v-if="selected" :id="ids.detail" class="detail" :aria-label="`Fiche ${selected.name}`">
-        <p class="detail__kicker">
-          Nature d'étape · <span>{{ FAMILY_LABELS[selected.family] }}</span>
-        </p>
-        <h2 class="detail__title">{{ selected.name }} · {{ selected.title }}</h2>
-        <p class="detail__meta">{{ meta }}</p>
+    <div class="page__split" :class="{ 'page__split--stacked': narrow }">
+      <div class="page__body">
+        <div>
+          <SegmentedControl v-model="filter" label="Natures affichées" :options="filters" />
+        </div>
+        <div class="page__card">
+          <table class="page__table catalog__table" :aria-labelledby="ids.title">
+            <thead>
+              <tr>
+                <th scope="col">Nature d'étape</th>
+                <template v-if="!selected">
+                  <th scope="col">Famille</th>
+                  <th scope="col">Moteur</th>
+                  <th scope="col">Éditeur</th>
+                </template>
+                <th scope="col">Version</th>
+                <th scope="col"><span class="visually-hidden">Dans le projet</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="nature in shown"
+                :key="nature.id"
+                :class="{ 'catalog__row--selected': selected?.id === nature.id }"
+              >
+                <th scope="row">
+                  <span class="catalog__nature">
+                    <button
+                      type="button"
+                      class="link catalog__name"
+                      :aria-expanded="selected?.id === nature.id"
+                      :aria-controls="selected?.id === nature.id ? ids.detail : undefined"
+                      @click="toggle(nature)"
+                    >
+                      {{ nature.name }}
+                    </button>
+                    <span v-if="nature.update" class="catalog__tag">Mise à jour</span>
+                    <span v-else-if="nature.new" class="catalog__tag catalog__tag--new"
+                      >Nouveau</span
+                    >
+                    <span v-title-if-cut class="catalog__what">{{ nature.title }}</span>
+                  </span>
+                </th>
+                <template v-if="!selected">
+                  <td>
+                    <NaturePill :name="FAMILY_LABELS[nature.family]" :family="nature.family" />
+                  </td>
+                  <td class="catalog__mono">{{ engineLabel(nature.engine) }}</td>
+                  <td>{{ nature.publisher }}</td>
+                </template>
+                <td class="catalog__mono">{{ versionLabel(nature) }}</td>
+                <td class="catalog__action">
+                  <template v-if="projectId !== null">
+                    <BaseButton v-if="nature.update" small @click="pin(nature)"
+                      >Mettre à jour</BaseButton
+                    >
+                    <span v-else-if="nature.inProject" class="catalog__state"
+                      >✓ Dans le projet</span
+                    >
+                    <BaseButton v-else small @click="pin(nature)">{{
+                      selected ? "Ajouter" : "Ajouter au projet"
+                    }}</BaseButton>
+                  </template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <aside
+        v-if="selected"
+        :id="ids.detail"
+        class="page__side detail"
+        :aria-label="`Fiche ${selected.name}`"
+      >
+        <div class="detail__head">
+          <p class="detail__meta">Nature d'étape · {{ FAMILY_LABELS[selected.family] }}</p>
+          <h2 class="detail__title">{{ selected.name }} · {{ selected.title }}</h2>
+          <p class="detail__meta">{{ meta }}</p>
+        </div>
+        <div v-if="projectId !== null && selected.origin === 'catalog'" class="detail__actions">
+          <BaseButton v-if="!selected.inProject" variant="primary" @click="pin(selected)"
+            >Ajouter au projet</BaseButton
+          >
+          <BaseButton v-else-if="selected.update" variant="primary" @click="pin(selected)"
+            >Mettre à jour en {{ selected.version }}</BaseButton
+          >
+          <BaseButton v-if="selected.pinned !== null" @click="remove(selected)"
+            >Retirer du projet</BaseButton
+          >
+        </div>
         <p class="detail__text">{{ selected.description }}</p>
         <h3 class="detail__section">Ce qu'elle demande</h3>
         <ul class="detail__rules">
@@ -278,22 +326,7 @@ function check(): void {
               <dd class="catalog__mono">{{ item.pinned ?? item.version }}</dd>
             </template>
           </dl>
-          <p class="detail__note">
-            La version est fixée dans le projet : vos collègues et la commande arnod utilisent
-            exactement la même. Une nouvelle version est proposée, jamais imposée.
-          </p>
-          <div class="detail__actions">
-            <BaseButton v-if="!selected.inProject" variant="primary" @click="pin(selected)"
-              >Ajouter au projet</BaseButton
-            >
-            <BaseButton v-else-if="selected.update" variant="primary" @click="pin(selected)"
-              >Mettre à jour en {{ selected.version }}</BaseButton
-            >
-            <BaseButton v-if="selected.pinned !== null" @click="remove(selected)"
-              >Retirer du projet</BaseButton
-            >
-          </div>
-          <p v-if="selected.repository" class="detail__note">
+          <p v-if="selected.repository" class="detail__meta">
             Dépôt : <span class="catalog__mono">{{ selected.repository }}</span>
           </p>
         </template>
@@ -303,200 +336,68 @@ function check(): void {
 </template>
 
 <style scoped>
-.catalog {
-  box-sizing: border-box;
+/* Une nature sur une ligne : son nom, son repère, puis ce qu'elle fait, coupé au besoin. */
+.catalog__nature {
   display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  padding: 1.5rem 2rem;
-}
-
-.catalog__header {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
   gap: 0.5rem;
-}
-
-.catalog__title-row {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  min-width: 0;
 }
 
-.catalog__title {
-  margin: 0;
-  font-size: var(--text-display);
-  font-weight: 600;
+.catalog__table th[scope="row"] {
+  max-width: 0;
+  width: 45%;
 }
 
-.catalog__spacer {
-  flex: 1;
-}
-
-.catalog__signed {
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-success);
-}
-
-.catalog__tabs {
-  display: flex;
-  gap: 0.25rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.catalog__tab {
-  min-height: var(--control-md);
-  padding: 0 0.75rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  font: inherit;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.catalog__tab[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
+.catalog__name {
+  flex: none;
   font-weight: 600;
   color: var(--color-text);
 }
 
-.catalog__tab:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
-}
-
-.catalog__count {
-  font-family: var(--font-mono);
+.catalog__what {
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-muted);
 }
 
-.catalog__name-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 .catalog__tag {
+  flex: none;
   padding: 0 0.375rem;
   border-radius: var(--radius-sm);
   font-size: var(--text-caption);
   font-weight: 600;
   color: var(--color-link);
-  background: var(--color-chip);
+  background-color: var(--color-chip);
 }
 
 .catalog__tag--new {
   color: var(--color-text);
-  background: var(--color-accent-soft);
+  background-color: var(--color-accent-soft);
 }
 
-.catalog__version {
+.catalog__row--selected {
+  background-color: var(--color-accent-soft);
+}
+
+.catalog__row--selected .catalog__tag {
+  background-color: var(--color-surface);
+}
+
+.catalog__mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+}
+
+.catalog__table td {
   white-space: nowrap;
 }
 
 .catalog__action {
   text-align: right;
-  white-space: nowrap;
-}
-
-.catalog__source {
-  padding: 0.125rem 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  color: var(--color-muted);
-  background: var(--color-surface);
-}
-
-.catalog__text {
-  margin: 0;
-  max-width: 52rem;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-}
-
-.catalog__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
-  align-items: start;
-  gap: 1.25rem;
-}
-
-@media (width < 60rem) {
-  .catalog__body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.catalog__table {
-  width: 100%;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  border-collapse: separate;
-  border-spacing: 0;
-  overflow: hidden;
-  font-size: var(--text-body);
-  background: var(--color-surface);
-}
-
-.catalog__table th,
-.catalog__table td {
-  padding: 0.625rem 1rem;
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-  vertical-align: middle;
-}
-
-.catalog__table thead th {
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
-  background: var(--color-sidebar);
-}
-
-.catalog__table tbody tr:last-child > * {
-  border-bottom: 0;
-}
-
-.catalog__row--selected > * {
-  background: var(--color-accent-soft);
-}
-
-.catalog__name {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.125rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  color: var(--color-text);
-  background: none;
-  cursor: pointer;
-}
-
-.catalog__name:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-.catalog__muted {
-  font-size: var(--text-small);
-  font-weight: 400;
-  color: var(--color-muted);
-}
-
-.catalog__mono {
-  font-family: var(--font-mono);
-  font-size: var(--text-body);
 }
 
 .catalog__state {
@@ -504,43 +405,30 @@ function check(): void {
   color: var(--color-success);
 }
 
-.detail {
+.detail__head {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  font-size: var(--text-body);
-  background: var(--color-surface);
-}
-
-.detail__kicker {
-  margin: 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
+  gap: 0.125rem;
 }
 
 .detail__title {
   margin: 0;
-  font-size: var(--text-title);
+  font-size: var(--text-body-large);
   font-weight: 600;
 }
 
-.detail__meta,
-.detail__note {
+.detail__text,
+.detail__meta {
   margin: 0;
-  font-size: var(--text-body);
+}
+
+.detail__meta {
+  font-size: var(--text-small);
   color: var(--color-muted);
 }
 
-.detail__text {
-  margin: 0;
-}
-
 .detail__section {
-  margin: 0.5rem 0 0;
+  margin: 0.25rem 0 -0.375rem;
   font-size: var(--text-small);
   font-weight: 600;
   color: var(--color-muted);

@@ -1,0 +1,60 @@
+<!-- @dsCard group="Actions" height=80 subtitle="MenuButton, SplitButton, MoreMenu, IconButton" -->
+<div class="demo">
+  <style>
+    .demo {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      padding: 16px;
+      font: var(--text-body) / 1.5 var(--font-sans);
+      color: var(--color-text);
+      background: var(--color-bg);
+    }
+  </style>
+  <button type="button" class="button button--secondary menu-button" aria-haspopup="menu">
+    Filtrer <span class="menu-button__caret" aria-hidden="true">▾</span>
+  </button>
+  <span class="split">
+    <button type="button" class="button button--secondary split__main">+ Étape</button>
+    <button
+      type="button"
+      class="button button--secondary split__other"
+      aria-label="Choisir une autre nature d'étape"
+      aria-haspopup="menu"
+    >
+      <span aria-hidden="true">▾</span>
+    </button>
+  </span>
+  <span class="split">
+    <button type="button" class="button button--primary split__main">+ Variable</button>
+    <button
+      type="button"
+      class="button button--primary split__other"
+      aria-label="Ajouter une autre variable"
+      aria-haspopup="menu"
+    >
+      <span aria-hidden="true">▾</span>
+    </button>
+  </span>
+  <button type="button" class="more" aria-label="Autres actions" aria-haspopup="menu">⋯</button>
+  <button type="button" class="more" aria-label="Autres réglages, 2 actifs" aria-haspopup="menu">
+    ⋯ <span class="more__count" aria-hidden="true">2</span>
+  </button>
+  <button type="button" class="icon-button" aria-label="Copier le corps" title="Copier le corps">
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M5.5 5.5h7v8h-7z" />
+      <path d="M3.5 10.5v-8h7" />
+    </svg>
+  </button>
+  <button
+    type="button"
+    class="icon-button icon-button--on"
+    aria-label="Filtrer le corps"
+    aria-pressed="true"
+  >
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2.5 3h11l-4.3 5.2v4.3l-2.4 1V8.2L2.5 3Z" />
+    </svg>
+  </button>
+</div>

@@ -5,12 +5,14 @@
  * choisie : « Ouvrir le test », « Changer la catégorie » (gardée dans l'exécution), « Voir
  * ANO-… ».
  */
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MenuButton from "@/components/ui/MenuButton.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import { useGuard } from "@/composables/useGuard";
+import { useNarrow } from "@/composables/useNarrow";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -34,6 +36,9 @@ const dashboard = useDashboardStore();
 const anomalies = useAnomaliesStore();
 const windows = useWindowsStore();
 const guard = useGuard();
+const root = useTemplateRef<HTMLElement>("root");
+/** Le détail d'un échec passe sous la liste. */
+const narrow = useNarrow(() => root.value, 44);
 const view = computed(() => dashboard.versionOf(props.projectId));
 const level = computed(() => {
   const l = dashboard.levelOf(props.projectId);
@@ -53,11 +58,11 @@ const range = computed(() => {
   return `E${String(Math.min(...numbers))} → E${String(Math.max(...numbers))}`;
 });
 
-const FILTERS: { id: FailureFilter; label: string }[] = [
-  { id: "all", label: "Toutes" },
-  ...CATEGORIES.map((c) => ({ id: c, label: CATEGORY_LABELS[c] })),
-  { id: "flaky", label: "Instables" },
-];
+const options = computed<{ id: FailureFilter; label: string; count: number }[]>(() => [
+  { id: "all", label: "Tous", count: counts.value.all },
+  ...CATEGORIES.map((c) => ({ id: c, label: CATEGORY_LABELS[c], count: counts.value[c] })),
+  { id: "flaky", label: "Instables", count: counts.value.flaky },
+]);
 
 const categoryItems = computed<MenuItem[]>(() =>
   CATEGORIES.map((c) => ({
@@ -93,216 +98,143 @@ function oldestFirst(row: FailureRow) {
 </script>
 
 <template>
-  <template v-if="view">
-    <div class="fail__head">
-      <h2 class="fail__title">Échecs · {{ view.failures.length }}</h2>
-      <div class="fail__filters" role="group" aria-label="Filtrer les échecs">
-        <button
-          v-for="f in FILTERS"
-          :key="f.id"
-          type="button"
-          class="fail__chip"
-          :aria-pressed="filter === f.id"
-          @click="setFilter(f.id)"
-        >
-          {{ f.label }}
-          <span v-if="f.id !== 'all'" class="fail__chip-count">{{ counts[f.id] }}</span>
-        </button>
+  <div v-if="view" ref="root" class="page__split fail" :class="{ 'page__split--stacked': narrow }">
+    <div class="fail__list">
+      <SegmentedControl
+        v-if="view.failures.length > 0"
+        :model-value="filter"
+        class="fail__filters"
+        label="Filtrer les échecs"
+        :options="options"
+        @update:model-value="setFilter"
+      />
+      <p v-if="!view.execution" class="page__muted">
+        Aucune exécution terminée sur cet environnement.
+      </p>
+      <p v-else-if="rows.length === 0" class="page__muted">Aucun échec dans ce filtre.</p>
+      <div v-else class="page__card">
+        <table class="page__table" aria-label="Tests en échec">
+          <thead>
+            <tr>
+              <th scope="col">Test</th>
+              <th scope="col">Catégorie</th>
+              <th scope="col">{{ range }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="r in rows"
+              :key="r.path"
+              class="fail__row"
+              :class="{ 'fail__row--selected': selected?.path === r.path }"
+              :aria-selected="selected?.path === r.path"
+              @click="choose(r.path)"
+            >
+              <th scope="row">
+                <div class="fail__test">
+                  <button type="button" class="fail__name" @click.stop="choose(r.path)">
+                    {{ r.name }}
+                  </button>
+                  <span v-if="r.anomaly" class="fail__id">{{ r.anomaly }}</span>
+                  <span class="fail__muted fail__cause">{{ r.cause }}</span>
+                </div>
+              </th>
+              <td>
+                {{ CATEGORY_LABELS[r.category] }}
+                <span v-if="r.recategorized" class="fail__muted">· changée</span>
+              </td>
+              <td>
+                <span class="fail__marks">
+                  <span
+                    v-for="h in oldestFirst(r)"
+                    :key="h.number"
+                    class="fail__mark"
+                    :class="`fail__mark--${h.outcome ?? 'none'}`"
+                    :title="`E${h.number} : ${h.outcome ? OUTCOME_LABELS[h.outcome] : 'non joué'}`"
+                  >
+                    {{ outcomeMark(h.outcome) }}
+                  </span>
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
-    <p v-if="!view.execution" class="fail__muted">
-      Aucune exécution terminée sur cet environnement.
-    </p>
-    <p v-else-if="rows.length === 0" class="fail__muted">Aucun échec dans ce filtre.</p>
-    <div v-else class="fail__body">
-      <table class="fail__table" aria-label="Tests en échec">
-        <thead>
-          <tr>
-            <th scope="col">Test</th>
-            <th scope="col">Catégorie</th>
-            <th scope="col">{{ range }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="r in rows"
-            :key="r.path"
-            class="fail__row"
-            :class="{ 'fail__row--selected': selected?.path === r.path }"
-            :aria-selected="selected?.path === r.path"
-            @click="choose(r.path)"
-          >
-            <th scope="row" class="fail__cell">
-              <div class="fail__test">
-                <button type="button" class="fail__name" @click.stop="choose(r.path)">
-                  {{ r.name }}
-                </button>
-                <span v-if="r.anomaly" class="fail__id">{{ r.anomaly }}</span>
-                <span class="fail__muted fail__cause">{{ r.cause }}</span>
-              </div>
-            </th>
-            <td>
-              {{ CATEGORY_LABELS[r.category] }}
-              <span v-if="r.recategorized" class="fail__muted">· changée</span>
-            </td>
-            <td>
-              <span class="fail__marks">
-                <span
-                  v-for="h in oldestFirst(r)"
-                  :key="h.number"
-                  class="fail__mark"
-                  :class="`fail__mark--${h.outcome ?? 'none'}`"
-                  :title="`E${h.number} : ${h.outcome ? OUTCOME_LABELS[h.outcome] : 'non joué'}`"
-                >
-                  {{ outcomeMark(h.outcome) }}
-                </span>
-              </span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
 
-      <aside v-if="selected" class="fail__detail" aria-labelledby="fail-detail-name">
-        <p class="fail__eyebrow">{{ failureHeading(selected) }}</p>
-        <h3 id="fail-detail-name" class="fail__detail-name">{{ selected.name }}</h3>
-        <dl class="fail__facts">
-          <div v-if="selected.step">
-            <dt>Étape</dt>
-            <dd>{{ selected.step }}</dd>
-          </div>
-          <div>
-            <dt>Cause</dt>
-            <dd>{{ selected.cause }}</dd>
-          </div>
-          <div v-if="selected.covers.length > 0">
-            <dt>Couvre</dt>
-            <dd>{{ selected.covers.join(" · ") }}</dd>
-          </div>
-          <div v-if="selected.endpoint">
-            <dt>Endpoint</dt>
-            <dd>{{ selected.endpoint }}</dd>
-          </div>
-        </dl>
-        <h4 class="fail__eyebrow">Historique dans la campagne</h4>
-        <ul class="fail__history">
-          <li v-for="h in selected.history" :key="h.number">
-            <span
-              class="fail__mark"
-              :class="`fail__mark--${h.outcome ?? 'none'}`"
-              aria-hidden="true"
-            >
-              {{ outcomeMark(h.outcome) }}
-            </span>
-            <span class="fail__id">E{{ h.number }}</span>
-            <span>{{ dayTime(h.started) }}</span>
-            <span class="fail__muted">
-              {{ h.outcome ? OUTCOME_LABELS[h.outcome] : "non joué" }} ·
-              {{ durationText(h.durationMs) }}
-            </span>
-          </li>
-        </ul>
-        <div class="fail__actions">
-          <BaseButton @click="openTest(selected)">Ouvrir le test</BaseButton>
-          <BaseMenu
-            :items="categoryItems"
-            label="Changer la catégorie"
-            align="end"
-            @select="setCategory"
-          >
-            <template #trigger="{ attrs }">
-              <button type="button" class="fail__menu" v-bind="attrs">
-                Changer la catégorie <span aria-hidden="true">▾</span>
-              </button>
-            </template>
-          </BaseMenu>
-          <BaseButton
-            v-if="selected.anomaly"
-            variant="link"
-            @click="guard(() => anomalies.openAnomaly(projectId, selected!.anomaly!))"
-          >
-            Voir {{ selected.anomaly }}
-          </BaseButton>
+    <aside v-if="selected" class="page__side fail__detail" aria-labelledby="fail-detail-name">
+      <p class="fail__eyebrow">{{ failureHeading(selected) }}</p>
+      <h3 id="fail-detail-name" class="fail__detail-name">{{ selected.name }}</h3>
+      <dl class="fail__facts">
+        <div v-if="selected.step">
+          <dt>Étape</dt>
+          <dd>{{ selected.step }}</dd>
         </div>
-      </aside>
-    </div>
-  </template>
+        <div>
+          <dt>Cause</dt>
+          <dd>{{ selected.cause }}</dd>
+        </div>
+        <div v-if="selected.covers.length > 0">
+          <dt>Couvre</dt>
+          <dd>{{ selected.covers.join(" · ") }}</dd>
+        </div>
+        <div v-if="selected.endpoint">
+          <dt>Endpoint</dt>
+          <dd>{{ selected.endpoint }}</dd>
+        </div>
+      </dl>
+      <h4 class="page__part">Historique dans la campagne</h4>
+      <ul class="fail__history">
+        <li v-for="h in selected.history" :key="h.number">
+          <span class="fail__mark" :class="`fail__mark--${h.outcome ?? 'none'}`" aria-hidden="true">
+            {{ outcomeMark(h.outcome) }}
+          </span>
+          <span class="fail__id">E{{ h.number }}</span>
+          <span>{{ dayTime(h.started) }}</span>
+          <span class="fail__muted">
+            {{ h.outcome ? OUTCOME_LABELS[h.outcome] : "non joué" }} ·
+            {{ durationText(h.durationMs) }}
+          </span>
+        </li>
+      </ul>
+      <div class="fail__actions">
+        <BaseButton @click="openTest(selected)">Ouvrir le test</BaseButton>
+        <MenuButton label="Changer la catégorie" :items="categoryItems" @select="setCategory" />
+        <BaseButton
+          v-if="selected.anomaly"
+          variant="link"
+          @click="guard(() => anomalies.openAnomaly(projectId, selected!.anomaly!))"
+        >
+          Voir {{ selected.anomaly }}
+        </BaseButton>
+      </div>
+    </aside>
+  </div>
 </template>
 
 <style scoped>
-.fail__head {
+.fail__list {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem 1.25rem;
+  overflow: auto;
 }
 
-.fail__title {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
+.fail__list > * {
+  flex: none;
 }
 
 .fail__filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-
-.fail__chip {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-size: var(--text-small);
-  color: var(--color-text);
-  background-color: var(--color-surface);
-  cursor: pointer;
-}
-
-.fail__chip[aria-pressed="true"] {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent-soft);
-}
-
-.fail__chip-count {
-  color: var(--color-muted);
+  align-self: flex-start;
 }
 
 .fail__muted {
   margin: 0;
   font-size: var(--text-small);
   font-weight: 400;
-  color: var(--color-muted);
-}
-
-.fail__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
-  gap: 1rem;
-  align-items: start;
-}
-
-.fail__table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.fail__table th,
-.fail__table td {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-  vertical-align: top;
-}
-
-.fail__table thead th {
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
   color: var(--color-muted);
 }
 
@@ -319,10 +251,6 @@ function oldestFirst(row: FailureRow) {
   background-color: var(--color-accent-soft);
 }
 
-.fail__cell {
-  font-weight: 400;
-}
-
 .fail__test {
   display: flex;
   flex-wrap: wrap;
@@ -332,7 +260,7 @@ function oldestFirst(row: FailureRow) {
 }
 
 .fail__name {
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   font: inherit;
@@ -375,16 +303,6 @@ function oldestFirst(row: FailureRow) {
 .fail__mark--failed {
   color: var(--color-danger);
   background-color: var(--color-danger-soft);
-}
-
-.fail__detail {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface);
 }
 
 .fail__eyebrow {
@@ -443,27 +361,5 @@ function oldestFirst(row: FailureRow) {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-.fail__menu {
-  min-height: var(--control-md);
-  padding: 0 0.75rem;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
-  cursor: pointer;
-}
-
-.fail__menu:hover,
-.fail__menu[aria-expanded="true"] {
-  background-color: var(--color-chip);
-}
-
-@media (width < 60rem) {
-  .fail__body {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

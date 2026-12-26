@@ -64,19 +64,25 @@ describe("nature SQL du catalogue (NA1, 2.1-a ter)", () => {
   it("une requête SQL collée est reconnue et s'exécute : lignes reçues", async () => {
     await start();
     await type("SELECT status, total FROM orders WHERE id = :id");
-    expect(page().get(".try__note").text()).toBe("Reconnu : une requête sur une base de données.");
+    expect(page().get(".try__status").text()).toBe(
+      "Reconnu : une requête sur une base de données.",
+    );
     expect(page().get(".try__nature").attributes("aria-label")).toBe(
       "Nature de l'étape : SQL, reconnue",
     );
-    expect(page().get(".try__form .button--primary").text()).toBe("Exécuter");
+    // MB8 : le même mot pour toutes les natures ; un choix sans autre réponse n'est pas demandé.
+    expect(page().get(".try__form .button--primary").text()).toBe("Essayer");
+    expect(page().find('.nature-form [role="radiogroup"]').exists()).toBe(false);
     // R6 : le mot de passe est masqué.
     const password = page()
       .findAll(".nature-form input")
       .find((i) => i.attributes("type") === "password");
     expect(password).toBeDefined();
-    expect(page().get(".nature-form__origin").text()).toContain(
-      "Vient du catalogue des étapes (Arnod, 0.8.1, moteur WASM isolé)",
+    // R8 : l'origine est derrière « ? » ; ce que devient l'essai reste écrit.
+    expect(page().get(".try .help__text").text()).toContain(
+      "SQL vient du catalogue des étapes (Arnod, 0.8.1, moteur WASM isolé).",
     );
+    expect(page().get(".try__note").text()).toContain("L'essai n'est pas gardé");
     await fill("Connexion", "recette-db:5432/boutique");
     await fill("Utilisateur", "recette");
     await fill("Paramètres", ":id = 42");

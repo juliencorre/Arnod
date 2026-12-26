@@ -1,13 +1,18 @@
 <script setup lang="ts">
 /**
- * Anomalies d'un projet (6.4-b, V7 lot E1) : par produit, version et environnement, repris de
- * l'exécution qui les a révélées. Les versions du produit avec leurs ouvertes et clôturées, les
- * environnements, puis le tableau filtré par statut ; une ligne ouvre l'anomalie (6.4-c).
+ * Anomalies d'un projet (6.4-b, V7 lot E1), sous la barre commune : toutes, ou celles d'une version.
+ * Les versions du produit avec leurs ouvertes et clôturées, puis deux choix, l'environnement et le
+ * statut, et le tableau ; une ligne ouvre l'anomalie (6.4-c). L'outil du fabricant est sous « ⋯ ».
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, useId, watch } from "vue";
 
-import BaseButton from "@/components/ui/BaseButton.vue";
+import BarFact from "@/components/ui/BarFact.vue";
+import type { MenuItem } from "@/components/ui/menu";
+import PageBar from "@/components/ui/PageBar.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
+import StateTag from "@/components/ui/StateTag.vue";
 import { useGuard } from "@/composables/useGuard";
+import { usePageCrumbs } from "@/composables/usePageCrumbs";
 import {
   age,
   CYCLE,
@@ -18,9 +23,9 @@ import {
   SEVERITY_LABELS,
   shortDate,
   STATUS_LABELS,
+  STATUS_TONES,
   type AnomalyFilter,
 } from "@/lib/anomalies";
-import { onTablistKeydown } from "@/lib/tablist";
 import { useAnomaliesStore } from "@/stores/anomalies";
 
 const props = defineProps<{
@@ -31,328 +36,253 @@ const props = defineProps<{
 
 const anomalies = useAnomaliesStore();
 const guard = useGuard();
-const filter = ref<AnomalyFilter>("open");
+const pageCrumbs = usePageCrumbs();
+const ids = { title: useId() };
+
 const view = computed(() => anomalies.lists[props.projectId] ?? null);
-const crumbs = computed(() =>
-  anomalies.crumbs({
-    kind: "anomalies",
-    projectId: props.projectId,
-    version: props.version,
-    environment: props.environment,
-  }),
+const product = computed(() =>
+  (view.value?.products ?? []).find((p) => p.versions.some((v) => v.id === props.version)),
 );
+const current = computed(() => product.value?.versions.find((v) => v.id === props.version));
 /** Le produit de la version montrée, sinon tous les produits qui ont des anomalies. */
 const products = computed(() => {
+  if (product.value) return [product.value];
   const all = view.value?.products ?? [];
-  if (props.version === null) return all.filter((p) => p.versions.some((v) => v.open + v.closed));
-  return all.filter((p) => p.versions.some((v) => v.id === props.version));
+  return all.filter((p) => p.versions.some((v) => v.open + v.closed > 0));
 });
-const current = computed(() =>
-  (view.value?.products ?? []).flatMap((p) => p.versions).find((v) => v.id === props.version),
+
+// --- Choix du tableau ---------------------------------------------------------------------------
+
+/** « Tous » : vide, un environnement a toujours un nom. */
+const ALL = "";
+const environment = ref(props.environment ?? ALL);
+watch(
+  () => props.environment,
+  (chosen) => {
+    environment.value = chosen ?? ALL;
+  },
 );
-/** Environnements et leurs ouvertes : ceux de la version, sinon de tout le projet. */
-const environments = computed(() => {
-  if (current.value) return current.value.environments;
-  const list = view.value?.anomalies ?? [];
-  return (view.value?.environments ?? []).map((name) => ({
-    name,
-    open: list.filter((a) => a.environment === name && matches(a, "open")).length,
-  }));
-});
+const filter = ref<AnomalyFilter>("open");
+
+const ofVersion = computed(() => scoped(view.value?.anomalies ?? [], props.version, null));
 const inScope = computed(() =>
-  scoped(view.value?.anomalies ?? [], props.version, props.environment),
+  scoped(view.value?.anomalies ?? [], props.version, environment.value || null),
 );
 const rows = computed(() => inScope.value.filter((a) => matches(a, filter.value)));
-const counts = computed(() =>
-  Object.fromEntries(
-    FILTERS.map((f) => [f.id, inScope.value.filter((a) => matches(a, f.id)).length]),
-  ),
+const openCount = computed(() => inScope.value.filter((a) => matches(a, "open")).length);
+
+/** Environnements et leurs ouvertes : ceux de la version, sinon de tout le projet. */
+const environments = computed(() => {
+  const names = current.value?.environments.map((e) => e.name) ?? view.value?.environments ?? [];
+  const open = ofVersion.value.filter((a) => matches(a, "open"));
+  return [
+    { id: ALL, label: "Tous", count: open.length },
+    ...names.map((name) => ({
+      id: name,
+      label: name,
+      count: open.filter((a) => a.environment === name).length,
+    })),
+  ];
+});
+const filters = computed(() =>
+  FILTERS.map((f) => ({
+    ...f,
+    count: f.id === "all" ? undefined : inScope.value.filter((a) => matches(a, f.id)).length,
+  })),
 );
-const cycle = CYCLE.map((s) => STATUS_LABELS[s]).join(" → ");
 
 onMounted(() => {
   guard(() => anomalies.load(props.projectId));
   void anomalies.loadTracker(props.projectId).catch(() => undefined);
 });
 
-/** « Jira · acme.atlassian.net · projet BOUT » une fois l'outil relié (6.4-f). */
-const trackerLine = computed(() => {
-  const name = anomalies.trackerName(props.projectId);
-  const t = anomalies.trackerOf(props.projectId);
-  return name && t ? `${name} · ${t.label}` : null;
+// --- Barre --------------------------------------------------------------------------------------
+
+const title = computed(() =>
+  product.value && current.value ? `${product.value.name} ${current.value.number}` : "Anomalies",
+);
+const crumbs = computed(() =>
+  props.version === null
+    ? [pageCrumbs.ofProject(props.projectId)]
+    : [
+        pageCrumbs.ofPage(
+          "Anomalies",
+          { kind: "anomalies", projectId: props.projectId, version: null, environment: null },
+          "Toutes les anomalies",
+        ),
+      ],
+);
+const openLine = computed(() => {
+  const n = openCount.value;
+  return n === 0 ? "aucune ouverte" : `${String(n)} ouverte${n > 1 ? "s" : ""}`;
 });
 
-function openTracker(): void {
-  guard(() => anomalies.openTracker(props.projectId));
-}
+/** « Jira · acme.atlassian.net · projet BOUT » une fois l'outil relié (6.4-f). */
+const menu = computed<MenuItem[]>(() => {
+  const name = anomalies.trackerName(props.projectId);
+  const tracker = anomalies.trackerOf(props.projectId);
+  return name && tracker
+    ? [{ id: "tracker", label: "Outil du fabricant…", hint: `${name} · ${tracker.label}` }]
+    : [{ id: "tracker", label: "Relier l'outil du fabricant…" }];
+});
+const cycle = CYCLE.map((s) => STATUS_LABELS[s]).join(" → ");
 
 function showVersion(version: string): void {
   guard(() => anomalies.openList(props.projectId, version, null, true));
 }
 
-function showEnvironment(name: string): void {
-  const env = props.environment === name ? null : name;
-  guard(() => anomalies.openList(props.projectId, props.version, env, true));
+function openAnomaly(id: string): void {
+  guard(() => anomalies.openAnomaly(props.projectId, id));
 }
 </script>
 
 <template>
-  <div class="anl">
-    <div class="anl__top">
-      <p class="anl__crumbs">{{ crumbs.join(" / ") }}</p>
-      <span class="anl__tracker">
-        <span v-if="trackerLine" class="anl__muted">{{ trackerLine }}</span>
-        <BaseButton @click="openTracker">
-          {{ trackerLine ? "Outil du fabricant…" : "Relier l'outil du fabricant…" }}
-        </BaseButton>
-      </span>
-    </div>
-    <template v-if="view">
+  <section class="page anl" :aria-labelledby="ids.title">
+    <PageBar
+      :title-id="ids.title"
+      :title="title"
+      :crumbs="crumbs"
+      :menu="menu"
+      menu-label="Actions sur les anomalies"
+      help-label="Aide sur les anomalies"
+      @menu="guard(() => anomalies.openTracker(projectId))"
+    >
+      <template v-if="view" #facts>
+        <BarFact :tone="openCount > 0 ? 'ko' : 'muted'" :text="openLine" />
+      </template>
+      <template #help>
+        <p>
+          Une anomalie se crée depuis une assertion en échec, par « Créer une anomalie » : elle en
+          reprend la version, l'environnement et la réponse reçue.
+        </p>
+        <p>Cycle : {{ cycle }}, ou Rejetée.</p>
+      </template>
+    </PageBar>
+
+    <div v-if="view" class="page__body">
       <section v-for="p in products" :key="p.id" class="anl__product">
-        <h2 class="anl__title">
-          {{ p.name }} <span class="anl__muted">anomalies par version</span>
-        </h2>
+        <h3 v-if="products.length > 1" class="page__part">{{ p.name }}</h3>
         <ul class="anl__versions" :aria-label="`Versions de ${p.name}`">
           <li v-for="v in p.versions" :key="v.id">
             <button
               type="button"
-              class="anl__version"
+              class="page__card anl__version"
               :class="{ 'anl__version--on': v.id === version }"
               :aria-current="v.id === version ? 'true' : undefined"
               @click="showVersion(v.id)"
             >
-              <span class="anl__number">{{ v.number }}</span>
-              <span class="anl__muted">{{ openClosed(v.open, v.closed) }}</span>
+              <span class="page__chip">{{ v.number }}</span>
+              <span :class="{ anl__open: v.open > 0 }">{{ openClosed(v.open, v.closed) }}</span>
             </button>
           </li>
         </ul>
       </section>
 
-      <ul v-if="environments.length > 0" class="anl__envs" aria-label="Environnements">
-        <li v-for="e in environments" :key="e.name">
-          <button
-            type="button"
-            class="anl__env"
-            :class="{ 'anl__env--on': e.name === environment }"
-            :aria-pressed="e.name === environment"
-            @click="showEnvironment(e.name)"
-          >
-            {{ e.name }} · {{ e.open }}
-          </button>
-        </li>
-      </ul>
+      <template v-if="view.anomalies.length > 0">
+        <SegmentedControl
+          v-if="environments.length > 1"
+          v-model="environment"
+          class="anl__choice"
+          label="Environnement"
+          :options="environments"
+        />
+        <SegmentedControl
+          v-model="filter"
+          class="anl__choice"
+          label="Statut des anomalies"
+          :options="filters"
+        />
+      </template>
 
-      <div
-        class="anl__filters"
-        role="tablist"
-        aria-label="Statut des anomalies"
-        @keydown="onTablistKeydown"
-      >
-        <button
-          v-for="f in FILTERS"
-          :key="f.id"
-          type="button"
-          role="tab"
-          class="anl__filter"
-          :aria-selected="filter === f.id"
-          :tabindex="filter === f.id ? 0 : -1"
-          @click="filter = f.id"
-        >
-          {{ f.label }}
-          <span v-if="f.id !== 'all'" class="anl__muted">{{ counts[f.id] }}</span>
-        </button>
+      <div v-if="rows.length > 0" class="page__card">
+        <table class="page__table anl__table" aria-label="Anomalies">
+          <thead>
+            <tr>
+              <th scope="col">ID</th>
+              <th scope="col">Anomalie</th>
+              <th scope="col">Test</th>
+              <th scope="col">Le</th>
+              <th scope="col">Gravité</th>
+              <th scope="col">Statut</th>
+              <th scope="col">Âge</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="a in rows" :key="a.id" class="anl__row" @click="openAnomaly(a.id)">
+              <td>
+                <button type="button" class="link anl__id" @click.stop="openAnomaly(a.id)">
+                  {{ a.id }}
+                </button>
+              </td>
+              <td>{{ a.title }}</td>
+              <td class="anl__quiet">{{ a.test }}</td>
+              <td class="anl__quiet anl__date">{{ shortDate(a.executedAt) }}</td>
+              <td :class="`anl__severity--${a.severity}`">{{ SEVERITY_LABELS[a.severity] }}</td>
+              <td><StateTag :label="STATUS_LABELS[a.status]" :tone="STATUS_TONES[a.status]" /></td>
+              <td class="anl__quiet">{{ age(a.createdAt) }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-
-      <table v-if="rows.length > 0" class="anl__table" aria-label="Anomalies">
-        <thead>
-          <tr>
-            <th scope="col">ID</th>
-            <th scope="col">Anomalie</th>
-            <th scope="col">Test</th>
-            <th scope="col">Le</th>
-            <th scope="col">Gravité</th>
-            <th scope="col">Statut</th>
-            <th scope="col">Âge</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="a in rows"
-            :key="a.id"
-            class="anl__row"
-            @click="guard(() => anomalies.openAnomaly(projectId, a.id))"
-          >
-            <td class="anl__id">
-              <button
-                type="button"
-                class="anl__open"
-                @click.stop="guard(() => anomalies.openAnomaly(projectId, a.id))"
-              >
-                {{ a.id }}
-              </button>
-            </td>
-            <td>{{ a.title }}</td>
-            <td class="anl__muted">{{ a.test }}</td>
-            <td class="anl__muted anl__mono">{{ shortDate(a.executedAt) }}</td>
-            <td :class="`anl__severity--${a.severity}`">{{ SEVERITY_LABELS[a.severity] }}</td>
-            <td>
-              <span class="anl__status" :class="`anl__status--${a.status}`">
-                {{ STATUS_LABELS[a.status] }}
-              </span>
-            </td>
-            <td class="anl__muted">{{ age(a.createdAt) }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="anl__muted">
-        Aucune anomalie ici. Une anomalie se crée depuis une assertion en échec, par « Créer une
+      <p v-else-if="view.anomalies.length > 0" class="page__muted">Aucune anomalie ici.</p>
+      <p v-else class="page__muted">
+        Aucune anomalie. Une anomalie se crée depuis une assertion en échec, par « Créer une
         anomalie ».
       </p>
-      <p class="anl__muted">Cycle : {{ cycle }} ou Rejetée</p>
-      <p v-for="p in view.problems" :key="p" class="anl__problem" role="alert">{{ p }}</p>
-    </template>
-  </div>
+      <p v-for="p in view.problems" :key="p" class="page__error" role="alert">{{ p }}</p>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-.anl {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-  padding: 1rem 1.25rem;
-  overflow: auto;
-}
-
-.anl__top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.anl__tracker {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.anl__crumbs,
-.anl__muted {
-  margin: 0;
-  font-size: var(--text-small);
-  font-weight: 400;
-  color: var(--color-muted);
-}
-
 .anl__product {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-}
-
-.anl__title {
-  display: flex;
-  align-items: baseline;
   gap: 0.5rem;
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
 }
 
-.anl__versions,
-.anl__envs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
+.anl__versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.anl__version,
-.anl__env {
+.anl__version {
   display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  width: 100%;
+  min-height: var(--control-lg);
+  padding: 0.25rem 0.75rem;
+  text-align: left;
+  color: var(--color-muted);
   cursor: pointer;
 }
 
-.anl__env {
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
+.anl__version:hover {
+  border-color: var(--color-border-strong);
 }
 
-.anl__version--on,
-.anl__env--on {
+.anl__version--on {
   border-color: var(--color-accent);
   background-color: var(--color-accent-soft);
 }
 
-.anl__number {
-  font-weight: 600;
+.anl__version:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
-.anl__filters {
-  display: flex;
-  gap: 0.25rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.anl__filter {
-  display: flex;
-  align-items: baseline;
-  gap: 0.375rem;
-  min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  font: inherit;
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.anl__filter[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
+.anl__open {
   color: var(--color-text);
 }
 
-.anl__version:focus-visible,
-.anl__env:focus-visible,
-.anl__filter:focus-visible,
-.anl__open:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
-}
-
-.anl__table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.anl__table th {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  text-align: left;
-  color: var(--color-muted);
-}
-
-.anl__table td {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
+.anl__choice {
+  align-self: flex-start;
 }
 
 .anl__row {
@@ -360,58 +290,21 @@ function showEnvironment(name: string): void {
 }
 
 .anl__row:hover {
-  background: var(--tree-hover);
+  background-color: var(--tree-hover);
 }
 
-.anl__open {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  font: inherit;
+.anl__id,
+.anl__date {
   font-family: var(--font-mono);
-  color: var(--color-link);
-  background: none;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
-.anl__mono {
-  font-family: var(--font-mono);
+.anl__quiet {
+  color: var(--color-muted);
 }
 
 .anl__severity--blocking,
 .anl__severity--major {
-  color: var(--color-danger);
-}
-
-.anl__status {
-  padding: 0.0625rem 0.5rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
-  white-space: nowrap;
-  color: var(--color-muted);
-  background-color: var(--color-chip);
-}
-
-.anl__status--created,
-.anl__status--acknowledged {
-  color: var(--color-danger);
-  background-color: var(--color-danger-soft);
-}
-
-.anl__status--inProgress,
-.anl__status--toVerify {
-  color: var(--color-text);
-  background-color: var(--color-accent-soft);
-}
-
-.anl__status--closed {
-  color: var(--color-success);
-  background-color: var(--color-success-soft);
-}
-
-.anl__problem {
-  margin: 0;
-  font-size: var(--text-small);
   color: var(--color-danger);
 }
 </style>

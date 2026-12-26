@@ -84,22 +84,19 @@ describe("Préférences → Apparence (1.6-f)", () => {
     let core: FakeCore;
     ({ app, core } = await openProject());
     await openSection(app, "Apparence");
-    const themes = app.findAll(".appearance__theme");
+    const themes = app.findAll<HTMLInputElement>('.appearance input[type="radio"]');
     expect(
-      themes.map((t) =>
-        t
-          .findAll("span")
-          .map((part) => part.text())
-          .join(" "),
-      ),
-    ).toEqual(["Comme le système clair en ce moment", "Clair", "Sombre"]);
-    await themes[2]?.get("input").trigger("change");
+      app
+        .findAll(".appearance .choice-group__answer")
+        .map((t) => t.findAll(".choice-group__text > span").map((part) => part.text())),
+    ).toEqual([["Comme le système", "clair en ce moment"], ["Clair"], ["Sombre"]]);
+    await themes[2]?.trigger("change");
     await flushPromises();
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(core.interface.appearance.theme).toBe("dark");
-    expect(app.get(".appearance__theme--on").text()).toBe("Sombre");
+    expect(themes.map((t) => t.element.checked)).toEqual([false, false, true]);
 
-    await themes[0]?.get("input").trigger("change");
+    await themes[0]?.trigger("change");
     await flushPromises();
     expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(core.interface.appearance.theme).toBe("system");

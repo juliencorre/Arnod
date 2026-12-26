@@ -12,6 +12,7 @@ import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import SectionHeading from "@/components/ui/SectionHeading.vue";
 import { useGuard } from "@/composables/useGuard";
+import { countLabel } from "@/lib/format";
 import { useCampaignsStore } from "@/stores/campaigns";
 
 const props = defineProps<{ projectId: string; projectName: string }>();
@@ -110,11 +111,12 @@ defineExpose({ newValidation });
           <button
             type="button"
             class="camps__row camps__row--validation"
-            :aria-label="`Validation de ${v.productName} ${v.versionNumber}, ${STATES[v.state]}`"
+            :aria-label="`Validation de ${v.productName} ${v.versionNumber}, ${countLabel(v.campaigns.length, 'campagne', 'campagnes')}, ${STATES[v.state]}`"
             @click="guard(() => campaigns.openValidation(projectId, v.version, true))"
             @dblclick="guard(() => campaigns.openValidation(projectId, v.version))"
           >
             <span class="camps__name">{{ v.productName }} {{ v.versionNumber }}</span>
+            {{ " " }}
             <span class="camps__count">{{ v.campaigns.length }}</span>
           </button>
         </li>
@@ -136,12 +138,13 @@ defineExpose({ newValidation });
         <button
           type="button"
           class="camps__row camps__row--plan"
-          :aria-label="`Plan de test ${p.name}, ${p.tests} tests`"
+          :aria-label="`Plan de test ${p.name}, ${countLabel(p.tests, 'test', 'tests')}`"
           @click="guard(() => campaigns.openPlan(projectId, p.id, true))"
           @dblclick="guard(() => campaigns.openPlan(projectId, p.id))"
         >
           <span class="camps__mark" aria-hidden="true">☰</span>
           <span class="camps__name">{{ p.name }}</span>
+          {{ " " }}
           <span class="camps__count">{{ p.tests }}</span>
         </button>
       </li>
@@ -158,8 +161,8 @@ defineExpose({ newValidation });
 .camps__tool {
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
@@ -214,8 +217,8 @@ defineExpose({ newValidation });
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   margin-left: calc((var(--tree-lead) - 1.5rem) / 2);
   padding: 0;
   border: 0;
@@ -230,7 +233,7 @@ defineExpose({ newValidation });
   align-items: center;
   gap: var(--tree-gap);
   width: 100%;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0 var(--tree-pad) 0
     calc(var(--tree-pad) + var(--tree-indent) * 2 + var(--tree-lead) + var(--tree-gap));
   border: 0;

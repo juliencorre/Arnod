@@ -41,7 +41,7 @@ const items = computed<MenuItem[]>(() => [
   { id: "duplicate", label: "Dupliquer" },
   // Lot J (4.1-g).
   { id: "copy-move", label: "Copier ou déplacer…" },
-  { id: "delete", label: "Mettre à la corbeille", tone: "danger", separatorBefore: true },
+  { id: "delete", label: "Supprimer", tone: "danger", separatorBefore: true },
 ]);
 
 /** Montrée par l'onglet actif de cette fenêtre : le sien, ou la page de son contrat. */
@@ -94,6 +94,7 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
       >
         <span v-if="showMethod" class="linked__method">{{ request.method }}</span>
         <span v-else class="linked__lead linked__link" aria-hidden="true">↳</span>
+        {{ " " }}
         <span v-title-if-cut class="linked__name">{{ request.name }}</span>
         <span class="linked__end">
           <span v-if="dirty" class="linked__dirty" title="Modifiée, non enregistrée">●</span>
@@ -150,7 +151,7 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
   align-items: center;
   gap: var(--tree-gap);
   min-width: 0;
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0;
   border: 0;
   background: none;
@@ -202,11 +203,11 @@ const status = computed(() => workbench.statuses[props.projectId]?.[props.reques
 }
 
 .linked__dirty {
-  font-size: 0.625rem; /* impeccable-disable-line design-system-font-size: glyphe ● de modification (exception R1 à R8) */
-  color: var(--color-accent);
+  font-size: var(--text-caption);
 }
 
 .linked__more {
+  height: var(--control-xs);
   border: 0;
   background: none;
   padding: 0.125rem 0.5rem;

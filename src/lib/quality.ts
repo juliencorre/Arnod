@@ -55,6 +55,6 @@ export function barShare(f: FolderQuality, index: number): number {
 }
 
 /** Les tests triés par note, la plus basse d'abord (« Trier par note »). */
-export function byScore(tests: TestQuality[]): TestQuality[] {
+export function sortedByScore(tests: TestQuality[]): TestQuality[] {
   return [...tests].sort((a, b) => a.score - b.score || a.name.localeCompare(b.name));
 }

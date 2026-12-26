@@ -187,27 +187,12 @@ defineExpose({
   flex: 1;
   min-width: 0;
   min-height: var(--control-sm);
-  box-sizing: border-box;
   padding: 0.3125rem 2rem 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
   font: var(--text-body) var(--font-mono);
-  color: var(--color-text);
-  background: var(--color-surface);
 }
 
 .filter__input::placeholder {
   color: var(--color-subtle);
-}
-
-.filter__input:focus-visible {
-  border-color: var(--color-accent);
-  outline: 2px solid var(--color-focus);
-  outline-offset: -1px;
-}
-
-.filter__input[aria-invalid="true"] {
-  border-color: var(--color-danger);
 }
 
 /* × dans le champ : vide et ferme le filtre (cible de 24 px). */
@@ -217,8 +202,8 @@ defineExpose({
   right: 0.25rem;
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-md);
@@ -264,8 +249,8 @@ defineExpose({
 
 .filter__step {
   flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-md);

@@ -16,6 +16,7 @@ import {
   percentText,
 } from "@/lib/dashboard";
 
+import { cssValue } from "../css";
 import { boutiqueAnomalies } from "../fakeAnomalies";
 import { boutiqueCampaigns } from "../fakeCampaigns";
 import type { FakeCore } from "../fakeCore";
@@ -107,11 +108,23 @@ describe("Tableau de bord (6.7, 6.5-b bis)", () => {
     expect(app.get(".prods__event").text()).toContain("Complète · Recette fonctionnelle · E3");
   });
 
+  it("un libellé de version long élargit sa colonne, sans recouvrir le taux de réussite", () => {
+    const file = "src/components/dashboard/DashboardProducts.vue";
+    expect(cssValue(file, ".prods__versions", "grid-template-columns")).toBe(
+      "minmax(2.5rem, auto) 1fr auto",
+    );
+    for (const row of [".prods__versions > li", ".prods__version"]) {
+      expect(cssValue(file, row, "grid-template-columns")).toBe("subgrid");
+    }
+  });
+
   it("TB2 : un produit par version, fil d'Ariane (6.7-b)", async () => {
     const { app } = await open();
     await openBoard(app);
-    await click(app, ".prods__link", "Voir ›");
-    expect(app.get(".prod__title").text()).toBe("Boutique");
+    expect(app.get(".board .page-bar__title").text()).toBe("Tableau de bord");
+    expect(app.get(".board .page-bar__crumbs").text()).toBe("boutique-tests ›");
+    await click(app, ".prods__open", "Voir ›");
+    expect(app.get(".board .page-bar__title").text()).toBe("Boutique");
     expect(app.findAll(".prod__chart")).toHaveLength(3);
     const rows = app.findAll(".prod__row");
     expect(rows.map((r) => r.get(".prod__number").text())).toEqual(["v3", "v2", "v1"]);
@@ -121,8 +134,7 @@ describe("Tableau de bord (6.7, 6.5-b bis)", () => {
       "✕Recette fonctionnelle : en échec",
       "○Pré-production : à lancer",
     ]);
-    expect(app.get(".board__crumbs").text()).toContain("Tableau de bord/Boutique");
-    await click(app, ".board__crumb", "Tableau de bord");
+    await click(app, ".page-bar__crumb--link", "Tableau de bord");
     expect(app.findAll(".prods__card")).toHaveLength(3);
   });
 
@@ -130,7 +142,9 @@ describe("Tableau de bord (6.7, 6.5-b bis)", () => {
     const { app } = await open();
     await openBoard(app);
     await click(app, ".prods__version", "v3");
-    expect(app.get(".ver__title").text()).toBe("Boutique v3");
+    expect(app.get(".board .page-bar__title").text()).toBe("v3");
+    expect(app.get(".board .page-bar__crumbs").text()).toBe("Tableau de bord ›Boutique ›");
+    expect(app.get(".board .fact").text()).toBe("en cours");
     expect(app.get(".ver__donut").text()).toContain("89 %");
     expect(app.get(".ver__donut").text()).toContain("16 / 18");
     expect(app.findAll(".ver__bar-item").map((b) => b.get(".ver__bar-label").text())).toEqual([
@@ -147,7 +161,7 @@ describe("Tableau de bord (6.7, 6.5-b bis)", () => {
     // Les critères de sortie viennent du lot A.
     expect(app.findAll(".ver__criterion").length).toBeGreaterThan(0);
     // Un autre environnement : rien d'exécuté.
-    const select = app.get<HTMLSelectElement>("#dashboard-env");
+    const select = app.get<HTMLSelectElement>('[aria-label="Environnement"]');
     select.element.value = "Local";
     await select.trigger("change");
     await flushPromises();
@@ -159,16 +173,17 @@ describe("Tableau de bord (6.7, 6.5-b bis)", () => {
     await openBoard(app);
     await click(app, ".prods__version", "v3");
     await click(app, ".ver__link", "Voir les échecs");
-    expect(app.get(".fail__title").text()).toBe("Échecs · 2");
+    expect(app.get(".board .page-bar__title").text()).toBe("Échecs");
+    expect(app.findAll(".board .fact").map((f) => f.text())).toEqual(["✕ 2 en échec", RECETTE]);
     expect(app.findAll(".fail__row")).toHaveLength(2);
     expect(app.get(".fail__detail").text()).toContain("Créer une commande");
-    await click(app, ".fail__chip", "Instables");
+    await click(app, ".fail__filters label", "Instables");
     expect(app.findAll(".fail__row").map((r) => r.get(".fail__name").text())).toEqual([
       "Rembourser",
     ]);
     expect(app.get(".fail__detail").text()).toContain("Rembourser");
-    await click(app, ".fail__chip", "Toutes");
-    await click(app, ".fail__menu", "Changer la catégorie");
+    await click(app, ".fail__filters label", "Tous");
+    await click(app, ".menu-button", "Changer la catégorie");
     await click(app, '[role="menuitemradio"]', "Environnement");
     expect(
       core.dashboard.changed[`${BOUTIQUE_TESTS}::boutique-v3::Commandes/Créer une commande`],
@@ -177,12 +192,13 @@ describe("Tableau de bord (6.7, 6.5-b bis)", () => {
     expect(app.get(".fail__row").text()).toContain("changée");
   });
 
-  it("TB5 : « Exporter ▾ » exporte le niveau affiché", async () => {
+  it("TB5 : « Exporter », sous « ⋯ », écrit le niveau affiché", async () => {
     const { app, core } = await open();
     await openBoard(app);
     await click(app, ".prods__version", "v3");
-    await click(app, ".board__export", "Exporter");
-    await click(app, '[role="menuitem"]', "PDF");
+    await click(app, ".board .page-bar__more", "⋯");
+    await click(app, '[role="menuitem"]', "Exporter");
+    await click(app, '.menu__list--sub [role="menuitem"]', "PDF");
     expect(core.dashboard.exported).toEqual([
       {
         target: { level: "version", version: "boutique-v3", environment: RECETTE, failures: false },

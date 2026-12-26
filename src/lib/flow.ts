@@ -57,6 +57,32 @@ export const KIND_HINTS: Record<StepKind, string> = {
   manual: "Une personne agit et répond",
 };
 
+/**
+ * Aide d'une étape, derrière le « ? » de son panneau (docs/plan-meme-barre.md, R8) : ce que ses champs
+ * ne disent pas ; `null` quand ils suffisent.
+ */
+export function stepHelp(step: FlowStep): string | null {
+  switch (step.kind) {
+    case "condition":
+      return "La condition est lue sur la dernière réponse ; vars.nom lit une variable du test.";
+    case "wait":
+      return "La condition est lue sur la réponse à chaque essai ; vars.nom lit une variable du test.";
+    case "script":
+      // Un script repris de SoapUI n'est pas encore joué : sa réécriture se propose dans la page.
+      return step.rewrite ? null : "Le script s'exécute sans disque ni réseau, 2 s au plus.";
+    case "test":
+      return "Le test est joué tel quel, avec les variables de celui-ci ; ce qu'il extrait passe à la suite.";
+    case "nature":
+      return "Les {{variables}} du test et de l'environnement sont remplacées avant l'exécution.";
+    case "ui":
+      return "Les actions sont jouées dans le navigateur du poste (Edge, Chrome ou Chromium) ; une capture est gardée à chacune, sur ce poste.";
+    case "manual":
+      return "À l'exécution, la personne répond Réussi, Échec ou Bloqué, avec un commentaire si besoin. Le test attend sa réponse ; les autres tests du run continuent.";
+    default:
+      return null;
+  }
+}
+
 /** Famille de couleur d'une nature (jetons `--color-family-*`). */
 export const KIND_FAMILY: Record<StepKind, string> = {
   request: "calls",

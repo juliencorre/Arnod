@@ -177,11 +177,10 @@ const listStyle = computed(() =>
       class="graphql__text graphql__text--query"
       spellcheck="false"
       autocomplete="off"
-      role="combobox"
       aria-label="Requête GraphQL"
       aria-autocomplete="list"
-      :aria-expanded="suggestions.length > 0"
-      :aria-controls="listId"
+      aria-haspopup="listbox"
+      :aria-controls="suggestions.length > 0 ? listId : undefined"
       :aria-activedescendant="activeDescendant"
       :aria-describedby="schemaId"
       @input="ask"
@@ -213,7 +212,7 @@ const listStyle = computed(() =>
       </li>
     </ul>
 
-    <label class="graphql__label" :for="variablesId">Variables</label>
+    <label class="caption graphql__label" :for="variablesId">Variables</label>
     <textarea
       :id="variablesId"
       v-model="body.variables"
@@ -271,10 +270,6 @@ const listStyle = computed(() =>
 
 .graphql__label {
   margin-top: 0.25rem;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
 }
 
 .graphql__list {

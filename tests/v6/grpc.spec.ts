@@ -68,7 +68,7 @@ describe("nature gRPC du catalogue (NA4, essai depuis l'accueil)", () => {
 
   it("« grpc:// » est reconnu et ouvre le formulaire de l'appel", async () => {
     await start();
-    expect(page().get(".try__note").text()).toContain("gRPC");
+    expect(page().get(".try__status").text()).toContain("gRPC");
     expect(labels()).toEqual(["Fichier .proto", "Méthode", "Message", "Métadonnées", "Délai"]);
   });
 

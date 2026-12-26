@@ -142,7 +142,7 @@ async function submit(start: boolean): Promise<void> {
         <input :id="ids.name" v-model="name" type="text" autocomplete="off" />
       </div>
       <template v-if="proposal">
-        <p class="new-mock__label">
+        <p class="field-label">
           Endpoints simulés · {{ proposal.endpoints.length }} / {{ proposal.endpoints.length }}
         </p>
         <ul class="new-mock__endpoints" aria-label="Endpoints simulés">
@@ -198,13 +198,6 @@ async function submit(start: boolean): Promise<void> {
 
 .new-mock__field--wide {
   flex: 1;
-}
-
-.new-mock__field label,
-.new-mock__label {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .new-mock__port {

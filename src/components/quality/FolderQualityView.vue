@@ -1,32 +1,33 @@
 <script setup lang="ts">
 /**
  * Notes des tests d'un dossier (docs/plan-v9.md, lot B, NQ2, 4.11-b) : chaque test avec sa note
- * et ce qu'il reste à reprendre, la moyenne et la répartition de A à E. Un clic ouvre le test.
+ * et ce qu'il reste à reprendre, et la répartition de A à E. Un clic ouvre le test. La moyenne et
+ * l'ordre sont au bout des onglets du dossier.
  */
-import { computed, onMounted, ref, useId, watch } from "vue";
+import { computed, onMounted, useId, watch } from "vue";
 
-import BaseButton from "@/components/ui/BaseButton.vue";
 import { useGuard } from "@/composables/useGuard";
-import { GRADES, barShare, belowC, byScore, folderSummary, scoreText } from "@/lib/quality";
+import { GRADES, barShare, belowC, scoreText, sortedByScore } from "@/lib/quality";
 import { useQualityStore } from "@/stores/quality";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
 
-const props = defineProps<{ projectId: string; path: string }>();
+const props = defineProps<{
+  projectId: string;
+  path: string;
+  /** La note la plus basse d'abord ; sinon l'ordre du dossier. */
+  byScore: boolean;
+}>();
 const quality = useQualityStore();
 const windows = useWindowsStore();
 const workbench = useWorkbenchStore();
 const guard = useGuard();
-const titleId = useId();
 const chartId = useId();
-
-/** « Trier par note » : la plus basse d'abord ; sinon l'ordre du dossier. */
-const sorted = ref(false);
 
 const f = computed(() => quality.folderOf(props.projectId, props.path));
 const rows = computed(() => {
   const tests = f.value?.tests ?? [];
-  return sorted.value ? byScore(tests) : tests;
+  return props.byScore ? sortedByScore(tests) : tests;
 });
 
 function load(): void {
@@ -41,143 +42,104 @@ function open(path: string): void {
 </script>
 
 <template>
-  <section v-if="f" class="fq" :aria-labelledby="titleId">
-    <div class="fq__head">
-      <p :id="titleId" class="fq__summary">{{ folderSummary(f) }}</p>
-      <span class="fq__spacer" />
-      <BaseButton v-if="f.tests.length > 1" :aria-pressed="sorted" @click="sorted = !sorted">
-        {{ sorted ? "Ordre du dossier" : "Trier par note" }}
-      </BaseButton>
+  <div v-if="f && f.tests.length > 0" class="fq">
+    <div class="page__card fq__list">
+      <table class="page__table fq__table" aria-label="Note de chaque test">
+        <thead>
+          <tr>
+            <th scope="col">Tests</th>
+            <th scope="col" class="fq__grade-col">Note</th>
+            <th scope="col">Points</th>
+            <th scope="col">À reprendre</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="t in rows" :key="t.path" class="fq__row">
+            <th scope="row">
+              <button type="button" class="fq__open" @click="open(t.path)">{{ t.name }}</button>
+            </th>
+            <td class="fq__grade">{{ t.grade }}</td>
+            <td class="fq__muted fq__points">{{ scoreText(t.score) }}</td>
+            <td class="fq__muted">{{ t.lost || "—" }}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
-    <div v-if="f.tests.length > 0" class="fq__body">
-      <div class="fq__card">
-        <table class="fq__table">
-          <thead>
-            <tr>
-              <th scope="col">Tests</th>
-              <th scope="col" class="fq__grade-col">Note</th>
-              <th scope="col">Points</th>
-              <th scope="col">À reprendre</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="t in rows" :key="t.path" class="fq__row">
-              <th scope="row" class="fq__name">
-                <button type="button" class="fq__open" @click="open(t.path)">{{ t.name }}</button>
-              </th>
-              <td class="fq__grade">{{ t.grade }}</td>
-              <td class="fq__muted fq__points">{{ scoreText(t.score) }}</td>
-              <td class="fq__muted">{{ t.lost || "—" }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <figure class="fq__card fq__chart" :aria-labelledby="chartId">
-        <figcaption :id="chartId" class="fq__label">Répartition</figcaption>
-        <ol class="fq__bars">
-          <li v-for="(g, i) in GRADES" :key="g" class="fq__bar">
-            <span
-              class="fq__fill"
-              :class="`fq__fill--${g}`"
-              :style="{ height: `${String(Math.max(barShare(f, i) * 100, 2))}%` }"
-              aria-hidden="true"
-            />
-            <span class="fq__bar-label"
-              >{{ g }}<span class="visually-hidden"> : {{ f.distribution[i] ?? 0 }}</span></span
-            >
-          </li>
-        </ol>
-        <p v-if="belowC(f)" class="fq__muted fq__note">{{ belowC(f) }}</p>
-      </figure>
-    </div>
-  </section>
+    <figure class="page__card fq__chart" :aria-labelledby="chartId">
+      <figcaption :id="chartId" class="fq__label">Répartition</figcaption>
+      <ol class="fq__bars">
+        <li v-for="(g, i) in GRADES" :key="g" class="fq__bar">
+          <span
+            class="fq__fill"
+            :class="`fq__fill--${g}`"
+            :style="{ height: `${String(Math.max(barShare(f, i) * 100, 2))}%` }"
+            aria-hidden="true"
+          />
+          <span class="fq__bar-label"
+            >{{ g }}<span class="visually-hidden"> : {{ f.distribution[i] ?? 0 }}</span></span
+          >
+        </li>
+      </ol>
+      <p v-if="belowC(f)" class="fq__muted fq__note">{{ belowC(f) }}</p>
+    </figure>
+  </div>
 </template>
 
 <style scoped>
 .fq {
   display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.75rem 1.25rem 1rem;
-}
-
-.fq__head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.fq__summary,
-.fq__muted {
-  margin: 0;
-  color: var(--color-muted);
-}
-
-.fq__spacer {
-  flex: 1;
-}
-
-.fq__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 18rem;
+  flex-wrap: wrap;
   gap: 1rem;
-  align-items: start;
+  align-items: flex-start;
 }
 
-.fq__card {
+/* La répartition à côté du tableau, ou dessous quand il n'a plus sa largeur utile. */
+.fq__list {
+  flex: 1000 1 24rem;
+  min-width: 0;
+}
+
+.fq__chart {
+  flex: 1 1 18rem;
+  min-width: 0;
   margin: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface);
-  overflow: hidden;
-}
-
-.fq__table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.fq__table thead th,
-.fq__label {
-  height: var(--control-lg);
-  padding: 0 1rem;
-  font-size: var(--text-small);
-  font-weight: 600;
-  text-align: left;
-  color: var(--color-muted);
-  background-color: var(--color-chip);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.fq__label {
-  display: flex;
-  align-items: center;
-}
-
-.fq__row td,
-.fq__row th {
-  height: 2.5rem;
-  padding: 0 1rem;
-  text-align: left;
-  border-top: 1px solid var(--color-border);
-}
-
-.fq__name {
-  font-weight: 400;
 }
 
 .fq__open {
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
-  background: none;
+  border-radius: var(--radius-sm);
   color: var(--color-text);
-  font: inherit;
+  background: none;
   text-align: left;
   cursor: pointer;
 }
 
 .fq__open:hover {
   text-decoration: underline;
+}
+
+.fq__open:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.fq__muted {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.fq__label {
+  display: flex;
+  align-items: center;
+  height: var(--control-lg);
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-muted);
+  background-color: var(--color-chip);
 }
 
 .fq__grade {

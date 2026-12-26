@@ -9,6 +9,8 @@ import { computed, ref, useId, watch } from "vue";
 
 import CertificateCard from "@/components/preferences/CertificateCard.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import type { ChoiceOption } from "@/components/ui/choice";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import { useNetworkStore } from "@/stores/network";
 import { useToastStore } from "@/stores/toasts";
 import type { ProxyMode } from "@/types/ipc";
@@ -85,11 +87,11 @@ function choose(next: ProxyMode): void {
   void persist();
 }
 
-const MODES: { id: ProxyMode; label: string }[] = [
-  { id: "system", label: "Celui du système" },
-  { id: "none", label: "Aucun" },
-  { id: "manual", label: "Manuel" },
-];
+const modes = computed<ChoiceOption<ProxyMode>[]>(() => [
+  { id: "system", label: "Celui du système", hint: detected.value },
+  { id: "none", label: "Aucun", hint: "Connexion directe." },
+  { id: "manual", label: "Manuel", hint: "Adresse, exceptions et identifiants." },
+]);
 
 async function add(): Promise<void> {
   try {
@@ -124,23 +126,14 @@ async function remove(fingerprint: string, subject: string): Promise<void> {
     <section class="network__block" aria-labelledby="network-proxy">
       <h3 id="network-proxy" class="network__title">Réseau</h3>
       <p class="network__hint">Réglages de ce poste ; rien n'est partagé avec l'équipe.</p>
-      <fieldset class="network__group">
-        <legend class="network__legend">Proxy</legend>
-        <label v-for="m in MODES" :key="m.id" class="network__choice">
-          <input
-            type="radio"
-            :name="ids.proxy"
-            :value="m.id"
-            :checked="mode === m.id"
-            @change="choose(m.id)"
-          />
-          <span>
-            <span class="network__choice-label">{{ m.label }}</span>
-            <span v-if="m.id === 'system'" class="network__detail">{{ detected }}</span>
-            <span v-else-if="m.id === 'none'" class="network__detail">Connexion directe.</span>
-            <span v-else class="network__detail">Adresse, exceptions et identifiants.</span>
-          </span>
-        </label>
+      <div class="network__group">
+        <ChoiceGroup
+          title
+          label="Proxy"
+          :options="modes"
+          :model-value="mode"
+          @update:model-value="choose"
+        />
         <div v-if="mode === 'manual'" class="network__manual">
           <label :for="ids.url">Adresse</label>
           <input
@@ -178,9 +171,9 @@ async function remove(fingerprint: string, subject: string): Promise<void> {
             @change="persist(true)"
           />
         </div>
-      </fieldset>
+      </div>
       <div class="network__group">
-        <span class="network__legend">Délais</span>
+        <span class="field-label field-label--title network__legend">Délais</span>
         <p class="network__delay">
           <label :for="ids.timeout">Connexion</label>
           <input
@@ -202,7 +195,7 @@ async function remove(fingerprint: string, subject: string): Promise<void> {
       <h3 id="network-certs" class="network__title">Certificats</h3>
       <p class="network__hint">Autorités reconnues pour vérifier les serveurs.</p>
       <div class="network__group">
-        <span class="network__legend">Autorités racines</span>
+        <span class="field-label field-label--title network__legend">Autorités racines</span>
         <p class="network__line">
           <strong>Celles du système</strong>
           <span class="network__detail">
@@ -294,22 +287,8 @@ async function remove(fingerprint: string, subject: string): Promise<void> {
 
 .network__legend {
   margin-bottom: 0.25rem;
-  padding: 0;
-  font-weight: 600;
 }
 
-.network__choice {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-  cursor: pointer;
-}
-
-.network__choice input {
-  margin-top: 0.15rem;
-}
-
-.network__choice-label,
 .network__detail {
   display: block;
 }
@@ -325,18 +304,6 @@ async function remove(fingerprint: string, subject: string): Promise<void> {
   align-items: center;
   gap: 0.5rem 0.75rem;
   margin-left: 1.5rem;
-}
-
-.network__manual input,
-.network__seconds {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
 }
 
 .network__manual input:focus-visible,
@@ -382,7 +349,6 @@ async function remove(fingerprint: string, subject: string): Promise<void> {
 
 .network__add {
   align-self: flex-start;
-  padding: 0;
 }
 
 .network__verify {

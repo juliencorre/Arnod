@@ -220,7 +220,7 @@ const actionItems = computed<MenuItem[]>(() => {
     { id: "manage", label: "Gérer les workspaces…", separatorBefore: true },
     {
       id: "delete",
-      label: `Supprimer « ${workspace.name} »`,
+      label: "Supprimer",
       hint: `Les projets restent dans « ${ALL_PROJECTS} ».`,
       tone: "danger",
       shortcut: "Suppr",
@@ -706,7 +706,7 @@ onBeforeUnmount(() => {
 
 .switcher__check {
   flex: none;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-success);
 }
 
@@ -773,7 +773,7 @@ onBeforeUnmount(() => {
   height: 0;
 }
 
-/* Le menu d'actions porte des libellés longs (« Supprimer « … » » et son explication). */
+/* Le menu d'actions porte l'explication de « Supprimer », plus longue que les libellés. */
 .switcher__context :deep(.menu__popover) {
   min-width: 19rem;
 }

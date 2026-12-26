@@ -140,9 +140,8 @@ describe("écran du run (AM30, 5.2-e et 5.2-f)", () => {
     await flushPromises();
     await click(app, '[role="menuitem"]', "Exécuter le test");
     const run = app.get(".run");
-    expect(run.get(".run__title").text()).toBe(
-      "Référentiel de tests / Clients / Dernière exécution",
-    );
+    expect(run.get(".page-bar__crumbs").text()).toBe("Clients ›");
+    expect(run.get(".page-bar__title").text()).toBe("Run #1");
     expect(run.get(".run__meta").text()).toMatch(/ · (aujourd'hui \d\d:\d\d|\d+ \S+ \d\d:\d\d)$/);
     const retry = run.findAll("button").find((b) => b.text() === "Relancer les échecs");
     expect(retry?.classes()).toContain("button--primary");

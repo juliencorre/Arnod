@@ -685,7 +685,7 @@ async function ouvrirSchema(g: Gestes): Promise<void> {
   await ouvrirProjet(g);
   await g.cliquer('[role="treeitem"]', "parcours-achat");
   await g.attendre(100);
-  await g.cliquer(".test__more");
+  await g.cliquer(".test__bar .page-bar__more");
   await g.cliquer('[role="menuitem"]', "Voir en schéma");
   await g.attendre(150);
 }
@@ -932,7 +932,7 @@ const LOT_E: Record<string, Scenario> = {
     setup: parcoursAchat,
     play: async (g) => {
       await ouvrirSchema(g);
-      await g.cliquer('.node[aria-label*="Créer une commande"]');
+      await g.cliquer(".node", "Créer une commande");
       await g.attendre(150);
     },
   },
@@ -1023,7 +1023,7 @@ const LOT_E: Record<string, Scenario> = {
     },
     play: async (g) => {
       await ouvrirSchema(g);
-      await g.cliquer('.node[aria-label*="Pour chaque article"]');
+      await g.cliquer(".node", "Pour chaque article");
       await g.attendre(150);
     },
   },
@@ -1291,6 +1291,24 @@ export const SCENARIOS: Record<string, Scenario> = {
       await g.cliquer(".workspace-home__more");
     },
   },
+  "1.1-d": {
+    description: "« Gérer les workspaces » (1.1-d)",
+    setup: boutique,
+    play: async (g) => {
+      await g.cliquer(".switcher__trigger");
+      await g.cliquer(".switcher__popover button, .switcher__popover [role='menuitem']", "Gérer");
+      await g.attendre(50);
+    },
+  },
+  "1.1-e": {
+    description: "« Tous les projets » (1.1-e)",
+    setup: cartes,
+    play: async (g) => {
+      await g.cliquer(".switcher__trigger");
+      await g.cliquer(".switcher__popover [role='menuitemradio']", "Tous les projets");
+      await g.attendre(50);
+    },
+  },
   "1.1-a-vide": {
     description: "Workspace sans projet (1.1-a)",
     setup: () => {
@@ -1360,10 +1378,10 @@ export const SCENARIOS: Record<string, Scenario> = {
         '.nature-form input[placeholder="{{dbHost}}:5432/boutique"]',
         "recette-db:5432/boutique",
       );
-      await g.saisir(".nature-form__field:nth-child(3) input", "recette");
+      await g.saisir(".nature-form__field:nth-child(2) input", "recette");
       await g.saisir('.nature-form input[type="password"]', "motdepasse");
       await g.saisir(".nature-form textarea", ":id = 42");
-      await g.cliquer(".try__form .button--primary", "Exécuter");
+      await g.cliquer(".try__form .button--primary", "Essayer");
       await g.attendre(200);
     },
   },
@@ -1376,13 +1394,13 @@ export const SCENARIOS: Record<string, Scenario> = {
       await g.cliquer(".try__nature");
       await g.cliquer('[role="menuitemradio"]', "Kafka");
       await g.saisir(".try__input", "orders.paid");
-      await g.cliquer(".segmented__option", "Début du topic");
+      await g.cliquer(".nature-form .segments__item", "Début du topic");
       await g.saisir('.nature-form input[placeholder="{{kafkaBrokers}}"]', "kafka-recette:9092");
       await g.saisir(
         '.nature-form input[placeholder="value.status = PAID"]',
         "value.status = PAID",
       );
-      await g.cliquer(".try__form .button--primary", "Exécuter");
+      await g.cliquer(".try__form .button--primary", "Essayer");
       await g.attendre(200);
     },
   },
@@ -1405,7 +1423,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         '.nature-form textarea[placeholder="{ … }"]',
         '{ "sku": "A-1", "quantity": 2 }',
       );
-      await g.cliquer(".try__form .button--primary", "Appeler");
+      await g.cliquer(".try__form .button--primary", "Essayer");
       await g.attendre(200);
     },
   },
@@ -1417,7 +1435,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     play: async (g) => {
       await g.saisir(".try__input", "sftp://depot@sftp.recette.local/sortant/factures.csv");
       await g.saisir('.nature-form input[type="password"]', "motdepasse-de-test");
-      await g.cliquer(".try__form .button--primary", "Exécuter");
+      await g.cliquer(".try__form .button--primary", "Essayer");
       await g.attendre(200);
     },
   },
@@ -1427,11 +1445,11 @@ export const SCENARIOS: Record<string, Scenario> = {
     play: async (g) => {
       await g.cliquer(".try__nature");
       await g.cliquer('[role="menuitemradio"]', "Batch");
-      await g.cliquer(".segmented__option", "Un serveur SSH");
+      await g.cliquer(".nature-form .segments__item", "Un serveur SSH");
       await g.saisir(".try__input", "./facturation.sh --date 2026-12-08");
       await g.saisir('.nature-form input[placeholder="{{batchHost}}"]', "batch.recette.local");
       await g.saisir('.nature-form input[type="password"]', "motdepasse-de-test");
-      await g.cliquer(".try__form .button--primary", "Lancer");
+      await g.cliquer(".try__form .button--primary", "Essayer");
       await g.attendre(200);
     },
   },
@@ -1444,7 +1462,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       await g.cliquer(".try__nature");
       await g.cliquer('[role="menuitemradio"]', "Batch");
       await g.saisir(".try__input", "./facturation.sh --date 2026-12-08");
-      await g.cliquer(".try__form .button--primary", "Lancer");
+      await g.cliquer(".try__form .button--primary", "Essayer");
       await g.attendre(200);
     },
   },
@@ -1652,16 +1670,16 @@ Object.assign(SCENARIOS, {
   },
   "1.3-b": {
     description: "Trop d'onglets : le menu « +N » ouvert (1.3-b)",
-    setup: ongletsLotF,
+    setup: () => {
+      const core = ongletsLotF();
+      // Une étape s'ouvre dans la page de son test : des requêtes libres remplissent la barre.
+      for (const [index, name] of REQUETES_LIBRES.entries()) {
+        core.workbench.requests.set(`libre-${String(index)}.yml`, newRequest(name));
+      }
+      return core;
+    },
     play: async (g: Gestes) => {
-      await ouvrirOngletsLotF(g, [
-        "Créer un client",
-        "Santé",
-        "Lire une commande",
-        "Changer le statut",
-        "Annuler une commande",
-        "Lister les clients",
-      ]);
+      await ouvrirOngletsLotF(g, ["Créer un client", "Santé", ...REQUETES_LIBRES]);
       await g.cliquer('[role="treeitem"]', "Lister les commandes");
       await g.attendre(150);
       await g.cliquer(".zone__more");
@@ -1780,6 +1798,16 @@ function ongletsLotF(): FakeCore {
   });
   return core;
 }
+
+/** Requêtes sans test : chacune a son onglet (1.3-b). */
+const REQUETES_LIBRES = [
+  "Lister les produits",
+  "Lire un produit",
+  "Rafraîchir le jeton",
+  "Suivre un colis",
+  "Lire un panier",
+  "Vider un panier",
+];
 
 /** Lot F : ouvre le projet puis ces requêtes en onglets permanents (double-clic). */
 async function ouvrirOngletsLotF(g: Gestes, noms: string[]): Promise<void> {
@@ -1940,7 +1968,8 @@ Object.assign(SCENARIOS, {
       await g.cliquer('[role="menuitem"]', "Gérer les environnements…");
       await g.attendre(150);
       await g.cliquer(".envs__item", "Recette fabricant");
-      await g.cliquer(".envs button", "+ Variable locale");
+      await g.cliquer('[aria-label="Ajouter une autre variable"]');
+      await g.cliquer('[role="menuitem"]', "+ Variable locale");
       await g.attendre(150);
     },
   },
@@ -2374,8 +2403,9 @@ Object.assign(SCENARIOS, {
     play: async (g: Gestes) => {
       await ouvrirProjet(g);
       await g.cliquer('[role="treeitem"]', "Créer une commande");
-      await g.cliquer(".tag__add");
-      await g.saisir(".tag__input", "no");
+      await g.cliquer(".editor__menu");
+      await g.cliquer('[role="menuitem"]', "Étiquettes…");
+      await g.saisir(".editor .tag__input", "no");
       await g.attendre(150);
     },
   },
@@ -2919,6 +2949,60 @@ Object.assign(SCENARIOS, {
   },
 } satisfies Record<string, Scenario>);
 
+/** « v2 » et ses propriétés, dont on fait un template (4.8). */
+function dossierAvecProprietes(): FakeCore {
+  const core = dossierV2();
+  core.workbench.folderVars.set("commandes/v2", [
+    ["montant", "129.90"],
+    ["devise", "EUR"],
+  ]);
+  return core;
+}
+
+async function ouvrirCreationTemplate(g: Gestes): Promise<void> {
+  await ouvrirV2(g);
+  await g.cliquer('.folder [aria-label="Actions du dossier v2"]');
+  await g.cliquer('[role="menuitem"]', "Créer un template de ce dossier");
+  await g.attendre(150);
+}
+
+async function creerTemplate(g: Gestes): Promise<void> {
+  await ouvrirCreationTemplate(g);
+  await g.cliquer(".tpl button", "Créer le template");
+  await g.attendre(200);
+}
+
+Object.assign(SCENARIOS, {
+  "4.8-a": {
+    description: "Propriétés d'un dossier, avec leur origine (4.8-a)",
+    setup: dossierAvecProprietes,
+    play: async (g: Gestes) => {
+      await ouvrirV2(g);
+      await g.cliquer(".folder__view", "Propriétés");
+      await g.attendre(100);
+    },
+  },
+  "4.8-b": {
+    description: "Créer un template d'un dossier : paramètres détectés (4.8-b)",
+    setup: dossierAvecProprietes,
+    play: ouvrirCreationTemplate,
+  },
+  "4.8-c": {
+    description: "Un template : paramètres, contenu, utilisations (4.8-c)",
+    setup: dossierAvecProprietes,
+    play: creerTemplate,
+  },
+  "4.8-d": {
+    description: "Une utilisation : valeurs des paramètres et leur origine (4.8-d)",
+    setup: dossierAvecProprietes,
+    play: async (g: Gestes) => {
+      await creerTemplate(g);
+      await g.cliquer('[role="treeitem"][data-path="commandes/v2"]');
+      await g.attendre(150);
+    },
+  },
+} satisfies Record<string, Scenario>);
+
 /** Étude des parcours (4.7-a) : onglet « Données » choisi, le cas choisi dans la zone du résultat. */
 Object.assign(SCENARIOS, {
   "4.7-a": {
@@ -3174,7 +3258,7 @@ async function ouvrirContratCommandes(g: Gestes): Promise<void> {
 
 /** Commande du « ⋯ » de la page d'un contrat (3.1-e ter). */
 async function actionContrat(g: Gestes, action: string): Promise<void> {
-  await g.cliquer(".contract-bar__more");
+  await g.cliquer(".contract-bar .page-bar__more");
   await g.cliquer('[role="menuitem"]', action);
 }
 
@@ -3235,7 +3319,7 @@ Object.assign(SCENARIOS, {
       await ouvrirContratCommandes(g);
       await g.cliquer(".contract-bar__run");
       await g.attendre(200);
-      await g.cliquer(".contract-bar__more");
+      await g.cliquer(".contract-bar .page-bar__more");
     },
   },
   "3.1-e-quater": {
@@ -3616,6 +3700,13 @@ function catalogue(): FakeCore {
   return core;
 }
 
+/** Ctrl+K, « > cata » : la commande « Catalogue des étapes » (4.4-a). */
+async function chercherCatalogue(g: Gestes): Promise<void> {
+  await g.touche("k", { code: "KeyK", ctrlKey: true });
+  await g.saisir(".palette__input", "> cata");
+  await g.attendre(100);
+}
+
 function paiements(options: { running?: boolean; mock?: boolean } = {}): FakeCore {
   const core = boutique();
   seedPaiements(core.mocks, core.contracts, BOUTIQUE_TESTS, options);
@@ -3695,7 +3786,7 @@ Object.assign(SCENARIOS, {
     setup: () => paiements({ running: true }),
     play: async (g: Gestes) => {
       await ouvrirMock(g, "Journal");
-      await g.cliquer(".journal__chip", "Sans endpoint");
+      await g.cliquer(".journal__filters label", "Sans endpoint");
       await g.cliquer(".journal__actions button", "Ajouter cet endpoint au contrat");
       await g.attendre(150);
     },
@@ -3710,11 +3801,11 @@ Object.assign(SCENARIOS, {
     },
   },
   "4.4-a": {
-    description: "Barre d'état : « Catalogue · 3 nouveautés » (4.4-a)",
+    description: "Ctrl+K, « > cata » : « Catalogue des étapes », 3 nouveautés (4.4-a)",
     setup: () => catalogue(),
     play: async (g: Gestes) => {
       await ouvrirProjet(g);
-      await g.attendre(150);
+      await chercherCatalogue(g);
     },
   },
   "4.4-b": {
@@ -3725,7 +3816,7 @@ Object.assign(SCENARIOS, {
       await ouvrirProjet(g);
       await g.cliquer('[role="treeitem"]', "Paiements");
       await g.attendre(200);
-      await g.cliquer(".add__other");
+      await g.cliquer(".split__other");
       await g.attendre(200);
     },
   },
@@ -3734,7 +3825,8 @@ Object.assign(SCENARIOS, {
     setup: () => catalogue(),
     play: async (g: Gestes) => {
       await ouvrirProjet(g);
-      await g.cliquer(".statusbar button", "Catalogue ·");
+      await chercherCatalogue(g);
+      await g.cliquer(".palette__hit");
       await g.attendre(200);
     },
   },
@@ -3744,7 +3836,8 @@ Object.assign(SCENARIOS, {
     setup: () => catalogue(),
     play: async (g: Gestes) => {
       await ouvrirProjet(g);
-      await g.cliquer(".statusbar button", "Catalogue ·");
+      await chercherCatalogue(g);
+      await g.cliquer(".palette__hit");
       await g.attendre(150);
       await g.cliquer(".catalog__name", "Kafka");
       await g.attendre(150);
@@ -3789,7 +3882,7 @@ Object.assign(SCENARIOS, {
     setup: () => produits(),
     play: async (g: Gestes) => {
       await ouvrirProjet(g);
-      await g.cliquer(".products__row--version", "v3en cours");
+      await g.cliquer(".products__row--version", "v3");
       await g.attendre(250);
     },
   },
@@ -3800,7 +3893,7 @@ Object.assign(SCENARIOS, {
       await ouvrirProjet(g);
       await g.cliquer(".products__row--product", "Boutique");
       await g.attendre(150);
-      await g.cliquer(".product__head button", "+ Version");
+      await g.cliquer(".product .page-bar button", "+ Version");
       await g.attendre(200);
     },
   },
@@ -3847,7 +3940,7 @@ Object.assign(SCENARIOS, {
       await g.attendre(150);
       await g.cliquer(".reqtab__link--folder", "Fractionné");
       await g.attendre(150);
-      await g.cliquer(".reqtab__head button", "⋯");
+      await g.cliquer(".reqtab .page-bar button", "⋯");
       await g.attendre(150);
     },
   },
@@ -3859,9 +3952,9 @@ Object.assign(SCENARIOS, {
       await ouvrirProjet(g);
       await g.cliquer(".reqs__row--folder", "Paiement");
       await g.attendre(150);
-      await g.cliquer(".reqtab__head button", "+ Exigence");
+      await g.cliquer(".reqtab .page-bar button", "+ Exigence");
       await g.attendre(200);
-      await g.saisir(".reqform__title", "Prévenir avant chaque prélèvement");
+      await g.saisir(".req__entry", "Prévenir avant chaque prélèvement");
       await g.saisir(".reqform__criterion input", "E-mail trois jours avant le prélèvement");
       await g.attendre(150);
     },
@@ -3879,7 +3972,7 @@ Object.assign(SCENARIOS, {
     setup: () => exigences(),
     play: async (g: Gestes) => {
       await ouvrirExigence(g, "EX-PAI-012");
-      await g.cliquer(".req__head button", "⋯");
+      await g.cliquer(".req .page-bar button", "⋯");
       await g.attendre(150);
     },
   },
@@ -3888,7 +3981,7 @@ Object.assign(SCENARIOS, {
     setup: () => exigences(),
     play: async (g: Gestes) => {
       await ouvrirExigence(g, "EX-PAI-012");
-      await g.cliquer(".req__head button", "Modifier");
+      await g.cliquer(".req .page-bar button", "Modifier");
       await g.attendre(150);
       await g.saisir(
         ".reqform__criterion:nth-child(2) input",
@@ -3904,7 +3997,7 @@ Object.assign(SCENARIOS, {
     setup: () => exigences(),
     play: async (g: Gestes) => {
       await ouvrirExigence(g, "EX-PAI-012");
-      await g.cliquer(".req__head button", "⋯");
+      await g.cliquer(".req .page-bar button", "⋯");
       await g.attendre(150);
       await g.cliquer("[role='menuitem']", "Supprimer");
       await g.attendre(200);
@@ -3980,7 +4073,8 @@ Object.assign(SCENARIOS, {
       await ouvrirProjet(g);
       await g.cliquer(".reqs__row--all", "Toutes les exigences");
       await g.attendre(150);
-      await g.cliquer(".reqtab__head button", "Importer (CSV)");
+      await g.cliquer(".reqtab .page-bar button", "⋯");
+      await g.cliquer("[role='menuitem']", "Importer (CSV)");
       await g.attendre(250);
     },
   },
@@ -4019,7 +4113,7 @@ Object.assign(SCENARIOS, {
     setup: () => campagnes({ seed: false }),
     play: async (g: Gestes) => {
       await ouvrirProjet(g);
-      await g.cliquer('button[aria-label^="Plus de sections pour boutique-tests"]');
+      await g.cliquer('button[aria-label^="Plus,"]');
       await g.attendre(100);
       await g.cliquer('button[aria-label="Afficher Campagnes"]');
       await g.attendre(150);
@@ -4077,10 +4171,11 @@ Object.assign(SCENARIOS, {
     setup: () => campagnes(),
     play: async (g: Gestes) => {
       await ouvrirCampagne(g, "Complète");
-      await g.cliquer(".camp__head button", "Compte rendu");
+      await g.cliquer(".camp .page-bar button", "⋯");
+      await g.cliquer("[role='menuitem']", "Compte rendu");
       await g.attendre(250);
       await g.saisir(
-        ".camp__conclusion",
+        ".report__conclusion",
         "Passage en pré-production possible si la régression sur le remboursement est corrigée.",
       );
       await g.attendre(100);
@@ -4100,7 +4195,7 @@ Object.assign(SCENARIOS, {
     setup: () => campagnes({ hold: 4 }),
     play: async (g: Gestes) => {
       await ouvrirCampagne(g, "Complète");
-      await g.cliquer(".camp__head button", "▶ Lancer sur");
+      await g.cliquer(".camp .page-bar button", "▶ Lancer sur");
       await g.attendre(300);
     },
   },
@@ -4163,7 +4258,7 @@ Object.assign(SCENARIOS, {
     },
     play: async (g: Gestes) => {
       await ouvrirCampagne(g, "Complète");
-      await g.cliquer(".camp__head button", "▶ Lancer sur");
+      await g.cliquer(".camp .page-bar button", "▶ Lancer sur");
       await g.attendre(300);
     },
   },
@@ -4297,7 +4392,7 @@ async function ouvrirAnomalie(g: Gestes, id: string): Promise<void> {
   await ouvrirProjet(g);
   await g.cliquer(".anoms__row", "Boutique v3");
   await g.attendre(150);
-  await g.cliquer(".anl__open", id);
+  await g.cliquer(".anl__id", id);
   await g.attendre(200);
 }
 
@@ -4338,7 +4433,7 @@ Object.assign(SCENARIOS, {
       await ouvrirProjet(g);
       await g.cliquer(".anoms__row", "Boutique v3");
       await g.attendre(150);
-      await g.cliquer(".anl__env", "Recette fonctionnelle");
+      await g.cliquer(".anl [aria-label='Environnement'] input[value='Recette fonctionnelle']");
       await g.attendre(200);
     },
   },
@@ -4354,11 +4449,11 @@ Object.assign(SCENARIOS, {
     setup: () => anomalies({ status: "toVerify", replay: true }),
     play: async (g: Gestes) => {
       await ouvrirAnomalie(g, "ANO-0042");
-      await g.cliquer(".ano__actions button", "▶ Rejouer le test");
+      await g.cliquer(".ano .page-bar button", "▶ Rejouer le test");
       await g.attendre(250);
-      await g.saisir(".ano__close input[type='text']", "Boutique v3 · livraison 3.0.4");
+      await g.saisir(".closing input[type='text']", "Boutique v3 · livraison 3.0.4");
       await g.saisir(
-        ".ano__close textarea",
+        ".closing textarea",
         "Le contrôleur de création ajoute maintenant l'en-tête Location.",
       );
       await g.attendre(100);
@@ -4371,12 +4466,13 @@ Object.assign(SCENARIOS, {
       await ouvrirProjet(g);
       await g.cliquer(".anoms__row", "Boutique v3");
       await g.attendre(150);
-      await g.cliquer(".anl__tracker button", "Relier l'outil du fabricant");
+      await g.cliquer(".anl .page-bar button", "⋯");
+      await g.cliquer("[role='menuitem']", "Relier l'outil du fabricant");
       await g.attendre(200);
       await g.saisir("#tracker-dialog .trk__grid > input:nth-of-type(1)", "acme.atlassian.net");
       await g.saisir("#tracker-dialog .trk__grid > input:nth-of-type(2)", "BOUT");
       await g.saisir("#tracker-dialog .trk__grid > input:nth-of-type(3)", "recette@acme.fr");
-      await g.saisir("#tracker-dialog .trk__token input", "jeton-de-demonstration");
+      await g.saisir("#tracker-dialog .trk__grid > [type='password']", "jeton-de-demonstration");
       await g.attendre(100);
     },
   },
@@ -4401,7 +4497,7 @@ Object.assign(SCENARIOS, {
     setup: () => anomalies({ status: "toVerify", replay: false }),
     play: async (g: Gestes) => {
       await ouvrirAnomalie(g, "ANO-0042");
-      await g.cliquer(".ano__actions button", "▶ Rejouer le test");
+      await g.cliquer(".ano .page-bar button", "▶ Rejouer le test");
       await g.attendre(250);
     },
   },
@@ -4435,7 +4531,7 @@ async function ouvrirValidation(g: Gestes): Promise<void> {
 
 async function prononcer(g: Gestes): Promise<void> {
   await ouvrirValidation(g);
-  await g.cliquer(".exit button", "Prononcer la décision");
+  await g.cliquer(".val .page-bar button", "Prononcer la décision");
   await g.attendre(200);
   await g.saisir(
     "#decision-dialog textarea",
@@ -4485,7 +4581,7 @@ Object.assign(SCENARIOS, {
       await prononcer(g);
       await g.cliquer("dialog[open] button", "Produire le PV de recette");
       await g.attendre(250);
-      await g.cliquer(".pv button", "Rattacher le PV signé");
+      await g.cliquer(".pv .button--primary", "Rattacher le PV signé");
       await g.attendre(200);
       await g.cliquer(".camps__row--validation", "Boutique v3");
       await g.attendre(250);
@@ -4525,7 +4621,7 @@ Object.assign(SCENARIOS, {
     setup: () => tableauDeBord(),
     play: async (g: Gestes) => {
       await ouvrirTableau(g);
-      await g.cliquer(".prods__link", "Voir ›");
+      await g.cliquer(".prods__open", "Voir ›");
       await g.attendre(250);
     },
   },
@@ -4690,7 +4786,8 @@ Object.assign(SCENARIOS, {
     setup: () => agent(),
     play: async (g: Gestes) => {
       await ouvrirExigence(g, "EX-PAI-012");
-      await g.cliquer(".req__head button", "Générer des tests");
+      await g.cliquer(".req .page-bar button", "⋯");
+      await g.cliquer("[role='menuitem']", "Générer des tests");
       await g.attendre(250);
     },
   },
@@ -4756,7 +4853,7 @@ Object.assign(SCENARIOS, {
       await g.attendre(200);
       await g.cliquer(".fq__open", "Commander et payer");
       await g.attendre(200);
-      await g.cliquer(".test__more");
+      await g.cliquer(".test__bar .page-bar__more");
       await g.cliquer('[role="menuitem"]', "Qualité");
       await g.attendre(200);
     },
@@ -4876,7 +4973,7 @@ Object.assign(SCENARIOS, {
     setup: () => agent(),
     play: async (g: Gestes) => {
       await securite(g);
-      await g.cliquer(".sec__head button", "Lancer");
+      await g.cliquer(".sec .page-bar button", "Lancer");
       await g.attendre(250);
     },
   },
@@ -4903,7 +5000,7 @@ Object.assign(SCENARIOS, {
     setup: () => qualite(),
     play: async (g: Gestes) => {
       await charge(g);
-      await g.cliquer(".chg__head button", "Lancer la charge");
+      await g.cliquer(".chg .page-bar button", "Lancer la charge");
       await g.attendre(300);
     },
   },

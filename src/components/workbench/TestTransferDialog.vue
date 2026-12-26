@@ -214,7 +214,7 @@ async function submit(): Promise<void> {
     @close="emit('close')"
   >
     <form class="transfer" novalidate @submit.prevent="submit">
-      <label :for="ids.name" class="transfer__label">Nom du test</label>
+      <label :for="ids.name">Nom du test</label>
       <input
         :id="ids.name"
         v-model="name"
@@ -225,7 +225,7 @@ async function submit(): Promise<void> {
         :aria-invalid="error !== null"
         :aria-describedby="error ? ids.error : undefined"
       />
-      <span :id="ids.place" class="transfer__label">Ranger dans</span>
+      <span :id="ids.place" class="field-label">Ranger dans</span>
       <ChoiceList v-model="selected" :items="items" label="Ranger dans" />
       <div class="transfer__summary">
         <p>Repris tels quels : {{ taken }}</p>
@@ -256,28 +256,6 @@ async function submit(): Promise<void> {
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
-}
-
-/* Libellé d'un champ : texte secondaire, petite taille (composant Field, 2.2-b, 3.2-c). */
-.transfer__label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.transfer__input {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background-color: var(--color-surface);
-}
-
-.transfer__input:disabled {
-  color: var(--color-muted);
-  background-color: var(--color-chip);
 }
 
 .transfer__input:focus-visible {

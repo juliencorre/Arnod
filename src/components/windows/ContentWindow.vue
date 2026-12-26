@@ -127,6 +127,7 @@ watch(
       <BaseButton @click="drafts.reattach()">Rattacher</BaseButton>
     </header>
     <main class="content-window__main">
+      <h1 class="visually-hidden">{{ crumbs[0] ?? "Arnod" }}</h1>
       <ZoneArea />
     </main>
     <SharedDialogs />
@@ -173,34 +174,23 @@ watch(
 }
 
 .content-window__follow {
-  padding: 0.25rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--control-xs);
+  padding: 0 0.625rem;
+  border: 0;
   border-radius: var(--radius-pill);
   font: inherit;
   font-size: var(--text-small);
   font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-surface);
+  white-space: nowrap;
+  color: var(--color-link);
+  background: var(--color-accent-soft);
   cursor: pointer;
 }
 
-/* « Épinglée » : pastille accent doux avec ● (1.4-g, 1.4-h). */
-.content-window__follow[aria-pressed="false"] {
-  border-color: var(--color-accent);
-  color: var(--color-text);
-  background: var(--color-accent-soft);
-}
-
-.content-window__follow[aria-pressed="true"] {
-  border-color: var(--color-toast-bg);
-  color: var(--color-toast-text);
-  background: var(--color-toast-bg);
-}
-
 .content-window__follow--static {
-  border-color: var(--color-toast-bg);
-  color: var(--color-toast-text);
-  background: var(--color-toast-bg);
   cursor: default;
 }
 

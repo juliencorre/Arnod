@@ -104,7 +104,8 @@ const detachHover = ref(false);
 <template>
   <div class="shell">
     <div ref="body" class="shell__body" :class="{ 'shell__body--parting': detachHover }">
-      <template v-if="withSidebar">
+      <!-- La séparation règle la largeur de la barre latérale : elle est dans la même zone. -->
+      <aside v-if="withSidebar" class="shell__side" aria-label="Barre latérale">
         <div class="shell__sidebar" :style="{ width: `${width}px` }">
           <div class="shell__switcher">
             <WorkspaceSwitcher />
@@ -114,6 +115,7 @@ const detachHover = ref(false);
         <SplitHandle
           axis="row"
           class="shell__handle"
+          :container="body"
           :ratio="ratio"
           :min-first="200"
           :min-second="400"
@@ -136,7 +138,7 @@ const detachHover = ref(false);
             ⧉
           </button>
         </SplitHandle>
-      </template>
+      </aside>
       <div class="shell__column">
         <div v-if="!withSidebar" class="shell__switcher shell__switcher--top">
           <button
@@ -196,6 +198,12 @@ const detachHover = ref(false);
 .shell__body {
   display: flex;
   flex: 1;
+  min-height: 0;
+}
+
+.shell__side {
+  display: flex;
+  flex: none;
   min-height: 0;
 }
 
@@ -271,8 +279,8 @@ const detachHover = ref(false);
   display: grid;
   flex: none;
   place-items: center;
-  width: 1.625rem;
-  height: 1.625rem;
+  width: var(--control-sm);
+  height: var(--control-sm);
   margin-right: 0.375rem;
   border: none;
   border-radius: var(--radius-md);
@@ -304,9 +312,9 @@ const detachHover = ref(false);
   left: 50%;
   display: grid;
   place-items: center;
-  width: 1.625rem;
-  height: 1.625rem;
-  margin-left: -0.8125rem;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  margin-left: calc(var(--control-sm) / -2);
   border: 1px solid var(--color-border-strong);
   border-radius: 50%;
   font: inherit;

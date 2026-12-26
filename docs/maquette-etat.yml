@@ -21,7 +21,7 @@ transverses:
   - texte: "Accueil d'un projet (plan-accueil-du-projet) : une barre (nom, « ⋯ », « + Nouveau test »), un champ où coller une adresse ou une commande cURL, les tests à corriger, puis les derniers réussis. Redessiné en 1.2-d à d septies ; la page d'un workspace en 1.1-a, a bis, a ter et c. Dans un projet vide, les quatre départs occupent une, deux ou quatre colonnes selon la largeur disponible."
     aligner: maquette
     page: "1.2"
-  - texte: "Page d'un test (plan-test-une-page) : une barre (dossier, nom, dernier résultat, étiquettes, « ⋯ », « ▶ Exécuter »), les étapes à gauche, l'étape choisie à droite, sa requête et sa réponse modifiables sur place. Redessinée sur les écrans qui la montrent en 1.2-a, 4.1-e à g, 4.2, 4.3, 4.6-a et b, 4.11-a, 5.1-h, 6.2-c et 6.6-b. Les écrans qui n'en montrent qu'un fond (1.3, 1.5, 4.9-a, 0.4-a) gardent l'ancienne forme."
+  - texte: "Page d'un test (plan-test-une-page) : une barre (dossier, nom, dernier résultat, étiquettes, « ⋯ », « ▶ Exécuter »), les étapes à gauche, l'étape choisie à droite, sa requête et sa réponse modifiables sur place. Redessinée sur les écrans qui la montrent en 1.2-a, 4.1-e à g, 4.2, 4.3, 4.6-a et b, 4.11-a, 5.1-h, 6.2-c et 6.6-b."
     aligner: maquette
     page: "4.2"
   - texte: "Page d'un contrat (plan-contrat-une-page) : une barre (« Contrats › », nom, version, dernière exécution, « ⋯ », « ▶ Exécuter tout »), les endpoints à gauche, l'endpoint choisi à droite, sa requête et sa réponse modifiables sur place. Redessinée sur les écrans qui la montrent en 3.1-e à g, 3.5-a, 4.10-a et 6.6-c."
@@ -46,14 +46,14 @@ transverses:
   - texte: "Espacements : le design system décrit les pas employés (space-2 à space-32), sans variables dans le code ni règle dans la maquette."
     aligner: à décider
     page: "0.5"
-  - texte: "Cases à cocher et boutons radio cochés : noirs (#1d1b18) dans la maquette, à la couleur d'accent dans l'application (accent-color: var(--color-accent), styles.css), dont l'habillage vaut pour toute case (CLAUDE.md) ; vu en 1.6-e, 1.6-g et 2.3-b."
+  - texte: "Page d'une requête (plan-requete-allegee) : titre et adresse sur toute la largeur, envoi à gauche, réponse à droite, le reste sous « ⋯ ». Redessinée sur les écrans qui la montrent en 1.4-j, 2.2, 3.2-a à a3, 3.3-0 et c, 3.4-b et g, 4.2, 4.3, 4.5, 4.7-a à b, 5.1, 7.1-d et e."
+    aligner: maquette
+  - texte: "Barre d'une page (plan-meme-barre) : d'où elle vient, son nom, ses faits, puis « ? », « ⋯ » et l'action principale, seule pleine, au bord droit ; un seul style d'onglets, de choix court et de champ ; l'aide derrière « ? ». La barre d'onglets ne garde que « ⤢ », à partir de deux zones ; la barre d'état ne paraît que si elle a quelque chose à dire. Redessinée en 1.1, 2.3, 3.3, 3.5, 3.6, 4.1, 4.4, 4.6 à 4.8, 4.10, 5.2, 5.4 et 6.1 à 6.7. Dans une zone étroite, la barre raccourcit ses faits et range ses actions sous « ⋯ » : la maquette ne dessine pas cette largeur."
     aligner: maquette
     page: "0.5"
-  - texte: "Page d'une requête (plan-requete-allegee) : titre et adresse sur toute la largeur, envoi à gauche, réponse à droite, le reste sous « ⋯ ». Redessinée sur les écrans qui la montrent en 1.4-j, 2.2, 3.2-a à a3, 3.3-0 et c, 3.4-b et g, 4.2, 4.3, 4.5, 4.7-a à b, 5.1, 7.1-d et e. Les écrans qui n'en montrent qu'un fond (1.4-a à i, 3.4-c, 4.7-b bis, 7.1-b et c) gardent l'ancienne forme."
+  - texte: "Pastille d'environnement : dans la barre d'un dossier, d'un test, d'un contrat, de la sécurité ou de la charge, et dans la ligne de titre d'une requête, elle ne paraît que si la barre latérale de la fenêtre ne montre pas déjà l'environnement (plan-meme-barre, R7)."
     aligner: maquette
-  - texte: "Pastille d'environnement selon l'étude des parcours (X8) : juste avant « ▶ Exécuter… » dans l'en-tête d'un dossier. Dans la ligne de titre d'une requête et dans la barre d'un test ou d'un contrat, elle ne paraît que si la barre latérale de la fenêtre ne montre pas déjà l'environnement (plan-requete-allegee, R7 ; plan-test-une-page, PT1 ; plan-contrat-une-page, R8)."
-    aligner: maquette
-  - texte: "En-têtes (sections, groupes d'un menu, colonnes d'un tableau, libellés) : la maquette les écrit en capitales, police à chasse fixe de 11 px ; l'application les écrit comme une phrase, police système de 12 px en 600, selon les recommandations d'Apple. Les natures d'étape (« Requête », « Condition ») perdent aussi leurs capitales."
+  - texte: "En-têtes (sections, groupes d'un menu, colonnes d'un tableau, libellés) : écrits comme une phrase, police système de 12 px en 600, selon les recommandations d'Apple. Trois écrans les écrivent encore en capitales (1.2-a bis, 1.2-a ter et 1.5-b)."
     aligner: maquette
     page: "0.5"
   - texte: "Menus et listes de choix : fond légèrement translucide et flou de 20 px dans l'application sous Windows (opaque sous Linux, et si la transparence est réduite ou le contraste renforcé) ; opaques dans la maquette."
@@ -129,6 +129,8 @@ pages:
   "0.4":
     nom: "Thème sombre"
     version: MVP
+    plans:
+      - "plan-meme-barre (MB1)"
     etat: livré
     developpement: "Socle : jetons de styles.css pour les deux thèmes, contrastes vérifiés (tests/theme.spec.ts)."
     journal:
@@ -137,17 +139,18 @@ pages:
       - "2026-11-16 : b et c prennent la version des pages qu'ils montrent (6.3 en V7, 6.7 en V8) : le thème sombre de l'application est livré."
       - "2026-11-26 : Comparée à l'application (captures e2e et aperçu du 26 novembre) : 1 écart ajouté."
       - "2026-12-09 : b livré avec la page des campagnes (6.3, PR #148), vérifié en thème sombre par l'aperçu (plan-v7 lot E2)."
+      - "2026-12-23 : a, b et c redessinés d'après les écrans clairs dont ils sont le pendant, avec la barre commune (plan-meme-barre, MB1, PR #191)."
     ecrans:
       a:
         etat: livré
-        pr: [4, 27]
+        pr: [4, 27, 191]
         ecart:
-          texte: "La maquette dessine des fonds gris neutres (#1e1e1e, #242424, #141414), l'éditeur plus clair que la barre latérale ; l'application suit les jetons sombres du design system (#1a1917, #201e1b). La liste des assertions de l'écran n'est pas rendue (« {{ a.target }} », « {{ a.op }} »)."
+          texte: "La maquette dessine des fonds gris neutres (#1e1e1e, #242424, #141414), l'éditeur plus clair que la barre latérale ; l'application suit les jetons sombres du design system (#16181d, #21242c, #1c1f26)."
           aligner: maquette
       b:
         etat: livré
         version: V7
-        pr: [148]
+        pr: [148, 191]
         captures: [v7-campagne]
         ecart:
           texte: "Le thème sombre suit les jetons du design system (comme 0.4-a) ; vérifié par l'aperçu Playwright en deux thèmes (scénarios 6.3, 6.4)."
@@ -155,7 +158,7 @@ pages:
       c:
         etat: livré
         version: V8
-        pr: [153]
+        pr: [153, 191]
         captures: [v8-version]
         ecart:
           texte: "Le thème sombre suit les jetons du design system (comme 0.4-a) ; vérifié par l'aperçu Playwright en deux thèmes (scénario 6.5-b bis)."
@@ -167,6 +170,7 @@ pages:
     plans:
       - "plan-qualite-interface"
       - "plan-creer-en-glissant (CG11, CG12)"
+      - "plan-meme-barre (MB1–MB5, MB15, MB16)"
     developpement: "docs/design-system/ (README, guides, aperçus) · scripts/design-system.mjs (jetons, styles, icônes tirés du code) · design system « Arnod » sur claude.ai"
     liees: ["0.4", "0.1"]
     journal:
@@ -174,6 +178,7 @@ pages:
       - "2026-11-12 : Échelles appliquées au code (texte à 13 px, hauteurs 28, 32 et 40 px, rayons 2, 6 et 10 px, cases et listes aux couleurs du design system) ; bouton principal et teintes proches alignés dans les écrans (plan-qualite-interface)."
       - "2026-11-26 : Bord de contrôle --color-border-control à 3:1 (cases, radios, interrupteur, focus de la séparation) et couleurs de texte alignés ; compteurs en pastille, sélection en fond accent doux (plan-qualite-mvp, lot I : DE2, DE4, DE7, AC5, AC6)."
       - "2026-12-23 : Champs : tout champ de texte prend le bord, le rayon, la hauteur et la police du design system, même sans classe (33 champs de 12 écrans gardaient le style du navigateur) ; Dialog : une fenêtre s'ouvre une fois son contenu affiché, le curseur va au premier champ et plus à « Annuler » (plan-creer-en-glissant, CG11, CG12, PR #186)."
+      - "2026-12-23 : six composants ajoutés (barre d'une page, onglets, bouton à menu, aide, étiquette d'état, choix), interrupteur retiré ; un test refuse tout écart du code aux échelles (plan-meme-barre, MB1 à MB5, MB15, PR #191)."
     ecrans:
       a: { etat: référence }
       b: { etat: référence }
@@ -190,6 +195,7 @@ pages:
       - "plan-mvp-d-barre-laterale (W1)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-accueil-du-projet (PA9)"
+      - "plan-meme-barre (MB1, MB5)"
     liees: ["1.2", "2.2"]
     journal:
       - "2026-11-09 : Workspaces en onglets."
@@ -203,6 +209,7 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : e : un seul état (une ligne survolée), « Essayer une étape » en ligne comme en 2.1-a, aides permanentes retirées, compteurs en pastille."
       - "2026-12-02 : e : « Essayer » en bouton secondaire, aide derrière « ? », sans rangée REST ; une ligne du tableau ouvre son projet au clic et par Entrée (code aligné selon etude-parcours-utilisateurs, lot S)."
       - "2026-12-23 : a, a bis et c redessinés, a ter ajouté : la page d'un workspace n'a plus qu'un bouton de création, « + Nouveau projet » ; renommer, changer la couleur, ajouter, ouvrir et importer un projet sont sous son « ⋯ » (a ter) ; la carte « + Ajouter un projet » disparaît (plan-accueil-du-projet, PA9, PR #190)."
+      - "2026-12-23 : b, b bis, d et e : « Gérer les workspaces » prend la barre commune, « Supprimer » passe sous son « ⋯ » ; « Tous les projets » sans aide permanente (plan-meme-barre, MB1, MB5, PR #191)."
     ecrans:
       a:
         etat: livré
@@ -222,10 +229,13 @@ pages:
         version: MVP
         pr: [190]
         captures: [03b-workspace-actions]
-      b: { etat: livré, pr: [36], captures: [02b-selecteur-workspace] }
+      b:
+        etat: livré
+        pr: [36, 191]
+        captures: [02b-selecteur-workspace]
       "b bis":
         etat: livré
-        pr: [36]
+        pr: [36, 191]
         captures: [02b-selecteur-workspace]
         ecart:
           texte: "Menu ⋯ d'un workspace sans en-tête (« PAIEMENTS »), avec « Changer la couleur ▸ » au lieu du nuancier, « Gérer les workspaces… » et le raccourci Suppr (S4) ; création dans une fenêtre sous le sélecteur, avec « Annuler » (S3)."
@@ -235,17 +245,12 @@ pages:
         pr: [14, 190]
       d:
         etat: livré
-        pr: [10]
+        pr: [10, 191]
         captures: [04-gerer-workspaces]
       e:
         etat: livré
-        pr: [10, 11, 39]
+        pr: [10, 11, 39, 191]
         captures: [05-tous-les-projets]
-        ecart:
-          - texte: "Pas de colonne « Contrats »."
-            aligner: à décider
-          - texte: "Le rappel « Ouvrez un projet ici… » est sous « + Ouvrir un projet », sans « Vous êtes sur… » (S9) ; au dépôt d'un projet, « Ajouter à « X » » au lieu de « Déposer : ajouter à… » (S6)."
-            aligner: maquette
   "1.2":
     nom: "Barre latérale du projet"
     version: [MVP, V4]
@@ -257,6 +262,7 @@ pages:
       - "plan-v4 (PL1, PL2, lot G)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-accueil-du-projet (PA1–PA10)"
+      - "plan-meme-barre (MB4)"
     liees: ["3.3", "3.1", "4.1"]
     reste: "les autres sections de « Plus » (d bis), avec leur version ; h dessine une opération dépliable."
     journal:
@@ -307,6 +313,7 @@ pages:
       - "2026-12-08 : h : toutes les sections du projet se déplient, comme « Templates » dans l'application (décision de Julien) : la maquette donne un chevron à chacune et retire les traits entre les sections ; plus d'écart `aligner: code`, h passe en livré."
       - "2026-12-23 : a redessiné : une étape choisie dans la barre latérale s'ouvre dans la page de son test, plus dans un onglet à elle (plan-test-une-page, PT5, PR #188)."
       - "2026-12-23 : d et d bis redessinés, d ter à d septies ajoutés : l'accueil d'un projet se retrouve d'un clic sur son nom, dans un onglet dès qu'il y en a ; une adresse ou une commande cURL collée y crée un test et l'envoie, une saisie illisible est refusée sur place (d septies) ; les tests à corriger, avec l'étape fautive, puis les derniers réussis (d ter) ; ils se relancent sur place (d quinquies) ; un contrat glissé rejoint le projet (d sexies) ; le reste est sous « ⋯ » (d quater) (plan-accueil-du-projet, PA1 à PA8, PR #190)."
+      - "2026-12-23 : e : le filtre du référentiel à côté de la page d'une requête telle qu'elle est aujourd'hui (plan-meme-barre, MB4, PR #191)."
     ecrans:
       a:
         etat: livré
@@ -372,7 +379,7 @@ pages:
       e:
         etat: livré
         version: MVP
-        pr: [48]
+        pr: [48, 191]
         captures: [21-filtre-referentiel]
         ecart:
           texte: "Passage trouvé souligné et en gras (pas de fond) ; dossiers avec leur nombre de requêtes non filtré ; le filtre ne porte pas sur les requêtes rangées sous les contrats (la maquette ne le montre que sur le référentiel)."
@@ -392,34 +399,32 @@ pages:
     plans:
       - "plan-fenetres-zones (onglets des zones)"
       - "plan-mvp-f-onglets-clavier (AP1–AP4, TO1, TO2, CT1, CT2)"
+      - "plan-meme-barre (MB6)"
     liees: ["1.4"]
     journal:
       - "2026-11-12 : Nom aligné sur le contenu (fichier « Récents »)."
       - "2026-11-13 : Aperçu en italique et ◐, « +N » avec « Fermer les autres » et « Fermer tout », Ctrl+Tab dans l'ordre d'utilisation (plan-mvp-f-onglets-clavier, PR #57)."
       - "2026-11-26 : Comparée à l'application (captures e2e et aperçu du 26 novembre) : 2 écarts ajoutés."
       - "2026-11-26 : a, c : × sur l'onglet actif, au survol ou au focus ; voile derrière Ctrl+Tab (plan-alignement-maquette, lot B, AM19, AM20)."
+      - "2026-12-23 : a à c : la page d'une requête telle qu'elle est aujourd'hui ; la barre d'onglets n'a plus « ◫ » ni « ⧉ » (plan-meme-barre, MB6, PR #191)."
     ecrans:
       a:
         etat: livré
-        pr: [27, 57]
+        pr: [27, 57, 191]
         captures: [25-onglet-apercu]
         ecart:
-          texte: "Les onglets restent dans la zone, sous la barre du système (barre de titre intégrée : écart transverse) ; pas d'onglets d'anomalie ni d'exigence (contenus à venir)."
+          texte: "Les onglets restent dans la zone, sous la barre du système (barre de titre intégrée : écart transverse)."
           aligner: maquette
       b:
-        {
-          etat: livré,
-          pr: [57],
-          captures: [26-onglets-en-trop],
-          ecart:
-            {
-              texte: "Chaque onglet caché montre son dossier, sans date d'ouverture (« hier ») ni statut ; pas de ligne « Ctrl+W ferme l'onglet actif » (le raccourci est dans le menu de l'onglet).",
-              aligner: maquette,
-            },
-        }
+        etat: livré
+        pr: [57, 191]
+        captures: [26-onglets-en-trop]
+        ecart:
+          texte: "Chaque onglet caché montre son dossier, sans date d'ouverture (« hier ») ni statut ; pas de ligne « Ctrl+W ferme l'onglet actif » (le raccourci est dans le menu de l'onglet)."
+          aligner: maquette
       c:
         etat: livré
-        pr: [57]
+        pr: [57, 191]
         captures: [27-ctrl-tab]
         ecart:
           texte: "Pas d'étoile ☆ (favoris, hors MVP) ; la liste s'ouvre au centre de la zone active."
@@ -432,6 +437,7 @@ pages:
       - "plan-resultat-detachable (D1–D7)"
       - "plan-mvp-f-onglets-clavier (CL1–CL3)"
       - "plan-requete-allegee (RA12)"
+      - "plan-meme-barre (MB6)"
     liees: ["1.3", "5.1"]
     journal:
       - "2026-11-09 : Fenêtres et zones (PR #27)."
@@ -441,29 +447,35 @@ pages:
       - "2026-11-26 : Comparée à l'application (captures e2e et aperçu du 26 novembre) : 7 écarts ajoutés, 1 réécrit ou complété."
       - "2026-11-26 : b, h : bulle de taille nommée, poignée ⇔ et rangée d'aide ; pastille d'environnement et « ● Épinglée » dans la fenêtre de contenu (plan-alignement-maquette, lot B, AM21, AM22)."
       - "2026-12-23 : j redessiné : « Mettre la réponse dessous » ou « à côté » et « Ouvrir la réponse dans une fenêtre » passent sous le « ⋯ » de la réponse ; dans sa fenêtre, la réponse ne montre que ce qu'elle a reçu, l'éditeur garde les assertions et les variables (plan-requete-allegee, RA12, PR #187)."
+      - "2026-12-23 : a à f, h et i : « Diviser » et « Ouvrir dans une fenêtre » sont dans le menu de l'onglet et le menu « Fenêtre » ; la barre d'onglets ne garde que « ⤢ », à partir de deux zones, sur tous les écrans de la maquette ; en i, la fenêtre de la réponse (plan-meme-barre, MB6, PR #191)."
     ecrans:
-      a: { etat: livré, pr: [27], captures: [06-zones] }
+      a:
+        etat: livré
+        pr: [27, 191]
+        captures: [06-zones]
       b:
         etat: livré
-        pr: [27]
+        pr: [27, 191]
         captures: [06-zones]
       c:
         etat: livré
-        pr: [27]
-        ecart:
-          texte: "La maquette garde la bascule « À droite | Dessous · auto » ; l'application met la réponse dessous ou à côté par son « ⋯ » et Ctrl+J (plan-requete-allegee, RA12) (aussi 1.4-f et 1.4-h)."
-          aligner: maquette
+        pr: [27, 191]
       d:
         etat: livré
-        pr: [27]
+        pr: [27, 191]
         ecart:
           texte: "Menu natif « Fenêtre › Dispositions » sans « Mes dispositions » (Ctrl+Alt+1…), « Enregistrer la disposition actuelle… », note ni vignettes (plan-fenetres-zones § 5) ; « Ouvrir la zone dans une fenêtre » au lieu de « Ouvrir dans une fenêtre » ; « Réponse dessous ou à côté » et « Masquer ou afficher la barre latérale » en plus (CL3)."
           aligner: maquette
-      e: { etat: livré, pr: [27], captures: [08-barre-detachee] }
-      "e — survol": { etat: livré, pr: [27] }
+      e:
+        etat: livré
+        pr: [27, 191]
+        captures: [08-barre-detachee]
+      "e — survol":
+        etat: livré
+        pr: [27, 191]
       f:
         etat: livré
-        pr: [27]
+        pr: [27, 191]
         captures: [07-fenetre-contenu]
         ecart:
           - texte: "Le menu de l'onglet ajoute « Fermer les autres » et « Fermer tout » après « Fermer » (TO2)."
@@ -473,14 +485,11 @@ pages:
       g: { etat: livré, pr: [27] }
       h:
         etat: livré
-        pr: [27]
+        pr: [27, 191]
       i:
         etat: livré
-        pr: [34]
+        pr: [34, 191]
         captures: [13-fenetre-requete, 14-fenetre-resultat, 15-fenetre-barre]
-        ecart:
-          texte: "La fenêtre « Réponse » garde une rangée d'onglets (« Réponse × » avec ◫ ⧉) : la réponse est un contenu d'onglet `result` (plan-resultat-detachable, R1) ; la maquette l'appelle encore « Résultat »."
-          aligner: maquette
       j:
         etat: livré
         version: MVP
@@ -495,24 +504,26 @@ pages:
     plans:
       - "plan-v2 (RH1–RH6, lot A)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
+      - "plan-meme-barre (MB1)"
     journal:
       - "2026-11-27 : Recherche Ctrl+K (plan-v2, lot A) : palette au-dessus de la zone, portée du workspace affiché ; par nom sans casse ni accents (terme surligné, #étiquette, méthode), par adresse (POST /orders, modèle, URL complète collée : correspondance exacte, endpoints de la ressource, tests qui l'appellent) ; ↑ ↓, Entrée, Ctrl+Entrée dans une autre zone, Échap ; raccourci modifiable."
       - "2026-12-02 : Redessiné selon etude-parcours-utilisateurs (nouvelle version de la maquette) : a : portée changeable dans la palette (workspace ou tous les projets) et groupe « Commandes » (X10, O13)."
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : commandes seulement après « > » (indication au pied de la palette), champ-bouton « Rechercher… » dans la barre latérale."
       - "2026-12-02 : a : portée changée dans la palette (Tab ou clic) sans changer de workspace, commandes après « > » (exécuter le test ou le dossier de l'onglet actif, changer d'environnement, gérer les environnements, nouveau projet, importer), champ-bouton « Rechercher… » en tête de la barre latérale (code aligné selon etude-parcours-utilisateurs, lot N)."
+      - "2026-12-23 : a et b : la page d'une requête telle qu'elle est aujourd'hui, derrière la palette ; portée et rappel des touches dessinés (plan-meme-barre, MB1, PR #191)."
     ecrans:
       a:
         etat: livré
-        pr: [96]
+        pr: [96, 191]
         captures: [v2-recherche]
         ecart:
-          texte: "Les groupes sont Tests, Dossiers, Endpoints, Contrats, Environnements et Projets : « Exigences » (V7), « Mocks et anomalies » (V5, V7) viendront avec leurs versions ; une ligne du pied de la palette rappelle les touches, la portée est à droite du champ."
-          aligner: maquette
+          texte: "La recherche ne trouve pas encore les exigences, les mocks ni les anomalies, que l'écran montre (« Exigences », « Mocks et anomalies »)."
+          aligner: code
       b:
         etat: livré
-        pr: [96]
+        pr: [96, 191]
         ecart:
-          texte: "Les groupes s'appellent « Correspondance exacte », « Endpoints de /orders » et « Tests qui l'appellent » ; un test est cité par son nom et son dossier, pas par son étape."
+          texte: "Un test est cité par son nom et son dossier, pas par son étape."
           aligner: maquette
   "1.6":
     nom: "Préférences"
@@ -521,6 +532,7 @@ pages:
       - "plan-mvp-h-reseau-auth (PR1–PR6)"
       - "plan-mvp-l-mises-a-jour (MJ1–MJ7)"
       - "plan-v1 (AP1–AP4, RC1–RC6)"
+      - "plan-meme-barre (MB16)"
     liees: ["3.4"]
     journal:
       - "2026-11-12 : Écrans repris de « Authentification et Préférences » (e, f, f bis)."
@@ -533,20 +545,18 @@ pages:
       - "2026-11-26 : Comparée à l'application (captures e2e et aperçu du 26 novembre) : 1 écart ajouté."
       - "2026-11-26 : e, g : bouton ✕ « Fermer » des préférences, « Vérifier maintenant » en couleur de lien (plan-qualite-mvp, lot I, ER4, DE2)."
       - "2026-11-27 : Version 1 (plan-v1) : f : Apparence, thème du système ou forcé, zoom de l'interface, police et taille des éditeurs, appliqués à toutes les fenêtres ; f bis : Raccourcis par usage, recherche, un clic change la combinaison, conflit signalé avant « Remplacer », « Rétablir les raccourcis par défaut », Ctrl+Entrée envoie."
+      - "2026-12-23 : e, f et g : champs et choix communs, la page telle qu'elle est aujourd'hui derrière la fenêtre (plan-meme-barre, MB16, PR #191)."
     ecrans:
       e:
         etat: livré
         version: MVP
-        pr: [58]
+        pr: [58, 191]
         captures: [h1-preferences-reseau]
       f:
         etat: livré
         version: V1
-        pr: [94]
+        pr: [94, 191]
         captures: [v1-apparence]
-        ecart:
-          texte: "La colonne des préférences garde ses quatre sections (Apparence, Réseau et certificats, Raccourcis, Mises à jour), sans « Rechercher un réglage » ni « Général » ; le thème se choisit par trois boutons radio en pastilles plutôt qu'un sélecteur segmenté ; un aperçu de la police des éditeurs s'affiche sous ses listes."
-          aligner: maquette
       "f bis":
         etat: livré
         version: V1
@@ -558,7 +568,7 @@ pages:
       g:
         etat: livré
         version: MVP
-        pr: [63, 67]
+        pr: [63, 67, 191]
         captures: [32-mises-a-jour]
   "2.1":
     nom: "Accueil et premier essai"
@@ -568,6 +578,7 @@ pages:
       - "plan-workspaces-onglets (O8)"
       - "plan-mvp-b-saisie-curl (CU1–CU4)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
+      - "plan-meme-barre (MB3, MB5, MB8)"
     liees: ["2.2", "4.4", "0.3"]
     reste: "SASL/SCRAM et TLS de Kafka (a quater) ; TLS (grpcs://) et appels en flux de gRPC ; clé SSH protégée par une phrase de passe ; un essai SQL, Kafka, gRPC, Batch ou SFTP gardé dans « Non classés »."
     journal:
@@ -585,6 +596,7 @@ pages:
       - "2026-12-09 : a quinquies : « Un serveur SSH » livré (commande dans son dossier de travail, délai, code de sortie) ; SFTP (sans écran propre, page 4.4) : « sftp://utilisateur@hôte/chemin » est reconnu, lit un fichier distant (contenu montré) ou y dépose un fichier du projet ; mot de passe ou clé privée OpenSSH ou PuTTY, clé du serveur vérifiée contre known_hosts et retenue à la première connexion ; client russh (plan-v6, lot G1, PR #144)."
       - "2026-12-09 : gRPC (sans écran propre, page 4.4) : « grpc://hôte:port » est reconnu, appel unaire d'une méthode d'un .proto du dossier personnel (essai) ou du projet (étape), message et réponse en JSON, métadonnées et délai ; HTTP/2 en clair écrit à la main dans le module WASM (plan-v6, lot F1)."
       - "2026-12-09 : a quater : Kafka publie un message (partition de la clé, comme le client Java) ou attend celui qui correspond (« Message attendu si », clé), à partir de maintenant ou du début du topic, par son module WASM ; protocole écrit à la main, serveurs de l'étape seulement (plan-v6, lot E1, PR #142)."
+      - "2026-12-23 : a ter à a sexies : un seul bouton « Essayer » pour toutes les natures, choix court commun, réponse sous le formulaire, aide derrière « ? » (plan-meme-barre, MB3, MB5, MB8, PR #191)."
     ecrans:
       a:
         etat: livré
@@ -596,37 +608,32 @@ pages:
       "a ter":
         etat: livré
         version: V6
-        pr: [35, 138]
+        pr: [35, 138, 191]
         captures: [01b-accueil-rest, v6-sql-essai]
         ecart:
-          - texte: "Seule PostgreSQL est proposée (Oracle, SQL Server et MySQL ne sont pas livrés, plan-v6 § 4) ; l'essai n'est pas gardé dans « Non classés » (une étape SQL dans un test se règle dans le test, lot B2) ; le mot de passe n'est jamais écrit mais l'essai ne le range pas au coffre (« Jamais écrit dans le projet ») ; les lignes reçues s'affichent sous le formulaire, sans vérifications proposées."
-            aligner: maquette
+          texte: "PostgreSQL seulement (Oracle, SQL Server et MySQL ne sont pas livrés, plan-v6 § 4)."
+          aligner: maquette
       "a quater":
         etat: livré
         version: V6
-        pr: [35, 142]
+        pr: [35, 142, 191]
         captures: [v6-kafka-essai]
         ecart:
-          - texte: "Pas de « Sécurité · SASL/SCRAM · TLS » : seuls les serveurs en clair sont joints (un serveur qui ferme la connexion le fait dire) ; ni compression ni transactions ; le message reçu s'affiche sous le formulaire en tableau (partition, offset, clé, contenu), sans vérifications proposées ; l'essai n'est pas gardé dans « Non classés » ; « Contenu » n'est demandé que pour « Publier »."
-            aligner: maquette
+          texte: "Serveurs en clair seulement (ni SASL, ni TLS : un serveur qui ferme la connexion le fait dire), ni compression ni transactions ; « Contenu » n'est demandé que pour « Publier »."
+          aligner: maquette
       "a quinquies":
         etat: livré
         version: V6
-        pr: [35, 139, 144]
+        pr: [35, 139, 144, 191]
         captures: [v6-batch-essai, v6-batch-etape, v6-batch-ssh, v6-sftp-essai]
         ecart:
-          - texte: "La sortie s'affiche sous le formulaire, sans vérifications proposées ; l'essai n'est pas gardé dans « Non classés » ; sur « Un serveur SSH », une clé protégée par une phrase de passe n'est pas acceptée, et un délai dépassé ferme le canal (le serveur arrête ou non la commande)."
-            aligner: maquette
+          texte: "Une clé protégée par une phrase de passe n'est pas acceptée ; un délai dépassé ferme le canal (le serveur arrête ou non la commande)."
+          aligner: maquette
       "a sexies":
         etat: livré
         version: MVP
-        pr: [49]
+        pr: [49, 191]
         captures: [21-curl-collee]
-        ecart:
-          - texte: "L'entrée garde l'adresse, pas la commande collée ; les en-têtes sont une zone de texte « Nom: valeur » où le jeton paraît en {{token}}, sans ligne masquée ni pastille « gardé dans le coffre » (une note sous le formulaire le dit) ; l'adresse reste dans l'entrée, sans champ Adresse dans le formulaire."
-            aligner: maquette
-          - texte: "Méthode et type du corps en boutons segmentés (OPTIONS seul sur une deuxième rangée) et champ « Type du corps » au lieu de « POST ▾ » et « Corps · JSON » : NatureForm rend tout `choice` ainsi, depuis la définition."
-            aligner: à décider
   "2.2":
     nom: "Non classés"
     version: MVP
@@ -694,6 +701,7 @@ pages:
       - "plan-mvp-c-import-bruno (IM1–IM6)"
       - "plan-v4-postman (PM1–PM7)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
+      - "plan-meme-barre (MB1, MB5, MB16)"
     liees: ["3.1"]
     journal:
       - "2026-11-09 : Un projet Bruno au format OpenCollection s'ouvre (PR #29)."
@@ -708,6 +716,7 @@ pages:
       - "2026-12-02 : b : « Changer… ▾ » choisit un dossier ou un fichier ; un nouveau projet est rangé dans le workspace courant, dit dans la destination (code aligné selon etude-parcours-utilisateurs, lot S)."
       - "2026-12-09 : e : projets SoapUI importés (interfaces WSDL en contrats, TestSuites et TestCases en dossiers et tests, étapes SOAP, assertions et transferts sans code, scripts Groovy en étapes à réécrire avec proposition sans code) (plan-v5, lot C)."
       - "2026-12-09 : d : collections Postman 2.0 et 2.1 importées (dossiers, requêtes, authentification, corps, environnements, secrets au coffre), tests simples en assertions et extractions sans code, autres scripts exécutés avec pm émulé et « Marquer comme vérifié » (plan-v4-postman)."
+      - "2026-12-23 : b, d, e et f : le rapport d'import prend la barre commune, une liste et un détail ; la fenêtre « Importer », les champs et les choix communs (plan-meme-barre, MB1, MB5, MB16, PR #191)."
     ecrans:
       a:
         etat: livré
@@ -718,41 +727,28 @@ pages:
       b:
         etat: livré
         version: MVP
-        pr: [50, 97]
-        ecart:
-          - texte: "« 7 scripts gardés dans les fichiers, exécutés à l'envoi » au lieu de « deviendront des étapes Script » : un script Bruno reste dans son fichier et s'exécute à chaque envoi (V4, R10), il ne devient pas une étape."
-            aligner: maquette
-          - texte: "Pied des fenêtres sans bande teintée ni trait au-dessus : le Dialog du design system n'en a pas."
-            aligner: maquette
+        pr: [50, 97, 191]
       d:
         etat: livré
         version: V4
+        pr: [191]
         captures: [pm1-rapport-postman]
-        ecart:
-          - texte: "« Après · dans Arnod » décrit le script gardé, tel qu'il s'exécute avec pm émulé, au lieu d'une étape Script réécrite (response.json(), assert) : un script Postman reste dans son fichier et s'exécute à chaque envoi, comme un script Bruno."
-            aligner: maquette
-          - texte: "« Ouvrir la requête » au lieu de « Ouvrir le test », et l'authentification de la collection héritée par chaque requête qui n'en a pas, au lieu d'être recopiée sur chaque test."
-            aligner: maquette
       e:
         etat: livré
         version: V5
-        pr: [135]
+        pr: [135, 191]
         captures: [v5-rapport-soapui]
         ecart:
-          - texte: "« Le script d'origine reste dans ce rapport » au lieu de « reste joint à l'étape » : une proposition acceptée remplace l'étape par des étapes sans code (condition, variable), le script Groovy n'est gardé que dans le rapport d'import. « Réécrire en JavaScript » fait une étape script dont le code d'origine est en commentaire."
-            aligner: maquette
-          - texte: "Les autres points signalés (service REST, attente fixe, assertion Groovy, mock) suivent les étapes à réécrire dans la même liste, avec leur repère (WSDL, REQUÊTE…)."
-            aligner: maquette
+          texte: "Une proposition acceptée remplace l'étape par des étapes sans code (condition, variable) : le script Groovy n'est gardé que dans le rapport d'import ; « Réécrire en JavaScript » fait une étape script dont le code d'origine est en commentaire."
+          aligner: maquette
       f:
         etat: livré
         version: MVP
-        pr: [50]
+        pr: [50, 191]
         captures: [c1-rapport-import, c1b-script-a-reprendre]
         ecart:
-          - texte: "« Ouvrir la requête » au lieu de « Ouvrir le test » : la requête importée devient une étape."
-            aligner: à décider
-          - texte: "Chaque élément du rapport cite en plus son fichier .bru."
-            aligner: maquette
+          texte: "« Ouvrir la requête » mène à la requête importée, devenue une étape ; dire « Ouvrir le test » reste à décider."
+          aligner: à décider
   "3.1":
     nom: "Contrats de service"
     version: MVP
@@ -816,6 +812,7 @@ pages:
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-creer-en-glissant (CG5, CG6)"
       - "plan-requete-allegee (RA1–RA7)"
+      - "plan-meme-barre (MB5, MB16)"
     liees: ["3.1", "4.2", "4.8"]
     reste: "test sur un endpoint (b)."
     journal:
@@ -835,6 +832,7 @@ pages:
       - "2026-12-02 : a, c : plus de carte « Requête au point ? » ; « Transférer au référentiel de tests… » du menu ⋯ : nom tiré de l'opération, dossier proposé d'après les autres tests de l'opération, tests existants qui l'appellent, notification « Ouvrir le test » et « Annuler » (code aligné selon etude-parcours-utilisateurs, lot S)."
       - "2026-12-23 : c redessiné, c bis et c ter ajoutés : « Ajouter à un test ▸ » remplace « Transférer au référentiel de tests… » dans le menu ⋯ d'un endpoint, d'une opération ou d'une requête liée ; l'endpoint est copié et reste dans son contrat ; « Nouveau test… » (c bis), les tests ouverts puis les autres, « Autre test… » (c ter) ; notification « Ouvrir le test » et « Annuler » (plan-creer-en-glissant, CG5, CG6, PR #186)."
       - "2026-12-23 : a, a2, a3 redessinés : titre et adresse sur toute la largeur, envoi à gauche, réponse à droite ; « Réponses attendues » sous le « ⋯ » de la réponse, ouvertes d'office pour un endpoint jamais envoyé qui en a ; « Garder comme réponse attendue » au même « ⋯ » (plan-requete-allegee, RA1, RA3, RA6, PR #187)."
+      - "2026-12-23 : a2, b, c à c ter et d : la page d'une requête telle qu'elle est aujourd'hui ; en d, la fenêtre de l'application (plan-meme-barre, MB5, MB16, PR #191)."
     ecrans:
       a:
         etat: livré
@@ -842,7 +840,7 @@ pages:
         captures: [12-endpoint]
       a2:
         etat: livré
-        pr: [32, 187]
+        pr: [32, 187, 191]
         captures: [12-endpoint]
       a3:
         etat: livré
@@ -850,35 +848,32 @@ pages:
         pr: [48, 187]
         captures: [23-reponses-attendues-arborescence]
         ecart:
-          texte: "La ligne de l'opération est l'endpoint : son ⋯ (renommer, dupliquer, corbeille) et son statut ; dépliée, elle liste ses réponses attendues puis les autres requêtes de l'opération (essais, copies). Un clic sur une réponse attendue ouvre son détail au lieu de la surligner dans la liste (E3)."
+          texte: "La ligne de l'opération est l'endpoint : son ⋯ (renommer, dupliquer, supprimer) et son statut ; dépliée, elle liste ses réponses attendues puis les autres requêtes de l'opération (essais, copies). Un clic sur une réponse attendue ouvre son détail au lieu de la surligner dans la liste (E3)."
           aligner: maquette
       b:
         etat: livré
-        pr: [28]
+        pr: [28, 191]
         captures: [11-requete-liee]
-        ecart:
-          texte: "Le test sur un endpoint propose des assertions à cocher et « Transférer vers les templates » ; l'application ouvre l'éditeur de la requête liée, avec ses assertions et la conformité au contrat vérifiée à chaque envoi ; « Transférer vers les templates » est au menu ⋯ de l'endpoint (V4) ; la maquette suit le code (plan-maquette-complete, Q10)."
-          aligner: maquette
       c:
         etat: livré
-        pr: [62, 186]
+        pr: [62, 186, 191]
         captures: [30-ajouter-a-un-test]
       "c bis":
         etat: livré
         version: MVP
-        pr: [186]
+        pr: [186, 191]
         captures: [30b-ajouter-a-un-nouveau-test]
       "c ter":
         etat: livré
         version: MVP
-        pr: [186]
+        pr: [186, 191]
         captures: [30c-ajouter-a-un-autre-test]
       d:
         etat: livré
-        pr: [97]
+        pr: [97, 191]
         version: V4
         ecart:
-          texte: "Sans capture de l'application (couvert par Vitest). « Transférer vers les templates » est un bouton de « Requête au point ? », sous une requête d'un projet (pas dans « Non classés ») ; une fenêtre propose le nom, « Ranger dans » et les valeurs écrites en dur (adresse, en-têtes, paramètres, corps), à cocher pour en faire des paramètres ; la requête d'origine reste telle quelle."
+          texte: "Sans capture de l'application (couvert par Vitest). La fenêtre s'ouvre par « Transférer vers les templates… » du « ⋯ » d'un endpoint ; les valeurs cochées deviennent des paramètres du template, et la requête quitte le contrat pour lui."
           aligner: maquette
   "3.3":
     nom: "Environnements"
@@ -887,6 +882,7 @@ pages:
       - "plan-premier-usage (N1–N6)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-requete-allegee (RA1, RA2)"
+      - "plan-meme-barre (MB9)"
     liees: ["1.2", "3.4"]
     journal:
       - "2026-11-09 : Environnements livrés avec le premier usage."
@@ -904,6 +900,7 @@ pages:
       - "2026-12-02 : 0 : pastille d'environnement réduite sur la ligne du projet (code aligné selon etude-parcours-utilisateurs, lot N)."
       - "2026-12-02 : a, b : un seul « + Nouvel environnement », plus d'introduction ni d'aides permanentes, environnement actif marqué et « Utiliser » sur les autres ; une variable ajoutée n'est écrite qu'une fois son nom et sa portée fixés, « + Variable » et « + Variable locale » mettent le curseur dans le nom, portée locale proposée pour un nom de secret ; « Utiliser maintenant » coché par défaut, sauf pour un environnement protégé (code aligné selon etude-parcours-utilisateurs, lot E)."
       - "2026-12-23 : 0, c redessinés avec la nouvelle page d'une requête : la pastille d'environnement ne paraît dans son titre que si la barre latérale ne montre pas déjà l'environnement ; cadenas dans « Envoyer » pour un environnement protégé (plan-requete-allegee, RA1, RA2, PR #187)."
+      - "2026-12-23 : a et b : « + Variable ▾ » devient l'action principale ; « Copier depuis un autre projet… » passe sous le « ⋯ » de la page, « Couleur » et « Supprimer » sous celui de l'environnement ; la protection est à côté du nom (plan-meme-barre, MB9, PR #191)."
     ecrans:
       "0":
         etat: livré
@@ -911,11 +908,11 @@ pages:
         captures: [08b-menu-environnement]
       a:
         etat: livré
-        pr: [27]
+        pr: [27, 191]
         captures: [08c-environnements]
       b:
         etat: livré
-        pr: [27]
+        pr: [27, 191]
         captures: [08d-nouvel-environnement]
       c:
         etat: livré
@@ -929,6 +926,7 @@ pages:
       - "plan-mvp-h-reseau-auth (OA1–OA5, CK1–CK4)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-requete-allegee (RA3, RA5)"
+      - "plan-meme-barre (MB2, MB5, MB9, MB16)"
     liees: ["3.3", "1.6"]
     reste: "certificats en V3 (d), WS-Security en V5 (c)."
     journal:
@@ -945,32 +943,31 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : rangée des trois onglets rétablie (Authentification, Général, Critères de sortie), un seul « ? », sous-titre retiré."
       - "2026-12-02 : a : explication derrière « ? », secret client et jeton choisis pour un environnement dans la fenêtre ; une nouvelle requête hérite de l'authentification du projet quand son adresse vise le projet, « Aucune » sinon (code aligné selon etude-parcours-utilisateurs, lot E)."
       - "2026-12-23 : b, g redessinés avec la nouvelle page d'une requête : « Auth » est le quatrième onglet de l'envoi ; les cookies gardés sont sous les en-têtes (plan-requete-allegee, RA3, RA5, PR #187)."
+      - "2026-12-23 : a, c, d et g : réglages du projet en fenêtre à deux onglets, WS-Security dans « Auth » d'une étape, certificat client dans la page des environnements, aide des cookies derrière « ? » (plan-meme-barre, MB2, MB5, MB9, MB16, PR #191)."
     ecrans:
       a:
         etat: livré
         version: MVP
-        pr: [58]
+        pr: [58, 191]
         captures: [h3-reglages-projet]
         ecart:
-          - texte: "Réglages du projet en fenêtre modale (Général et Critères de sortie viendront) ; le secret client saisi va au coffre de l'environnement et le fichier garde la variable oauth2ClientSecret."
-            aligner: maquette
-          - texte: "« OAuth 2 (identifiants client) » en un seul choix au lieu de « Type » et « Flux », sans la phrase sur le code d'autorisation ; « Identifiants envoyés » et la note du jeton en plus ; « requêtes » au lieu de « tests » (R8, R9, OA4)."
-            aligner: maquette
+          texte: "Le secret client saisi va au coffre de l'environnement ; le fichier garde la variable oauth2ClientSecret."
+          aligner: maquette
       b:
         etat: livré
         pr: [27, 32, 187]
       c:
         etat: livré
-        pr: [134]
+        pr: [134, 191]
         version: V5
         captures: [v5-ws-security]
         ecart:
-          texte: "Chiffrement XML dessiné décoché : signalé « à venir » (plan V5, hors périmètre). Dans une étape, WS-Security se règle à sa place, dans l'onglet « Auth »."
+          texte: "L'application ajoute « Chiffrement · à venir » sous les options de WS-Security (plan V5, hors périmètre) ; l'écran ne le dessine pas."
           aligner: maquette
       d:
         etat: livré
         version: V3
-        pr: [131]
+        pr: [131, 191]
         captures: [v3-certificat-client, v3-ntlm]
         ecart:
           texte: "OAuth 2 avec connexion (code d'autorisation + PKCE) et Windows (NTLM) se choisissent dans « Type » des réglages du projet (3.4-a) ; Kerberos n'est pas proposé (hors périmètre de la V3)."
@@ -978,7 +975,7 @@ pages:
       g:
         etat: livré
         version: MVP
-        pr: [58, 187]
+        pr: [58, 187, 191]
         captures: [h4-cookies]
   "3.5":
     nom: "Mocks"
@@ -986,19 +983,21 @@ pages:
     liees: ["3.1", "1.4"]
     plans:
       - "plan-v5 (lot D : MK1 à MK3, R10)"
+      - "plan-meme-barre (MB1, MB2, MB4, MB7)"
     journal:
       - "2026-12-09 : Mocks livrés : « Nouveau mock » d'après un contrat (OpenAPI ou WSDL), onglet du mock (endpoints, règles, délais, port), journal en direct avec ses filtres, « Ajouter cet endpoint au contrat… », barre d'état des mocks en cours ; un run sur l'environnement du mock le démarre (a à d, plan-v5 lot D, PR #136)."
       - "2026-12-23 : a redessiné : la fenêtre s'ouvre par « Créer un mock » du « ⋯ » du contrat, sur sa nouvelle page (plan-contrat-une-page, CO8, PR #189)."
+      - "2026-12-23 : a à d : barre commune, « Arrêter » ou « ▶ Démarrer » au bord droit, « Endpoints » et « Journal » en onglets, l'adresse du mock au bout (plan-meme-barre, MB1, MB2, MB4, MB7, PR #191)."
     ecrans:
       a:
         etat: livré
         version: V5
-        pr: [136, 189]
+        pr: [136, 189, 191]
         captures: [v5-nouveau-mock]
       b:
         etat: livré
         version: V5
-        pr: [136]
+        pr: [136, 191]
         captures: [v5-mock]
         ecart:
           - texte: "« Mocks » est une section dépliable de la barre latérale (décision du 8 décembre : toutes les sections se déplient), pas une page ; le mock s'ouvre dans un onglet."
@@ -1008,7 +1007,7 @@ pages:
       c:
         etat: livré
         version: V5
-        pr: [136]
+        pr: [136, 191]
         captures: [v5-mock-journal]
         ecart:
           texte: "Le journal vit dans la vue « Journal » de l'onglet du mock, le dernier run du projet à sa gauche, plutôt que dans l'onglet du run ; l'explication de l'échec y est la même."
@@ -1016,7 +1015,7 @@ pages:
       "c bis":
         etat: livré
         version: V5
-        pr: [136]
+        pr: [136, 191]
         captures: [v5-mock-journal]
         ecart:
           texte: "« Ajouter cet endpoint au contrat… » s'ouvre en ligne sous l'appel (méthode, chemin généralisé, description), sans fenêtre."
@@ -1024,7 +1023,7 @@ pages:
       d:
         etat: livré
         version: V5
-        pr: [136]
+        pr: [136, 191]
         captures: [v5-mocks-actifs]
         ecart:
           texte: "Pas de case « garder actif » : un mock s'arrête à la fermeture d'Arnod, et redémarre avec un run sur son environnement."
@@ -1032,13 +1031,24 @@ pages:
   "3.6":
     nom: "Tests de sécurité"
     version: V9
+    plans:
+      - "plan-meme-barre (MB1, MB5)"
     liees: ["3.1", "6.4"]
     journal:
       - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
       - "2026-12-09 : a et b livrés (V9 lot C) : contrôles tirés d'un contrat OpenAPI par le cœur (sans jeton, jeton altéré, en-têtes, injections, ressource d'un autre), constats lus dans les réponses, échange, export, « Créer une anomalie »."
+      - "2026-12-23 : a et b : barre commune, « Lancer » au bord droit, aide derrière « ? », « Exporter » sous « ⋯ » (plan-meme-barre, MB1, MB5, PR #191)."
     ecrans:
-      a: { etat: livré, version: V9, pr: [157], captures: [v9-securite-controles] }
-      b: { etat: livré, version: V9, pr: [157], captures: [v9-securite-resultats] }
+      a:
+        etat: livré
+        version: V9
+        pr: [157, 191]
+        captures: [v9-securite-controles]
+      b:
+        etat: livré
+        version: V9
+        pr: [157, 191]
+        captures: [v9-securite-resultats]
   "4.1":
     nom: "Référentiel de tests"
     version: MVP
@@ -1050,6 +1060,7 @@ pages:
       - "plan-mvp-i-fichiers-externes (FE1–FE7)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-creer-en-glissant (CG4)"
+      - "plan-meme-barre (MB1, MB2, MB10)"
     liees: ["4.2", "3.1"]
     journal:
       - "2026-11-09 : Arborescence livrée avec le premier usage."
@@ -1072,36 +1083,37 @@ pages:
       - "2026-12-09 : a, f : « Copier ou déplacer vers… » du menu ⋯ d'un dossier ou d'un test, « Copier vers… » d'un template (équivalent au clavier du glisser) ; « Annuler » remet aussi les fichiers non texte, les dossiers vides et le nom du dossier, sans réécrire le reste du manifeste ; une utilisation de template n'est jamais une destination."
       - "2026-12-23 : f redessiné selon le code : un endpoint déposé sur un test y est copié à la fin, sur une étape juste après elle, et reste dans son contrat ; une requête du référentiel se déplace (Ctrl copie) ; un trait montre la place du dépôt, dans la barre latérale comme dans le test ouvert ; « Ouvrir le test » et « Annuler » ; un test qui utilise un template refuse le dépôt au survol (plan-creer-en-glissant, CG4, PR #186)."
       - "2026-12-23 : b, f, g : une étape s'ouvre dans la page de son test, « Nouveau test » compris ; la page redessinée derrière le glisser et la copie. e redessiné : le conflit d'une étape se règle à sa place dans la page de son test, « Exécuter » y reste le seul bouton plein (plan-test-une-page, PT5, PT16, R3, PR #188)."
+      - "2026-12-23 : a à b et e : barre commune d'un dossier, « + Test » en contour, « ▶ Exécuter le dossier » au bord droit, le reste sous « ⋯ » ; « Supprimer » partout, au lieu de « Mettre à la corbeille » (plan-meme-barre, MB1, MB2, MB10, PR #191)."
     ecrans:
       a:
         etat: livré
-        pr: [27, 40, 42]
+        pr: [27, 40, 42, 191]
         captures: [19-verification-en-echec]
         ecart:
-          - texte: "Menu ⋯ d'un dossier et d'un test : « Copier ou déplacer vers… » en plus (projet, puis racine, dossier ou « Templates »), équivalent au clavier du glisser-déposer entre projets ; l'en-tête d'un template porte « Copier vers… »."
-            aligner: maquette
+          texte: "Menu ⋯ d'un dossier et d'un test : « Copier ou déplacer vers… » en plus (projet, puis racine, dossier ou « Templates »), équivalent au clavier du glisser-déposer entre projets ; l'en-tête d'un template porte « Copier vers… »."
+          aligner: maquette
       "a bis":
         etat: livré
-        pr: [27]
+        pr: [27, 191]
         captures: [21b-vue-dossier]
       "a ter":
         etat: livré
-        pr: [27]
+        pr: [27, 191]
       "a quater":
         etat: livré
-        pr: [66]
+        pr: [66, 191]
         captures: [35-selection-multiple]
       b:
         etat: livré
-        pr: [27, 51]
+        pr: [27, 51, 191]
         captures: [24-nouveau-test]
       e:
         etat: livré
-        pr: [54, 188]
+        pr: [54, 188, 191]
         captures: [25-recharge-depuis-le-disque, 26-conflit]
         ecart:
-          - texte: "Bandeau de conflit en rouge (icône, bord et fond danger) ; la maquette le dessine en ton d'attention (#9a5a0c, bord #f0d9b8), sans jeton d'avertissement dans le design system ; la notification « Rechargé depuis le disque : … » n'a pas d'action « Voir » (FE2 ne la prévoit pas)."
-            aligner: à décider
+          texte: "La notification « Rechargé depuis le disque : … » n'a pas d'action « Voir » (FE2 ne la prévoit pas)."
+          aligner: à décider
       f:
         etat: livré
         version: MVP
@@ -1167,9 +1179,6 @@ pages:
         etat: livré
         pr: [27, 42, 51, 65, 187, 188]
         captures: [19-verification-en-echec]
-        ecart:
-          texte: "Écran corrigé ; en 4.9-a et 0.4-a, la liste des assertions n'est pas encore rendue (« {{ a.target }} », « {{ a.op }} »)."
-          aligner: maquette
       "b bis":
         etat: livré
         pr: [51, 187, 188]
@@ -1197,6 +1206,7 @@ pages:
       - "plan-v4 (SC1–SC10, JS1–JS3, lots A à C)"
       - "plan-creer-en-glissant (CG1, CG2, CG7)"
       - "plan-test-une-page (PT2, PT4, PT6, PT7, PT11)"
+      - "plan-meme-barre (MB5, MB13)"
     liees: ["4.2", "4.4"]
     reste: "trace Playwright de l'étape IHM (i) ; enregistrer depuis une adresse qui garde des variables (h)."
     journal:
@@ -1206,10 +1216,11 @@ pages:
       - "2026-12-09 : Étape IHM (plan-v6, lot C1) : actions dans le navigateur du poste (h), capture après chaque action, console et réseau dans le panneau de l'étape exécutée (i) ; ce qu'elle lit passe aux étapes suivantes (PR #140)."
       - "2026-12-23 : a, b ter : un endpoint ou une requête de la barre latérale se dépose dans le test ouvert, en liste (trait à la place du dépôt) comme en schéma (« Insérer ici » sur chaque lien, celui sous le pointeur mis en avant ; dans le vide, l'étape est libre) ; Ctrl+Z annule (plan-creer-en-glissant, CG1, CG2, CG7, PR #186)."
       - "2026-12-23 : tous les écrans redessinés : le schéma prend la place de la liste, l'étape choisie reste à droite et reçoit plus de la moitié de la page, une requête avec son éditeur entier, une autre nature sur la même forme ; palette au-dessus du schéma, en colonne quand la fenêtre est large ; les deux branches d'une condition côte à côte, un « non » qui reste dans sa colonne passe à droite des étapes ; enchaînement d'une requête sous le « ⋯ » de l'envoi (plan-test-une-page, PT2, PT4, PT6, PT11, PR #188)."
+      - "2026-12-23 : a, g et i : aides derrière « ? » ; un nom d'étape trop long passe à la ligne (plan-meme-barre, MB5, MB13, PR #191)."
     ecrans:
       a:
         etat: livré
-        pr: [97, 188]
+        pr: [97, 188, 191]
         version: V4
         captures: [v4-test-liste]
       b:
@@ -1276,7 +1287,7 @@ pages:
           aligner: maquette
       g:
         etat: livré
-        pr: [97, 188]
+        pr: [97, 188, 191]
         version: V4
         captures: [v4-etape-script]
       h:
@@ -1290,7 +1301,7 @@ pages:
       i:
         etat: livré
         version: V6
-        pr: [140, 188]
+        pr: [140, 188, 191]
         captures: [v6-ihm-execution]
         ecart:
           texte: "Une capture après chaque action, gardée sur le poste (20 dernières exécutions), plutôt qu'une trace Playwright ; onglets Résultat, Actions, Console, Réseau et Définition."
@@ -1302,6 +1313,7 @@ pages:
       - "plan-accueil-non-classes (K1, K2)"
       - "etude-catalogue-etapes"
       - "plan-v6 (lot A : CA1 à CA4, R1 à R4)"
+      - "plan-meme-barre (MB1, MB4, MB11)"
     liees: ["2.1", "4.3"]
     journal:
       - "2026-11-10 : Catalogue en lecture seule, REST intégrée (PR #35)."
@@ -1309,44 +1321,32 @@ pages:
       - "2026-11-26 : d : les champs sous « Formulaire de l'étape » (plan-alignement-maquette, lot A, AM11)."
       - "2026-12-09 : Catalogue signé livré : index Ed25519 embarqué ou téléchargé et vérifié, nouveautés dans la barre d'état, onglets Toutes, Dans le projet, Mises à jour et Nouvelles, « Ajouter au projet » et « Mettre à jour » à version fixée dans le projet, « Vérifier maintenant », natures du catalogue dans « + Étape ▾ » (a à d, plan-v6 lot A, PR #137)."
       - "2026-12-09 : SFTP livrée (moteur intégré ssh) : plus aucune nature « à venir » dans l'index embarqué (plan-v6, lot G1, PR #144)."
+      - "2026-12-23 : a à d : le catalogue s'ouvre par Ctrl+K ou la palette des étapes ; barre commune avec « Vérifier maintenant », une liste et une fiche ; la barre d'état n'annonce plus les nouveautés (plan-meme-barre, MB1, MB4, MB11, PR #191)."
     ecrans:
       a:
         etat: livré
         version: V6
-        pr: [137]
+        pr: [137, 191]
         captures: [v6-catalogue-nouveautes]
-        ecart:
-          texte: "L'entrée « Catalogue · N nouveautés » est seulement dans la barre d'état ; le menu du logo n'existe pas dans l'application."
-          aligner: maquette
       b:
         etat: livré
         version: V6
-        pr: [137]
-        ecart:
-          - texte: "Les natures toujours disponibles restent groupées par famille (Appels, Logique, Données et code, Réutiliser) ; les natures du catalogue suivent (« Dans le projet · catalogue », « À ajouter depuis le catalogue »)."
-            aligner: maquette
-          - texte: "Une nature du projet dont le moteur n'est pas encore livré serait marquée « à venir » ; depuis le lot G de plan-v6 (SSH : Batch sur un serveur, SFTP), toutes les natures de l'index embarqué sont livrées."
-            aligner: maquette
+        pr: [137, 191]
       c:
         etat: livré
         version: V6
-        pr: [35, 137]
+        pr: [35, 137, 191]
         captures: [16-catalogue-etapes, v6-catalogue]
         ecart:
-          - texte: "Catalogue en page pleine (« ← Retour ») avec la fiche de la nature à droite ; l'écran le dessine en onglet du projet."
+          - texte: "Catalogue en vue pleine, sous la barre commune, dont le fil ramène à la vue d'où l'on vient ; l'écran le dessine en onglet du projet."
             aligner: à décider
           - texte: "Sans source configurée (dépôt arnod-steps et clé, Q1 de plan-v6), l'index embarqué sert : « intégré à Arnod » au lieu de « ✓ signé »."
             aligner: maquette
       d:
         etat: livré
         version: V6
-        pr: [35, 137]
+        pr: [35, 137, 191]
         captures: [16-catalogue-etapes, v6-catalogue-fiche]
-        ecart:
-          - texte: "Section « Ce qu'Arnod reconnaît » en plus des règles de reconnaissance de la définition."
-            aligner: à décider
-          - texte: "« Voir le dépôt » est remplacé par l'adresse du dépôt en texte ; « Retirer du projet » s'ajoute pour une nature épinglée."
-            aligner: maquette
   "4.5":
     nom: "Protocoles"
     version: V3
@@ -1354,8 +1354,10 @@ pages:
     plans:
       - plan-v3
       - "plan-requete-allegee (RA3, RA5, RA7, RA11)"
+      - "plan-meme-barre (MB5)"
     journal:
       - "2026-12-23 : a, b, c redessinés avec la nouvelle page d'une requête : GraphQL (requête puis variables), En-têtes, Auth ; formulaire multipart terminé par une ligne prête ; attente d'un message WebSocket en une phrase, fil des messages dans « Réponse » (plan-requete-allegee, RA3, RA5, RA7, RA11, PR #187)."
+      - "2026-12-23 : b : plus de phrase d'aide sous les fichiers (plan-meme-barre, MB5, PR #191)."
     ecrans:
       a:
         etat: livré
@@ -1363,7 +1365,7 @@ pages:
         captures: [v3-graphql]
       b:
         etat: livré
-        pr: [128, 187]
+        pr: [128, 187, 191]
         captures: [v3-multipart]
       c:
         etat: livré
@@ -1376,29 +1378,29 @@ pages:
     plans:
       - "plan-v7 (lot D1 : MA1)"
       - "plan-test-une-page (PT4, PT12)"
+      - "plan-meme-barre (MB1, MB5)"
     journal:
       - "2026-12-09 : Étapes manuelles livrées : nature « Manuelle » de « + Étape » (ce que la personne fait, résultat attendu), le test s'arrête sur l'étape le temps de la réponse (Réussi, Échec, Bloqué, commentaire), les autres tests du run continuent ; réponse dans l'onglet du test, par la barre d'état ou depuis la campagne ; arnod run la demande au terminal (a à c, 5.3-b, plan-v7 lot D1, PR #149)."
       - "2026-12-23 : a, b redessinés : l'étape manuelle sur la même forme que les autres, à droite de la liste ; pendant l'exécution, la page montre l'étape qui attend et sa réponse (à faire, attendu, commentaire, Bloqué, Échec, Réussi) (plan-test-une-page, PT4, PT12, PR #188)."
+      - "2026-12-23 : a, b et c : aide derrière « ? » ; en c, la barre commune d'une campagne en cours (plan-meme-barre, MB1, MB5, PR #191)."
     ecrans:
       a:
         etat: livré
         version: V7
-        pr: [149, 188]
+        pr: [149, 188, 191]
         captures: [v7-etape-manuelle]
       b:
         etat: livré
         version: V7
-        pr: [149, 188]
+        pr: [149, 188, 191]
         captures: [v7-manuelle-reponse]
         ecart:
-          - texte: "« Joindre une capture » n'existe pas encore : la réponse porte un verdict et un commentaire."
-            aligner: code
-          - texte: "« Réussi » prend la couleur d'accent, seul bouton plein de la page pendant l'attente ; la maquette le dessine en vert."
-            aligner: maquette
+          texte: "« Joindre une capture » n'existe pas encore : la réponse porte un verdict et un commentaire."
+          aligner: code
       c:
         etat: livré
         version: V7
-        pr: [149]
+        pr: [149, 191]
         ecart:
           texte: "Sans capture e2e : la ligne « en attente d'intervention · Répondre » de la campagne est vérifiée par Vitest et l'aperçu Playwright (scénario 4.6-c) ; la barre d'état porte aussi « N étapes manuelles en attente · Répondre »."
           aligner: maquette
@@ -1409,6 +1411,7 @@ pages:
       - "plan-v4 (JD1–JD7, AV1–AV4, lots D et E)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-requete-allegee (RA3, RA6)"
+      - "plan-meme-barre (MB1, MB2, MB5)"
     liees: ["4.2", "5.2"]
     reste: "fichier Excel (a bis) ; « Créer une anomalie » pour un cas (b, V7)."
     journal:
@@ -1419,6 +1422,7 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : a : éditeur aux formes communes, onglet Données choisi, données concordantes (11 cas) ; c : en-tête commun d'une vue de dossier."
       - "2026-12-02 : a, c : « Données » dans « Plus ▾ » (jamais sur une étape), choix Tableau / Fichier CSV, saisie comme dans un tableur, cas choisi dans la zone du résultat ; Avant / Après dans un onglet de l'en-tête commun, phases utilisées seulement (code aligné selon etude-parcours-utilisateurs, lots A1 et T1)."
       - "2026-12-23 : a, a bis, b redessinés : « Données » sous le « ⋯ » de l'envoi ; les cas sont en tête de la réponse, avec leurs flèches et les valeurs du cas choisi (plan-requete-allegee, RA3, RA6, PR #187)."
+      - "2026-12-23 : a bis, b bis, c et c bis : plus de phrase permanente ; barre commune d'un run et d'un dossier (plan-meme-barre, MB1, MB2, MB5, PR #191)."
     ecrans:
       a:
         etat: livré
@@ -1426,7 +1430,7 @@ pages:
         captures: [v4-donnees]
       "a bis":
         etat: livré
-        pr: [97, 159, 187]
+        pr: [97, 159, 187, 191]
         ecart:
           texte: "« Fichier » prend un CSV ou un classeur (xlsx, xls, ods) : il est rangé tel quel dans données/, lu par sa première feuille seulement et relu à chaque envoi (plan-maquette-complete, Q10)."
           aligner: maquette
@@ -1436,45 +1440,47 @@ pages:
         captures: [v4-cas]
       "b bis":
         etat: livré
-        pr: [97]
+        pr: [97, 191]
       c:
         etat: livré
-        pr: [97]
+        pr: [97, 191]
         captures: [v4-avant-apres]
         ecart:
           texte: "Natures d'une étape d'Avant / Après : requête, test existant, script, variable, template (SOAP en V5) ; une étape non jouée dit « — Non joué »."
           aligner: maquette
       "c bis":
         etat: livré
-        pr: [97]
+        pr: [97, 191]
   "4.8":
     nom: "Templates"
     version: V4
     plans:
       - "plan-v4 (PR1, PR2, TP1–TP6, lots E et F)"
+      - "plan-meme-barre (MB1, MB2, MB5, MB12)"
     liees: ["3.2", "4.2"]
     journal:
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
       - "2026-11-27 : Propriétés d'un dossier et templates (plan-v4, lots E et F) : propriétés avec leur origine ; template créé depuis un dossier (paramètres détectés, dossier remplacé par une utilisation), ses paramètres, son contenu et ses utilisations ; une utilisation ne règle que les valeurs (PR #97)."
+      - "2026-12-23 : a à d : barre commune, onglets, aides derrière « ? », « ◇ » pour l'onglet d'un template (plan-meme-barre, MB1, MB2, MB5, MB12, PR #191)."
     ecrans:
       a:
         etat: livré
-        pr: [97]
+        pr: [97, 191]
         captures: [v4-proprietes]
         ecart:
-          texte: "La vue garde « + Test », « + Sous-dossier » et « ▶ Exécuter le dossier » à côté de « ◇ Créer un template de ce dossier » ; une nouvelle propriété se nomme sur place, sur sa ligne, puis « Ajouter »."
+          texte: "Une nouvelle propriété se nomme sur place, sur sa ligne, puis « Ajouter »."
           aligner: maquette
       b:
         etat: livré
-        pr: [97]
+        pr: [97, 191]
         captures: [v4-creer-template]
       c:
         etat: livré
-        pr: [97]
+        pr: [97, 191]
         captures: [v4-template]
       d:
         etat: livré
-        pr: [97]
+        pr: [97, 191]
         captures: [v4-utilisation]
   "4.9":
     nom: "Étiquettes"
@@ -1482,6 +1488,7 @@ pages:
     plans:
       - "plan-configuration-endpoint (étiquettes)"
       - "plan-v2 (ET1–ET4, LC3, lots B et D)"
+      - "plan-meme-barre (MB4, MB10, MB16)"
     liees: ["4.1", "6.3", "5.3"]
     reste: "composer une campagne (c, V7)."
     journal:
@@ -1491,27 +1498,25 @@ pages:
       - "2026-11-26 : Comparée à l'application (captures e2e et aperçu du 26 novembre) : 1 réécrit ou complété."
       - "2026-11-27 : Étiquettes partagées (plan-v2, lot B) : un dossier reçoit des étiquettes (folder.yml), qui valent pour tout ce qu'il contient ; la vue d'un dossier montre les étiquettes de chaque ligne et se filtre par étiquettes, « N tests sur T · les autres sont estompés » ; le filtre du référentiel et la recherche prennent les étiquettes héritées."
       - "2026-11-27 : arnod run --etiquette (plan-v2, lot D) : les tests qui portent l'étiquette, héritée des dossiers comprise, « N tests dans M dossiers » ; plusieurs --etiquette se cumulent (d)."
+      - "2026-12-23 : a à c : le filtre d'un dossier est au bout de ses onglets ; « Nouvelle campagne » prend les choix communs (plan-meme-barre, MB4, MB10, MB16, PR #191)."
     ecrans:
       a:
         etat: livré
         version: MVP
-        pr: [32, 56]
+        pr: [32, 56, 191]
         captures: [26-etiquettes]
         ecart:
-          texte: "Le champ d'ajout s'ouvre par « + Étiquette » sous les étiquettes, pas en ligne sous l'adresse ; le nombre compte les requêtes du projet qui portent l'étiquette. La liste des assertions de l'écran n'est pas rendue (gabarits « {{ … }} »)."
+          texte: "Le nombre compte les requêtes du projet qui portent l'étiquette."
           aligner: maquette
       b:
         etat: livré
         version: V2
-        pr: [96]
+        pr: [96, 191]
         captures: [v2-etiquettes-dossier]
-        ecart:
-          texte: "Le filtre s'ajoute par une liste « + Étiquette » et ses pastilles se retirent par × ; les étiquettes du dossier ont leur propre ligne (« Étiquettes du dossier ») sous le résumé ; un sous-dossier dit « N tests · M smoke » pendant un filtre ; les lignes estompées le sont par la couleur du texte."
-          aligner: maquette
       c:
         etat: livré
         version: V7
-        pr: [148]
+        pr: [148, 191]
         captures: [v7-nouvelle-campagne]
         ecart:
           texte: "Une campagne par étiquettes fige la liste jouée à chaque exécution ; arnod run --campagne la joue aussi depuis le terminal, sans enregistrer l'exécution."
@@ -1526,16 +1531,31 @@ pages:
   "4.10":
     nom: "Agent"
     version: V9
+    plans:
+      - "plan-meme-barre (MB1, MB5)"
     liees: ["3.1", "6.2", "5.2", "1.6"]
     journal:
       - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b, c, d, e."
       - "2026-12-09 : a à e livrés (V9 lot A) : génération depuis un contrat ou une exigence, propositions à cocher puis créées, analyse d'un échec du run et correction de l'assertion, clé et réglages dans les préférences."
       - "2026-12-23 : a redessiné : la fenêtre s'ouvre par « Générer des tests… » du « ⋯ » du contrat, sur sa nouvelle page (plan-contrat-une-page, CO8, PR #189)."
+      - "2026-12-23 : b à d : barre commune, « Créer N tests » au bord droit, « Tout régénérer » sous « ⋯ » (plan-meme-barre, MB1, MB5, PR #191)."
     ecrans:
       a: { etat: livré, version: V9, pr: [155, 189], captures: [v9-agent-generer] }
-      b: { etat: livré, version: V9, pr: [155], captures: [v9-agent-propositions] }
-      c: { etat: livré, version: V9, pr: [155], captures: [v9-agent-exigence] }
-      d: { etat: livré, version: V9, pr: [155], captures: [v9-agent-analyse] }
+      b:
+        etat: livré
+        version: V9
+        pr: [155, 191]
+        captures: [v9-agent-propositions]
+      c:
+        etat: livré
+        version: V9
+        pr: [155, 191]
+        captures: [v9-agent-exigence]
+      d:
+        etat: livré
+        version: V9
+        pr: [155, 191]
+        captures: [v9-agent-analyse]
       e: { etat: livré, version: V9, pr: [155], captures: [v9-agent-preferences] }
   "4.11":
     nom: "Note de qualité"
@@ -1544,10 +1564,12 @@ pages:
     plans:
       - "plan-v9 (lot B : NQ1, NQ2)"
       - "plan-test-une-page (PT14)"
+      - "plan-meme-barre (MB1, MB4)"
     journal:
       - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
       - "2026-12-09 : a et b livrés (V9 lot B) : note d'un test calculée par le cœur sur six critères, action de chaque point perdu, vue d'un dossier avec moyenne et répartition."
       - "2026-12-23 : a redessiné : « Qualité » du « ⋯ » d'un test, sa note écrite en face, prend la place des étapes ; « ‹ Étapes » y ramène (plan-test-une-page, PT14, PR #188)."
+      - "2026-12-23 : b : la vue « Qualité » d'un dossier reprise de l'application, l'ordre en choix segmenté (plan-meme-barre, MB1, MB4, PR #191)."
     ecrans:
       a:
         etat: livré
@@ -1557,7 +1579,11 @@ pages:
         ecart:
           texte: "Une étape n'est jamais liée à un contrat : « Conformité au contrat » compte les étapes qui appellent une opération d'un contrat du projet, et son action est « Voir le contrat ». L'application écrit « + N pts possibles »."
           aligner: maquette
-      b: { etat: livré, version: V9, pr: [156], captures: [v9-qualite-dossier] }
+      b:
+        etat: livré
+        version: V9
+        pr: [156, 191]
+        captures: [v9-qualite-dossier]
   "5.1":
     nom: "Envoi et réponse"
     version: [MVP, V1]
@@ -1570,6 +1596,7 @@ pages:
       - "plan-v1 (H1–H5)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-requete-allegee (RA1–RA12)"
+      - "plan-meme-barre (MB4, MB13)"
     liees: ["5.2", "1.4"]
     journal:
       - "2026-11-09 : Envoi, annulation, réponse et temps, livrés avec le premier usage."
@@ -1595,6 +1622,7 @@ pages:
       - "2026-12-02 : b ter : « Ajouter » d'une variable inconnue saisit sur place la valeur et la portée (locale proposée pour un nom de secret), rien n'est écrit avant (code aligné selon etude-parcours-utilisateurs, lot E)."
       - "2026-12-23 : Page d'une requête refaite (tous les écrans) : titre et adresse sur toute la largeur, « Envoyer » seul bouton plein ; envoi à gauche (Paramètres, En-têtes, Corps, Auth), réponse à droite (Réponse, Assertions, Variables), les mêmes onglets dans tous les états, le reste sous « ⋯ », où « Copier en cURL » garde Ctrl+Maj+C ; choisir POST, PUT ou PATCH ouvre un corps JSON ; tableaux terminés par une ligne prête ; assertions en échec en bandes au-dessus du corps ; un corps JSON ou XML vide n'est plus envoyé (plan-requete-allegee, RA1 à RA12, PR #187)."
       - "2026-12-23 : h redessiné : une étape montre ses valeurs dynamiques dans la page de son test (plan-test-une-page, PT5, PR #188)."
+      - "2026-12-23 : c bis et h : choix segmenté, exemples des valeurs dynamiques en entier (plan-meme-barre, MB4, MB13, PR #191)."
     ecrans:
       a:
         etat: livré
@@ -1642,7 +1670,7 @@ pages:
       "c bis":
         etat: livré
         version: V1
-        pr: [94, 187]
+        pr: [94, 187, 191]
         captures: [v1-historique]
         ecart:
           texte: "Seuls les envois depuis l'éditeur sont gardés (pas les lignes d'un run) ; « Voir les différences » déplie les lignes retirées et ajoutées sous la comparaison."
@@ -1650,7 +1678,7 @@ pages:
       h:
         etat: livré
         version: MVP
-        pr: [51, 55, 187]
+        pr: [51, 55, 187, 191]
         captures: [25-valeurs-dynamiques]
         ecart:
           texte: "« Envoyé » montre aussi les variables utilisées, les valeurs extraites et les en-têtes envoyés ; « $date » (date du jour) et « $date:+3d » (décalée) sont deux lignes de la liste."
@@ -1672,6 +1700,7 @@ pages:
       - "plan-resultat-detachable (D7)"
       - "plan-fin-premier-usage (RU1–RU6)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
+      - "plan-meme-barre (MB1, MB4, MB10)"
     liees: ["5.1", "6.3", "5.3"]
     journal:
       - "2026-11-09 : Run d'un dossier, d'un projet ou d'un contrat ; relancer les échecs."
@@ -1683,32 +1712,30 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : d : en-tête commun d'une vue de dossier, un seul état ; f : « 3 en échec sur 28 », environnement du run écrit sans pastille, panneau « Dernière exécution · ce run »."
       - "2026-12-02 : d : ▶ sur la ligne d'un test, en-tête commun de la vue du dossier (pastille avant « ▶ Exécuter le dossier », onglet Avant / Après, « Filtrer ▾ ») (code aligné selon etude-parcours-utilisateurs, lot T1)."
       - "2026-12-02 : f : titre « N en échec sur M », environnement du run écrit, une ligne de run devient le résultat de sa requête, lignes de sept éléments, « Exporter ▾ » et « Copier la commande », côté droit « Dernière exécution · ce run » (code aligné selon etude-parcours-utilisateurs, lot T2)."
+      - "2026-12-23 : d à f : barre commune d'un dossier et d'un run ; « Arrêter », en contour, prend la place de l'action principale ; « Échecs, Tous, Lents » en choix segmenté (plan-meme-barre, MB1, MB4, MB10, PR #191)."
     ecrans:
       d:
         etat: livré
-        pr: [27, 42]
+        pr: [27, 42, 191]
       e:
         etat: livré
-        pr: [27, 42]
+        pr: [27, 42, 191]
         captures: [20-run-dossier]
-        ecart:
-          - texte: "« run #3 » et « en même temps » (RU1)."
-            aligner: maquette
-          - texte: "En cours (d'après le code, sans capture) : « Annuler » au lieu d'« Arrêter », « En cours · 17/28 » au lieu de « 17 / 28 · 2 en échec · 2,1 s », sans « Les échecs remontent en tête… » ni « L'exécution continue si vous allez ailleurs… »."
-            aligner: à décider
       f:
         etat: livré
-        pr: [27, 42]
+        pr: [27, 42, 191]
         captures: [20-run-dossier]
   "5.3":
     nom: "Ligne de commande"
     version: [V2, V7]
     plans:
       - "plan-v2 (LC1–LC6, lot D)"
+      - "plan-meme-barre (MB1)"
     liees: ["5.2", "4.9"]
     reste: "intégration continue (d, à décider)."
     journal:
       - "2026-11-27 : Ligne de commande (plan-v2, lot D) : arnod run d'un dossier, d'un test, d'une requête ou d'une étiquette, en lecture seule, variables ARNOD_VAR_<nom>, rapports JUnit, Allure et HTML, codes de sortie 0, 1 et 2 ; exécutable autonome (Windows : bin/arnod.exe de l'installeur, dans le PATH de l'utilisateur ; Linux : lié statiquement) ; « Copier la commande » du menu ⋯ d'un test ou d'un dossier."
+      - "2026-12-23 : c : barre commune de la campagne (plan-meme-barre, MB1, PR #191)."
     ecrans:
       a:
         etat: livré
@@ -1727,10 +1754,10 @@ pages:
       c:
         etat: livré
         version: V2
-        pr: [96]
+        pr: [96, 191]
         captures: [v2-copier-commande-menu, v2-copier-commande]
         ecart:
-          texte: "L'entrée est dans le menu ⋯ d'un test et d'un dossier du référentiel (les campagnes viennent en V7) ; la notification nomme l'environnement actif : « ✓ Commande copiée · elle utilise l'environnement « … » »."
+          texte: "L'entrée est sous le « ⋯ » d'un test, d'un dossier et d'un run ; l'écran la dessine dans le menu d'une campagne. La notification nomme l'environnement actif : « ✓ Commande copiée · elle utilise l'environnement « … » »."
           aligner: maquette
       d:
         etat: remplacé
@@ -1740,13 +1767,24 @@ pages:
   "5.4":
     nom: "Tests de charge"
     version: V9
+    plans:
+      - "plan-meme-barre (MB1, MB5)"
     liees: ["4.2", "5.2"]
     journal:
       - "2026-12-09 : page dessinée pour la V9 (plan-v9) : a, b."
       - "2026-12-09 : a et b livrés (V9 lot D) : « Charge… » du menu d'un test, profil et seuils, utilisateurs virtuels joués par le cœur, chiffres et courbes en direct, verdict des seuils, détail par étape, « Arrêter », export HTML ou PDF ; résultat gardé sur le poste."
+      - "2026-12-23 : a et b : barre commune, action au bord droit, aide derrière « ? », « Exporter » sous « ⋯ » (plan-meme-barre, MB1, MB5, PR #191)."
     ecrans:
-      a: { etat: livré, version: V9, pr: [158], captures: [v9-charge-reglage] }
-      b: { etat: livré, version: V9, pr: [158], captures: [v9-charge-resultat] }
+      a:
+        etat: livré
+        version: V9
+        pr: [158, 191]
+        captures: [v9-charge-reglage]
+      b:
+        etat: livré
+        version: V9
+        pr: [158, 191]
+        captures: [v9-charge-resultat]
   "6.1":
     nom: "Produits et versions"
     version: V7
@@ -1754,14 +1792,16 @@ pages:
     plans:
       - "plan-v7 (lot A : PV1 à PV3, R1, R2)"
       - "plan-creer-en-glissant (CG8)"
+      - "plan-meme-barre (MB1, MB5)"
     journal:
       - "2026-12-09 : Produits et versions livrés : section « Produits et versions » de la barre latérale, onglet d'un produit (versions dans l'ordre de la liste, ⋮⋮, Renommer), « Nouvelle version », onglet d'une version (position, contrats, « Marquer livrée », version retenue de chaque test) ; tout est écrit dans recette/produits.yml (a à c, plan-v7 lot A, PR #145)."
       - "2026-12-23 : a : Entrée crée un produit sans annoncer qu'il « existe déjà » ; Échap n'en crée aucun, et garde l'ancien nom d'un produit renommé (plan-creer-en-glissant, CG8, PR #186)."
+      - "2026-12-23 : a à c : barre commune, « + Version » au bord droit, aide derrière « ? », « Supprimer » sous « ⋯ » (plan-meme-barre, MB1, MB5, PR #191)."
     ecrans:
       a:
         etat: livré
         version: V7
-        pr: [145]
+        pr: [145, 191]
         captures: [v7-produit]
         ecart:
           - texte: "« Produits et versions » est une section dépliable de la barre latérale (décision du 8 décembre : toutes les sections se déplient), proposée par « Plus » jusqu'au premier produit ; le produit s'ouvre dans un onglet."
@@ -1771,7 +1811,7 @@ pages:
       b:
         etat: livré
         version: V7
-        pr: [145]
+        pr: [145, 191]
         captures: [v7-version]
         ecart:
           - texte: "« Ce qui s'applique » liste les tests qui existent en plusieurs versions métier (copies sœurs « Nom (v3) », étiquette version:) ; les exigences en vigueur qui proposent les tests et la ligne « Validation » arrivent avec les lots B et C du plan V7."
@@ -1781,7 +1821,7 @@ pages:
       c:
         etat: livré
         version: V7
-        pr: [145]
+        pr: [145, 191]
         captures: [v7-nouvelle-version]
         ecart:
           texte: "L'échéance se saisit dans un champ date du système ; « Contrats » propose aussi « Versions actuelles des contrats du projet » et « Aucun »."
@@ -1794,16 +1834,18 @@ pages:
       - "plan-v7 (lot B1 : EX1, EX2, R3 à R5)"
       - "plan-v7 (lot B2 : EX1, EX3, EX4)"
       - "plan-creer-en-glissant (CG10)"
+      - "plan-meme-barre (MB1, MB2, MB16)"
     journal:
       - "2026-12-09 : Exigences livrées : section « Exigences » de la barre latérale (dossiers à profondeur libre, glisser une exigence ou un dossier), référentiel filtrable, dossier ouvert, nouvelle exigence (identifiant proposé d'après le dossier), fiche, modifier (correction ou changement de sens : fin et remplaçante), terminer, dupliquer, déplacer, supprimer (un identifiant n'est jamais repris) ; fichiers recette/exigences/<dossiers>/<ID>.yml (a à b quater, plan-v7 lot B1, PR #146)."
       - "2026-12-09 : Liens et couverture livrés : « + Créer un test » et « + Test » depuis une exigence ou un critère, « + Lier un test », « Couvre » d'un test ou d'une étape, dernier résultat des tests, onglet « Couverture » d'une version (chiffres, par type, priorités, export CSV), « Importer (CSV) » avec aperçu (b quinquies à d, plan-v7 lot B2, PR #147)."
       - "2026-12-23 : c : « Couvre » et « + Exigence » ne paraissent dans un test ou l'éditeur d'une étape que si le projet a des exigences, ou si un lien y est déjà posé (plan-creer-en-glissant, CG10, PR #186)."
       - "2026-12-23 : c redessiné : « Couvre » et « + Exigence » sont une bande sous la barre du test, seulement dans un projet qui a des exigences (plan-test-une-page, PT1, PR #188)."
+      - "2026-12-23 : a à d : barre commune, « + Exigence » ou « Modifier » au bord droit, « Liste » et « Couverture » en onglets, champs et choix communs (plan-meme-barre, MB1, MB2, MB16, PR #191)."
     ecrans:
       a:
         etat: livré
         version: V7
-        pr: [146]
+        pr: [146, 191]
         captures: [v7-exigences]
         ecart:
           - texte: "Un dossier est un répertoire de recette/exigences/ dont le nom est le libellé (accents permis). « Importer (CSV) » (lot B2) montre l'aperçu des lignes et leurs refus avant d'écrire ; « Liste » et « Couverture » sont deux onglets du référentiel."
@@ -1813,20 +1855,17 @@ pages:
       "a bis":
         etat: livré
         version: V7
-        pr: [146]
+        pr: [146, 191]
         captures: [v7-exigences]
-        ecart:
-          texte: "Le dossier se renomme sur place (F2 ou menu ⋯) ; « + Sous-dossier » et « + Exigence » sont dans l'en-tête du dossier."
-          aligner: maquette
       "a ter":
         etat: livré
         version: V7
-        pr: [146]
+        pr: [146, 191]
         captures: [v7-exigence-nouvelle]
       b:
         etat: livré
         version: V7
-        pr: [146]
+        pr: [146, 191]
         captures: [v7-exigence]
         ecart:
           texte: "Un test se lie par l'étiquette exig:<ID>[#Cn] de son folder.yml (Q2) ; « + Test » d'un critère, « + Créer un test » et « + Lier un test » (lot B2) la posent."
@@ -1834,12 +1873,12 @@ pages:
       "b bis":
         etat: livré
         version: V7
-        pr: [146]
+        pr: [146, 191]
         captures: [v7-exigence]
       "b ter":
         etat: livré
         version: V7
-        pr: [146]
+        pr: [146, 191]
         captures: [v7-exigence-modifier]
         ecart:
           texte: "La fin proposée est la dernière version commencée (livrée ou en cours) ; la remplaçante prend la version suivante et garde les identifiants des critères."
@@ -1847,7 +1886,7 @@ pages:
       "b quater":
         etat: livré
         version: V7
-        pr: [146]
+        pr: [146, 191]
         captures: [v7-exigence-supprimer]
         ecart:
           texte: "La suppression se rattrape par « Annuler » dans la notification ; l'identifiant supprimé est retiré (recette/identifiants.yml) et jamais repris."
@@ -1855,7 +1894,7 @@ pages:
       "b quinquies":
         etat: livré
         version: V7
-        pr: [147]
+        pr: [147, 191]
         captures: [v7-exigence-nouveau-test]
         ecart:
           texte: "Le dossier proposé est celui où sont rangés la plupart des tests de l'exigence ; la première étape vise un endpoint de l'exigence ({{baseUrl}} et son chemin) ou reste vide."
@@ -1863,7 +1902,7 @@ pages:
       c:
         etat: livré
         version: V7
-        pr: [147]
+        pr: [147, 191]
         captures: [v7-test-couvre]
         ecart:
           texte: "Les liens vivent sur le test (folder.yml) : dans l'éditeur d'une étape, « Couvre » montre et modifie ceux de son test ; une requête seule ne porte pas de lien."
@@ -1871,7 +1910,7 @@ pages:
       d:
         etat: livré
         version: V7
-        pr: [147, 154]
+        pr: [147, 154, 191]
         captures: [v7-couverture]
         ecart:
           texte: "Le dernier résultat d'un test est celui de ses étapes sur le poste (statuts) ; « validées » et la matrice par environnement viennent des exécutions de campagne de la version (V8 lot C, 6.6-d)."
@@ -1882,20 +1921,22 @@ pages:
     liees: ["6.1", "6.5", "5.2"]
     plans:
       - "plan-v7 (lot C1 : CP1 à CP3)"
+      - "plan-meme-barre (MB1, MB4, MB16)"
     journal:
       - "2026-11-12 : Écran « Depuis une campagne » repris de « Exécution » (g → f)."
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
       - "2026-12-09 : Validations et campagnes livrées : section « Campagnes » de la barre latérale (validations, campagnes, plans de test), nouvelle validation, validation d'une version (campagnes, résultats par environnement, tests réalisés), nouvelle campagne (plan, étiquettes, autre campagne, à la main), campagne lancée sur l'environnement du projet avec exécutions numérotées par environnement, compte rendu (verdict, échecs, corrigés, conclusion, export Markdown), plans de test ; arnod run --campagne (0 à f, plan-v7 lot C1, PR #148)."
+      - "2026-12-23 : 0 à f : barre commune d'une validation, d'une campagne et d'un plan de test ; environnements en choix segmenté (plan-meme-barre, MB1, MB4, MB16, PR #191)."
     ecrans:
       "0":
         etat: livré
         version: V7
-        pr: [148]
+        pr: [148, 191]
         captures: [v7-nouvelle-validation]
       a:
         etat: livré
         version: V7
-        pr: [148]
+        pr: [148, 191]
         captures: [v7-validation]
         ecart:
           - texte: "« Exporter le suivi » n'existe pas encore : le compte rendu de chaque campagne s'exporte en Markdown (6.3-d)."
@@ -1905,20 +1946,20 @@ pages:
       b:
         etat: livré
         version: V7
-        pr: [148]
+        pr: [148, 191]
         captures: [v7-nouvelle-campagne]
         ecart:
-          texte: "« Créer et lancer sur … » s'ajoute à « Créer » ; une campagne choisie à la main liste les tests du référentiel à cocher dans la fenêtre."
+          texte: "Une campagne choisie à la main liste les tests du référentiel à cocher dans la fenêtre."
           aligner: maquette
       c:
         etat: livré
         version: V7
-        pr: [148]
+        pr: [148, 191]
         captures: [v7-campagne]
       d:
         etat: livré
         version: V7
-        pr: [148]
+        pr: [148, 191]
         captures: [v7-compte-rendu]
         ecart:
           - texte: "« Exporter en PDF » n'existe pas : seul l'export Markdown est livré."
@@ -1928,12 +1969,12 @@ pages:
       e:
         etat: livré
         version: V7
-        pr: [148]
+        pr: [148, 191]
         captures: [v7-plan]
       f:
         etat: livré
         version: V7
-        pr: [148]
+        pr: [148, 191]
         captures: [v7-campagne]
         ecart:
           texte: "L'exécution en cours se suit dans l'onglet de la campagne ; un environnement protégé demande « Lancer quand même » sur place."
@@ -1945,15 +1986,17 @@ pages:
     plans:
       - "plan-v7 (lots E1 : AN1, AN2 ; E2 : AN3)"
       - "plan-creer-en-glissant (CG9)"
+      - "plan-meme-barre (MB1, MB4, MB16)"
     journal:
       - "2026-12-09 : Outil du fabricant livré : GitHub, GitLab ou Jira relié au projet (recette/outil.yml, jeton au coffre), « Créer aussi dans … » à la création, ticket et « Synchroniser » dans l'en-tête de l'anomalie ; statuts et commentaires échangés dans les deux sens, la clôture reste dans Arnod (f, plan-v7 lot E2, PR #151)."
       - "2026-12-09 : Anomalies livrées : « Créer une anomalie » sur une assertion en échec, préremplie par le cœur (test, date, environnement, produit et version, endpoint, contrat, exigence, attendu et obtenu, pièces jointes) ; « Ajouter à ANO-… » quand une anomalie ouverte signale déjà l'échec ; rangement par produit, version et environnement ; suivi daté et signé ; clôture seulement après un rejeu réussi dans le même environnement (a à e, plan-v7 lot E1, PR #150)."
       - "2026-12-23 : a ter ajouté : dans un projet sans version, « Créer une anomalie » demande un produit et une version et les crée avec elle, ou reprend ceux du même nom ; un refus ne crée rien (plan-creer-en-glissant, CG9, PR #186)."
+      - "2026-12-23 : a à f : barre commune, « ▶ Rejouer » au bord droit, « Changer le statut ▾ », le ticket du fabricant sous « ⋯ » (plan-meme-barre, MB1, MB4, MB16, PR #191)."
     ecrans:
       a:
         etat: livré
         version: V7
-        pr: [150]
+        pr: [150, 191]
         captures: [v7-anomalie-creer]
         ecart:
           - texte: "Le numéro est attribué à la création, à partir des fichiers du projet : deux testeurs qui créent en même temps sur deux postes peuvent prendre le même numéro jusqu'à la synchronisation."
@@ -1965,19 +2008,19 @@ pages:
       "a bis":
         etat: livré
         version: V7
-        pr: [150]
+        pr: [150, 191]
         ecart:
           texte: "Sans capture e2e : « Déjà signalé : ANO-… · Ajouter à ANO-… » est vérifié par l'e2e (texte) et l'aperçu Playwright (scénario 6.4-a-bis) ; « Ajouter à » ajoute une ligne « Constatée à nouveau » au suivi."
           aligner: maquette
       "a ter":
         etat: livré
         version: V7
-        pr: [186]
+        pr: [186, 191]
         captures: [v7-anomalie-sans-produit]
       b:
         etat: livré
         version: V7
-        pr: [150]
+        pr: [150, 191]
         captures: [v7-anomalies]
         ecart:
           - texte: "« Exporter » n'existe pas encore."
@@ -1987,25 +2030,25 @@ pages:
       c:
         etat: livré
         version: V7
-        pr: [150]
+        pr: [150, 191]
         captures: [v7-anomalie-suivi, v7-anomalie-ticket]
         ecart:
-          texte: "Le commentaire saisi accompagne le changement de statut ; « Commenter » l'ajoute seul. Le ticket (« BOUT-1287 Jira · En cours · synchronisé ») et « Synchroniser » suivent les faits de l'en-tête ; la synchronisation part aussi seule après chaque changement fait dans Arnod (lot E2)."
+          texte: "Le commentaire saisi accompagne le changement de statut ; « Commenter » l'ajoute seul. Le ticket (« BOUT-1287 Jira · En cours · synchronisé ») suit les faits de l'anomalie ; « Synchroniser » et « Créer le ticket » sont sous « ⋯ » ; la synchronisation part aussi seule après chaque changement fait dans Arnod (lot E2)."
           aligner: maquette
       d:
         etat: livré
         version: V7
-        pr: [150]
+        pr: [150, 191]
         captures: [v7-anomalie-cloture]
       e:
         etat: livré
         version: V7
-        pr: [150]
+        pr: [150, 191]
         captures: [v7-anomalie-rejeu-echec]
       f:
         etat: livré
         version: V7
-        pr: [151]
+        pr: [151, 191]
         captures: [v7-outil-fabricant]
         ecart:
           - texte: "Un seul outil relié par projet : la liste dit « déjà relié » pour celui-là, « non relié » pour les autres ; « Délier » le retire. Les statuts de l'outil se saisissent en texte (pas de liste lue chez le fabricant)."
@@ -2017,46 +2060,44 @@ pages:
   "6.5":
     nom: "Critères de sortie et PV"
     version: V8
+    plans:
+      - "plan-meme-barre (MB1, MB5, MB16)"
     liees: ["6.3", "6.4"]
     journal:
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
       - "2026-12-09 : a à e livrés (V8 lot A) ; b bis suit avec le tableau de bord (lot B)."
+      - "2026-12-23 : a à e : les critères se règlent dans la fenêtre des réglages du projet, par des cases à cocher ; barre commune d'une validation et du PV (plan-meme-barre, MB1, MB5, MB16, PR #191)."
     ecrans:
       a:
         etat: livré
         version: V8
-        pr: [152]
+        pr: [152, 191]
         captures: [v8-criteres]
-        ecart:
-          texte: "Les critères se règlent dans un onglet « Critères de sortie » des réglages du projet, à côté de « Authentification » ; ils s'enregistrent seuls, comme le reste des réglages."
-          aligner: maquette
       b:
         etat: livré
         version: V8
-        pr: [152]
+        pr: [152, 191]
         captures: [v8-sortie]
         ecart:
-          texte: "« Décision sur » choisit l'environnement dans les faits de la validation ; sans exécution terminée, un critère qui se mesure sur les résultats est « non exécuté » et compte comme non atteint."
+          texte: "Sans exécution terminée, un critère qui se mesure sur les résultats est « non exécuté » et compte comme non atteint."
           aligner: maquette
       "b bis":
         etat: livré
         version: V8
-        pr: [153]
+        pr: [153, 191]
         captures: [v8-version]
         ecart:
-          - texte: "Pas de « Règles de catégorie… » : les règles sont fixes (assertion en échec : défaut produit ; erreur réseau : environnement ; autre erreur : défaut de test), une catégorie se change échec par échec (6.7-d). Les critères de sortie s'écrivent comme en 6.5-b (« Réussite des tests : au moins 95 % »)."
-            aligner: maquette
-          - texte: "Le statut ne donne pas la durée de l'exécution (« 4,2 s ») : une exécution ne garde que son heure de début et de fin, à la minute. Les exigences comptent les exigences couvertes par un test, pas « validées » ni « tests à revoir »."
-            aligner: maquette
+          texte: "Les règles de catégorie sont fixes (assertion en échec : défaut produit ; erreur réseau : environnement ; autre erreur : défaut de test) ; une catégorie se change échec par échec (6.7-d)."
+          aligner: maquette
       c:
         etat: livré
         version: V8
-        pr: [152]
+        pr: [152, 191]
         captures: [v8-decision]
       d:
         etat: livré
         version: V8
-        pr: [152]
+        pr: [152, 191]
         captures: [v8-pv]
         ecart:
           texte: "Le PV s'affiche en HTML dans Arnod (la CSP ne laisse pas afficher un PDF) ; le fichier PDF, écrit par le cœur, s'ouvre dans le lecteur du poste. Les seuils s'écrivent en mots (« au moins 95 % », « aucune ») : la police standard du PDF n'a pas ≥ ni ≤."
@@ -2064,24 +2105,27 @@ pages:
       e:
         etat: livré
         version: V8
-        pr: [152]
+        pr: [152, 191]
         ecart:
           texte: "Sans capture e2e : le rattachement passe par le sélecteur natif, que l'e2e ne pilote pas ; vérifié par les tests du cœur, Vitest et l'aperçu Playwright (scénario 6.5-e). Une décision « Validée » ou « avec réserves » signée date la version « validée »."
           aligner: maquette
   "6.6":
     nom: "Impact des changements"
     version: V8
+    plans:
+      - "plan-meme-barre (MB1)"
     liees: ["6.2", "3.1"]
     journal:
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
       - "2026-12-09 : a à e livrés (V8 lot C) : exigence modifiée « ses tests sont à revoir », bandeau dans le test, comparaison de deux versions d'un contrat, anomalies ouvertes et matrice par environnement, liste « À revoir » et « Toujours valable »."
       - "2026-12-23 : b redessiné : le bandeau « À revoir » est une bande sous la barre du test, au-dessus des étapes (plan-test-une-page, PT1, PR #188)."
       - "2026-12-23 : c redessiné : la comparaison est une bande sous la barre du contrat (combien d'endpoints ont changé, combien de tests sont à revoir), « Détail » la déplie ; « modifié », « cassant » ou « ajouté » se lit sur chaque endpoint de la liste (plan-contrat-une-page, CO9, PR #189)."
+      - "2026-12-23 : a, c, d et e : barre commune ; en e, « Toujours valable » au bord droit (plan-meme-barre, MB1, PR #191)."
     ecrans:
       a:
         etat: livré
         version: V8
-        pr: [154]
+        pr: [154, 191]
         captures: [v8-exigence-modifiee]
         ecart:
           texte: "« Oui, ses tests sont à revoir » est un troisième choix de « Le sens change-t-il ? » (avec « Non, correction » et « Oui, terminer et remplacer ») ; l'ancienne version se montre sur place, les critères changés barrés."
@@ -2096,7 +2140,7 @@ pages:
       c:
         etat: livré
         version: V8
-        pr: [154, 189]
+        pr: [154, 189, 191]
         captures: [v8-contrat-compare]
         ecart:
           texte: "La comparaison se fait quand la version du contrat change à l'enregistrement (Q6), avec la version précédente ; elle couvre paramètres, corps de la requête et réponse de succès (sous-ensemble de JSON Schema), sans choisir deux versions quelconques."
@@ -2104,14 +2148,14 @@ pages:
       d:
         etat: livré
         version: V8
-        pr: [154]
+        pr: [154, 191]
         ecart:
           texte: "Sans capture e2e propre (vérifiée par Vitest et l'aperçu, scénario 6.6-d). Les colonnes portent le nom complet des environnements ; une case est marquée ✓ ✕ ○ —, jamais la couleur seule."
           aligner: maquette
       e:
         etat: livré
         version: V8
-        pr: [154]
+        pr: [154, 191]
         captures: [v8-a-revoir]
         ecart:
           texte: "« À revoir » est une ligne du référentiel de tests (⟲ N), qui ouvre la liste en onglet ; un test marqué par deux causes paraît sous chacune, « Toujours valable » le retire de toutes (« Annuler »)."
@@ -2119,34 +2163,34 @@ pages:
   "6.7":
     nom: "Tableau de bord"
     version: V8
+    plans:
+      - "plan-meme-barre (MB1, MB4)"
     liees: ["6.3", "6.2", "6.4"]
     journal:
       - "2026-12-05 : c retiré, doublon de 6.5-b bis."
       - "2026-12-09 : a, b et d livrés avec 6.5-b bis (V8 lot B) : produits, versions d'un produit, une version sur un environnement, échecs et catégorie changée, export HTML ou PDF."
+      - "2026-12-23 : a, b et d : barre commune, dont le fil ramène d'un niveau à l'autre ; « Exporter » sous « ⋯ » ; catégories en choix segmenté (plan-meme-barre, MB1, MB4, PR #191)."
     ecrans:
       a:
         etat: livré
         version: V8
-        pr: [153]
+        pr: [153, 191]
         captures: [v8-tableau-de-bord]
         ecart:
-          texte: "« Tableau de bord » est une page en tête des sections du projet, sans chevron : elle n'a pas d'enfants, et paraît dès que le projet a des produits (« Produits et versions »). La note « Un clic sur un produit… » n'est pas écrite (pas d'aide permanente)."
+          texte: "« Tableau de bord » est une page en tête des sections du projet, sans chevron : elle n'a pas d'enfants, et paraît dès que le projet a des produits (« Produits et versions »)."
           aligner: maquette
       b:
         etat: livré
         version: V8
-        pr: [153]
+        pr: [153, 191]
         captures: [v8-produit]
-        ecart:
-          texte: "L'état de chaque environnement est une case marquée ✓, ✕ ou ○ (jamais la couleur seule), son nom en infobulle ; la légende le dit."
-          aligner: maquette
       d:
         etat: livré
         version: V8
-        pr: [153]
+        pr: [153, 191]
         captures: [v8-echecs]
         ecart:
-          texte: "Pas de « Requête envoyée » dans le détail : l'envoi d'une exécution de campagne n'est pas gardé avec elle ; « Ouvrir le test » mène au test et à son dernier run. Le détail dit l'étape, la cause, les exigences couvertes et l'endpoint ; une catégorie changée est marquée « changée »."
+          texte: "L'envoi d'une exécution de campagne n'est pas gardé avec elle : « Ouvrir le test » mène au test et à son dernier run ; une catégorie changée est marquée « changée »."
           aligner: maquette
   "7.1":
     nom: "Synchronisation"
@@ -2155,6 +2199,7 @@ pages:
       - "plan-v2 (SY1–SY8, CF1–CF5, lots E et F)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-requete-allegee (RA3)"
+      - "plan-meme-barre (MB7, MB16)"
     liees: ["3.3"]
     journal:
       - "2026-11-27 : Synchronisation (plan-v2, lots E et F) : barre d'état, relier à GitHub, GitLab ou une adresse Git (jeton au coffre, transport par le réseau du poste), récupérer puis envoyer les éléments choisis avec un message, fusion élément par élément, conflit réglé assertion par assertion sans rien écrire avant de valider, secrets manquants après une récupération, pastilles et historique en clair."
@@ -2162,29 +2207,30 @@ pages:
       - "2026-12-02 : Seconde passe selon la revue de l'étude des parcours (version 0.2) : b : encart « autre état » retiré, compteurs en pastille ; c : plus rien de précoché, plus de « Tout garder le mien », « Valider et envoyer » avec « 1 choix restant » ; e : bandeau avec tous les environnements et leurs secrets, éditeur aux formes communes."
       - "2026-12-02 : b, c, e : sans rien à envoyer, un clic sur la barre d'état récupère, infobulle de ce que fera le clic, un seul « Récupérer », compteurs en pastille, note sur les secrets derrière « ? » ; conflit sans choix précoché, « N choix restants », modifications en attente et « Valider et envoyer » ; bandeau des secrets manquants qui nomme chaque environnement, « Renseigner » ouvre l'environnement nommé, curseur dans son premier secret vide (code aligné selon etude-parcours-utilisateurs, lot Y)."
       - "2026-12-23 : d, e redessinés avec la nouvelle page d'une requête : « Équipe » sous le « ⋯ » de l'envoi (plan-requete-allegee, RA3, PR #187)."
+      - "2026-12-23 : a à c : « Partager avec l'équipe… » est sous le « ⋯ » du projet ; fenêtres aux champs et choix communs ; la barre d'état ne paraît que si elle a quelque chose à dire (plan-meme-barre, MB7, MB16, PR #191)."
     ecrans:
       a:
         etat: livré
-        pr: [96]
+        pr: [96, 191]
         captures: [v2-relier]
         ecart:
-          texte: "La connexion par le navigateur n'est offerte que si l'application OAuth d'Arnod est fournie à la construction (Q2) ; sinon, un jeton personnel, vérifié par la forge et rangé au coffre. Les dépôts n'affichent pas leurs contributeurs. « Relier » crée le dépôt Git local s'il n'existe pas (Q10), alors que la maquette dit le contraire ; il ajoute un .gitignore pour les rapports d'arnod run."
+          texte: "La connexion par le navigateur n'est offerte que si l'application OAuth d'Arnod est fournie à la construction (Q2) ; sinon, un jeton personnel, vérifié par la forge et rangé au coffre. « Relier » crée le dépôt Git local s'il n'existe pas (Q10) et ajoute un .gitignore pour les rapports d'arnod run."
           aligner: maquette
       b:
         etat: livré
-        pr: [96]
+        pr: [96, 191]
         captures: [v2-synchroniser]
         ecart:
-          - texte: "Le panneau s'ouvre en fenêtre modale depuis la barre d'état ; les éléments sont des étapes, requêtes, endpoints, dossiers, contrats, environnements ou réglages (exigences et anomalies en V7) ; les entrées « mocks » et « catalogue » de la barre d'état viennent en V5 et V6."
+          - texte: "Les éléments sont des étapes, requêtes, endpoints, dossiers, contrats, environnements ou réglages ; les exigences et les anomalies n'ont pas de nature à elles."
             aligner: maquette
-          - texte: "La maquette montre « Envoyer seulement » alors que des éléments sont à récupérer ; l'application ne le montre que quand rien n'arrive."
+          - texte: "« Envoyer seulement » n'est proposé que quand rien n'arrive."
             aligner: à décider
       c:
         etat: livré
-        pr: [96]
+        pr: [96, 191]
         captures: [v2-conflit]
         ecart:
-          texte: "Le conflit s'ouvre en fenêtre modale, pas dans la zone principale ; un fichier qui n'est pas une requête (environnement, contrat, réglages) se garde en entier, d'un côté ou de l'autre (Q8) ; « Abandonner la récupération » laisse le projet tel quel."
+          texte: "Un fichier qui n'est pas une requête (environnement, contrat, réglages) se garde en entier, d'un côté ou de l'autre (Q8) ; « Abandonner la récupération » laisse le projet tel quel."
           aligner: maquette
       d:
         etat: livré
@@ -2300,7 +2346,7 @@ feuille_de_route:
           texte: "Retrouver tout élément du workspace par nom, identifiant ou adresse."
           ecrans: ["1.5"]
         - nom: "Barre d'état"
-          texte: "Elle arrive avec les modifications à envoyer ; mocks (V5) et catalogue (V6) s'y ajoutent ensuite."
+          texte: "Elle ne paraît que si elle a quelque chose à dire : modifications d'un projet partagé, mocks en cours, étapes manuelles en attente."
           etat: livré
           note: "toutes les pages"
     - code: V3

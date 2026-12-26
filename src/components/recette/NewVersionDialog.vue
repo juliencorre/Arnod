@@ -169,25 +169,9 @@ async function submit(): Promise<void> {
   flex: 1;
 }
 
-.new-version__field input {
-  box-sizing: border-box;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
-}
-
 .new-version__field input:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
-}
-
-.new-version__field label {
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .new-version__hint {

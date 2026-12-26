@@ -3,11 +3,12 @@
  * « Essayer une étape » (docs/plan-accueil-non-classes.md, A1 à A5) : une seule
  * entrée, qui reconnaît la nature de ce que l'on colle (le cœur décide), ou une
  * nature choisie sur sa pastille. La nature choisie ouvre son formulaire sous
- * l'entrée (`open`) ; « Envoyer » garde l'essai dans « Non classés » et l'ouvre.
- * Échap ou « Fermer » revient à l'état de départ.
+ * l'entrée (`open`) ; « Essayer », le même mot pour toutes (docs/plan-meme-barre.md, MB8), envoie
+ * la requête, gardée dans « Non classés » et ouverte, ou joue la nature et montre son résultat.
+ * Échap ou « × » revient à l'état de départ.
  *
  * Une seule nature à choisir : « Auto ▾ » (ou la pastille reconnue) ouvre la liste des natures ;
- * l'aide est derrière « ? » (X3, 2.1-a), le catalogue à droite du titre.
+ * l'aide et l'origine de la nature sont derrière « ? » (X3, 2.1-a), le catalogue à droite du titre.
  *
  * Une commande cURL collée (docs/plan-mvp-b-saisie-curl.md, 2.1-a sexies) est lue par le cœur :
  * méthode, adresse, en-têtes et corps passent dans le formulaire, le jeton est retiré du texte
@@ -20,10 +21,13 @@ import StepRunOutput from "@/components/home/StepRunOutput.vue";
 import NaturePill from "@/components/steps/NaturePill.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import { useGuard } from "@/composables/useGuard";
 import { useTrialSend } from "@/composables/useTrialSend";
 import { IpcError } from "@/lib/ipc";
+import { originNote, trialNote } from "@/lib/steps";
 import { useNavigationStore } from "@/stores/navigation";
 import { useStepsStore } from "@/stores/steps";
 import { useToastStore } from "@/stores/toasts";
@@ -44,9 +48,7 @@ const navigation = useNavigationStore();
 const toasts = useToastStore();
 const guard = useGuard();
 const sendTrial = useTrialSend();
-const ids = { title: useId(), status: useId(), error: useId(), help: useId() };
-/** Aide de l'entrée, derrière « ? » (X3). */
-const helpOpen = ref(false);
+const ids = { title: useId(), status: useId(), error: useId() };
 const input = useTemplateRef<HTMLInputElement>("input");
 
 const text = ref("");
@@ -66,8 +68,6 @@ const outputLabel = computed(() => {
   const id = nature.value?.id;
   return id === "batch" ? "Sortie" : id === "sftp" ? "Contenu" : "Réponse";
 });
-/** La nature vient du catalogue et s'exécute par son module, sans être gardée. */
-// Nature jouée par le cœur hors d'une requête (module WASM, Batch) : résultat générique.
 /** Nature du catalogue (module, Batch, SFTP) : jouée par `steps_run`, rien n'est gardé. */
 const fromCatalog = computed(() => nature.value?.origin === "catalog");
 
@@ -105,6 +105,9 @@ const status = computed(() => {
     ? `Reconnu : ${title.charAt(0).toLocaleLowerCase("fr") + title.slice(1)}.`
     : "Nature choisie : le formulaire s'ouvre en dessous.";
 });
+
+/** Conséquence de l'essai, sous le formulaire : elle n'est jamais derrière « ? » seulement. */
+const note = computed(() => (nature.value ? trialNote(nature.value, values.value) : null));
 
 watch(
   nature,
@@ -153,7 +156,7 @@ const importNote = computed(() => {
     taken: `Repris de la commande : ${taken}.`,
     secrets: curl.secrets.map(
       (secret) =>
-        `${secret.header} : la valeur ne reste pas dans le texte, elle part dans le coffre du système et l'essai l'utilise par la variable locale {{${secret.name}}}.`,
+        `${secret.header} : la valeur va au coffre du système à l'envoi, dans la variable locale {{${secret.name}}}, jamais dans le projet.`,
     ),
     ignored: curl.ignored.map((item) => `${item.option} est ignorée : ${item.reason}.`),
   };
@@ -228,28 +231,23 @@ async function send(): Promise<void> {
         <component :is="`h${headingLevel}`" :id="ids.title" class="try__title">
           Essayer une étape
         </component>
-        <!-- X3 : l'aide derrière un « ? », à droite du titre, ouverte au clavier. -->
-        <button
-          type="button"
-          class="try__help"
-          aria-label="Aide sur « Essayer une étape »"
-          :aria-expanded="helpOpen"
-          :aria-controls="ids.help"
-          @click="helpOpen = !helpOpen"
-        >
-          ?
-        </button>
-        <span v-if="nature" class="try__note">{{ status }}</span>
+        <HelpButton label="Aide sur « Essayer une étape »">
+          <p>
+            Collez une adresse ou une commande cURL : Arnod reconnaît la nature d'étape et ouvre son
+            formulaire.
+          </p>
+          <p v-if="!fromCatalog">
+            Sans projet, l'essai est gardé dans « Non classés », avec des assertions proposées
+            d'après la réponse reçue.
+          </p>
+          <p v-if="nature">{{ originNote(nature) }}</p>
+        </HelpButton>
         <BaseButton variant="link" class="try__catalog" @click="navigation.showSteps()">
           Parcourir le catalogue…
         </BaseButton>
       </div>
-      <p v-show="helpOpen" :id="ids.help" class="try__about">
-        Collez une adresse ou une commande cURL : Arnod reconnaît la nature d'étape et ouvre son
-        formulaire. Sans projet, l'essai est gardé dans « Non classés ».
-      </p>
       <div class="try__row">
-        <div class="try__box" :class="{ 'try__box--idle': nature === null && text === '' }">
+        <div class="try__box field-group">
           <BaseMenu
             class="try__menu"
             :items="natureItems"
@@ -273,7 +271,7 @@ async function send(): Promise<void> {
           <input
             ref="input"
             v-model="text"
-            class="try__input"
+            class="try__input field--bare"
             type="text"
             spellcheck="false"
             autocomplete="off"
@@ -283,32 +281,33 @@ async function send(): Promise<void> {
             :aria-invalid="error !== null"
             @keydown="onKeydown"
           />
-          <button
+          <RowRemoveButton
             v-if="nature || text"
-            type="button"
             class="try__clear"
-            aria-label="Fermer le formulaire et vider l'entrée"
-            title="Fermer (Échap)"
+            label="Vider l'entrée et fermer le formulaire (Échap)"
             @click="reset"
-          >
-            ×
-          </button>
+          />
         </div>
-        <BaseButton v-if="sending && fromCatalog" disabled>{{ nature?.action }}</BaseButton>
-        <BaseButton v-else-if="sending" @click="guard(() => steps.cancel())">Annuler</BaseButton>
-        <BaseButton v-else type="submit" :variant="primary ? 'primary' : 'secondary'">
-          {{ nature?.action ?? "Essayer" }}
-        </BaseButton>
+        <BaseButton v-if="sending && !fromCatalog" @click="guard(() => steps.cancel())"
+          >Annuler</BaseButton
+        >
+        <BaseButton
+          v-else
+          type="submit"
+          :variant="primary && !sending ? 'primary' : 'secondary'"
+          :disabled="sending"
+          >Essayer</BaseButton
+        >
       </div>
-      <p :id="ids.status" class="visually-hidden" aria-live="polite">{{ status }}</p>
-      <NatureForm v-if="nature" v-model="values" :nature="nature" :imported="imported !== null" />
-      <div v-if="importNote" class="try__import" role="note">
-        <p>{{ importNote.taken }}</p>
-        <p v-for="line in importNote.secrets" :key="line" class="try__secret">
-          {{ line }}
-        </p>
-        <p v-for="line in importNote.ignored" :key="line" class="try__ignored">{{ line }}</p>
-      </div>
+      <p :id="ids.status" class="visually-hidden try__status" aria-live="polite">{{ status }}</p>
+      <NatureForm v-if="nature" v-model="values" :nature="nature">
+        <p v-if="note" class="try__note">{{ note }}</p>
+        <div v-if="importNote" class="try__import" role="note">
+          <p>{{ importNote.taken }}</p>
+          <p v-for="line in importNote.secrets" :key="line">{{ line }}</p>
+          <p v-for="line in importNote.ignored" :key="line" class="try__ignored">{{ line }}</p>
+        </div>
+      </NatureForm>
       <p v-if="sending" class="try__sending" role="status">
         {{ fromCatalog ? "Exécution en cours…" : "Envoi en cours…" }}
       </p>
@@ -342,47 +341,8 @@ async function send(): Promise<void> {
   font-weight: 600;
 }
 
-.try__note {
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-text);
-}
-
 .try__catalog {
   margin-left: auto;
-}
-
-.try__help {
-  display: inline-grid;
-  place-items: center;
-  align-self: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-muted);
-  background-color: var(--color-surface);
-  cursor: pointer;
-}
-
-.try__help[aria-expanded="true"] {
-  color: var(--color-text);
-  border-color: var(--color-border-control);
-}
-
-.try__help:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.try__about {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
 }
 
 .try__row {
@@ -391,33 +351,16 @@ async function send(): Promise<void> {
   gap: 0.5rem;
 }
 
-/* Le champ d’essai reprend la hauteur de la barre d’adresse. */
 .try__box {
-  display: flex;
   flex: 1;
-  align-items: center;
-  box-sizing: border-box;
   min-width: 0;
   height: var(--control-lg);
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
   overflow: hidden;
-  background: var(--color-surface);
-}
-
-.try__box--idle {
-  border-color: var(--color-border-strong);
 }
 
 .try__row > .button {
   min-height: var(--control-lg);
   padding-inline: 1.25rem;
-}
-
-.try__box:focus-within {
-  border-color: var(--color-focus);
-  outline: 1px solid var(--color-focus);
-  outline-offset: 0;
 }
 
 /* Le menu « Auto ▾ » occupe la hauteur du champ (2.1-a). */
@@ -440,8 +383,7 @@ async function send(): Promise<void> {
 }
 
 .try__nature:hover,
-.try__nature[aria-expanded="true"],
-.try__help:hover {
+.try__nature[aria-expanded="true"] {
   background-color: var(--color-chip);
 }
 
@@ -468,63 +410,35 @@ async function send(): Promise<void> {
 
 .try__input {
   flex: 1;
-  align-self: stretch;
   min-width: 0;
   padding: 0 0.75rem;
-  border: 0;
   font-family: var(--font-mono);
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background: none;
-}
-
-.try__input:focus {
-  outline: none;
 }
 
 .try__clear {
-  margin-right: 0.25rem;
-  padding: 0.25rem 0.5rem;
-  border: 0;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: 1rem; /* impeccable-disable-line design-system-font-size: glyphe × d'effacement (exception R1 à R8) */
-  line-height: 1;
+  margin-right: 0.5rem;
+}
+
+.try__note,
+.try__import {
+  margin: 0;
+  font-size: var(--text-small);
   color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.try__clear:hover {
-  color: var(--color-text);
-  background: var(--color-chip);
-}
-
-.try__clear:focus-visible {
-  outline: 2px solid var(--color-focus);
 }
 
 .try__import {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-md);
-  font-size: var(--text-small);
-  color: var(--color-muted);
-  background-color: var(--color-sidebar);
 }
 
 .try__import p {
   margin: 0;
 }
 
-.try__secret {
-  color: var(--color-text);
-}
-
+/* Ce qui n'a pas été repris de la commande se lit avant d'envoyer. */
 .try__ignored {
-  color: var(--color-link);
+  color: var(--color-text);
 }
 
 .try__sending {

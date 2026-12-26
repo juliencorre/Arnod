@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
- * Page des environnements d'un projet (3.3-a, AM43 ; décisions Q7, Q8 et Q10 du plan
- * d'alignement ; étude des parcours S8, S9, X3, X4), dans un onglet : fil d'Ariane,
- * « Environnements » et leur nombre, « Copier depuis un autre projet… » ; la liste réordonnée par
- * ⋮⋮ (glisser, ↑ ↓ sur la poignée), l'actif marqué, un seul « + Nouvel environnement » ;
- * l'environnement choisi : nom en titre, « Utiliser » (ou « actif »), couleur, un seul tableau de
- * variables avec leur portée (partagée : dans le projet ; locale : sur ce poste, au coffre),
- * « + Variable » et « + Variable locale », « Utilisation » (dernier run), « Protection » et
- * « Supprimer l'environnement ». L'aide des portées est derrière le « ? » des variables.
+ * Page des environnements d'un projet (3.3-a, AM43 ; docs/plan-meme-barre.md, MB9), dans un onglet.
+ * Sa barre : le projet, combien d'environnements dans la chaîne, « Copier depuis un autre projet… »
+ * sous « ⋯ », « + Variable ▾ ». La liste, réordonnée par ⋮⋮ (glisser, ↑ ↓ sur la poignée), marque
+ * l'actif et finit par « + Nouvel environnement ». L'environnement choisi : son nom, « Utiliser »
+ * (ou « actif »), sa protection, un seul tableau de variables avec leur portée (partagée : dans le
+ * projet ; locale : sur ce poste, au coffre), le certificat client s'il en attend un, son dernier
+ * run ; sa couleur, un certificat et « Supprimer » sont sous son propre « ⋯ ».
  *
  * L'environnement s'enregistre seul (ER2) : changer d'environnement ou fermer l'onglet
  * enregistre d'abord ce qui attend. Une valeur locale s'enregistre quand on quitte son champ.
@@ -27,19 +26,24 @@ import {
   watch,
 } from "vue";
 
+import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
 import EditableTitle from "@/components/ui/EditableTitle.vue";
+import HelpButton from "@/components/ui/HelpButton.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import MoreMenu from "@/components/ui/MoreMenu.vue";
+import PageBar from "@/components/ui/PageBar.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import SaveState from "@/components/ui/SaveState.vue";
+import SplitButton from "@/components/ui/SplitButton.vue";
 import ClientCertCard from "@/components/workbench/ClientCertCard.vue";
 import CopyEnvironmentsDialog from "@/components/workbench/CopyEnvironmentsDialog.vue";
 import NewEnvironmentDialog from "@/components/workbench/NewEnvironmentDialog.vue";
 import { useAutosave } from "@/composables/useAutosave";
+import { useNarrow } from "@/composables/useNarrow";
+import { usePageCrumbs } from "@/composables/usePageCrumbs";
 import { ENVIRONMENT_COLORS, envHost, envSwatch } from "@/lib/environments";
 import { formatFinished } from "@/lib/format";
-import { useCatalogStore } from "@/stores/catalog";
 import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { EnvironmentDoc, EnvironmentUsage, EnvironmentView, VariableScope } from "@/types/ipc";
@@ -47,20 +51,23 @@ import type { EnvironmentDoc, EnvironmentUsage, EnvironmentView, VariableScope }
 const props = defineProps<{ projectId: string }>();
 
 const workbench = useWorkbenchStore();
-const catalog = useCatalogStore();
 const toasts = useToastStore();
 const ids = {
   title: useId(),
   variables: useId(),
-  help: useId(),
   usage: useId(),
-  protection: useId(),
   handleHint: useId(),
 };
+/** Largeur, en rem, sous laquelle la liste passe au-dessus de l'environnement choisi. */
+const NARROW_REM = 40;
+const root = useTemplateRef<HTMLElement>("root");
 const listRef = useTemplateRef<HTMLElement>("list");
 const formRef = useTemplateRef<HTMLElement>("form");
+const certificate = useTemplateRef<InstanceType<typeof ClientCertCard>>("certificate");
+const narrow = useNarrow(() => root.value, NARROW_REM);
 
-const projectName = computed(() => catalog.projectById(props.projectId)?.name ?? "projet");
+const crumbs = usePageCrumbs();
+const from = computed(() => [crumbs.ofProject(props.projectId)]);
 const view = computed(() => workbench.environments[props.projectId] ?? null);
 const list = computed(() => view.value?.environments ?? []);
 
@@ -78,8 +85,6 @@ const current = computed<EnvironmentView | null>(
 );
 /** L'environnement choisi est l'actif du projet (S8) : « actif » au lieu de « Utiliser ». */
 const isActive = computed(() => editing.value !== null && view.value?.active === editing.value);
-/** Aide des portées, derrière le « ? » du titre « Variables » (X3). */
-const helpOpen = ref(false);
 
 // --- Enregistrement ----------------------------------------------------------------------
 
@@ -203,6 +208,9 @@ function onCreated(name: string): void {
   load(list.value.find((e) => e.name.toLowerCase() === name.toLowerCase()));
 }
 
+/** « ⋯ » de la page : ce qui vaut pour toute la chaîne. */
+const pageMenu: MenuItem[] = [{ id: "copy", label: "Copier depuis un autre projet…" }];
+
 async function copy(): Promise<void> {
   if (await settle()) copying.value = true;
 }
@@ -275,19 +283,32 @@ function onDragEnd(): void {
 
 // --- Environnement choisi ------------------------------------------------------------------
 
-/** « Couleur ▾ » à droite du nom (AM33). */
-const colorItems = computed<MenuItem[]>(() =>
-  ENVIRONMENT_COLORS.map(([id, label]) => ({
-    id,
-    label,
-    radio: true,
-    checked: draft.value?.color === id,
-    swatch: envSwatch(id),
-  })),
-);
+/**
+ * « ⋯ » de l'environnement choisi (MB9) : sa couleur, un premier certificat client, « Supprimer ».
+ * Une fois attendu ou importé, le certificat a sa place dans la page.
+ */
+const environmentMenu = computed<MenuItem[]>(() => [
+  {
+    id: "color",
+    label: "Couleur",
+    children: ENVIRONMENT_COLORS.map(([id, label]) => ({
+      id: `color:${id}`,
+      label,
+      radio: true,
+      checked: draft.value?.color === id,
+      swatch: envSwatch(id),
+    })),
+  },
+  ...(certificate.value?.shown === false
+    ? [{ id: "certificate", label: "+ Certificat client…" }]
+    : []),
+  { id: "delete", label: "Supprimer", tone: "danger", separatorBefore: true },
+]);
 
-function setColor(color: string): void {
-  if (draft.value) draft.value.color = color;
+function onEnvironmentMenu(id: string): void {
+  if (id === "delete") void remove();
+  else if (id === "certificate") certificate.value?.choose();
+  else if (draft.value) draft.value.color = id.slice("color:".length);
 }
 
 /** Nom validé par Entrée ou à la sortie du titre (EditableTitle), puis enregistré. */
@@ -307,6 +328,11 @@ async function use(): Promise<void> {
 const variableCount = computed(
   () => (draft.value?.variables.length ?? 0) + (draft.value?.locals.length ?? 0),
 );
+
+/** « + Variable ▾ » : l'autre façon d'ajouter une variable. */
+const ADD_ITEMS: MenuItem[] = [
+  { id: "local", label: "+ Variable locale", hint: "Sa valeur reste au coffre de ce poste." },
+];
 
 function rowName(name: string, position: number): string {
   return name.trim() === "" ? `la variable ${String(position + 1)}` : name;
@@ -532,25 +558,37 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <section class="envs" :aria-labelledby="ids.title">
-    <nav class="envs__crumbs" aria-label="Emplacement">
-      <span>{{ projectName }}</span>
-      <span aria-hidden="true">/</span>
-      <span class="envs__crumb-current">environnements</span>
-    </nav>
-    <header class="envs__head">
-      <h1 :id="ids.title" class="envs__page-title">Environnements</h1>
-      <span class="envs__count"
-        >{{ list.length }}<span class="visually-hidden"> dans ce projet</span></span
-      >
-      <SaveState :state="saveState" :error="saveError" @retry="autosave.flush()" />
-      <span class="envs__head-actions">
-        <BaseButton @click="copy">Copier depuis un autre projet…</BaseButton>
-      </span>
-    </header>
+  <section ref="root" class="page envs" :aria-labelledby="ids.title">
+    <PageBar
+      :title-id="ids.title"
+      title="Environnements"
+      :crumbs="from"
+      :menu="pageMenu"
+      menu-label="Actions sur les environnements"
+      @menu="copy"
+    >
+      <template #facts="{ narrow: tight }">
+        <BarFact v-if="!tight" class="envs__count" :text="`${list.length} dans la chaîne`" />
+      </template>
+      <template #actions>
+        <SaveState :state="saveState" :error="saveError" @retry="autosave.flush()" />
+      </template>
+      <template #main>
+        <SplitButton
+          v-if="draft"
+          variant="primary"
+          label="+ Variable"
+          other="Ajouter une autre variable"
+          :items="ADD_ITEMS"
+          @press="addPending(false)"
+          @select="addPending(true)"
+        />
+        <BaseButton v-else variant="primary" @click="create">+ Nouvel environnement</BaseButton>
+      </template>
+    </PageBar>
 
-    <div class="envs__columns">
-      <div class="envs__side">
+    <div class="page__split" :class="{ 'page__split--stacked': narrow }">
+      <div class="page__list envs__side">
         <p :id="ids.handleHint" class="visually-hidden">
           L'ordre de la liste est la chaîne de validation. Flèches haut et bas pour déplacer
           l'environnement dans la chaîne ; ou glisser.
@@ -581,7 +619,7 @@ async function remove(): Promise<void> {
             </button>
             <button
               type="button"
-              class="envs__item"
+              class="page__item envs__item"
               :aria-current="env.name === editing"
               @click="select(env)"
             >
@@ -598,7 +636,7 @@ async function remove(): Promise<void> {
             </button>
           </li>
         </ol>
-        <BaseButton variant="link" class="envs__new" @click="create">
+        <BaseButton v-if="draft" variant="link" class="envs__new" @click="create">
           + Nouvel environnement
         </BaseButton>
       </div>
@@ -606,209 +644,196 @@ async function remove(): Promise<void> {
       <form
         v-if="draft"
         ref="form"
-        class="envs__form"
+        class="page__detail envs__form"
         novalidate
         @submit.prevent="autosave.flush()"
       >
         <div class="envs__name-row">
           <span class="envs__swatch" :style="{ background: envSwatch(draft.color) }" />
-          <h2 class="envs__env-title">
+          <h3 class="envs__env-title">
             <EditableTitle :name="draft.name" label="Nom de l'environnement" @commit="rename" />
-          </h2>
-          <span v-if="isActive" class="envs__active">actif</span>
-          <BaseButton v-else variant="primary" @click="use">Utiliser</BaseButton>
-          <BaseMenu
-            class="envs__color-menu"
-            :items="colorItems"
-            label="Couleur de l'environnement"
-            align="end"
-            @select="setColor"
-          >
-            <template #trigger="{ attrs }">
-              <button v-bind="attrs" type="button" class="envs__color">
-                <span
-                  class="envs__swatch"
-                  :style="{ background: envSwatch(draft.color) }"
-                  aria-hidden="true"
-                />Couleur ▾
-              </button>
-            </template>
-          </BaseMenu>
-        </div>
-
-        <div class="envs__section-head">
-          <h3 :id="ids.variables" class="envs__title">
-            Variables <span class="envs__badge">{{ variableCount }}</span>
           </h3>
-          <!-- X3 : l'aide derrière un « ? », à droite du titre, ouverte au clavier. -->
-          <button
-            type="button"
-            class="envs__help"
-            aria-label="Aide sur les variables et leur portée"
-            :aria-expanded="helpOpen"
-            :aria-controls="ids.help"
-            @click="helpOpen = !helpOpen"
-          >
-            ?
-          </button>
+          <span v-if="isActive" class="envs__active">actif</span>
+          <BaseButton v-else @click="use">Utiliser</BaseButton>
+          <MoreMenu
+            class="envs__more"
+            edge
+            :items="environmentMenu"
+            :label="`Actions sur l'environnement ${draft.name}`"
+            @select="onEnvironmentMenu"
+          />
         </div>
-        <p v-show="helpOpen" :id="ids.help" class="envs__hint">
-          Utilisables partout avec <code v-pre>{{ nom }}</code>. Partagée : enregistrée dans le
-          projet, envoyée à l'équipe avec lui. Locale : rangée dans le coffre du système de ce
-          poste, jamais envoyée ; un nom de secret (jeton, mot de passe, clé) est proposé en locale.
-        </p>
-        <table class="envs__table" :aria-labelledby="ids.variables">
-          <thead>
-            <tr>
-              <th scope="col">Variable</th>
-              <th scope="col">Valeur</th>
-              <th scope="col">Portée</th>
-              <th scope="col"><span class="visually-hidden">Retirer</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(variable, index) in draft.variables" :key="`p${index}`">
-              <td>
-                <input
-                  v-model="variable.name"
-                  type="text"
-                  spellcheck="false"
-                  :aria-label="`Nom de la variable ${index + 1}`"
-                />
-              </td>
-              <td>
-                <input
-                  v-model="variable.value"
-                  type="text"
-                  spellcheck="false"
-                  :aria-label="`Valeur de ${rowName(variable.name, index)}`"
-                />
-              </td>
-              <td>
-                <select
-                  class="envs__scope envs__scope--shared"
-                  value="shared"
-                  :aria-label="`Portée de ${rowName(variable.name, index)}`"
-                  @change="onScope($event, index, 'shared')"
-                >
-                  <option value="shared">partagée</option>
-                  <option value="local">locale</option>
-                </select>
-              </td>
-              <td>
-                <RowRemoveButton
-                  :label="`Supprimer ${rowName(variable.name, index)}`"
-                  @click="removeVariable(index)"
-                />
-              </td>
-            </tr>
-            <tr v-for="(name, index) in draft.locals" :key="`l${name}`">
-              <td>
-                <code class="envs__local-name">{{ name }}</code>
-              </td>
-              <td>
-                <input
-                  v-model="localValues[name]"
-                  :data-local="name"
-                  :type="clearValue(current, name) === null ? 'password' : 'text'"
-                  autocomplete="off"
-                  :placeholder="localPlaceholder(name)"
-                  :aria-label="`Valeur de ${name}`"
-                  @change="saveLocal(name)"
-                  @keydown.enter.prevent="saveLocal(name)"
-                />
-              </td>
-              <td>
-                <select
-                  class="envs__scope envs__scope--local"
-                  value="local"
-                  :aria-label="`Portée de ${name}`"
-                  @change="onScope($event, index, 'local')"
-                >
-                  <option value="shared">partagée</option>
-                  <option value="local">locale</option>
-                </select>
-              </td>
-              <td>
-                <RowRemoveButton :label="`Supprimer ${name}`" @click="removeLocal(index)" />
-              </td>
-            </tr>
-            <!-- Défaut 1 : une ligne ajoutée n'est écrite qu'une fois son nom et sa portée fixés,
-                 quand on la quitte ou par Entrée. -->
-            <tr
-              v-for="row in pending"
-              :key="`n${row.id}`"
-              class="envs__pending"
-              :data-pending="row.id"
-              @focusout="onPendingFocusOut($event, row.id)"
-            >
-              <td>
-                <input
-                  v-model="row.name"
-                  type="text"
-                  spellcheck="false"
-                  autocomplete="off"
-                  placeholder="nom"
-                  aria-label="Nom de la nouvelle variable"
-                  @input="onPendingName(row.id)"
-                  @keydown.enter.prevent="onPendingEnter(row.id, false)"
-                />
-              </td>
-              <td>
-                <input
-                  v-model="row.value"
-                  :type="row.scope === 'local' ? 'password' : 'text'"
-                  spellcheck="false"
-                  autocomplete="off"
-                  :placeholder="row.scope === 'local' ? 'valeur masquée' : 'valeur'"
-                  :aria-label="`Valeur de ${row.name.trim() || 'la nouvelle variable'}`"
-                  @keydown.enter.prevent="onPendingEnter(row.id, true)"
-                />
-              </td>
-              <td>
-                <select
-                  class="envs__scope"
-                  :class="`envs__scope--${row.scope}`"
-                  :value="row.scope"
-                  :aria-label="`Portée de ${row.name.trim() || 'la nouvelle variable'}`"
-                  @change="onPendingScope($event, row.id)"
-                >
-                  <option value="shared">partagée</option>
-                  <option value="local">locale</option>
-                </select>
-              </td>
-              <td>
-                <RowRemoveButton
-                  :label="`Retirer ${row.name.trim() || 'la nouvelle variable'}`"
-                  @click="dropPending(row.id)"
-                />
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="envs__add-row">
-          <BaseButton @click="addPending(false)">+ Variable</BaseButton>
-          <BaseButton @click="addPending(true)">+ Variable locale</BaseButton>
-        </div>
-
-        <ClientCertCard v-if="editing !== null" :project-id="projectId" :environment="editing" />
-
-        <h3 :id="ids.usage" class="envs__title">Utilisation</h3>
-        <p class="envs__usage" :aria-labelledby="ids.usage">{{ usageText }}</p>
-
-        <h3 :id="ids.protection" class="envs__title">Protection</h3>
         <label class="envs__check">
-          <input v-model="draft.protected" type="checkbox" :aria-describedby="ids.protection" />
+          <input v-model="draft.protected" type="checkbox" />
           <span>Demander une confirmation avant POST, PUT, PATCH et DELETE</span>
         </label>
 
-        <p v-if="error ?? saveError" class="envs__error" role="alert">{{ error ?? saveError }}</p>
-        <div class="envs__footer">
-          <BaseButton variant="danger" @click="remove">Supprimer l'environnement</BaseButton>
-          <p class="envs__hint">
-            Une suppression se rattrape par « Annuler » dans la notification.
-          </p>
+        <div class="page__part">
+          <h4 :id="ids.variables">
+            Variables <span class="page__count">{{ variableCount }}</span>
+          </h4>
+          <HelpButton label="À propos des variables et de leur portée">
+            <p>
+              Utilisables partout avec <code v-pre>{{ nom }}</code>.
+            </p>
+            <p>Partagée : enregistrée dans le projet, envoyée à l'équipe avec lui.</p>
+            <p>
+              Locale : rangée dans le coffre du système de ce poste, jamais envoyée. Un nom de
+              secret (jeton, mot de passe, clé) est proposé en locale.
+            </p>
+            <p v-if="certificate?.shown">
+              Certificat client : présenté aux serveurs nommés, gardé dans le coffre du système de
+              ce poste, jamais envoyé. L'équipe voit qu'un certificat est attendu, chacun importe le
+              sien.
+            </p>
+          </HelpButton>
         </div>
+        <p v-if="variableCount + pending.length === 0" class="envs__none">Aucune variable.</p>
+        <div v-else class="page__card">
+          <table class="page__table envs__table" :aria-labelledby="ids.variables">
+            <thead>
+              <tr>
+                <th scope="col">Variable</th>
+                <th scope="col">Valeur</th>
+                <th scope="col">Portée</th>
+                <th scope="col"><span class="visually-hidden">Retirer</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(variable, index) in draft.variables" :key="`p${index}`">
+                <td>
+                  <input
+                    v-model="variable.name"
+                    class="field--quiet"
+                    type="text"
+                    spellcheck="false"
+                    :aria-label="`Nom de la variable ${index + 1}`"
+                  />
+                </td>
+                <td>
+                  <input
+                    v-model="variable.value"
+                    class="field--quiet"
+                    type="text"
+                    spellcheck="false"
+                    :aria-label="`Valeur de ${rowName(variable.name, index)}`"
+                  />
+                </td>
+                <td>
+                  <select
+                    class="envs__scope envs__scope--shared"
+                    value="shared"
+                    :aria-label="`Portée de ${rowName(variable.name, index)}`"
+                    @change="onScope($event, index, 'shared')"
+                  >
+                    <option value="shared">partagée</option>
+                    <option value="local">locale</option>
+                  </select>
+                </td>
+                <td>
+                  <RowRemoveButton
+                    :label="`Supprimer ${rowName(variable.name, index)}`"
+                    @click="removeVariable(index)"
+                  />
+                </td>
+              </tr>
+              <tr v-for="(name, index) in draft.locals" :key="`l${name}`">
+                <td>
+                  <code class="envs__local-name">{{ name }}</code>
+                </td>
+                <td>
+                  <input
+                    v-model="localValues[name]"
+                    class="field--quiet"
+                    :data-local="name"
+                    :type="clearValue(current, name) === null ? 'password' : 'text'"
+                    autocomplete="off"
+                    :placeholder="localPlaceholder(name)"
+                    :aria-label="`Valeur de ${name}`"
+                    @change="saveLocal(name)"
+                    @keydown.enter.prevent="saveLocal(name)"
+                  />
+                </td>
+                <td>
+                  <select
+                    class="envs__scope envs__scope--local"
+                    value="local"
+                    :aria-label="`Portée de ${name}`"
+                    @change="onScope($event, index, 'local')"
+                  >
+                    <option value="shared">partagée</option>
+                    <option value="local">locale</option>
+                  </select>
+                </td>
+                <td>
+                  <RowRemoveButton :label="`Supprimer ${name}`" @click="removeLocal(index)" />
+                </td>
+              </tr>
+              <!-- Défaut 1 : une ligne ajoutée n'est écrite qu'une fois son nom et sa portée fixés,
+                 quand on la quitte ou par Entrée. -->
+              <tr
+                v-for="row in pending"
+                :key="`n${row.id}`"
+                class="envs__pending"
+                :data-pending="row.id"
+                @focusout="onPendingFocusOut($event, row.id)"
+              >
+                <td>
+                  <input
+                    v-model="row.name"
+                    type="text"
+                    spellcheck="false"
+                    autocomplete="off"
+                    placeholder="nom"
+                    aria-label="Nom de la nouvelle variable"
+                    @input="onPendingName(row.id)"
+                    @keydown.enter.prevent="onPendingEnter(row.id, false)"
+                  />
+                </td>
+                <td>
+                  <input
+                    v-model="row.value"
+                    :type="row.scope === 'local' ? 'password' : 'text'"
+                    spellcheck="false"
+                    autocomplete="off"
+                    :placeholder="row.scope === 'local' ? 'valeur masquée' : 'valeur'"
+                    :aria-label="`Valeur de ${row.name.trim() || 'la nouvelle variable'}`"
+                    @keydown.enter.prevent="onPendingEnter(row.id, true)"
+                  />
+                </td>
+                <td>
+                  <select
+                    class="envs__scope"
+                    :class="`envs__scope--${row.scope}`"
+                    :value="row.scope"
+                    :aria-label="`Portée de ${row.name.trim() || 'la nouvelle variable'}`"
+                    @change="onPendingScope($event, row.id)"
+                  >
+                    <option value="shared">partagée</option>
+                    <option value="local">locale</option>
+                  </select>
+                </td>
+                <td>
+                  <RowRemoveButton
+                    :label="`Retirer ${row.name.trim() || 'la nouvelle variable'}`"
+                    @click="dropPending(row.id)"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="error ?? saveError" class="envs__error" role="alert">{{ error ?? saveError }}</p>
+
+        <ClientCertCard
+          v-if="editing !== null"
+          ref="certificate"
+          :project-id="projectId"
+          :environment="editing"
+        />
+
+        <h4 :id="ids.usage" class="page__part">Utilisation</h4>
+        <p class="envs__usage" :aria-labelledby="ids.usage">{{ usageText }}</p>
       </form>
     </div>
   </section>
@@ -829,78 +854,13 @@ async function remove(): Promise<void> {
 </template>
 
 <style scoped>
-.envs {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-  min-height: 100%;
-  padding: 1.25rem 2rem 2rem;
-  overflow-y: auto;
-}
-
-.envs__crumbs {
-  display: flex;
-  gap: 0.5rem;
-  font-size: var(--text-body);
-  color: var(--color-muted);
-}
-
-.envs__crumb-current {
-  color: var(--color-link);
-}
-
-.envs__head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.875rem;
-  align-items: baseline;
-}
-
-.envs__page-title {
-  margin: 0;
-  font-size: var(--text-display);
-  font-weight: 600;
-}
-
-.envs__count,
-.envs__badge {
-  padding: 0 0.375rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
-  font-weight: 400;
-  color: var(--color-muted);
-  background: var(--color-chip);
-}
-
-.envs__head-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-left: auto;
-}
-
-.envs__columns {
-  display: grid;
-  grid-template-columns: minmax(14rem, 20rem) minmax(0, 1fr);
-  gap: 1.5rem;
-  align-items: start;
-}
-
-@media (max-width: 52rem) {
-  .envs__columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
+/* Assez large pour un nom d'environnement et sa marque. */
 .envs__side {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.75rem;
-  border-radius: var(--radius-lg);
-  background: var(--color-sidebar);
+  width: clamp(15rem, 30%, 20rem);
+}
+
+.envs__new {
+  margin: 0.375rem 0 0 0.5rem;
 }
 
 .envs__list {
@@ -931,8 +891,8 @@ async function remove(): Promise<void> {
   display: inline-grid;
   flex: none;
   place-items: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -942,32 +902,9 @@ async function remove(): Promise<void> {
   cursor: grab;
 }
 
-.envs__handle:focus-visible,
-.envs__item:focus-visible,
-.envs__color:focus-visible {
+.envs__handle:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
-}
-
-.envs__item {
-  display: flex;
-  flex: 1;
-  gap: 0.5rem;
-  align-items: center;
-  min-width: 0;
-  padding: 0.375rem 0.5rem;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  font: inherit;
-  color: var(--color-text);
-  text-align: left;
-  cursor: pointer;
-}
-
-.envs__item[aria-current="true"] {
-  font-weight: 600;
-  background-color: var(--color-accent-soft);
 }
 
 .envs__number {
@@ -1031,16 +968,13 @@ async function remove(): Promise<void> {
   background: var(--color-chip);
 }
 
-.envs__new {
-  align-self: flex-start;
-  margin-top: 0.375rem;
+.envs__form {
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem 1.25rem;
 }
 
-.envs__form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  min-width: 0;
+.envs__form > * {
+  flex: none;
 }
 
 .envs__name-row {
@@ -1050,155 +984,61 @@ async function remove(): Promise<void> {
   min-width: 0;
 }
 
-.envs__env-title {
-  min-width: 0;
-  margin: 0;
-  font-size: var(--text-title);
-}
-
-.envs__env-title :deep(.editable-title) {
-  font-size: var(--text-title);
-}
-
-/* « Couleur ▾ » au bout de la ligne du nom, avec la pastille de la couleur choisie (3.3-a). */
-.envs__color-menu {
+/* « ⋯ » de l'environnement, au bord droit de sa ligne. */
+.envs__name-row > :last-child {
   margin-left: auto;
 }
 
-.envs__color {
-  display: inline-flex;
-  flex: none;
-  gap: 0.375rem;
-  align-items: center;
-  min-height: var(--control-sm);
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  font: inherit;
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.envs__color:hover,
-.envs__color[aria-expanded="true"] {
-  border-color: var(--color-border-strong);
-}
-
-.envs__title {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: baseline;
-  margin: 0.75rem 0 0;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
-.envs__section-head {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  margin-top: 0.75rem;
-}
-
-.envs__section-head .envs__title {
-  align-items: center;
+.envs__env-title {
+  min-width: 0;
   margin: 0;
 }
 
-/* « ? » à droite d'un titre (X3) : cible de 24 px, ouvert au clavier. */
-.envs__help {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-size: var(--text-small);
-  font-weight: 600;
+.envs__check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.envs__none {
+  margin: 0;
   color: var(--color-muted);
-  background-color: var(--color-surface);
-  cursor: pointer;
-}
-
-.envs__help[aria-expanded="true"] {
-  border-color: var(--color-border-control);
-  color: var(--color-text);
-}
-
-.envs__help:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.envs__hint code {
-  font-family: var(--font-mono);
-  color: var(--color-link);
 }
 
 .envs__table {
-  width: 100%;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  border-collapse: separate;
-  border-spacing: 0;
-  background: var(--color-surface);
+  min-width: 26rem;
+  table-layout: fixed;
 }
 
-.envs__table th {
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--color-border);
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  text-align: left;
-  color: var(--color-muted);
+.envs__table th:first-child {
+  width: 24%;
 }
 
-.envs__table td {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
+.envs__table th:nth-child(3) {
+  width: 7rem;
 }
 
-.envs__table tr:last-child td {
-  border-bottom: 0;
-}
-
-.envs__table td:last-child,
 .envs__table th:last-child {
-  width: 2rem;
+  width: 2.5rem;
+}
+
+/* Le texte d'un champ s'aligne sur l'en-tête de sa colonne. */
+.envs__table td:first-child {
+  padding-left: 0.4375rem;
+}
+
+.envs__table th:nth-child(2) {
+  padding-left: 1.0625rem;
 }
 
 /* Une ligne enregistrée se lit comme du texte, son champ paraît au survol et au focus ; la ligne
    ajoutée garde ses champs bordés tant que son nom et sa portée ne sont pas fixés (3.3-a). */
 .envs__table input {
-  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   min-height: var(--control-sm);
   padding: 0 0.5rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
   font-family: var(--font-mono);
-  font-size: var(--text-body);
-  color: var(--color-text);
-  background-color: transparent;
-}
-
-.envs__table input:hover,
-.envs__pending input {
-  border-color: var(--color-border-strong);
-  background-color: var(--color-surface);
-}
-
-.envs__table input:focus-visible {
-  border-color: var(--color-accent);
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 
 .envs__local-name {
@@ -1219,41 +1059,12 @@ async function remove(): Promise<void> {
   background-color: var(--color-accent-soft);
 }
 
-.envs__add-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: flex-start;
-}
-
-.envs__hint {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
 .envs__usage {
   margin: 0;
-}
-
-.envs__check {
-  display: flex;
-  gap: 0.5rem;
-  align-items: flex-start;
 }
 
 .envs__error {
   margin: 0;
   color: var(--color-danger);
-}
-
-.envs__footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  margin-top: 0.75rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--color-border);
 }
 </style>

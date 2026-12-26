@@ -82,7 +82,8 @@ describe("3.6-a : contrôles tirés du contrat", () => {
     const { app } = await open();
     await openSecurity(app);
     const main = app.find("main .sec");
-    expect(main.find(".sec__title").text()).toBe("Sécurité · API Commandes");
+    expect(main.find(".page-bar__crumbs").text()).toBe("API Commandes ›");
+    expect(main.find(".page-bar__title").text()).toBe("Sécurité");
     const kinds = main.findAll(".sec__kind");
     expect(kinds.map((k) => k.find(".sec__kind-text span").text())).toEqual([
       "Accès sans jeton",
@@ -92,10 +93,10 @@ describe("3.6-a : contrôles tirés du contrat", () => {
       "Accès à la ressource d'un autre",
     ]);
     // 3 + 3 + 3 + 2 + 1
-    expect(main.find(".sec__head").text()).toContain("12 contrôles tirés du contrat");
-    await click(app, "main .sec__head button", "Lancer 12 contrôles");
-    expect(app.find("main .sec__head").text()).toContain("2 constats sur 12 contrôles");
-    await click(app, "main .sec__head button", "Choisir les contrôles");
+    expect(main.find(".page-bar").text()).toContain("12 contrôles tirés du contrat");
+    await click(app, "main .sec .page-bar button", "Lancer 12 contrôles");
+    expect(app.find("main .sec .page-bar").text()).toContain("2 constats sur 12 contrôles");
+    await click(app, "main .sec .page-bar button", "Choisir les contrôles");
     await app.findAll("main .sec__kind input")[3]?.setValue(false);
     expect(app.text()).toContain("Lancer 10 contrôles");
   });
@@ -105,7 +106,7 @@ describe("3.6-b : résultats", () => {
   it("constats d'abord, échange, anomalie préremplie (SE2, R6)", async () => {
     const { app, core } = await open();
     await openSecurity(app);
-    await click(app, "main .sec__head button", "Lancer 12 contrôles");
+    await click(app, "main .sec .page-bar button", "Lancer 12 contrôles");
     const rows = app.findAll("main .sec__row");
     expect(rows.map((r) => r.find(".sec__name").text())).toEqual([
       "En-têtes de sécurité",
@@ -139,8 +140,8 @@ describe("3.6-b : résultats", () => {
       if (env) env.protected = true;
     });
     await openSecurity(app);
-    expect(app.text()).toContain("Il est protégé");
-    await click(app, "main .sec__head button", "Lancer 12 contrôles");
+    expect(app.find("main .page__notice").text()).toContain("est protégé");
+    await click(app, "main .sec .page-bar button", "Lancer 12 contrôles");
     expect(app.find("main .sec__confirm").exists()).toBe(true);
     expect(app.findAll("main .sec__row")).toHaveLength(0);
     await click(app, "main .sec__confirm button", "Lancer quand même");
@@ -152,9 +153,10 @@ describe("3.6-b : résultats", () => {
   it("exporter en HTML", async () => {
     const { app, core } = await open();
     await openSecurity(app);
-    await click(app, "main .sec__head button", "Lancer 12 contrôles");
-    await click(app, "main .sec__export", "Exporter");
-    await click(app, '[role="menuitem"]', "HTML");
+    await click(app, "main .sec .page-bar button", "Lancer 12 contrôles");
+    await app.find('[aria-label="Actions sur les contrôles de sécurité"]').trigger("click");
+    await click(app, '[role="menuitem"]', "Exporter");
+    await click(app, '.menu__list--sub [role="menuitem"]', "HTML");
     expect(core.security.exported).toBe("html");
   });
 });

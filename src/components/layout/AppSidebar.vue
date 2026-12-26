@@ -84,7 +84,7 @@ const filterProjectId = computed(() => {
 const searchable = computed(() => windows.kind !== "sidebar");
 const searchKeys = computed(() => shortcuts.keysOf("search").map(formatCombo)[0] ?? null);
 const searchLabel = computed(() =>
-  searchKeys.value === null ? "Rechercher" : `Rechercher (${searchKeys.value})`,
+  searchKeys.value === null ? "Rechercher" : `Rechercher, ${searchKeys.value}`,
 );
 
 /** « + Projet ▾ » (O1) : créer, ouvrir un dossier, importer ; dans un workspace, en reprendre un. */
@@ -124,7 +124,7 @@ function selectedProject(): string | null {
   return candidates.find((id) => id !== undefined && id !== null && blocks.has(id)) ?? null;
 }
 
-const aside = useTemplateRef<HTMLElement>("aside");
+const root = useTemplateRef<HTMLElement>("root");
 
 type Shortcut = "test" | "folder" | "env" | "filter";
 
@@ -135,7 +135,7 @@ function shortcutOf(event: KeyboardEvent): Shortcut | null {
   if (shortcuts.matches(event, "environments")) return "env";
   // Le filtre ne vaut que dans la barre latérale : ailleurs, la touche reste au navigateur ou à
   // l'éditeur (portée « sidebar »).
-  if (shortcuts.matches(event, "filterTree") && aside.value?.contains(document.activeElement))
+  if (shortcuts.matches(event, "filterTree") && root.value?.contains(document.activeElement))
     return "filter";
   return null;
 }
@@ -163,7 +163,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <aside ref="aside" class="sidebar" aria-label="Barre latérale">
+  <div ref="root" class="sidebar">
     <button
       v-if="searchable && !catalog.isFirstRun"
       type="button"
@@ -227,7 +227,7 @@ onBeforeUnmount(() => {
       </p>
     </nav>
     <slot name="footer" />
-  </aside>
+  </div>
 </template>
 
 <style scoped>
@@ -365,8 +365,7 @@ onBeforeUnmount(() => {
 }
 
 .sidebar__add-caret {
-  font-size: 0.625rem; /* impeccable-disable-line design-system-font-size: glyphe ▾ du menu (exception R1 à R8) */
-  color: var(--color-muted);
+  font-size: var(--text-caption);
 }
 
 /* « Rechercher… Ctrl+K » (X10) : un champ-bouton qui ouvre la palette. */

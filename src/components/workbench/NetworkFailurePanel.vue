@@ -244,7 +244,7 @@ function openPreferences(): void {
 
 .net-failure__retry,
 .net-failure__settings {
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   padding: 0;
   border: 0;
   background: none;

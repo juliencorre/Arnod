@@ -17,38 +17,39 @@
  * tête, le nom après ; les icônes des sections s'alignent sur le nom du projet. Pas de pastille
  * devant le nom (1.2-h), sauf le bac de « Non classés ».
  */
-import { openContextMenu } from "@/lib/contextMenu";
 import { computed, nextTick, useTemplateRef, watch } from "vue";
 
 import AnomaliesSection from "@/components/anomalies/AnomaliesSection.vue";
 import CampaignsSection from "@/components/campaigns/CampaignsSection.vue";
 import ContractsSection from "@/components/contracts/ContractsSection.vue";
+import DashboardEntry from "@/components/dashboard/DashboardEntry.vue";
 import MocksSection from "@/components/mocks/MocksSection.vue";
 import ProductsSection from "@/components/recette/ProductsSection.vue";
-import DashboardEntry from "@/components/dashboard/DashboardEntry.vue";
 import RequirementsSection from "@/components/recette/RequirementsSection.vue";
 import MoreSections from "@/components/templates/MoreSections.vue";
 import TemplatesSection from "@/components/templates/TemplatesSection.vue";
 import BaseMenu from "@/components/ui/BaseMenu.vue";
-import TrayIcon from "@/components/ui/TrayIcon.vue";
 import type { MenuItem } from "@/components/ui/menu";
+import TrayIcon from "@/components/ui/TrayIcon.vue";
 import EnvironmentChip from "@/components/workbench/EnvironmentChip.vue";
 import TreePanel from "@/components/workbench/TreePanel.vue";
 import { ALL_PROJECTS, useProjectActions } from "@/composables/useProjectActions";
-import { vTitleIfCut } from "@/lib/truncate";
+import { openContextMenu } from "@/lib/contextMenu";
 import { startProjectDrag } from "@/lib/dnd";
+import { vTitleIfCut } from "@/lib/truncate";
+import { useAnomaliesStore } from "@/stores/anomalies";
+import { useCampaignsStore } from "@/stores/campaigns";
 import { useCatalogStore } from "@/stores/catalog";
 import { useImportStore } from "@/stores/imports";
 import { useMocksStore } from "@/stores/mocks";
-import { useRecetteStore } from "@/stores/recette";
-import { useAnomaliesStore } from "@/stores/anomalies";
-import { useCampaignsStore } from "@/stores/campaigns";
-import { useRequirementsStore } from "@/stores/requirements";
 import { useNavigationStore } from "@/stores/navigation";
 import { useNetworkStore } from "@/stores/network";
+import { useRecetteStore } from "@/stores/recette";
+import { useRequirementsStore } from "@/stores/requirements";
+import { useSyncStore } from "@/stores/sync";
+import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
-import { useTemplatesStore } from "@/stores/templates";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { ProjectView } from "@/types/ipc";
 
@@ -68,6 +69,7 @@ const navigation = useNavigationStore();
 const workbench = useWorkbenchStore();
 const templates = useTemplatesStore();
 const windows = useWindowsStore();
+const sync = useSyncStore();
 const toasts = useToastStore();
 const actions = useProjectActions();
 const network = useNetworkStore();
@@ -137,6 +139,8 @@ const moreItems = computed<MenuItem[]>(() => {
     // Lot H : réglages du projet, authentification (3.4-a).
     { id: "settings", label: "Réglages du projet…" },
   ];
+  // Un projet partagé se synchronise dans la barre d'état (docs/plan-meme-barre.md, MB7).
+  if (sync.shareable(id.value)) items.push({ id: "share", label: "Partager avec l'équipe…" });
   // 2.3-f : le rapport du dernier import se rouvre d'ici, même son onglet fermé.
   if (imports.reports[id.value]) items.push({ id: "importReport", label: "Rapport d'import" });
   const workspace = props.workspaceId === null ? null : catalog.workspaceById(props.workspaceId);
@@ -153,6 +157,11 @@ const moreItems = computed<MenuItem[]>(() => {
   }
   return items;
 });
+
+/** Le menu « ⋯ » saura si le projet est déjà partagé : lu une fois, à l'approche de sa ligne. */
+function learnSharing(): void {
+  if (!missing.value && sync.shareable(id.value)) void sync.know(id.value);
+}
 
 /** Déplie le projet (ses environnements et son arborescence sont lus) ; `false` si impossible. */
 async function ensureExpanded(): Promise<boolean> {
@@ -205,6 +214,7 @@ async function onMore(item: string): Promise<void> {
   else if (item === "environments") {
     if (await ensureExpanded()) environment.value?.manage();
   } else if (item === "settings") await openSettings();
+  else if (item === "share") await sync.share(id.value);
   else if (item === "importReport") await imports.openReport(id.value);
   else if (item === "reveal") await navigation.showAll(id.value);
   else if (item === "remove" && props.workspaceId !== null) {
@@ -246,6 +256,8 @@ defineExpose({
       :class="{ 'project__row--current': current }"
       data-context-row
       @contextmenu="openContextMenu"
+      @pointerenter="learnSharing"
+      @focusin="learnSharing"
     >
       <button
         type="button"
@@ -431,7 +443,7 @@ defineExpose({
   align-items: center;
   gap: var(--tree-gap);
   min-width: 3rem;
-  min-height: 2rem;
+  min-height: var(--control-md);
   padding: 0;
   border: none;
   font: inherit;
@@ -457,7 +469,7 @@ defineExpose({
 }
 
 .project__missing {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-danger);
 }
 
@@ -505,7 +517,7 @@ defineExpose({
   flex: none;
   place-items: center;
   width: 0;
-  height: 1.5rem;
+  height: var(--control-xs);
   overflow: hidden;
   opacity: 0;
   padding: 0;

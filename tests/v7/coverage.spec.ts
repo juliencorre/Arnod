@@ -88,7 +88,7 @@ describe("exigences : créer et lier un test (6.2-b quinquies, EX3)", () => {
     await openRequirement(app, "EX-PAI-012");
     await click(app, ".req__add", "+ Test");
     const d = dialog();
-    expect(d.textContent).toContain("Pour EX-PAI-012");
+    expect(d.closest("dialog")?.textContent).toContain("Pour EX-PAI-012");
     const checked = [...d.querySelectorAll<HTMLInputElement>("input[type='checkbox']:checked")];
     expect(checked).toHaveLength(1);
     expect(d.textContent).toContain("Version métier");
@@ -107,6 +107,19 @@ describe("exigences : créer et lier un test (6.2-b quinquies, EX3)", () => {
     );
     expect(document.body.textContent).toContain("Test « Paiement 4 fois » créé, lié à EX-PAI-012.");
     expect(app.find(".covers").text()).toContain("EX-PAI-012 · C1");
+  });
+
+  it("sans endpoint concerné, la première étape ne se demande pas : le test s'ouvre vide", async () => {
+    const { app, core } = await withRequirements();
+    await openRequirement(app, "EX-SEC-007");
+    await click(app, ".req__add", "+ Créer un test");
+    expect(dialog().querySelector('input[type="radio"]')).toBeNull();
+    await submit("Créer et ouvrir");
+    const created = core.calls.find((c) => c.cmd === "recette_requirement_test_create");
+    expect(created?.args).toMatchObject({
+      id: "EX-SEC-007",
+      test: { criteria: ["C2"], endpoint: null },
+    });
   });
 
   it("« + Lier un test » choisit un test existant et ses critères", async () => {
@@ -136,14 +149,19 @@ describe("exigences : « Couvre » d'un test (6.2-c, EX3)", () => {
     const test = await createFromCriterion(app);
     await click(app, ".covers__add", "+ Exigence");
     const input = app.find<HTMLInputElement>(".covers input[role='combobox']");
-    expect(app.find(".covers__note").text()).toBe(
-      "Seules les exigences de Boutique en vigueur en v3 (version métier du test) sont proposées.",
-    );
+    expect(app.find(".covers__note").text()).toBe("");
     const listed = app.findAll(".covers__option").map((o) => o.text());
     expect(listed.some((t) => t.includes("EX-SEC-011"))).toBe(true);
     expect(listed.some((t) => t.includes("EX-PAI-008"))).toBe(false); // terminée en v2
+    // Rien ne correspond : la raison se dit alors seulement.
+    await input.setValue("introuvable");
+    expect(app.findAll(".covers__option")).toHaveLength(1); // « Créer »
+    expect(app.find(".covers__note").text()).toBe(
+      "Aucune exigence de Boutique en vigueur en v3 (version métier du test) ne correspond.",
+    );
     await input.setValue("non modifiable");
     expect(app.findAll(".covers__option")).toHaveLength(2); // l'exigence, puis « Créer »
+    expect(app.find(".covers__note").text()).toBe("");
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(links(core, test)).toContain("exig:EX-SEC-011");
@@ -172,9 +190,9 @@ describe("exigences : « Couvre » d'un test (6.2-c, EX3)", () => {
     await click(app, ".covers__add", "+ Exigence");
     await app.find(".covers__create").trigger("mousedown");
     await flushPromises();
-    expect(app.find(".req__title").text()).toBe("Nouvelle exigence");
+    expect(app.find(".req .state-tag").text()).toBe("Nouvelle");
     const id = (app.find(".req__form input.req__mono").element as HTMLInputElement).value;
-    await app.find(".reqform__title").setValue("Échéancier envoyé par courriel");
+    await app.find(".req__entry").setValue("Échéancier envoyé par courriel");
     await app.find(".req__form").trigger("submit");
     await flushPromises();
     expect(core.requirements.projects[BOUTIQUE_TESTS]?.entries.has(id)).toBe(true);
@@ -248,7 +266,8 @@ describe("exigences : couverture d'une version (6.2-d, EX4)", () => {
     expect(cov.findAll(".cov__type-name").map((t) => t.text())).toContain("Sécurité");
     const priorities = cov.findAll(".cov__item").map((i) => i.text());
     expect(priorities[0]).toContain("EX-SEC-011");
-    await click(app, ".cov button", "Exporter la couverture");
+    await click(app, ".reqtab .page-bar button", "⋯");
+    await click(app, "[role='menuitem']", "Exporter la couverture");
     expect(core.requirements.exported).toBe("couverture-boutique-boutique-v3.csv");
   });
 
@@ -275,7 +294,8 @@ describe("exigences : « Importer (CSV) » (6.2-a, EX1)", () => {
       ],
     };
     await click(app, ".reqs__row--all", "Toutes les exigences");
-    await click(app, ".reqtab__head button", "Importer (CSV)");
+    await click(app, ".reqtab .page-bar button", "⋯");
+    await click(app, "[role='menuitem']", "Importer (CSV)");
     const d = dialog();
     expect(d.querySelectorAll(".lnk__table tbody tr")).toHaveLength(3);
     expect(d.querySelectorAll(".lnk__refused")).toHaveLength(1);

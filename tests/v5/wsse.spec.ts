@@ -78,7 +78,7 @@ describe("WS-Security dans l'éditeur (3.4-c)", () => {
     expect(type.findAll("option").map((o) => o.text())).toContain("WS-Security");
     await type.setValue("wsse");
     await flushPromises();
-    expect(page().get(".auth .note").text()).toContain("Ajouté à l'enveloppe à chaque envoi");
+    expect(page().get(".auth .help__text").text()).toContain("Ajouté à l'enveloppe à chaque envoi");
     const [user, password] = page().findAll(".auth .field input");
     await user?.setValue("{{tplScoUser}}");
     await password?.setValue("{{tplScoPass}}");
@@ -119,7 +119,7 @@ describe("WS-Security d'une étape SOAP (3.4-c)", () => {
     await click(page(), ".test__detail .editor__tab", "Auth");
     const auth = page().get(".test__detail .auth");
     expect(auth.get<HTMLSelectElement>("select").element.value).toBe("wsse");
-    expect(auth.get(".note").text()).toContain("Ajouté à l'enveloppe à chaque envoi");
+    expect(auth.get(".help__text").text()).toContain("Ajouté à l'enveloppe à chaque envoi");
     const checks = page().findAll<HTMLInputElement>(".test__detail .wsse input[type='checkbox']");
     // Jeton d'identité, sans condensé, horodatage, signature ; le chiffrement est à venir.
     expect(checks.map((c) => c.element.checked)).toEqual([true, false, true, true, false]);

@@ -145,7 +145,7 @@ const caption = computed(() => {
         </li>
       </ol>
       <section v-if="item.extracted.length > 0" class="ui-run__block">
-        <h3 class="ui-run__label">Donne aux étapes suivantes</h3>
+        <h3 class="caption">Donne aux étapes suivantes</h3>
         <ul class="ui-run__list">
           <li v-for="value in item.extracted" :key="value.name" class="ui-run__given">
             <code>{{ value.name }}</code>
@@ -259,7 +259,7 @@ const caption = computed(() => {
   align-items: center;
   box-sizing: border-box;
   width: 100%;
-  min-height: 2rem;
+  min-height: var(--control-md);
   padding: 0.125rem 0.5rem;
   border: 0;
   border-radius: var(--radius-md);
@@ -307,14 +307,6 @@ const caption = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-}
-
-.ui-run__label {
-  margin: 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
 }
 
 .ui-run__given {

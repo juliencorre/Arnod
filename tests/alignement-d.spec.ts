@@ -40,7 +40,7 @@ async function openEnvironments(): Promise<void> {
 }
 
 describe("page des environnements (AM33, 3.3-a)", () => {
-  it("liste numérotée avec l'adresse, « Couleur ▾ », protection et « Supprimer l'environnement »", async () => {
+  it("liste numérotée avec l'adresse, protection ; couleur et « Supprimer » sous le « ⋯ »", async () => {
     let core;
     ({ app, core } = await openProject((c) => {
       c.workbench.envs.push(structuredClone(RECETTE));
@@ -54,8 +54,15 @@ describe("page des environnements (AM33, 3.3-a)", () => {
     expect(app.get(".envs .envs__check").text()).toContain(
       "Demander une confirmation avant POST, PUT, PATCH et DELETE",
     );
-    expect(app.findAll(".envs button").map((b) => b.text())).toContain("Supprimer l'environnement");
-    await click(app, ".envs .envs__color");
+    // MB9 : rien de destructeur sous les yeux ; « Supprimer » est la dernière entrée.
+    expect(app.get(".envs").text()).not.toContain("Supprimer");
+    await click(app, `[aria-label="Actions sur l'environnement Recette"]`);
+    expect(app.findAll('.envs [role="menuitem"]').map((i) => i.text())).toEqual([
+      "Couleur▸",
+      "+ Certificat client…",
+      "Supprimer",
+    ]);
+    await click(app, '[role="menuitem"]', "Couleur");
     await click(app, '[role="menuitemradio"]', "Vert");
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_MS + 50));
     await flushPromises();

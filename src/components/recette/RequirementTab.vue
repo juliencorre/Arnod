@@ -1,32 +1,40 @@
 <script setup lang="ts">
 /**
- * Une exigence (V7 lot B1, `docs/plan-v7.md`, EX1, EX2) :
- * - 6.2-a ter, sans identifiant : « Nouvelle exigence » dans le dossier ouvert (identifiant
- *   proposé par le cœur, produit, version métier de création obligatoire) ;
+ * Une exigence (V7 lot B1, `docs/plan-v7.md`, EX1, EX2), sous la barre commune
+ * (`docs/plan-meme-barre.md`, MB1) :
+ * - 6.2-a ter, sans identifiant : « Nouvelle exigence » dans le dossier ouvert ; son intitulé se
+ *   saisit dans la barre (identifiant proposé par le cœur, produit, version métier de création) ;
  * - 6.2-b : ses critères et leurs tests, son cycle de vie (dossier, produit, création, fin,
- *   remplace), les tests qui la couvrent, ses liens ; menu ⋯ (6.2-b bis) ;
+ *   remplace), les tests qui la couvrent, ses liens ; « ⋯ » (6.2-b bis), dont « Générer des tests » ;
  * - 6.2-b ter, « Modifier » : tout se modifie sur place ; si un critère, le type ou la criticité
  *   change, Arnod demande si le sens change : correction, ou fin et remplaçante.
  * Supprimer une exigence couverte passe par 6.2-b quater (`RequirementDialogs`).
  */
-import { computed, ref, useId, watch } from "vue";
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
-import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseMenu from "@/components/ui/BaseMenu.vue";
-import type { MenuItem } from "@/components/ui/menu";
 import RequirementForm from "@/components/recette/RequirementForm.vue";
+import BarFact from "@/components/ui/BarFact.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
+import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
+import type { MenuItem } from "@/components/ui/menu";
+import type { PageCrumb } from "@/components/ui/pageBar";
+import PageBar from "@/components/ui/PageBar.vue";
+import StateTag from "@/components/ui/StateTag.vue";
 import { useGuard } from "@/composables/useGuard";
+import { usePageCrumbs } from "@/composables/usePageCrumbs";
+import { SEVERITY_LABELS, STATUS_LABELS as ANOMALY_STATUS_LABELS } from "@/lib/anomalies";
 import { IpcError } from "@/lib/ipc";
+import { currentVersion } from "@/lib/recette";
 import {
   CRITICALITY_LABELS,
   KIND_LABELS,
   STATUS_LABELS,
   draftOf,
   folderLabel,
+  folderName,
   versionNumber,
   versionRange,
 } from "@/lib/requirements";
-import { SEVERITY_LABELS, STATUS_LABELS as ANOMALY_STATUS_LABELS } from "@/lib/anomalies";
 import { whenInSentence } from "@/lib/review";
 import { useAgentStore } from "@/stores/agent";
 import { useAnomaliesStore } from "@/stores/anomalies";
@@ -44,6 +52,7 @@ const windows = useWindowsStore();
 const toasts = useToastStore();
 const guard = useGuard();
 const agent = useAgentStore();
+const pages = usePageCrumbs();
 
 /** AG2 (4.10-c) : propositions de l'agent pour les critères de l'exigence. */
 function generateTests(): void {
@@ -51,11 +60,16 @@ function generateTests(): void {
   if (id !== null) guard(() => agent.generateRequirement(props.projectId, id));
 }
 const ids = {
+  title: useId(),
+  description: useId(),
+  criteria: useId(),
+  life: useId(),
+  tests: useId(),
+  anomalies: useId(),
+  links: useId(),
   id: useId(),
-  idHint: useId(),
   product: useId(),
   since: useId(),
-  sinceHint: useId(),
   until: useId(),
   replacement: useId(),
 };
@@ -70,6 +84,15 @@ const products = computed(() => recette.products(props.projectId));
 const product = computed(
   () => products.value.find((p) => p.id === requirement.value?.product) ?? null,
 );
+
+/** D'où vient la page : le dossier de l'exigence, sinon le référentiel. */
+const from = computed<PageCrumb[]>(() => {
+  const folder = detail.value?.folder ?? props.folder;
+  const content = { kind: "requirements", projectId: props.projectId, folder } as const;
+  return folder === ""
+    ? [pages.ofPage("Exigences", content, "Toutes les exigences")]
+    : [pages.ofPage(folderName(folder), content, folderLabel(folder))];
+});
 
 watch(
   () => [props.projectId, props.requirementId] as const,
@@ -94,9 +117,8 @@ const draft = ref<RequirementDraft>(draftOf(null, props.folder));
 const error = ref<string | null>(null);
 const busy = ref(false);
 
-const newVersions = computed(
-  () => products.value.find((p) => p.id === newProduct.value)?.versions ?? [],
-);
+const chosenProduct = computed(() => products.value.find((p) => p.id === newProduct.value) ?? null);
+const newVersions = computed(() => chosenProduct.value?.versions ?? []);
 
 watch(
   () => props.requirementId === null,
@@ -121,9 +143,7 @@ watch(
   newVersions,
   (versions) => {
     if (versions.some((v) => v.id === newSince.value)) return;
-    // La version en cours, sinon la dernière.
-    newSince.value =
-      versions.find((v) => v.state === "inProgress")?.id ?? versions.at(-1)?.id ?? "";
+    newSince.value = currentVersion(chosenProduct.value)?.id ?? "";
   },
   { immediate: true },
 );
@@ -137,6 +157,32 @@ watch(
     });
   },
 );
+
+// --- Intitulé, saisi dans la barre -------------------------------------------------------
+
+const page = useTemplateRef<HTMLElement>("page");
+
+async function focusIn(selector: string): Promise<void> {
+  await nextTick();
+  page.value?.querySelector<HTMLElement>(selector)?.focus();
+}
+
+onMounted(() => {
+  if (props.requirementId === null) void focusIn(".req__entry");
+});
+
+function submit(): Promise<void> {
+  return props.requirementId === null ? create() : save();
+}
+
+/** « Annuler » : la nouvelle exigence n'est pas créée, ou celle-ci reste comme elle était. */
+function cancel(): void {
+  if (props.requirementId === null) {
+    guard(() => requirements.cancelNew(props.projectId, props.folder));
+  } else {
+    leaveEdit();
+  }
+}
 
 function message(caught: unknown): string {
   return caught instanceof IpcError || caught instanceof Error ? caught.message : String(caught);
@@ -177,6 +223,12 @@ function startEdit(): void {
   meaning.value = null;
   error.value = null;
   editing.value = true;
+  void focusIn(".req__entry");
+}
+
+function leaveEdit(): void {
+  editing.value = false;
+  void focusIn(".req__edit");
 }
 
 watch(
@@ -209,6 +261,29 @@ const changesMeaning = computed(() => (check.value?.changes.length ?? 0) > 0);
 const anomaliesStore = useAnomaliesStore();
 const showPrevious = ref(false);
 const reviewCount = computed(() => detail.value?.tests.filter((t) => t.review).length ?? 0);
+
+/** Trois réponses, et ce que devient l'exigence avec chacune (6.2-b). */
+const meanings = computed(() => {
+  const d = detail.value;
+  const id = d?.requirement.id ?? "";
+  return [
+    {
+      id: "correction" as const,
+      label: "Non, c'est une correction",
+      hint: `Faute, précision, reformulation : ${id} est mise à jour, ses tests et ses résultats restent liés.`,
+    },
+    {
+      id: "review" as const,
+      label: "Oui, ses tests sont à revoir",
+      hint: `${id} est mise à jour ; ${testsLine(d?.tests.length ?? 0)} marqués ⟲ à revoir, et continuent de s'exécuter.`,
+    },
+    {
+      id: "replace" as const,
+      label: "Oui, la règle change",
+      hint: `${id} prend fin ; une nouvelle exigence la remplace avec ces critères. Les résultats déjà obtenus restent sur ${id}.`,
+    },
+  ];
+});
 
 function testsLine(n: number): string {
   if (n === 0) return "aucun test ne la couvre, rien n'est";
@@ -243,10 +318,17 @@ const fromVersion = computed(() => {
   const at = list.findIndex((v) => v.id === until.value);
   return at < 0 ? null : (list[at + 1] ?? null);
 });
-const summaryLine = computed(() => {
+/** Où en est la saisie : « Nouvelle », « 1 changement de sens ». */
+const entryState = computed(() => {
+  if (props.requirementId === null) return "Nouvelle";
   const n = check.value?.changes.length ?? 0;
-  if (n === 0) return "";
-  return `${String(n)} changement${n > 1 ? "s" : ""} de sens`;
+  return n === 0 ? "" : `${String(n)} changement${n > 1 ? "s" : ""} de sens`;
+});
+const submitLabel = computed(() => {
+  if (props.requirementId === null) return "Créer l'exigence";
+  return changesMeaning.value && meaning.value === "replace"
+    ? "Terminer et remplacer"
+    : "Enregistrer";
 });
 
 async function save(): Promise<void> {
@@ -267,7 +349,7 @@ async function save(): Promise<void> {
       replace ? replacement.value : null,
       changesMeaning.value && meaning.value === "review",
     );
-    editing.value = false;
+    leaveEdit();
   } catch (caught) {
     error.value = message(caught);
   } finally {
@@ -277,10 +359,13 @@ async function save(): Promise<void> {
 
 // --- Menu ⋯ (6.2-b bis) ------------------------------------------------------------------
 
-const menuItems = computed<MenuItem[]>(() => [
-  { id: "edit", label: "Modifier" },
+const menu = computed<MenuItem[]>(() => [
   { id: "duplicate", label: "Dupliquer" },
   { id: "move", label: "Déplacer vers…" },
+  // V9 lot A (4.10-c) : l'agent propose des tests par critère d'acceptation.
+  ...((requirement.value?.criteria.length ?? 0) > 0 && detail.value?.status !== "ended"
+    ? [{ id: "generate", label: "Générer des tests", disabled: agent.generating }]
+    : []),
   { id: "copy", label: "Copier l'identifiant" },
   requirement.value?.until
     ? { id: "reopen", label: "Remettre en vigueur", separatorBefore: true }
@@ -290,13 +375,13 @@ const menuItems = computed<MenuItem[]>(() => [
         hint: "à partir d'une version",
         separatorBefore: true,
       },
-  { id: "delete", label: "Supprimer…", tone: "danger" },
+  { id: "delete", label: "Supprimer", tone: "danger" },
 ]);
 
 function onMenu(item: string): void {
   const id = props.requirementId;
   if (id === null) return;
-  if (item === "edit") startEdit();
+  if (item === "generate") generateTests();
   else if (item === "duplicate") guard(() => requirements.duplicate(props.projectId, id));
   else if (item === "move")
     requirements.dialog = { kind: "moveRequirement", projectId: props.projectId, id };
@@ -321,6 +406,15 @@ function remove(): void {
     guard(() => requirements.remove(props.projectId, id));
   }
 }
+
+/** État dans la barre : un test en échec passe avant la couverture. */
+const state = computed<{ mark: string; text: string; tone: "ok" | "ko" | "muted" } | null>(() => {
+  if (!detail.value) return null;
+  const { status, failed } = detail.value;
+  if (failed && status !== "ended") return { mark: "✕ ", text: "En échec", tone: "ko" };
+  const { mark, text } = STATUS_LABELS[status];
+  return { mark: mark && `${mark} `, text, tone: status === "covered" ? "ok" : "muted" };
+});
 
 const coveredCriteria = computed(
   () => detail.value?.criteria.filter((c) => c.tests > 0).length ?? 0,
@@ -357,218 +451,186 @@ function openOther(id: string): void {
 </script>
 
 <template>
-  <div class="req">
-    <p class="req__crumbs">
-      {{
-        requirements
-          .crumbs({ kind: "requirement", projectId, id: requirementId, folder })
-          .join(" / ")
-      }}
-    </p>
-
-    <!-- 6.2-a ter : nouvelle exigence. -->
-    <form v-if="requirementId === null" class="req__form" novalidate @submit.prevent="create">
-      <header class="req__head">
-        <h2 class="req__title">Nouvelle exigence</h2>
-        <span class="req__spacer" />
-        <BaseButton @click="guard(() => requirements.cancelNew(projectId, folder))">
-          Annuler
-        </BaseButton>
-        <BaseButton variant="primary" type="submit" :disabled="busy">Créer l'exigence</BaseButton>
-      </header>
-      <p v-if="products.length === 0" class="req__error" role="alert">
+  <!-- 6.2-a ter, nouvelle exigence ; 6.2-b ter, modifier. -->
+  <form
+    v-if="requirementId === null || (editing && detail)"
+    ref="page"
+    class="page req req__form"
+    novalidate
+    :aria-label="requirementId === null ? 'Nouvelle exigence' : `Modifier ${requirementId}`"
+    @submit.prevent="submit"
+  >
+    <PageBar
+      :title-id="ids.title"
+      :title="draft.title"
+      :code="requirementId ?? newId"
+      :crumbs="from"
+      :help-label="requirementId === null ? 'Aide sur une exigence' : 'Aide sur les modifications'"
+    >
+      <template #title>
+        <input
+          v-model="draft.title"
+          class="req__entry"
+          type="text"
+          autocomplete="off"
+          aria-label="Intitulé"
+          placeholder="Intitulé de l'exigence"
+        />
+      </template>
+      <template #facts="{ narrow }">
+        <StateTag v-if="entryState && !narrow" :label="entryState" tone="current" />
+      </template>
+      <template #actions><BaseButton @click="cancel">Annuler</BaseButton></template>
+      <template #help>
+        <p v-if="requirementId === null">
+          L'identifiant est proposé d'après ses voisins ; l'exigence s'applique à partir de sa
+          version métier de création.
+        </p>
+        <p v-else>
+          Arnod demande si le sens change dès qu'un critère, le type ou la criticité change ;
+          l'intitulé, la description et le dossier se modifient sans question.
+        </p>
+        <p>Chaque critère garde son identifiant ; un identifiant retiré n'est pas réutilisé.</p>
+      </template>
+      <template #main>
+        <BaseButton variant="primary" type="submit" :disabled="busy">{{ submitLabel }}</BaseButton>
+      </template>
+    </PageBar>
+    <div class="page__body">
+      <p v-if="requirementId === null && products.length === 0" class="page__error" role="alert">
         Créez d'abord un produit et ses versions métier : une exigence est créée dans une version.
       </p>
-      <p v-if="error" class="req__error" role="alert">{{ error }}</p>
-      <RequirementForm v-model="draft" :requirement="null" :folders="folders">
-        <template #aside>
-          <div class="req__field">
-            <label :for="ids.id">Identifiant</label>
-            <input
-              :id="ids.id"
-              v-model="newId"
-              class="req__mono"
-              type="text"
-              autocomplete="off"
-              :aria-describedby="ids.idHint"
-            />
-            <p :id="ids.idHint" class="req__hint">Proposé d'après les identifiants voisins.</p>
-          </div>
-          <div class="req__field">
-            <label :for="ids.product">Produit</label>
-            <select :id="ids.product" v-model="newProduct">
-              <option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }}</option>
-            </select>
-          </div>
-          <div class="req__field">
-            <label :for="ids.since">Version métier de création</label>
-            <select :id="ids.since" v-model="newSince" :aria-describedby="ids.sinceHint">
-              <option v-for="v in newVersions" :key="v.id" :value="v.id">{{ v.number }}</option>
-            </select>
-            <p :id="ids.sinceHint" class="req__hint">Obligatoire.</p>
-          </div>
-        </template>
-      </RequirementForm>
-    </form>
-
-    <p v-else-if="loadError && !detail" class="req__error" role="alert">{{ loadError }}</p>
-    <p v-else-if="!detail" class="req__hint">Lecture de l'exigence…</p>
-
-    <!-- 6.2-b ter : modifier. -->
-    <form v-else-if="editing" class="req__form" novalidate @submit.prevent="save">
-      <header class="req__head">
-        <h2 class="req__title">
-          <span class="req__mono">{{ detail.requirement.id }}</span>
-        </h2>
-        <span v-if="summaryLine" class="req__summary">{{ summaryLine }}</span>
-        <span class="req__spacer" />
-        <BaseButton @click="editing = false">Annuler</BaseButton>
-        <BaseButton variant="primary" type="submit" :disabled="busy">
-          {{ changesMeaning && meaning === "replace" ? "Terminer et remplacer" : "Enregistrer" }}
-        </BaseButton>
-      </header>
-      <p v-if="error" class="req__error" role="alert">{{ error }}</p>
-      <RequirementForm v-model="draft" :requirement="detail.requirement" :folders="folders">
-        <template #side>
-          <fieldset v-if="changesMeaning" class="req__meaning">
-            <legend>Le sens de l'exigence change-t-il ?</legend>
-            <label class="req__option">
-              <input v-model="meaning" type="radio" value="correction" />
-              <span>
-                <strong>Non, c'est une correction</strong>
-                <span class="req__hint">
-                  Faute, précision, reformulation : {{ detail.requirement.id }} est mise à jour, ses
-                  tests et ses résultats restent liés.
-                </span>
-              </span>
-            </label>
-            <label class="req__option">
-              <input v-model="meaning" type="radio" value="review" />
-              <span>
-                <strong>Oui, ses tests sont à revoir</strong>
-                <span class="req__hint">
-                  {{ detail.requirement.id }} est mise à jour ;
-                  {{ testsLine(detail.tests.length) }} marqués ⟲ à revoir, et continuent de
-                  s'exécuter.
-                </span>
-              </span>
-            </label>
-            <label class="req__option">
-              <input v-model="meaning" type="radio" value="replace" />
-              <span>
-                <strong>Oui, la règle change</strong>
-                <span class="req__hint">
-                  {{ detail.requirement.id }} prend fin ; une nouvelle exigence la remplace avec ces
-                  critères. Les résultats déjà obtenus restent sur {{ detail.requirement.id }}.
-                </span>
-              </span>
-            </label>
-            <div v-if="meaning === 'replace'" class="req__replace">
-              <div class="req__field">
-                <label :for="ids.until">Fin de {{ detail.requirement.id }}</label>
-                <select :id="ids.until" v-model="until">
-                  <option v-for="v in endVersions" :key="v.id" :value="v.id">
-                    {{ v.number }}
-                  </option>
-                </select>
-                <p class="req__hint">dernière version où elle s'applique</p>
-              </div>
-              <div class="req__field">
-                <label :for="ids.replacement">Remplaçante</label>
-                <input
-                  :id="ids.replacement"
-                  v-model="replacement"
-                  class="req__mono"
-                  type="text"
-                  autocomplete="off"
-                />
-                <p class="req__hint">
-                  <template v-if="fromVersion">à partir de {{ fromVersion.number }}</template>
-                  <template v-else>aucune version ne suit : ajoutez-la d'abord</template>
-                </p>
-              </div>
-            </div>
+      <p v-if="error" class="page__error" role="alert">{{ error }}</p>
+      <RequirementForm v-model="draft" :requirement="requirement" :folders="folders">
+        <template v-if="detail && changesMeaning" #side>
+          <div class="req__meaning">
+            <ChoiceGroup
+              v-model="meaning"
+              title
+              label="Le sens de l'exigence change-t-il ?"
+              :options="meanings"
+            >
+              <template #more="{ option }">
+                <div v-if="option.id === 'replace'" class="req__replace">
+                  <div class="req__field">
+                    <label :for="ids.until">Fin de {{ detail.requirement.id }}</label>
+                    <select :id="ids.until" v-model="until">
+                      <option v-for="v in endVersions" :key="v.id" :value="v.id">
+                        {{ v.number }}
+                      </option>
+                    </select>
+                    <p class="req__quiet">dernière version où elle s'applique</p>
+                  </div>
+                  <div class="req__field">
+                    <label :for="ids.replacement">Remplaçante</label>
+                    <input
+                      :id="ids.replacement"
+                      v-model="replacement"
+                      class="req__mono"
+                      type="text"
+                      autocomplete="off"
+                    />
+                    <p class="req__quiet">
+                      <template v-if="fromVersion">à partir de {{ fromVersion.number }}</template>
+                      <template v-else>aucune version ne suit : ajoutez-la d'abord</template>
+                    </p>
+                  </div>
+                </div>
+              </template>
+            </ChoiceGroup>
             <div class="req__changes">
-              <p class="req__caption">Ce qui change</p>
+              <p class="field-label">Ce qui change</p>
               <p v-for="c in check?.changes ?? []" :key="c.what" class="req__change">
                 <span class="req__mono">{{ c.what }}</span>
                 <del v-if="c.before">{{ c.before }}</del>
                 <ins v-if="c.after">{{ c.after }}</ins>
               </p>
             </div>
-          </fieldset>
-          <p class="req__hint">
-            Arnod demande si le sens change dès qu'un critère, le type ou la criticité change ;
-            seuls l'intitulé, la description et le dossier se modifient sans question.
-          </p>
+          </div>
         </template>
         <template #aside>
-          <div class="req__field">
-            <span class="req__caption">Produit et création</span>
+          <template v-if="requirementId === null">
+            <div class="req__field">
+              <label :for="ids.id">Identifiant</label>
+              <input
+                :id="ids.id"
+                v-model="newId"
+                class="req__mono"
+                type="text"
+                autocomplete="off"
+              />
+            </div>
+            <div class="req__field">
+              <label :for="ids.product">Produit</label>
+              <select :id="ids.product" v-model="newProduct">
+                <option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }}</option>
+              </select>
+            </div>
+            <div class="req__field">
+              <label :for="ids.since">Version métier de création</label>
+              <select :id="ids.since" v-model="newSince">
+                <option v-for="v in newVersions" :key="v.id" :value="v.id">{{ v.number }}</option>
+              </select>
+            </div>
+          </template>
+          <div v-else-if="detail" class="req__field">
+            <span class="field-label">Produit et création</span>
             <span>
               {{ product?.name ?? detail.requirement.product }} ·
               {{ versionNumber(product, detail.requirement.since) }}
-              <span class="req__hint">· fixés à la création</span>
+              <span class="req__quiet">· fixés à la création</span>
             </span>
           </div>
         </template>
       </RequirementForm>
-    </form>
+    </div>
+  </form>
 
-    <!-- 6.2-b : une exigence. -->
-    <template v-else>
-      <header class="req__head">
-        <h2 class="req__title">
-          <span class="req__mono">{{ detail.requirement.id }}</span>
-          {{ detail.requirement.title }}
-        </h2>
-        <span class="req__chip req__mono">{{ versionRange(product, detail.requirement) }}</span>
-        <span class="req__chip">{{ KIND_LABELS[detail.requirement.type] }}</span>
-        <span class="req__chip"
-          >Criticité {{ CRITICALITY_LABELS[detail.requirement.criticality] }}</span
-        >
-        <span
-          v-if="detail.failed && detail.status !== 'ended'"
-          class="req__status req__status--failed"
-        >
-          <span aria-hidden="true">✕</span> En échec
-        </span>
-        <span v-else class="req__status" :class="`req__status--${detail.status}`">
-          <span v-if="STATUS_LABELS[detail.status].mark" aria-hidden="true">
-            {{ STATUS_LABELS[detail.status].mark }}
-          </span>
-          {{ STATUS_LABELS[detail.status].text }}
-        </span>
-        <span class="req__spacer" />
-        <!-- V9 lot A (4.10-c) : l'agent propose des tests par critère d'acceptation. -->
-        <BaseButton
-          v-if="detail.requirement.criteria.length > 0 && detail.status !== 'ended'"
-          :disabled="agent.generating"
-          @click="generateTests"
-        >
-          {{ agent.generating ? "Génération…" : "Générer des tests" }}
-        </BaseButton>
-        <BaseButton @click="startEdit">Modifier</BaseButton>
-        <BaseMenu
-          :items="menuItems"
-          :label="`Actions de ${detail.requirement.id}`"
-          align="end"
-          @select="onMenu"
-        >
-          <template #trigger="{ attrs }">
-            <BaseButton v-bind="attrs" :aria-label="`Actions de ${detail.requirement.id}`">
-              ⋯
-            </BaseButton>
-          </template>
-        </BaseMenu>
-      </header>
+  <section v-else-if="!detail" class="page req" aria-label="Exigence">
+    <div class="page__body">
+      <p v-if="loadError" class="page__error" role="alert">{{ loadError }}</p>
+      <p v-else class="page__muted">Lecture de l'exigence…</p>
+    </div>
+  </section>
 
-      <div v-if="detail.review" class="req__review" role="note">
-        <p class="req__review-text">
+  <!-- 6.2-b : une exigence. -->
+  <section v-else ref="page" class="page req" :aria-labelledby="ids.title">
+    <PageBar
+      :title-id="ids.title"
+      :title="detail.requirement.title"
+      :hint="`${detail.requirement.title} · ${detail.file}`"
+      :code="detail.requirement.id"
+      :crumbs="from"
+      :menu="menu"
+      :menu-label="`Actions de ${detail.requirement.id}`"
+      @menu="onMenu"
+    >
+      <template #facts="{ reduced, narrow }">
+        <BarFact v-if="!narrow" :text="versionRange(product, detail.requirement)" />
+        <BarFact
+          v-if="!reduced"
+          :text="`${KIND_LABELS[detail.requirement.type]} · Criticité ${CRITICALITY_LABELS[detail.requirement.criticality].toLowerCase()}`"
+        />
+        <BarFact
+          v-if="state"
+          :text="`${state.mark}${state.text}`"
+          :spoken="state.text"
+          :tone="state.tone"
+        />
+        <BarFact v-if="agent.generating" text="Génération des tests…" tone="running" />
+      </template>
+      <template #main>
+        <BaseButton class="req__edit" @click="startEdit">Modifier</BaseButton>
+      </template>
+    </PageBar>
+
+    <div class="page__body">
+      <div v-if="detail.review" class="page__notice req__review" role="note">
+        <span>
           <span aria-hidden="true">⟲</span>
           Modifiée {{ whenInSentence(detail.review.at) }} par {{ detail.review.by }} :
           {{ detail.review.summary }}. {{ reviewLine }} ; ils continuent de s'exécuter.
-        </p>
+        </span>
         <BaseButton
           v-if="detail.review.previous"
           :aria-pressed="showPrevious"
@@ -578,397 +640,283 @@ function openOther(id: string): void {
         </BaseButton>
       </div>
 
-      <section class="req__section" aria-labelledby="req-description">
-        <h3 id="req-description" class="req__subtitle">Description</h3>
-        <p class="req__text">{{ detail.requirement.description || "—" }}</p>
-      </section>
+      <div class="req__columns">
+        <div class="req__column">
+          <section class="req__section" :aria-labelledby="ids.description">
+            <h3 :id="ids.description" class="page__part">Description</h3>
+            <p class="req__text">{{ detail.requirement.description || "—" }}</p>
+          </section>
 
-      <section class="req__section" aria-labelledby="req-criteria">
-        <h3 id="req-criteria" class="req__subtitle">
-          Critères d'acceptation
-          <span v-if="detail.criteria.length > 0" class="req__summary">
-            {{ coveredCriteria }} sur {{ detail.criteria.length }} couverts
-          </span>
-        </h3>
-        <ul v-if="detail.criteria.length > 0" class="req__criteria">
-          <li v-for="c in detail.criteria" :key="c.id">
-            <span class="req__mono req__cid">{{ c.id }}</span>
-            <span class="req__ctext">
-              <del v-if="previousText(c.id) !== null" class="req__old">{{
-                previousText(c.id)
-              }}</del>
-              {{ c.text }}
-            </span>
-            <span class="req__hint">
-              {{ c.tests === 0 ? "Aucun test" : `${c.tests} test${c.tests > 1 ? "s" : ""}` }}
-            </span>
-            <button
-              type="button"
-              class="req__add"
-              :aria-label="
-                c.tests === 0 ? `Créer un test pour ${c.id}` : `Ajouter un test pour ${c.id}`
-              "
-              @click="newTest(c.id)"
-            >
-              {{ c.tests === 0 ? "+ Créer un test" : "+ Test" }}
-            </button>
-          </li>
-        </ul>
-        <p v-else class="req__hint">Aucun critère : un test couvre alors l'exigence entière.</p>
-      </section>
-
-      <section class="req__section" aria-labelledby="req-life">
-        <h3 id="req-life" class="req__subtitle">Cycle de vie</h3>
-        <dl class="req__facts">
-          <div>
-            <dt>Dossier</dt>
-            <dd>
-              <button
-                type="button"
-                class="req__link"
-                @click="guard(() => requirements.openList(projectId, detail?.folder ?? ''))"
-              >
-                {{ folderLabel(detail.folder) }}
-              </button>
-            </dd>
-          </div>
-          <div>
-            <dt>Produit</dt>
-            <dd>{{ product?.name ?? detail.requirement.product }}</dd>
-          </div>
-          <div>
-            <dt>Créée en</dt>
-            <dd>{{ versionNumber(product, detail.requirement.since) }}</dd>
-          </div>
-          <div>
-            <dt>Fin</dt>
-            <dd>
-              <template v-if="detail.requirement.until">
-                {{ versionNumber(product, detail.requirement.until) }}
-                <span class="req__hint">· dernière version où elle s'applique</span>
-              </template>
-              <template v-else
-                >aucune <span class="req__hint">· toujours en vigueur</span></template
-              >
-            </dd>
-          </div>
-          <div v-if="detail.replaces">
-            <dt>Remplace</dt>
-            <dd>
-              <button
-                type="button"
-                class="req__link req__mono"
-                @click="openOther(detail.replaces.id)"
-              >
-                {{ detail.replaces.id }}
-              </button>
-              {{ detail.replaces.title }}
-              <span class="req__hint">· {{ versionRange(product, detail.replaces) }}</span>
-            </dd>
-          </div>
-          <div v-if="detail.replacedBy">
-            <dt>Remplacée par</dt>
-            <dd>
-              <button
-                type="button"
-                class="req__link req__mono"
-                @click="openOther(detail.replacedBy.id)"
-              >
-                {{ detail.replacedBy.id }}
-              </button>
-              {{ detail.replacedBy.title }}
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <section class="req__section" aria-labelledby="req-tests">
-        <h3 id="req-tests" class="req__subtitle">
-          Tests qui la couvrent
-          <span class="req__summary">
-            <template v-if="detail.tests.some((t) => t.result !== null)">
-              {{ detail.passed }}/{{ detail.tests.length }} réussis
-            </template>
-            <template v-else>{{ detail.tests.length }}</template>
-            <template v-if="reviewCount > 0"> · {{ reviewCount }} à revoir</template>
-          </span>
-          <span class="req__spacer" />
-          <button type="button" class="req__add" @click="newTest(null)">+ Créer un test</button>
-          <button type="button" class="req__add" @click="linkTest">+ Lier un test</button>
-        </h3>
-        <table
-          v-if="detail.tests.length > 0"
-          class="req__table"
-          :aria-label="`Tests de ${detail.requirement.id}`"
-        >
-          <thead>
-            <tr>
-              <th scope="col">Test</th>
-              <th scope="col">Critère</th>
-              <th scope="col">Métier</th>
-              <th scope="col">Dernier</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="t in detail.tests" :key="t.path">
-              <td>
-                <button type="button" class="req__link" @click="openTest(t.path)">
-                  {{ t.name }}
-                </button>
-                <span v-if="t.review" class="req__revoir">⟲ à revoir</span>
-                <span class="req__hint req__path">{{
-                  t.path.split("/").slice(0, -1).join(" / ")
-                }}</span>
-                <span v-if="t.endedLinks.length > 0" class="req__hint req__path">
-                  · lié aussi à {{ t.endedLinks.join(", ") }}, terminée
+          <section class="req__section" :aria-labelledby="ids.criteria">
+            <h3 :id="ids.criteria" class="page__part">
+              Critères d'acceptation
+              <span v-if="detail.criteria.length > 0" class="page__count">
+                {{ coveredCriteria }} sur {{ detail.criteria.length }} couverts
+              </span>
+            </h3>
+            <ul v-if="detail.criteria.length > 0" class="page__card req__criteria">
+              <li v-for="c in detail.criteria" :key="c.id">
+                <span class="req__mono req__cid">{{ c.id }}</span>
+                <span class="req__ctext">
+                  <del v-if="previousText(c.id) !== null" class="req__old">{{
+                    previousText(c.id)
+                  }}</del>
+                  {{ c.text }}
                 </span>
-              </td>
-              <td class="req__mono">
-                {{ t.criteria.length > 0 ? t.criteria.join(", ") : "toute" }}
-              </td>
-              <td class="req__mono">
-                {{
-                  t.version
-                    ? versionNumber(product, t.version)
-                    : (product?.versions[0]?.number ?? "—")
-                }}
-              </td>
-              <td>
-                <span v-if="t.result === true" class="req__ok">✓ Réussi</span>
-                <span v-else-if="t.result === false" class="req__ko">✕ Échec</span>
-                <span v-else class="req__hint">jamais joué</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else class="req__hint">Aucun test ne la couvre encore.</p>
-        <p v-for="t in staleTests" :key="t.path" class="req__notice" role="note">
-          « {{ t.name }} » couvre encore {{ t.endedLinks.join(", ") }}, terminée. Mettre à jour le
-          test ou
-          <button
-            v-for="e in t.endedLinks"
-            :key="e"
-            type="button"
-            class="req__link"
-            @click="unlinkEnded(t.path, e)"
+                <span class="req__quiet">
+                  {{ c.tests === 0 ? "Aucun test" : `${c.tests} test${c.tests > 1 ? "s" : ""}` }}
+                </span>
+                <button
+                  type="button"
+                  class="link req__add"
+                  :aria-label="
+                    c.tests === 0 ? `Créer un test pour ${c.id}` : `Ajouter un test pour ${c.id}`
+                  "
+                  @click="newTest(c.id)"
+                >
+                  {{ c.tests === 0 ? "+ Créer un test" : "+ Test" }}
+                </button>
+              </li>
+            </ul>
+            <p v-else class="page__muted">
+              Aucun critère : un test couvre alors l'exigence entière.
+            </p>
+          </section>
+
+          <section class="req__section" :aria-labelledby="ids.life">
+            <h3 :id="ids.life" class="page__part">Cycle de vie</h3>
+            <dl class="req__facts">
+              <div>
+                <dt>Dossier</dt>
+                <dd>
+                  <button
+                    type="button"
+                    class="link"
+                    @click="guard(() => requirements.openList(projectId, detail?.folder ?? ''))"
+                  >
+                    {{ folderLabel(detail.folder) }}
+                  </button>
+                </dd>
+              </div>
+              <div>
+                <dt>Produit</dt>
+                <dd>{{ product?.name ?? detail.requirement.product }}</dd>
+              </div>
+              <div>
+                <dt>Créée en</dt>
+                <dd>{{ versionNumber(product, detail.requirement.since) }}</dd>
+              </div>
+              <div>
+                <dt>Fin</dt>
+                <dd>
+                  <template v-if="detail.requirement.until">
+                    {{ versionNumber(product, detail.requirement.until) }}
+                    <span class="req__quiet">· dernière version où elle s'applique</span>
+                  </template>
+                  <template v-else
+                    >aucune <span class="req__quiet">· toujours en vigueur</span></template
+                  >
+                </dd>
+              </div>
+              <div v-if="detail.replaces">
+                <dt>Remplace</dt>
+                <dd>
+                  <button
+                    type="button"
+                    class="link req__mono"
+                    @click="openOther(detail.replaces.id)"
+                  >
+                    {{ detail.replaces.id }}
+                  </button>
+                  {{ detail.replaces.title }}
+                  <span class="req__quiet">· {{ versionRange(product, detail.replaces) }}</span>
+                </dd>
+              </div>
+              <div v-if="detail.replacedBy">
+                <dt>Remplacée par</dt>
+                <dd>
+                  <button
+                    type="button"
+                    class="link req__mono"
+                    @click="openOther(detail.replacedBy.id)"
+                  >
+                    {{ detail.replacedBy.id }}
+                  </button>
+                  {{ detail.replacedBy.title }}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        <div class="req__column">
+          <section class="req__section" :aria-labelledby="ids.tests">
+            <div class="page__part">
+              <h3 :id="ids.tests">Tests qui la couvrent</h3>
+              <span class="page__count">
+                <template v-if="detail.tests.some((t) => t.result !== null)">
+                  {{ detail.passed }}/{{ detail.tests.length }} réussis
+                </template>
+                <template v-else>{{ detail.tests.length }}</template>
+                <template v-if="reviewCount > 0"> · {{ reviewCount }} à revoir</template>
+              </span>
+              <span class="page__end req__adds">
+                <button type="button" class="link req__add" @click="newTest(null)">
+                  + Créer un test
+                </button>
+                <button type="button" class="link req__add" @click="linkTest">
+                  + Lier un test
+                </button>
+              </span>
+            </div>
+            <div v-if="detail.tests.length > 0" class="page__card">
+              <table
+                class="page__table req__table"
+                :aria-label="`Tests de ${detail.requirement.id}`"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">Test</th>
+                    <th scope="col">Critère</th>
+                    <th scope="col">Métier</th>
+                    <th scope="col">Dernier</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="t in detail.tests" :key="t.path">
+                    <td>
+                      <button type="button" class="link" @click="openTest(t.path)">
+                        {{ t.name }}
+                      </button>
+                      <span v-if="t.review" class="req__revoir">⟲ à revoir</span>
+                      <span class="req__quiet req__path">
+                        {{ t.path.split("/").slice(0, -1).join(" / ")
+                        }}<template v-if="t.endedLinks.length > 0">
+                          · lié aussi à {{ t.endedLinks.join(", ") }}, terminée</template
+                        >
+                      </span>
+                    </td>
+                    <td class="req__mono">
+                      {{ t.criteria.length > 0 ? t.criteria.join(", ") : "toute" }}
+                    </td>
+                    <td class="req__mono">
+                      {{
+                        t.version
+                          ? versionNumber(product, t.version)
+                          : (product?.versions[0]?.number ?? "—")
+                      }}
+                    </td>
+                    <td class="req__result">
+                      <span v-if="t.result === true" class="req__ok">✓ Réussi</span>
+                      <span v-else-if="t.result === false" class="req__ko">✕ Échec</span>
+                      <span v-else class="req__quiet">jamais joué</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="page__muted">Aucun test ne la couvre encore.</p>
+            <p v-for="t in staleTests" :key="t.path" class="page__notice" role="note">
+              <span>
+                « {{ t.name }} » couvre encore {{ t.endedLinks.join(", ") }}, terminée. Mettre à
+                jour le test ou
+                <template v-for="(e, index) in t.endedLinks" :key="e"
+                  ><template v-if="index > 0">, </template
+                  ><button type="button" class="link" @click="unlinkEnded(t.path, e)">
+                    retirer le lien vers {{ e }}
+                  </button></template
+                >.
+              </span>
+            </p>
+          </section>
+
+          <section
+            v-if="detail.anomalies.length > 0"
+            class="req__section"
+            :aria-labelledby="ids.anomalies"
           >
-            retirer le lien vers {{ e }}
-          </button>
-          .
-        </p>
-      </section>
+            <h3 :id="ids.anomalies" class="page__part">
+              Anomalies ouvertes <span class="page__count">{{ detail.anomalies.length }}</span>
+            </h3>
+            <ul class="req__anomalies">
+              <li v-for="a in detail.anomalies" :key="a.id">
+                <button type="button" class="link req__mono" @click="openAnomaly(a.id)">
+                  {{ a.id }}
+                </button>
+                {{ a.title }}
+                <span class="req__quiet">
+                  · {{ SEVERITY_LABELS[a.severity] }} · {{ ANOMALY_STATUS_LABELS[a.status] }}
+                  <template v-if="a.test"> · liée à « {{ a.test }} »</template>
+                </span>
+              </li>
+            </ul>
+          </section>
 
-      <section
-        v-if="detail.anomalies.length > 0"
-        class="req__section"
-        aria-labelledby="req-anomalies"
-      >
-        <h3 id="req-anomalies" class="req__subtitle">
-          Anomalies ouvertes
-          <span class="req__summary">{{ detail.anomalies.length }}</span>
-        </h3>
-        <ul class="req__anomalies">
-          <li v-for="a in detail.anomalies" :key="a.id">
-            <button type="button" class="req__link req__mono" @click="openAnomaly(a.id)">
-              {{ a.id }}
-            </button>
-            {{ a.title }}
-            <span class="req__hint">
-              · {{ SEVERITY_LABELS[a.severity] }} · {{ ANOMALY_STATUS_LABELS[a.status] }}
-              <template v-if="a.test"> · liée à « {{ a.test }} »</template>
-            </span>
-          </li>
-        </ul>
-      </section>
-
-      <section
-        v-if="detail.requirement.source || detail.requirement.endpoints.length > 0"
-        class="req__section"
-        aria-labelledby="req-links"
-      >
-        <h3 id="req-links" class="req__subtitle">Liens</h3>
-        <p v-if="detail.requirement.source" class="req__text">
-          Source : {{ detail.requirement.source }}
-        </p>
-        <p v-if="detail.requirement.endpoints.length > 0" class="req__text">
-          Endpoints concernés :
-          <span v-for="e in detail.requirement.endpoints" :key="e" class="req__chip req__mono">{{
-            e
-          }}</span>
-        </p>
-      </section>
-      <p class="req__hint">{{ detail.file }}</p>
-    </template>
-  </div>
+          <section
+            v-if="detail.requirement.source || detail.requirement.endpoints.length > 0"
+            class="req__section"
+            :aria-labelledby="ids.links"
+          >
+            <h3 :id="ids.links" class="page__part">Liens</h3>
+            <p v-if="detail.requirement.source" class="req__text">
+              Source : {{ detail.requirement.source }}
+            </p>
+            <p v-if="detail.requirement.endpoints.length > 0" class="req__text">
+              Endpoints concernés :
+              <span
+                v-for="e in detail.requirement.endpoints"
+                :key="e"
+                class="req__chip req__mono"
+                >{{ e }}</span
+              >
+            </p>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-.req {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.875rem;
-  min-width: 0;
-  padding: 1rem 1.25rem;
-  overflow: auto;
+.req__entry {
+  box-sizing: border-box;
+  width: 100%;
+  font-weight: 600;
 }
 
-.req__crumbs,
-.req__hint,
-.req__summary {
+.req__quiet {
   margin: 0;
   font-size: var(--text-small);
   font-weight: 400;
   color: var(--color-muted);
-}
-
-.req__error {
-  margin: 0;
-  color: var(--color-danger);
-}
-
-.req__form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-}
-
-.req__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.req__title {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
-.req__spacer {
-  flex: 1;
 }
 
 .req__mono {
   font-family: var(--font-mono);
 }
 
-.req__title .req__mono {
-  font-size: var(--text-body);
-  color: var(--color-muted);
-}
-
-.req__chip {
-  display: inline-block;
-  margin-right: 0.25rem;
-  padding: 0.0625rem 0.5rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
-  color: var(--color-text);
-  background-color: var(--color-chip);
-}
-
-.req__status {
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.req__status--covered {
-  color: var(--color-success);
-}
-
-.req__status--failed,
-.req__ko {
-  color: var(--color-danger);
-}
-
-.req__ok {
-  color: var(--color-success);
-}
-
-.req__add {
-  min-height: 1.5rem;
-  padding: 0 0.25rem;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  font: inherit;
-  font-size: var(--text-small);
-  font-weight: 400;
-  color: var(--color-link);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.req__add:hover {
-  text-decoration: underline;
-}
-
-.req__add:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.req__notice {
-  margin: 0.25rem 0 0;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-md);
-  background-color: var(--color-accent-soft);
+.link.req__mono {
   font-size: var(--text-small);
 }
 
-.req__review {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-md);
-  color: var(--color-text);
-  background-color: var(--color-accent-soft);
+.req__columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 1.25rem 2rem;
+  align-items: start;
 }
 
-.req__review-text {
-  flex: 1;
-  margin: 0;
-}
-
-.req__revoir {
-  margin-left: 0.375rem;
-  font-size: var(--text-small);
-  color: var(--color-text);
-}
-
-.req__old {
-  margin-right: 0.375rem;
-  color: var(--color-muted);
-}
-
-.req__anomalies {
+.req__column {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 1.25rem;
+  min-width: 0;
 }
 
 .req__section {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-}
-
-.req__subtitle {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-  margin: 0;
-  font-size: var(--text-body);
-  font-weight: 600;
+  gap: 0.5rem;
 }
 
 .req__text {
@@ -976,9 +924,6 @@ function openOther(id: string): void {
 }
 
 .req__criteria {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -988,13 +933,16 @@ function openOther(id: string): void {
   display: flex;
   align-items: baseline;
   gap: 0.75rem;
-  padding: 0.25rem 0;
-  border-bottom: 1px solid var(--color-border);
+  padding: 0.5rem 1rem;
+}
+
+.req__criteria li + li {
+  border-top: 1px solid var(--color-border);
 }
 
 .req__cid {
   flex: none;
-  width: 2rem;
+  font-size: var(--text-small);
   font-weight: 600;
   color: var(--color-muted);
 }
@@ -1003,10 +951,28 @@ function openOther(id: string): void {
   flex: 1;
 }
 
+.req__old {
+  margin-right: 0.375rem;
+  color: var(--color-muted);
+}
+
+.req__add {
+  flex: none;
+  font-size: var(--text-small);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.req__adds {
+  display: flex;
+  gap: 0.75rem;
+}
+
 .req__facts {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 0.25rem 1.5rem;
+  align-items: baseline;
   margin: 0;
 }
 
@@ -1023,48 +989,43 @@ function openOther(id: string): void {
   margin: 0;
 }
 
-.req__link {
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  color: var(--color-link);
-  cursor: pointer;
-}
-
 .req__path {
-  margin-left: 0.5rem;
+  display: block;
 }
 
-.req__link:hover {
-  text-decoration: underline;
+.req__result {
+  white-space: nowrap;
 }
 
-.req__link:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
+.req__ok {
+  color: var(--color-success);
 }
 
-.req__table {
-  width: 100%;
-  border-collapse: collapse;
+.req__ko {
+  color: var(--color-danger);
 }
 
-.req__table th {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
+.req__revoir {
+  margin-left: 0.375rem;
   font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  text-align: left;
-  color: var(--color-muted);
 }
 
-.req__table td {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
+.req__anomalies {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.req__chip {
+  display: inline-block;
+  margin-right: 0.25rem;
+  padding: 0.0625rem 0.5rem;
+  border-radius: var(--radius-md);
+  font-size: var(--text-small);
+  background-color: var(--color-chip);
 }
 
 .req__field {
@@ -1073,28 +1034,9 @@ function openOther(id: string): void {
   gap: 0.25rem;
 }
 
-.req__field > label,
-.req__caption {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--color-muted);
-}
-
-.req__field input {
+.req__field :is(input, select) {
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-md);
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
-}
-
-.req__field input:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 
 .req__meaning {
@@ -1108,31 +1050,9 @@ function openOther(id: string): void {
   background: var(--color-surface);
 }
 
-.req__meaning legend {
-  padding: 0 0.25rem;
-  font-weight: 600;
-}
-
-.req__option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
-.req__option > span {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.req__option strong {
-  font-weight: 600;
-}
-
 .req__replace {
   display: flex;
   gap: 1rem;
-  padding-left: 1.5rem;
 }
 
 .req__changes {
