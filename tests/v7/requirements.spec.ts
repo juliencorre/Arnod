@@ -2,7 +2,8 @@
  * V7 lot B1 : exigences (docs/plan-v7.md, EX1, EX2 ; écrans 6.2-a à 6.2-b quater), sur le faux
  * cœur : section « Exigences » de la barre latérale, référentiel filtré, dossier ouvert, nouvelle
  * exigence, une exigence, « Modifier » (correction ou fin et remplaçante), « Supprimer » d'une
- * exigence couverte. Les règles sont testées côté Rust (`core/src/recette/req_tests.rs`).
+ * exigence couverte. Les règles sont testées côté Rust (`core/src/recette/req_tests.rs`), la page en
+ * liste et détail dans `requirement-page.spec.ts`.
  */
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
@@ -21,10 +22,9 @@ import type { RequirementRow } from "@/types/ipc";
 
 import type { FakeCore } from "../fakeCore";
 import { boutique } from "../fakeRecette";
-import { boutiqueRequirements } from "../fakeRequirements";
 import { BOUTIQUE_TESTS } from "../fixtures";
 import { type AppWrapper } from "../mountApp";
-import { openProject } from "../workbench/helpers";
+import { click, listed, menu, openList, openRequirement, openRequirements } from "./requirementApp";
 
 let wrapper: AppWrapper | undefined;
 
@@ -37,42 +37,13 @@ afterEach(() => {
 });
 
 async function withRequirements(seed = true): Promise<{ app: AppWrapper; core: FakeCore }> {
-  const opened = await openProject((c) => {
-    c.recette.products[BOUTIQUE_TESTS] = [boutique()];
-    if (seed) boutiqueRequirements(c.requirements, BOUTIQUE_TESTS);
-  });
+  const opened = await openRequirements(seed);
   wrapper = opened.app;
-  await flushPromises();
   return opened;
-}
-
-async function click(app: AppWrapper, selector: string, text: string): Promise<void> {
-  const found = app.findAll(selector).find((b) => b.text().trim().startsWith(text));
-  if (!found) throw new Error(`« ${text} » introuvable dans ${selector}`);
-  await found.trigger("click");
-  await flushPromises();
-}
-
-async function menu(label: string): Promise<void> {
-  const item = [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((m) =>
-    m.textContent.trim().startsWith(label),
-  );
-  if (!item) throw new Error(`entrée « ${label} » introuvable`);
-  item.click();
-  await flushPromises();
-}
-
-function ids(app: AppWrapper): string[] {
-  return app.findAll(".reqtab__row .reqtab__id").map((b) => b.text());
 }
 
 function requirements(core: FakeCore) {
   return core.requirements.projects[BOUTIQUE_TESTS]?.entries;
-}
-
-async function openRequirement(app: AppWrapper, id: string): Promise<void> {
-  await click(app, ".reqs__row--all", "Toutes les exigences");
-  await click(app, ".reqtab__id", id);
 }
 
 describe("exigences : affichage (pur)", () => {
@@ -88,6 +59,7 @@ describe("exigences : affichage (pur)", () => {
     until: null,
     tests: 1,
     status: "covered",
+    failed: false,
     ...over,
   });
 
@@ -166,30 +138,32 @@ describe("exigences : barre latérale et référentiel (6.2-a, EX1)", () => {
     expect(section.findAll(".reqs__row--requirement").map((r) => r.text())).toContain(
       "EX-EXP-002Réponse en moins de 500 ms",
     );
-    await click(app, ".reqs__row--all", "Toutes les exigences");
+    await openList(app);
     expect(app.find(".reqtab .page-bar__title").text()).toBe("Exigences");
-    expect(app.findAll(".reqtab .fact").map((f) => f.text())).toEqual([
+    expect(app.findAll(".reqtab > .page-bar .fact").map((f) => f.text())).toEqual([
       "8 exigences dont 7 en vigueur · 2 couvertes",
       "1 critique sans test",
     ]);
-    // Un seul produit : rien à choisir.
-    expect(app.find(".reqtab [aria-label='Produit']").exists()).toBe(false);
     // Une terminée n'est montrée que sur demande, grisée.
-    expect(ids(app)).not.toContain("EX-PAI-008");
-    await app.find(".reqtab__check input").setValue(true);
-    expect(ids(app)).toContain("EX-PAI-008");
-    const ended = app.findAll(".reqtab__row").find((r) => r.text().includes("EX-PAI-008"));
-    expect(ended?.classes()).toContain("reqtab__row--ended");
-    expect(ended?.text()).toContain("v1 → v2");
-    expect(ended?.text()).toContain("Terminée");
+    expect(listed(app)).not.toContain("EX-PAI-008");
+    await click(app, ".list-filter button", "Filtrer");
+    // Un seul produit : rien à choisir.
+    expect(app.findAll("[role^='menuitem']").map((m) => m.text())).not.toContain("Produit");
+    await menu("Afficher les terminées");
+    expect(listed(app)).toContain("EX-PAI-008");
+    const ended = app.get('.reqlist [data-item="EX-PAI-008"]');
+    expect(ended.classes()).toContain("item--muted");
+    expect(ended.text()).toContain("Terminée");
     // Filtres : type et texte.
-    await click(app, ".reqtab__types label", "Sécurité");
-    expect(ids(app)).toEqual(["EX-SEC-003", "EX-SEC-007", "EX-SEC-011"]);
-    await app.find(".reqtab__search").setValue("commandes");
-    expect(ids(app)).toEqual(["EX-SEC-007"]);
-    const partial = app.find(".reqtab__row");
-    expect(partial.text()).toContain("◐ Partielle");
-    expect(partial.text()).toContain("Sécurité / Accès");
+    await click(app, ".list-filter button", "Filtrer");
+    await menu("Type");
+    await menu("Sécurité");
+    expect(listed(app)).toEqual(["EX-SEC-003", "EX-SEC-007", "EX-SEC-011"]);
+    await app.get(".list-filter__search").setValue("commandes");
+    expect(listed(app)).toEqual(["EX-SEC-007"]);
+    const partial = app.get(".reqlist [data-item]").text();
+    expect(partial).toContain("Partielle");
+    expect(partial).toContain("Accès");
   });
 
   it("la section est proposée par « Plus » tant qu'il n'y a ni exigence ni dossier", async () => {
@@ -199,7 +173,7 @@ describe("exigences : barre latérale et référentiel (6.2-a, EX1)", () => {
 
   it("« Nouveau dossier » nomme un dossier sur place", async () => {
     const { app, core } = await withRequirements();
-    await click(app, ".reqs__row--all", "Toutes les exigences");
+    await openList(app);
     await click(app, ".reqtab .page-bar button", "⋯");
     await menu("Nouveau dossier");
     const input = app.find(".reqtab__new input");
@@ -215,19 +189,19 @@ describe("exigences : un dossier (6.2-a bis)", () => {
   it("montre ses sous-dossiers et ses exigences ; il se renomme dans la barre (F2)", async () => {
     const { app, core } = await withRequirements();
     await click(app, ".reqs__row--folder", "Paiement");
-    await click(app, ".reqtab__link--folder", "Fractionné");
+    await click(app, ".reqlist__folder", "Fractionné");
     const title = app.get<HTMLInputElement>(".reqtab .page-bar__title input");
     expect(title.element.value).toBe("Fractionné");
     expect(app.findAll(".reqtab .page-bar__crumb").map((c) => c.text())).toEqual([
       "Exigences",
       "Paiement",
     ]);
+    // Tout ce qu'il range compte, sous-dossiers compris ; la terminée se montre sur demande.
     expect(app.find(".reqtab .page-bar").text()).toContain(
-      "1 sous-dossier · 1 exigence dont 0 en vigueur",
+      "1 sous-dossier · 2 exigences dont 1 en vigueur",
     );
-    expect(app.find(".reqtab__folder").text()).toContain("Échéances");
-    expect(app.find(".reqtab__folder").text()).toContain("1 exigence · 0/1 couvertes");
-    expect(ids(app)).toEqual(["EX-PAI-008"]);
+    expect(app.get(".reqlist__folder").text()).toBe("Échéances");
+    expect(listed(app)).toEqual(["EX-PAI-012"]);
     await app.find(".reqtab").trigger("keydown", { key: "F2" });
     await flushPromises();
     expect(document.activeElement).toBe(title.element);
@@ -248,7 +222,7 @@ describe("exigences : un dossier (6.2-a bis)", () => {
   it("« Supprimer » un dossier range ses exigences dans le parent ; « Annuler » remet tout", async () => {
     const { app, core } = await withRequirements();
     await click(app, ".reqs__row--folder", "Sécurité");
-    await click(app, ".reqtab__link--folder", "Accès");
+    await click(app, ".reqlist__folder", "Accès");
     await click(app, ".reqtab .page-bar button", "⋯");
     await menu("Supprimer");
     const dialog = app.find("dialog[open]");
@@ -263,12 +237,12 @@ describe("exigences : un dossier (6.2-a bis)", () => {
 });
 
 describe("exigences : nouvelle exigence (6.2-a ter)", () => {
-  it("identifiant proposé d'après les voisins, version en cours ; crée et ouvre", async () => {
+  it("s'écrit à droite de la liste : identifiant proposé, version en cours ; créée, elle s'y montre", async () => {
     const { app, core } = await withRequirements();
     await click(app, ".reqs__row--folder", "Paiement");
     await click(app, ".reqtab .page-bar button", "+ Exigence");
-    expect(app.find(".req .state-tag").text()).toBe("Nouvelle");
-    // Le curseur attend l'intitulé, dans la barre.
+    // La liste dit déjà « brouillon » ; le curseur attend l'intitulé, dans la barre.
+    expect(app.find(".req .state-tag").exists()).toBe(false);
     expect(document.activeElement).toBe(app.get(".req__entry").element);
     const id = app.find(".req__form input.req__mono");
     expect((id.element as HTMLInputElement).value).toBe("EX-PAI-016");
@@ -286,9 +260,27 @@ describe("exigences : nouvelle exigence (6.2-a ter)", () => {
     expect(created?.folder).toBe("Paiement");
     expect(created?.requirement.since).toBe("boutique-v3");
     expect(created?.requirement.criteria.map((c) => c.id)).toEqual(["C1", "C2"]);
-    // La fiche cède la place à l'exigence créée.
+    // Sa fiche cède la place à l'exigence créée, choisie dans la liste.
     expect(app.find(".req .page-bar__code").text()).toBe("EX-PAI-016");
     expect(app.find(".req__form").exists()).toBe(false);
+    expect(app.get(".reqlist [aria-current='true']").attributes("data-item")).toBe("EX-PAI-016");
+  });
+
+  it("depuis la barre latérale, elle a son onglet, qui devient le sien une fois créée", async () => {
+    const { app, core } = await withRequirements();
+    await app.get(".reqs [aria-label^='Nouvelle exigence']").trigger("click");
+    await flushPromises();
+    expect(app.get(".req .state-tag").text()).toBe("Nouvelle");
+    expect(document.activeElement).toBe(app.get(".req__entry").element);
+    await app.find(".req__entry").setValue("Prévenir avant chaque prélèvement");
+    await app.find(".req__form").trigger("submit");
+    await flushPromises();
+    const id = app.get(".req .page-bar__code").text();
+    expect(requirements(core)?.get(id)?.requirement.title).toBe(
+      "Prévenir avant chaque prélèvement",
+    );
+    expect(app.find(".req .state-tag").exists()).toBe(false);
+    expect(app.findAll(".tab").map((t) => t.text())).not.toContain("Nouvelle exigence");
   });
 
   it("un identifiant déjà pris est refusé dans la fiche", async () => {
@@ -319,8 +311,8 @@ describe("exigences : une exigence (6.2-b à b quater, EX2)", () => {
     expect(app.text()).toContain("3 sur 4 couverts");
     const criteria = app.findAll(".req__criteria li").map((li) => li.text());
     expect(criteria[3]).toContain("Aucun test");
-    expect(app.find(".req__facts").text()).toContain("Paiement / Fractionné / Échéances");
-    expect(app.find(".req__facts").text()).toContain("EX-PAI-008 Paiement en 3 fois au plus");
+    expect(app.find(".page__rows").text()).toContain("Paiement / Fractionné / Échéances");
+    expect(app.find(".page__rows").text()).toContain("EX-PAI-008 Paiement en 3 fois au plus");
     expect(app.findAll(".req__table tbody tr")).toHaveLength(3);
     expect(app.text()).toContain("Source : SFD Paiement · §4.2");
   });

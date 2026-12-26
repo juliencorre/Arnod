@@ -27,6 +27,7 @@ import InstanceTab from "@/components/templates/InstanceTab.vue";
 import TemplateTab from "@/components/templates/TemplateTab.vue";
 import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import FilterChip from "@/components/ui/FilterChip.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import MenuButton from "@/components/ui/MenuButton.vue";
 import PageBar from "@/components/ui/PageBar.vue";
@@ -483,17 +484,7 @@ function cancelCreate(): void {
             filterSummary
           }}</span></span
         >
-        <span v-for="tag in filter" :key="tag" class="folder__chip">
-          {{ tag }}
-          <button
-            type="button"
-            class="folder__chip-remove"
-            :aria-label="`Retirer ${tag} du filtre`"
-            @click="removeFilter(tag)"
-          >
-            ×
-          </button>
-        </span>
+        <FilterChip v-for="tag in filter" :key="tag" :label="tag" @remove="removeFilter(tag)" />
         <MenuButton
           class="folder__filter-button"
           label="Filtrer"
@@ -704,40 +695,6 @@ function cancelCreate(): void {
 }
 
 /* Étiquette du filtre : active, donc en accent doux. */
-.folder__chip,
-.folder__row-tag {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
-}
-
-.folder__chip {
-  padding-left: 0.625rem;
-  background-color: var(--color-accent-soft);
-}
-
-.folder__chip-remove {
-  min-width: var(--control-xs);
-  min-height: var(--control-xs);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  color: var(--color-muted);
-  background: none;
-  cursor: pointer;
-}
-
-.folder__chip-remove:hover {
-  color: var(--color-danger);
-}
-
-.folder__chip-remove:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
-}
-
 /* Le nom, puis ses étiquettes : à l'étroit, elles passent entières sous lui. */
 .folder__cell {
   display: flex;
@@ -747,7 +704,12 @@ function cancelCreate(): void {
 }
 
 .folder__row-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
   padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
   white-space: nowrap;
   color: var(--color-muted);
   background-color: var(--color-chip);

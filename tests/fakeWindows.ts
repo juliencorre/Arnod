@@ -163,14 +163,14 @@ function pin(layout: WindowLayout, id: string): void {
 /**
  * Refuse une étape qui n'est pas celle du test de l'onglet (docs/plan-test-une-page.md, R1) ;
  * l'onglet d'un contrat montre un endpoint, où que sa requête soit rangée
- * (docs/plan-contrat-une-page.md, R1).
+ * (docs/plan-contrat-une-page.md, R1) ; celui d'une campagne, des exigences ou des anomalies, un
+ * élément de sa liste (docs/plan-recette-courte.md, RE12).
  */
 function checkStep(content: ContentRef, step: ShownStep | null): void {
-  if (content.kind !== "test" && content.kind !== "contract") {
-    fail(
-      "invalidRequest",
-      "Seul l'onglet d'un test ou d'un contrat montre une étape ou un endpoint.",
-    );
+  const requests = ["test", "contract"].includes(content.kind);
+  const recette = ["campaign", "requirements", "anomalies"].includes(content.kind);
+  if (!requests && !(recette && step?.kind !== "request")) {
+    fail("invalidRequest", "Cet onglet n'a pas de liste où choisir cet élément.");
   } else if (
     content.kind === "test" &&
     step?.kind === "request" &&

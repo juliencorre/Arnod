@@ -3,16 +3,15 @@
  * résumés, purs. Le cœur calcule les tests, les exécutions, l'évolution et le compte rendu.
  */
 import type { StateTone } from "@/components/ui/stateTag";
+import { rankTags, type TagCount } from "@/lib/tags";
 import type {
   CampaignSource,
   CampaignSummary,
-  CampaignView,
   EnvResult,
   Evolution,
   MatrixCell,
-  RunItemStatus,
-  RunView,
   TestOutcome,
+  TreeNode,
   Verdict,
 } from "@/types/ipc";
 
@@ -41,8 +40,12 @@ export function resultPassed(result: EnvResult): boolean {
   return result.last !== null && result.passed === result.total;
 }
 
-/** « d'après le plan « Smoke » », « par étiquettes #smoke », ou rien pour un choix à la main. */
+/**
+ * « tout le référentiel », « d'après le plan « Smoke » », « par étiquettes #smoke », ou rien pour
+ * un choix à la main.
+ */
 export function sourceLabel(source: CampaignSource): string {
+  if (source.kind === "all") return "tout le référentiel";
   if (source.kind === "plan") return `d'après le plan « ${source.name} »`;
   if (source.kind === "tags") return `par étiquettes ${source.tags.map((t) => `#${t}`).join(" ")}`;
   return "";
@@ -135,86 +138,65 @@ export function dueLabel(date: string): string {
   return m ? `${m[2] ?? ""}/${m[1] ?? ""}` : "—";
 }
 
-// --- Exécution en cours (6.3-f, 4.6-c) ------------------------------------------------------
+// --- Choisir des tests (6.3-b bis, 6.3-c ter, 4.9-c) ----------------------------------------
 
-/** Où en est un test de l'exécution en cours. */
-export type LiveStatus = TestOutcome | "running" | "pending" | "waiting";
-
-/** Un test de l'exécution en cours, comparé à l'exécution précédente. */
-export interface LiveRow {
+/** Un test à cocher, sous le dossier qui le range. */
+export interface TestChoice {
   path: string;
   name: string;
-  version: string | null;
-  previous: TestOutcome | null;
-  now: LiveStatus;
-  /** « Corrigé », « Régression », « en cours… » ; vide tant que le test n'a pas commencé. */
-  evolution: string;
-  /** Étape manuelle qui attend sa réponse : sa ligne dans le run, son rang et son nom. */
-  waiting: { index: number; step: string } | null;
+  /** Version métier du test, si elle n'est pas celle de la campagne. */
+  version?: string | null;
+  /** Ce qu'il faut savoir d'un test décoché : « exclu de Local ». */
+  note?: string;
 }
 
-function liveStatus(status: RunItemStatus | undefined): LiveStatus {
-  switch (status) {
-    case "passed":
-      return "passed";
-    case "failed":
-    case "error":
-      return "failed";
-    case "running":
-      return "running";
-    case "cancelled":
-    case "skipped":
-      return "notRun";
-    default:
-      return "pending";
-  }
+/** Tests d'un même dossier, dans l'ordre du référentiel. */
+export interface TestGroup {
+  /** « Commandes › Paiement » ; vide à la racine. */
+  folder: string;
+  tests: TestChoice[];
 }
 
-function liveEvolution(previous: TestOutcome | null, now: LiveStatus): string {
-  if (now === "running") return "en cours…";
-  if (now === "passed") return previous === "failed" ? "Corrigé" : "Stable";
-  if (now !== "failed") return "";
-  if (previous === "passed") return "Régression";
-  return previous === "failed" ? "Toujours en échec" : "En échec";
+/** Tests du référentiel, dans l'ordre de la barre latérale. */
+export function testChoices(nodes: readonly TreeNode[]): TestChoice[] {
+  return nodes.flatMap((node) => {
+    if (node.kind !== "folder") return [];
+    return node.test ? [{ path: node.path, name: node.name }] : testChoices(node.children);
+  });
 }
 
 /**
- * Tests de l'exécution en cours. Un test arrêté sur une étape manuelle passe devant : on ne le
- * cherche pas dans une longue liste.
+ * Range des tests sous leur dossier, sans changer leur ordre. Ceux de la racine viennent d'abord : sans
+ * dossier à nommer, ils se liraient sous celui qui précède.
  */
-export function liveRows(
-  view: Pick<CampaignView, "tests" | "rows">,
-  run: Pick<RunView, "items" | "tests">,
-  environment: string,
-): LiveRow[] {
-  const rows = view.tests
-    .filter((t) => !t.excluded.includes(environment))
-    .map((t): LiveRow => {
-      const row = {
-        path: t.path,
-        name: t.name,
-        version: t.version,
-        previous: view.rows.find((r) => r.path === t.path)?.results.at(-1) ?? null,
-      };
-      const index = run.items.findIndex((i) => i.test === t.path && i.manual?.waiting === true);
-      const item = run.items[index];
-      if (item) {
-        const step = `étape ${String(item.step ?? "")} · ${item.manual?.name ?? ""}`;
-        const evolution = "en attente d'intervention";
-        return { ...row, now: "waiting", evolution, waiting: { index, step } };
-      }
-      const now = liveStatus(run.tests.find((x) => x.path === t.path)?.status);
-      return { ...row, now, evolution: liveEvolution(row.previous, now), waiting: null };
-    });
-  return [...rows.filter((r) => r.waiting !== null), ...rows.filter((r) => r.waiting === null)];
+export function testGroups(tests: readonly TestChoice[]): TestGroup[] {
+  const groups = new Map<string, TestGroup>();
+  for (const test of tests) {
+    const folder = test.path.split("/").slice(0, -1).join(" › ");
+    const group = groups.get(folder) ?? { folder, tests: [] };
+    group.tests.push(test);
+    groups.set(folder, group);
+  }
+  const all = [...groups.values()];
+  return [...all.filter((g) => !g.folder), ...all.filter((g) => g.folder)];
 }
 
-/** Marque d'un test de l'exécution en cours. */
-export function liveMark(status: LiveStatus): { mark: string; text: string } {
-  if (status === "running") return { mark: "◐", text: "en cours" };
-  if (status === "waiting") return { mark: "◐", text: "en attente d'intervention" };
-  if (status === "pending") return { mark: "○", text: "en attente" };
-  return outcomeMark(status);
+/**
+ * Étiquettes qui choisissent des tests, et combien de tests chacune donne : celles du dossier du
+ * test et de ses dossiers parents, comme les compte le cœur (celles d'une étape n'en font pas partie).
+ */
+export function testTagCounts(nodes: readonly TreeNode[]): TagCount[] {
+  const perTest: string[][] = [];
+  const visit = (list: readonly TreeNode[], inherited: readonly string[]): void => {
+    for (const node of list) {
+      if (node.kind !== "folder") continue;
+      const tags = [...inherited, ...node.tags];
+      if (node.test) perTest.push(tags);
+      else visit(node.children, tags);
+    }
+  };
+  visit(nodes, []);
+  return rankTags(perTest);
 }
 
 // --- Plan de test (6.3-e) -------------------------------------------------------------------

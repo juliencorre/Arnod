@@ -121,11 +121,21 @@ export type BodyToken = { text: string, kind: TokenKind, path?: string, };
 
 export type BodyVariant = { title: string, content: string, form: Array<Pair>, parts: Array<FormPart>, file: string, contentType: string, };
 
-export type CampaignEdit = { name?: string, tests?: Array<string>, tags?: Array<string>, excluded?: EnvExclusions, closed?: boolean, conclusion?: EnvConclusion, };
+export type CampaignChoice = { id: string, name: string, tests: number, };
+
+export type CampaignDraft = { product: string | null, version: string | null, name: string | null, source: NewCampaignSource, launch: string | null, };
+
+export type CampaignEdit = { name?: string, tests?: Array<string>, tags?: Array<string>, excluded?: EnvExclusions, closed?: boolean, conclusion?: EnvConclusion, drop?: string, };
+
+export type CampaignField = "product" | "version" | "name" | "tests";
+
+export type CampaignProblem = { field: CampaignField, message: string, };
+
+export type CampaignProposal = { product: string, version: string, newProduct: boolean, newVersion: boolean, name: string, tests: number, all: number, campaigns: Array<CampaignChoice>, problems: Array<CampaignProblem>, };
 
 export type CampaignReport = { version: string, campaignId: string, campaign: string, productName: string, versionNumber: string, environment: string, contracts: Array<string>, tests: number, passed: number, remaining: Array<ReportFailure>, fixed: Array<ReportFix>, executions: number, from: string | null, to: string | null, verdict: Verdict, conclusion: string, results: Array<EnvResult>, generated: string, };
 
-export type CampaignSource = { "kind": "hand" } | { "kind": "plan", id: string, name: string, } | { "kind": "tags", tags: Array<string>, };
+export type CampaignSource = { "kind": "all" } | { "kind": "hand" } | { "kind": "plan", id: string, name: string, } | { "kind": "tags", tags: Array<string>, };
 
 export type CampaignSummary = { id: string, name: string, tests: number, excluded: Array<EnvCount>, source: CampaignSource, closed: boolean, launched: boolean, results: Array<EnvResult>, };
 
@@ -133,7 +143,7 @@ export type CampaignTest = { path: string, name: string, version: string | null,
 
 export type CampaignView = { version: string, id: string, name: string, productName: string, versionNumber: string, closed: boolean, source: CampaignSource, tags: Array<string>, tests: Array<CampaignTest>, missing: Array<string>, contracts: Array<string>, environments: Array<string>, results: Array<EnvResult>, environment: string, executions: Array<ExecutionSummary>, rows: Array<EvolutionRow>, };
 
-export type CampaignsChange = { view: ValidationsView, id: string | null, undo: string | null, };
+export type CampaignsChange = { view: ValidationsView, id: string | null, version: string | null, undo: string | null, };
 
 export type CaseOutcome = { number: number, values: Array<[string, string]>, outcome: SendOutcome | null, error: string | null, };
 
@@ -309,7 +319,7 @@ export type EnvironmentsView = { environments: Array<EnvironmentView>, active: s
 
 export type Evolution = { "kind": "stable" } | { "kind": "alwaysFailed" } | { "kind": "fixed", since: number, } | { "kind": "regressed", since: number, } | { "kind": "failing", since: number, } | { "kind": "notRun" };
 
-export type EvolutionRow = { path: string, name: string, version: string | null, results: Array<TestOutcome | null>, evolution: Evolution, };
+export type EvolutionRow = { path: string, name: string, version: string | null, results: Array<TestOutcome | null>, evolution: Evolution, covers: Array<string>, history: Array<HistoryPoint>, failure: FailureRow | null, };
 
 export type Example = { name: string, description: string, status: number | null, statusText: string, headers: Array<ResponseHeader>, bodyKind: ExampleBodyKind, body: string, };
 
@@ -343,7 +353,7 @@ export type FailureCategory = "product" | "test" | "environment";
 
 export type FailureCause = "certificate" | "proxy" | "proxyAuth" | "dns" | "unreachable" | "timeout" | "tls" | "other";
 
-export type FailureRow = { path: string, name: string, category: FailureCategory, recategorized: boolean, cause: string, step: string | null, anomaly: string | null, covers: Array<string>, endpoint: string | null, history: Array<HistoryPoint>, since: number | null, flaky: boolean, };
+export type FailureRow = { path: string, name: string, number: number, category: FailureCategory, recategorized: boolean, cause: string, stepNumber: number | null, step: string | null, request: string | null, anomaly: string | null, anomalyStatus: AnomalyStatus | null, covers: Array<string>, endpoint: string | null, history: Array<HistoryPoint>, evolution: Evolution, flaky: boolean, };
 
 export type FileConflict = { item: SharedItem, author: string, at: number, elements: Array<SyncConflictElement>, merged: Array<SyncMergedElement>, ours: string | null, theirs: string | null, };
 
@@ -413,7 +423,7 @@ export type HistoryEntry = { id: string, at: number, environment: string | null,
 
 export type HistoryItem = { entry: HistoryEntry, previousAt: number | null, changes: Array<string>, };
 
-export type HistoryPoint = { number: number, started: string, outcome: TestOutcome | null, durationMs: number | null, };
+export type HistoryPoint = { number: number, started: string, outcome: TestOutcome | null, cause: string | null, durationMs: number | null, };
 
 export type HistorySent = { method: string, url: string, headers: Array<[string, string]>, body: string | null, };
 
@@ -567,9 +577,7 @@ export type NetworkView = { proxy: ProxyPrefs, hasProxyPassword: boolean, system
 
 export type NewAnomalyPlace = { product: string, version: string, };
 
-export type NewCampaign = { name: string, source: NewCampaignSource, };
-
-export type NewCampaignSource = { "kind": "plan", id: string, } | { "kind": "tags", tags: Array<string>, } | { "kind": "campaign", id: string, } | { "kind": "tests", paths: Array<string>, };
+export type NewCampaignSource = { "kind": "all" } | { "kind": "plan", id: string, } | { "kind": "tags", tags: Array<string>, } | { "kind": "campaign", id: string, } | { "kind": "tests", paths: Array<string>, };
 
 export type NewCoveringTest = { name: string, folder: string, criteria: Array<string>, endpoint: string | null, };
 
@@ -719,7 +727,7 @@ export type RequirementDraft = { title: string, description: string, type: Requi
 
 export type RequirementKind = "business" | "security" | "operations" | "regulatory";
 
-export type RequirementRow = { id: string, title: string, folder: string, product: string, type: RequirementKind, criticality: Criticality, since: string, until: string | null, tests: number, status: RequirementStatus, };
+export type RequirementRow = { id: string, title: string, folder: string, product: string, type: RequirementKind, criticality: Criticality, since: string, until: string | null, tests: number, failed: boolean, status: RequirementStatus, };
 
 export type RequirementStatus = "ended" | "covered" | "partial" | "uncovered";
 
@@ -765,7 +773,7 @@ export type RunItem = { path: string, name: string, method: HttpMethod, status: 
 
 export type RunItemStatus = "pending" | "running" | "passed" | "failed" | "error" | "cancelled" | "skipped";
 
-export type RunTest = { path: string, name: string, status: RunItemStatus, steps: number, passed: number, failedStep: number | null, };
+export type RunTest = { path: string, name: string, status: RunItemStatus, steps: number, passed: number, failedStep: number | null, failure?: TestFailure, };
 
 export type RunView = { id: string, number: number, folder: string, environment: string, concurrency: number, startedAt: number, finishedAt: number | null, finished: boolean, cancelled: boolean, items: Array<RunItem>, contract: string | null, revision: number, groups: Array<RunGroup>, tests: Array<RunTest>, ends: Array<TestEnd>, };
 
@@ -948,6 +956,8 @@ export type TemplateView = { parameters: Array<TemplateParam>, content: Array<Tr
 export type TestCoverage = { test: string, product: string | null, version: string | null, versionNumber: string | null, links: Array<CoverLink>, candidates: Array<CoverCandidate>, };
 
 export type TestEnd = { test: string, passed: boolean, reason: string | null, failedStep: string | null, };
+
+export type TestFailure = { stepNumber: number | null, step: string | null, cause: string, };
 
 export type TestOutcome = "passed" | "failed" | "notRun";
 
@@ -1295,6 +1305,7 @@ export type CheckUsedVariable = Check<Same<Ipc.UsedVariable, UsedVariable>>;
 export type CheckSent = Check<Same<Ipc.Sent, Sent>>;
 export type CheckSentToken = Check<Same<Ipc.SentToken, SentToken>>;
 export type CheckRunTest = Check<Same<Ipc.RunTest, RunTest>>;
+export type CheckTestFailure = Check<Same<Ipc.TestFailure, TestFailure>>;
 export type CheckStepView = Check<Same<Ipc.StepView, StepView>>;
 export type CheckTestView = Check<Same<Ipc.TestView, TestView>>;
 export type CheckStepRemoved = Check<Same<Ipc.StepRemoved, StepRemoved>>;
@@ -1520,8 +1531,12 @@ export type CheckReportFix = Check<Same<Ipc.ReportFix, ReportFix>>;
 export type CheckPlanView = Check<Same<Ipc.PlanView, PlanView>>;
 export type CheckPlanUse = Check<Same<Ipc.PlanUse, PlanUse>>;
 export type CheckTestPlanDraft = Check<Same<Ipc.TestPlanDraft, TestPlanDraft>>;
-export type CheckNewCampaign = Check<Same<Ipc.NewCampaign, NewCampaign>>;
+export type CheckCampaignDraft = Check<Same<Ipc.CampaignDraft, CampaignDraft>>;
 export type CheckNewCampaignSource = Check<Same<Ipc.NewCampaignSource, NewCampaignSource>>;
+export type CheckCampaignProposal = Check<Same<Ipc.CampaignProposal, CampaignProposal>>;
+export type CheckCampaignChoice = Check<Same<Ipc.CampaignChoice, CampaignChoice>>;
+export type CheckCampaignProblem = Check<Same<Ipc.CampaignProblem, CampaignProblem>>;
+export type CheckCampaignField = Check<Same<Ipc.CampaignField, CampaignField>>;
 export type CheckCampaignEdit = Check<Same<Ipc.CampaignEdit, CampaignEdit>>;
 export type CheckEnvExclusions = Check<Same<Ipc.EnvExclusions, EnvExclusions>>;
 export type CheckEnvConclusion = Check<Same<Ipc.EnvConclusion, EnvConclusion>>;

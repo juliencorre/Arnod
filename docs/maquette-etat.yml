@@ -171,6 +171,7 @@ pages:
       - "plan-qualite-interface"
       - "plan-creer-en-glissant (CG11, CG12)"
       - "plan-meme-barre (MB1–MB5, MB15, MB16)"
+      - "plan-recette-courte (RE1, RE9)"
     developpement: "docs/design-system/ (README, guides, aperçus) · scripts/design-system.mjs (jetons, styles, icônes tirés du code) · design system « Arnod » sur claude.ai"
     liees: ["0.4", "0.1"]
     journal:
@@ -179,6 +180,7 @@ pages:
       - "2026-11-26 : Bord de contrôle --color-border-control à 3:1 (cases, radios, interrupteur, focus de la séparation) et couleurs de texte alignés ; compteurs en pastille, sélection en fond accent doux (plan-qualite-mvp, lot I : DE2, DE4, DE7, AC5, AC6)."
       - "2026-12-23 : Champs : tout champ de texte prend le bord, le rayon, la hauteur et la police du design system, même sans classe (33 champs de 12 écrans gardaient le style du navigateur) ; Dialog : une fenêtre s'ouvre une fois son contenu affiché, le curseur va au premier champ et plus à « Annuler » (plan-creer-en-glissant, CG11, CG12, PR #186)."
       - "2026-12-23 : six composants ajoutés (barre d'une page, onglets, bouton à menu, aide, étiquette d'état, choix), interrupteur retiré ; un test refuse tout écart du code aux échelles (plan-meme-barre, MB1 à MB5, MB15, PR #191)."
+      - "2026-12-24 : six composants ajoutés (ligne d'une liste, filtre d'une liste et critère posé, nom connu ou nouveau et ses propositions, étiquettes à choisir) ; la pastille d'une version métier est neutre sur tous les écrans, comme dans l'application, et les textes en chasse fixe y retrouvent leur taille et leur graisse (plan-recette-courte, RE1, RE9, PR #192)."
     ecrans:
       a: { etat: référence }
       b: { etat: référence }
@@ -263,6 +265,7 @@ pages:
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-accueil-du-projet (PA1–PA10)"
       - "plan-meme-barre (MB4)"
+      - "plan-recette-courte (RE1)"
     liees: ["3.3", "3.1", "4.1"]
     reste: "les autres sections de « Plus » (d bis), avec leur version ; h dessine une opération dépliable."
     journal:
@@ -314,6 +317,7 @@ pages:
       - "2026-12-23 : a redessiné : une étape choisie dans la barre latérale s'ouvre dans la page de son test, plus dans un onglet à elle (plan-test-une-page, PT5, PR #188)."
       - "2026-12-23 : d et d bis redessinés, d ter à d septies ajoutés : l'accueil d'un projet se retrouve d'un clic sur son nom, dans un onglet dès qu'il y en a ; une adresse ou une commande cURL collée y crée un test et l'envoie, une saisie illisible est refusée sur place (d septies) ; les tests à corriger, avec l'étape fautive, puis les derniers réussis (d ter) ; ils se relancent sur place (d quinquies) ; un contrat glissé rejoint le projet (d sexies) ; le reste est sous « ⋯ » (d quater) (plan-accueil-du-projet, PA1 à PA8, PR #190)."
       - "2026-12-23 : e : le filtre du référentiel à côté de la page d'une requête telle qu'elle est aujourd'hui (plan-meme-barre, MB4, PR #191)."
+      - "2026-12-24 : d quater : « Nouvelle campagne… » dans le « ⋯ » de l'accueil, même sans produit ni version (plan-recette-courte, RE1, PR #192)."
     ecrans:
       a:
         etat: livré
@@ -351,7 +355,7 @@ pages:
       "d quater":
         etat: livré
         version: MVP
-        pr: [190]
+        pr: [190, 192]
         captures: [36c-accueil-actions]
       "d quinquies":
         etat: livré
@@ -1379,10 +1383,12 @@ pages:
       - "plan-v7 (lot D1 : MA1)"
       - "plan-test-une-page (PT4, PT12)"
       - "plan-meme-barre (MB1, MB5)"
+      - "plan-recette-courte (RE7)"
     journal:
       - "2026-12-09 : Étapes manuelles livrées : nature « Manuelle » de « + Étape » (ce que la personne fait, résultat attendu), le test s'arrête sur l'étape le temps de la réponse (Réussi, Échec, Bloqué, commentaire), les autres tests du run continuent ; réponse dans l'onglet du test, par la barre d'état ou depuis la campagne ; arnod run la demande au terminal (a à c, 5.3-b, plan-v7 lot D1, PR #149)."
       - "2026-12-23 : a, b redessinés : l'étape manuelle sur la même forme que les autres, à droite de la liste ; pendant l'exécution, la page montre l'étape qui attend et sa réponse (à faire, attendu, commentaire, Bloqué, Échec, Réussi) (plan-test-une-page, PT4, PT12, PR #188)."
       - "2026-12-23 : a, b et c : aide derrière « ? » ; en c, la barre commune d'une campagne en cours (plan-meme-barre, MB1, MB5, PR #191)."
+      - "2026-12-24 : c redessiné : l'étape manuelle d'une campagne se répond dans sa page, à droite du test qui attend, sans fenêtre (plan-recette-courte, RE7, PR #192)."
     ecrans:
       a:
         etat: livré
@@ -1400,9 +1406,10 @@ pages:
       c:
         etat: livré
         version: V7
-        pr: [149, 191]
+        pr: [149, 191, 192]
+        captures: [v7-campagne-en-cours]
         ecart:
-          texte: "Sans capture e2e : la ligne « en attente d'intervention · Répondre » de la campagne est vérifiée par Vitest et l'aperçu Playwright (scénario 4.6-c) ; la barre d'état porte aussi « N étapes manuelles en attente · Répondre »."
+          texte: "La barre d'état porte aussi « N étapes manuelles en attente · Répondre », pour répondre depuis une autre page."
           aligner: maquette
   "4.7":
     nom: "Jeux de données"
@@ -1489,6 +1496,7 @@ pages:
       - "plan-configuration-endpoint (étiquettes)"
       - "plan-v2 (ET1–ET4, LC3, lots B et D)"
       - "plan-meme-barre (MB4, MB10, MB16)"
+      - "plan-recette-courte (RE3, RE9)"
     liees: ["4.1", "6.3", "5.3"]
     reste: "composer une campagne (c, V7)."
     journal:
@@ -1499,6 +1507,7 @@ pages:
       - "2026-11-27 : Étiquettes partagées (plan-v2, lot B) : un dossier reçoit des étiquettes (folder.yml), qui valent pour tout ce qu'il contient ; la vue d'un dossier montre les étiquettes de chaque ligne et se filtre par étiquettes, « N tests sur T · les autres sont estompés » ; le filtre du référentiel et la recherche prennent les étiquettes héritées."
       - "2026-11-27 : arnod run --etiquette (plan-v2, lot D) : les tests qui portent l'étiquette, héritée des dossiers comprise, « N tests dans M dossiers » ; plusieurs --etiquette se cumulent (d)."
       - "2026-12-23 : a à c : le filtre d'un dossier est au bout de ses onglets ; « Nouvelle campagne » prend les choix communs (plan-meme-barre, MB4, MB10, MB16, PR #191)."
+      - "2026-12-24 : c redessiné : les étiquettes sont une source de « Choisir… », dans la fenêtre qui crée la campagne ; b : les étiquettes du filtre se lisent et se retirent en pastilles, comme les critères des autres listes (plan-recette-courte, RE3, RE9, PR #192)."
     ecrans:
       a:
         etat: livré
@@ -1511,13 +1520,13 @@ pages:
       b:
         etat: livré
         version: V2
-        pr: [96, 191]
+        pr: [96, 191, 192]
         captures: [v2-etiquettes-dossier]
       c:
         etat: livré
         version: V7
-        pr: [148, 191]
-        captures: [v7-nouvelle-campagne]
+        pr: [148, 191, 192]
+        captures: [v7-nouvelle-campagne-tests]
         ecart:
           texte: "Une campagne par étiquettes fige la liste jouée à chaque exécution ; arnod run --campagne la joue aussi depuis le terminal, sans enregistrer l'exécution."
           aligner: maquette
@@ -1835,17 +1844,20 @@ pages:
       - "plan-v7 (lot B2 : EX1, EX3, EX4)"
       - "plan-creer-en-glissant (CG10)"
       - "plan-meme-barre (MB1, MB2, MB16)"
+      - "plan-recette-courte (RE8 à RE10, RE12)"
     journal:
       - "2026-12-09 : Exigences livrées : section « Exigences » de la barre latérale (dossiers à profondeur libre, glisser une exigence ou un dossier), référentiel filtrable, dossier ouvert, nouvelle exigence (identifiant proposé d'après le dossier), fiche, modifier (correction ou changement de sens : fin et remplaçante), terminer, dupliquer, déplacer, supprimer (un identifiant n'est jamais repris) ; fichiers recette/exigences/<dossiers>/<ID>.yml (a à b quater, plan-v7 lot B1, PR #146)."
       - "2026-12-09 : Liens et couverture livrés : « + Créer un test » et « + Test » depuis une exigence ou un critère, « + Lier un test », « Couvre » d'un test ou d'une étape, dernier résultat des tests, onglet « Couverture » d'une version (chiffres, par type, priorités, export CSV), « Importer (CSV) » avec aperçu (b quinquies à d, plan-v7 lot B2, PR #147)."
       - "2026-12-23 : c : « Couvre » et « + Exigence » ne paraissent dans un test ou l'éditeur d'une étape que si le projet a des exigences, ou si un lien y est déjà posé (plan-creer-en-glissant, CG10, PR #186)."
       - "2026-12-23 : c redessiné : « Couvre » et « + Exigence » sont une bande sous la barre du test, seulement dans un projet qui a des exigences (plan-test-une-page, PT1, PR #188)."
       - "2026-12-23 : a à d : barre commune, « + Exigence » ou « Modifier » au bord droit, « Liste » et « Couverture » en onglets, champs et choix communs (plan-meme-barre, MB1, MB2, MB16, PR #191)."
+      - "2026-12-24 : a, a bis et a ter redessinés, a quater ajouté : la liste à gauche, la fiche de l'exigence choisie à droite, la même que dans son onglet (b) ; un seul « Filtrer ▾ » (produit, type, terminées), ses critères lisibles et retirables au-dessus de la liste ; « + Exigence » et « Modifier » s'écrivent dans le détail (plan-recette-courte, RE8 à RE10, RE12, PR #192)."
+      - "2026-12-24 : b, b bis, b quater et b quinquies redessinés : l'onglet d'une exigence montre la même fiche que la liste, en deux colonnes, les tests qui la couvrent par leur nom, un lien vers chacun (plan-recette-courte, RE8, RE12, PR #192)."
     ecrans:
       a:
         etat: livré
         version: V7
-        pr: [146, 191]
+        pr: [146, 191, 192]
         captures: [v7-exigences]
         ecart:
           - texte: "Un dossier est un répertoire de recette/exigences/ dont le nom est le libellé (accents permis). « Importer (CSV) » (lot B2) montre l'aperçu des lignes et leurs refus avant d'écrire ; « Liste » et « Couverture » sont deux onglets du référentiel."
@@ -1855,17 +1867,22 @@ pages:
       "a bis":
         etat: livré
         version: V7
-        pr: [146, 191]
+        pr: [146, 191, 192]
         captures: [v7-exigences]
       "a ter":
         etat: livré
         version: V7
-        pr: [146, 191]
+        pr: [146, 191, 192]
         captures: [v7-exigence-nouvelle]
+      "a quater":
+        etat: livré
+        version: V7
+        pr: [192]
+        captures: [v7-exigences-filtre]
       b:
         etat: livré
         version: V7
-        pr: [146, 191]
+        pr: [146, 191, 192]
         captures: [v7-exigence]
         ecart:
           texte: "Un test se lie par l'étiquette exig:<ID>[#Cn] de son folder.yml (Q2) ; « + Test » d'un critère, « + Créer un test » et « + Lier un test » (lot B2) la posent."
@@ -1873,12 +1890,12 @@ pages:
       "b bis":
         etat: livré
         version: V7
-        pr: [146, 191]
+        pr: [146, 191, 192]
         captures: [v7-exigence]
       "b ter":
         etat: livré
         version: V7
-        pr: [146, 191]
+        pr: [146, 191, 192]
         captures: [v7-exigence-modifier]
         ecart:
           texte: "La fin proposée est la dernière version commencée (livrée ou en cours) ; la remplaçante prend la version suivante et garde les identifiants des critères."
@@ -1886,7 +1903,7 @@ pages:
       "b quater":
         etat: livré
         version: V7
-        pr: [146, 191]
+        pr: [146, 191, 192]
         captures: [v7-exigence-supprimer]
         ecart:
           texte: "La suppression se rattrape par « Annuler » dans la notification ; l'identifiant supprimé est retiré (recette/identifiants.yml) et jamais repris."
@@ -1894,7 +1911,7 @@ pages:
       "b quinquies":
         etat: livré
         version: V7
-        pr: [147, 191]
+        pr: [147, 191, 192]
         captures: [v7-exigence-nouveau-test]
         ecart:
           texte: "Le dossier proposé est celui où sont rangés la plupart des tests de l'exigence ; la première étape vise un endpoint de l'exigence ({{baseUrl}} et son chemin) ou reste vide."
@@ -1922,21 +1939,23 @@ pages:
     plans:
       - "plan-v7 (lot C1 : CP1 à CP3)"
       - "plan-meme-barre (MB1, MB4, MB16)"
+      - "plan-recette-courte (RE1 à RE7, RE12)"
     journal:
       - "2026-11-12 : Écran « Depuis une campagne » repris de « Exécution » (g → f)."
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
       - "2026-12-09 : Validations et campagnes livrées : section « Campagnes » de la barre latérale (validations, campagnes, plans de test), nouvelle validation, validation d'une version (campagnes, résultats par environnement, tests réalisés), nouvelle campagne (plan, étiquettes, autre campagne, à la main), campagne lancée sur l'environnement du projet avec exécutions numérotées par environnement, compte rendu (verdict, échecs, corrigés, conclusion, export Markdown), plans de test ; arnod run --campagne (0 à f, plan-v7 lot C1, PR #148)."
       - "2026-12-23 : 0 à f : barre commune d'une validation, d'une campagne et d'un plan de test ; environnements en choix segmenté (plan-meme-barre, MB1, MB4, MB16, PR #191)."
+      - "2026-12-24 : b, c et f redessinés, b bis, c bis et c ter ajoutés : une seule fenêtre crée le produit, la version, la validation et la campagne, puis la lance ; la page d'une campagne montre ses tests à gauche et, à droite, pourquoi celui qui est choisi échoue, ses exécutions ou les tests joués par environnement ; l'exécution en cours se suit dans la même page (plan-recette-courte, RE1 à RE7, PR #192)."
     ecrans:
       "0":
         etat: livré
         version: V7
-        pr: [148, 191]
+        pr: [148, 191, 192]
         captures: [v7-nouvelle-validation]
       a:
         etat: livré
         version: V7
-        pr: [148, 191]
+        pr: [148, 191, 192]
         captures: [v7-validation]
         ecart:
           - texte: "« Exporter le suivi » n'existe pas encore : le compte rendu de chaque campagne s'exporte en Markdown (6.3-d)."
@@ -1946,16 +1965,28 @@ pages:
       b:
         etat: livré
         version: V7
-        pr: [148, 191]
+        pr: [148, 191, 192]
         captures: [v7-nouvelle-campagne]
-        ecart:
-          texte: "Une campagne choisie à la main liste les tests du référentiel à cocher dans la fenêtre."
-          aligner: maquette
+      "b bis":
+        etat: livré
+        version: V7
+        pr: [192]
+        captures: [v7-nouvelle-campagne-tests]
       c:
         etat: livré
         version: V7
-        pr: [148, 191]
+        pr: [148, 191, 192]
         captures: [v7-campagne]
+      "c bis":
+        etat: livré
+        version: V7
+        pr: [192]
+        captures: [v7-campagne-executions]
+      "c ter":
+        etat: livré
+        version: V7
+        pr: [192]
+        captures: [v7-campagne-tests-joues]
       d:
         etat: livré
         version: V7
@@ -1969,15 +2000,15 @@ pages:
       e:
         etat: livré
         version: V7
-        pr: [148, 191]
+        pr: [148, 191, 192]
         captures: [v7-plan]
       f:
         etat: livré
         version: V7
-        pr: [148, 191]
-        captures: [v7-campagne]
+        pr: [148, 191, 192]
+        captures: [v7-campagne-en-cours]
         ecart:
-          texte: "L'exécution en cours se suit dans l'onglet de la campagne ; un environnement protégé demande « Lancer quand même » sur place."
+          texte: "Un environnement protégé demande « Lancer quand même » sur place, avant l'exécution."
           aligner: maquette
   "6.4":
     nom: "Anomalies"
@@ -1987,11 +2018,13 @@ pages:
       - "plan-v7 (lots E1 : AN1, AN2 ; E2 : AN3)"
       - "plan-creer-en-glissant (CG9)"
       - "plan-meme-barre (MB1, MB4, MB16)"
+      - "plan-recette-courte (RE9, RE11, RE12)"
     journal:
       - "2026-12-09 : Outil du fabricant livré : GitHub, GitLab ou Jira relié au projet (recette/outil.yml, jeton au coffre), « Créer aussi dans … » à la création, ticket et « Synchroniser » dans l'en-tête de l'anomalie ; statuts et commentaires échangés dans les deux sens, la clôture reste dans Arnod (f, plan-v7 lot E2, PR #151)."
       - "2026-12-09 : Anomalies livrées : « Créer une anomalie » sur une assertion en échec, préremplie par le cœur (test, date, environnement, produit et version, endpoint, contrat, exigence, attendu et obtenu, pièces jointes) ; « Ajouter à ANO-… » quand une anomalie ouverte signale déjà l'échec ; rangement par produit, version et environnement ; suivi daté et signé ; clôture seulement après un rejeu réussi dans le même environnement (a à e, plan-v7 lot E1, PR #150)."
       - "2026-12-23 : a ter ajouté : dans un projet sans version, « Créer une anomalie » demande un produit et une version et les crée avec elle, ou reprend ceux du même nom ; un refus ne crée rien (plan-creer-en-glissant, CG9, PR #186)."
       - "2026-12-23 : a à f : barre commune, « ▶ Rejouer » au bord droit, « Changer le statut ▾ », le ticket du fabricant sous « ⋯ » (plan-meme-barre, MB1, MB4, MB16, PR #191)."
+      - "2026-12-24 : b redessiné, b bis ajouté : les anomalies à gauche, celle qui est choisie à droite, avec son suivi ; un seul « Filtrer ▾ » (version, environnement, statut) ; la même fiche dans son onglet (c à e), le commentaire en tête du suivi, le plus récent d'abord (plan-recette-courte, RE9, RE11, RE12, PR #192)."
     ecrans:
       a:
         etat: livré
@@ -2020,17 +2053,22 @@ pages:
       b:
         etat: livré
         version: V7
-        pr: [150, 191]
+        pr: [150, 191, 192]
         captures: [v7-anomalies]
         ecart:
           - texte: "« Exporter » n'existe pas encore."
             aligner: code
           - texte: "La barre latérale range aussi produit → version → environnement, avec « Toutes les anomalies »."
             aligner: maquette
+      "b bis":
+        etat: livré
+        version: V7
+        pr: [192]
+        captures: [v7-anomalies-filtre]
       c:
         etat: livré
         version: V7
-        pr: [150, 191]
+        pr: [150, 191, 192]
         captures: [v7-anomalie-suivi, v7-anomalie-ticket]
         ecart:
           texte: "Le commentaire saisi accompagne le changement de statut ; « Commenter » l'ajoute seul. Le ticket (« BOUT-1287 Jira · En cours · synchronisé ») suit les faits de l'anomalie ; « Synchroniser » et « Créer le ticket » sont sous « ⋯ » ; la synchronisation part aussi seule après chaque changement fait dans Arnod (lot E2)."
@@ -2038,12 +2076,12 @@ pages:
       d:
         etat: livré
         version: V7
-        pr: [150, 191]
+        pr: [150, 191, 192]
         captures: [v7-anomalie-cloture]
       e:
         etat: livré
         version: V7
-        pr: [150, 191]
+        pr: [150, 191, 192]
         captures: [v7-anomalie-rejeu-echec]
       f:
         etat: livré
@@ -2114,6 +2152,7 @@ pages:
     version: V8
     plans:
       - "plan-meme-barre (MB1)"
+      - "plan-recette-courte (RE8)"
     liees: ["6.2", "3.1"]
     journal:
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
@@ -2121,11 +2160,12 @@ pages:
       - "2026-12-23 : b redessiné : le bandeau « À revoir » est une bande sous la barre du test, au-dessus des étapes (plan-test-une-page, PT1, PR #188)."
       - "2026-12-23 : c redessiné : la comparaison est une bande sous la barre du contrat (combien d'endpoints ont changé, combien de tests sont à revoir), « Détail » la déplie ; « modifié », « cassant » ou « ajouté » se lit sur chaque endpoint de la liste (plan-contrat-une-page, CO9, PR #189)."
       - "2026-12-23 : a, c, d et e : barre commune ; en e, « Toujours valable » au bord droit (plan-meme-barre, MB1, PR #191)."
+      - "2026-12-24 : a redessiné sur la même fiche : le bandeau, les critères et les tests « à revoir », puis les anomalies ouvertes (plan-recette-courte, RE8, PR #192)."
     ecrans:
       a:
         etat: livré
         version: V8
-        pr: [154, 191]
+        pr: [154, 191, 192]
         captures: [v8-exigence-modifiee]
         ecart:
           texte: "« Oui, ses tests sont à revoir » est un troisième choix de « Le sens change-t-il ? » (avec « Non, correction » et « Oui, terminer et remplacer ») ; l'ancienne version se montre sur place, les critères changés barrés."
@@ -2165,11 +2205,13 @@ pages:
     version: V8
     plans:
       - "plan-meme-barre (MB1, MB4)"
+      - "plan-recette-courte (RE5)"
     liees: ["6.3", "6.2", "6.4"]
     journal:
       - "2026-12-05 : c retiré, doublon de 6.5-b bis."
       - "2026-12-09 : a, b et d livrés avec 6.5-b bis (V8 lot B) : produits, versions d'un produit, une version sur un environnement, échecs et catégorie changée, export HTML ou PDF."
       - "2026-12-23 : a, b et d : barre commune, dont le fil ramène d'un niveau à l'autre ; « Exporter » sous « ⋯ » ; catégories en choix segmenté (plan-meme-barre, MB1, MB4, PR #191)."
+      - "2026-12-24 : d redessiné : le détail d'un échec est celui de la page d'une campagne (étape, cause, catégorie changée sur place, endpoint, exigence, anomalie, passages) (plan-recette-courte, RE5, PR #192)."
     ecrans:
       a:
         etat: livré
@@ -2187,7 +2229,7 @@ pages:
       d:
         etat: livré
         version: V8
-        pr: [153, 191]
+        pr: [153, 191, 192]
         captures: [v8-echecs]
         ecart:
           texte: "L'envoi d'une exécution de campagne n'est pas gardé avec elle : « Ouvrir le test » mène au test et à son dernier run ; une catégorie changée est marquée « changée »."

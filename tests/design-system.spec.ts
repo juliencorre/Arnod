@@ -129,12 +129,6 @@ const EXCEPTIONS: Exception[] = [
     why: CHOSEN,
   },
   {
-    file: "campaigns/CampaignLive.vue",
-    rule: "plein",
-    where: ["BaseButton « Répondre »"],
-    why: "pendant l'exécution, la barre n'a que « Arrêter » ; le premier test qui attend est à servir",
-  },
-  {
     file: "projects/HomeBar.vue",
     rule: "plein",
     where: ["BaseButton « + Nouveau test »"],

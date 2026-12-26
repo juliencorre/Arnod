@@ -353,6 +353,7 @@ pub fn run() {
             commands::campaigns::recette_validation_create,
             commands::campaigns::recette_validation_delete,
             commands::campaigns::recette_campaign,
+            commands::campaigns::recette_campaign_proposal,
             commands::campaigns::recette_campaign_create,
             commands::campaigns::recette_campaign_edit,
             commands::campaigns::recette_campaign_delete,

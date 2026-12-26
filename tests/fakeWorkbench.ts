@@ -536,6 +536,14 @@ export function testsOf(items: RunItem[]): RunTest[] {
     if ((item.status === "failed" || item.status === "error") && test.failedStep === null) {
       test.failedStep = item.step;
       test.status = "failed";
+      const wrong = item.assertions.find((a) => !a.passed && !a.ignored);
+      test.failure = {
+        stepNumber: item.step,
+        step: item.name,
+        cause: wrong
+          ? `${wrong.target} — ${wrong.message ?? "faux"}`
+          : (item.error ?? "Étape en échec."),
+      };
     }
     if (item.status === "running" && test.status === "passed") test.status = "running";
   }

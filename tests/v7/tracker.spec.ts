@@ -93,11 +93,11 @@ function dialogButton(label: string): HTMLButtonElement {
   return button;
 }
 
-/** Commande du « ⋯ » de la page montrée. */
-async function choose(label: string): Promise<void> {
-  await page().get(".page-bar__more").trigger("click");
+/** Une entrée du « ⋯ » de la page ; `within` : de l'anomalie montrée à droite de la liste. */
+async function choose(label: string, within = ""): Promise<void> {
+  await page().get(`${within} .page-bar__more`).trigger("click");
   await flushPromises();
-  await click(page(), '.page-bar [role="menuitem"]', label);
+  await click(page(), `${within} .page-bar [role="menuitem"]`, label);
 }
 
 describe("relier l'outil du fabricant (6.4-f, AN3)", () => {
@@ -226,11 +226,10 @@ describe("ticket d'une anomalie (6.4-a, 6.4-c, AN3)", () => {
       linkJira(c);
     });
     await click(page(), ".anoms__row", "Toutes les anomalies");
-    await page().get('.anl [aria-label="Statut des anomalies"] input[value="all"]').setValue(true);
-    await click(page(), ".anl__id", "ANO-0042");
-    await choose("Créer le ticket dans Jira");
-    expect(page().get(".ano__ticket").text()).toContain("BOUT-1287");
-    expect(page().get(".ano__ticket").text()).toContain("Jira · À faire · synchronisé");
+    await click(page(), ".anl .item", "ANO-0042");
+    await choose("Créer le ticket dans Jira", ".page__detail");
+    expect(page().get(".anosheet__ticket").text()).toContain("BOUT-1287");
+    expect(page().get(".anosheet__ticket").text()).toContain("Jira · À faire · synchronisé");
 
     // Un statut changé dans Arnod part vers le ticket.
     await click(page(), ".page-bar button", "Changer le statut");
@@ -246,9 +245,9 @@ describe("ticket d'une anomalie (6.4-a, 6.4-c, AN3)", () => {
       status: "Fermé",
       comments: [{ author: "Léa", body: "Corrigé en 3.0.4." }],
     };
-    await choose("Synchroniser");
-    expect(page().get(".ano__step--now").text()).toBe("Corrigée · à vérifier");
-    expect(page().get(".ano__history").text()).toContain("Léa (fabricant)");
-    expect(page().get(".ano__ticket").text()).toContain("Fermé");
+    await choose("Synchroniser", ".page__detail");
+    expect(page().get(".anosheet__step--now").text()).toBe("Corrigée · à vérifier");
+    expect(page().get(".follow__history").text()).toContain("Léa (fabricant)");
+    expect(page().get(".anosheet__ticket").text()).toContain("Fermé");
   });
 });

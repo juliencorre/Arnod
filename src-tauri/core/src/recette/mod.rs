@@ -10,6 +10,8 @@ pub mod campaigns;
 pub mod criteria;
 pub mod dashboard;
 pub mod decision;
+pub mod failures;
+pub mod new_campaign;
 pub mod products;
 pub mod req_files;
 pub mod req_import;
@@ -29,6 +31,8 @@ mod campaigns_tests;
 mod dashboard_tests;
 #[cfg(test)]
 mod decision_tests;
+#[cfg(test)]
+mod new_campaign_tests;
 #[cfg(test)]
 mod req_links_tests;
 #[cfg(test)]

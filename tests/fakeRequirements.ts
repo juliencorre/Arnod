@@ -159,6 +159,12 @@ function linksOf(r: FakeRequirements, project: string, id: string): [string, str
   return out;
 }
 
+/** Exigences que couvre un test, d'après ses liens. */
+export function coveredBy(r: FakeRequirements, project: string, test: string): string[] {
+  const ids = (links(r, project).get(test) ?? []).map((t) => t.replace(/^exig:|#.*$/g, ""));
+  return [...new Set(ids)];
+}
+
 function status(req: Requirement, criteria: string[]): RequirementStatus {
   if (req.until !== undefined) return "ended";
   if (criteria.length === 0) return "uncovered";
@@ -167,7 +173,12 @@ function status(req: Requirement, criteria: string[]): RequirementStatus {
   return all ? "covered" : "partial";
 }
 
-function row(r: FakeRequirements, project: string, e: Entry): RequirementRow {
+function row(
+  r: FakeRequirements,
+  project: string,
+  e: Entry,
+  wb: FakeWorkbench | undefined,
+): RequirementRow {
   const req = e.requirement;
   const tests = linksOf(r, project, req.id);
   return {
@@ -180,6 +191,7 @@ function row(r: FakeRequirements, project: string, e: Entry): RequirementRow {
     since: req.since,
     until: req.until ?? null,
     tests: tests.length,
+    failed: tests.some(([path]) => testResult(wb, path) === false),
     status: status(
       req,
       tests.flatMap(([, c]) => c),
@@ -187,7 +199,11 @@ function row(r: FakeRequirements, project: string, e: Entry): RequirementRow {
   };
 }
 
-function view(r: FakeRequirements, project: string): RequirementsView {
+function view(
+  r: FakeRequirements,
+  project: string,
+  wb: FakeWorkbench | undefined,
+): RequirementsView {
   const s = store(r, project);
   const key = (e: Entry) => [e.folder, e.requirement.id] as const;
   const entries = [...s.entries.values()].sort((a, b) => {
@@ -198,7 +214,7 @@ function view(r: FakeRequirements, project: string): RequirementsView {
   });
   return {
     folders: [...s.folders].sort(),
-    requirements: entries.map((e) => row(r, project, e)),
+    requirements: entries.map((e) => row(r, project, e, wb)),
     problems: [],
   };
 }
@@ -206,10 +222,11 @@ function view(r: FakeRequirements, project: string): RequirementsView {
 function change(
   r: FakeRequirements,
   project: string,
+  wb: FakeWorkbench | undefined,
   id: string | null = null,
   undo: string | null = null,
 ): RequirementsChange {
-  return { view: view(r, project), id, undo };
+  return { view: view(r, project, wb), id, undo };
 }
 
 function entry(r: FakeRequirements, project: string, id: string): Entry {
@@ -664,14 +681,14 @@ export function handleRequirements(
   const products = recette.products[project] ?? [];
   switch (cmd) {
     case "recette_requirements":
-      return view(r, project);
+      return view(r, project, wb);
     case "recette_requirement": {
       const e = entry(r, project, args.id as string);
       const req = e.requirement;
       const tests = linksOf(r, project, req.id);
       const related = (id: string | undefined) => {
         const other = id ? s.entries.get(id) : undefined;
-        return other ? row(r, project, other) : null;
+        return other ? row(r, project, other, wb) : null;
       };
       return {
         requirement: JSON.parse(JSON.stringify(req)) as Requirement,
@@ -802,7 +819,7 @@ export function handleRequirements(
       };
       applyDraft(req, n.draft);
       s.entries.set(id, { folder: n.draft.folder, requirement: req });
-      return change(r, project, id);
+      return change(r, project, wb, id);
     }
     case "recette_requirement_check": {
       const e = entry(r, project, args.id as string);
@@ -823,7 +840,7 @@ export function handleRequirements(
       if (until === null) {
         applyDraft(e.requirement, d);
         e.folder = d.folder;
-        return change(r, project, e.requirement.id);
+        return change(r, project, wb, e.requirement.id);
       }
       const p = productOf(products, e.requirement.product);
       const at = position(p, until);
@@ -840,7 +857,7 @@ export function handleRequirements(
       e.requirement.until = until;
       e.requirement.replacedBy = newId;
       s.entries.set(newId, { folder: d.folder, requirement: copy });
-      return change(r, project, newId);
+      return change(r, project, wb, newId);
     }
     case "recette_requirement_terminate": {
       const e = entry(r, project, args.id as string);
@@ -855,7 +872,7 @@ export function handleRequirements(
           fail("invalidRequest", "Elle ne peut pas prendre fin avant sa création.");
         e.requirement.until = until;
       }
-      return change(r, project, e.requirement.id);
+      return change(r, project, wb, e.requirement.id);
     }
     case "recette_requirement_duplicate": {
       const e = entry(r, project, args.id as string);
@@ -866,14 +883,14 @@ export function handleRequirements(
       delete copy.replaces;
       delete copy.replacedBy;
       s.entries.set(id, { folder: e.folder, requirement: copy });
-      return change(r, project, id);
+      return change(r, project, wb, id);
     }
     case "recette_requirement_move": {
       const e = entry(r, project, args.id as string);
       const folder = args.folder as string;
       if (folder !== "" && !s.folders.has(folder)) fail("notFound", "Ce dossier n'existe plus.");
       e.folder = folder;
-      return change(r, project, e.requirement.id);
+      return change(r, project, wb, e.requirement.id);
     }
     case "recette_requirement_delete": {
       const id = args.id as string;
@@ -887,7 +904,7 @@ export function handleRequirements(
           tags.filter((t) => t !== `exig:${id}` && !t.startsWith(`exig:${id}#`)),
         );
       }
-      return change(r, project, id, token);
+      return change(r, project, wb, id, token);
     }
     case "recette_requirement_folder_create": {
       const parent = args.parent as string;
@@ -897,7 +914,7 @@ export function handleRequirements(
       if ([...s.folders].some((f) => f.toLowerCase() === path.toLowerCase()))
         fail("nameTaken", `« ${name} » existe déjà dans ce dossier.`);
       s.folders.add(path);
-      return change(r, project, path);
+      return change(r, project, wb, path);
     }
     case "recette_requirement_folder_rename":
     case "recette_requirement_folder_move": {
@@ -913,7 +930,7 @@ export function handleRequirements(
       const re = (f: string) => (within(f, folder) ? to + f.slice(folder.length) : f);
       s.folders = new Set([...s.folders].map(re));
       for (const e of s.entries.values()) e.folder = re(e.folder);
-      return change(r, project, to);
+      return change(r, project, wb, to);
     }
     case "recette_requirement_folder_delete": {
       const folder = args.folder as string;
@@ -923,7 +940,7 @@ export function handleRequirements(
       const token = push(r, project);
       for (const e of s.entries.values()) if (within(e.folder, folder)) e.folder = target;
       s.folders = new Set([...s.folders].filter((f) => !within(f, folder)));
-      return change(r, project, null, token);
+      return change(r, project, wb, null, token);
     }
     case "recette_requirement_undo": {
       const saved = r.undo.get(args.token as string);
@@ -934,7 +951,7 @@ export function handleRequirements(
         r.projects[project] = saved.store;
         r.links[project] = saved.links;
       }
-      return view(r, project);
+      return view(r, project, wb);
     }
     case "recette_requirement_import_pick":
     case "recette_requirement_import_preview":
@@ -950,7 +967,7 @@ export function handleRequirements(
         }
         s.entries.set(e.requirement.id, e);
       }
-      return change(r, project, planned[0]?.requirement.id ?? null, token);
+      return change(r, project, wb, planned[0]?.requirement.id ?? null, token);
     }
     default:
       return undefined;

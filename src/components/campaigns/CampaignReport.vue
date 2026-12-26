@@ -4,7 +4,7 @@
  * reste en échec, ce qui a été corrigé, et la conclusion de l'équipe, enregistrée en quittant le
  * champ. À côté, où en est la validation sur les autres environnements.
  */
-import { ref, useId, watch } from "vue";
+import { onBeforeUnmount, ref, useId, watch } from "vue";
 
 import StateTag from "@/components/ui/StateTag.vue";
 import { useGuard } from "@/composables/useGuard";
@@ -45,6 +45,9 @@ function saveConclusion(): void {
     campaigns.saveConclusion(props.projectId, props.version, props.campaignId, conclusion.value),
   );
 }
+
+// Un champ qui disparaît ne dit pas qu'on le quitte : ce qu'il contient est enregistré (R7).
+onBeforeUnmount(saveConclusion);
 </script>
 
 <template>

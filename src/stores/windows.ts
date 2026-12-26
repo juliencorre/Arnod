@@ -265,6 +265,8 @@ export const useWindowsStore = defineStore("windows", () => {
    * et qui en diffère a été choisi ailleurs (barre latérale, recherche, run ; `useShownItem`).
    */
   const askedSteps = ref<Record<string, ShownStep | null>>({});
+  /** Test, exigence ou anomalie choisi dans la page d'un onglet (`useShownId`). */
+  const chosenItems = ref<Record<string, string>>({});
   /** Liste de Ctrl+Tab ouverte (1.3-c) : zone et onglet choisi dans l'ordre d'utilisation. */
   const tabSwitcher = ref<{ zone: string; index: number } | null>(null);
   let subscribed = false;
@@ -554,6 +556,7 @@ export const useWindowsStore = defineStore("windows", () => {
     sidebarHidden,
     shownPlacements,
     askedSteps,
+    chosenItems,
     pin: (tab: string) => run(() => ipc.layoutPin(tab)),
     closeTabs: (tabs: string[]) => run(() => ipc.layoutCloseTabs(tabs)),
     toggleSidebar,

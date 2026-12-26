@@ -446,3 +446,263 @@ fn suppressions_annulables_et_fichiers_illisibles() {
     assert!(camp_files::edit_campaign(root, &v2, "../x", &CampaignEdit::default()).is_err());
     assert!(camp_files::read_plan(root, "validation/../x").is_err());
 }
+
+// --- `docs/plan-recette-courte.md` : pourquoi un test échoue, un test disparu -------------------
+
+fn failed(path: &str, step: &str, cause: &str) -> ExecutedTest {
+    ExecutedTest {
+        category: Some(super::dashboard::FailureCategory::Environment),
+        cause: Some(cause.to_owned()),
+        step: Some(step.to_owned()),
+        step_number: Some(1),
+        duration_ms: Some(120),
+        ..ExecutedTest::new(path, TestOutcome::Failed)
+    }
+}
+
+fn execute(root: &Path, v: &str, id: &str, day: u32, cancelled: bool, tests: Vec<ExecutedTest>) {
+    camp_files::record_execution(
+        root,
+        v,
+        id,
+        "Recette",
+        format!("2026-12-{day:02}T10:00"),
+        format!("2026-12-{day:02}T10:05"),
+        cancelled,
+        tests,
+    )
+    .unwrap();
+}
+
+#[test]
+fn r4_la_campagne_dit_pourquoi_un_test_echoue_comme_le_tableau_de_bord() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let v2 = setup(root);
+    let products = store::read(root).unwrap();
+    tree::set_folder_tags_raw(
+        root,
+        PAYER,
+        &[
+            "exig:EX-PAI-001#C1".to_owned(),
+            "exig:EX-PAI-001#C2".to_owned(),
+        ],
+    )
+    .unwrap();
+    let id = camp_files::create_campaign(
+        root,
+        &v2,
+        &NewCampaign {
+            name: "Complète".to_owned(),
+            source: NewCampaignSource::All,
+        },
+    )
+    .unwrap();
+    let ok = |path: &str| ExecutedTest::new(path, TestOutcome::Passed);
+    execute(root, &v2, &id, 1, false, vec![ok(CREER), ok(PAYER)]);
+    execute(
+        root,
+        &v2,
+        &id,
+        2,
+        false,
+        vec![ok(CREER), failed(PAYER, "Étape", "status = 503")],
+    );
+
+    let view = camp_files::campaign(root, &products, &v2, &id, "Recette").unwrap();
+    let row = |view: &camp_files::CampaignView, path: &str| {
+        view.rows.iter().find(|r| r.path == path).unwrap().clone()
+    };
+    let payer = row(&view, PAYER);
+    let why = payer.failure.clone().unwrap();
+    assert_eq!(why.number, 2);
+    assert_eq!(
+        (why.step_number, why.step.as_deref()),
+        (Some(1), Some("Étape"))
+    );
+    assert_eq!(why.cause, "status = 503");
+    // Sans anomalie, l'endpoint est celui de la requête en échec.
+    assert_eq!(why.endpoint.as_deref(), Some("GET /"));
+    assert_eq!(why.category, super::dashboard::FailureCategory::Environment);
+    assert_eq!(why.request.as_deref(), Some("paiement/Payer/etape.yml"));
+    assert_eq!(why.covers, ["EX-PAI-001"]);
+    assert_eq!(why.evolution, Evolution::Regressed { since: 2 });
+    assert!(why.flaky);
+    let points: Vec<_> = why
+        .history
+        .iter()
+        .map(|h| (h.number, h.outcome, h.cause.as_deref(), h.duration_ms))
+        .collect();
+    assert_eq!(
+        points,
+        [
+            (
+                2,
+                Some(TestOutcome::Failed),
+                Some("status = 503"),
+                Some(120)
+            ),
+            (1, Some(TestOutcome::Passed), None, None),
+        ]
+    );
+    // Le tableau de bord lit la même chose.
+    let board = super::dashboard::version_view(root, &products, &v2, Some("Recette")).unwrap();
+    assert_eq!(board.failures, [why]);
+
+    // Un test réussi garde ses passages et ses exigences, sans échec.
+    let creer = row(&view, CREER);
+    assert!(creer.failure.is_none() && creer.covers.is_empty());
+    assert_eq!(creer.history.len(), 2);
+    // Jamais joué : rien à expliquer.
+    let annuler = row(&view, ANNULER);
+    assert!(annuler.failure.is_none());
+    assert_eq!(annuler.history[0].outcome, None);
+
+    // Une exécution arrêtée avant lui ne fait pas oublier son échec ; une réussite, si.
+    execute(
+        root,
+        &v2,
+        &id,
+        3,
+        true,
+        vec![ok(CREER), ExecutedTest::new(PAYER, TestOutcome::NotRun)],
+    );
+    let view = camp_files::campaign(root, &products, &v2, &id, "Recette").unwrap();
+    assert_eq!(row(&view, PAYER).failure.unwrap().number, 2);
+    execute(root, &v2, &id, 4, false, vec![ok(CREER), ok(PAYER)]);
+    let view = camp_files::campaign(root, &products, &v2, &id, "Recette").unwrap();
+    assert!(row(&view, PAYER).failure.is_none());
+}
+
+#[test]
+fn r4_une_etape_qui_n_est_pas_une_requete_n_en_designe_aucune() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let v2 = setup(root);
+    let products = store::read(root).unwrap();
+    let id = camp_files::create_campaign(
+        root,
+        &v2,
+        &NewCampaign {
+            name: "Complète".to_owned(),
+            source: NewCampaignSource::All,
+        },
+    )
+    .unwrap();
+    // « Payer » est aussi le nom du dossier du test : ce n'est pas une requête.
+    execute(
+        root,
+        &v2,
+        &id,
+        1,
+        false,
+        vec![
+            failed(PAYER, "Payer", "Bloqué"),
+            failed(CREER, "Calculer", "Faux"),
+        ],
+    );
+    let view = camp_files::campaign(root, &products, &v2, &id, "Recette").unwrap();
+    for row in view.rows.iter().filter(|r| r.failure.is_some()) {
+        assert_eq!(row.failure.as_ref().unwrap().request, None, "{}", row.path);
+    }
+}
+
+#[test]
+fn re6_retirer_un_test_disparu_ne_retire_que_lui() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let v2 = setup(root);
+    let products = store::read(root).unwrap();
+    let file = |id: &str| camp_files::campaign_file(root, &v2, id).unwrap();
+    let id = camp_files::create_campaign(
+        root,
+        &v2,
+        &NewCampaign {
+            name: "Smoke".to_owned(),
+            source: NewCampaignSource::Tags {
+                tags: vec!["smoke".to_owned()],
+            },
+        },
+    )
+    .unwrap();
+    // Un test choisi en plus des étiquettes, puis supprimé, et exclu d'un environnement.
+    let gone = "commandes/Supprimé";
+    camp_files::edit_campaign(
+        root,
+        &v2,
+        &id,
+        &CampaignEdit {
+            tests: Some(vec![ANNULER.to_owned(), gone.to_owned()]),
+            excluded: Some(EnvExclusions {
+                environment: "Recette".to_owned(),
+                tests: vec![gone.to_owned()],
+            }),
+            ..CampaignEdit::default()
+        },
+    )
+    .unwrap();
+    let view = camp_files::campaign(root, &products, &v2, &id, "Recette").unwrap();
+    assert_eq!(view.missing, [gone]);
+    camp_files::edit_campaign(
+        root,
+        &v2,
+        &id,
+        &CampaignEdit {
+            drop: Some(gone.to_owned()),
+            ..CampaignEdit::default()
+        },
+    )
+    .unwrap();
+    let view = camp_files::campaign(root, &products, &v2, &id, "Recette").unwrap();
+    assert!(view.missing.is_empty());
+    assert_eq!(tests_of(&view), [ANNULER, CREER, PAYER]);
+    assert_eq!(
+        view.source,
+        CampaignSource::Tags {
+            tags: vec!["smoke".to_owned()]
+        }
+    );
+    let text = fs::read_to_string(file(&id)).unwrap();
+    assert!(!text.contains("Supprimé"), "{text}");
+}
+
+/// `docs/plan-recette-courte.md`, Q4 : une campagne se renomme dans sa barre ; deux campagnes d'une
+/// validation ne portent pas le même nom.
+#[test]
+fn q4_une_campagne_ne_prend_pas_le_nom_d_une_autre() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let v2 = setup(root);
+    let products = store::read(root).unwrap();
+    let create = |name: &str| {
+        camp_files::create_campaign(
+            root,
+            &v2,
+            &NewCampaign {
+                name: name.to_owned(),
+                source: NewCampaignSource::All,
+            },
+        )
+        .unwrap()
+    };
+    let complete = create("Complète");
+    create("Smoke");
+    let rename = |name: &str| {
+        camp_files::edit_campaign(
+            root,
+            &v2,
+            &complete,
+            &CampaignEdit {
+                name: Some(name.to_owned()),
+                ..CampaignEdit::default()
+            },
+        )
+    };
+    let refused = rename(" smoke ").unwrap_err();
+    assert_eq!(refused.kind, CommandErrorKind::NameTaken);
+    // Le sien, écrit autrement, reste libre.
+    rename("COMPLÈTE").unwrap();
+    rename("Non-régression").unwrap();
+    let view = camp_files::campaign(root, &products, &v2, &complete, "Recette").unwrap();
+    assert_eq!(view.name, "Non-régression");
+}

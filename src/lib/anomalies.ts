@@ -1,6 +1,6 @@
 /**
- * Affichage des anomalies (docs/plan-v7.md, lot E1, 6.4-a à 6.4-e) : libellés, filtres du
- * tableau, âge et dates. Les règles (cycle, clôture par rejeu) sont dans le cœur.
+ * Affichage des anomalies (docs/plan-v7.md, lot E1, 6.4-a à 6.4-e) : libellés, statuts proposés, âge et
+ * dates ; `lib/anomalyList` fait leur liste. Les règles (cycle, clôture par rejeu) sont dans le cœur.
  */
 import type { StateTone } from "@/components/ui/stateTag";
 import type {
@@ -8,7 +8,6 @@ import type {
   AnomalyResolutionKind,
   AnomalySeverity,
   AnomalyStatus,
-  AnomalySummary,
 } from "@/types/ipc";
 
 export const STATUS_LABELS: Record<AnomalyStatus, string> = {
@@ -80,48 +79,6 @@ export function nextStatuses(status: AnomalyStatus): AnomalyStatus[] {
   );
 }
 
-/** Filtres du tableau (6.4-b). */
-export type AnomalyFilter = "open" | "created" | "inProgress" | "toVerify" | "closed" | "all";
-
-export const FILTERS: { id: AnomalyFilter; label: string }[] = [
-  { id: "open", label: "Ouvertes" },
-  { id: "created", label: "Créées" },
-  { id: "inProgress", label: "En correction" },
-  { id: "toVerify", label: "À vérifier" },
-  { id: "closed", label: "Clôturées" },
-  { id: "all", label: "Toutes" },
-];
-
-export function matches(a: AnomalySummary, filter: AnomalyFilter): boolean {
-  switch (filter) {
-    case "open":
-      return isOpen(a.status);
-    case "created":
-      return a.status === "created" || a.status === "acknowledged";
-    case "inProgress":
-      return a.status === "inProgress";
-    case "toVerify":
-      return a.status === "toVerify";
-    case "closed":
-      return !isOpen(a.status);
-    case "all":
-      return true;
-  }
-}
-
-/** Anomalies d'une version et d'un environnement (nuls : toutes). */
-export function scoped(
-  list: AnomalySummary[],
-  version: string | null,
-  environment: string | null,
-): AnomalySummary[] {
-  return list.filter(
-    (a) =>
-      (version === null || a.version === version) &&
-      (environment === null || a.environment === environment),
-  );
-}
-
 function parse(stamp: string): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(stamp);
   if (!m) return null;
@@ -164,11 +121,4 @@ export function age(createdAt: string, now: number = Date.now()): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${String(hours)} h`;
   return `${String(Math.floor(hours / 24))} j`;
-}
-
-/** « 4 ouvertes · 3 clôturées », « 0 ouverte ». */
-export function openClosed(open: number, closed: number): string {
-  const o = `${String(open)} ${open > 1 ? "ouvertes" : "ouverte"}`;
-  if (closed === 0) return o;
-  return `${o} · ${String(closed)} ${closed > 1 ? "clôturées" : "clôturée"}`;
 }

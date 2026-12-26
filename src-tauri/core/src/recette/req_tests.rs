@@ -12,6 +12,7 @@ use super::requirements::{
 use super::tests::{boutique, project};
 use super::{REQUIREMENT_TAG, store};
 use crate::error::CommandErrorKind;
+use crate::statuses::Statuses;
 use crate::tree::{self, undo::Undo};
 
 fn draft(title: &str, criteria: &[&str]) -> RequirementDraft {
@@ -414,7 +415,7 @@ fn ex2_liens_des_tests_comptes_et_retires() {
         Some("C2")
     );
     assert!(req_view::parse_link("version:boutique-v3").is_none());
-    let view = req_view::view(root);
+    let view = req_view::view(root, &Statuses::new());
     assert_eq!(view.requirements[0].status, RequirementStatus::Uncovered);
     tree::set_folder_tags_raw(
         root,
@@ -425,7 +426,7 @@ fn ex2_liens_des_tests_comptes_et_retires() {
         ],
     )
     .unwrap();
-    let view = req_view::view(root);
+    let view = req_view::view(root, &Statuses::new());
     assert_eq!(view.requirements[0].tests, 1);
     assert_eq!(view.requirements[0].status, RequirementStatus::Partial);
     let detail = req_view::detail(
@@ -452,7 +453,10 @@ fn ex2_liens_des_tests_comptes_et_retires() {
         ["version:boutique-v3"]
     );
     undo.apply().unwrap();
-    assert_eq!(req_view::view(root).requirements[0].tests, 1);
+    assert_eq!(
+        req_view::view(root, &Statuses::new()).requirements[0].tests,
+        1
+    );
 }
 
 #[test]

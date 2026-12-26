@@ -2,41 +2,35 @@
 /**
  * Échecs de l'exécution retenue d'une version (6.7-d, TB4) : filtre par catégorie ou instables,
  * tableau des tests en échec avec leur historique dans la campagne, et le détail de la ligne
- * choisie : « Ouvrir le test », « Changer la catégorie » (gardée dans l'exécution), « Voir
- * ANO-… ».
+ * choisie, le même que dans la page de la campagne (`TestDetail`).
  */
-import { computed, useTemplateRef } from "vue";
+import { computed, useId, useTemplateRef } from "vue";
 
-import BaseButton from "@/components/ui/BaseButton.vue";
-import type { MenuItem } from "@/components/ui/menu";
-import MenuButton from "@/components/ui/MenuButton.vue";
+import TestDetail from "@/components/campaigns/TestDetail.vue";
+import TestDetailActions from "@/components/campaigns/TestDetailActions.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import { useGuard } from "@/composables/useGuard";
 import { useNarrow } from "@/composables/useNarrow";
+import { historyLines } from "@/lib/campaignPage";
+import { evolutionLabel } from "@/lib/campaigns";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
-  dayTime,
-  durationText,
-  failureHeading,
   type FailureFilter,
   filterCounts,
   filterFailures,
   outcomeMark,
   OUTCOME_LABELS,
 } from "@/lib/dashboard";
-import { useAnomaliesStore } from "@/stores/anomalies";
 import { useDashboardStore } from "@/stores/dashboard";
-import { useWindowsStore } from "@/stores/windows";
 import type { FailureCategory, FailureRow } from "@/types/ipc";
 
 const props = defineProps<{ projectId: string }>();
 
 const dashboard = useDashboardStore();
-const anomalies = useAnomaliesStore();
-const windows = useWindowsStore();
 const guard = useGuard();
 const root = useTemplateRef<HTMLElement>("root");
+const titleId = useId();
 /** Le détail d'un échec passe sous la liste. */
 const narrow = useNarrow(() => root.value, 44);
 const view = computed(() => dashboard.versionOf(props.projectId));
@@ -64,13 +58,9 @@ const options = computed<{ id: FailureFilter; label: string; count: number }[]>(
   { id: "flaky", label: "Instables", count: counts.value.flaky },
 ]);
 
-const categoryItems = computed<MenuItem[]>(() =>
-  CATEGORIES.map((c) => ({
-    id: c,
-    label: CATEGORY_LABELS[c],
-    radio: true,
-    checked: selected.value?.category === c,
-  })),
+/** Passages de la ligne choisie ; leur cause est déjà dans le tableau. */
+const history = computed(() =>
+  historyLines(selected.value?.history ?? []).map((passage) => ({ ...passage, cause: "" })),
 );
 
 function choose(path: string): void {
@@ -81,14 +71,10 @@ function setFilter(id: FailureFilter): void {
   dashboard.setFailures(props.projectId, { filter: id, selected: null });
 }
 
-function setCategory(id: string): void {
+function setCategory(category: FailureCategory): void {
   const row = selected.value;
   if (!row) return;
-  guard(() => dashboard.setCategory(props.projectId, row.path, id as FailureCategory));
-}
-
-function openTest(row: FailureRow): void {
-  guard(() => windows.openSelection({ kind: "test", projectId: props.projectId, path: row.path }));
+  guard(() => dashboard.setCategory(props.projectId, row.path, category));
 }
 
 /** Points de l'historique, du plus ancien au plus récent. */
@@ -162,51 +148,24 @@ function oldestFirst(row: FailureRow) {
       </div>
     </div>
 
-    <aside v-if="selected" class="page__side fail__detail" aria-labelledby="fail-detail-name">
-      <p class="fail__eyebrow">{{ failureHeading(selected) }}</p>
-      <h3 id="fail-detail-name" class="fail__detail-name">{{ selected.name }}</h3>
-      <dl class="fail__facts">
-        <div v-if="selected.step">
-          <dt>Étape</dt>
-          <dd>{{ selected.step }}</dd>
-        </div>
-        <div>
-          <dt>Cause</dt>
-          <dd>{{ selected.cause }}</dd>
-        </div>
-        <div v-if="selected.covers.length > 0">
-          <dt>Couvre</dt>
-          <dd>{{ selected.covers.join(" · ") }}</dd>
-        </div>
-        <div v-if="selected.endpoint">
-          <dt>Endpoint</dt>
-          <dd>{{ selected.endpoint }}</dd>
-        </div>
-      </dl>
-      <h4 class="page__part">Historique dans la campagne</h4>
-      <ul class="fail__history">
-        <li v-for="h in selected.history" :key="h.number">
-          <span class="fail__mark" :class="`fail__mark--${h.outcome ?? 'none'}`" aria-hidden="true">
-            {{ outcomeMark(h.outcome) }}
-          </span>
-          <span class="fail__id">E{{ h.number }}</span>
-          <span>{{ dayTime(h.started) }}</span>
-          <span class="fail__muted">
-            {{ h.outcome ? OUTCOME_LABELS[h.outcome] : "non joué" }} ·
-            {{ durationText(h.durationMs) }}
-          </span>
-        </li>
-      </ul>
+    <aside v-if="selected" class="page__side" :aria-labelledby="titleId">
+      <div>
+        <h3 :id="titleId" class="fail__title">{{ selected.name }}</h3>
+        <p class="fail__state">
+          <span aria-hidden="true">✕ </span>{{ evolutionLabel(selected.evolution) }}
+        </p>
+      </div>
+      <TestDetail
+        :project-id="projectId"
+        :cause="selected"
+        :failure="selected"
+        :covers="selected.covers"
+        :history="history"
+        history-title="Historique dans la campagne"
+        @category="setCategory"
+      />
       <div class="fail__actions">
-        <BaseButton @click="openTest(selected)">Ouvrir le test</BaseButton>
-        <MenuButton label="Changer la catégorie" :items="categoryItems" @select="setCategory" />
-        <BaseButton
-          v-if="selected.anomaly"
-          variant="link"
-          @click="guard(() => anomalies.openAnomaly(projectId, selected!.anomaly!))"
-        >
-          Voir {{ selected.anomaly }}
-        </BaseButton>
+        <TestDetailActions :project-id="projectId" :path="selected.path" :failure="selected" />
       </div>
     </aside>
   </div>
@@ -305,55 +264,18 @@ function oldestFirst(row: FailureRow) {
   background-color: var(--color-danger-soft);
 }
 
-.fail__eyebrow {
-  margin: 0;
-  font-size: var(--text-small);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--color-muted);
-}
-
-.fail__detail-name {
+.fail__title {
   margin: 0;
   font-size: var(--text-body-large);
   font-weight: 600;
-}
-
-.fail__facts {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0;
-}
-
-.fail__facts div {
-  display: grid;
-  grid-template-columns: 5rem 1fr;
-  gap: 0.5rem;
-}
-
-.fail__facts dt {
-  color: var(--color-muted);
-}
-
-.fail__facts dd {
-  margin: 0;
   overflow-wrap: anywhere;
 }
 
-.fail__history {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.fail__history li {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.fail__state {
+  margin: 0.125rem 0 0;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-danger);
 }
 
 .fail__actions {

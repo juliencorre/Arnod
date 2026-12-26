@@ -11,7 +11,9 @@ import { computed, onMounted, ref } from "vue";
 
 import SectionHeading from "@/components/ui/SectionHeading.vue";
 import { useGuard } from "@/composables/useGuard";
-import { childFolders, folderName, parentFolder } from "@/lib/requirements";
+import { useRequirementDrop } from "@/composables/useRequirementDrop";
+import { startRequirementDrag } from "@/lib/requirementDrag";
+import { childFolders, folderName } from "@/lib/requirements";
 import { useRequirementsStore } from "@/stores/requirements";
 import type { RequirementRow } from "@/types/ipc";
 
@@ -62,34 +64,7 @@ function toggle(path: string): void {
 
 // --- Glisser une exigence ou un dossier sur un dossier ---------------------------------
 
-const DRAG = "application/x-arnod-exigence";
-const over = ref<string | null>(null);
-
-function onDragStart(event: DragEvent, payload: string): void {
-  event.dataTransfer?.setData(DRAG, payload);
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-}
-
-function onDragOver(event: DragEvent, folder: string): void {
-  if (!event.dataTransfer?.types.includes(DRAG)) return;
-  event.preventDefault();
-  over.value = folder;
-}
-
-function onDrop(event: DragEvent, folder: string): void {
-  over.value = null;
-  const payload = event.dataTransfer?.getData(DRAG) ?? "";
-  if (payload === "") return;
-  event.preventDefault();
-  if (payload.startsWith("dossier:")) {
-    const from = payload.slice("dossier:".length);
-    if (from === folder || parentFolder(from) === folder) return;
-    guard(() => requirements.moveFolder(props.projectId, from, folder));
-  } else {
-    if (requirements.row(props.projectId, payload)?.folder === folder) return;
-    guard(() => requirements.move(props.projectId, payload, folder));
-  }
-}
+const { over, onDragOver, onDragLeave, onDrop } = useRequirementDrop(() => props.projectId);
 
 function openNew(): void {
   expanded.value = true;
@@ -131,7 +106,7 @@ function openNew(): void {
           @click="guard(() => requirements.openList(projectId, '', true))"
           @dblclick="guard(() => requirements.openList(projectId, ''))"
           @dragover="onDragOver($event, '')"
-          @dragleave="over = null"
+          @dragleave="onDragLeave"
           @drop="onDrop($event, '')"
         >
           <span class="reqs__name">Toutes les exigences</span>
@@ -171,9 +146,11 @@ function openNew(): void {
             draggable="true"
             @click="guard(() => requirements.openList(projectId, line.path, true))"
             @dblclick="guard(() => requirements.openList(projectId, line.path))"
-            @dragstart="onDragStart($event, `dossier:${line.path}`)"
+            @dragstart="
+              startRequirementDrag($event, { kind: 'folder', projectId, path: line.path })
+            "
             @dragover="onDragOver($event, line.path)"
-            @dragleave="over = null"
+            @dragleave="onDragLeave"
             @drop="onDrop($event, line.path)"
           >
             <span class="reqs__name">{{ folderName(line.path) }}</span>
@@ -188,7 +165,14 @@ function openNew(): void {
           :title="line.row.title"
           @click="guard(() => requirements.openRequirement(projectId, line.row.id, true))"
           @dblclick="guard(() => requirements.openRequirement(projectId, line.row.id))"
-          @dragstart="onDragStart($event, line.row.id)"
+          @dragstart="
+            startRequirementDrag($event, {
+              kind: 'requirement',
+              projectId,
+              id: line.row.id,
+              folder: line.row.folder,
+            })
+          "
         >
           <span class="reqs__id">{{ line.row.id }}</span>
           <span class="reqs__name">{{ line.row.title }}</span>

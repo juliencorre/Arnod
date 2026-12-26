@@ -178,7 +178,7 @@ function obtained(r: ExitCriterionResult): string {
                 <td>{{ thresholdText(c.kind, c.threshold) }}{{ c.adjusted ? " (ajusté)" : "" }}</td>
                 <td class="pv__strong">{{ obtained(c) }}</td>
                 <td :class="c.met ? 'pv__ok' : 'pv__ko'">
-                  <span aria-hidden="true">{{ c.met ? "✓" : "✗" }}</span>
+                  <span aria-hidden="true">{{ c.met ? "✓" : "✕" }}</span>
                   <span class="visually-hidden">{{ c.met ? "atteint" : "non atteint" }}</span>
                 </td>
               </tr>

@@ -3,7 +3,8 @@
  * Une action et ses variantes (docs/plan-meme-barre.md, MB9 ; « + Variable ▾ » de 3.3-a, « + Étape ▾ »
  * de 4.2-a) : un clic sur son nom fait la plus courante, « ▾ » propose les autres. Les variantes sont
  * les entrées d'un menu (`items`), ou un choix propre à la page (emplacement `picker`), qu'elle ouvre
- * et referme elle-même (`picking`).
+ * et referme elle-même (`picking`). Au pied d'une fenêtre, l'action envoie son formulaire (`form`) :
+ * Entrée dans un champ la fait aussi.
  */
 import { useTemplateRef } from "vue";
 
@@ -20,8 +21,11 @@ withDefaults(
     variant?: "primary" | "secondary";
     /** Le choix de l'emplacement `picker` est ouvert. */
     picking?: boolean;
+    /** Formulaire que l'action envoie ; `press` n'est alors pas émis. */
+    form?: string;
+    disabled?: boolean;
   }>(),
-  { items: () => [], variant: "secondary", picking: false },
+  { items: () => [], variant: "secondary", picking: false, form: undefined, disabled: false },
 );
 const emit = defineEmits<{ press: []; select: [id: string]; pick: [] }>();
 defineSlots<{ picker?(): unknown }>();
@@ -37,13 +41,28 @@ defineExpose({
 
 <template>
   <span class="split">
-    <BaseButton :variant="variant" class="split__main" @click="emit('press')">{{
-      label
-    }}</BaseButton>
+    <BaseButton
+      v-if="form !== undefined"
+      type="submit"
+      :form="form"
+      :variant="variant"
+      :disabled="disabled"
+      class="split__main"
+      >{{ label }}</BaseButton
+    >
+    <BaseButton
+      v-else
+      :variant="variant"
+      :disabled="disabled"
+      class="split__main"
+      @click="emit('press')"
+      >{{ label }}</BaseButton
+    >
     <template v-if="$slots.picker">
       <BaseButton
         ref="caret"
         :variant="variant"
+        :disabled="disabled"
         class="split__other"
         :aria-label="other"
         :title="other"
@@ -60,6 +79,7 @@ defineExpose({
         <BaseButton
           v-bind="attrs"
           :variant="variant"
+          :disabled="disabled"
           class="split__other"
           :aria-label="other"
           :title="other"
@@ -90,19 +110,9 @@ defineExpose({
   font-size: var(--text-caption);
 }
 
-/* Un trait sépare les deux moitiés : en contour, c'est le bord de l'action ; en plein, il se trace ici. */
-.split__other.button--primary {
-  position: relative;
-}
-
-.split__other.button--primary::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 1px;
-  background: color-mix(in srgb, currentColor 35%, transparent);
-  content: "";
+/* Un trait sépare les deux moitiés : le bord droit de l'action, teinté quand elle est pleine. */
+.split__main.button--primary {
+  border-right-color: color-mix(in srgb, currentColor 35%, transparent);
 }
 
 /* Les deux moitiés forment un seul bouton : aucune ne se réduit seule sous le doigt. */

@@ -633,8 +633,10 @@ const welcome = computed(
         <RequirementsTab
           v-else-if="activeTab.content.kind === 'requirements'"
           :key="activeTab.id"
+          :tab-id="activeTab.id"
           :project-id="activeTab.content.projectId"
           :folder="activeTab.content.folder"
+          :step="activeTab.step ?? null"
         />
         <ValidationTab
           v-else-if="activeTab.content.kind === 'validation'"
@@ -645,9 +647,11 @@ const welcome = computed(
         <CampaignTab
           v-else-if="activeTab.content.kind === 'campaign'"
           :key="activeTab.id"
+          :tab-id="activeTab.id"
           :project-id="activeTab.content.projectId"
           :version="activeTab.content.version"
           :campaign-id="activeTab.content.id"
+          :step="activeTab.step ?? null"
         />
         <PlanTab
           v-else-if="activeTab.content.kind === 'testPlan'"
@@ -658,9 +662,11 @@ const welcome = computed(
         <AnomaliesTab
           v-else-if="activeTab.content.kind === 'anomalies'"
           :key="activeTab.id"
+          :tab-id="activeTab.id"
           :project-id="activeTab.content.projectId"
           :version="activeTab.content.version"
           :environment="activeTab.content.environment"
+          :step="activeTab.step ?? null"
         />
         <AnomalyTab
           v-else-if="activeTab.content.kind === 'anomaly'"

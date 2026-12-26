@@ -92,12 +92,7 @@ function onMenu(id: string): void {
 }
 
 function newCampaign(): void {
-  campaigns.dialog = {
-    kind: "newCampaign",
-    projectId: props.projectId,
-    version: props.version,
-    plan: null,
-  };
+  guard(() => campaigns.startCampaign(props.projectId, { version: props.version }));
 }
 
 function decide(): void {

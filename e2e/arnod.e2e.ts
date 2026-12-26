@@ -396,12 +396,15 @@ async function chooseInTestMenu(label: string): Promise<void> {
   await clickText('.test__bar [role^="menuitem"]', label);
 }
 
-/** Choisit `label` dans le « ⋯ » de la barre de la page `page` (« .ano »), une fois affichée. */
+/**
+ * Choisit `label` dans le « ⋯ » de la barre de la page `page` (« .ano »), une fois affichée. Une page
+ * en liste et détail a deux barres : c'est la sienne, pas celle de l'élément montré.
+ */
 async function chooseInPageMenu(page: string, label: string): Promise<void> {
-  const more = browser.$(`main ${page} .page-bar__more`);
-  await more.waitForDisplayed({ timeout: 15_000 });
-  await more.click();
-  await clickText(`main ${page} .page-bar [role^="menuitem"]`, label);
+  const bar = `main ${page} > .page-bar`;
+  await browser.$(`${bar} .page-bar__more`).waitForDisplayed({ timeout: 15_000 });
+  await browser.$(`${bar} .page-bar__more`).click();
+  await clickText(`${bar} [role^="menuitem"]`, label);
 }
 
 /** Choisit `label` dans le « ⋯ » de la barre du contrat ouvert, une fois le contrat lu. */
@@ -411,18 +414,28 @@ async function chooseInContractMenu(label: string): Promise<void> {
   await clickText('.contract-bar [role^="menuitem"]', label);
 }
 
-/** Choisit le produit `name` dans le filtre du référentiel des exigences (le premier par défaut). */
+/** Choisit `label` dans le sous-menu `group` de « Filtrer ▾ », en tête de la liste de la page. */
+async function filterBy(group: string, label: string): Promise<void> {
+  await browser.$("main .list-filter__button").waitForDisplayed({ timeout: 10_000 });
+  await browser.$("main .list-filter__button").click();
+  await clickText('main .list-filter [role="menuitem"]', group);
+  await clickText('main .list-filter .menu__list--sub [role="menuitemradio"]', label);
+}
+
+/** Produit `name` du référentiel des exigences : il se choisit parce que ce projet en a plusieurs. */
 async function chooseRequirementProduct(name: string): Promise<void> {
-  await browser.$("main .reqtab__filters").waitForDisplayed({ timeout: 10_000 });
-  await browser.execute((label) => {
-    const select = document.querySelector<HTMLSelectElement>("main .reqtab__filters select");
-    // Un seul produit : rien à choisir.
-    if (!select) return;
-    const option = Array.from(select.options).find((o) => o.text === label);
-    if (!option) throw new Error(`produit « ${label} » introuvable dans le filtre`);
-    select.selectedIndex = option.index;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  }, name);
+  await filterBy("Produit", name);
+}
+
+/** Choisit la ligne `id` dans la liste de la page : son détail s'affiche à côté. */
+async function chooseItem(id: string): Promise<void> {
+  const row = browser.$(`main .page__list [data-item="${id}"]`);
+  await row.waitForDisplayed({ timeout: 15_000, timeoutMsg: `ligne ${id} attendue` });
+  await row.click();
+  await browser.waitUntil(
+    async () => (await browser.$("main .page__detail .page-bar__code").getText()) === id,
+    { timeout: 10_000, timeoutMsg: `${id} attendue à droite de la liste` },
+  );
 }
 
 /** Délai du clic de `clickClosing`, laissé à WebDriver pour rendre sa réponse. */
@@ -3838,6 +3851,7 @@ describe("Accueil d'un projet (1.2-d, 1.2-d ter à 1.2-d septies)", () => {
     await waitForAny(entries, "menu « ⋯ » de l'accueil attendu");
     expect(await browser.$$(entries).map((entry) => entry.getText())).toEqual([
       "Dernier run",
+      "Nouvelle campagne…",
       "Ajouter un contrat…",
       "Importer…",
       "Nouvel environnement…",
@@ -3888,6 +3902,45 @@ describe("Accueil d'un projet (1.2-d, 1.2-d ter à 1.2-d septies)", () => {
     // Le contrat s'est ouvert dans un onglet à lui : l'accueil est toujours là.
     await showHome();
     await waitForLists({ Récents: [`${TEST} | Référentiel | à l'instant`] });
+  });
+
+  it("une première campagne se crée d'une seule fenêtre et part aussitôt ; « Annuler » retire tout (RE1, R1, 6.3-b)", async () => {
+    const products = path.join(project(), "recette", "produits.yml");
+    const validations = path.join(project(), "recette", "validations");
+    expect(existsSync(products)).toBe(false);
+    await browser.$(".home-bar__more").click();
+    await clickText('.home-bar [role="menuitem"]', "Nouvelle campagne…");
+    await browser.$("dialog[open] .new-campaign").waitForDisplayed({ timeout: 10_000 });
+    // Le curseur est dans « Produit » ; une première version est déjà proposée.
+    await browser.keys("Suivi clients");
+    await browser.waitUntil(
+      async () =>
+        (await browser.$("dialog[open] .new-campaign__hint").isExisting()) &&
+        (await browser.$("dialog[open] .new-campaign__hint").getText()) ===
+          "Le produit et sa version seront créés avec la campagne.",
+      { timeout: 10_000, timeoutMsg: "produit et version à créer attendus" },
+    );
+    expect(await textOf("dialog[open] .tests__line")).toContain("Tout le référentiel · 1 test");
+    await screenshot(browser, "v7-nouvelle-campagne");
+    await browser.keys("Enter");
+
+    await browser.waitUntil(
+      async () => (await textOf("main .camp .tests__name")) === "1 exécution",
+      {
+        timeout: 30_000,
+        timeoutMsg: "campagne créée, ouverte et jouée attendue",
+      },
+    );
+    expect(await textOf("main .camp .tests__rows .tests__name")).toBe(TEST);
+    expect(readFileSync(products, "utf8")).toContain("name: Suivi clients");
+    expect(readdirSync(validations)).toHaveLength(1);
+
+    await clickText(".toast__action", "Annuler");
+    await browser.waitUntil(() => !existsSync(products), {
+      timeout: 10_000,
+      timeoutMsg: "produit retiré avec la campagne attendu",
+    });
+    expect(existsSync(validations) ? readdirSync(validations) : []).toEqual([]);
   });
 });
 
@@ -6809,20 +6862,30 @@ describe("Version 7, lot B1 - Exigences (6.2-a à 6.2-b quater)", () => {
     await clickText("aside .reqs__row--all", "Toutes les exigences");
     await browser.waitUntil(
       () =>
-        browser.execute(() =>
-          Array.from(document.querySelectorAll("main .reqtab__row")).some(
-            (r) => r.textContent.includes("EX-PAI-001") && r.textContent.includes("Partielle"),
-          ),
+        browser.execute(
+          () =>
+            document
+              .querySelector('main .page__list [data-item="EX-PAI-001"]')
+              ?.textContent.includes("Partielle") === true,
         ),
       { timeout: 15_000, timeoutMsg: "exigence partiellement couverte attendue" },
     );
-    await screenshot(browser, "v7-exigences");
-    await clickText("main .reqtab__id", "EX-PAI-001");
-    await browser.waitUntil(
-      async () => (await browser.$("main .req .page-bar").getText()).includes("Partielle"),
-      { timeout: 10_000, timeoutMsg: "exigence ouverte attendue" },
-    );
+    // Sa fiche est à côté de la liste : critères, tests, cycle de vie (RE8).
+    await chooseItem("EX-PAI-001");
+    expect(await browser.$("main .req .page-bar").getText()).toContain("Partielle");
     expect(await browser.$("main .req__table").getText()).toContain("Payer");
+    await screenshot(browser, "v7-exigences");
+    // « Filtrer ▾ » : un critère posé se lit au-dessus de la liste (RE9).
+    await filterBy("Type", "Sécurité");
+    await browser.$("main .page__list [role=status]").waitForDisplayed({ timeout: 10_000 });
+    expect(await textOf("main .filter-chip__label")).toBe("Sécurité");
+    await screenshot(browser, "v7-exigences-filtre");
+    await clickHidden('main [aria-label="Retirer Sécurité du filtre"]');
+    await chooseItem("EX-PAI-001");
+    // Elle garde son onglet (R9), avec son dossier et sa description.
+    await chooseInPageMenu(".req", "Ouvrir dans un onglet");
+    await browser.$("main .page__list").waitForExist({ reverse: true, timeout: 10_000 });
+    expect(await textOf("main .req .page-bar__code")).toBe("EX-PAI-001");
     await screenshot(browser, "v7-exigence");
 
     // 6.2-b ter : un critère change, la règle change : fin en v2, remplaçante en Lot remboursement.
@@ -6923,11 +6986,7 @@ describe("Version 7, lot B2 - Liens, couverture et import (6.2-b quinquies à 6.
 
   it("crée un test depuis une exigence, déjà lié ; « Couvre » l'affiche (EX3, 6.2-b quinquies, 6.2-c)", async () => {
     await clickText("aside .reqs__row--all", "Toutes les exigences");
-    await clickText("main .reqtab__id", "EX-PAI-002");
-    await browser.waitUntil(
-      async () => (await browser.$("main .req .page-bar__code").getText()) === "EX-PAI-002",
-      { timeout: 10_000, timeoutMsg: "EX-PAI-002 ouverte attendue" },
-    );
+    await chooseItem("EX-PAI-002");
     await clickText("main .req__add", "+ Créer un test");
     await browser.$("dialog[open] #requirement-link-dialog").waitForDisplayed({ timeout: 10_000 });
     await browser.execute(() => {
@@ -6985,22 +7044,20 @@ describe("Version 7, lot B2 - Liens, couverture et import (6.2-b quinquies à 6.
     expect(existsSync(file)).toBe(true);
     expect(readFileSync(file, "utf8")).toContain("Suivi envoyé");
     await clickText("main .reqtab__mode", "Liste");
-    await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          Array.from(document.querySelectorAll("main .reqtab__row")).some((r) =>
-            r.textContent.includes("EX-LIV-001"),
-          ),
-        ),
-      { timeout: 15_000, timeoutMsg: "exigence importée attendue dans la liste" },
-    );
+    await chooseItem("EX-LIV-001");
+    expect(await browser.$("main .page__detail").getText()).toContain("Suivi envoyé");
+
+    // L'exigence choisie appartient à l'onglet : Arnod relancé la montre encore (RE12).
+    await restart();
+    await browser.$("main .page__detail .page-bar__code").waitForDisplayed({ timeout: 15_000 });
+    expect(await textOf("main .page__detail .page-bar__code")).toBe("EX-LIV-001");
   });
 });
 
 describe("Version 7, lot C1 - Validations et campagnes (6.3-0 à 6.3-f, 4.9-c)", () => {
   const project = () => path.join(sandbox.home, "arnod", "boutique-tests");
 
-  it("crée la validation d'une version puis une campagne choisie à la main (6.3-0, 6.3-b)", async () => {
+  it("crée la validation d'une version, puis une campagne choisie à la main (6.3-0, 6.3-b bis)", async () => {
     await restart();
     const expand = browser.$('aside button[aria-label="Déplier boutique-tests"]');
     if (await expand.isExisting()) await expand.click();
@@ -7027,7 +7084,10 @@ describe("Version 7, lot C1 - Validations et campagnes (6.3-0 à 6.3-f, 4.9-c)",
     const toggle = browser.$("aside section.camps .section-head__toggle");
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
     await browser.$("aside .camps__add").waitForDisplayed({ timeout: 10_000 });
-    await clickText("aside .camps__add", "+ Nouvelle validation");
+    // Une campagne crée sa validation au besoin ; seule, elle se crée sous « + » (RE1, R9).
+    expect(await browser.$("aside .camps__add").getText()).toBe("+ Nouvelle campagne");
+    await clickHidden("aside .camps__tool");
+    await clickText('aside .camps [role="menuitem"]', "Nouvelle validation…");
     await browser.$("dialog[open] #campaign-dialog").waitForDisplayed({ timeout: 10_000 });
     await browser.$("dialog[open] .cdlg__box").waitForDisplayed({ timeout: 10_000 });
     await screenshot(browser, "v7-nouvelle-validation");
@@ -7037,50 +7097,65 @@ describe("Version 7, lot C1 - Validations et campagnes (6.3-0 à 6.3-f, 4.9-c)",
     const validations = path.join(project(), "recette", "validations");
     expect(existsSync(validations)).toBe(true);
 
+    // Le produit et la version sont ceux de la validation d'où l'on part (RE2).
     await clickText("main .val .page-bar button", "+ Campagne");
-    await browser.$("dialog[open] #campaign-dialog").waitForDisplayed({ timeout: 10_000 });
-    await browser.execute(() => {
-      const name = document.querySelector<HTMLInputElement>("#campaign-dialog input[type='text']");
-      if (!name) throw new Error("nom de la campagne introuvable");
-      name.value = "Smoke";
-      name.dispatchEvent(new Event("input", { bubbles: true }));
-      const hand = document.querySelector<HTMLInputElement>(
-        "#campaign-dialog input[type='radio'][value='tests']",
-      );
-      if (!hand) throw new Error("« Choisir les tests à la main » introuvable");
-      hand.click();
-    });
-    await browser.$("dialog[open] .cdlg__tests").waitForDisplayed({ timeout: 10_000 });
-    await browser.execute(() => {
-      const box = document.querySelector<HTMLInputElement>(
-        "#campaign-dialog .cdlg__tests input[type='checkbox']",
-      );
-      if (!box) throw new Error("aucun test à choisir");
-      box.click();
-    });
-    await screenshot(browser, "v7-nouvelle-campagne");
-    await browser.$('dialog[open] button[type="submit"][form="campaign-dialog"]').click();
-    await browser.$("main .camp .page-bar__title").waitForDisplayed({ timeout: 15_000 });
-    expect(await textOf("main .camp .page-bar__title")).toBe("Campagne Smoke");
+    await browser.$("dialog[open] .new-campaign__place").waitForDisplayed({ timeout: 10_000 });
+    const place = await browser.execute(() =>
+      Array.from(
+        document.querySelectorAll<HTMLInputElement>("dialog[open] .new-campaign__place input"),
+        (field) => field.value,
+      ).join(" "),
+    );
+    expect(await textOf("main .val .page-bar__title")).toBe(`Validation de ${place}`);
+    await clickText("dialog[open] .tests button", "Choisir…");
+    await choose('dialog[open] .tests input[type="radio"][value="tests"]');
+    await clickText("dialog[open] .checks__test", "Payer");
+    await browser.waitUntil(
+      async () => (await browser.$$("dialog[open] .checks input:checked").length) === 1,
+      { timeout: 10_000, timeoutMsg: "un test coché attendu" },
+    );
+    await browser.$("dialog[open] .new-campaign > .new-campaign__field input").setValue("Smoke");
+    await screenshot(browser, "v7-nouvelle-campagne-tests");
+    await browser.$("dialog[open] .split__other").click();
+    await clickText('dialog[open] .split [role="menuitem"]', "Créer sans lancer");
+    const name = browser.$('main .camp [aria-label="Nom de la campagne"]');
+    await name.waitForDisplayed({ timeout: 15_000 });
+    expect(await name.getValue()).toBe("Smoke");
+    expect(await textOf("main .camp .tests__name")).toBe("Aucune exécution");
   });
 
-  it("lance la campagne sur l'environnement du projet, puis montre son compte rendu (6.3-c à 6.3-f)", async () => {
+  it("lance la campagne ; chaque test et ses passages se lisent dans sa page (RE5, RE6, 6.3-c à 6.3-d)", async () => {
     await clickText("main .camp .page-bar button", "▶ Lancer sur");
     const confirm = browser.$("main .camp__confirm");
     if (await confirm.isExisting())
       await clickText("main .camp__confirm button", "Lancer quand même");
     await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          Array.from(document.querySelectorAll("main .camp__execution")).some((e) =>
-            e.textContent.includes("Exécution 1"),
-          ),
-        ),
-      { timeout: 45_000, timeoutMsg: "exécution de la campagne attendue" },
+      async () => (await textOf("main .camp .tests__name")) === "1 exécution",
+      {
+        timeout: 45_000,
+        timeoutMsg: "exécution de la campagne attendue",
+      },
     );
-    expect(await browser.$("main .camp").getText()).toContain("Exécution 1");
+
+    const row = "main .camp .tests__rows [data-item]";
+    const played = await textOf(`${row} .tests__name`);
+    await browser.$(row).click();
+    await browser.$("main .page__detail .why__history").waitForDisplayed({ timeout: 10_000 });
+    expect(await textOf("main .page__detail .page-bar__title")).toBe(played);
+    expect(await textOf("main .page__detail .why__history .why__number")).toBe("E1");
     await screenshot(browser, "v7-campagne");
-    await chooseInPageMenu(".camp", "Compte rendu");
+
+    await clickText("main .camp__tests button", "Modifier");
+    await browser.$("main .played__checks").waitForDisplayed({ timeout: 10_000 });
+    await screenshot(browser, "v7-campagne-tests-joues");
+    await clickText("main .page__detail .page-bar button", "Terminé");
+
+    // « 1 exécution », en tête de la liste, mène au compte rendu.
+    await browser.$("main .camp .tests > .tests__row").click();
+    await browser.$("main .runs__list").waitForDisplayed({ timeout: 10_000 });
+    expect(await browser.$("main .runs__list").getText()).toContain("Exécution 1");
+    await screenshot(browser, "v7-campagne-executions");
+    await clickText("main .page__detail .page-bar button", "Compte rendu");
     await browser.$("main .report").waitForDisplayed({ timeout: 10_000 });
     expect(await browser.$("main .report .state-tag").getText()).not.toBe("");
     await screenshot(browser, "v7-compte-rendu");
@@ -7206,6 +7281,47 @@ describe("Version 7, lot D1 - Étapes manuelles (4.6-a à 4.6-c)", () => {
     );
     expect(await browser.$(".test .manual").isExisting()).toBe(false);
   });
+
+  it("dans une campagne, elle se répond à côté de la liste des tests, sans fenêtre (RE7, 6.3-f, 4.6-c)", async () => {
+    await browser.$("aside section.camps .camps__row--validation").waitForDisplayed();
+    await clickHidden("aside section.camps .camps__tool");
+    await clickText('aside .camps [role="menuitem"]', "Nouvelle campagne…");
+    await browser.$("dialog[open] .new-campaign").waitForDisplayed({ timeout: 10_000 });
+    await clickText("dialog[open] .tests button", "Choisir…");
+    await choose('dialog[open] .tests input[type="radio"][value="tests"]');
+    await browser.$("dialog[open] .checks").waitForDisplayed({ timeout: 10_000 });
+    await clickText("dialog[open] .checks__test", "Parcours manuel");
+    await browser.waitUntil(
+      async () => (await browser.$$("dialog[open] .checks input:checked").length) === 1,
+      { timeout: 10_000, timeoutMsg: "« Parcours manuel » coché attendu" },
+    );
+    await browser.$('dialog[open] button[type="submit"]').click();
+    const confirm = browser.$("main .camp__confirm");
+
+    // Le test attend : sa ligne le dit, et l'étape à jouer s'affiche dans le détail.
+    await browser.waitUntil(
+      async () => {
+        if (await confirm.isExisting())
+          await clickText("main .camp__confirm button", "Lancer quand même");
+        return browser.$("main .camp .page__detail .manual").isExisting();
+      },
+      { timeout: 30_000, timeoutMsg: "étape manuelle attendue dans la page de la campagne" },
+    );
+    expect(await textOf("main .camp .tests__rows [data-item]")).toContain(
+      "En attente de votre réponse",
+    );
+    expect(await textOf("main .camp .page-bar .fact")).toContain("Exécution 1");
+    expect(await browser.$("dialog[open]").isExisting()).toBe(false);
+    await screenshot(browser, "v7-campagne-en-cours");
+    await clickText("main .camp .manual button", "Réussi");
+    await browser.waitUntil(
+      async () => (await textOf("main .camp .tests__name")) === "1 exécution",
+      {
+        timeout: 30_000,
+        timeoutMsg: "exécution terminée après la réponse attendue",
+      },
+    );
+  });
 });
 
 describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
@@ -7292,13 +7408,25 @@ describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
     );
   });
 
-  it("range l'anomalie par version et environnement ; le tableau filtre par statut (6.4-b)", async () => {
+  it("range l'anomalie par version et environnement ; sa liste se filtre, son détail est à côté (6.4-b, b bis)", async () => {
     await browser.$("aside section.anoms").waitForDisplayed({ timeout: 10_000 });
     await clickText("aside .anoms__row", "Toutes les anomalies");
-    await browser.$("main .anl__table").waitForDisplayed({ timeout: 10_000 });
-    expect(await browser.$("main .anl__table").getText()).toContain("Créée");
+    await browser.$("main .anolist").waitForDisplayed({ timeout: 10_000 });
+    expect(await textOf("main .anolist")).toContain("Créée");
+    // La première se lit sans la choisir.
+    await browser.$("main .page__detail .anosheet").waitForDisplayed({ timeout: 10_000 });
+
+    await browser.$("main .list-filter__button").click();
+    await clickText('main .list-filter [role="menuitem"]', "Statut");
+    await browser.$("main .menu__list--sub").waitForDisplayed({ timeout: 10_000 });
+    await screenshot(browser, "v7-anomalies-filtre");
+    await clickText('main .menu__list--sub [role="menuitemradio"]', "Clôturées");
+    await browser.$("main .anolist").waitForExist({ reverse: true, timeout: 10_000 });
+    expect(await textOf("main .page__list [role=status]")).toContain("Aucune anomalie clôturée");
+    await clickHidden('main [aria-label="Retirer Clôturées du filtre"]');
+    await browser.$("main .anolist").waitForDisplayed({ timeout: 10_000 });
     await screenshot(browser, "v7-anomalies");
-    await clickHidden("main .anl__id");
+    await chooseInPageMenu(".ano", "Ouvrir dans un onglet");
     await browser.$("main .ano .state-tag").waitForDisplayed({ timeout: 10_000 });
   });
 
@@ -7306,13 +7434,14 @@ describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
     await clickText("main .ano .page-bar button", "Changer le statut");
     await clickText(".menu__item", "Corrigée · à vérifier");
     await browser.waitUntil(
-      async () => (await browser.$("main .ano__step--now").getText()) === "Corrigée · à vérifier",
+      async () =>
+        (await browser.$("main .anosheet__step--now").getText()) === "Corrigée · à vérifier",
       { timeout: 10_000, timeoutMsg: "statut « Corrigée · à vérifier » attendu" },
     );
     await screenshot(browser, "v7-anomalie-suivi");
 
     await clickText("main .ano .page-bar button", "Rejouer le test");
-    await browser.$("main .ano__failed").waitForDisplayed({ timeout: 30_000 });
+    await browser.$("main .anosheet__failed").waitForDisplayed({ timeout: 30_000 });
     expect(await browser.$("dialog[open] .closing").isExisting()).toBe(false);
     await screenshot(browser, "v7-anomalie-rejeu-echec");
 
@@ -7323,7 +7452,7 @@ describe("Version 7, lot E1 - Anomalies (6.4-a à 6.4-e)", () => {
     await screenshot(browser, "v7-anomalie-cloture");
     await clickText("dialog[open] button", "Clôturer l'anomalie");
     await browser.waitUntil(
-      async () => (await browser.$("main .ano__step--now").getText()) === "Clôturée",
+      async () => (await browser.$("main .anosheet__step--now").getText()) === "Clôturée",
       { timeout: 10_000, timeoutMsg: "anomalie clôturée attendue" },
     );
     const file = anomalyFiles()[0] ?? "";
@@ -7494,13 +7623,12 @@ describe("Version 7, lot E2 - Outil du fabricant (6.4-f, 6.4-c)", () => {
   });
 
   it("crée le ticket, envoie le statut, reprend le commentaire du fabricant (6.4-c, AN3)", async () => {
-    await choose('main .anl [aria-label="Statut des anomalies"] input[value="all"]');
-    await clickText("main .anl__id", "ANO-0900");
+    await chooseItem("ANO-0900");
     await chooseInPageMenu(".ano", "Créer le ticket dans Jira");
     await browser.waitUntil(
       async () =>
-        (await browser.$("main .ano__ticket").isExisting()) &&
-        (await browser.$("main .ano__ticket").getText()).includes("BOUT-1"),
+        (await browser.$("main .anosheet__ticket").isExisting()) &&
+        (await browser.$("main .anosheet__ticket").getText()).includes("BOUT-1"),
       { timeout: 15_000, timeoutMsg: "ticket BOUT-1 attendu" },
     );
     expect(jira.issues.get("BOUT-1")?.summary).toBe(
@@ -7524,7 +7652,7 @@ describe("Version 7, lot E2 - Outil du fabricant (6.4-f, 6.4-c)", () => {
     // alors inactif, le menu refermé puis repris jusqu'au commentaire du fabricant.
     await browser.waitUntil(
       async () => {
-        if ((await browser.$("main .ano__history").getText()).includes("Léa (fabricant)"))
+        if ((await browser.$("main .follow__history").getText()).includes("Léa (fabricant)"))
           return true;
         await browser.keys("Escape");
         await chooseInPageMenu(".ano", "Synchroniser");
@@ -7533,7 +7661,8 @@ describe("Version 7, lot E2 - Outil du fabricant (6.4-f, 6.4-c)", () => {
       { timeout: 15_000, timeoutMsg: "commentaire du fabricant attendu dans le suivi" },
     );
     await browser.waitUntil(
-      async () => (await browser.$("main .ano__step--now").getText()) === "Corrigée · à vérifier",
+      async () =>
+        (await browser.$("main .anosheet__step--now").getText()) === "Corrigée · à vérifier",
       { timeout: 10_000, timeoutMsg: "« Corrigée · à vérifier » repris de Jira attendu" },
     );
     await screenshot(browser, "v7-anomalie-ticket");
@@ -7709,8 +7838,8 @@ describe("Version 8, lot B - Tableau de bord (6.7-a, 6.7-b, 6.5-b bis, 6.7-d)", 
 
     await clickText("main .ver__link", "Voir les échecs");
     await browser.$("main .fail__row").waitForDisplayed({ timeout: 10_000 });
-    expect(await browser.$("main .fail__detail").getText()).toContain("Rembourser");
-    await clickText("main .menu-button", "Changer la catégorie");
+    expect(await browser.$("main .page__side").getText()).toContain("Rembourser");
+    await clickText("main .page__side .menu-button", "Défaut produit");
     await clickText('[role="menuitemradio"]', "Environnement");
     const file = path.join(runs(), "local-E2.yml");
     await browser.waitUntil(() => readFileSync(file, "utf8").includes("category: environment"), {
@@ -7795,20 +7924,7 @@ describe("Version 8, lot C - Analyse d'impact (6.6-a à 6.6-e)", () => {
     await browser.$("aside .reqs__row--all").waitForDisplayed({ timeout: 15_000 });
     await clickText("aside .reqs__row--all", "Toutes les exigences");
     await chooseRequirementProduct("Impact");
-    await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          Array.from(document.querySelectorAll("main .reqtab__id")).some((b) =>
-            b.textContent.includes("EX-IMP-001"),
-          ),
-        ),
-      { timeout: 10_000, timeoutMsg: "EX-IMP-001 attendue dans le référentiel" },
-    );
-    await clickText("main .reqtab__id", "EX-IMP-001");
-    await browser.waitUntil(
-      async () => (await browser.$("main .req .page-bar__code").getText()) === "EX-IMP-001",
-      { timeout: 10_000, timeoutMsg: "EX-IMP-001 ouverte attendue" },
-    );
+    await chooseItem("EX-IMP-001");
     await clickText("main .req .page-bar button", "Modifier");
     await browser.$("main .req__form").waitForDisplayed({ timeout: 10_000 });
     await browser.execute(() => {
@@ -8026,11 +8142,8 @@ describe("Version 9, lot A - Agent (4.10-a à 4.10-e)", () => {
     await browser.$("aside .reqs__row--all").waitForDisplayed({ timeout: 15_000 });
     await clickText("aside .reqs__row--all", "Toutes les exigences");
     await chooseRequirementProduct("Agent");
-    await waitText("main .reqtab__id", "EX-AGT-001", "EX-AGT-001 attendue dans le référentiel");
-    await clickText("main .reqtab__id", "EX-AGT-001");
-    await waitText("main .req .page-bar__code", "EX-AGT-001", "EX-AGT-001 ouverte attendue");
-    await clickText("main .req .page-bar button", "⋯");
-    await clickText('main .req [role="menuitem"]', "Générer des tests");
+    await chooseItem("EX-AGT-001");
+    await chooseInPageMenu(".req", "Générer des tests");
     await waitText("main .agt", "Commande vide refusée", "propositions par critère attendues");
     await screenshot(browser, "v9-agent-exigence");
     await clickText("main .agt .page-bar button", "Créer");

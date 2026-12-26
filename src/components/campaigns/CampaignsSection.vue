@@ -2,9 +2,9 @@
 /**
  * Section « Campagnes » d'un projet dans la barre latérale (6.3, V7 lot C1) : chaque validation
  * (produit et version métier), dépliée sur ses campagnes, puis les plans de test. Un clic ouvre la
- * validation (6.3-a), la campagne (6.3-c) ou le plan (6.3-e) ; « + » propose une nouvelle
- * validation (6.3-0) ou un plan. Dépliable comme toutes les sections (1.2-h) ; elle s'affiche dès
- * la première validation, ou depuis « Plus ».
+ * validation (6.3-a), la campagne (6.3-c) ou le plan (6.3-e) ; « + » propose d'abord une campagne
+ * (6.3-b), qui naît avec la validation qui lui manque. Dépliable comme toutes les sections (1.2-h) ;
+ * elle s'affiche dès la première validation, ou depuis « Plus ».
  */
 import { computed, onMounted, ref } from "vue";
 
@@ -38,18 +38,23 @@ onMounted(() => {
 });
 
 const items: MenuItem[] = [
+  { id: "campaign", label: "Nouvelle campagne…", hint: "Des tests joués pour une version" },
   { id: "validation", label: "Nouvelle validation…", hint: "Un produit dans une version métier" },
   { id: "plan", label: "Nouveau plan de test", hint: "Une sélection réutilisable, facultative" },
 ];
 
-function newValidation(): void {
+function newCampaign(): void {
   expanded.value = true;
-  campaigns.dialog = { kind: "newValidation", projectId: props.projectId, version: null };
+  guard(() => campaigns.startCampaign(props.projectId));
 }
 
 function onSelect(id: string): void {
-  if (id === "validation") newValidation();
-  else guard(() => campaigns.openPlan(props.projectId, null));
+  if (id === "campaign") newCampaign();
+  else if (id === "plan") guard(() => campaigns.openPlan(props.projectId, null));
+  else {
+    expanded.value = true;
+    campaigns.dialog = { kind: "newValidation", projectId: props.projectId, version: null };
+  }
 }
 
 function toggle(version: string): void {
@@ -58,8 +63,6 @@ function toggle(version: string): void {
   else next.add(version);
   folded.value = next;
 }
-
-defineExpose({ newValidation });
 </script>
 
 <template>
@@ -149,9 +152,7 @@ defineExpose({ newValidation });
         </button>
       </li>
       <li v-if="validations.length === 0">
-        <button type="button" class="camps__add" @click="newValidation">
-          + Nouvelle validation
-        </button>
+        <button type="button" class="camps__add" @click="newCampaign">+ Nouvelle campagne</button>
       </li>
     </ul>
   </section>

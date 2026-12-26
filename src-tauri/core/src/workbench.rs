@@ -367,6 +367,94 @@ pub struct RunTest {
     pub passed: usize,
     /// Étape qui a arrêté le test (R3).
     pub failed_step: Option<usize>,
+    /// Pourquoi il est en échec, dès qu'il l'est.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub failure: Option<TestFailure>,
+}
+
+/// Pourquoi un test est en échec (`docs/plan-recette-courte.md`, R4) : le run, la page d'une
+/// campagne et le tableau de bord lisent la même chose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TestFailure {
+    /// Étape fautive : son numéro et son nom ; absents si le test s'est arrêté sans elle.
+    pub step_number: Option<usize>,
+    pub step: Option<String>,
+    /// « headers.Location — en-tête absent », « Avant en échec ».
+    pub cause: String,
+}
+
+/// Longueur d'une cause d'échec, écrite dans l'exécution d'une campagne : assez pour un message
+/// d'Arnod en entier (serveur injoignable, sa raison et ce qu'il faut vérifier).
+const MAX_CAUSE: usize = 240;
+
+/// Première ligne d'un texte d'échec, coupée à [`MAX_CAUSE`] caractères.
+fn short(text: &str) -> String {
+    let line = text.lines().next().unwrap_or("").trim();
+    if line.chars().count() <= MAX_CAUSE {
+        line.to_owned()
+    } else {
+        let mut out: String = line.chars().take(MAX_CAUSE - 1).collect();
+        out.push('…');
+        out
+    }
+}
+
+/// Cause d'une ligne en échec : sa première assertion fausse, sinon son erreur.
+fn failure_cause(item: &RunItem) -> String {
+    let wrong = item
+        .assertions
+        .iter()
+        .find(|a| !a.passed && !a.ignored)
+        .filter(|_| item.status == ItemStatus::Failed);
+    let cause = match wrong {
+        Some(a) => {
+            let detail = a
+                .message
+                .clone()
+                .or_else(|| a.actual.clone().map(|v| format!("reçu {v}")))
+                .unwrap_or_else(|| "faux".to_owned());
+            if a.target.is_empty() {
+                detail
+            } else {
+                format!("{} — {detail}", a.target)
+            }
+        }
+        None => item.error.clone().unwrap_or_else(|| {
+            match (item.status, item.flow.kind) {
+                (ItemStatus::Failed, _) => "Étape en échec.",
+                (_, StepKind::Script) => "Script en erreur.",
+                _ => "Erreur dans le test.",
+            }
+            .to_owned()
+        }),
+    };
+    short(&cause)
+}
+
+/// Pourquoi un test est en échec : sa première ligne en échec, dans l'ordre joué ; sans elle, ce qui
+/// l'a arrêté (« Avant en échec », « Fin en échec »).
+fn test_failure(items: &[RunItem], path: &str, end: Option<&TestEnd>) -> TestFailure {
+    let line = items
+        .iter()
+        .filter(|i| i.test.as_deref() == Some(path))
+        .find(|i| matches!(i.status, ItemStatus::Failed | ItemStatus::Error));
+    line.map_or_else(
+        || TestFailure {
+            step_number: None,
+            step: None,
+            cause: end
+                .and_then(|e| e.reason.clone())
+                .unwrap_or_else(|| "Test en échec.".to_owned()),
+        },
+        |item| TestFailure {
+            step_number: item.step,
+            step: Some(item.name.clone()),
+            cause: failure_cause(item),
+        },
+    )
 }
 
 /// Verdict de chaque test d'un run, dans l'ordre (R4).
@@ -391,6 +479,7 @@ pub fn run_tests_with(items: &[RunItem], ends: &[TestEnd]) -> Vec<RunTest> {
                     steps: 0,
                     passed: 0,
                     failed_step: None,
+                    failure: None,
                 });
                 states.push(Vec::new());
                 tests.len() - 1
@@ -411,7 +500,11 @@ pub fn run_tests_with(items: &[RunItem], ends: &[TestEnd]) -> Vec<RunTest> {
     }
     for (test, state) in tests.iter_mut().zip(states) {
         let any = |status: ItemStatus| state.contains(&status);
-        if let Some(end) = ends.iter().find(|e| e.test == test.path) {
+        let end = ends.iter().find(|e| e.test == test.path);
+        if end.map_or(test.failed_step.is_some(), |e| !e.passed) {
+            test.failure = Some(test_failure(items, &test.path, end));
+        }
+        if let Some(end) = end {
             if let Some(failed) = &end.failed_step {
                 test.failed_step = items
                     .iter()

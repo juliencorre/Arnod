@@ -330,6 +330,12 @@ Réutiliser les composants de base plutôt que d'en écrire de nouveaux :
 - IconButton : `src/components/ui/IconButton.vue`
 - HelpButton : `src/components/ui/HelpButton.vue`
 - SearchInput : `src/components/ui/SearchInput.vue`
+- SuggestInput : `src/components/ui/SuggestInput.vue`
+- SuggestList : `src/components/ui/SuggestList.vue`
+- TagsField : `src/components/ui/TagsField.vue`
+- ItemRow : `src/components/ui/ItemRow.vue`
+- ListFilter : `src/components/ui/ListFilter.vue`
+- FilterChip : `src/components/ui/FilterChip.vue`
 - SegmentedControl : `src/components/ui/SegmentedControl.vue`
 - ChoiceGroup : `src/components/ui/ChoiceGroup.vue`
 - Menu : `src/components/ui/BaseMenu.vue`

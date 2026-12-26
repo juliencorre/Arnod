@@ -20,8 +20,8 @@ export interface PageBarProps {
   /** Identifiant du titre, pour `aria-labelledby` de la page. */
   titleId: string;
   title: string;
-  /** Par défaut `h2` ; `h1` pour une vue qui occupe toute la fenêtre. */
-  heading?: "h1" | "h2";
+  /** Par défaut `h2` ; `h1` pour une vue qui occupe toute la fenêtre, `h3` pour un détail. */
+  heading?: "h1" | "h2" | "h3";
   /** Le titre se renomme sur place : nom accessible du champ. */
   editable?: string;
   /** Infobulle du titre, si elle dit plus que lui. */
@@ -167,6 +167,72 @@ export interface SearchInputProps {
   /** Nom accessible, repris comme texte indicatif. */
   label: string;
   placeholder?: string;
+}
+
+/** Champ qui propose les noms connus (SuggestInput.vue). Texte par `v-model`, connu ou nouveau. */
+export interface SuggestInputProps {
+  modelValue: string;
+  /** Identifiant du champ, visé par son `<label for>`. */
+  id: string;
+  /** Ce que la liste contient, pour un lecteur d'écran (« Produits du projet »). */
+  listLabel: string;
+  names: readonly string[];
+  invalid?: boolean;
+  /** Identifiant du message écrit sous le champ. */
+  describedby?: string;
+}
+
+/** Champ d'étiquettes (TagsField.vue). Étiquettes choisies par `v-model`. */
+export interface TagsFieldProps {
+  modelValue: string[];
+  label: string;
+  /** Étiquettes à proposer, et combien d'éléments les portent. */
+  counts: readonly { tag: string; count: number }[];
+  /** Ce qui est compté : « test », « tests ». */
+  unit: readonly [one: string, many: string];
+  focused?: boolean;
+  invalid?: boolean;
+  describedby?: string;
+}
+
+/**
+ * Ligne d'une liste qui choisit ce que montre le détail (ItemRow.vue). Emplacements `end` (marque, au
+ * bord droit) et `under` (après la note).
+ */
+export interface ItemRowProps {
+  title: string;
+  /** Identifiant, sous le nom (« EX-PAI-012 »). */
+  code: string;
+  /** Après l'identifiant : un dossier, un statut. */
+  note?: string;
+  /** Le détail la montre. */
+  shown: boolean;
+  /** Elle ne s'applique plus : son nom est estompé. */
+  muted?: boolean;
+}
+
+/** Critère posé sur une liste (listFilter.ts). */
+export interface Criterion {
+  id: string;
+  label: string;
+}
+
+/**
+ * Filtre d'une liste (ListFilter.vue). Texte cherché par `v-model:text` ; événements `select` (une
+ * entrée du menu) et `remove` (un critère).
+ */
+export interface ListFilterProps {
+  /** Ce que filtre le bouton, à voix haute (« Filtrer les exigences »). */
+  label: string;
+  items: MenuItem[];
+  criteria: readonly Criterion[];
+  /** Nom du champ de recherche ; sans lui, la liste n'en a pas. */
+  search?: string;
+}
+
+/** Un critère posé et son × (FilterChip.vue). Événement `remove`. */
+export interface FilterChipProps {
+  label: string;
 }
 
 /** Segment d'un choix court (choice.ts). */

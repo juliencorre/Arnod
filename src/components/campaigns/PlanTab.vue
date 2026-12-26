@@ -87,13 +87,8 @@ function save(): void {
 }
 
 function useForCampaign(): void {
-  const first = campaigns.lists[props.projectId]?.validations[0]?.version ?? "";
-  campaigns.dialog = {
-    kind: "newCampaign",
-    projectId: props.projectId,
-    version: first,
-    plan: props.planId,
-  };
+  const plan = props.planId;
+  if (plan !== null) guard(() => campaigns.startCampaign(props.projectId, { plan }));
 }
 
 // --- Sélection ----------------------------------------------------------------------------------

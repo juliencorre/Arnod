@@ -198,6 +198,30 @@ fn ex3_le_dernier_resultat_d_un_test_est_son_verdict() {
 }
 
 #[test]
+fn re8_le_referentiel_dit_les_exigences_dont_un_test_echoue() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    setup(root);
+    tree::set_folder_tags_raw(root, TEST, &["exig:EX-CMD-002#C1".to_owned()]).unwrap();
+    let step = format!("{TEST}/creer.yml");
+    let failed = |statuses: &Statuses| -> Vec<String> {
+        req_view::view(root, statuses)
+            .requirements
+            .into_iter()
+            .filter(|r| r.failed)
+            .map(|r| r.id)
+            .collect()
+    };
+    assert!(failed(&Statuses::new()).is_empty());
+    assert!(failed(&played(&[(&step, true)]).published()).is_empty());
+    // Seule l'exigence que couvre le test en échec le dit.
+    assert_eq!(
+        failed(&played(&[(&step, false)]).published()),
+        ["EX-CMD-002"]
+    );
+}
+
+#[test]
 fn ex3_creer_un_test_depuis_un_critere() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

@@ -192,7 +192,7 @@ fn last_execution(
     environment: &str,
     problems: &mut Vec<String>,
 ) -> Result<Option<ExecutionRef>, CommandError> {
-    let known = camp_files::known_tests(root, products)?;
+    let known = camp_files::known_for(root, products, version)?;
     let plans = camp_files::plans(root, problems);
     let mut best: Option<ExecutionRef> = None;
     for (id, campaign) in &loaded.campaigns {

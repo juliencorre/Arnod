@@ -25,6 +25,7 @@ import type {
 } from "@/types/ipc";
 
 import { ensureVersion, type FakeRecette } from "./fakeRecette";
+import type { FakeRequirements } from "./fakeRequirements";
 import { runOf, type FakeWorkbench } from "./fakeWorkbench";
 
 export interface FakeAnomalies {
@@ -215,6 +216,23 @@ function get(c: FakeAnomalies, project: string, id: string): Anomaly {
   return store(c, project).get(id) ?? fail("notFound", `L'anomalie ${id} n'existe plus.`);
 }
 
+/** Anomalie ouverte, la plus récente, qui signale un test sur un environnement. */
+export function openAnomaly(
+  c: FakeAnomalies,
+  project: string,
+  version: string,
+  environment: string,
+  test: string,
+): { id: string; status: AnomalyStatus; endpoint: string | null } | null {
+  const found = [...store(c, project).values()]
+    .filter((a) => a.version === version && a.environment === environment && isOpen(a.status))
+    .sort((a, b) => b.id.localeCompare(a.id))
+    .find((a) => a.origin.test === test || a.origin.request.startsWith(`${test}/`));
+  return found
+    ? { id: found.id, status: found.status, endpoint: found.origin.endpoint ?? null }
+    : null;
+}
+
 function event(c: FakeAnomalies, kind: AnomalyEvent["kind"], text: string): AnomalyEvent {
   return { at: c.now, by: c.by, kind, text };
 }
@@ -272,13 +290,13 @@ function listView(c: FakeAnomalies, wb: FakeWorkbench, products: Product[], proj
   } satisfies AnomaliesView;
 }
 
-function view(products: Product[], a: Anomaly): AnomalyView {
+function viewOf(products: Product[], a: Anomaly, requirementTitle: string | null): AnomalyView {
   const found = versionOf(products, a.version);
   return {
     anomaly: structuredClone(a),
     productName: found?.product.name ?? a.product,
     versionNumber: found?.version.number ?? a.version,
-    requirementTitle: null,
+    requirementTitle,
     canClose: isOpen(a.status) && a.replay?.passed === true,
   };
 }
@@ -477,6 +495,7 @@ export function handleAnomalies(
   c: FakeAnomalies,
   recette: FakeRecette,
   wb: FakeWorkbench,
+  requirements: FakeRequirements,
   cmd: string,
   args: Record<string, unknown>,
 ): unknown {
@@ -484,11 +503,15 @@ export function handleAnomalies(
   const project = args.project as string;
   const products = recette.products[project] ?? [];
   const id = args.id as string;
+  const view = (a: Anomaly): AnomalyView => {
+    const cited = requirements.projects[project]?.entries.get(a.origin.requirement ?? "");
+    return viewOf(products, a, cited?.requirement.title ?? null);
+  };
   switch (cmd) {
     case "recette_anomalies":
       return listView(c, wb, products, project);
     case "recette_anomaly":
-      return view(products, get(c, project, id));
+      return view(get(c, project, id));
     case "recette_anomaly_proposal":
       return propose(c, wb, recette, project, args.path as string);
     case "recette_anomaly_create": {
@@ -506,19 +529,19 @@ export function handleAnomalies(
           `${a.id} est « ${LABELS[a.status]} » : créez une nouvelle anomalie.`,
         );
       a.history.push(event(c, "occurrence", ""));
-      return view(products, a);
+      return view(a);
     }
     case "recette_anomaly_status": {
       const a = get(c, project, id);
       setStatus(c, a, args.change as AnomalyStatusChange);
-      return view(products, a);
+      return view(a);
     }
     case "recette_anomaly_comment": {
       const a = get(c, project, id);
       const text = (args.text as string).trim();
       if (text === "") fail("invalidRequest", "Le commentaire est vide.");
       a.history.push(event(c, "comment", text));
-      return view(products, a);
+      return view(a);
     }
     case "recette_anomaly_close": {
       const a = get(c, project, id);
@@ -536,7 +559,7 @@ export function handleAnomalies(
         ),
         status: "closed",
       });
-      return view(products, a);
+      return view(a);
     }
     case "recette_anomaly_attachment": {
       const a = get(c, project, id);
@@ -584,13 +607,13 @@ export function handleAnomalies(
         comments: [],
         syncedAt: c.now,
       };
-      return view(products, a);
+      return view(a);
     }
     case "recette_anomaly_sync": {
       const config = linked(c, project);
       const a = get(c, project, id);
       syncTicket(c, config, a);
-      return view(products, a);
+      return view(a);
     }
     case "recette_anomaly_ticket_open": {
       const a = get(c, project, id);

@@ -8,16 +8,20 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 
 import { events, IpcError, ipc } from "@/lib/ipc";
+import { useRecetteStore } from "@/stores/recette";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type {
+  CampaignDraft,
   CampaignEdit,
+  CampaignProposal,
   CampaignReport,
   CampaignView,
   CampaignsChange,
   ContentRef,
-  NewCampaign,
+  FailureCategory,
+  FailureRow,
   PlanView,
   ProjectChange,
   TestPlanDraft,
@@ -29,7 +33,8 @@ import type {
 /** Fenêtre ouverte depuis un menu ou un bouton. */
 export type CampaignDialog =
   | { kind: "newValidation"; projectId: string; version: string | null }
-  | { kind: "newCampaign"; projectId: string; version: string; plan: string | null }
+  /** `version`, `plan` : d'où elle a été ouverte ; absents, le cœur propose. */
+  | { kind: "newCampaign"; projectId: string; version: string | null; plan: string | null }
   | { kind: "deleteValidation"; projectId: string; version: string }
   | { kind: "deleteCampaign"; projectId: string; version: string; id: string };
 
@@ -42,10 +47,14 @@ export const campaignKey = (projectId: string, version: string, id: string): str
   `${projectId}::${version}::${id}`;
 const validationKey = (projectId: string, version: string): string => `${projectId}::${version}`;
 const planKey = (projectId: string, id: string): string => `${projectId}::${id}`;
+/** Le même registre, sans une de ses entrées. */
+const without = <T>(record: Record<string, T>, key: string): Record<string, T> =>
+  Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 
 export const useCampaignsStore = defineStore("campaigns", () => {
   const toasts = useToastStore();
   const windows = useWindowsStore();
+  const recette = useRecetteStore();
   /** Section « Campagnes » lue, par projet. */
   const lists = ref<Record<string, ValidationsView>>({});
   /** Validations ouvertes. */
@@ -157,6 +166,11 @@ export const useCampaignsStore = defineStore("campaigns", () => {
     id: string,
   ): Promise<CampaignView> {
     const key = campaignKey(projectId, version, id);
+    const launched = live.value[key];
+    const run = useWorkbenchStore().runs[projectId];
+    // Run fini, ou remplacé par un autre : la campagne lue ensuite contient son exécution, si elle a
+    // pu être écrite.
+    const over = launched !== undefined && (run?.id !== launched.runId || run.finished);
     const view = await ipc.recetteCampaign(
       projectId,
       version,
@@ -164,6 +178,7 @@ export const useCampaignsStore = defineStore("campaigns", () => {
       environmentOf(projectId, version, id),
     );
     campaigns.value[key] = view;
+    if (over && live.value[key]?.runId === launched.runId) live.value = without(live.value, key);
     if (key in reports.value) await loadReport(projectId, version, id);
     return view;
   }
@@ -178,8 +193,7 @@ export const useCampaignsStore = defineStore("campaigns", () => {
   }
 
   function closeReport(projectId: string, version: string, id: string): void {
-    const key = campaignKey(projectId, version, id);
-    reports.value = Object.fromEntries(Object.entries(reports.value).filter(([k]) => k !== key));
+    reports.value = without(reports.value, campaignKey(projectId, version, id));
   }
 
   async function loadPlan(projectId: string, id: string): Promise<PlanView> {
@@ -204,15 +218,13 @@ export const useCampaignsStore = defineStore("campaigns", () => {
 
   /** Relit ce qui est ouvert pour ce projet. */
   async function refresh(projectId: string): Promise<void> {
-    const drop = <T>(record: Record<string, T>, key: string): Record<string, T> =>
-      Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
     const mine = (key: string) => key.startsWith(`${projectId}::`);
     await Promise.all([
       ...Object.keys(validations.value)
         .filter(mine)
         .map((key) =>
           loadValidation(projectId, key.slice(projectId.length + 2)).catch(() => {
-            validations.value = drop(validations.value, key);
+            validations.value = without(validations.value, key);
           }),
         ),
       ...Object.keys(campaigns.value)
@@ -220,14 +232,14 @@ export const useCampaignsStore = defineStore("campaigns", () => {
         .map((key) => {
           const [, version = "", id = ""] = key.split("::");
           return loadCampaign(projectId, version, id).catch(() => {
-            campaigns.value = drop(campaigns.value, key);
+            campaigns.value = without(campaigns.value, key);
           });
         }),
       ...Object.keys(plans.value)
         .filter(mine)
         .map((key) =>
           loadPlan(projectId, key.slice(projectId.length + 2)).catch(() => {
-            plans.value = drop(plans.value, key);
+            plans.value = without(plans.value, key);
           }),
         ),
     ]);
@@ -297,33 +309,74 @@ export const useCampaignsStore = defineStore("campaigns", () => {
   // --- Campagnes -----------------------------------------------------------------------------
 
   /**
-   * « Nouvelle campagne… » de l'accueil du projet (docs/plan-accueil-du-projet.md, PA2) : dans la
-   * validation de la version en cours, sinon dans la dernière ; sans validation, elle se crée
-   * d'abord.
+   * « Nouvelle campagne… » (docs/plan-recette-courte.md, RE1) : une seule fenêtre, ouverte une fois lu
+   * ce qu'elle propose. `from` : la validation ou le plan d'où elle est demandée.
    */
-  async function startCampaign(projectId: string): Promise<void> {
-    const known = (lists.value[projectId] ?? (await load(projectId))).validations;
-    const target = known.find((v) => v.state === "inProgress") ?? known.at(-1);
-    dialog.value = target
-      ? { kind: "newCampaign", projectId, version: target.version, plan: null }
-      : { kind: "newValidation", projectId, version: null };
+  async function startCampaign(
+    projectId: string,
+    from: { version?: string; plan?: string } = {},
+  ): Promise<void> {
+    await Promise.all([
+      load(projectId),
+      recette.load(projectId),
+      useWorkbenchStore().loadProject(projectId),
+    ]);
+    dialog.value = {
+      kind: "newCampaign",
+      projectId,
+      version: from.version ?? null,
+      plan: from.plan ?? null,
+    };
   }
 
-  async function createCampaign(
+  function campaignProposal(projectId: string, draft: CampaignDraft): Promise<CampaignProposal> {
+    return ipc.recetteCampaignProposal(projectId, draft);
+  }
+
+  /**
+   * Crée la campagne et ce qui lui manque (R1), l'ouvre, puis la lance si `draft.launch` le dit. Un
+   * lancement refusé laisse la campagne créée : il se reprend dans sa page.
+   */
+  async function createCampaign(projectId: string, draft: CampaignDraft): Promise<void> {
+    const change = await ipc.recetteCampaignCreate(projectId, draft);
+    const version = change.version ?? "";
+    const id = change.id ?? "";
+    await Promise.all([apply(projectId, change), recette.load(projectId)]);
+    await openCampaign(projectId, version, id);
+    toasts.show(`Campagne « ${campaignName(projectId, version, id)} » créée.`, {
+      action: { label: "Annuler", run: () => undoCreation(projectId, version, id, change.undo) },
+    });
+    if (draft.launch === null) return;
+    try {
+      await launch(projectId, version, id);
+    } catch (caught) {
+      toasts.showError(caught);
+    }
+  }
+
+  /** « Annuler » d'une création : son exécution s'arrête, ce qui est né avec elle s'en va. */
+  async function undoCreation(
     projectId: string,
     version: string,
-    campaign: NewCampaign,
-    launchNow = false,
-  ): Promise<string> {
-    const change = await apply(
-      projectId,
-      await ipc.recetteCampaignCreate(projectId, version, campaign),
+    id: string,
+    token: string | null,
+  ): Promise<void> {
+    if (token === null) return;
+    const workbench = useWorkbenchStore();
+    const started = liveOf(projectId, version, id);
+    const change = await ipc.recetteCampaignUndo(projectId, token);
+    if (started !== null && workbench.runs[projectId]?.id === started.runId)
+      await workbench.cancelRun(projectId);
+    live.value = without(live.value, campaignKey(projectId, version, id));
+    const kept = change.view.validations.some((v) => v.version === version);
+    await closeWhere(
+      (c) =>
+        (c.kind === "campaign" || (c.kind === "validation" && !kept)) &&
+        c.projectId === projectId &&
+        c.version === version &&
+        (c.kind === "validation" || c.id === id),
     );
-    const id = change.id ?? "";
-    await openCampaign(projectId, version, id);
-    if (launchNow) await launch(projectId, version, id);
-    else toasts.show(`Campagne « ${campaignName(projectId, version, id)} » créée.`);
-    return id;
+    await Promise.all([apply(projectId, change), recette.load(projectId)]);
   }
 
   async function edit(
@@ -333,6 +386,26 @@ export const useCampaignsStore = defineStore("campaigns", () => {
     changes: CampaignEdit,
   ): Promise<void> {
     await apply(projectId, await ipc.recetteCampaignEdit(projectId, version, id, changes));
+  }
+
+  /** « Défaut produit ▾ » du détail d'un test (6.3-c) : gardée dans l'exécution qui a échoué. */
+  async function setCategory(
+    projectId: string,
+    version: string,
+    id: string,
+    failure: Pick<FailureRow, "path" | "number">,
+    category: FailureCategory,
+  ): Promise<void> {
+    await ipc.recetteFailureCategory(
+      projectId,
+      version,
+      id,
+      environmentOf(projectId, version, id),
+      failure.number,
+      failure.path,
+      category,
+    );
+    await loadCampaign(projectId, version, id);
   }
 
   async function removeCampaign(projectId: string, version: string, id: string): Promise<void> {
@@ -358,7 +431,7 @@ export const useCampaignsStore = defineStore("campaigns", () => {
   ): Promise<void> {
     const workbench = useWorkbenchStore();
     const environment = workbench.activeEnvironment(projectId);
-    if (environment === null) {
+    if (!environment) {
       toasts.show("Choisissez un environnement pour le projet avant de lancer la campagne.");
       return;
     }
@@ -489,8 +562,10 @@ export const useCampaignsStore = defineStore("campaigns", () => {
     createValidation,
     removeValidation,
     startCampaign,
+    campaignProposal,
     createCampaign,
     edit,
+    setCategory,
     removeCampaign,
     launch,
     confirmLaunch,
