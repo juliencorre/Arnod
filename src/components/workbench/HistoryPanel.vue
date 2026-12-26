@@ -294,7 +294,7 @@ const PARTS: readonly { id: Part; label: string }[] = [
 }
 
 .history__item--open {
-  background-color: var(--color-bg);
+  background-color: var(--color-surface);
 }
 
 /* Date, code, durée, assertions, environnement : les mêmes colonnes sur toutes les lignes. */

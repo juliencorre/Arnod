@@ -1304,6 +1304,10 @@ input[type="search"]::-webkit-search-decoration {
   stroke-linejoin: round;
 }
 
+.icon-button--edge {
+  margin-right: -0.375rem;
+}
+
 /* Ce qu'elle ouvre est montré : l'état reste visible. */
 .icon-button--on {
   color: var(--color-link);

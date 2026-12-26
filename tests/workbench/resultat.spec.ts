@@ -56,7 +56,6 @@ describe("onglets de la réponse (R3, R6, RA6)", () => {
   it("« ⋯ » : la place de la réponse, avec son raccourci ; rien dans sa fenêtre (1.4-j, RA12)", () => {
     expect(placementItems("right", "Ctrl+J").map((i) => [i.label, i.shortcut])).toEqual([
       ["Mettre la réponse dessous", "Ctrl+J"],
-      ["Ouvrir la réponse dans une fenêtre", undefined],
     ]);
     expect(placementItems("below", undefined)[0]?.label).toBe("Mettre la réponse à côté");
     expect(placementItems(undefined, "Ctrl+J")).toEqual([]);

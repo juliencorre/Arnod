@@ -75,7 +75,7 @@ watch(
 </template>
 
 <style scoped>
-/* La réponse remplit la fenêtre et défile dans son volet ; mêmes marges que l'onglet d'une requête. */
+/* La réponse remplit la fenêtre et défile dans son volet ; mêmes marges et même fond que l'onglet d'une requête. */
 .result-tab {
   display: flex;
   flex: 1;
@@ -83,7 +83,7 @@ watch(
   min-width: 0;
   min-height: 0;
   padding: 0.75rem 1.25rem 0;
-  background: var(--color-surface);
+  background-color: var(--color-bg);
 }
 
 .result-tab__head {

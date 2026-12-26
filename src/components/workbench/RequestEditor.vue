@@ -1462,8 +1462,10 @@ watch(
   padding: 0 1.25rem;
 }
 
+/* Ce qui est reçu se distingue de ce qu'on écrit : un trait et son fond, comme dans sa fenêtre. */
 .editor__receive {
   border-left: 1px solid var(--color-border);
+  background-color: var(--color-bg);
 }
 
 .editor--stacked .editor__receive {

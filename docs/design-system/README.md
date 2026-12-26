@@ -111,7 +111,7 @@ Une zone descend à 280 px, une fenêtre détachée à 480 px. Une page mesure s
 | Lancer une action, ou l'une de ses variantes         | `SplitButton`                           |
 | Ouvrir un menu qui a un nom (« Filtrer ▾ »)          | `MenuButton`                            |
 | Ranger les autres actions d'un élément ou d'une page | `MoreMenu` (« ⋯ »)                      |
-| Copier ou filtrer, au bout d'une rangée              | `IconButton`                            |
+| Copier, filtrer, ouvrir dans une fenêtre             | `IconButton`, au bout d'une rangée      |
 | Expliquer une page ou un bloc                        | `HelpButton` (« ? »)                    |
 | Montrer ce qui recevra un dépôt                      | `DropFrame`, anneau sur une ligne       |
 
@@ -246,7 +246,7 @@ lieu d'en écrire de nouveaux.
 - **Button** (`BaseButton`) : principal, secondaire, danger, lien. Un seul bouton plein par vue,
   et il est orange : pas de bouton plein d'une autre couleur.
 - **MenuButton** : bouton qui ouvre un menu ; avec lui, `SplitButton` (une action et ses variantes),
-  `MoreMenu` (« ⋯ ») et `IconButton` (copier, filtrer).
+  `MoreMenu` (« ⋯ ») et `IconButton` (copier, filtrer, ouvrir dans une fenêtre).
 - **HelpButton** : « ? » et son texte, posé sur la page.
 - **StateTag** : état d'un élément en pastille ; avec lui, `BarFact` (fait d'une barre) et `OutcomeBar`
   (réussies et en échec, à l'échelle).

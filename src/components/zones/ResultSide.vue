@@ -16,6 +16,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 
+import IconButton from "@/components/ui/IconButton.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import MoreMenu from "@/components/ui/MoreMenu.vue";
 import TabRow from "@/components/ui/TabRow.vue";
@@ -30,7 +31,6 @@ import VariablesEditor from "@/components/workbench/VariablesEditor.vue";
 import { useGuard } from "@/composables/useGuard";
 import { countLabel, formatBytes, formatDuration, formatElapsed } from "@/lib/format";
 import {
-  DETACH,
   openResultTab,
   PLACE,
   placementItems,
@@ -306,10 +306,6 @@ async function onMore(id: string): Promise<void> {
     emit("place");
     return;
   }
-  if (id === DETACH) {
-    emit("detach");
-    return;
-  }
   const next = tabSet.value.more.find((t) => t === id);
   if (!next) return;
   tab.value = next;
@@ -418,16 +414,20 @@ const factsTitle = computed(() => {
         spoken="Plus de vues de la réponse"
         @select="onMore"
       />
-      <!-- Les faits se serrent à droite ; la place manque : la taille part, puis la durée. -->
+      <!-- Les faits se serrent à droite ; la place manque : la taille part, puis la durée, jamais l'état. -->
       <div class="result__facts" role="status" :title="factsTitle">
         <p v-if="sending" class="result__line">
-          <span class="result__pulse" aria-hidden="true" />
-          <span class="result__sending">Envoi en cours…</span>
+          <span class="result__state">
+            <span class="result__pulse" aria-hidden="true" />
+            <span class="result__sending">Envoi en cours…</span>
+          </span>
           <span class="result__elapsed" aria-hidden="true">{{ formatElapsed(elapsed) }}</span>
         </p>
         <p v-else-if="failure" class="result__line">
           <span class="result__code result__code--ko"
-            ><span aria-hidden="true">✕</span> Échec · {{ CAUSES[failure.cause] }}</span
+            ><span aria-hidden="true">✕</span> Échec<span class="result__cause">
+              · {{ CAUSES[failure.cause] }}</span
+            ></span
           >
         </p>
         <p v-else-if="sendError !== null" class="result__line">
@@ -435,11 +435,12 @@ const factsTitle = computed(() => {
             ><span aria-hidden="true">✕</span> Non envoyée</span
           >
         </p>
-        <p v-else-if="transcript" class="result__line">
-          <span class="result__live" aria-hidden="true" />
-          <span class="result__sending"
-            >Connecté · {{ formatDuration(transcript.connectedMs) }}</span
-          >
+        <p v-else-if="transcript" class="result__line result__line--joined">
+          <span class="result__state">
+            <span class="result__live" aria-hidden="true" />
+            <span class="result__sending">Connecté</span>
+          </span>
+          <span>{{ ` · ${formatDuration(transcript.connectedMs)}` }}</span>
         </p>
         <p v-else-if="outcome" class="result__line result__line--fold">
           <span
@@ -463,6 +464,14 @@ const factsTitle = computed(() => {
           <span class="result__size">{{ formatBytes(outcome.response.sizeBytes) }}</span>
         </p>
       </div>
+      <!-- Toujours visible : la réponse sur un autre écran, la requête sur toute la largeur. -->
+      <IconButton
+        v-if="!detached"
+        edge
+        icon="window"
+        label="Ouvrir la réponse dans une fenêtre"
+        @click="emit('detach')"
+      />
     </TabRow>
     <div :id="panelId" role="tabpanel" class="result__panel" :aria-labelledby="tabElementId(tab)">
       <!-- V4 (4.7-b) : une requête à jeu de données montre ses cas, puis la réponse du cas choisi. -->
@@ -514,28 +523,46 @@ const factsTitle = computed(() => {
   color: var(--color-muted);
 }
 
+/* Rien d'envoyé : toute la place aux onglets. */
+.result__facts:empty {
+  min-width: 0;
+}
+
+/* Ce qui ne tient pas passe sur une ligne cachée : la durée d'un état, plutôt qu'un texte coupé. */
 .result__line {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: 0 0.5rem;
   height: 1.5rem;
   margin: 0;
   overflow: hidden;
+  line-height: 1.5rem;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-/* Le code au bord ; ce qui ne tient pas passe sur une ligne cachée : la taille, puis la durée. */
-.result__line--fold {
-  flex-flow: row-reverse wrap;
-  justify-content: flex-start;
-  gap: 0 0.75rem;
+.result__line--joined {
+  column-gap: 0.25rem;
 }
 
-.result__line--fold > * {
+/* Une réponse : le code au bord ; la taille part d'abord, puis la durée. */
+.result__line--fold {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  column-gap: 0.75rem;
+}
+
+.result__line > * {
   height: 1.5rem;
-  line-height: 1.5rem;
+}
+
+.result__state {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .result__code {
@@ -572,6 +599,18 @@ const factsTitle = computed(() => {
 
 @container facts (min-width: 20rem) {
   .result__reason--long {
+    display: inline;
+  }
+}
+
+/* La cause d'un échec, si elle tient : elle est le titre de « Réponse ». */
+.result__cause {
+  display: none;
+  white-space: pre;
+}
+
+@container facts (min-width: 10rem) {
+  .result__cause {
     display: inline;
   }
 }

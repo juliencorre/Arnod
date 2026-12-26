@@ -87,6 +87,11 @@ describe("onglet « Données » (4.7-a)", () => {
     await openEditorTab(app, "Paramètres");
     expect(app.find(".editor__receive .case").exists()).toBe(false);
     expect(app.find(".editor__receive .result").exists()).toBe(true);
+    // La barre du cas ouvre aussi la réponse dans sa fenêtre (1.4-j, RA12).
+    await openEditorTab(app, "Données");
+    await click(app, '.case__bar button[aria-label="Ouvrir la réponse dans une fenêtre"]');
+    expect(core.calls.some((c) => c.cmd === "window_detach_result")).toBe(true);
+    expect(app.find(".editor__receive").exists()).toBe(false);
   });
 
   it("T11 : Tab et Entrée vont de cellule en cellule, et ajoutent un cas en bas", async () => {

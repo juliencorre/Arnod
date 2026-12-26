@@ -162,11 +162,19 @@ async function clickSwitcherEntry(label: string, role = "menuitemradio"): Promis
   );
 }
 
-/** Ouvre un workspace, ou « Tous les projets », par le sélecteur. */
+/**
+ * Ouvre un workspace, ou « Tous les projets », par le sélecteur, et attend qu'il soit affiché : le
+ * menu se ferme avant la réponse du cœur, puis la barre latérale change de projets. Un clic parti
+ * entre les deux tombe à la place qu'avait sa cible.
+ */
 async function chooseWorkspace(name: string): Promise<void> {
   await openSwitcher();
   await clickSwitcherEntry(name);
   await browser.$('.switcher__popover [role="menu"]').waitForExist({ reverse: true });
+  await browser.waitUntil(async () => (await currentWorkspace()) === name, {
+    timeout: 10_000,
+    timeoutMsg: `« ${name} » attendu dans le sélecteur de workspace`,
+  });
 }
 
 /** Actions d'un workspace : menu du sélecteur, puis clic droit sur sa ligne (S4). */
@@ -1477,8 +1485,8 @@ describe("Contrats de services", () => {
 
   it("trois fenêtres : barre latérale, requête et réponse qui suit la requête active (D1 à D6)", async () => {
     const mainWindow = await browser.getWindowHandle();
-    // Dans la page de la requête liée : l'envoi, et le volet de la réponse.
-    const linked = (action: "send" | "state") =>
+    // Dans la page de la requête liée : l'envoi, le volet de la réponse et sa fenêtre.
+    const linked = (action: "send" | "detach" | "state") =>
       browser.execute((step) => {
         const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-pane")).find((t) =>
           t.querySelector(".editor__contract")?.textContent.includes("GET /pets/{petId}"),
@@ -1488,11 +1496,15 @@ describe("Contrats de services", () => {
           Array.from(tab.querySelectorAll<HTMLButtonElement>("button"))
             .find((b) => b.textContent.trim() === "Envoyer")
             ?.click();
+        } else if (step === "detach") {
+          tab
+            .querySelector<HTMLElement>('[aria-label="Ouvrir la réponse dans une fenêtre"]')
+            ?.click();
         }
         return { response: tab.querySelector(".editor__receive") !== null };
       }, action);
 
-    await chooseInRow("response", "Ouvrir la réponse dans une fenêtre", "GET /pets/{petId}");
+    await linked("detach");
     let handles = await waitForWindows(2);
     const result = handles.find((h) => h !== mainWindow) ?? "";
     expect(readWindows(sandbox).windows.map((w) => [w.kind, w.follow])).toEqual([
@@ -3788,7 +3800,8 @@ describe("Accueil d'un projet (1.2-d, 1.2-d ter à 1.2-d septies)", () => {
   it("un projet vide s'ouvre sur ses quatre départs ; une saisie refusée le dit sur place (PA3, PA7)", async () => {
     // Des onglets sont ouverts : l'accueil du nouveau projet en prend un, sans en fermer.
     await chooseWorkspace("Tous les projets");
-    await browser.$("aside .sidebar__add").click();
+    // Depuis la page : un arbre qui finit de se charger déplace encore « + Projet ▾ ».
+    await clickText("aside .sidebar__add", "Projet");
     await clickText('aside [role="menuitem"]', "Nouveau projet…");
     const dialog = browser.$("dialog[open]");
     await dialog.waitForDisplayed();

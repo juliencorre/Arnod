@@ -118,12 +118,14 @@ export interface MoreMenuProps {
 
 /** Commande sans libellé (IconButton.vue). */
 export interface IconButtonProps {
-  icon: "copy" | "filter";
+  icon: "copy" | "filter" | "window";
   label: string;
   /** Infobulle, si elle en dit plus que `label` (un raccourci). */
   hint?: string;
   /** Ce qu'elle ouvre est montré. */
   pressed?: boolean;
+  /** Aligné sur le bord droit de sa ligne. */
+  edge?: boolean;
 }
 
 /** Aide à la demande (HelpButton.vue). Texte dans le contenu. */

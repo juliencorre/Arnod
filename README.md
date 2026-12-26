@@ -145,7 +145,7 @@ et zones »).
 | F9, F10  | Barre latérale détachable (`Ctrl+Maj+D`) : elle pilote les fenêtres qui suivent la sélection ; une fenêtre peut être épinglée.                |
 | F11      | Catalogue, arborescences, requêtes enregistrées et environnements se mettent à jour dans toutes les fenêtres.                                 |
 | F13, F14 | Zones, tailles et fenêtres détachées rouvertes au démarrage (`windows.json`) ; ⤢ agrandit une zone.                                           |
-| D1 à D7  | « Ouvrir la réponse dans une fenêtre » : elle suit la requête active ; l'onglet garde l'envoi, les assertions et les variables.               |
+| D1 à D7  | Un bouton ouvre la réponse dans sa fenêtre : elle suit la requête active ; l'onglet garde l'envoi, les assertions et les variables.           |
 
 ### Contrats de services
 
@@ -229,7 +229,7 @@ Cas RA1 à RA12 de [`docs/plan-requete-allegee.md`](docs/plan-requete-allegee.md
 | RA7, RA8   | Corps ou en-têtes reçus, filtre et copie en icônes ; l'envoi en cours et un échec réseau se lisent au même endroit.                                                                 |
 | RA9        | Une seule liste d'assertions, à côté de la réponse : chacune se modifie et porte son résultat.                                                                                      |
 | RA10, RA11 | Variable inconnue ajoutée sur une ligne ; attente d'un message WebSocket écrite en une phrase.                                                                                      |
-| RA12       | « Mettre la réponse dessous » ou « à côté », ou l'ouvrir dans sa fenêtre.                                                                                                           |
+| RA12       | La réponse se distingue de la requête par son fond ; un bouton toujours visible l'ouvre dans sa fenêtre, « ⋯ » la met dessous ou à côté.                                            |
 
 ### Page d'un test
 
