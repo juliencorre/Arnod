@@ -396,7 +396,6 @@ describe("onglets de la réponse (5.1-b ; RA6)", () => {
       "Historique1",
       "Garder comme réponse attendue",
       "Mettre la réponse dessousCtrl+J",
-      "Ouvrir la réponse dans une fenêtre",
     ]);
   });
 

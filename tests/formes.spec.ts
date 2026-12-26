@@ -54,6 +54,26 @@ describe("formes et dispositions (lot B)", () => {
     expect(cssValue(file, ".editor__meta", "grid-template-columns")).toBeUndefined();
   });
 
+  it("la réponse se distingue de la requête : un trait et son fond, le même dans sa fenêtre (1.4-j)", () => {
+    const file = "src/components/workbench/RequestEditor.vue";
+    const line = "1px solid var(--color-border)";
+    expect(cssValue(file, ".editor__receive", "border-left")).toBe(line);
+    expect(cssValue(file, ".editor--stacked .editor__receive", "border-top")).toBe(line);
+    expect(cssValue(file, ".editor__receive", "background-color")).toBe("var(--color-bg)");
+    expect(cssValue("src/components/zones/ResultTab.vue", ".result-tab", "background-color")).toBe(
+      "var(--color-bg)",
+    );
+    // Ce qui s'y détache prend l'autre fond : un envoi déplié, le certificat d'une autorité.
+    for (const [path, selector, property] of [
+      ["HistoryPanel", ".history__item--open", "background-color"],
+      ["NetworkFailurePanel", ".net-failure__facts--authority", "background"],
+    ] as const) {
+      expect(cssValue(`src/components/workbench/${path}.vue`, selector, property)).toBe(
+        "var(--color-surface)",
+      );
+    }
+  });
+
   it("AM26 (3.4-a) : le libellé « Type » au-dessus de sa liste, comme les autres champs", () => {
     const file = "src/components/workbench/AuthEditor.vue";
     expect(cssValue(file, ".field", "flex-direction")).toBe("column");

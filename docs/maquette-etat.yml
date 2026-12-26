@@ -456,6 +456,7 @@ pages:
       - "2026-11-26 : b, h : bulle de taille nommée, poignée ⇔ et rangée d'aide ; pastille d'environnement et « ● Épinglée » dans la fenêtre de contenu (plan-alignement-maquette, lot B, AM21, AM22)."
       - "2026-12-23 : j redessiné : « Mettre la réponse dessous » ou « à côté » et « Ouvrir la réponse dans une fenêtre » passent sous le « ⋯ » de la réponse ; dans sa fenêtre, la réponse ne montre que ce qu'elle a reçu, l'éditeur garde les assertions et les variables (plan-requete-allegee, RA12, PR #187)."
       - "2026-12-23 : a à f, h et i : « Diviser » et « Ouvrir dans une fenêtre » sont dans le menu de l'onglet et le menu « Fenêtre » ; la barre d'onglets ne garde que « ⤢ », à partir de deux zones, sur tous les écrans de la maquette ; en i, la fenêtre de la réponse (plan-meme-barre, MB6, PR #191)."
+      - "2026-12-26 : i et j : la réponse se distingue de nouveau de la requête, par son fond, le même dans sa fenêtre ; « Ouvrir la réponse dans une fenêtre » quitte le « ⋯ » pour un bouton toujours visible au bout de sa barre (plan-requete-allegee, RA12 révisé, PR #194)."
     ecrans:
       a:
         etat: livré
@@ -496,12 +497,12 @@ pages:
         pr: [27, 191]
       i:
         etat: livré
-        pr: [34, 191]
+        pr: [34, 191, 194]
         captures: [13-fenetre-requete, 14-fenetre-resultat, 15-fenetre-barre]
       j:
         etat: livré
         version: MVP
-        pr: [57, 187]
+        pr: [57, 187, 194]
         captures: [28-clavier]
         ecart:
           texte: "Ctrl+J et Ctrl+\\ sont dans le menu natif « Fenêtre » (pas de menu du logo : barre du système) ; la barre masquée laisse une rangée en haut avec le bouton qui la rouvre et le sélecteur de workspace ; le rappel des raccourcis est une notification."
@@ -1454,10 +1455,11 @@ pages:
       - "2026-12-23 : a, a bis, b redessinés : « Données » sous le « ⋯ » de l'envoi ; les cas sont en tête de la réponse, avec leurs flèches et les valeurs du cas choisi (plan-requete-allegee, RA3, RA6, PR #187)."
       - "2026-12-23 : a bis, b bis, c et c bis : plus de phrase permanente ; barre commune d'un run et d'un dossier (plan-meme-barre, MB1, MB2, MB5, PR #191)."
       - "2026-12-24 : a ter ajouté : un CSV ou un classeur se dépose sur « Données » ; choisi ou déposé, « Annuler » remet le jeu d'avant (plan-glisser-partout, GP7, PR #193)."
+      - "2026-12-26 : a : la barre des cas garde aussi le bouton de la fenêtre de la réponse (plan-requete-allegee, RA12 révisé, PR #194)."
     ecrans:
       a:
         etat: livré
-        pr: [97, 187]
+        pr: [97, 187, 194]
         captures: [v4-donnees]
       "a bis":
         etat: livré
@@ -1661,13 +1663,14 @@ pages:
       - "2026-12-23 : Page d'une requête refaite (tous les écrans) : titre et adresse sur toute la largeur, « Envoyer » seul bouton plein ; envoi à gauche (Paramètres, En-têtes, Corps, Auth), réponse à droite (Réponse, Assertions, Variables), les mêmes onglets dans tous les états, le reste sous « ⋯ », où « Copier en cURL » garde Ctrl+Maj+C ; choisir POST, PUT ou PATCH ouvre un corps JSON ; tableaux terminés par une ligne prête ; assertions en échec en bandes au-dessus du corps ; un corps JSON ou XML vide n'est plus envoyé (plan-requete-allegee, RA1 à RA12, PR #187)."
       - "2026-12-23 : h redessiné : une étape montre ses valeurs dynamiques dans la page de son test (plan-test-une-page, PT5, PR #188)."
       - "2026-12-23 : c bis et h : choix segmenté, exemples des valeurs dynamiques en entier (plan-meme-barre, MB4, MB13, PR #191)."
+      - "2026-12-26 : Tous les écrans qui montrent une réponse, sur les pages 5.1 comme ailleurs : son fond, et le bouton de sa fenêtre au bout de sa barre ; quand la place manque, le temps écoulé d'un envoi, la durée d'une connexion, puis la cause d'un échec s'effacent au lieu d'être coupés (plan-requete-allegee, RA6 et RA12 révisés, PR #194)."
     ecrans:
       a:
         etat: livré
-        pr: [27, 187]
+        pr: [27, 187, 194]
       b:
         etat: livré
-        pr: [27, 42, 187]
+        pr: [27, 42, 187, 194]
         captures: [19-verification-en-echec]
         ecart:
           texte: "La maquette colore le corps JSON à envoyer et les variables de l'adresse ; l'application les écrit en texte simple, la variable inconnue soulignée (un champ de saisie ne colore pas une partie de son texte)."
@@ -1675,7 +1678,7 @@ pages:
       "b bis":
         etat: livré
         version: MVP
-        pr: [47, 51, 65, 187]
+        pr: [47, 51, 65, 187, 194]
         captures: [a1-reponse-filtre, a2-reponse-apercu-html]
         ecart:
           texte: "« + Assertion » porte sur la correspondance courante (body.items[0].sku égal à …, ↑ ↓ ou Entrée pour changer) au lieu de body.items[*].sku contient … : une assertion ne lit pas de joker ; « Aperçu » ne paraît que pour un corps HTML ; « Extraire dans une variable » range la correspondance courante dans une extraction (lot E, PR #51)."
@@ -1698,7 +1701,7 @@ pages:
           aligner: maquette
       c:
         etat: livré
-        pr: [27, 65, 187]
+        pr: [27, 65, 187, 194]
         captures: [34-chronologie]
         ecart:
           - texte: "TCP et TLS forment une seule ligne « Connexion et TLS » : le client HTTP ne les mesure pas à part ; une connexion reprise du pool n'a ni DNS ni connexion, ce qui est dit sous le total. « Attente du serveur » au lieu d'« Attente »."
@@ -1708,7 +1711,7 @@ pages:
       "c bis":
         etat: livré
         version: V1
-        pr: [94, 187, 191]
+        pr: [94, 187, 191, 194]
         captures: [v1-historique]
         ecart:
           texte: "Seuls les envois depuis l'éditeur sont gardés (pas les lignes d'un run) ; « Voir les différences » déplie les lignes retirées et ajoutées sous la comparaison."
@@ -1716,7 +1719,7 @@ pages:
       h:
         etat: livré
         version: MVP
-        pr: [51, 55, 187, 191]
+        pr: [51, 55, 187, 191, 194]
         captures: [25-valeurs-dynamiques]
         ecart:
           texte: "« Envoyé » montre aussi les variables utilisées, les valeurs extraites et les en-têtes envoyés ; « $date » (date du jour) et « $date:+3d » (décalée) sont deux lignes de la liste."
@@ -1724,7 +1727,7 @@ pages:
       i:
         etat: livré
         version: MVP
-        pr: [58, 187]
+        pr: [58, 187, 194]
         captures: [h2-echec-reseau]
         ecart:
           texte: "« Utiliser mon compte Windows » (407) attend l'identification Windows (V3)."

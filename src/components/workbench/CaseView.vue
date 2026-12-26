@@ -5,15 +5,17 @@
  * ses valeurs et les assertions qui seront vérifiées. Après l'envoi, la réponse du cas et la barre
  * des cas prennent la place (4.7-b, `CasesBar`).
  *
- * Dans l'onglet de la requête (`placement`), son « ⋯ » porte la place de la réponse, comme celui de
- * `ResultSide`.
+ * Dans l'onglet de la requête (`placement`), le bout de sa barre porte la place de la réponse, comme
+ * celle de `ResultSide` : « ⋯ » pour la mettre dessous ou à côté, un bouton pour l'ouvrir dans sa
+ * fenêtre.
  */
 import { computed } from "vue";
 
 import FactsList from "@/components/ui/FactsList.vue";
+import IconButton from "@/components/ui/IconButton.vue";
 import MoreMenu from "@/components/ui/MoreMenu.vue";
 import { operatorLabel, scalarText } from "@/lib/assertions";
-import { DETACH, PLACE, placementItems } from "@/lib/resultTabs";
+import { PLACE, placementItems } from "@/lib/resultTabs";
 import { formatCombo } from "@/lib/shortcuts";
 import { useDatasetsStore } from "@/stores/datasets";
 import { useInterfaceStore } from "@/stores/interface";
@@ -52,7 +54,6 @@ function select(number: number): void {
 
 function onMore(id: string): void {
   if (id === PLACE) emit("place");
-  else if (id === DETACH) emit("detach");
 }
 </script>
 
@@ -80,13 +81,15 @@ function onMore(id: string): void {
           ›
         </button>
       </p>
-      <MoreMenu
-        v-if="items.length > 0"
-        edge
-        :items="items"
-        label="Place de la réponse"
-        @select="onMore"
-      />
+      <template v-if="placement">
+        <MoreMenu :items="items" label="Place de la réponse" @select="onMore" />
+        <IconButton
+          edge
+          icon="window"
+          label="Ouvrir la réponse dans une fenêtre"
+          @click="emit('detach')"
+        />
+      </template>
     </div>
     <div class="case__panel">
       <template v-if="preview">
@@ -128,7 +131,6 @@ function onMore(id: string): void {
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
   min-height: 2.25rem;
   padding-bottom: 2px;
@@ -137,8 +139,10 @@ function onMore(id: string): void {
 
 .case__nav {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 0.375rem;
+  min-width: 0;
   margin: 0;
   color: var(--color-muted);
 }

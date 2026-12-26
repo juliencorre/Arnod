@@ -420,7 +420,6 @@ describe("réponse d'un essai (2.2-a ; docs/plan-requete-allegee.md, R4)", () =>
       "Historique1",
       "Réponses attendues",
       "Mettre la réponse dessousCtrl+J",
-      "Ouvrir la réponse dans une fenêtre",
     ]);
   });
 

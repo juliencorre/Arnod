@@ -174,7 +174,7 @@ src/                    Frontend Vue
   lib/flow.ts           Libellés, résumés et marques des étapes d'un test (V4), pour l'affichage
   lib/flowLayout.ts     Disposition du schéma d'un test : nœuds, liens, renvois (pur)
   lib/editorTabs.ts     Onglets de l'envoi d'une requête et sections de son « ⋯ » (pur)
-  lib/resultTabs.ts     Onglets de la réponse et sections de son « ⋯ », place de la réponse (pur)
+  lib/resultTabs.ts     Onglets de la réponse et sections de son « ⋯ », réponse dessous ou à côté (pur)
   lib/body.ts           Corps d'une requête vu par l'éditeur : variante vide, corps encore vide
   lib/valueDrag.ts      Valeur reçue en cours de glissé, refusée partout où rien ne la prend
   lib/requestDrag.ts    Requêtes, dossiers et sélections glissés : types, contenu, ce qui est saisi
@@ -602,10 +602,11 @@ Référence : `docs/plan-fenetres-zones.md` (cas F1 à F14, règles Z1 à Z8).
   toute action glissée (onglet, zone) a son équivalent au clavier ou dans le menu de l'onglet.
 - Réponse détachable (`docs/plan-resultat-detachable.md`, D1 à D7, R1 à R7) : le contenu `result`
   (un seul dans l'application) montre la réponse de la **requête active**, calculée par le cœur
-  (`Windows::active_request` : ordre du focus, zones) et diffusée par `arnod://requete-active`. Sa
-  fenêtre ne reçoit pas la sélection et ne montre que ce qui a été reçu ; tant qu'il existe,
-  l'onglet d'une requête ne montre que l'envoi, qui garde les assertions et les variables ; le
-  rattacher le ferme. Le cœur garde le dernier envoi de chaque requête
+  (`Windows::active_request` : ordre du focus, zones) et diffusée par `arnod://requete-active`. Le
+  bouton qui l'ouvre dans sa fenêtre reste visible au bout de la barre de la réponse, jamais sous
+  « ⋯ ». Sa fenêtre ne reçoit pas la sélection et ne montre que ce qui a été reçu ; tant qu'il
+  existe, l'onglet d'une requête ne montre que l'envoi, qui garde les assertions et les variables ;
+  le rattacher le ferme. Le cœur garde le dernier envoi de chaque requête
   (`results.rs`, 50 au plus) et le diffuse par `arnod://resultat` ; un run démarré est diffusé par
   `arnod://run`. Une fenêtre ignore l'écho de ses propres événements (`origin`).
 
@@ -738,20 +739,23 @@ Référence : `docs/plan-requete-allegee.md` (cas RA1 à RA12, règles R1 à R7)
   raccourci et ses conditions ; aucune n'est supprimée (R4).
 - `RequestEditor.vue` : ligne de titre, adresse et alertes sur toute la largeur, puis deux volets,
   « Envoi » et « Réponse » (créneau `response`, rempli par `RequestTab`), côte à côte ou l'un sous
-  l'autre. Ce qui n'aide que dans un cas ne se montre que dans ce cas (R7) : environnement quand la
+  l'autre ; la réponse s'en distingue par un trait et le fond `--color-bg`, le même dans sa fenêtre.
+  Ce qui n'aide que dans un cas ne se montre que dans ce cas (R7) : environnement quand la
   barre latérale de la fenêtre ne le montre pas (`useSidebarVisible`), « Modifié depuis l'envoi ·
   Revenir », « Non enregistré · Réessayer », variable inconnue, secret en clair.
 - Onglets fixes par nature de requête, jamais selon le contenu (R3 ; vide, un onglet est estompé) :
   `lib/editorTabs.ts` (Paramètres, En-têtes, Corps, Auth ; sous « ⋯ » : Réglages, Données,
   Documentation, Équipe) et `lib/resultTabs.ts` (Réponse, Assertions, Variables ; sous « ⋯ » :
-  Envoyé, Chronologie, Historique, Réponses attendues, place de la réponse). Une section choisie
-  sous « ⋯ » rejoint la rangée ; l'onglet choisi est gardé par requête (store `editorView`).
+  Envoyé, Chronologie, Historique, Réponses attendues, réponse dessous ou à côté). Une section
+  choisie sous « ⋯ » rejoint la rangée ; l'onglet choisi est gardé par requête (store `editorView`).
 - Une réponse ne change pas l'onglet choisi (R6) ; seul « Attendues », qui décrit le contrat, laisse
   sa place à « Réponse ». Une erreur d'envoi passe devant jusqu'au prochain envoi ou au choix d'un
   autre onglet (`editorView.isAhead`, `followSend`).
-- `ResultSide` tient la rangée et les faits au bout (code, durée, taille), `ResponsePanel` les états
-  (chronologie en direct, échec, réponse), `ReceivedResponse` les assertions en échec en bandes
-  (trois au plus) et la partie montrée (Corps, En-têtes, Aperçu ou Messages).
+- `ResultSide` tient la rangée, les faits au bout (code, durée, taille) et le bouton de sa fenêtre
+  (« Ouvrir la réponse dans une fenêtre », aussi sur la barre des cas de `CaseView`),
+  `ResponsePanel` les états (chronologie en direct, échec, réponse), `ReceivedResponse` les
+  assertions en échec en bandes (trois au plus) et la partie montrée (Corps, En-têtes, Aperçu ou
+  Messages).
 - Assertions et variables se règlent à côté de la réponse. `AssertionsEditor` est une seule liste :
   chaque assertion est modifiable et porte son résultat ; en échec, `AssertionFailure` donne son
   message, « Ignorer pour ce résultat » et « Créer une anomalie ». L'éditeur les garde quand la

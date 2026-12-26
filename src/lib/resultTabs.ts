@@ -66,13 +66,12 @@ export function openResultTab(
   return options.documented && !options.played ? "expected" : "response";
 }
 
-/** Entrées de « ⋯ » qui changent la place de la réponse (1.4-j, RA12). */
+/** Entrée de « ⋯ » qui change la place de la réponse (1.4-j, RA12). */
 export const PLACE = "place";
-export const DETACH = "detach";
 
 /**
- * « Mettre la réponse dessous » (ou « à côté ») et « Ouvrir la réponse dans une fenêtre », à la fin
- * du « ⋯ » de la réponse ; rien quand elle est déjà dans sa fenêtre (`placement` absent).
+ * « Mettre la réponse dessous » (ou « à côté »), à la fin du « ⋯ » de la réponse ; rien quand elle
+ * est dans sa fenêtre (`placement` absent). L'ouvrir dans une fenêtre est un bouton de sa barre.
  */
 export function placementItems(
   placement: Exclude<Placement, "auto"> | undefined,
@@ -86,6 +85,5 @@ export function placementItems(
       shortcut,
       separatorBefore: true,
     },
-    { id: DETACH, label: "Ouvrir la réponse dans une fenêtre" },
   ];
 }

@@ -189,7 +189,7 @@ function openPreferences(): void {
 /* Validité et empreinte de l'autorité, quand elle n'est pas le certificat du serveur. */
 .net-failure__facts--authority {
   padding: 0.5rem 0.625rem;
-  background: var(--color-bg);
+  background: var(--color-surface);
 }
 
 .net-failure__ask {

@@ -1477,8 +1477,8 @@ describe("Contrats de services", () => {
 
   it("trois fenêtres : barre latérale, requête et réponse qui suit la requête active (D1 à D6)", async () => {
     const mainWindow = await browser.getWindowHandle();
-    // Dans la page de la requête liée : l'envoi, et le volet de la réponse.
-    const linked = (action: "send" | "state") =>
+    // Dans la page de la requête liée : l'envoi, le volet de la réponse et sa fenêtre.
+    const linked = (action: "send" | "detach" | "state") =>
       browser.execute((step) => {
         const tab = Array.from(document.querySelectorAll<HTMLElement>(".request-pane")).find((t) =>
           t.querySelector(".editor__contract")?.textContent.includes("GET /pets/{petId}"),
@@ -1488,11 +1488,15 @@ describe("Contrats de services", () => {
           Array.from(tab.querySelectorAll<HTMLButtonElement>("button"))
             .find((b) => b.textContent.trim() === "Envoyer")
             ?.click();
+        } else if (step === "detach") {
+          tab
+            .querySelector<HTMLElement>('[aria-label="Ouvrir la réponse dans une fenêtre"]')
+            ?.click();
         }
         return { response: tab.querySelector(".editor__receive") !== null };
       }, action);
 
-    await chooseInRow("response", "Ouvrir la réponse dans une fenêtre", "GET /pets/{petId}");
+    await linked("detach");
     let handles = await waitForWindows(2);
     const result = handles.find((h) => h !== mainWindow) ?? "";
     expect(readWindows(sandbox).windows.map((w) => [w.kind, w.follow])).toEqual([

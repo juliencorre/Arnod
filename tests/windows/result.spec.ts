@@ -13,8 +13,8 @@ import { type AppWrapper, mountApp } from "../mountApp";
 import { click, openProject, openResponseTab } from "../workbench/helpers";
 
 /**
- * Réponse détachable (docs/plan-resultat-detachable.md, D1 à D7) ; sa place est dans le ⋯ de la
- * réponse (docs/plan-requete-allegee.md, RA12).
+ * Réponse détachable (docs/plan-resultat-detachable.md, D1 à D7) : le bouton au bout de la barre de
+ * la réponse l'ouvre dans sa fenêtre (docs/plan-requete-allegee.md, RA12).
  */
 let app: AppWrapper | undefined;
 
@@ -27,6 +27,7 @@ afterEach(() => {
 
 const LISTER = "Clients/lister.yml";
 const lister = { kind: "request", projectId: BOUTIQUE_TESTS, path: LISTER } as const;
+const WINDOW = 'button[aria-label="Ouvrir la réponse dans une fenêtre"]';
 
 function result(overrides: Partial<RequestResult> = {}): RequestResult {
   return {
@@ -65,14 +66,15 @@ function resultWindow(): FakeCore {
 }
 
 describe("réponse détachable", () => {
-  it("⋯ ouvre la réponse dans sa fenêtre ; l'onglet de la requête garde l'envoi seul (D1, R3)", async () => {
+  it("un bouton l'ouvre dans sa fenêtre ; l'onglet de la requête garde l'envoi seul (D1, R3)", async () => {
     let core;
     ({ app, core } = await openProject());
     await click(app, '[role="treeitem"]', "Lister");
-    expect(app.find(".editor__receive").exists()).toBe(true);
+    // Avant tout envoi déjà, au bout de la barre de la réponse, sans ouvrir de menu.
+    const bar = app.get(".editor__receive .result__bar");
+    expect(bar.element.lastElementChild).toBe(bar.get(WINDOW).element);
 
-    await click(app, ".result__more");
-    await click(app, '[role="menuitem"]', "Ouvrir la réponse dans une fenêtre");
+    await click(app, WINDOW);
 
     expect(core.calls.some((c) => c.cmd === "window_detach_result")).toBe(true);
     const created = core.windows.windows.find((w) => w.kind === "content");
@@ -99,6 +101,8 @@ describe("réponse détachable", () => {
     expect(app.find("button.content-window__follow").exists()).toBe(false);
     expect(app.get('nav[aria-label="Emplacement"]').text()).toBe("Réponse");
     expect(app.get(".result-tab__name").text()).toBe("Lister");
+    // Elle y est déjà : le bouton n'y est plus.
+    expect(app.find(WINDOW).exists()).toBe(false);
     expect(app.get(".result-tab__where").text()).toBe("boutique-tests › Clients");
     expect(app.get(".response").text()).toContain("Envoyez la requête pour voir la réponse.");
   });
