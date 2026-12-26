@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
+import type { DroppedContent } from "@/lib/droppedFiles";
 import { ipc } from "@/lib/ipc";
 import { useCatalogStore } from "@/stores/catalog";
 import { useFlowsStore } from "@/stores/flows";
@@ -8,6 +9,7 @@ import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type {
+  Dropped,
   ImportDone,
   ImportOptions,
   ImportReport,
@@ -37,6 +39,10 @@ export const useImportStore = defineStore("imports", () => {
   const windows = useWindowsStore();
   const toasts = useToastStore();
   const dialog = ref<ImportDialogState | null>(null);
+  /** Pourquoi ce qu'on vient de déposer sur la fenêtre « Importer » est refusé. */
+  const refusal = ref<string | null>(null);
+  /** Copie de travail de ce qui a été déposé, tant que la fenêtre la montre (glisser partout, R6). */
+  let copy: string | null = null;
   /** Dernier rapport d'import par projet (`null` : aucun). */
   const reports = ref<Record<string, ImportReport | null>>({});
 
@@ -46,17 +52,49 @@ export const useImportStore = defineStore("imports", () => {
     workspaceId: string | null,
     source: ImportSource | null = null,
   ): void {
+    forgetCopy();
     dialog.value = { projectId, workspaceId, source };
   }
 
   function close(): void {
+    forgetCopy();
     dialog.value = null;
+  }
+
+  /** La fenêtre montre autre chose : le refus n'est plus d'actualité, la copie ne sert plus. */
+  function forgetCopy(): void {
+    refusal.value = null;
+    if (copy === null) return;
+    // Oubliée ici, elle est effacée au prochain démarrage.
+    ipc.importForget(copy).catch(() => undefined);
+    copy = null;
+  }
+
+  /**
+   * Reconnaît ce qui a été déposé sur la fenêtre (docs/plan-glisser-partout.md, R5) ; `intoProject` :
+   * un projet le reçoit.
+   */
+  function recognize(content: DroppedContent, intoProject: boolean): Promise<Dropped> {
+    return ipc.importDropped(content.files, content.folders, intoProject);
+  }
+
+  /** Ouvre « Importer » sur ce qui a été déposé : `source` est lue dans sa copie de travail. */
+  function openDropped(
+    projectId: string | null,
+    workspaceId: string | null,
+    source: ImportSource,
+  ): void {
+    open(projectId, workspaceId, source);
+    copy = source.path;
   }
 
   /** Sélecteur natif (dossier, ou fichier avec `file`), puis reconnaissance ; `null` si annulé. */
   async function pick(file: boolean): Promise<ImportSource | null> {
     const path = await ipc.importPick(file);
-    return path === null ? null : ipc.importDetect(path);
+    if (path === null) return null;
+    const source = await ipc.importDetect(path);
+    forgetCopy();
+    return source;
   }
 
   /**
@@ -188,8 +226,11 @@ export const useImportStore = defineStore("imports", () => {
 
   return {
     dialog,
+    refusal,
     reports,
     open,
+    openDropped,
+    recognize,
     close,
     pick,
     choose,

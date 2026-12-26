@@ -19,6 +19,7 @@ import PageBar from "@/components/ui/PageBar.vue";
 import SaveState from "@/components/ui/SaveState.vue";
 import BarEnvironment from "@/components/workbench/BarEnvironment.vue";
 import TagsEditor from "@/components/workbench/TagsEditor.vue";
+import { useAddToCampaign } from "@/composables/useAddToCampaign";
 import type { AutosaveState } from "@/composables/useAutosave";
 import { useFolderTags } from "@/composables/useFolderTags";
 import { useGuard } from "@/composables/useGuard";
@@ -144,6 +145,12 @@ const grade = computed(() => {
   return note ? `${note.grade} · ${String(note.score)}/100` : undefined;
 });
 
+/** « Ajouter à une campagne ▸ » (docs/plan-glisser-partout.md, GP8), dans un projet qui en a. */
+const toCampaign = useAddToCampaign(
+  () => props.projectId,
+  () => [props.path],
+);
+
 const menu = computed<MenuItem[]>(() => {
   const command = { id: "command", label: "Copier la commande", detail: "arnod run" };
   const lastRun = verdict.value ? [{ id: "run", label: "Dernier run" }] : [];
@@ -170,12 +177,14 @@ const menu = computed<MenuItem[]>(() => {
       })),
     },
     { ...command, separatorBefore: true },
+    ...(toCampaign.entry.value ? [toCampaign.entry.value] : []),
   ];
 });
 const menuLabel = computed(() => `Actions du ${props.isTest ? "test" : "dossier"} ${name.value}`);
 
 function onMenu(id: string): void {
   const { projectId, path } = props;
+  if (toCampaign.select(id)) return;
   if (id.startsWith(FAILURE)) {
     flows.edit(projectId, path, (f) => {
       f.onFailure = id.slice(FAILURE.length) as OnFailure;
@@ -203,6 +212,7 @@ function onMenu(id: string): void {
       :menu-label="menuLabel"
       @rename="rename"
       @menu="onMenu"
+      @menu-opened="toCampaign.opened"
     >
       <template #facts="{ reduced }">
         <BarFact

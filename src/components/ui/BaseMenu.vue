@@ -33,8 +33,11 @@ const props = withDefaults(
   }>(),
   { heading: undefined, align: "start" },
 );
-/** `closed` : le menu s'est fermé, avec ou sans choix. */
-const emit = defineEmits<{ select: [id: string]; closed: [] }>();
+/**
+ * `opened` : le menu s'ouvre, avant d'être affiché (pour ne calculer qu'alors un long sous-menu) ;
+ * `closed` : il s'est fermé, avec ou sans choix.
+ */
+const emit = defineEmits<{ select: [id: string]; opened: []; closed: [] }>();
 defineSlots<{ trigger(props: { open: boolean; attrs: MenuTriggerAttrs }): unknown }>();
 
 const root = useTemplateRef<HTMLElement>("root");
@@ -80,13 +83,11 @@ function hasChildren(item: MenuItem | undefined): boolean {
   return (item?.children?.length ?? 0) > 0;
 }
 
-/** Entrée activable suivante (`delta` = 1) ou précédente (-1), en boucle. */
+/** Entrée activable suivante (`delta` = 1) ou précédente (-1), en boucle ; -1 : aucune. */
 function step(list: MenuItem[], from: number, delta: 1 | -1): number {
   const enabled = list.flatMap((item, index) => (item.disabled === true ? [] : [index]));
-  if (enabled.length === 0) return -1;
-  const position = enabled.indexOf(from);
-  if (position === -1) return (delta > 0 ? enabled[0] : enabled.at(-1)) ?? -1;
-  return enabled[(position + delta + enabled.length) % enabled.length] ?? -1;
+  const next = delta > 0 ? enabled.find((i) => i > from) : enabled.filter((i) => i < from).at(-1);
+  return next ?? enabled.at(delta > 0 ? 0 : -1) ?? -1;
 }
 
 async function focusActive(): Promise<void> {
@@ -136,6 +137,23 @@ function at(point: Point | null): Record<string, string> | undefined {
 // Après le rendu : le menu (ou le sous-menu) vient d'apparaître, ou ses entrées ont changé.
 watch([isOpen, subOpen, deepOpen, () => props.items], place, { flush: "post" });
 
+// Une entrée grisée menu ouvert (ce qui la refuse vient d'être lu) passe le focus à la suivante.
+watch(
+  () => props.items,
+  () => {
+    const levels = [
+      [props.items, active],
+      [subItems.value, subActive],
+      [deepItems.value, deepActive],
+    ] as const;
+    for (const [list, at] of levels) {
+      if (list[at.value]?.disabled !== true) continue;
+      at.value = step(list, at.value, 1);
+      void focusActive();
+    }
+  },
+);
+
 /** Clic ailleurs : fermeture ; défilement d'une colonne (capture) ou fenêtre redimensionnée : le menu suit. */
 function listen(on: boolean): void {
   if (on) {
@@ -157,6 +175,7 @@ function open(last = false): void {
   if (isOpen.value) return;
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   isOpen.value = true;
+  emit("opened");
   subOpen.value = null;
   subActive.value = -1;
   closeDeep(false);
@@ -360,6 +379,19 @@ function onMenuKeydown(event: KeyboardEvent): void {
  */
 defineExpose({ open, close });
 
+function groupId(level: 0 | 1, index: number): string {
+  return `${menuId}-${String(level)}-${String(index)}`;
+}
+
+/** Titre du groupe d'une entrée, dit avec elle : le dernier au-dessus, si aucun trait ne les sépare. */
+function groupOf(list: MenuItem[] | undefined, level: 0 | 1, index: number): string | undefined {
+  for (let i = index; i >= 0; i -= 1) {
+    if (list?.[i]?.group !== undefined) return groupId(level, i);
+    if (list?.[i]?.separatorBefore === true) return undefined;
+  }
+  return undefined;
+}
+
 function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio" {
   if (item.checked === undefined) return "menuitem";
   return item.radio === true ? "menuitemradio" : "menuitemcheckbox";
@@ -381,6 +413,15 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
         <template v-for="(item, index) in items" :key="item.id">
           <li v-if="item.separatorBefore" role="separator" class="menu__separator" />
           <li
+            v-if="item.group"
+            :id="groupId(0, index)"
+            role="presentation"
+            aria-hidden="true"
+            class="menu__heading"
+          >
+            {{ item.group }}
+          </li>
+          <li
             :role="role(item)"
             tabindex="-1"
             class="menu__item"
@@ -391,6 +432,7 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
             }"
             :data-level="0"
             :data-index="index"
+            :aria-describedby="groupOf(items, 0, index)"
             :aria-disabled="item.disabled === true ? 'true' : undefined"
             :aria-checked="item.checked === undefined ? undefined : item.checked"
             :aria-haspopup="hasChildren(item) ? 'menu' : undefined"
@@ -421,6 +463,7 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
               <span v-if="item.hint" class="menu__hint">{{ item.hint }}</span>
             </span>
             <span v-if="item.detail" class="menu__detail">{{ item.detail }}</span>
+            <span v-if="item.note" class="menu__note">{{ item.note }}</span>
             <kbd v-if="item.shortcut" class="menu__shortcut">{{ item.shortcut }}</kbd>
             <span v-if="hasChildren(item)" class="menu__arrow" aria-hidden="true">▸</span>
             <ul
@@ -436,6 +479,15 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
               <template v-for="(child, childIndex) in item.children" :key="child.id">
                 <li v-if="child.separatorBefore" role="separator" class="menu__separator" />
                 <li
+                  v-if="child.group"
+                  :id="groupId(1, childIndex)"
+                  role="presentation"
+                  aria-hidden="true"
+                  class="menu__heading"
+                >
+                  {{ child.group }}
+                </li>
+                <li
                   :role="role(child)"
                   tabindex="-1"
                   class="menu__item"
@@ -446,6 +498,7 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
                   }"
                   :data-level="1"
                   :data-index="childIndex"
+                  :aria-describedby="groupOf(item.children, 1, childIndex)"
                   :aria-disabled="child.disabled === true ? 'true' : undefined"
                   :aria-checked="child.checked === undefined ? undefined : child.checked"
                   :aria-haspopup="hasChildren(child) ? 'menu' : undefined"
@@ -461,6 +514,7 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
                     <span v-if="child.hint" class="menu__hint">{{ child.hint }}</span>
                   </span>
                   <span v-if="child.detail" class="menu__detail">{{ child.detail }}</span>
+                  <span v-if="child.note" class="menu__note">{{ child.note }}</span>
                   <kbd v-if="child.shortcut" class="menu__shortcut">{{ child.shortcut }}</kbd>
                   <span v-if="hasChildren(child)" class="menu__arrow" aria-hidden="true">▸</span>
                   <ul
@@ -549,6 +603,11 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
   color: var(--color-muted);
 }
 
+/* Un groupe après un autre. */
+.menu__item + .menu__heading {
+  margin-top: 0.625rem;
+}
+
 .menu__list {
   margin: 0;
   padding: 0;
@@ -634,8 +693,14 @@ function role(item: MenuItem): "menuitem" | "menuitemcheckbox" | "menuitemradio"
   color: var(--color-muted);
 }
 
-/* Sur l'entrée choisie, le gris se lit mal : raccourci et détail suivent son texte. */
-.menu__item--active > :is(.menu__shortcut, .menu__detail) {
+.menu__note {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+/* Sur l'entrée choisie, le gris se lit mal : raccourci, détail et mention suivent son texte. */
+.menu__item--active > :is(.menu__shortcut, .menu__detail, .menu__note) {
   color: inherit;
 }
 

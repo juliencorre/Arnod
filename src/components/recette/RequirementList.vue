@@ -4,14 +4,17 @@
  * dossier, une ligne par exigence, avec sa couverture ou son dernier échec.
  * - Le titre d'un dossier ouvre sa page. Une ligne déposée sur un autre dossier y est rangée ; sans la
  *   glisser, « Déplacer vers… » est dans son « ⋯ ».
+ * - Un test déposé sur une ligne couvre son exigence (docs/plan-glisser-partout.md, GP3).
  * - ↑ ↓, Début et Fin passent d'une ligne à l'autre.
  * Affichage seulement : `lib/requirementList` donne les lignes.
  */
 import { computed, useId, useTemplateRef } from "vue";
 
 import ItemRow from "@/components/ui/ItemRow.vue";
+import { useRecetteDrop } from "@/composables/useRecetteDrop";
 import { useRequirementDrop } from "@/composables/useRequirementDrop";
 import { useRowKeys } from "@/composables/useRowKeys";
+import type { RecetteTarget } from "@/lib/recetteTargets";
 import { draggedRequirement, startRequirementDrag } from "@/lib/requirementDrag";
 import type { RequirementGroup, RequirementItem } from "@/lib/requirementList";
 import { within } from "@/lib/requirements";
@@ -53,6 +56,17 @@ function isInside(group: RequirementGroup): boolean {
   if (item === null || !group.opens) return false;
   return within(item.kind === "folder" ? item.path : item.folder, group.folder);
 }
+
+// --- Un test déposé sur une ligne ---------------------------------------------------------------
+
+const covering = useRecetteDrop(() => props.projectId);
+const whole = ({ id }: RequirementItem): RecetteTarget => ({
+  kind: "requirement",
+  id,
+  criterion: null,
+});
+/** Une exigence en cours d'écriture ne se couvre pas encore. */
+const isCreated = (item: RequirementItem): boolean => item.folder !== null;
 </script>
 
 <template>
@@ -87,6 +101,7 @@ function isInside(group: RequirementGroup): boolean {
         <li v-for="item in group.items" :key="item.id">
           <ItemRow
             class="reqlist__row"
+            :class="{ 'reqlist__row--drop': covering.isOver(whole(item)) }"
             :title="item.title"
             :code="item.code"
             :note="item.note"
@@ -94,10 +109,13 @@ function isInside(group: RequirementGroup): boolean {
             :muted="item.ended"
             :data-item="item.id"
             :tabindex="stop === item.id ? 0 : -1"
-            :draggable="item.folder !== null"
+            :draggable="isCreated(item)"
             @click="emit('choose', item.id)"
             @keydown="onKeydown($event, item.id)"
             @dragstart="onDragStart($event, item)"
+            @dragover="isCreated(item) && covering.onDragOver($event, whole(item))"
+            @dragleave="covering.onDragLeave"
+            @drop="isCreated(item) && covering.onDrop($event, whole(item))"
           >
             <template #end>
               <span v-if="item.critical" class="reqlist__critical">Critique</span>
@@ -175,6 +193,10 @@ function isInside(group: RequirementGroup): boolean {
 /* La première ligne d'un dossier revient dans la vue avec son titre. */
 .reqlist__rows > :first-child > .reqlist__row {
   scroll-margin-top: calc(var(--control-xs) + 0.125rem);
+}
+
+.reqlist__row--drop {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
 .reqlist__critical {

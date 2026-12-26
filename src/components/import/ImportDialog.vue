@@ -21,6 +21,7 @@ import type { ChoiceOption } from "@/components/ui/choice";
 import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import MenuButton from "@/components/ui/MenuButton.vue";
+import { IMPORT_TARGET } from "@/composables/useFileDrop";
 import { ALL_PROJECTS, useProjectActions } from "@/composables/useProjectActions";
 import { envSwatch } from "@/lib/environments";
 import { countLabel } from "@/lib/format";
@@ -195,7 +196,7 @@ const summary = computed(() => {
         `${countLabel(c.requests, "étape SOAP", "étapes SOAP")} dans ${countLabel(c.folders, "dossier et test", "dossiers et tests")}`,
       ].join(" · ");
     case "openApi":
-      return `✓ Contrat OpenAPI · ${countLabel(c.requests, "opération", "opérations")}`;
+      return `✓ Contrat de service · ${countLabel(c.requests, "opération", "opérations")}`;
     default:
       return "✓ Projet Arnod ou OpenCollection : ajouté tel quel";
   }
@@ -313,7 +314,13 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <BaseDialog ref="dialog" :open="state !== null" title="Importer" @close="close">
+  <BaseDialog
+    ref="dialog"
+    :open="state !== null"
+    title="Importer"
+    :data-file-target="busy ? undefined : IMPORT_TARGET"
+    @close="close"
+  >
     <div class="import">
       <div v-if="source" class="import__source">
         <span class="import__badge" aria-hidden="true">{{ badge }}</span>
@@ -472,7 +479,9 @@ async function submit(): Promise<void> {
         </template>
       </dl>
 
-      <p v-if="error" class="import__error" role="alert">{{ error }}</p>
+      <p v-if="imports.refusal ?? error" class="import__error" role="alert">
+        {{ imports.refusal ?? error }}
+      </p>
     </div>
 
     <template #footer>

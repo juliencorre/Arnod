@@ -6,9 +6,9 @@
  *
  * Une ligne se choisit d'un clic ou par ↑ ↓, et se déplace en la glissant ou par Alt+↑ ↓ ; les
  * renvois suivent l'étape, pas son numéro (R3 du plan V4). Entre deux étapes qui se suivent, « + »
- * (au survol et au focus) insère une étape. Une requête glissée dans la page (`incoming`) y montre sa
- * place par le même trait (plan « Créer en glissant », CG1). Affichage seulement : le cœur insère et
- * reconnecte.
+ * (au survol et au focus) insère une étape. Ce que l'on glisse dans la page (`incoming`) y montre sa
+ * place par le même trait (plan « Créer en glissant », CG1 ; plan « Glisser partout », GP5). Affichage
+ * seulement : le cœur insère et reconnecte.
  */
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from "vue";
 
@@ -41,7 +41,7 @@ const props = defineProps<{
   services: Record<string, string>;
   /** Étape montrée à droite. */
   shown: string | null;
-  /** Place d'une requête glissée dans la page : 0 avant la première étape ; aucune : `null`. */
+  /** Place de ce que l'on glisse dans la page : 0 avant la première étape ; aucune : `null`. */
   incoming: number | null;
   /** Étape qui recevra la valeur glissée (PT8). */
   aimed?: string | null;
@@ -177,7 +177,7 @@ function onDragEnd(): void {
   over.value = null;
 }
 
-/** Trait d'accent de la place : celle d'une étape de la liste, ou d'une requête qui arrive. */
+/** Trait d'accent de la place : celle d'une étape de la liste, ou de ce qui arrive. */
 const line = computed(() => {
   if (over.value) return over.value;
   const at = props.incoming;

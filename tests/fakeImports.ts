@@ -5,6 +5,8 @@
 import type {
   CatalogSnapshot,
   CommandError,
+  Dropped,
+  DroppedFile,
   ImportReport,
   ProposalRow,
   ImportSource,
@@ -443,6 +445,83 @@ function fail(kind: CommandError["kind"], message: string): never {
   throw { kind, message } satisfies CommandError;
 }
 
+function without(sources: FakeImports["sources"], path: string): FakeImports["sources"] {
+  return Object.fromEntries(Object.entries(sources).filter(([key]) => key !== path));
+}
+
+/** Dossier des copies de travail de ce qui est déposé sur la fenêtre. */
+const COPIES = "/donnees/depots";
+
+/** Contrat à importer, d'après son texte. */
+function contractSource(path: string, text: string): ImportSource {
+  return {
+    path,
+    format: "openApi",
+    name: /title: *(.+)/.exec(text)?.[1] ?? "Contrat",
+    counts: {
+      folders: 0,
+      requests: 3,
+      environments: 0,
+      assertions: 0,
+      extractions: 0,
+      secrets: 0,
+      dynamicValues: 0,
+      scripts: 0,
+      contracts: 0,
+      rewrites: 0,
+      proposals: 0,
+    },
+    files: 1,
+    environments: [],
+    secrets: [],
+  };
+}
+
+/**
+ * Ce qui est déposé sur la fenêtre, reconnu comme par `import::dropped::receive`. Les règles et les
+ * autres refus sont testés côté Rust.
+ */
+function receive(
+  fi: FakeImports,
+  files: DroppedFile[],
+  folders: string[],
+  intoProject: boolean,
+): Dropped {
+  const out: Dropped = { contracts: [], source: null, refusals: [] };
+  const copy = (name: string) => `${COPIES}/${String(Object.keys(fi.sources).length + 1)}/${name}`;
+  const refuse = (name: string, message: string, openFolder = false): void => {
+    out.refusals.push({ name, message, openFolder });
+  };
+  for (const folder of folders) {
+    const has = (name: string) => files.some((file) => file.path === `${folder}/${name}`);
+    if (has("opencollection.yml"))
+      refuse(
+        folder,
+        `« ${folder} » est un projet : ouvrez son dossier, il reste à sa place.`,
+        true,
+      );
+    else if (has("bruno.json")) out.source = brunoSource(copy(folder));
+    else
+      refuse(
+        folder,
+        `« ${folder} » n'est ni une collection Bruno ni un projet : déposez ses fichiers plutôt que le dossier.`,
+      );
+  }
+  for (const { path, text } of files.filter((file) => !file.path.includes("/"))) {
+    if (text?.includes("schema.getpostman.com")) out.source = postmanSource(copy(path));
+    else if (text?.includes("openapi:")) {
+      if (intoProject) out.contracts.push(path);
+      else out.source ??= contractSource(copy(path), text);
+    } else
+      refuse(
+        path,
+        `Arnod ne reconnaît pas « ${path} ». Déposez un contrat OpenAPI, Swagger ou WSDL, une collection Bruno ou Postman, ou un projet SoapUI.`,
+      );
+  }
+  if (out.source) fi.sources[out.source.path] = out.source;
+  return out;
+}
+
 /** Inscrit un projet dans le faux catalogue. */
 export type Register = (
   name: string,
@@ -471,6 +550,18 @@ export function handleImports(
         );
       }
       return structuredClone(source);
+    }
+    case "import_dropped":
+      return receive(
+        fi,
+        args.files as DroppedFile[],
+        args.folders as string[],
+        args.intoProject === true,
+      );
+    case "import_forget": {
+      const path = String(args.path);
+      if (path.startsWith(`${COPIES}/`)) fi.sources = without(fi.sources, path);
+      return null;
     }
     case "import_run": {
       const source = fi.sources[String(args.path)] ?? fail("notAProject", "Format inconnu.");

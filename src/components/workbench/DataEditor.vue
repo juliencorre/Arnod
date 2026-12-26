@@ -10,28 +10,36 @@
  * (Entrée sur la dernière ligne remplie en ajoute une) ; l'aide est derrière « ? ». Le cas choisi
  * s'affiche à la place de la réponse (`CaseView`, monté par l'onglet de la requête), ici seulement
  * quand la réponse a sa fenêtre. Jamais proposé sur l'étape d'un test.
+ *
+ * Un fichier déposé sur l'onglet devient le jeu de données, comme par « Fichier » ; « Annuler » remet
+ * celui d'avant (docs/plan-glisser-partout.md, GP7 ; 4.7-a ter).
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
+import DropFrame from "@/components/ui/DropFrame.vue";
 import HelpButton from "@/components/ui/HelpButton.vue";
 import RowRemoveButton from "@/components/ui/RowRemoveButton.vue";
 import SaveState from "@/components/ui/SaveState.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import CaseView from "@/components/workbench/CaseView.vue";
 import { useAutosave } from "@/composables/useAutosave";
+import { useDragMark } from "@/composables/useDragMark";
 import { useGuard } from "@/composables/useGuard";
+import { droppedItems, mayServe, takeFiles } from "@/lib/droppedFiles";
 import { variableNames } from "@/lib/variables";
 import { useDatasetsStore } from "@/stores/datasets";
+import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
 import { useWorkbenchStore } from "@/stores/workbench";
-import type { DataTable } from "@/types/ipc";
+import type { DataReceived, DataTable } from "@/types/ipc";
 
 const props = defineProps<{ editorKey: string }>();
 
 const workbench = useWorkbenchStore();
 const datasets = useDatasetsStore();
 const windows = useWindowsStore();
+const toasts = useToastStore();
 const guard = useGuard();
 const root = useTemplateRef<HTMLElement>("root");
 const editor = computed(() => workbench.editors[props.editorKey] ?? null);
@@ -200,14 +208,51 @@ async function onPaste(event: ClipboardEvent): Promise<void> {
   }
 }
 
-async function importFile(): Promise<void> {
+/** Un fichier est au-dessus de l'onglet. */
+const { mark: dropping, over, leave, take } = useDragMark<true>();
+
+function onDragOver(event: DragEvent): void {
+  over(mayServe(event) && takeFiles(event) ? true : null);
+}
+
+function onDrop(event: DragEvent): void {
+  if (!take()) return;
+  const { files, folders } = droppedItems(event.dataTransfer);
+  const [file] = files;
+  guard(() => {
+    if (!file || files.length + folders.length > 1)
+      throw new Error("Déposez un seul fichier, CSV ou classeur.");
+    return adopt((key, projectId, path) => datasets.dropFile(key, projectId, path, file));
+  });
+}
+
+/** Un fichier, choisi ou déposé, devient le jeu de données ; « Annuler » remet celui d'avant. */
+async function adopt(
+  receive: (key: string, projectId: string, path: string) => Promise<DataReceived | null>,
+): Promise<void> {
+  const key = props.editorKey;
   const current = editor.value;
-  if (!current) return;
-  if (await datasets.importFile(props.editorKey, current.projectId, current.path)) {
-    const link = datasets.sets[props.editorKey]?.link;
-    if (current.draft && link) current.draft.data = link;
-    await load();
-  }
+  // Le tableau saisi est d'abord écrit : c'est lui qu'« Annuler » remettra.
+  if (!current || !(await autosave.flush())) return;
+  const { projectId, path } = current;
+  const received = await receive(key, projectId, path);
+  if (!received) return;
+  const { link } = received.set;
+  if (current.draft) current.draft.data = link;
+  await load();
+  const name = link.file.split("/").at(-1) ?? link.file;
+  toasts.show(`« ${name} » est le jeu de données de la requête.`, {
+    action: {
+      label: "Annuler",
+      run: async () => {
+        // Ce qui a changé depuis dans la requête reste.
+        await workbench.save(key);
+        await datasets.takeBack(key, projectId, path, received);
+        await workbench.reloadOpened(projectId, [path]);
+        await load();
+      },
+    },
+  });
 }
 
 async function removeSet(): Promise<void> {
@@ -260,7 +305,7 @@ async function useTable(): Promise<void> {
 
 /** « Fichier » (CSV ou classeur) : choisi dans le sélecteur du système, il remplace le tableau. */
 async function useFile(): Promise<void> {
-  if (source.value !== "file") await importFile();
+  if (source.value !== "file") await adopt(datasets.importFile);
 }
 
 async function openFile(): Promise<void> {
@@ -270,7 +315,20 @@ async function openFile(): Promise<void> {
 </script>
 
 <template>
-  <div ref="root" class="data" @paste="guard(() => onPaste($event))">
+  <div
+    ref="root"
+    class="data"
+    @paste="guard(() => onPaste($event))"
+    @dragover="onDragOver"
+    @dragleave="leave"
+    @drop="onDrop"
+  >
+    <DropFrame
+      v-if="dropping"
+      class="data__frame"
+      text="Déposez pour en faire le jeu de données"
+      detail="Copié dans le projet, joué cas par cas"
+    />
     <div class="data__bar">
       <span class="field-label" aria-hidden="true">Source</span>
       <SegmentedControl
@@ -288,8 +346,8 @@ async function openFile(): Promise<void> {
         </p>
         <p>
           Coller des cellules depuis un tableur ajoute des lignes. Un fichier CSV ou un classeur
-          Excel (sa première feuille) est rangé tel quel dans le projet, partagé avec l'équipe et
-          relu à chaque envoi.
+          Excel (sa première feuille), choisi ou déposé ici, est rangé tel quel dans le projet,
+          partagé avec l'équipe et relu à chaque envoi.
         </p>
       </HelpButton>
       <span class="data__spacer" />
@@ -397,10 +455,17 @@ async function openFile(): Promise<void> {
 </template>
 
 <style scoped>
+/* Tout l'onglet reçoit un fichier, pas seulement le tableau. */
 .data {
+  position: relative;
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.data__frame {
+  margin: -0.5rem;
 }
 
 .data__bar {

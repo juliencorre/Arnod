@@ -133,6 +133,8 @@ export type CampaignProblem = { field: CampaignField, message: string, };
 
 export type CampaignProposal = { product: string, version: string, newProduct: boolean, newVersion: boolean, name: string, tests: number, all: number, campaigns: Array<CampaignChoice>, problems: Array<CampaignProblem>, };
 
+export type CampaignRefusal = { version: string, id: string, reason: SelectionRefusal, };
+
 export type CampaignReport = { version: string, campaignId: string, campaign: string, productName: string, versionNumber: string, environment: string, contracts: Array<string>, tests: number, passed: number, remaining: Array<ReportFailure>, fixed: Array<ReportFix>, executions: number, from: string | null, to: string | null, verdict: Verdict, conclusion: string, results: Array<EnvResult>, generated: string, };
 
 export type CampaignSource = { "kind": "all" } | { "kind": "hand" } | { "kind": "plan", id: string, name: string, } | { "kind": "tags", tags: Array<string>, };
@@ -261,6 +263,8 @@ export type DashboardView = { products: Array<ProductCard>, activity: Array<Acti
 
 export type DataLink = { file: string, editable: boolean, };
 
+export type DataReceived = { set: DataSet, undoToken: string, };
+
 export type DataSet = { link: DataLink, error: string | null, columns: Array<string>, rows: Array<Array<string>>, };
 
 export type DataTable = { columns: Array<string>, rows: Array<Array<string>>, };
@@ -282,6 +286,14 @@ export type DiffLine = { part: DiffPart, added: boolean, text: string, };
 export type DiffPart = "status" | "header" | "body" | "assertion";
 
 export type DrawnValue = { name: string, value: string, source: string | null, };
+
+export type DropRefusal = { name: string, message: string, openFolder: boolean, };
+
+export type DropRefusals = { requirements: Array<RequirementRefusal>, campaigns: Array<CampaignRefusal>, plans: Array<PlanRefusal>, };
+
+export type Dropped = { contracts: Array<string>, source: ImportSource | null, refusals: Array<DropRefusal>, };
+
+export type DroppedFile = { path: string, text: string | null, };
 
 export type DynamicValue = { name: string, description: string, example: string, };
 
@@ -621,6 +633,8 @@ export type PathParam = { name: string, value: string, };
 
 export type Placement = "auto" | "right" | "below";
 
+export type PlanRefusal = { id: string, reason: SelectionRefusal, };
+
 export type PlanSummary = { id: string, name: string, tests: number, };
 
 export type PlanUse = { version: string, campaign: string, title: string, results: Array<EnvResult>, };
@@ -721,11 +735,15 @@ export type RequirementChangeLine = { what: string, before: string, after: strin
 
 export type RequirementCheck = { changes: Array<RequirementChangeLine>, replacementId: string, until: string | null, from: string | null, };
 
+export type RequirementCovered = { change: RequirementsChange, tests: Array<string>, };
+
 export type RequirementDetail = { requirement: Requirement, folder: string, file: string, status: RequirementStatus, criteria: Array<CriterionCoverage>, tests: Array<LinkedTest>, replaces: RequirementRow | null, replacedBy: RequirementRow | null, suggestedEnd: string | null, passed: number, failed: boolean, review: ReviewCause | null, anomalies: Array<LinkedAnomaly>, };
 
 export type RequirementDraft = { title: string, description: string, type: RequirementKind, criticality: Criticality, criteria: Array<CriterionDraft>, folder: string, source: string, endpoints: Array<string>, };
 
 export type RequirementKind = "business" | "security" | "operations" | "regulatory";
+
+export type RequirementRefusal = { id: string, ended: boolean, criteria: Array<string>, };
 
 export type RequirementRow = { id: string, title: string, folder: string, product: string, type: RequirementKind, criticality: Criticality, since: string, until: string | null, tests: number, failed: boolean, status: RequirementStatus, };
 
@@ -808,6 +826,12 @@ export type SecurityReport = { id: string, contract: string, title: string, envi
 export type SecurityResult = { kind: SecurityCheckKind, label: string, target: string, mark: SecurityMark, detail: string, severity?: SecuritySeverity, operation?: string, count: number, exchange?: SecurityExchange, };
 
 export type SecuritySeverity = "high" | "medium";
+
+export type SelectionAdded = { change: CampaignsChange, added: Array<string>, };
+
+export type SelectionRefusal = "played" | "closed" | "noTest";
+
+export type SelectionTarget = { "kind": "campaign", version: string, id: string, } | { "kind": "plan", id: string, };
 
 export type SendOutcome = { response: HttpResponse, assertions: Array<AssertionResult>, passed: boolean, slow: boolean, sent: Sent | null, };
 
@@ -1280,6 +1304,9 @@ export type CheckCurlIgnored = Check<Same<Ipc.CurlIgnored, CurlIgnored>>;
 export type CheckCurlImport = Check<Same<Ipc.CurlImport, CurlImport>>;
 export type CheckImportFormat = Check<Same<Ipc.ImportFormat, ImportFormat>>;
 export type CheckImportSource = Check<Same<Ipc.ImportSource, ImportSource>>;
+export type CheckDroppedFile = Check<Same<Ipc.DroppedFile, DroppedFile>>;
+export type CheckDropped = Check<Same<Ipc.Dropped, Dropped>>;
+export type CheckDropRefusal = Check<Same<Ipc.DropRefusal, DropRefusal>>;
 export type CheckSourceEnvironment = Check<Same<Ipc.SourceEnvironment, SourceEnvironment>>;
 export type CheckImportOptions = Check<Same<Ipc.ImportOptions, ImportOptions>>;
 export type CheckEnvironmentChoice = Check<Same<Ipc.EnvironmentChoice, EnvironmentChoice>>;
@@ -1440,6 +1467,7 @@ export type CheckFolderProperty = Check<Same<Ipc.FolderProperty, FolderProperty>
 export type CheckDataLink = Check<Same<Ipc.DataLink, DataLink>>;
 export type CheckDataTable = Check<Same<Ipc.DataTable, DataTable>>;
 export type CheckDataSet = Check<Same<Ipc.DataSet, DataSet>>;
+export type CheckDataReceived = Check<Same<Ipc.DataReceived, DataReceived>>;
 export type CheckCasePreview = Check<Same<Ipc.CasePreview, CasePreview>>;
 export type CheckCaseOutcome = Check<Same<Ipc.CaseOutcome, CaseOutcome>>;
 export type CheckCasesOutcome = Check<Same<Ipc.CasesOutcome, CasesOutcome>>;
@@ -1492,6 +1520,13 @@ export type CheckLinkedTest = Check<Same<Ipc.LinkedTest, LinkedTest>>;
 export type CheckLinkedAnomaly = Check<Same<Ipc.LinkedAnomaly, LinkedAnomaly>>;
 export type CheckRequirementDetail = Check<Same<Ipc.RequirementDetail, RequirementDetail>>;
 export type CheckRequirementsChange = Check<Same<Ipc.RequirementsChange, RequirementsChange>>;
+export type CheckRequirementCovered = Check<Same<Ipc.RequirementCovered, RequirementCovered>>;
+export type CheckDropRefusals = Check<Same<Ipc.DropRefusals, DropRefusals>>;
+export type CheckRequirementRefusal = Check<Same<Ipc.RequirementRefusal, RequirementRefusal>>;
+export type CheckCampaignRefusal = Check<Same<Ipc.CampaignRefusal, CampaignRefusal>>;
+export type CheckPlanRefusal = Check<Same<Ipc.PlanRefusal, PlanRefusal>>;
+export type CheckSelectionRefusal = Check<Same<Ipc.SelectionRefusal, SelectionRefusal>>;
+export type CheckSelectionTarget = Check<Same<Ipc.SelectionTarget, SelectionTarget>>;
 export type CheckRequirementChangeLine = Check<Same<Ipc.RequirementChangeLine, RequirementChangeLine>>;
 export type CheckRequirementCheck = Check<Same<Ipc.RequirementCheck, RequirementCheck>>;
 export type CheckCoverLink = Check<Same<Ipc.CoverLink, CoverLink>>;
@@ -1541,6 +1576,7 @@ export type CheckCampaignEdit = Check<Same<Ipc.CampaignEdit, CampaignEdit>>;
 export type CheckEnvExclusions = Check<Same<Ipc.EnvExclusions, EnvExclusions>>;
 export type CheckEnvConclusion = Check<Same<Ipc.EnvConclusion, EnvConclusion>>;
 export type CheckCampaignsChange = Check<Same<Ipc.CampaignsChange, CampaignsChange>>;
+export type CheckSelectionAdded = Check<Same<Ipc.SelectionAdded, SelectionAdded>>;
 export type CheckAnomalyStatus = Check<Same<Ipc.AnomalyStatus, AnomalyStatus>>;
 export type CheckAnomalySeverity = Check<Same<Ipc.AnomalySeverity, AnomalySeverity>>;
 export type CheckAnomalyCause = Check<Same<Ipc.AnomalyCause, AnomalyCause>>;

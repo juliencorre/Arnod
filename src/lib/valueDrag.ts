@@ -8,6 +8,7 @@
  */
 import { shallowRef, type InjectionKey } from "vue";
 
+import { onDragEnd } from "@/lib/dragEnd";
 import { showBadge } from "@/lib/requestDrag";
 import type { FilterMatch } from "@/types/ipc";
 
@@ -63,30 +64,9 @@ export function startValueDrag(event: DragEvent, value: DraggedValue): void {
     value.text.length > SHOWN_LENGTH ? `${value.text.slice(0, SHOWN_LENGTH)}…` : value.text;
   showBadge(transfer, `${value.name} : ${text}`);
   dragged.value = value;
-  watchEnd();
-}
-
-/**
- * Fin du glisser. La valeur saisie quitte la page quand une autre étape s'ouvre : son `dragend`
- * n'arrive alors pas, et le premier mouvement sans bouton enfoncé le remplace.
- */
-function watchEnd(): void {
-  const ended = new AbortController();
-  const options = { capture: true, signal: ended.signal };
-  const end = (): void => {
-    ended.abort();
+  onDragEnd(() => {
     dragged.value = null;
-  };
-  window.addEventListener("dragend", end, options);
-  // Le dépôt se lit d'abord.
-  window.addEventListener("drop", () => setTimeout(end), options);
-  window.addEventListener(
-    "mousemove",
-    ({ buttons }) => {
-      if (buttons === 0) end();
-    },
-    options,
-  );
+  });
 }
 
 /** Survol qu'aucune cible n'a pris : la fenêtre refuse la valeur, et le pointeur le dit (R6). */

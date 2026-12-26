@@ -1005,6 +1005,11 @@ input[type="search"]::-webkit-search-decoration {
   outline-offset: -2px;
 }
 
+/* Replié, ou en arrière-plan : s'y arrêter en glissant l'ouvre (useSpringOpen). */
+[data-spring] {
+  background-color: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
 /* Image glissée : le nombre d'éléments d'une sélection (gestes Apple, G8), le nom d'une valeur. */
 .drag-badge {
   position: fixed;

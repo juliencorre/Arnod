@@ -6,12 +6,10 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
+import { MAX_DROP_BYTES } from "@/lib/droppedFiles";
 import { ipc } from "@/lib/ipc";
 import { useToastStore } from "@/stores/toasts";
 import type { BodyFile } from "@/types/ipc";
-
-/** Taille au plus d'un fichier glissé, la même que le cœur (`commands/upload.rs`). */
-export const MAX_DROP_BYTES = 50 * 1024 * 1024;
 
 export const useUploadsStore = defineStore("uploads", () => {
   const toasts = useToastStore();

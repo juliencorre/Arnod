@@ -17,13 +17,17 @@ import {
   campaignTests,
   fail,
   freeId,
+  include,
   knownTests,
   playedOn,
   productsOf,
+  refusedText,
   same,
   slug,
+  unplayed,
   type CampaignStore,
   type FakeCampaign,
+  type Known,
 } from "./fakeCampaignTests";
 import { ensureVersion, type FakeRecette } from "./fakeRecette";
 import type { FakeWorkbench } from "./fakeWorkbench";
@@ -81,6 +85,7 @@ function empty(name: string): FakeCampaign {
 /** Campagne sans nom que donne une source (`camp_files::selection`). */
 function selection(
   ctx: NewCampaignCtx,
+  known: Known[],
   siblings: Map<string, FakeCampaign>,
   source: NewCampaignSource,
 ): FakeCampaign {
@@ -103,10 +108,14 @@ function selection(
       const other = siblings.get(source.id) ?? fail("notFound", "Cette campagne n'existe plus.");
       return { ...structuredClone(other), name: "", conclusions: {}, closed: false };
     }
-    default:
+    default: {
       if (source.paths.length === 0) fail("invalidRequest", "Choisissez au moins un test.");
-      campaign.tests = [...source.paths];
+      const chosen = unplayed(known, { tests: [], folders: [] }, source.paths);
+      if (typeof chosen === "string")
+        return fail("invalidRequest", refusedText(chosen, "La campagne", source.paths));
+      include(known, campaign, chosen);
       return campaign;
+    }
   }
 }
 
@@ -124,7 +133,10 @@ function nameFrom(
     case "campaign":
       return siblings.get(source.id)?.name ?? "Campagne";
     case "tests":
-      return "Sélection";
+      return (
+        (source.paths.length === 1 && source.paths[0]?.split("/").at(-1)?.slice(0, MAX_NAME)) ||
+        "Sélection"
+      );
     case "tags": {
       let name = "";
       for (const tag of source.tags) {
@@ -224,7 +236,7 @@ function prepare(ctx: NewCampaignCtx, draft: CampaignDraft): [CampaignProposal, 
   const tests = attempt(
     "tests",
     () => {
-      const chosen = selection(ctx, siblings, draft.source);
+      const chosen = selection(ctx, known, siblings, draft.source);
       const all = testsOf(chosen);
       if (draft.launch !== null && playedOn(chosen, all, draft.launch).length === 0) {
         problems.push({
@@ -299,7 +311,8 @@ export function createCampaign(
     ctx.store.validations.set(version, validation);
   }
   const { campaigns } = validation;
-  const campaign = { ...selection(ctx, campaigns, draft.source), name: proposal.name };
+  const known = knownTests(ctx.wb, ctx.recette, ctx.project, version);
+  const campaign = { ...selection(ctx, known, campaigns, draft.source), name: proposal.name };
   const id = freeId(
     slug(proposal.name),
     (x) => x === "validation" || x === "executions" || campaigns.has(x),

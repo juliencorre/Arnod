@@ -30,6 +30,8 @@ use crate::tree::undo::Undo;
 use crate::tree::{ENVIRONMENTS_DIR, item_name, resolve, slug};
 use crate::workbench::ProjectCtx;
 
+pub mod dropped;
+
 /// Fichier du dernier rapport d'import d'un projet, dans ses données locales.
 const REPORT_FILE: &str = "import.json";
 
@@ -693,7 +695,7 @@ fn store_secrets(
 fn report_of(
     format: SourceFormat,
     converted: &Converted,
-    source: &Path,
+    source: String,
     project_id: Uuid,
     project_name: &str,
     folder: Option<&str>,
@@ -705,7 +707,7 @@ fn report_of(
     ImportReport {
         collection: converted.name.clone(),
         format,
-        source: source.display().to_string(),
+        source,
         source_files: converted.bru_files,
         project_id,
         project_name: project_name.to_owned(),
@@ -834,7 +836,7 @@ pub fn run(
             let mut report = report_of(
                 detected.format,
                 &converted,
-                &source,
+                dropped::origin(state.data_dir(), &source).unwrap_or(detected.path),
                 project_id,
                 &project_name,
                 folder.as_deref(),

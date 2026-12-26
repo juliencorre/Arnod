@@ -85,6 +85,16 @@ Une zone descend à 280 px, une fenêtre détachée à 480 px. Une page mesure s
 - Une liste passe au-dessus de son détail, un tableau défile dans sa carte.
 - Un texte coupé garde son infobulle (`v-title-if-cut`).
 
+## Glisser et déposer
+
+- **Une destination à la fois.** Un anneau autour d'une ligne, un trait à une place, un cadre
+  (`DropFrame`) autour d'une page ou d'un panneau. Rien ne se marque sur ce qui refuserait le dépôt : le
+  pointeur « interdit » le dit.
+- **Copier d'un conteneur à l'autre, déplacer à l'intérieur.** Le pointeur montre ce qui se passera ; ce
+  qui ne changerait rien est refusé dès le survol.
+- **Ce qui est replié s'ouvre** quand on s'y arrête (0,7 s), et le reste.
+- **Tout dépôt s'annule** par sa notification, et chaque glissé a son entrée de menu.
+
 ## Quel contrôle employer
 
 | Besoin                                               | Contrôle                                |
@@ -103,6 +113,7 @@ Une zone descend à 280 px, une fenêtre détachée à 480 px. Une page mesure s
 | Ranger les autres actions d'un élément ou d'une page | `MoreMenu` (« ⋯ »)                      |
 | Copier ou filtrer, au bout d'une rangée              | `IconButton`                            |
 | Expliquer une page ou un bloc                        | `HelpButton` (« ? »)                    |
+| Montrer ce qui recevra un dépôt                      | `DropFrame`, anneau sur une ligne       |
 
 ## Couleurs
 
@@ -251,6 +262,7 @@ lieu d'en écrire de nouveaux.
 - **Menu** (`BaseMenu`) : menu accessible au clavier, avec choix, nuanciers, mentions, raccourcis.
 - **Dialog** (`BaseDialog`) : fenêtre modale sur `<dialog>` natif.
 - **Toast** (`ToastHost`) : notification avec une action (« Annuler »).
+- **DropFrame** : cadre de ce qui recevra ce que l'on glisse, et ce que fera le dépôt.
 - **SectionHeading** : en-tête d'une section de la barre latérale (icône, nom, chevron, nombre, « + »).
 - **ColorDot** : pastille de couleur d'un workspace.
 - **StatusMark** : ✓ ou ✕ de la dernière exécution.

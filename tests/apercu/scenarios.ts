@@ -221,6 +221,41 @@ async function ouvrirProjet(g: Gestes): Promise<void> {
   await g.cliquer("main article button", "Ouvrir");
 }
 
+/** Ce que porte un glissé ; hors d'un vrai, le navigateur n'écrit pas `dropEffect`. */
+function transfert(): DataTransfer {
+  return Object.defineProperty(new DataTransfer(), "dropEffect", { value: "none", writable: true });
+}
+
+/** Passe sur `cible` avec ce qui est glissé : l'évènement d'un vrai survol. */
+function survoler(cible: Element | null | undefined, dataTransfer: DataTransfer): void {
+  cible?.dispatchEvent(
+    new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }),
+  );
+}
+
+/** Un fichier de l'explorateur, arrêté sur `selecteur` (docs/plan-glisser-partout.md, GP1, GP7). */
+async function fichierSur(g: Gestes, selecteur: string, nom: string): Promise<void> {
+  const dataTransfer = transfert();
+  dataTransfer.items.add(new File([""], nom));
+  survoler(document.querySelector(selecteur), dataTransfer);
+  await g.attendre();
+}
+
+/** La ligne `ligne` du référentiel de tests, saisie puis arrêtée sur `cible` (GP3, GP4). */
+async function ligneSur(g: Gestes, ligne: string, cible: string, texte = ""): Promise<void> {
+  const trouver = (selecteur: string, contenu: string) =>
+    [...document.querySelectorAll(selecteur)].find((e) => e.textContent.includes(contenu));
+  const dataTransfer = transfert();
+  trouver('.tree [role="treeitem"]', ligne)?.dispatchEvent(
+    new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }),
+  );
+  // Au premier passage le cœur dit ce qui refuse, au second la cible répond.
+  for (let passage = 0; passage < 2; passage += 1) {
+    survoler(trouver(cible, texte), dataTransfer);
+    await g.attendre(50);
+  }
+}
+
 /** Cartes des projets d'un workspace, avec leur nombre de contrats (1.1-a). */
 function cartes(): FakeCore {
   const core = boutique();
@@ -974,6 +1009,14 @@ const LOT_E: Record<string, Scenario> = {
       await g.attendre(100);
     },
   },
+  "2.3-c": {
+    description: "Fichier déposé sur la fenêtre, un test ouvert (2.3-c)",
+    setup: boutiqueTestEnEchec,
+    play: async (g) => {
+      await etapeExecutee(g, "Réponse");
+      await fichierSur(g, ".test", "paiements.openapi.yaml");
+    },
+  },
   "4.2-a-bis": {
     description: "Test sans étape : où glisser un endpoint, « + Étape » (4.2-a bis)",
     setup: () => {
@@ -1189,14 +1232,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     setup: projetJoue,
     play: async (g) => {
       await ouvrirAccueil(g);
-      const dataTransfer = new DataTransfer();
-      dataTransfer.items.add(new File([""], "paiements.openapi.yaml"));
-      document
-        .querySelector(".home")
-        ?.dispatchEvent(
-          new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }),
-        );
-      await g.attendre();
+      await fichierSur(g, ".home", "paiements.openapi.yaml");
     },
   },
   "1.2-d-septies": {
@@ -1469,8 +1505,10 @@ export const SCENARIOS: Record<string, Scenario> = {
 
   // Lot C - Import Bruno (docs/plan-mvp-c-import-bruno.md).
   "2.3-a": {
-    description: "Premier lancement : « Importer… » reconnaît le format (2.3-a)",
+    description:
+      "Premier lancement : un fichier déposé crée le projet, comme « Importer… » (2.3-a)",
     setup: () => installFakeCore(firstRunSnapshot()),
+    play: (g) => fichierSur(g, "main", "paiements.openapi.yaml"),
   },
   "2.3-b": {
     description: "Projet vide : « Reprendre l'existant », puis la fenêtre « Importer » (2.3-b)",
@@ -3003,61 +3041,74 @@ Object.assign(SCENARIOS, {
   },
 } satisfies Record<string, Scenario>);
 
+/** « Lister les commandes » et son tableau de 11 cas (4.7-a). */
+function onzeCas(): FakeCore {
+  const core = boutique();
+  const wb = core.workbench;
+  wb.folders.add("v2");
+  wb.folders.add("v2/paiements");
+  wb.requests.set(
+    "v2/lister.yml",
+    newRequest("Lister les commandes", {
+      url: "{{baseUrl}}/orders?status={{statut}}&limit={{limite}}",
+      data: { file: "données/lister-les-commandes.csv", editable: true },
+      assertions: [
+        {
+          id: "a0",
+          target: "status",
+          operator: "equals",
+          value: 200,
+          origin: "manual",
+          enabled: true,
+        },
+      ],
+    }),
+  );
+  const cas = [
+    ["pending", "10", "200"],
+    ["paid", "10", "200"],
+    ["shipped", "10", "200"],
+    ["cancelled", "10", "200"],
+    ["pending", "1", "200"],
+    ["pending", "100", "200"],
+    ["pending", "0", "400"],
+    ["pending", "101", "400"],
+    ["inconnu", "10", "400"],
+    ["paid", "50", "200"],
+    ["shipped", "100", "200"],
+  ];
+  wb.datasets.set("v2/lister.yml", {
+    columns: ["statut", "limite", "statutAttendu"],
+    rows: cas,
+  });
+  return core;
+}
+
 /** Étude des parcours (4.7-a) : onglet « Données » choisi, le cas choisi dans la zone du résultat. */
+async function ouvrirDonnees(g: Gestes): Promise<void> {
+  await ouvrirProjet(g);
+  await g.cliquer('[role="treeitem"]', "Lister les commandes");
+  await g.cliquer(".editor__more");
+  await g.cliquer('[role="menuitem"]', "Données");
+  await g.attendre(200);
+  await g.cliquer('[aria-label="Choisir le cas 4"]');
+  await g.cliquer('[aria-label="Choisir le cas 4"]');
+  await g.attendre(200);
+}
+
 Object.assign(SCENARIOS, {
   "4.7-a": {
     description:
       "Onglet « Données » : tableau de 11 cas, le cas 4 dans la zone du résultat (4.7-a)",
-    setup: () => {
-      const core = boutique();
-      const wb = core.workbench;
-      wb.folders.add("v2");
-      wb.folders.add("v2/paiements");
-      wb.requests.set(
-        "v2/lister.yml",
-        newRequest("Lister les commandes", {
-          url: "{{baseUrl}}/orders?status={{statut}}&limit={{limite}}",
-          data: { file: "données/lister-les-commandes.csv", editable: true },
-          assertions: [
-            {
-              id: "a0",
-              target: "status",
-              operator: "equals",
-              value: 200,
-              origin: "manual",
-              enabled: true,
-            },
-          ],
-        }),
-      );
-      const cas = [
-        ["pending", "10", "200"],
-        ["paid", "10", "200"],
-        ["shipped", "10", "200"],
-        ["cancelled", "10", "200"],
-        ["pending", "1", "200"],
-        ["pending", "100", "200"],
-        ["pending", "0", "400"],
-        ["pending", "101", "400"],
-        ["inconnu", "10", "400"],
-        ["paid", "50", "200"],
-        ["shipped", "100", "200"],
-      ];
-      wb.datasets.set("v2/lister.yml", {
-        columns: ["statut", "limite", "statutAttendu"],
-        rows: cas,
-      });
-      return core;
-    },
+    setup: onzeCas,
+    play: ouvrirDonnees,
+  },
+  "4.7-a-ter": {
+    description: "Un CSV déposé sur « Données » (4.7-a ter)",
+    setup: onzeCas,
     play: async (g: Gestes) => {
-      await ouvrirProjet(g);
-      await g.cliquer('[role="treeitem"]', "Lister les commandes");
-      await g.cliquer(".editor__more");
-      await g.cliquer('[role="menuitem"]', "Données");
-      await g.attendre(200);
-      await g.cliquer('[aria-label="Choisir le cas 4"]');
-      await g.cliquer('[aria-label="Choisir le cas 4"]');
-      await g.attendre(200);
+      await ouvrirDonnees(g);
+      await fichierSur(g, ".data", "statuts.csv");
     },
   },
 } satisfies Record<string, Scenario>);
@@ -4057,6 +4108,18 @@ function exigencesJouees(): FakeCore {
   return core;
 }
 
+/** Avec « Carte expirée », un test qu'aucune exigence ni campagne n'a encore pris (GP3, GP4). */
+function avecCarteExpiree(core: FakeCore): FakeCore {
+  const test = "paiements/Carte expirée";
+  core.workbench.folders.add(test);
+  core.workbench.requests.set(
+    `${test}/etape.yml`,
+    newRequest("Payer avec une carte expirée", { seq: 1, method: "POST" }),
+  );
+  core.workbench.statuses[`${test}/etape.yml`] = { passed: true, at: 1 };
+  return core;
+}
+
 Object.assign(SCENARIOS, {
   "6.2-b quinquies": {
     description:
@@ -4082,6 +4145,16 @@ Object.assign(SCENARIOS, {
       await g.attendre(100);
       await g.saisir(".covers input[role='combobox']", "EX-SEC");
       await g.attendre(150);
+    },
+  },
+  "6.2-c-bis": {
+    description: "« Carte expirée » glissé sur le critère C4 : il va le couvrir (6.2-c bis)",
+    setup: () => avecCarteExpiree(exigencesJouees()),
+    play: async (g: Gestes) => {
+      await ouvrirReferentiel(g);
+      await g.cliquer('.reqlist [data-item="EX-PAI-012"]');
+      await g.attendre(150);
+      await ligneSur(g, "Carte expirée", ".req__criterion", "C4");
     },
   },
   "6.2-d": {
@@ -4309,6 +4382,14 @@ Object.assign(SCENARIOS, {
       await g.attendre(250);
     },
   },
+  "6.3-e-bis": {
+    description: "« Carte expirée » glissé sur la page d'une campagne (6.3-e bis)",
+    setup: () => avecCarteExpiree(campagnesSignalees()),
+    play: async (g: Gestes) => {
+      await ouvrirCampagne(g, "Smoke");
+      await ligneSur(g, "Carte expirée", ".camp");
+    },
+  },
   "6.3-f": {
     description: "Lancer sur Recette fonctionnelle : E4 en cours, comparée à E3 (6.3-f)",
     setup: () => campagnes({ hold: 4 }),
@@ -4316,6 +4397,42 @@ Object.assign(SCENARIOS, {
       await ouvrirCampagne(g, "Complète");
       await g.cliquer(".camp .page-bar button", "▶ Lancer sur");
       await g.attendre(300);
+    },
+  },
+});
+
+/** « ⋯ » de la ligne `nom`, son sous-menu « Ajouter à une campagne ▸ » ouvert. */
+async function menuAjouter(g: Gestes, nom: string): Promise<void> {
+  const ligne = [...document.querySelectorAll(".tree .row")].find((e) =>
+    e.textContent.includes(nom),
+  );
+  ligne?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  await g.attendre(50);
+  await g.cliquer(".menu__popover > .menu__list > [role='menuitem']", "Ajouter à une campagne");
+  await g.attendre(50);
+}
+
+Object.assign(SCENARIOS, {
+  "4.1-a-quinquies": {
+    description:
+      "« ⋯ » d'un test : « Couvrir une exigence… », « Ajouter à une campagne ▸ » (4.1-a quinquies)",
+    setup: () => avecCarteExpiree(campagnesSignalees()),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Carte expirée");
+      await g.attendre(100);
+      await menuAjouter(g, "Carte expirée");
+    },
+  },
+  "4.1-a-quinquies-selection": {
+    description: "Sélection de tests : « Ajouter à une campagne ▾ » (4.1-a quinquies)",
+    setup: () => avecCarteExpiree(campagnesSignalees()),
+    play: async (g: Gestes) => {
+      await ouvrirProjet(g);
+      await g.cliquer('[role="treeitem"]', "Carte expirée", { ctrlKey: true });
+      await g.cliquer('[role="treeitem"]', "Échéancier", { ctrlKey: true });
+      await g.cliquer(".selection button", "Ajouter à une campagne");
+      await g.attendre(50);
     },
   },
 });

@@ -84,6 +84,8 @@ pub fn run() {
             match instance::acquire(&data_dir, instance::WAIT) {
                 instance::Acquired::Alone(lock) => {
                     app.manage(lock);
+                    // Seul sur le poste : les copies de travail d'un dépôt passé ne servent plus.
+                    crate::import::dropped::sweep(&data_dir);
                 }
                 instance::Acquired::AlreadyRunning => {
                     // La fenêtre de la configuration existe déjà, cachée : elle part avant que
@@ -275,6 +277,8 @@ pub fn run() {
             // Lot C - Import Bruno.
             commands::import::import_pick,
             commands::import::import_detect,
+            commands::import::import_dropped,
+            commands::import::import_forget,
             commands::import::import_run,
             commands::import::import_report,
             commands::import::import_script,
@@ -287,6 +291,7 @@ pub fn run() {
             commands::test_steps::request_variable_users,
             commands::flows::flow_save,
             commands::flows::flow_add_step,
+            commands::flows::flow_add_call,
             commands::flows::flow_remove_step,
             commands::flows::flow_rewrite,
             commands::mocks::mock_list,
@@ -340,6 +345,8 @@ pub fn run() {
             commands::requirements::recette_requirement_undo,
             commands::requirements::recette_test_coverage,
             commands::requirements::recette_test_link,
+            commands::requirements::recette_requirement_cover,
+            commands::requirements::recette_drop_refusals,
             commands::requirements::recette_requirement_test_proposal,
             commands::requirements::recette_requirement_test_create,
             commands::requirements::recette_coverage,
@@ -356,6 +363,7 @@ pub fn run() {
             commands::campaigns::recette_campaign_proposal,
             commands::campaigns::recette_campaign_create,
             commands::campaigns::recette_campaign_edit,
+            commands::campaigns::recette_selection_add,
             commands::campaigns::recette_campaign_delete,
             commands::campaigns::recette_campaign_undo,
             commands::campaigns::recette_campaign_launch,
@@ -424,6 +432,7 @@ pub fn run() {
             commands::datasets::data_read,
             commands::datasets::data_save,
             commands::datasets::data_import,
+            commands::datasets::data_drop,
             commands::upload::body_file_pick,
             commands::upload::body_file_drop,
             commands::upload::body_files,

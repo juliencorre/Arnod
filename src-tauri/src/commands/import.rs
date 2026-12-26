@@ -10,6 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 use crate::error::{CommandError, CommandErrorKind};
+use crate::import::dropped::{self, Dropped, DroppedFile};
 use crate::import::{
     self, ImportDone, ImportOptions, ImportReport, ImportSource, ImportTarget, ScriptChoice,
     ScriptResolved, ScriptUndo,
@@ -62,6 +63,31 @@ pub async fn import_pick(
 #[tauri::command]
 pub fn import_detect(path: String) -> Result<ImportSource, CommandError> {
     import::detect(Path::new(&path))
+}
+
+/// Reconnaît ce qui a été déposé sur la fenêtre (`docs/plan-glisser-partout.md`, GP1, GP2), dans un
+/// projet ou non. Une collection ou un projet SoapUI reçoit une copie de travail du poste, que lit
+/// « Importer » ; rien n'est écrit dans un projet.
+#[tauri::command]
+pub async fn import_dropped(
+    state: State<'_, AppState>,
+    files: Vec<DroppedFile>,
+    folders: Vec<String>,
+    into_project: bool,
+) -> Result<Dropped, CommandError> {
+    Ok(dropped::receive(
+        state.data_dir(),
+        &files,
+        &folders,
+        into_project,
+    ))
+}
+
+/// Efface la copie de travail `path`, quand « Importer » n'en a plus besoin (R6) ; tout autre chemin
+/// reste intact.
+#[tauri::command]
+pub fn import_forget(state: State<'_, AppState>, path: String) -> Result<(), CommandError> {
+    dropped::forget(state.data_dir(), Path::new(&path))
 }
 
 /// Importe `path` dans un nouveau projet ou dans un projet existant (R1 à R10), avec les choix

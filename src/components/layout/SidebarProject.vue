@@ -34,6 +34,7 @@ import TrayIcon from "@/components/ui/TrayIcon.vue";
 import EnvironmentChip from "@/components/workbench/EnvironmentChip.vue";
 import TreePanel from "@/components/workbench/TreePanel.vue";
 import { ALL_PROJECTS, useProjectActions } from "@/composables/useProjectActions";
+import { vSpring } from "@/composables/useSpringOpen";
 import { openContextMenu } from "@/lib/contextMenu";
 import { startProjectDrag } from "@/lib/dnd";
 import { vTitleIfCut } from "@/lib/truncate";
@@ -250,8 +251,9 @@ defineExpose({
 </script>
 
 <template>
-  <li class="project">
+  <li class="project" :data-file-target="missing ? undefined : id">
     <div
+      v-spring="expanded || missing ? null : toggle"
       class="project__row"
       :class="{ 'project__row--current': current }"
       data-context-row

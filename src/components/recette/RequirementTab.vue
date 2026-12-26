@@ -5,6 +5,8 @@
  * - Ses critères et leurs tests, les tests qui la couvrent, ses anomalies ouvertes, son cycle de vie,
  *   ses liens ; « ⋯ » (6.2-b bis), dont « Générer des tests ».
  * - « Modifier », ou une nouvelle exigence : sa fiche prend la place (`RequirementEntry`).
+ * - Un test déposé sur la page couvre l'exigence, ou le critère sous le pointeur
+ *   (docs/plan-glisser-partout.md, GP3).
  *
  * Supprimer une exigence couverte passe par 6.2-b quater (`RequirementDialogs`).
  */
@@ -16,13 +18,16 @@ import RequirementLife from "@/components/recette/RequirementLife.vue";
 import RequirementTests from "@/components/recette/RequirementTests.vue";
 import BarFact from "@/components/ui/BarFact.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import DropFrame from "@/components/ui/DropFrame.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import type { PageCrumb } from "@/components/ui/pageBar";
 import PageBar from "@/components/ui/PageBar.vue";
 import { useGuard } from "@/composables/useGuard";
 import { usePageCrumbs } from "@/composables/usePageCrumbs";
+import { useRecetteDrop } from "@/composables/useRecetteDrop";
 import { useTestResults } from "@/composables/useTestResults";
 import { SEVERITY_LABELS, STATUS_LABELS as ANOMALY_STATUS_LABELS } from "@/lib/anomalies";
+import type { RecetteTarget } from "@/lib/recetteTargets";
 import { entryKey } from "@/lib/requirementEntry";
 import { requirementMark } from "@/lib/requirementList";
 import {
@@ -231,6 +236,14 @@ function remove(id: string): void {
 
 // --- Tests et anomalies ----------------------------------------------------------------------
 
+/** Des tests glissés sur la page, ou sur un critère. */
+const drop = useRecetteDrop(() => props.projectId);
+const whole = computed<RecetteTarget>(() => ({
+  kind: "requirement",
+  id: props.requirementId ?? "",
+  criterion: null,
+}));
+
 /** « + Test », « + Créer un test » (6.2-b quinquies) ; `criterion` nul : l'exigence entière. */
 function newTest(criterion: string | null = null): void {
   const { projectId, requirementId: id } = props;
@@ -280,7 +293,22 @@ const reviewLine = computed(() => {
     </div>
   </section>
 
-  <section v-else ref="page" class="page req" :aria-labelledby="ids.title">
+  <section
+    v-else
+    ref="page"
+    class="page req"
+    :aria-labelledby="ids.title"
+    @dragover="drop.onDragOver($event, whole)"
+    @dragleave="drop.onDragLeave"
+    @drop="drop.onDrop($event, whole)"
+  >
+    <DropFrame
+      v-if="drop.isOver(whole)"
+      :text="`Déposez pour couvrir ${detail.requirement.id}`"
+      :detail="
+        detail.criteria.length > 0 ? 'Ou sur un critère, pour ne couvrir que lui' : undefined
+      "
+    />
     <PageBar
       :heading="inList ? 'h3' : 'h2'"
       :title-id="ids.title"
@@ -346,7 +374,9 @@ const reviewLine = computed(() => {
             <p class="req__text">{{ detail.requirement.description || "—" }}</p>
           </section>
           <RequirementCriteria
+            :requirement-id="detail.requirement.id"
             :criteria="detail.criteria"
+            :drop="drop"
             :previous="showPrevious ? (detail.review?.previous ?? null) : null"
             :level="level"
             @new-test="newTest"
@@ -435,6 +465,11 @@ const reviewLine = computed(() => {
 </template>
 
 <style scoped>
+/* Porte le cadre d'un dépôt. */
+.req {
+  position: relative;
+}
+
 /* Deux colonnes dès que la place le permet, dans un onglet comme dans un détail. */
 .req__columns {
   display: grid;

@@ -3,7 +3,6 @@
  * Champ à coller de l'accueil d'un projet (docs/plan-accueil-du-projet.md, PA3, PA8 ; 1.2-d, d ter,
  * d septies) : une adresse ou une commande cURL y crée un test, qui s'ouvre et part aussitôt ; dans
  * « Non classés », un essai. Refusée, la saisie reste dans le champ et la raison s'écrit dessous.
- * Pendant qu'un fichier est glissé sur l'accueil (`dropping`, PA4, d sexies), il dit où il va.
  */
 import { computed, ref, useId, watch } from "vue";
 
@@ -17,7 +16,7 @@ import { useToastStore } from "@/stores/toasts";
 import { useWorkbenchStore } from "@/stores/workbench";
 import type { CurlIgnored, KeptSecret } from "@/types/ipc";
 
-const props = defineProps<{ projectId: string; dropping: boolean }>();
+const props = defineProps<{ projectId: string }>();
 
 const PROMPT = "Collez une adresse ou une commande cURL, ou déposez un contrat";
 
@@ -33,7 +32,6 @@ const text = ref("");
 const error = ref<string | null>(null);
 const busy = ref(false);
 const inbox = computed(() => catalog.isInbox(props.projectId));
-const projectName = computed(() => catalog.projectById(props.projectId)?.name ?? "");
 
 watch(text, () => {
   error.value = null;
@@ -116,9 +114,6 @@ function onEscape(event: KeyboardEvent): void {
       <BaseButton v-else type="submit" small :disabled="busy || text.trim() === ''"
         >Essayer</BaseButton
       >
-      <p v-if="dropping" class="paste__drop">
-        Déposez pour ajouter ce contrat à « {{ projectName }} »
-      </p>
     </div>
     <p v-if="error !== null" :id="errorId" class="paste__error" role="alert">{{ error }}</p>
   </form>
@@ -163,22 +158,6 @@ function onEscape(event: KeyboardEvent): void {
   min-width: 0;
   padding: 0;
   font-family: var(--font-mono);
-}
-
-/* Par-dessus le champ, qui garde sa saisie et son focus. */
-.paste__drop {
-  position: absolute;
-  inset: -1px;
-  display: flex;
-  align-items: center;
-  margin: 0;
-  padding: 0 0.875rem;
-  border: 1px solid var(--color-focus);
-  border-radius: var(--radius-lg);
-  font-weight: 600;
-  color: var(--color-link);
-  background-color: var(--color-accent-soft);
-  pointer-events: none;
 }
 
 .paste__error {

@@ -4,6 +4,7 @@
  * dans le référentiel est toujours copié (docs/plan-creer-en-glissant.md, R1).
  */
 
+import { onDragEnd } from "@/lib/dragEnd";
 import { isMac } from "@/lib/platform";
 import type { FlowStep } from "@/types/ipc";
 
@@ -19,39 +20,40 @@ export const ENDPOINT_DRAG = "application/x-arnod-endpoint";
 /** Opération d'un contrat qui n'a pas encore de requête (CG5) : elle est créée au dépôt. */
 export const OPERATION_DRAG = "application/x-arnod-operation";
 
-/**
- * Élément glissé depuis cette fenêtre, lisible pendant le survol (le contenu du glisser ne l'est
- * qu'au dépôt) : une cible refuse alors un dépôt impossible avant le lâcher, et le pointeur le
- * dit (gestes Apple, G4). Vidé à la fin du glisser ; un glisser venu d'une autre fenêtre n'en a
- * pas, le dépôt est alors vérifié au lâcher.
- */
-let current: DraggedRequest | null = null;
-
 /** Sélection glissée : son projet et ses chemins. */
 export interface DraggedSelection {
   projectId: string;
   paths: string[];
 }
 
-/** Sélection glissée depuis cette fenêtre (voir `SELECTION_DRAG`). */
-let selectionNow: DraggedSelection | null = null;
+/** Ce que glisse une fenêtre. */
+interface Dragging {
+  /** Requête, dossier, test ou template saisi seul. */
+  element?: DraggedRequest;
+  /** Sélection multiple (voir `SELECTION_DRAG`). */
+  selection?: DraggedSelection;
+  /** Ce qui peut rejoindre la recette (voir `isItemsDrag`). */
+  items?: DraggedSelection;
+}
+
+/**
+ * Ce que glisse cette fenêtre, lisible pendant le survol (le contenu du glisser ne l'est qu'au
+ * dépôt) : une cible refuse alors un dépôt impossible avant le lâcher, et le pointeur le dit
+ * (gestes Apple, G4). Vidé à la fin du glisser ; un glisser venu d'une autre fenêtre n'en a pas, le
+ * dépôt est alors vérifié au lâcher.
+ */
+let now: Dragging = {};
 
 /** Élément glissé depuis cette fenêtre, ou `null`. */
 export function currentDrag(): DraggedRequest | null {
-  return current;
+  return now.element ?? null;
 }
 
-function track(source: DraggedRequest | null, chosen: DraggedSelection | null = null): void {
-  current = source && { projectId: source.projectId, path: source.path, name: source.name };
-  selectionNow = chosen;
-  document.addEventListener(
-    "dragend",
-    () => {
-      current = null;
-      selectionNow = null;
-    },
-    { once: true, capture: true },
-  );
+function track(dragging: Dragging): void {
+  now = dragging;
+  onDragEnd(() => {
+    now = {};
+  });
 }
 
 /** Requête glissée : son projet, son chemin et son nom. */
@@ -70,7 +72,7 @@ export function startRequestDrag(
   if (!event.dataTransfer) return;
   event.dataTransfer.setData(REQUEST_DRAG, JSON.stringify(request));
   if (endpoint) event.dataTransfer.setData(ENDPOINT_DRAG, request.path);
-  track(request);
+  track({ element: request });
   event.dataTransfer.setData("text/plain", request.name);
   event.dataTransfer.effectAllowed = "copyMove";
 }
@@ -105,7 +107,7 @@ export function startOperationDrag(event: DragEvent, operation: DraggedOperation
   event.dataTransfer.setData(OPERATION_DRAG, JSON.stringify(operation));
   event.dataTransfer.setData("text/plain", operation.name);
   event.dataTransfer.effectAllowed = "copy";
-  track(null);
+  track({});
 }
 
 /** Opération déposée, ou `null` si la donnée n'en est pas une. */
@@ -172,8 +174,12 @@ export interface DraggedFolder extends DraggedRequest {
 export function startFolderDrag(event: DragEvent, folder: DraggedFolder): void {
   if (!event.dataTransfer) return;
   event.dataTransfer.setData(FOLDER_DRAG, JSON.stringify(folder));
-  track(folder);
-  if (folder.template) event.dataTransfer.setData(TEMPLATE_DRAG, folder.path);
+  if (folder.template) {
+    event.dataTransfer.setData(TEMPLATE_DRAG, folder.path);
+    track({ element: folder });
+  } else {
+    track({ element: folder, items: { projectId: folder.projectId, paths: [folder.path] } });
+  }
   event.dataTransfer.setData("text/plain", folder.name);
   event.dataTransfer.effectAllowed = "copyMove";
 }
@@ -241,7 +247,8 @@ export function movedStep(
   test: string,
   steps: FlowStep[],
 ): number {
-  const path = current?.projectId === projectId ? current.path : null;
+  const source = currentDrag();
+  const path = source?.projectId === projectId ? source.path : null;
   if (path === null || stepDropMode(event) === "copy") return -1;
   return steps.findIndex((step) => step.kind === "request" && `${test}/${step.file}` === path);
 }
@@ -255,7 +262,7 @@ export function containsPath(path: string, folder: string): boolean {
  * Sélection multiple glissée d'un coup (4.1-a quater ; gestes Apple, G8) : la ligne saisie fait
  * partie d'une sélection de plusieurs éléments. Elle se dépose sur un dossier du même projet ou
  * sur l'en-tête « Référentiel de tests » ; le cœur la déplace (`tree_batch`), « Annuler » la
- * remet. Une sélection est propre à la fenêtre : elle ne se lit qu'ici.
+ * remet. Une sélection est propre à la fenêtre : elle ne s'y range qu'ici.
  */
 export const SELECTION_DRAG = "application/x-arnod-selection";
 
@@ -264,9 +271,11 @@ export function startSelectionDrag(event: DragEvent, chosen: DraggedSelection): 
   if (!event.dataTransfer) return;
   event.dataTransfer.setData(SELECTION_DRAG, JSON.stringify(chosen));
   event.dataTransfer.setData("text/plain", selectionLabel(chosen.paths.length));
-  event.dataTransfer.effectAllowed = "move";
+  // Rangée dans un dossier, elle se déplace ; dans la recette, elle s'ajoute.
+  event.dataTransfer.effectAllowed = "copyMove";
   showBadge(event.dataTransfer, selectionLabel(chosen.paths.length));
-  track(null, { projectId: chosen.projectId, paths: [...chosen.paths] });
+  const selection = { projectId: chosen.projectId, paths: [...chosen.paths] };
+  track({ selection, items: selection });
 }
 
 /** « 3 éléments » : l'image glissée d'une sélection. */
@@ -294,7 +303,36 @@ export function isSelectionDrag(event: DragEvent): boolean {
 
 /** Sélection glissée depuis cette fenêtre, ou `null`. */
 export function currentSelectionDrag(): DraggedSelection | null {
-  return selectionNow;
+  return now.selection ?? null;
+}
+
+/**
+ * Des tests et des dossiers sont glissés, seuls ou en sélection : ce qui peut couvrir une exigence ou
+ * rejoindre une campagne (docs/plan-glisser-partout.md, GP3, GP4). Un template n'en est pas.
+ */
+export function isItemsDrag(event: DragEvent): boolean {
+  return isSelectionDrag(event) || (isFolderDrag(event) && !isTemplateDrag(event));
+}
+
+/** Tests et dossiers glissés depuis cette fenêtre, ou `null`. */
+export function currentItemsDrag(): DraggedSelection | null {
+  return now.items ?? null;
+}
+
+/** Tests et dossiers déposés, d'où qu'ils viennent, ou `null`. */
+export function droppedItems(event: DragEvent): DraggedSelection | null {
+  const folder = draggedFolder(event);
+  if (folder) return folder.template ? null : { projectId: folder.projectId, paths: [folder.path] };
+  const raw = event.dataTransfer?.getData(SELECTION_DRAG);
+  if (!raw) return null;
+  try {
+    const { projectId, paths } = JSON.parse(raw) as Partial<DraggedSelection>;
+    return typeof projectId === "string" && Array.isArray(paths)
+      ? { projectId, paths: paths.filter((path) => typeof path === "string") }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

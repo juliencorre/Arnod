@@ -16,6 +16,7 @@ import {
   type PaletteEntry,
 } from "@/lib/flow";
 import { IpcError, ipc } from "@/lib/ipc";
+import type { DraggedFolder } from "@/lib/requestDrag";
 import { movedPath, parentPath } from "@/lib/tree";
 import { useToastStore } from "@/stores/toasts";
 import { contentKey, useWindowsStore } from "@/stores/windows";
@@ -238,12 +239,45 @@ export const useFlowsStore = defineStore("flows", () => {
       entryProtocol(kind),
       entryNature(kind),
     );
-    const view = await workbench.loadTest(projectId, path);
-    adopt(projectId, path, view);
-    await workbench.refreshTree(projectId);
-    select(projectId, path, added.step);
-    inserted.value[key(projectId, path)] = added.step;
+    await showInserted(projectId, path, added.step);
     return added.step;
+  }
+
+  /** Le cœur vient d'insérer l'étape `id` : elle est choisie, et Ctrl+Z la retire. */
+  async function showInserted(projectId: string, path: string, id: string): Promise<void> {
+    adopt(projectId, path, await workbench.loadTest(projectId, path));
+    await workbench.refreshTree(projectId);
+    select(projectId, path, id);
+    inserted.value[key(projectId, path)] = id;
+  }
+
+  /**
+   * Un test ou un template déposé dans la page du test (docs/plan-glisser-partout.md, GP5) : l'étape
+   * qui le joue est insérée à cette place et choisie ; il reste où il est. Ctrl+Z et « Annuler » la
+   * retirent.
+   */
+  async function addCall(
+    projectId: string,
+    path: string,
+    call: DraggedFolder,
+    placement: StepPlacement,
+  ): Promise<void> {
+    if (call.projectId !== projectId)
+      throw new Error("Une étape ne joue que les tests et les templates de son projet.");
+    await save(projectId, path);
+    const { step: id } = await ipc.flowAddCall(projectId, path, call.path, placement);
+    await showInserted(projectId, path, id);
+    const test = workbench.tests[key(projectId, path)]?.name ?? "";
+    useToastStore().show(`« ${call.name} » ajouté à « ${test} ».`, {
+      action: {
+        label: "Annuler",
+        run: async () => {
+          // Déjà retirée par Ctrl+Z ou « Supprimer », il n'y a plus rien à annuler.
+          if (draft(projectId, path)?.steps.some((step) => step.id === id))
+            await remove(projectId, path, id, false);
+        },
+      },
+    });
   }
 
   /**
@@ -568,6 +602,7 @@ export const useFlowsStore = defineStore("flows", () => {
     saveTouching,
     saveAll,
     add,
+    addCall,
     remove,
     receive,
     undoInsert,

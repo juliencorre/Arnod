@@ -308,6 +308,21 @@ Cas RE1 à RE12 de [`docs/plan-recette-courte.md`](docs/plan-recette-courte.md) 
 | RE11      | Les anomalies à gauche, celle qui est choisie à droite : la commenter, changer son statut, rejouer son test, la clôturer sans quitter la page.                                                |
 | RE12      | L'élément choisi reste choisi : d'un onglet à l'autre, dans une autre fenêtre, après un redémarrage.                                                                                          |
 
+### Glisser partout
+
+Cas GP1 à GP8 de [`docs/plan-glisser-partout.md`](docs/plan-glisser-partout.md) (écrans 2.3-c, 4.7-a
+ter, 6.2-c bis, 6.3-e bis et 4.1-a quinquies). Tout dépôt s'annule par sa notification.
+
+| ID       | Comportement                                                                                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GP1, GP2 | Un fichier se dépose n'importe où sur la fenêtre : un contrat OpenAPI, Swagger ou WSDL s'ajoute au projet affiché ; une collection Bruno ou Postman, un projet SoapUI, remplissent « Importer ». |
+| GP3      | Un test se dépose sur une exigence, ou sur un de ses critères : il la couvre, et garde ses autres liens.                                                                                         |
+| GP4      | Un test ou un dossier se dépose sur une campagne ou un plan de test, qui le joue à l'exécution suivante.                                                                                         |
+| GP5      | Un test ou un template se dépose dans les étapes d'un autre test, en liste ou en schéma : l'étape le joue.                                                                                       |
+| GP6      | S'arrêter en glissant sur ce qui est replié, ou sur un onglet, l'ouvre. Ce qui ne changerait rien se refuse dès le survol.                                                                       |
+| GP7      | Un fichier CSV ou un classeur se dépose sur « Données ».                                                                                                                                         |
+| GP8      | Sans glisser : « Ajouter à une campagne ▸ » et « Couvrir une exigence… » du menu ⋯ d'un test ; d'un dossier et d'une sélection aussi, pour une campagne.                                         |
+
 ### Barre latérale du projet
 
 Cas B1 à B6 de [`docs/plan-barre-laterale-projet.md`](docs/plan-barre-laterale-projet.md).

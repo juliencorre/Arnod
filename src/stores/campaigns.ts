@@ -8,6 +8,7 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 
 import { events, IpcError, ipc } from "@/lib/ipc";
+import { joinedText } from "@/lib/recetteTargets";
 import { useRecetteStore } from "@/stores/recette";
 import { useToastStore } from "@/stores/toasts";
 import { useWindowsStore } from "@/stores/windows";
@@ -24,6 +25,7 @@ import type {
   FailureRow,
   PlanView,
   ProjectChange,
+  SelectionTarget,
   TestPlanDraft,
   ValidationProposal,
   ValidationView,
@@ -33,8 +35,17 @@ import type {
 /** Fenêtre ouverte depuis un menu ou un bouton. */
 export type CampaignDialog =
   | { kind: "newValidation"; projectId: string; version: string | null }
-  /** `version`, `plan` : d'où elle a été ouverte ; absents, le cœur propose. */
-  | { kind: "newCampaign"; projectId: string; version: string | null; plan: string | null }
+  /**
+   * `version`, `plan` : d'où elle a été ouverte ; absents, le cœur propose. `paths` : les tests et les
+   * dossiers pour lesquels elle l'a été.
+   */
+  | {
+      kind: "newCampaign";
+      projectId: string;
+      version: string | null;
+      plan: string | null;
+      paths: string[] | null;
+    }
   | { kind: "deleteValidation"; projectId: string; version: string }
   | { kind: "deleteCampaign"; projectId: string; version: string; id: string };
 
@@ -310,11 +321,12 @@ export const useCampaignsStore = defineStore("campaigns", () => {
 
   /**
    * « Nouvelle campagne… » (docs/plan-recette-courte.md, RE1) : une seule fenêtre, ouverte une fois lu
-   * ce qu'elle propose. `from` : la validation ou le plan d'où elle est demandée.
+   * ce qu'elle propose. `from` : la validation, le plan, ou les tests et dossiers d'où elle est
+   * demandée.
    */
   async function startCampaign(
     projectId: string,
-    from: { version?: string; plan?: string } = {},
+    from: { version?: string; plan?: string; paths?: string[] } = {},
   ): Promise<void> {
     await Promise.all([
       load(projectId),
@@ -326,6 +338,7 @@ export const useCampaignsStore = defineStore("campaigns", () => {
       projectId,
       version: from.version ?? null,
       plan: from.plan ?? null,
+      paths: from.paths ?? null,
     };
   }
 
@@ -386,6 +399,24 @@ export const useCampaignsStore = defineStore("campaigns", () => {
     changes: CampaignEdit,
   ): Promise<void> {
     await apply(projectId, await ipc.recetteCampaignEdit(projectId, version, id, changes));
+  }
+
+  /**
+   * Tests et dossiers ajoutés à une campagne ou à un plan (docs/plan-glisser-partout.md, GP4, GP8) : la
+   * prochaine exécution les joue ; « Annuler » les en retire.
+   */
+  async function addTests(
+    projectId: string,
+    target: SelectionTarget,
+    paths: string[],
+  ): Promise<void> {
+    const { change, added } = await ipc.recetteSelectionAdd(projectId, target, paths);
+    await apply(projectId, change);
+    const name =
+      target.kind === "campaign"
+        ? `la campagne « ${campaignName(projectId, target.version, target.id)} »`
+        : `le plan de test « ${planName(projectId, target.id)} »`;
+    undoToast(projectId, joinedText(added, name), change.undo);
   }
 
   /** « Défaut produit ▾ » du détail d'un test (6.3-c) : gardée dans l'exécution qui a échoué. */
@@ -565,6 +596,7 @@ export const useCampaignsStore = defineStore("campaigns", () => {
     campaignProposal,
     createCampaign,
     edit,
+    addTests,
     setCategory,
     removeCampaign,
     launch,

@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import { useGuard } from "@/composables/useGuard";
+import { takeFiles } from "@/lib/droppedFiles";
 import { useUploadsStore } from "@/stores/uploads";
 
 const props = defineProps<{ projectId: string; label: string }>();
@@ -65,10 +66,7 @@ function onDrop(event: DragEvent): void {
 }
 
 function onDragOver(event: DragEvent): void {
-  if (event.dataTransfer?.types.includes("Files")) {
-    event.preventDefault();
-    over.value = true;
-  }
+  if (takeFiles(event)) over.value = true;
 }
 </script>
 

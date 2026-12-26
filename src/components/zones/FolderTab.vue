@@ -38,6 +38,7 @@ import BarEnvironment from "@/components/workbench/BarEnvironment.vue";
 import TagsEditor from "@/components/workbench/TagsEditor.vue";
 import FolderHooks from "@/components/zones/FolderHooks.vue";
 import FolderProperties from "@/components/zones/FolderProperties.vue";
+import { useAddToCampaign } from "@/composables/useAddToCampaign";
 import { useFolderTags } from "@/composables/useFolderTags";
 import { useGuard } from "@/composables/useGuard";
 import { usePageCrumbs } from "@/composables/usePageCrumbs";
@@ -168,6 +169,12 @@ async function renameFolder(next: string): Promise<void> {
   }
 }
 
+/** « Ajouter à une campagne ▸ » (docs/plan-glisser-partout.md, GP8), dans un projet qui en a. */
+const toCampaign = useAddToCampaign(
+  () => props.projectId,
+  () => [props.path],
+);
+
 /** Quand la barre est étroite, « + Test » rejoint « Nouveau sous-dossier ». */
 const menu = computed<MenuItem[]>(() => [
   ...(bar.value?.narrow ? [{ id: "test", label: "Nouveau test" }] : []),
@@ -175,9 +182,11 @@ const menu = computed<MenuItem[]>(() => [
   { id: "tags", label: "Étiquettes…" },
   { id: "template", label: "Créer un template de ce dossier", separatorBefore: true },
   { id: "command", label: "Copier la commande", detail: "arnod run" },
+  ...(toCampaign.entry.value ? [toCampaign.entry.value] : []),
 ]);
 
 function onMenu(id: string): void {
+  if (toCampaign.select(id)) return;
   if (id === "test" || id === "folder") void startCreate(id);
   else if (id === "tags") void nextTick(() => tagsEditor.value?.start());
   else if (id === "template") creatingTemplate.value = true;
@@ -423,6 +432,7 @@ function cancelCreate(): void {
       :menu-label="`Actions du dossier ${name}`"
       @rename="renameFolder"
       @menu="onMenu"
+      @menu-opened="toCampaign.opened"
     >
       <template #facts="{ reduced }">
         <BarFact

@@ -10,6 +10,7 @@ pub mod campaigns;
 pub mod criteria;
 pub mod dashboard;
 pub mod decision;
+pub mod drop_targets;
 pub mod failures;
 pub mod new_campaign;
 pub mod products;
@@ -19,6 +20,7 @@ pub mod req_links;
 pub mod req_view;
 pub mod requirements;
 pub mod review;
+pub mod selection;
 pub mod store;
 pub mod tracker;
 pub mod versions;
@@ -31,6 +33,8 @@ mod campaigns_tests;
 mod dashboard_tests;
 #[cfg(test)]
 mod decision_tests;
+#[cfg(test)]
+mod drop_tests;
 #[cfg(test)]
 mod new_campaign_tests;
 #[cfg(test)]

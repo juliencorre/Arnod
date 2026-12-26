@@ -2,8 +2,7 @@
 /**
  * Accueil d'un projet (docs/plan-accueil-du-projet.md, PA1 à PA8 ; 1.2-d à d septies), à la place de
  * la zone vide ou dans un onglet (`tab`) : coller une adresse ou une commande cURL, reprendre ce qui
- * est à corriger, retrouver les derniers tests joués. Un contrat glissé n'importe où sur la page
- * rejoint le projet.
+ * est à corriger, retrouver les derniers tests joués.
  *
  * Pendant une exécution, les lignes gardent leur place, seules leurs marques changent (R7) : les
  * listes sont celles d'avant (`frozen`) et se refont à la fin.
@@ -18,7 +17,6 @@ import PasteField from "@/components/projects/PasteField.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import NewEnvironmentDialog from "@/components/workbench/NewEnvironmentDialog.vue";
 import { useContractAdd } from "@/composables/useContractAdd";
-import { useContractDrop } from "@/composables/useContractDrop";
 import { useGuard } from "@/composables/useGuard";
 import { countLabel } from "@/lib/format";
 import {
@@ -214,7 +212,6 @@ function toggleReplay(): void {
 
 const adding = useContractAdd(() => props.projectId);
 const { mode, text, error, busy } = adding;
-const { dropping, onDragOver, onDragLeave, onDrop } = useContractDrop(() => props.projectId);
 const creatingEnvironment = ref(false);
 
 function start(id: HomeStart): void {
@@ -232,15 +229,7 @@ function onEnvironmentCreated(name: string): void {
 </script>
 
 <template>
-  <div
-    v-if="catalog.projectById(projectId)"
-    ref="page"
-    class="home"
-    :class="{ 'home--dropping': dropping }"
-    @dragover="onDragOver"
-    @dragleave="onDragLeave"
-    @drop="onDrop"
-  >
+  <div v-if="catalog.projectById(projectId)" ref="page" class="home">
     <div class="home__page">
       <HomeBar
         ref="bar"
@@ -249,7 +238,7 @@ function onEnvironmentCreated(name: string): void {
         :commands="ready && !empty"
         @start="start"
       />
-      <PasteField :project-id="projectId" :dropping="dropping" />
+      <PasteField :project-id="projectId" />
       <template v-if="ready">
         <HomeStarts v-if="empty" :project-id="projectId" :level="level" @start="start" />
         <HomeList
@@ -325,15 +314,9 @@ function onEnvironmentCreated(name: string): void {
 </template>
 
 <style scoped>
-/* Toute la zone reçoit un contrat glissé, pas seulement le champ. */
 .home {
   flex: 1;
   min-width: 0;
-}
-
-.home--dropping {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
 }
 
 .home__page {

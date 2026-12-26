@@ -11,6 +11,7 @@ import type {
   Evolution,
   MatrixCell,
   TestOutcome,
+  TestPlanDraft,
   TreeNode,
   Verdict,
 } from "@/types/ipc";
@@ -307,6 +308,36 @@ export function togglePlanRow(
   return {
     folders: [...plan.folders.filter(outside), row.path],
     tests: plan.tests.filter(outside),
+  };
+}
+
+const copyPlan = (plan: TestPlanDraft): TestPlanDraft => ({
+  ...plan,
+  folders: [...plan.folders],
+  tests: [...plan.tests],
+});
+
+/**
+ * Le plan enregistré est passé de `before` à `after` (un test déposé, « Annuler », une autre fenêtre) :
+ * `draft` suit, et garde ce qu'il a de plus, pas encore enregistré.
+ */
+export function followPlan(
+  draft: TestPlanDraft,
+  before: TestPlanDraft,
+  after: TestPlanDraft,
+): TestPlanDraft {
+  if (JSON.stringify(draft) === JSON.stringify(before)) return copyPlan(after);
+  const text = (key: "name" | "description"): string =>
+    draft[key] === before[key] ? after[key] : draft[key];
+  const paths = (key: "folders" | "tests"): string[] => [
+    ...draft[key].filter((path) => after[key].includes(path) || !before[key].includes(path)),
+    ...after[key].filter((path) => !before[key].includes(path) && !draft[key].includes(path)),
+  ];
+  return {
+    name: text("name"),
+    description: text("description"),
+    folders: paths("folders"),
+    tests: paths("tests"),
   };
 }
 

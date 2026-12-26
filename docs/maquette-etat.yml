@@ -172,6 +172,7 @@ pages:
       - "plan-creer-en-glissant (CG11, CG12)"
       - "plan-meme-barre (MB1–MB5, MB15, MB16)"
       - "plan-recette-courte (RE1, RE9)"
+      - "plan-glisser-partout (GP1, GP3 à GP5)"
     developpement: "docs/design-system/ (README, guides, aperçus) · scripts/design-system.mjs (jetons, styles, icônes tirés du code) · design system « Arnod » sur claude.ai"
     liees: ["0.4", "0.1"]
     journal:
@@ -181,6 +182,7 @@ pages:
       - "2026-12-23 : Champs : tout champ de texte prend le bord, le rayon, la hauteur et la police du design system, même sans classe (33 champs de 12 écrans gardaient le style du navigateur) ; Dialog : une fenêtre s'ouvre une fois son contenu affiché, le curseur va au premier champ et plus à « Annuler » (plan-creer-en-glissant, CG11, CG12, PR #186)."
       - "2026-12-23 : six composants ajoutés (barre d'une page, onglets, bouton à menu, aide, étiquette d'état, choix), interrupteur retiré ; un test refuse tout écart du code aux échelles (plan-meme-barre, MB1 à MB5, MB15, PR #191)."
       - "2026-12-24 : six composants ajoutés (ligne d'une liste, filtre d'une liste et critère posé, nom connu ou nouveau et ses propositions, étiquettes à choisir) ; la pastille d'une version métier est neutre sur tous les écrans, comme dans l'application, et les textes en chasse fixe y retrouvent leur taille et leur graisse (plan-recette-courte, RE1, RE9, PR #192)."
+      - "2026-12-24 : un composant ajouté, le cadre de ce qui reçoit un dépôt ; « Glisser et déposer » dit les marques du survol, une seule à la fois (plan-glisser-partout, GP1, GP3 à GP5, PR #193)."
     ecrans:
       a: { etat: référence }
       b: { etat: référence }
@@ -266,6 +268,7 @@ pages:
       - "plan-accueil-du-projet (PA1–PA10)"
       - "plan-meme-barre (MB4)"
       - "plan-recette-courte (RE1)"
+      - "plan-glisser-partout (GP1, GP6, GP8)"
     liees: ["3.3", "3.1", "4.1"]
     reste: "les autres sections de « Plus » (d bis), avec leur version ; h dessine une opération dépliable."
     journal:
@@ -318,6 +321,7 @@ pages:
       - "2026-12-23 : d et d bis redessinés, d ter à d septies ajoutés : l'accueil d'un projet se retrouve d'un clic sur son nom, dans un onglet dès qu'il y en a ; une adresse ou une commande cURL collée y crée un test et l'envoie, une saisie illisible est refusée sur place (d septies) ; les tests à corriger, avec l'étape fautive, puis les derniers réussis (d ter) ; ils se relancent sur place (d quinquies) ; un contrat glissé rejoint le projet (d sexies) ; le reste est sous « ⋯ » (d quater) (plan-accueil-du-projet, PA1 à PA8, PR #190)."
       - "2026-12-23 : e : le filtre du référentiel à côté de la page d'une requête telle qu'elle est aujourd'hui (plan-meme-barre, MB4, PR #191)."
       - "2026-12-24 : d quater : « Nouvelle campagne… » dans le « ⋯ » de l'accueil, même sans produit ni version (plan-recette-courte, RE1, PR #192)."
+      - "2026-12-24 : d sexies redessiné : un contrat glissé sur l'accueil prend le cadre commun à toute la fenêtre ; dans la barre latérale, s'arrêter sur ce qui est replié l'ouvre pendant un glissé (plan-glisser-partout, GP1, GP6, PR #193)."
     ecrans:
       a:
         etat: livré
@@ -365,7 +369,7 @@ pages:
       "d sexies":
         etat: livré
         version: MVP
-        pr: [190]
+        pr: [190, 193]
         captures: [36e-accueil-contrat-glisse]
       "d septies":
         etat: livré
@@ -706,6 +710,7 @@ pages:
       - "plan-v4-postman (PM1–PM7)"
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-meme-barre (MB1, MB5, MB16)"
+      - "plan-glisser-partout (GP1, GP2)"
     liees: ["3.1"]
     journal:
       - "2026-11-09 : Un projet Bruno au format OpenCollection s'ouvre (PR #29)."
@@ -721,17 +726,23 @@ pages:
       - "2026-12-09 : e : projets SoapUI importés (interfaces WSDL en contrats, TestSuites et TestCases en dossiers et tests, étapes SOAP, assertions et transferts sans code, scripts Groovy en étapes à réécrire avec proposition sans code) (plan-v5, lot C)."
       - "2026-12-09 : d : collections Postman 2.0 et 2.1 importées (dossiers, requêtes, authentification, corps, environnements, secrets au coffre), tests simples en assertions et extractions sans code, autres scripts exécutés avec pm émulé et « Marquer comme vérifié » (plan-v4-postman)."
       - "2026-12-23 : b, d, e et f : le rapport d'import prend la barre commune, une liste et un détail ; la fenêtre « Importer », les champs et les choix communs (plan-meme-barre, MB1, MB5, MB16, PR #191)."
+      - "2026-12-24 : a redessiné, c ajouté : un contrat, une collection ou un dossier Bruno se dépose n'importe où dans la fenêtre, au premier lancement comme sur un projet ouvert ; un cadre dit où il va ; un contrat s'ajoute aussitôt, une collection remplit « Importer » (plan-glisser-partout, GP1, GP2, PR #193)."
     ecrans:
       a:
         etat: livré
-        pr: [11, 29, 50]
+        pr: [11, 29, 50, 193]
         ecart:
-          texte: "La carte « Importer… » propose « Choisir un dossier… » et « ou un fichier… » (le sélecteur natif ne choisit pas les deux à la fois) ; pas de dépôt d'un dossier (glisser-déposer natif désactivé) ; Postman n'est pas cité avant V4. L'écran montre encore l'ancien accueil (« Essayer une requête », « rien n'est enregistré… ») et contredit 2.1-a."
+          texte: "Comme en 2.1-a, l'écran dessine « Créer un projet » ouvert, à côté de l'import ; l'application montre deux rangées, « Créer un projet » et « Importer un projet », et le formulaire s'ouvre à la demande."
           aligner: maquette
       b:
         etat: livré
         version: MVP
         pr: [50, 97, 191]
+      c:
+        etat: livré
+        version: MVP
+        pr: [193]
+        captures: [glisser-fichier]
       d:
         etat: livré
         version: V4
@@ -1065,6 +1076,7 @@ pages:
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-creer-en-glissant (CG4)"
       - "plan-meme-barre (MB1, MB2, MB10)"
+      - "plan-glisser-partout (GP3, GP4, GP8)"
     liees: ["4.2", "3.1"]
     journal:
       - "2026-11-09 : Arborescence livrée avec le premier usage."
@@ -1088,6 +1100,7 @@ pages:
       - "2026-12-23 : f redessiné selon le code : un endpoint déposé sur un test y est copié à la fin, sur une étape juste après elle, et reste dans son contrat ; une requête du référentiel se déplace (Ctrl copie) ; un trait montre la place du dépôt, dans la barre latérale comme dans le test ouvert ; « Ouvrir le test » et « Annuler » ; un test qui utilise un template refuse le dépôt au survol (plan-creer-en-glissant, CG4, PR #186)."
       - "2026-12-23 : b, f, g : une étape s'ouvre dans la page de son test, « Nouveau test » compris ; la page redessinée derrière le glisser et la copie. e redessiné : le conflit d'une étape se règle à sa place dans la page de son test, « Exécuter » y reste le seul bouton plein (plan-test-une-page, PT5, PT16, R3, PR #188)."
       - "2026-12-23 : a à b et e : barre commune d'un dossier, « + Test » en contour, « ▶ Exécuter le dossier » au bord droit, le reste sous « ⋯ » ; « Supprimer » partout, au lieu de « Mettre à la corbeille » (plan-meme-barre, MB1, MB2, MB10, PR #191)."
+      - "2026-12-24 : a quinquies ajouté : « Ajouter à une campagne ▸ » et « Couvrir une exigence… » dans le menu d'un test, sans glisser ; « Ajouter à une campagne » aussi pour un dossier et pour une sélection (a quater) (plan-glisser-partout, GP8, PR #193)."
     ecrans:
       a:
         etat: livré
@@ -1105,8 +1118,13 @@ pages:
         pr: [27, 191]
       "a quater":
         etat: livré
-        pr: [66, 191]
+        pr: [66, 191, 193]
         captures: [35-selection-multiple]
+      "a quinquies":
+        etat: livré
+        version: V7
+        pr: [193]
+        captures: [glisser-menu]
       b:
         etat: livré
         pr: [27, 51, 191]
@@ -1144,6 +1162,7 @@ pages:
       - "plan-creer-en-glissant (CG1, CG3, CG7, CG10)"
       - "plan-requete-allegee (RA1, RA6, RA9, RA10)"
       - "plan-test-une-page (PT1–PT10, PT13–PT17)"
+      - "plan-glisser-partout (GP5)"
     liees: ["0.2", "4.1", "4.3"]
     reste: "campagnes sous la liste (V7)."
     journal:
@@ -1164,6 +1183,7 @@ pages:
       - "2026-12-23 : a bis ajouté : un test encore vide montre une zone de dépôt ; a : un endpoint ou une requête se dépose entre deux étapes, à la place montrée par un trait, Ctrl+Z l'annule ; « Couvre » et « + Exigence » n'y paraissent que dans un projet qui a des exigences (plan-creer-en-glissant, CG1, CG3, CG7, CG10, PR #186)."
       - "2026-12-23 : b, b bis, c redessinés, b ter ajouté : les assertions sont une seule liste à côté de la réponse, chacune modifiable avec son résultat ; en échec, son message, « Ignorer pour ce résultat » et « Créer une anomalie » sous elle ; les variables tirées de la réponse et leurs usages ont leur onglet (b ter) ; c : rien n'est écrit avant le choix (plan-requete-allegee, RA6, RA9, RA10, PR #187)."
       - "2026-12-23 : a, a bis, b bis, b ter redessinés, a ter et b quater ajoutés, c repris : les étapes à gauche, l'étape choisie à droite, sa requête et sa réponse modifiables sur place, plus de second onglet pour une étape ; « + Étape » ajoute une requête, « ▾ » une autre nature ; le schéma, le dernier run, les propriétés, la qualité, les étiquettes, « Si une étape échoue » et la commande sont dans le « ⋯ » du test (a ter) ; une valeur de la réponse se glisse vers une étape suivante, vers « Assertions » ou « Variables » (b quater), son menu propose aussi « Utiliser dans » (plan-test-une-page, PT1 à PT10, PT13 à PT17, PR #188)."
+      - "2026-12-24 : a bis : un test ou un template de la barre latérale, déposé dans la page d'un autre test, en devient une étape qui le joue ; il reste à sa place (plan-glisser-partout, GP5, PR #193)."
     ecrans:
       a:
         etat: livré
@@ -1172,7 +1192,7 @@ pages:
       "a bis":
         etat: livré
         version: MVP
-        pr: [186, 188]
+        pr: [186, 188, 193]
         captures: [21c-test-vide]
       "a ter":
         etat: livré
@@ -1211,6 +1231,7 @@ pages:
       - "plan-creer-en-glissant (CG1, CG2, CG7)"
       - "plan-test-une-page (PT2, PT4, PT6, PT7, PT11)"
       - "plan-meme-barre (MB5, MB13)"
+      - "plan-glisser-partout (GP5)"
     liees: ["4.2", "4.4"]
     reste: "trace Playwright de l'étape IHM (i) ; enregistrer depuis une adresse qui garde des variables (h)."
     journal:
@@ -1221,6 +1242,7 @@ pages:
       - "2026-12-23 : a, b ter : un endpoint ou une requête de la barre latérale se dépose dans le test ouvert, en liste (trait à la place du dépôt) comme en schéma (« Insérer ici » sur chaque lien, celui sous le pointeur mis en avant ; dans le vide, l'étape est libre) ; Ctrl+Z annule (plan-creer-en-glissant, CG1, CG2, CG7, PR #186)."
       - "2026-12-23 : tous les écrans redessinés : le schéma prend la place de la liste, l'étape choisie reste à droite et reçoit plus de la moitié de la page, une requête avec son éditeur entier, une autre nature sur la même forme ; palette au-dessus du schéma, en colonne quand la fenêtre est large ; les deux branches d'une condition côte à côte, un « non » qui reste dans sa colonne passe à droite des étapes ; enchaînement d'une requête sous le « ⋯ » de l'envoi (plan-test-une-page, PT2, PT4, PT6, PT11, PR #188)."
       - "2026-12-23 : a, g et i : aides derrière « ? » ; un nom d'étape trop long passe à la ligne (plan-meme-barre, MB5, MB13, PR #191)."
+      - "2026-12-24 : b ter : un test ou un template se dépose dans le schéma comme une requête, sur un lien ou dans le vide ; l'étape le joue (plan-glisser-partout, GP5, PR #193)."
     ecrans:
       a:
         etat: livré
@@ -1245,7 +1267,7 @@ pages:
           aligner: maquette
       "b ter":
         etat: livré
-        pr: [97, 186, 188]
+        pr: [97, 186, 188, 193]
         version: V4
         ecart:
           texte: "Sans capture (le glisser-déposer HTML ne se pilote pas par WebDriver ; couvert par Vitest). Pendant le glisser, chaque lien montre « Insérer ici » en pointillé et celui sous le pointeur est mis en avant ; la maquette n'en montre qu'un."
@@ -1419,6 +1441,7 @@ pages:
       - "etude-parcours-utilisateurs (X1–X12, nouvelle version de la maquette)"
       - "plan-requete-allegee (RA3, RA6)"
       - "plan-meme-barre (MB1, MB2, MB5)"
+      - "plan-glisser-partout (GP7)"
     liees: ["4.2", "5.2"]
     reste: "fichier Excel (a bis) ; « Créer une anomalie » pour un cas (b, V7)."
     journal:
@@ -1430,6 +1453,7 @@ pages:
       - "2026-12-02 : a, c : « Données » dans « Plus ▾ » (jamais sur une étape), choix Tableau / Fichier CSV, saisie comme dans un tableur, cas choisi dans la zone du résultat ; Avant / Après dans un onglet de l'en-tête commun, phases utilisées seulement (code aligné selon etude-parcours-utilisateurs, lots A1 et T1)."
       - "2026-12-23 : a, a bis, b redessinés : « Données » sous le « ⋯ » de l'envoi ; les cas sont en tête de la réponse, avec leurs flèches et les valeurs du cas choisi (plan-requete-allegee, RA3, RA6, PR #187)."
       - "2026-12-23 : a bis, b bis, c et c bis : plus de phrase permanente ; barre commune d'un run et d'un dossier (plan-meme-barre, MB1, MB2, MB5, PR #191)."
+      - "2026-12-24 : a ter ajouté : un CSV ou un classeur se dépose sur « Données » ; choisi ou déposé, « Annuler » remet le jeu d'avant (plan-glisser-partout, GP7, PR #193)."
     ecrans:
       a:
         etat: livré
@@ -1437,10 +1461,15 @@ pages:
         captures: [v4-donnees]
       "a bis":
         etat: livré
-        pr: [97, 159, 187, 191]
+        pr: [97, 159, 187, 191, 193]
         ecart:
           texte: "« Fichier » prend un CSV ou un classeur (xlsx, xls, ods) : il est rangé tel quel dans données/, lu par sa première feuille seulement et relu à chaque envoi (plan-maquette-complete, Q10)."
           aligner: maquette
+      "a ter":
+        etat: livré
+        version: V4
+        pr: [193]
+        captures: [glisser-donnees]
       b:
         etat: livré
         pr: [97, 187]
@@ -1845,6 +1874,7 @@ pages:
       - "plan-creer-en-glissant (CG10)"
       - "plan-meme-barre (MB1, MB2, MB16)"
       - "plan-recette-courte (RE8 à RE10, RE12)"
+      - "plan-glisser-partout (GP3, GP6, GP8)"
     journal:
       - "2026-12-09 : Exigences livrées : section « Exigences » de la barre latérale (dossiers à profondeur libre, glisser une exigence ou un dossier), référentiel filtrable, dossier ouvert, nouvelle exigence (identifiant proposé d'après le dossier), fiche, modifier (correction ou changement de sens : fin et remplaçante), terminer, dupliquer, déplacer, supprimer (un identifiant n'est jamais repris) ; fichiers recette/exigences/<dossiers>/<ID>.yml (a à b quater, plan-v7 lot B1, PR #146)."
       - "2026-12-09 : Liens et couverture livrés : « + Créer un test » et « + Test » depuis une exigence ou un critère, « + Lier un test », « Couvre » d'un test ou d'une étape, dernier résultat des tests, onglet « Couverture » d'une version (chiffres, par type, priorités, export CSV), « Importer (CSV) » avec aperçu (b quinquies à d, plan-v7 lot B2, PR #147)."
@@ -1853,6 +1883,7 @@ pages:
       - "2026-12-23 : a à d : barre commune, « + Exigence » ou « Modifier » au bord droit, « Liste » et « Couverture » en onglets, champs et choix communs (plan-meme-barre, MB1, MB2, MB16, PR #191)."
       - "2026-12-24 : a, a bis et a ter redessinés, a quater ajouté : la liste à gauche, la fiche de l'exigence choisie à droite, la même que dans son onglet (b) ; un seul « Filtrer ▾ » (produit, type, terminées), ses critères lisibles et retirables au-dessus de la liste ; « + Exigence » et « Modifier » s'écrivent dans le détail (plan-recette-courte, RE8 à RE10, RE12, PR #192)."
       - "2026-12-24 : b, b bis, b quater et b quinquies redessinés : l'onglet d'une exigence montre la même fiche que la liste, en deux colonnes, les tests qui la couvrent par leur nom, un lien vers chacun (plan-recette-courte, RE8, RE12, PR #192)."
+      - "2026-12-24 : c bis ajouté : un test glissé sur une exigence ou un critère la couvre et garde ses autres liens ; un dossier replié s'ouvre quand on s'y arrête ; dans « Couvre » (c), une exigence déjà couverte en partie se propose après les autres, avec ses critères restants (plan-glisser-partout, GP3, GP6, GP8, PR #193)."
     ecrans:
       a:
         etat: livré
@@ -1919,11 +1950,16 @@ pages:
       c:
         etat: livré
         version: V7
-        pr: [147, 191]
+        pr: [147, 191, 193]
         captures: [v7-test-couvre]
         ecart:
           texte: "Les liens vivent sur le test (folder.yml) : dans l'éditeur d'une étape, « Couvre » montre et modifie ceux de son test ; une requête seule ne porte pas de lien."
           aligner: maquette
+      "c bis":
+        etat: livré
+        version: V7
+        pr: [193]
+        captures: [glisser-exigence]
       d:
         etat: livré
         version: V7
@@ -1940,12 +1976,14 @@ pages:
       - "plan-v7 (lot C1 : CP1 à CP3)"
       - "plan-meme-barre (MB1, MB4, MB16)"
       - "plan-recette-courte (RE1 à RE7, RE12)"
+      - "plan-glisser-partout (GP4, GP8)"
     journal:
       - "2026-11-12 : Écran « Depuis une campagne » repris de « Exécution » (g → f)."
       - "2026-11-17 : Redessiné selon plan-qualite-mvp (maquette de référence) : cases, radios et interrupteurs au bord de contrôle (#8f8a83) (DE4)."
       - "2026-12-09 : Validations et campagnes livrées : section « Campagnes » de la barre latérale (validations, campagnes, plans de test), nouvelle validation, validation d'une version (campagnes, résultats par environnement, tests réalisés), nouvelle campagne (plan, étiquettes, autre campagne, à la main), campagne lancée sur l'environnement du projet avec exécutions numérotées par environnement, compte rendu (verdict, échecs, corrigés, conclusion, export Markdown), plans de test ; arnod run --campagne (0 à f, plan-v7 lot C1, PR #148)."
       - "2026-12-23 : 0 à f : barre commune d'une validation, d'une campagne et d'un plan de test ; environnements en choix segmenté (plan-meme-barre, MB1, MB4, MB16, PR #191)."
       - "2026-12-24 : b, c et f redessinés, b bis, c bis et c ter ajoutés : une seule fenêtre crée le produit, la version, la validation et la campagne, puis la lance ; la page d'une campagne montre ses tests à gauche et, à droite, pourquoi celui qui est choisi échoue, ses exécutions ou les tests joués par environnement ; l'exécution en cours se suit dans la même page (plan-recette-courte, RE1 à RE7, PR #192)."
+      - "2026-12-24 : e bis ajouté : un test, un dossier ou une sélection se glisse sur une campagne ou un plan de test ; ce qui y est déjà se refuse au survol (plan-glisser-partout, GP4, GP8, PR #193)."
     ecrans:
       "0":
         etat: livré
@@ -2002,6 +2040,11 @@ pages:
         version: V7
         pr: [148, 191, 192]
         captures: [v7-plan]
+      "e bis":
+        etat: livré
+        version: V7
+        pr: [193]
+        captures: [glisser-campagne]
       f:
         etat: livré
         version: V7
@@ -2356,6 +2399,9 @@ feuille_de_route:
         - nom: "Ajouter un endpoint à un test"
           texte: "Glissé d'un contrat dans un test ouvert, en liste ou en schéma, ou sur un test de la barre latérale, un endpoint y est copié et reste dans son contrat. Sans glisser : « Ajouter à un test » dans son menu."
           ecrans: ["3.2-c", "3.2-c bis", "3.2-c ter", "4.2-a bis"]
+        - nom: "Déposer un fichier"
+          texte: "Un contrat, une collection Bruno ou Postman, un projet SoapUI se dépose n'importe où dans la fenêtre : un contrat s'ajoute aussitôt au projet, une collection remplit « Importer »."
+          ecrans: ["2.3-a", "2.3-c", "1.2-d sexies"]
         - nom: "Page d'une requête"
           texte: "L'envoi à gauche, la réponse à droite, l'adresse sur toute la largeur ; quatre onglets pour l'envoi, trois pour la réponse, le reste sous « ⋯ ». Les assertions et les variables se règlent à côté de la réponse, un échec se lit sans changer d'onglet."
           ecrans: ["5.1-a", "5.1-b", "5.1-b ter", "4.2-b", "4.2-b ter"]
@@ -2418,7 +2464,7 @@ feuille_de_route:
           texte: "Quelques lignes de JavaScript isolé, avec vars, response et assert()."
           ecrans: ["4.3-g"]
         - nom: "Jeux de données, avant / après"
-          texte: "Un test joué une fois par cas, depuis un tableau ou un fichier CSV ; préparer et nettoyer les données."
+          texte: "Un test joué une fois par cas, depuis un tableau ou un fichier choisi ou déposé ; préparer et nettoyer les données."
           ecrans: ["4.7"]
         - nom: "Templates"
           texte: "Réutiliser un test, un dossier ou une arborescence avec des paramètres ; transfert depuis un endpoint."
@@ -2471,6 +2517,9 @@ feuille_de_route:
         - nom: "Campagnes, plans de test, compte rendu"
           texte: "Valider une version métier environnement par environnement ; campagnes par étiquettes, lancées aussi à la ligne de commande."
           ecrans: ["6.3", "4.9-c"]
+        - nom: "Tests glissés vers la recette"
+          texte: "Un test, un dossier ou une sélection se glisse sur une exigence, un critère, une campagne ou un plan de test. Sans glisser : « Couvrir une exigence… » et « Ajouter à une campagne » dans son menu."
+          ecrans: ["6.2-c bis", "6.3-e bis", "4.1-a quinquies"]
         - nom: "Étapes manuelles"
           texte: "Une étape qui demande une intervention humaine et un verdict, dans l'application ou le terminal."
           ecrans: ["4.6", "5.3-b"]

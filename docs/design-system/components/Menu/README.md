@@ -16,9 +16,10 @@ la colonne du ✓ : les libellés restent alignés.
 ## Ce que fournit l'appelant
 
 Une liste d'entrées, « Supprimer » en dernier : `label`, et selon le besoin `checked` (choix, ✓), `swatch` (couleur),
-`tag` (mention, « protégé »), `detail` (valeur en police à chasse fixe), `hint` (seconde ligne),
-`shortcut`, `tone: "danger"`, `disabled`, `separatorBefore`, `children` (sous-menu). Le
-déclencheur est fourni par l'emplacement `trigger`, avec ses attributs.
+`tag` (mention, « protégé »), `detail` (valeur en police à chasse fixe), `note` (précision à droite),
+`hint` (seconde ligne), `shortcut`, `tone: "danger"`, `disabled`, `separatorBefore`, `group` (titre des
+entrées qui suivent), `children` (sous-menu). Le déclencheur est fourni par l'emplacement `trigger`,
+avec ses attributs. Une entrée grisée dit pourquoi dans sa `note` (« déjà joué »).
 
 ## Clavier
 

@@ -23,7 +23,7 @@ const pilot = computed(
 
 <template>
   <div class="sidebar-window">
-    <main class="sidebar-window__body">
+    <main class="sidebar-window__body" data-file-target="" data-file-default>
       <h1 class="visually-hidden">Barre latérale</h1>
       <div class="sidebar-window__switcher">
         <WorkspaceSwitcher />

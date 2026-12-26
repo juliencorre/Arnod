@@ -341,6 +341,7 @@ Réutiliser les composants de base plutôt que d'en écrire de nouveaux :
 - Menu : `src/components/ui/BaseMenu.vue`
 - Dialog : `src/components/ui/BaseDialog.vue`
 - Toast : `src/components/ui/ToastHost.vue`
+- DropFrame : `src/components/ui/DropFrame.vue`
 - SectionHeading : `src/components/ui/SectionHeading.vue`
 - SectionIcon : `src/components/ui/SectionIcon.vue`
 - ColorDot : `src/components/ui/ColorDot.vue`

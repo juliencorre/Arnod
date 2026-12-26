@@ -14,6 +14,9 @@
  * (1.3-a) ; ◐ pendant une exécution ; les onglets qui ne tiennent pas dans la
  * barre passent dans le menu « +N », avec « Fermer les autres » et « Fermer
  * tout » (1.3-b) ; la liste de Ctrl+Tab s'affiche sur la zone active (1.3-c).
+ *
+ * S'arrêter sur un onglet en glissant un test, une requête ou un fichier l'affiche, pour l'y déposer
+ * (docs/plan-glisser-partout.md, GP6).
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 
@@ -43,6 +46,7 @@ import FolderTab from "@/components/zones/FolderTab.vue";
 import RequestTab from "@/components/zones/RequestTab.vue";
 import ResultTab from "@/components/zones/ResultTab.vue";
 import TestTab from "@/components/zones/TestTab.vue";
+import { vSpring } from "@/composables/useSpringOpen";
 import { useTabActions } from "@/composables/useTabActions";
 import { useTabInfo } from "@/composables/useTabInfo";
 import {
@@ -57,7 +61,7 @@ import { useCampaignsStore } from "@/stores/campaigns";
 import { useCatalogStore } from "@/stores/catalog";
 import { useContractsStore } from "@/stores/contracts";
 import { byUse, fitTabs, isRunning } from "@/lib/tabs";
-import { useWindowsStore, zonesOf } from "@/stores/windows";
+import { contentProject, useWindowsStore, zonesOf } from "@/stores/windows";
 import { requestKey, useWorkbenchStore } from "@/stores/workbench";
 import type { ContentTab, ZoneView } from "@/types/ipc";
 
@@ -84,6 +88,13 @@ const single = computed(() => windows.zones.length === 1);
 const maximized = computed(() => windows.maximizedZone === props.zone.id);
 
 const info = useTabInfo();
+
+/** Projet qui reçoit un fichier déposé sur la zone : celui de son onglet (glisser partout, R7). */
+const fileProject = computed(() => {
+  const content = activeTab.value?.content;
+  const id = (content ? contentProject(content) : null) ?? props.projectId;
+  return id !== null && catalog.projectById(id)?.status === "ok" ? id : undefined;
+});
 
 function activate(tab: ContentTab): void {
   void windows.activate(props.zone.id, tab.id);
@@ -474,6 +485,13 @@ const welcome = computed(
           <div
             v-for="tab in zone.tabs"
             :key="tab.id"
+            v-spring="
+              tab.id === zone.activeTab
+                ? null
+                : () => {
+                    activate(tab);
+                  }
+            "
             class="zone__tab"
             :data-tab-item="tab.id"
             :aria-hidden="isHidden(tab) ? 'true' : undefined"
@@ -566,6 +584,8 @@ const welcome = computed(
     <div
       ref="body"
       class="zone__body"
+      :data-file-target="fileProject"
+      :data-file-default="isActiveZone || maximized ? '' : undefined"
       @dragover="onDragOver"
       @dragleave="onDragLeave"
       @drop="onDrop"

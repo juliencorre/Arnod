@@ -23,6 +23,9 @@
  * nomme sur place (`TREE_NAMING`) ; Ctrl+N sur un test ajoute une étape ; le premier Ctrl+clic ne
  * prend que l'élément cliqué.
  *
+ * Glisser partout (GP8, 4.1-a quinquies) : ce qui se glisse vers la recette se fait aussi du menu ⋯,
+ * « Couvrir une exigence… » d'un test et « Ajouter à une campagne ▸ » d'un test ou d'un dossier.
+ *
  * Créer en glissant (CG4) : un endpoint déposé sur un test y est copié à la fin, sur une étape (de
  * toute nature) juste après elle ; un dépôt qui ne changerait rien est refusé au survol (R7).
  */
@@ -34,6 +37,9 @@ import BaseMenu from "@/components/ui/BaseMenu.vue";
 import type { MenuItem } from "@/components/ui/menu";
 import StatusCount from "@/components/workbench/StatusCount.vue";
 import StatusMark from "@/components/workbench/StatusMark.vue";
+import { useAddToCampaign } from "@/composables/useAddToCampaign";
+import { useGuard } from "@/composables/useGuard";
+import { vSpring } from "@/composables/useSpringOpen";
 import { countNode, hasVerdict } from "@/lib/status";
 import { initial } from "@/lib/sync";
 import { highlight, matchedByUrl, type TreeFilter } from "@/lib/treeFilter";
@@ -63,6 +69,7 @@ import {
 import { TREE_NAMING } from "@/lib/treeNaming";
 import { vTitleIfCut } from "@/lib/truncate";
 import { useRecetteStore } from "@/stores/recette";
+import { useRequirementsStore } from "@/stores/requirements";
 import { useToastStore } from "@/stores/toasts";
 import { useSelectionStore } from "@/stores/selection";
 import { useTemplatesStore } from "@/stores/templates";
@@ -199,6 +206,24 @@ const newItems = computed<MenuItem[]>(() => [
   ...fromTemplate.value,
 ]);
 
+// GP8 : la recette, seulement si le projet montre ses exigences, ses campagnes.
+const requirements = useRequirementsStore();
+const guard = useGuard();
+const toCampaign = useAddToCampaign(
+  () => props.projectId,
+  () => [props.node.path],
+);
+const toCampaignItems = computed<MenuItem[]>(() => {
+  const entry = toCampaign.entry.value;
+  return entry ? [entry] : [];
+});
+const recetteItems = computed<MenuItem[]>(() => [
+  ...(templates.sectionShown(props.projectId, "requirements")
+    ? [{ id: "cover", label: "Couvrir une exigence…" }]
+    : []),
+  ...toCampaignItems.value,
+]);
+
 const items = computed<MenuItem[]>(() => {
   const move: MenuItem = {
     id: "move",
@@ -229,9 +254,9 @@ const items = computed<MenuItem[]>(() => {
       { id: "load", label: "Charge…" },
       // T14 : un test devient un template comme un dossier.
       { id: "create-template", label: "Créer un template…" },
-      ...businessVersionItems.value,
-      { id: "rename", label: "Renommer", separatorBefore: true },
-      move,
+      ...inGroup([...businessVersionItems.value, ...recetteItems.value]),
+      { id: "rename", label: "Renommer", shortcut: "F2", separatorBefore: true },
+      { ...move, separatorBefore: false },
       // Équivalent au clavier du glisser : un autre projet ouvert, ou « Templates ».
       { id: "copy-move-folder", label: "Copier ou déplacer vers…" },
       remove,
@@ -259,12 +284,13 @@ const items = computed<MenuItem[]>(() => {
       { id: "move-to", label: "Déplacer vers…" },
       { id: "copy-move-folder", label: "Copier ou déplacer vers…" },
       { id: "create-template", label: "Créer un template…" },
+      ...toCampaignItems.value,
       { id: "copy-command", label: "Copier la commande" },
       { id: "delete", label: "Supprimer", tone: "danger", separatorBefore: true },
     ];
   }
   return [
-    { id: "rename", label: "Renommer" },
+    { id: "rename", label: "Renommer", shortcut: "F2" },
     { id: "duplicate", label: "Dupliquer" },
     // Lot J (4.1-g) : vers un dossier, un test, une opération ou un autre projet.
     { id: "copy-move", label: "Copier ou déplacer…" },
@@ -272,6 +298,11 @@ const items = computed<MenuItem[]>(() => {
     remove,
   ];
 });
+
+/** Des entrées dans un groupe à elles : un trait avant la première. */
+function inGroup([first, ...others]: MenuItem[]): MenuItem[] {
+  return first ? [{ ...first, separatorBefore: true }, ...others] : [];
+}
 
 const recette = useRecetteStore();
 
@@ -288,7 +319,6 @@ const businessVersionItems = computed<MenuItem[]>(() => {
     {
       id: "business-version",
       label: "Version métier",
-      separatorBefore: true,
       children: [
         ...versions.map((v) => ({ id: `business-version:${v.id}`, label: v.label })),
         { id: "business-version:", label: "Aucune (première version)" },
@@ -303,6 +333,11 @@ const businessVersionItems = computed<MenuItem[]>(() => {
 });
 
 function onSelect(id: string): void {
+  if (toCampaign.select(id)) return;
+  if (id === "cover") {
+    guard(() => requirements.startCover(props.projectId, props.node.path));
+    return;
+  }
   if (id.startsWith("business-version:")) {
     const version = id.slice("business-version:".length);
     const path = props.node.path;
@@ -608,6 +643,13 @@ async function dropRequest(event: DragEvent, destination: TransferTarget): Promi
   }
 }
 
+/** Replié, il se déplie quand on s'y arrête en glissant ; une utilisation de template ne reçoit rien. */
+const unfold = computed(() => {
+  const { node, projectId } = props;
+  if (node.kind !== "folder" || node.template !== null || isOpen.value) return null;
+  return () => void workbench.toggleFolder(projectId, node.path);
+});
+
 /** Étape qui n'est pas une requête, survolée par une requête glissée : elle se range après elle. */
 const stepOver = ref<string | null>(null);
 
@@ -779,6 +821,7 @@ function toggleFromChevron(): void {
     </template>
     <div
       v-else
+      v-spring="unfold"
       class="row"
       :class="{
         'row--selected': isSelected,
@@ -911,6 +954,7 @@ function toggleFromChevron(): void {
         :label="`Actions pour ${node.name}`"
         align="end"
         @select="onSelect"
+        @opened="toCampaign.opened"
       >
         <template #trigger="{ attrs }">
           <!-- Hors de l'ordre de tabulation (AC1) : Maj+F10 ou la touche Menu sur la ligne. -->

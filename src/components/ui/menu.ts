@@ -23,10 +23,17 @@ export interface MenuItem {
    * choisi, en police du texte.
    */
   detail?: string;
+  /** Mention à droite, en police du texte (« Boutique v3 », « déjà joué »). */
+  note?: string;
   /** Pastille en tête, en police à chasse fixe (« POST », « TEST »), colorée par sa valeur. */
   badge?: string;
   /** Trait de séparation avant l'entrée. */
   separatorBefore?: boolean;
+  /**
+   * Titre d'un groupe d'entrées (« Plans de test »), au-dessus de la première : il vaut jusqu'au titre
+   * ou au trait suivant.
+   */
+  group?: string;
   /** Sous-menu ; une entrée d'un sous-menu peut avoir le sien (deux niveaux au plus). */
   children?: MenuItem[];
   /** Titre du sous-menu (« Dans le dossier « paiements » »), en tête de `children`. */

@@ -134,6 +134,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::http::Timeline>();
     v.visit::<crate::import::SourceFormat>();
     v.visit::<crate::import::ImportSource>();
+    v.visit::<crate::import::dropped::DroppedFile>();
+    v.visit::<crate::import::dropped::Dropped>();
     v.visit::<crate::import::ImportTarget>();
     v.visit::<crate::import::SourceEnvironment>();
     v.visit::<crate::import::ImportOptions>();
@@ -208,6 +210,7 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::flow::edit::FolderProperty>();
     v.visit::<crate::dataset::DataTable>();
     v.visit::<crate::dataset::DataSet>();
+    v.visit::<crate::commands::datasets::DataReceived>();
     v.visit::<crate::workbench::CasesOutcome>();
     v.visit::<crate::template::TemplateSummary>();
     v.visit::<crate::template::TemplateView>();
@@ -343,6 +346,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::req_view::RequirementDetail>();
     v.visit::<crate::recette::requirements::NewRequirement>();
     v.visit::<crate::commands::requirements::RequirementsChange>();
+    v.visit::<crate::commands::requirements::RequirementCovered>();
+    v.visit::<crate::recette::drop_targets::DropRefusals>();
     v.visit::<crate::recette::review::ReviewView>();
     v.visit::<crate::commands::review::ReviewChange>();
     v.visit::<crate::commands::requirements::RequirementCheck>();
@@ -361,6 +366,8 @@ fn visit_all(v: &mut Collect) {
     v.visit::<crate::recette::new_campaign::CampaignProposal>();
     v.visit::<crate::recette::camp_files::CampaignEdit>();
     v.visit::<crate::commands::campaigns::CampaignsChange>();
+    v.visit::<crate::commands::campaigns::SelectionAdded>();
+    v.visit::<crate::recette::selection::SelectionTarget>();
     v.visit::<crate::recette::ano_files::AnomaliesView>();
     v.visit::<crate::recette::ano_files::AnomalyView>();
     v.visit::<crate::recette::ano_files::AnomalyProposal>();

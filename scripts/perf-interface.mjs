@@ -143,6 +143,10 @@ async function relever(page) {
 
 const temps = (entree) => entree.image - entree.faux;
 
+/** Section `nom` de l'envoi d'une requête ; choix `nom` d'un `SegmentedControl`. */
+const section = (nom) => `.editor__tab:has-text("${nom}")`;
+const choix = (nom) => `.segments__item:has-text("${nom}")`;
+
 /**
  * Clic réel, mesuré jusqu'à l'image qui montre la condition. `fini` est une fabrique : Playwright
  * la sérialise comme toute fonction passée à `evaluate` et la fonction qu'elle rend (la condition,
@@ -280,7 +284,8 @@ async function barre({ page, cdp }) {
   r["tas JS (Mo)"] = (await memoire(cdp)).tasMo;
   const total = r["lignes de l'arbre"];
 
-  const dossier = `[role="treeitem"][data-path="Catalogue/Produits"]`;
+  // Un clic sur un dossier ouvre sa vue ; seul son chevron le plie.
+  const dossier = '[role="treeitem"][data-path="Catalogue/Produits"] .row__chevron';
   r["replier un dossier de 200"] = (await clic(page, dossier, AU_PLUS, total - 200)).ms;
   r["déplier un dossier de 200"] = (await clic(page, dossier, AU_MOINS, total)).ms;
 
@@ -351,6 +356,8 @@ async function barre({ page, cdp }) {
             scope: "tree",
             path: null,
             origin: "autre",
+            renamed: [],
+            removed: [],
           });
         },
         () => () => {
@@ -396,7 +403,11 @@ async function editeur({ page }) {
   r["enregistrement auto · tâche la plus longue"] = apresUrl?.longue ?? null;
 
   r["onglet Corps · ouvrir"] = (
-    await clic(page, "#tab-body", () => () => document.querySelector(".body__content") !== null)
+    await clic(
+      page,
+      section("Corps"),
+      () => () => document.querySelector(".body__content") !== null,
+    )
   ).ms;
   await page.click(".body__content");
   await page.keyboard.press("Control+Home");
@@ -424,7 +435,7 @@ async function editeur({ page }) {
   r["onglet En-têtes · ouvrir (100 lignes)"] = (
     await clic(
       page,
-      "#tab-headers",
+      section("En-têtes"),
       () => () => document.querySelectorAll(".pairs__row").length >= 100,
     )
   ).ms;
@@ -466,12 +477,12 @@ async function rendus({ page }) {
     await page.keyboard.press("End");
   });
   await compter("corps", async () => {
-    await page.click("#tab-body");
+    await page.click(section("Corps"));
     await page.click(".body__content");
     await page.keyboard.press("Control+Home");
   });
   await compter("en-tête", async () => {
-    await page.click("#tab-headers");
+    await page.click(section("En-têtes"));
     await page.click('input[aria-label="Valeur, ligne 50"]');
   });
   await compter("filtre de l'arbre", async () => {
@@ -526,6 +537,7 @@ async function reponse({ page, cdp }) {
 async function filtre({ page, cdp }) {
   const r = {};
   await envoyer(page, cdp, r);
+  await page.click('button[aria-label="Filtrer en JSONPath"]');
   await page.click('input[aria-label="Filtre JSONPath"]');
   await page.evaluate(() => {
     window.__n = window.__perf.compteur.journal.length;
@@ -554,7 +566,7 @@ async function html({ page, cdp }) {
   await envoyer(page, cdp, r);
   const noeuds = await page.evaluate(() => window.__perf.noeuds());
   r["aperçu HTML"] = (
-    await clic(page, '.body__bar [role="switch"]', () => () => {
+    await clic(page, choix("Aperçu"), () => () => {
       const apercu = document.querySelector(".preview");
       return apercu !== null && apercu.childElementCount > 0;
     })
@@ -582,14 +594,10 @@ async function run({ page }, taille) {
   ).ms;
   const ITEMS_AU_MOINS = () => (n) => document.querySelectorAll(".run__item").length >= n;
   const ITEMS_AU_PLUS = () => (n) => document.querySelectorAll(".run__item").length <= n;
-  r["filtre Tous"] = (await clic(page, '.run__tab:has-text("Tous")', ITEMS_AU_MOINS, lignes)).ms;
+  r["filtre Tous"] = (await clic(page, choix("Tous"), ITEMS_AU_MOINS, lignes)).ms;
   r["nœuds DOM (Tous)"] = await page.evaluate(() => window.__perf.noeuds());
-  r["filtre Lents"] = (
-    await clic(page, '.run__tab:has-text("Lents")', ITEMS_AU_PLUS, lignes / 4)
-  ).ms;
-  r["filtre Échecs"] = (
-    await clic(page, '.run__tab:has-text("Échecs")', ITEMS_AU_PLUS, lignes / 8)
-  ).ms;
+  r["filtre Lents"] = (await clic(page, choix("Lents"), ITEMS_AU_PLUS, lignes / 4)).ms;
+  r["filtre Échecs"] = (await clic(page, choix("Échecs"), ITEMS_AU_PLUS, lignes / 8)).ms;
 
   // Flot d'événements : un sur `pas` est émis et mesuré, tous comptent dans le total estimé.
   const pas = taille >= 2000 ? 20 : 5;
@@ -633,6 +641,11 @@ async function run({ page }, taille) {
 
 async function onglets({ page }) {
   const r = {};
+  // Des onglets restaurés montrent aussitôt le projet : on y revient depuis l'accueil du workspace.
+  await page.evaluate(() => {
+    const { navigation } = window.__perf;
+    return navigation.showTab(navigation.currentWorkspaceId);
+  });
   // Les zones s'affichent dans la vue du projet : 4 éditeurs et la barre latérale.
   const ouverture = await clic(
     page,
@@ -642,18 +655,21 @@ async function onglets({ page }) {
   r["ouvrir le projet · 4 éditeurs et l'arbre"] = ouverture.ms;
   await page.waitForTimeout(1500);
   r["nœuds DOM"] = await page.evaluate(() => window.__perf.noeuds());
-  const actif = () => (i) => {
-    const zone = document.querySelectorAll("section.zone")[0];
+  const actif = () => (cible) => {
+    const [z, i] = cible;
+    const zone = document.querySelectorAll("section.zone")[z];
     const onglet = zone.querySelectorAll('[role="tab"]')[i];
     return (
       onglet.getAttribute("aria-selected") === "true" &&
       zone.querySelector(".editor__url") !== null &&
-      zone.querySelector(".request-tab__loading") === null
+      zone.querySelector(".request-pane__loading") === null
     );
   };
-  const changer = (i) => clic(page, `section.zone >> nth=0 >> [role="tab"] >> nth=${i}`, actif, i);
-  const froid = [(await changer(1)).ms, (await changer(2)).ms];
-  const chaud = [(await changer(0)).ms, (await changer(1)).ms, (await changer(2)).ms];
+  const changer = async (z, i) =>
+    (await clic(page, `section.zone >> nth=${z} >> [role="tab"] >> nth=${i}`, actif, [z, i])).ms;
+  // Deux onglets tiennent dans la barre d'une zone aussi étroite : les autres sont sous « +N ».
+  const froid = [await changer(0, 1), await changer(1, 1)];
+  const chaud = [await changer(0, 0), await changer(0, 1), await changer(1, 0)];
   r["changer d'onglet · jamais ouvert"] = mediane(froid);
   r["changer d'onglet · déjà ouvert"] = mediane(chaud);
 

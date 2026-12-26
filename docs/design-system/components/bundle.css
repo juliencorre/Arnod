@@ -697,6 +697,11 @@ input[type="search"]::-webkit-search-decoration {
   outline-offset: -2px;
 }
 
+/* Replié, ou en arrière-plan : s'y arrêter en glissant l'ouvre (useSpringOpen). */
+[data-spring] {
+  background-color: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
 /* Image glissée : le nombre d'éléments d'une sélection (gestes Apple, G8), le nom d'une valeur. */
 .drag-badge {
   position: fixed;
@@ -1871,6 +1876,11 @@ input[type="search"]::-webkit-search-decoration {
   color: var(--color-muted);
 }
 
+/* Un groupe après un autre. */
+.menu__item + .menu__heading {
+  margin-top: 0.625rem;
+}
+
 .menu__list {
   margin: 0;
   padding: 0;
@@ -1956,8 +1966,14 @@ input[type="search"]::-webkit-search-decoration {
   color: var(--color-muted);
 }
 
-/* Sur l'entrée choisie, le gris se lit mal : raccourci et détail suivent son texte. */
-.menu__item--active > :is(.menu__shortcut, .menu__detail) {
+.menu__note {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+/* Sur l'entrée choisie, le gris se lit mal : raccourci, détail et mention suivent son texte. */
+.menu__item--active > :is(.menu__shortcut, .menu__detail, .menu__note) {
   color: inherit;
 }
 
@@ -2209,6 +2225,52 @@ input[type="search"]::-webkit-search-decoration {
 
 .toast__close::before {
   content: "✕";
+}
+
+/* src/components/ui/DropFrame.vue */
+.drop-frame {
+  position: absolute;
+  z-index: 25;
+  inset: 0;
+  box-sizing: border-box;
+  border: 2px solid var(--color-link);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+.drop-frame__label {
+  position: absolute;
+  top: 0.875rem;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  align-items: center;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 1rem);
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-link);
+  border-radius: var(--radius-md);
+  text-align: center;
+  background-color: var(--color-accent-soft);
+  box-shadow: var(--shadow-popover);
+  transform: translateX(-50%);
+}
+
+.drop-frame__label--below {
+  top: calc(100% + 0.25rem);
+}
+
+.drop-frame__text {
+  font-weight: 600;
+  color: var(--color-link);
+}
+
+.drop-frame__detail {
+  font-size: var(--text-small);
+  color: var(--color-muted);
 }
 
 /* src/components/ui/SectionHeading.vue */

@@ -107,12 +107,48 @@ fn ex3_couvre_un_test_lie_et_delie_une_exigence() {
         &mut undo,
     )
     .unwrap();
+    // Une exigence dont il ne couvre rien vient d'abord.
+    let cov = req_links::test_coverage(root, &products, TEST).unwrap();
+    let ids: Vec<&str> = cov.candidates.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["EX-SEC-001", "EX-CMD-001"]);
     req_links::set_links(root, TEST, "EX-SEC-001", &[], false, &mut undo).unwrap();
     assert_eq!(tags(root, TEST), ["exig:EX-CMD-001#C2", "exig:EX-SEC-001"]);
     let cov = req_links::test_coverage(root, &products, TEST).unwrap();
     assert_eq!(cov.links.len(), 2);
     assert_eq!(cov.links[0].criteria, ["C2"]);
     assert!(cov.links[1].criteria.is_empty());
+    // Couverte par C2, l'exigence reste proposée pour C1 ; couverte entière, elle ne l'est plus.
+    let proposed = |cov: &req_links::TestCoverage| -> Vec<(String, Vec<String>)> {
+        let criteria =
+            |c: &req_links::CoverCandidate| c.criteria.iter().map(|k| k.id.clone()).collect();
+        cov.candidates
+            .iter()
+            .map(|c| (c.id.clone(), criteria(c)))
+            .collect()
+    };
+    assert_eq!(
+        proposed(&cov),
+        [("EX-CMD-001".to_owned(), vec!["C1".to_owned()])]
+    );
+
+    // Un critère s'ajoute aux autres ; l'exigence entière les remplace tous, et les vaut.
+    let mut widen = Undo::default();
+    let mut cover = |criteria: &[&str]| {
+        let criteria: Vec<String> = criteria.iter().map(|c| (*c).to_owned()).collect();
+        req_links::set_links(root, TEST, "EX-CMD-001", &criteria, false, &mut widen).unwrap();
+        tags(root, TEST)
+    };
+    assert_eq!(
+        cover(&["C1", "C2"]),
+        [
+            "exig:EX-CMD-001#C2",
+            "exig:EX-SEC-001",
+            "exig:EX-CMD-001#C1"
+        ]
+    );
+    assert_eq!(cover(&[]), ["exig:EX-SEC-001", "exig:EX-CMD-001"]);
+    assert_eq!(cover(&["C1"]), ["exig:EX-SEC-001", "exig:EX-CMD-001"]);
+    let cov = req_links::test_coverage(root, &products, TEST).unwrap();
     assert!(cov.candidates.is_empty());
 
     let err = req_links::set_links(

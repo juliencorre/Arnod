@@ -296,6 +296,8 @@ export interface MenuItem {
   tag?: string;
   /** Valeur en police à chasse fixe, à droite. */
   detail?: string;
+  /** Mention à droite, en police du texte : une précision, ou pourquoi l'entrée est grisée. */
+  note?: string;
   shortcut?: string;
   /** Couleur d'un nuancier (valeur CSS, en général `var(--color-ws-…)`). */
   swatch?: string;
@@ -304,10 +306,15 @@ export interface MenuItem {
   tone?: "danger";
   disabled?: boolean;
   separatorBefore?: boolean;
+  /** Titre du groupe que commence cette entrée, jusqu'au titre ou au trait suivant. */
+  group?: string;
   children?: MenuItem[];
 }
 
-/** Menu (BaseMenu.vue). Déclencheur dans l'emplacement `trigger`. */
+/**
+ * Menu (BaseMenu.vue). Déclencheur dans l'emplacement `trigger` ; événements `select`, `opened` et
+ * `closed`.
+ */
 export interface MenuProps {
   items: MenuItem[];
   /** Nom accessible du menu. */

@@ -17,6 +17,7 @@ use crate::recette::camp_files::{
 };
 use crate::recette::campaigns::{self, ExecutedTest, Plan, TestOutcome};
 use crate::recette::new_campaign::{self, CampaignDraft, CampaignProposal};
+use crate::recette::selection::{self, SelectionTarget};
 use crate::recette::{ano_files, failures, req_files, req_links, req_view, store};
 use crate::results::ResultBook;
 use crate::state::AppState;
@@ -244,6 +245,35 @@ pub fn recette_campaign_edit(
     done(&window, &state, project, Some(id), None)
 }
 
+/// Tests et dossiers ajoutés à une campagne ou à un plan : ceux qui l'ont été, et la section relue.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SelectionAdded {
+    pub change: CampaignsChange,
+    pub added: Vec<String>,
+}
+
+/// Ajoute les tests et dossiers `paths` à ce que joue `target` (`docs/plan-glisser-partout.md`,
+/// GP4) ; `undo` : jeton de [`recette_campaign_undo`].
+#[tauri::command]
+pub fn recette_selection_add(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    book: State<'_, CampaignUndo>,
+    project: Uuid,
+    target: SelectionTarget,
+    paths: Vec<String>,
+) -> Result<SelectionAdded, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let products = store::read(&ctx.root).unwrap_or_default();
+    let (added, undo) = selection::add(&ctx.root, &products, &target, &paths)?;
+    let token = push_undo(&book, project, undo)?;
+    let (SelectionTarget::Campaign { id, .. } | SelectionTarget::Plan { id }) = target;
+    let change = done(&window, &state, project, Some(id), Some(token))?;
+    Ok(SelectionAdded { change, added })
+}
+
 /// Supprime une campagne et ses exécutions.
 #[tauri::command]
 pub fn recette_campaign_delete(
@@ -261,7 +291,8 @@ pub fn recette_campaign_delete(
     done(&window, &state, project, None, Some(token))
 }
 
-/// Annule une suppression (validation, campagne ou plan) ou la création d'une campagne.
+/// Annule une suppression (validation, campagne ou plan), la création d'une campagne ou un ajout à ce
+/// qu'elle joue.
 #[tauri::command]
 pub fn recette_campaign_undo(
     window: WebviewWindow,

@@ -159,7 +159,14 @@ const detachHover = ref(false);
         </div>
         <!-- Version 2, lot E (7.1-e) : secrets à renseigner après une récupération. -->
         <MissingSecrets />
-        <main ref="main" class="shell__main" tabindex="-1">
+        <!-- Sans projet affiché, un fichier déposé en crée un (glisser partout, R7). -->
+        <main
+          ref="main"
+          class="shell__main"
+          tabindex="-1"
+          :data-file-target="projectView ? undefined : ''"
+          :data-file-default="projectView ? undefined : ''"
+        >
           <AllProjects v-if="allView" :highlight-project-id="allView.highlightProjectId" />
           <WorkspaceHome
             v-else-if="workspaceView"

@@ -86,6 +86,23 @@ pub fn flow_add_step(
     Ok(added)
 }
 
+/// Ajoute au test `path` une étape qui joue `target`, un test ou un template déposé
+/// (`docs/plan-glisser-partout.md`, GP5).
+#[tauri::command]
+pub fn flow_add_call(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    project: Uuid,
+    path: String,
+    target: String,
+    placement: Placement,
+) -> Result<StepAdded, CommandError> {
+    let ctx = state.project_ctx(project)?;
+    let added = edit::add_call(&ctx.root, &path, &target, &placement)?;
+    tree_changed(&window, project);
+    Ok(added)
+}
+
 /// Étape retirée d'un test : le test relu, et le jeton de « Annuler » (`tree_batch_undo`).
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
