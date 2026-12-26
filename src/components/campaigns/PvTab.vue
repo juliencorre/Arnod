@@ -22,6 +22,7 @@ import {
   day,
   fileName,
   fullStamp,
+  resultsText,
   thresholdText,
   versionTitle,
 } from "@/lib/decision";
@@ -154,12 +155,7 @@ function obtained(r: ExitCriterionResult): string {
             <dt>Contrats</dt>
             <dd>{{ record.contracts.length > 0 ? record.contracts.join(", ") : "—" }}</dd>
             <dt>Résultats</dt>
-            <dd v-if="record.execution">
-              campagne {{ record.execution.campaign }} : {{ record.execution.played }} tests,
-              {{ record.execution.passed }} réussis,
-              {{ record.execution.played - record.execution.passed }} en échec
-            </dd>
-            <dd v-else>—</dd>
+            <dd>{{ record.execution ? resultsText(record.execution) : "—" }}</dd>
           </dl>
 
           <h4 class="pv__subtitle">Critères de sortie</h4>

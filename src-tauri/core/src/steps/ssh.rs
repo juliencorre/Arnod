@@ -24,6 +24,7 @@ use tokio::io::AsyncWriteExt;
 
 use super::batch::{DEFAULT_TIMEOUT as BATCH_TIMEOUT, MAX_OUTPUT, expected_code};
 use super::run::{StepRunResult, capitalize, duration_label, ms_label, parse_timeout};
+use crate::text::count;
 
 /// Port SSH quand l'adresse n'en donne pas.
 pub const DEFAULT_PORT: u16 = 22;
@@ -471,7 +472,7 @@ pub fn run_command(command: &str, values: &BTreeMap<String, String>) -> StepRunR
 
 fn size_label(bytes: u64) -> String {
     if bytes < 1024 {
-        format!("{bytes} octets")
+        count(bytes, "octet", "octets")
     } else if bytes < 1_048_576 {
         format!("{:.1} Ko", bytes as f64 / 1024.0).replace('.', ",")
     } else {

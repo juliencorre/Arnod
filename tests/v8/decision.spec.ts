@@ -7,7 +7,7 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { exitSummary, thresholdText, valueText } from "@/lib/decision";
+import { exitSummary, resultsText, thresholdText, valueText } from "@/lib/decision";
 import { useNetworkStore } from "@/stores/network";
 
 import { boutiqueAnomalies } from "../fakeAnomalies";
@@ -91,6 +91,17 @@ describe("Critères de sortie et PV (6.5)", () => {
     };
     expect(valueText(r)).toBe("89 % · 16 / 18");
     expect(valueText({ ...r, value: null })).toBe("non exécuté");
+  });
+
+  it("6.5-d : les résultats du PV s'accordent avec leur nombre", () => {
+    const run = { campaign: "Smoke", number: 1, started: "2026-11-06T10:05", planned: 18 };
+    expect([
+      resultsText({ ...run, played: 18, passed: 16 }),
+      resultsText({ ...run, played: 1, passed: 0 }),
+    ]).toEqual([
+      "campagne Smoke : 18 tests, 16 réussis, 2 en échec",
+      "campagne Smoke : 1 test, 0 réussi, 1 en échec",
+    ]);
   });
 
   it("6.5-a : le modèle du projet se règle dans les réglages et s'enregistre seul", async () => {

@@ -7,7 +7,7 @@
  */
 import { computed } from "vue";
 
-import { formatDuration } from "@/lib/format";
+import { countLabel, formatDuration } from "@/lib/format";
 import { useWorkbenchStore } from "@/stores/workbench";
 
 const props = defineProps<{ editorKey: string }>();
@@ -36,6 +36,10 @@ const ending = computed(() => {
   if (t.closedByServer !== null) return `fermée par le serveur (code ${t.closedByServer})`;
   return t.closed ? "connexion fermée" : "connexion laissée ouverte";
 });
+
+const received = computed(
+  () => transcript.value?.messages.filter((message) => !message.outgoing).length ?? 0,
+);
 
 const matchedAfter = computed(() => {
   const t = transcript.value;
@@ -75,7 +79,7 @@ const matchedAfter = computed(() => {
       <template v-else-if="wait"
         ><span aria-hidden="true">✕</span> {{ expected }} non reçu</template
       >
-      <template v-else>{{ transcript.messages.filter((m) => !m.outgoing).length }} reçus</template>
+      <template v-else>{{ countLabel(received, "reçu", "reçus") }}</template>
       <span class="wsm__closed"> · {{ ending }}</span>
     </p>
   </div>

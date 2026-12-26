@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use crate::contract::parse::{Contract, SpecKind, resolve};
 use crate::request::assertions::ResponseData;
+use crate::text::count;
 
 /// Nombre maximal d'écarts relevés, et affichés dans le message.
 const MAX_ERRORS: usize = 20;
@@ -59,7 +60,11 @@ pub fn check(contract: &Contract, key: &str, response: &ResponseData) -> Result<
         .collect();
     let more = errors.len().saturating_sub(SHOWN_ERRORS);
     Err(if more > 0 {
-        format!("{} (+{more} autres écarts)", shown.join(" ; "))
+        format!(
+            "{} (+{})",
+            shown.join(" ; "),
+            count(more, "autre écart", "autres écarts")
+        )
     } else {
         shown.join(" ; ")
     })

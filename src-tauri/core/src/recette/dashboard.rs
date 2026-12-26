@@ -18,6 +18,7 @@ use super::requirements::RequirementKind;
 use super::{ano_files, camp_files, req_files, req_links, req_view};
 use crate::error::CommandError;
 use crate::statuses::Statuses;
+use crate::text;
 use crate::workbench::{ItemStatus, RunItem, TestFailure};
 
 /// Catégorie d'un échec (R5).
@@ -1009,10 +1010,13 @@ pub fn export_doc(
             Ok(Doc {
                 title: format!("Tableau de bord · {}", view.name),
                 subtitle: format!(
-                    "{} version{} métier · {} exigences en vigueur",
-                    view.versions.len(),
-                    if view.versions.len() > 1 { "s" } else { "" },
-                    view.requirements
+                    "{} · {}",
+                    text::count(view.versions.len(), "version métier", "versions métier"),
+                    text::count(
+                        view.requirements,
+                        "exigence en vigueur",
+                        "exigences en vigueur"
+                    )
                 ),
                 figures: Vec::new(),
                 tables: vec![Table {

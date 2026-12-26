@@ -16,6 +16,7 @@ import {
   resultPassed,
   stampLabel,
 } from "@/lib/campaigns";
+import { countLabel } from "@/lib/format";
 import { useCampaignsStore } from "@/stores/campaigns";
 import type { CampaignReport } from "@/types/ipc";
 
@@ -61,24 +62,27 @@ onBeforeUnmount(saveConclusion);
         <StateTag :label="VERDICT_LABELS[report.verdict]" :tone="VERDICT_TONES[report.verdict]" />
       </header>
       <p class="report__quiet">
-        {{ report.contracts.join(" · ") || "Sans contrat" }} · {{ report.tests }} tests
+        {{ report.contracts.join(" · ") || "Sans contrat" }} ·
+        {{ countLabel(report.tests, "test", "tests") }}
         <template v-if="report.from && report.to">
           · du {{ dayLabel(report.from) }} au {{ dayLabel(report.to) }}
         </template>
-        · {{ report.executions }} exécution{{ report.executions > 1 ? "s" : "" }}
+        · {{ countLabel(report.executions, "exécution", "exécutions") }}
       </p>
       <ul class="report__figures">
         <li>
-          <strong>{{ report.tests }}</strong> tests de la campagne
+          <strong>{{ report.tests }}</strong> test{{ report.tests > 1 ? "s" : "" }} de la campagne
         </li>
         <li>
-          <strong>{{ report.passed }}</strong> réussis à la dernière exécution
+          <strong>{{ report.passed }}</strong> réussi{{ report.passed > 1 ? "s" : "" }} à la
+          dernière exécution
         </li>
         <li :class="{ 'report__figure--ko': report.remaining.length > 0 }">
           <strong>{{ report.remaining.length }}</strong> en échec
         </li>
         <li>
-          <strong>{{ report.fixed.length }}</strong> corrigés pendant la campagne
+          <strong>{{ report.fixed.length }}</strong> corrigé{{ report.fixed.length > 1 ? "s" : "" }}
+          pendant la campagne
         </li>
       </ul>
       <template v-if="report.remaining.length > 0">

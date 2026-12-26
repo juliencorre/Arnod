@@ -37,6 +37,19 @@ fn su1_projet_soapui_reconnu_sans_ecriture() {
 }
 
 #[test]
+fn les_schemas_laisses_de_cote_s_accordent_avec_leur_nombre() {
+    let end = " : les opérations restent, leurs exemples peuvent être incomplets.";
+    assert_eq!(
+        schemas_left_text(1),
+        format!("1 schéma importé par le WSDL n'est pas repris{end}")
+    );
+    assert_eq!(
+        schemas_left_text(3),
+        format!("3 schémas importés par le WSDL ne sont pas repris{end}")
+    );
+}
+
+#[test]
 fn su1_correspondances_du_rapport() {
     let c = converted();
     assert_eq!(

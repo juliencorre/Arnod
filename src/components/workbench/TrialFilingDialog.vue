@@ -147,7 +147,7 @@ async function submit(): Promise<void> {
         <select :id="ids.contract" v-model="into" class="filing__select">
           <option value="">Nouveau contrat : copie de « {{ contract.name }} »</option>
           <option v-for="c in targetContracts" :key="c.path" :value="c.path">
-            {{ c.name }}{{ c.deduced ? "" : ` v${c.version}` }}
+            {{ c.name }}{{ c.deduced || !c.version ? "" : ` v${c.version}` }}
           </option>
         </select>
         <p class="filing__note">{{ note }}</p>

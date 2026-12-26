@@ -285,6 +285,16 @@ impl Ctx {
 }
 
 /// Interfaces WSDL : contrat pris dans le cache de définition de SoapUI.
+/// Schémas importés par un WSDL et laissés de côté : `n` d'entre eux, un au moins.
+fn schemas_left_text(n: usize) -> String {
+    let left = if n > 1 {
+        format!("{n} schémas importés par le WSDL ne sont pas repris")
+    } else {
+        "1 schéma importé par le WSDL n'est pas repris".to_owned()
+    };
+    format!("{left} : les opérations restent, leurs exemples peuvent être incomplets.")
+}
+
 fn interfaces(project: &Project, extras: &mut Extras, ctx: &mut Ctx) -> HashMap<String, Interface> {
     let mut out = HashMap::new();
     let mut taken = HashSet::new();
@@ -350,10 +360,7 @@ fn interfaces(project: &Project, extras: &mut Extras, ctx: &mut Ctx) -> HashMap<
                             &at,
                             ItemKind::Contract,
                             ItemStatus::ToCheck,
-                            format!(
-                                "{} schémas importés par le WSDL ne sont pas repris : les opérations restent, leurs exemples peuvent être incomplets.",
-                                parts.len() - 1
-                            ),
+                            schemas_left_text(parts.len() - 1),
                             None,
                         );
                     }

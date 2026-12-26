@@ -963,6 +963,8 @@ fn r9_au_plus_trois_ecarts_affiches() {
     let body = r#"[{}, {}, {}]"#;
     let error = check(&contract, "GET /pets", &response(200, body)).unwrap_err();
     assert!(error.ends_with("(+3 autres écarts)"), "{error}");
+    let error = check(&contract, "GET /pets", &response(200, "[{}, {}]")).unwrap_err();
+    assert!(error.ends_with("(+1 autre écart)"), "{error}");
 }
 
 #[test]

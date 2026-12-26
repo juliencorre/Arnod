@@ -4,11 +4,13 @@
  * les écrire.
  */
 import type { StateTone } from "@/components/ui/stateTag";
+import { countLabel } from "@/lib/format";
 import type {
   DecisionKind,
   DecisionRecord,
   ExitCriterionKind,
   ExitCriterionResult,
+  ExitExecution,
   ExitView,
 } from "@/types/ipc";
 
@@ -105,6 +107,14 @@ export function versionTitle(record: DecisionRecord): string {
 /** La dernière décision, et si son PV signé est rattaché. */
 export function latestDecision(view: ExitView | null): DecisionRecord | null {
   return view?.decisions.at(-1) ?? null;
+}
+
+/** Résultats du PV (6.5-d) : « campagne Complète : 18 tests, 16 réussis, 2 en échec ». */
+export function resultsText(execution: ExitExecution): string {
+  const played = countLabel(execution.played, "test", "tests");
+  const passed = countLabel(execution.passed, "réussi", "réussis");
+  const failed = execution.played - execution.passed;
+  return `campagne ${execution.campaign} : ${played}, ${passed}, ${String(failed)} en échec`;
 }
 
 /** « 2 critères non atteints ». */

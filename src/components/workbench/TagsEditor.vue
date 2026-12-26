@@ -15,6 +15,7 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 import { usePlacement } from "@/composables/usePlacement";
+import { countLabel } from "@/lib/format";
 import { suggestTags, tagCounts } from "@/lib/tags";
 import { useWorkbenchStore } from "@/stores/workbench";
 
@@ -189,9 +190,11 @@ watch([open, options], () => {
             <template v-if="option.count === null">+ Créer « {{ option.tag }} »</template>
             <template v-else>
               <span class="tag-list__name">{{ option.tag }}</span>
-              <span class="tag-list__count" :aria-label="`${String(option.count)} requêtes`">{{
-                option.count
-              }}</span>
+              <span
+                class="tag-list__count"
+                :aria-label="countLabel(option.count, 'requête', 'requêtes')"
+                >{{ option.count }}</span
+              >
             </template>
           </li>
         </ul>

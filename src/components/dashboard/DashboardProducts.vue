@@ -11,6 +11,7 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import StateTag from "@/components/ui/StateTag.vue";
 import { useGuard } from "@/composables/useGuard";
 import { ago, criticalText, percentText, STATE_LABELS, STATE_TONES } from "@/lib/dashboard";
+import { countLabel } from "@/lib/format";
 import { useDashboardStore } from "@/stores/dashboard";
 
 const props = defineProps<{ projectId: string }>();
@@ -39,7 +40,9 @@ function openVersion(product: string, version: string): void {
       <li v-for="p in view.products" :key="p.id" class="prods__card">
         <div class="prods__card-head">
           <strong class="prods__name">{{ p.name }}</strong>
-          <span class="prods__muted">{{ p.requirements }} exigences</span>
+          <span class="prods__muted">{{
+            countLabel(p.requirements, "exigence", "exigences")
+          }}</span>
           <BaseButton
             variant="link"
             class="prods__open"

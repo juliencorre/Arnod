@@ -26,7 +26,7 @@ import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import { useGuard } from "@/composables/useGuard";
 import { usePageCrumbs } from "@/composables/usePageCrumbs";
 import { KIND_LABELS } from "@/lib/flow";
-import { formatBytes, formatDuration, formatFinished } from "@/lib/format";
+import { countLabel, formatBytes, formatDuration, formatFinished } from "@/lib/format";
 import { bodyPathOf } from "@/lib/sent";
 import { isBad, runCounts, runVerdict } from "@/lib/status";
 import { useContractsStore } from "@/stores/contracts";
@@ -450,7 +450,8 @@ function openLine(item: RunItem): void {
                     {{ caseReason(firstBadCase(item)) }}
                   </p>
                   <p class="run__cases-line">
-                    {{ casesPassed(item) }} cas réussis sur {{ item.cases.length }} ·
+                    {{ countLabel(casesPassed(item), "cas réussi", "cas réussis") }} sur
+                    {{ item.cases.length }} ·
                     <BaseButton
                       variant="link"
                       class="run__link"
@@ -506,7 +507,12 @@ function openLine(item: RunItem): void {
                 La ligne choisie devient la dernière exécution de sa requête : l'ouvrir montre cette
                 réponse, sans la renvoyer.
               </p>
-              <p>{{ run.concurrency }} requêtes au plus partent en même temps.</p>
+              <p>
+                {{
+                  countLabel(run.concurrency, "requête au plus part", "requêtes au plus partent")
+                }}
+                en même temps.
+              </p>
             </HelpButton>
           </div>
           <div v-if="line" class="run__side-body">

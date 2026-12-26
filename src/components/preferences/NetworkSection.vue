@@ -11,6 +11,7 @@ import CertificateCard from "@/components/preferences/CertificateCard.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import type { ChoiceOption } from "@/components/ui/choice";
 import ChoiceGroup from "@/components/ui/ChoiceGroup.vue";
+import { countLabel } from "@/lib/format";
 import { useNetworkStore } from "@/stores/network";
 import { useToastStore } from "@/stores/toasts";
 import type { ProxyMode } from "@/types/ipc";
@@ -199,7 +200,8 @@ async function remove(fingerprint: string, subject: string): Promise<void> {
         <p class="network__line">
           <strong>Celles du système</strong>
           <span class="network__detail">
-            {{ view.systemAuthorities }} autorités reconnues par le système.
+            {{ countLabel(view.systemAuthorities, "autorité reconnue", "autorités reconnues") }} par
+            le système.
           </span>
         </p>
         <ul

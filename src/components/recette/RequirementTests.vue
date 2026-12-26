@@ -6,6 +6,7 @@
  */
 import { computed, useId } from "vue";
 
+import { countLabel } from "@/lib/format";
 import { folderOf } from "@/lib/review";
 import { versionNumber } from "@/lib/requirements";
 import type { Product, RequirementDetail } from "@/types/ipc";
@@ -41,7 +42,7 @@ function versionOf(version: string | null): string {
       <component :is="level" :id="titleId">Tests qui la couvrent</component>
       <span class="page__count">
         <template v-if="tests.some((t) => t.result !== null)">
-          {{ detail.passed }}/{{ tests.length }} réussis
+          {{ detail.passed }}/{{ countLabel(tests.length, "réussi", "réussis") }}
         </template>
         <template v-else>{{ tests.length }}</template>
         <template v-if="toReview > 0"> · {{ toReview }} à revoir</template>

@@ -98,6 +98,19 @@ describe("Tableau de bord (6.7, 6.5-b bis)", () => {
     expect(app.get(".prods__event").text()).toContain("Complète · Recette fonctionnelle · E3");
   });
 
+  it("un produit d'une seule exigence le dit au singulier, dans la liste et dans sa page", async () => {
+    const { app, core } = await open();
+    const listed = core.dashboard.products[BOUTIQUE_TESTS]?.products[0];
+    const shown = core.dashboard.product[`${BOUTIQUE_TESTS}::boutique`];
+    if (!listed || !shown) throw new Error("produit absent du faux cœur");
+    listed.requirements = 1;
+    shown.requirements = 1;
+    await openBoard(app);
+    expect(app.get(".prods__card .prods__muted").text()).toBe("1 exigence");
+    await click(app, ".prods__open", "Voir ›");
+    expect(app.get(".board .page-bar").text()).toContain("3 versions · 1 exigence en vigueur");
+  });
+
   it("un libellé de version long élargit sa colonne, sans recouvrir le taux de réussite", () => {
     const file = "src/components/dashboard/DashboardProducts.vue";
     expect(cssValue(file, ".prods__versions", "grid-template-columns")).toBe(

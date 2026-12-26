@@ -7,6 +7,23 @@ import { describe, expect, it } from "vitest";
 
 import { componentPaths, cssRules, cssValue, rawSource } from "./css";
 
+/** Mots en « s » qui se lisent bien après « 1 ». */
+const INVARIABLE = /^(après|cas|corps|dans|fois|hors|mais|ms|pts|sans|vers)$/;
+/** Ce qui ne compte rien : un pourcentage, une taille, un nom, un plafond (« les 20 derniers »). */
+const NOT_A_COUNT = /percent\(|formatBytes\(|name\b|\.max\b/;
+
+/** Nombres suivis d'un mot écrit au pluriel : « {{ tests }} tests » donnerait « 1 tests ». */
+function fixedPlurals(path: string): string[] {
+  const [, template = ""] = /<template>(.*)\n<\/template>/s.exec(rawSource(path)) ?? [];
+  const parts = template.replaceAll(/<!--.*?-->/gs, "").split("}}");
+  return parts.slice(1).flatMap((text, i) => {
+    const value = parts[i]?.split("{{").at(-1)?.trim() ?? "";
+    const word = /^(?:<[^>]+>)?\s+(?:cas\s+)?(\p{Ll}+s)(?![\p{L}-])/u.exec(text)?.[1];
+    if (word === undefined || INVARIABLE.test(word) || NOT_A_COUNT.test(value)) return [];
+    return [`${path} : {{ ${value} }} ${word}`];
+  });
+}
+
 describe("formes et dispositions (lot B)", () => {
   it("AM16 (1.1-e, 2.2-f) : recherche et boutons à droite du titre de « Tous les projets »", () => {
     const file = "src/components/projects/AllProjects.vue";
@@ -23,6 +40,10 @@ describe("formes et dispositions (lot B)", () => {
     expect(
       cssValue("src/components/workbench/CopyMoveDialog.vue", ".copy-move__loupe", "position"),
     ).toBe("absolute");
+  });
+
+  it("un nombre s'accorde avec ce qu'il compte : « 1 test », jamais « 1 tests »", () => {
+    expect(componentPaths().flatMap(fixedPlurals)).toEqual([]);
   });
 
   it("5.1-h : le plus long nom d'une valeur dynamique tient sur une ligne", () => {

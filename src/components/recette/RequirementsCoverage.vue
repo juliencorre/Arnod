@@ -10,6 +10,7 @@ import { computed, useId, watch } from "vue";
 
 import OutcomeBar from "@/components/ui/OutcomeBar.vue";
 import { useGuard } from "@/composables/useGuard";
+import { countLabel } from "@/lib/format";
 import { CRITICALITY_LABELS, KIND_LABELS } from "@/lib/requirements";
 import { useRequirementsStore } from "@/stores/requirements";
 import { useWindowsStore } from "@/stores/windows";
@@ -93,7 +94,8 @@ function act(id: string, failedTest: string | null): void {
           <span class="cov__muted">· {{ coverage.validated }} / {{ coverage.inForce }}</span>
         </p>
         <p class="page__card cov__figure" :class="{ 'cov__figure--ko': coverage.failed > 0 }">
-          <strong>{{ coverage.failed }}</strong> couvertes mais en échec
+          <strong>{{ coverage.failed }}</strong> couverte{{ coverage.failed > 1 ? "s" : "" }} mais
+          en échec
         </p>
         <p class="page__card cov__figure">
           <strong>{{ coverage.uncovered }}</strong> sans test<template
@@ -119,7 +121,7 @@ function act(id: string, failedTest: string | null): void {
                 :passed="k.covered - k.failed"
                 :failed="k.failed"
                 :total="k.total"
-                :label="`${k.covered} sur ${k.total} couvertes, ${k.failed} en échec`"
+                :label="`${k.covered} sur ${countLabel(k.total, 'couverte', 'couvertes')}, ${k.failed} en échec`"
               />
               <span class="cov__mono">{{ k.covered }}/{{ k.total }}</span>
             </li>

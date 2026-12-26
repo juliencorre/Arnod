@@ -261,7 +261,7 @@ fn cs3_a_cs5_decision_pv_produit_puis_signe() {
             "{text}"
         );
         assert!(
-            text.contains("campagne Complète : 2 tests, 1 réussis, 1 en échec"),
+            text.contains("campagne Complète : 2 tests, 1 réussi, 1 en échec"),
             "{text}"
         );
         assert!(text.contains("réf. PV-BOUTIQUE-V2-01"), "{text}");

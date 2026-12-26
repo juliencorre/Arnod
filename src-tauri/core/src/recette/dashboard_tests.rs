@@ -273,6 +273,9 @@ fn tb5_exports_html_et_pdf() {
         assert!(!html.contains("<script"));
         assert!(doc.to_pdf().starts_with(b"%PDF-"));
         assert!(!dashboard::export_name(&target, &products).is_empty());
+        if matches!(target, DashboardTarget::Product { .. }) {
+            assert_eq!(doc.subtitle, "5 versions métier · 0 exigence en vigueur");
+        }
     }
     let target: DashboardTarget =
         serde_json::from_value(json!({ "level": "version", "version": v2 })).unwrap();
