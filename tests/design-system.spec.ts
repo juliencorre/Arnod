@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { componentPaths, cssRules, rawSource } from "./css";
+import { componentPaths, cssRules, rawSource, rulesOf } from "./css";
 import { deviations, type Deviation, type Rule } from "./designSystem";
 
 /** Écart voulu : son composant, ce qui s'écarte, et pourquoi. */
@@ -230,6 +230,61 @@ describe("design system (docs/design-system/)", () => {
       .filter((d) => ["texte", "graisse", "rayon"].includes(d.rule) && d.where !== ":root")
       .map((d) => `${d.rule} · ${d.where} · ${d.value}`);
     expect(own).toEqual([]);
+  });
+});
+
+/** Aperçus des composants, écrits à la main : une fiche chacun sur la page du design system. */
+const PREVIEWS = Object.entries(
+  import.meta.glob<string>("/docs/design-system/components/*/preview.html", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+).map(([path, html]) => ({ name: path.split("/").at(-2) ?? path, html }));
+
+describe("aperçus du design system", () => {
+  /** Dernière classe d'un sélecteur, sans son pseudo-élément : « .menu__popover::before ». */
+  const lastClass = (selector: string): string =>
+    [...selector.replace(/::.*$/, "").matchAll(/\.([\w-]+)/g)].at(-1)?.[1] ?? "";
+
+  it("un calque en position absolue garde son composant pour repère", () => {
+    // Le flou posé derrière un menu (`::before`) couvrait toute la fiche, menu en « static ».
+    const layered = new Set(
+      componentPaths()
+        .flatMap(cssRules)
+        .filter((rule) => rule.declarations.get("position") === "absolute")
+        .flatMap((rule) => rule.selectors.filter((s) => s.includes("::")).map(lastClass)),
+    );
+    expect(layered).toContain("menu__popover");
+    const lost = PREVIEWS.flatMap(({ name, html }) =>
+      rulesOf(/<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "")
+        .filter((rule) => rule.declarations.get("position") === "static")
+        .flatMap((rule) => rule.selectors.filter((s) => layered.has(lastClass(s))))
+        .map((selector) => `${name} · ${selector}`),
+    );
+    expect(lost).toEqual([]);
+  });
+
+  it("un pictogramme y a le tracé de son composant", () => {
+    // Le chevron d'une section ouverte pointait à gauche : ancien tracé, tourné par le nouveau style.
+    const icons = (source: string): { icon: string; line: string }[] =>
+      [...source.matchAll(/<svg([^>]*)>([\s\S]*?)<\/svg>/g)].flatMap(([, tag = "", inner = ""]) => {
+        const icon = /(?<![:\w-])class="([\w-]+)"/.exec(tag)?.[1];
+        if (icon === undefined) return [];
+        return [...inner.matchAll(/(?<![:\w-])d="([^"]+)"/g)].map(([, line = ""]) => ({
+          icon,
+          line,
+        }));
+      });
+    const drawn = componentPaths().flatMap((path) => icons(rawSource(path)));
+    expect(drawn.map((d) => d.icon)).toContain("section-head__chevron");
+    const stale = PREVIEWS.flatMap(({ name, html }) =>
+      icons(html)
+        .filter(({ icon }) => drawn.some((d) => d.icon === icon))
+        .filter(({ icon, line }) => !drawn.some((d) => d.icon === icon && d.line === line))
+        .map(({ icon, line }) => `${name} · ${icon} · ${line}`),
+    );
+    expect(stale).toEqual([]);
   });
 });
 
